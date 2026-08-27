@@ -1989,3 +1989,71 @@ first `)`, which for `IconButton(onPressed: () => remove(x), tooltip: …)` is t
 `remove(x)` — so a correctly tooltipped button was reported as untooltipped **with no way to
 satisfy the rule**. Both rules now walk to the matching paren, and both have regression
 tests. Worth checking the remaining rules the next time one of them misfires.
+
+---
+
+## WN-046 — REQ-2: four of the five outcomes come from the server, and the fifth cannot
+
+**Raised:** REQ-2 · **Status:** delivered; INT-06 and the policy text outstanding
+**Severity:** S2 · **References:** FR-REQ-06..09; NFR-OFF-07; INT-06
+
+### The fifth outcome is the client's own
+
+FR-REQ-07 names five outcomes. `PaymentIntentStatusEnum` has six values, and the mapping is
+not one-to-one:
+
+| Server status | Outcome |
+|---|---|
+| `succeeded` | Success |
+| `failed` | Failure |
+| `cancelled` | Cancelled |
+| `pending`, `processing` | Pending — the user needs one word for waiting |
+| `refunded` | **Success**, with the refund stated |
+| — | **Timeout** — no server status, and there could not be one |
+
+**A timeout is the client deciding it has waited long enough** for an answer that never
+came. Bounded at five minutes, matching SF-23's floor, so waiting feels the same here as
+everywhere else in the product. The distinction from `pending` is not cosmetic: pending says
+*"we're checking"*, timeout says *"we don't know, and here is what to do"* — and its first
+sentence is **"Don't pay again"**, because a second payment while the first is unresolved is
+how someone is charged twice.
+
+**`refunded` maps to the success screen, not to a sixth state.** A user whose money came
+back has certainly paid; telling them "not paid" would be exactly the ambiguity FR-REQ-07
+exists to remove. The refund is stated on the screen.
+
+### Both halves of the duplicate guard, and only one of them is new
+
+The criterion names a double tap *and* a retry on a flaky network. The second is already
+guaranteed: FND-6's `NetworkPolicy` allow-lists the safe verbs, so a payment `POST` is never
+auto-retried — a property of the transport rather than of anyone remembering. The first is
+`PaymentSubmissionGuard`, which refuses a second submission in flight and **latches
+permanently on success**, so a payment that went through stays un-submittable even after the
+user navigates back.
+
+A pending or timed-out payment offers **no retry at all**. "Check again" on the timeout
+screen is a `GET`, and the copy says so.
+
+### Outstanding
+
+* **INT-06 — merchant configuration and sandbox.** Client-supplied; a sandbox key cannot be
+  inferred from a contract. The DoD's "all five demonstrated in sandbox" needs it. The
+  backend's `POST …/meeting-payment/simulate` (dev only) is the natural driver once it
+  exists.
+* **The cancellation and reschedule policy text (FR-REQ-09).** Client-owned, like ONB-10's
+  review window and REQ-1's on-demand wait. Omitted rather than invented — a refund policy
+  the Developer wrote is one the user would hold them to. When supplied it is stated before
+  confirmation **and affirmatively acknowledged**, the rule SEC-08 sets for consent applied
+  to a term the user is bound by.
+
+### Two defects the strict components caught
+
+* **A disabled payment control with no reason.** FND-1's `QButton` asserts that a disabled
+  control says why (SF-08). Three states disable it — submitting, already paid, policy not
+  acknowledged — and each now has its own sentence. The *already paid* one matters most: a
+  user returning to a paid screen and finding a dead button would conclude the app is
+  broken, on the one screen where they most need certainty about whether they paid.
+* **An acknowledgement row with no visible response to the tap.** `CheckboxListTile` paints
+  its ink on the nearest `Material`, and `QCard`'s decorated background sat between — so the
+  row that acknowledges a legal term would have shown nothing when tapped. Flutter asserts
+  on it in debug; in release it would simply have looked broken.

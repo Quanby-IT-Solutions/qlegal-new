@@ -2048,5 +2048,95 @@
   "@reqReviewFeeUnavailable": { "description": "REQ-1 / FR-REQ-05 — shown when no quote has been received. Never a guessed total; the payment step will not proceed without one." },
 
   "reqReviewConfirm": "Continue to payment",
-  "@reqReviewConfirm": { "description": "REQ-1 — hands off to REQ-2. Names where the tap goes." }
+  "@reqReviewConfirm": { "description": "REQ-1 — hands off to REQ-2. Names where the tap goes." },
+
+  "payHandoffTitle": "You're going to our payment page",
+  "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
+
+  "payHandoffBody": "We'll open a secure page to take your payment. When you're done, come back here and we'll tell you straight away whether it went through.",
+  "@payHandoffBody": { "description": "REQ-2 / FR-REQ-06 — signals the secure page and promises a definite outcome on return, which is the user story in one sentence. Developer-authored pending the Copy Deck." },
+
+  "payHandoffAction": "Go to the payment page",
+  "@payHandoffAction": { "description": "REQ-2 — names where the tap goes." },
+
+  "payAmount": "You're paying {amount}",
+  "@payAmount": {
+    "description": "REQ-2 — the amount, restated at the hand-off so the last thing the user reads before leaving is what they will be charged.",
+    "placeholders": { "amount": { "type": "String", "example": "₱689" } }
+  },
+
+  "paySuccessTitle": "Paid — thank you",
+  "@paySuccessTitle": { "description": "REQ-2 / FR-REQ-07 — outcome 1 of 5. Unambiguous: the user story asks for 'paid or not paid'." },
+
+  "paySuccessBody": "Your payment went through. We've told your notary and your session is confirmed.",
+  "@paySuccessBody": { "description": "REQ-2 — says what happened next, so the user does not wonder whether anything else is required. Developer-authored pending the Copy Deck." },
+
+  "payReference": "Reference number {reference}",
+  "@payReference": {
+    "description": "REQ-2 / FR-REQ-08 — the number the user quotes to support.",
+    "placeholders": { "reference": { "type": "String", "example": "QL-PAY-2026-0901-0042" } }
+  },
+
+  "payReferencePending": "Your reference number is on its way — it will appear on your receipt.",
+  "@payReferencePending": { "description": "REQ-2 / FR-REQ-08 — used when the gateway has not issued one yet. A success screen with an invented reference is worse than one that says the number is coming: the user writes it down and it matches nothing." },
+
+  "payReceiptAction": "View receipt",
+  "@payReceiptAction": { "description": "REQ-2 / FR-REQ-08 — the receipt, retrievable in-app." },
+
+  "payRefunded": "This payment was refunded.",
+  "@payRefunded": { "description": "REQ-2 — a refunded payment still happened. Stated on the success screen rather than reported as 'not paid', which would be the ambiguity FR-REQ-07 removes." },
+
+  "payFailedTitle": "That payment didn't go through",
+  "@payFailedTitle": { "description": "REQ-2 / FR-REQ-07 — outcome 2 of 5. Names the payment, not the user." },
+
+  "payFailedBody": "Nothing has been charged. You can try again, or use a different payment method.",
+  "@payFailedBody": { "description": "REQ-2 — the first clause is what the user most needs to hear. Developer-authored pending the Copy Deck." },
+
+  "payRetryAction": "Try paying again",
+  "@payRetryAction": { "description": "REQ-2 / FR-REQ-07 / NFR-OFF-07 — the explicit confirmation. Payment is never retried without this tap." },
+
+  "payCancelledTitle": "You didn't complete the payment",
+  "@payCancelledTitle": { "description": "REQ-2 / FR-REQ-07 — outcome 3 of 5. Not an error: nothing went wrong, and a red screen would be the app blaming someone who changed their mind." },
+
+  "payCancelledBody": "Nothing has been charged. Your request is saved — you can pay whenever you're ready.",
+  "@payCancelledBody": { "description": "REQ-2 — says the work is not lost, which is what stops a cancelled payment becoming an abandoned request. Developer-authored pending the Copy Deck." },
+
+  "payPendingTitle": "We're confirming your payment",
+  "@payPendingTitle": { "description": "REQ-2 / FR-REQ-07 — outcome 4 of 5." },
+
+  "payPendingBody": "Your bank is still processing this. It usually takes a few moments — you can stay here and we'll update this screen.",
+  "@payPendingBody": { "description": "REQ-2 — the technical note forbids leaving the user on an indeterminate screen, so the screen says it is resolving itself. Developer-authored pending the Copy Deck." },
+
+  "payTimeoutTitle": "We don't have an answer yet",
+  "@payTimeoutTitle": { "description": "REQ-2 / FR-REQ-07 — outcome 5 of 5. Honest: the app stopped waiting, and says so rather than pretending to know." },
+
+  "payTimeoutBody": "Your bank hasn't told us either way. Don't pay again — check your messages from your bank, and we'll email you as soon as we know.",
+  "@payTimeoutBody": { "description": "REQ-2 — 'don't pay again' is the most important sentence on this screen: a second payment while the first is unresolved is how someone is charged twice. Developer-authored pending the Copy Deck." },
+
+  "payTimeoutCheck": "Check again",
+  "@payTimeoutCheck": { "description": "REQ-2 — asks the server once more. A GET, so it is safe; it is not a second payment." },
+
+  "payBackToRequest": "Back to my request",
+  "@payBackToRequest": { "description": "REQ-2 / SF-26 — every outcome screen has a way onward." },
+
+  "payPolicyTitle": "If you need to cancel or move this",
+  "@payPolicyTitle": { "description": "REQ-2 / FR-REQ-09 — the cancellation and reschedule policy, headed plainly." },
+
+  "payPolicyUnavailable": "We'll show the cancellation and reschedule terms here before you pay.",
+  "@payPolicyUnavailable": { "description": "REQ-2 / FR-REQ-09 — shown while the policy text is unconfirmed. The terms are the Client's; inventing them would be the Developer writing a refund policy. See WN-046." },
+
+  "payPolicyAcknowledge": "I understand the cancellation terms",
+  "@payPolicyAcknowledge": { "description": "REQ-2 / FR-REQ-09 — stated plainly BEFORE confirmation, and affirmatively acknowledged rather than assumed from continuing." },
+
+  "payUnavailableTitle": "We can't take payments in the app yet",
+  "@payUnavailableTitle": { "description": "REQ-2 / INT-06 — the merchant configuration and sandbox are Client-supplied. Says the app cannot, never that the user did something wrong." },
+
+  "payUnavailableBody": "Payment isn't switched on here yet. Get help and we'll take you through it.",
+  "@payUnavailableBody": { "description": "REQ-2 / SF-26 — a forward path rather than a dead end." },
+
+  "payAlreadyPaid": "You've already paid for this. There's nothing more to do.",
+  "@payAlreadyPaid": { "description": "REQ-2 / FR-REQ-07 — why the payment control is unavailable once a payment has succeeded. SF-08 requires a disabled control to say why; without this the user taps a dead button and concludes the app is broken — on the one screen where they most need certainty." },
+
+  "paySubmitting": "Setting up your payment",
+  "@paySubmitting": { "description": "REQ-2 — why the control is unavailable while a request is in flight (SF-08, FR-GEN-09)." }
 }

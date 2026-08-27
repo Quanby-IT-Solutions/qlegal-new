@@ -222,6 +222,16 @@ class RouteRegistry {
       isFullScreen: true,
     ),
 
+    AppRoute(
+      name: 'request_payment',
+      path: AppRoutes.requestPayment,
+      gate: RouteGate.session,
+      helpTopic: 'payment',
+      // Outside the shell, like the wizard: a bottom bar during a payment hand-off
+      // invites the user to leave mid-transaction.
+      isFullScreen: true,
+    ),
+
     // ------------------------------------------------------------- the tabbed app
     AppRoute(
       name: 'home',

@@ -1661,6 +1661,104 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqReviewConfirm => 'Continue to payment';
+
+  @override
+  String get payHandoffTitle => 'You\'re going to our payment page';
+
+  @override
+  String get payHandoffBody =>
+      'We\'ll open a secure page to take your payment. When you\'re done, come back here and we\'ll tell you straight away whether it went through.';
+
+  @override
+  String get payHandoffAction => 'Go to the payment page';
+
+  @override
+  String payAmount(String amount) {
+    return 'You\'re paying $amount';
+  }
+
+  @override
+  String get paySuccessTitle => 'Paid — thank you';
+
+  @override
+  String get paySuccessBody =>
+      'Your payment went through. We\'ve told your notary and your session is confirmed.';
+
+  @override
+  String payReference(String reference) {
+    return 'Reference number $reference';
+  }
+
+  @override
+  String get payReferencePending =>
+      'Your reference number is on its way — it will appear on your receipt.';
+
+  @override
+  String get payReceiptAction => 'View receipt';
+
+  @override
+  String get payRefunded => 'This payment was refunded.';
+
+  @override
+  String get payFailedTitle => 'That payment didn\'t go through';
+
+  @override
+  String get payFailedBody =>
+      'Nothing has been charged. You can try again, or use a different payment method.';
+
+  @override
+  String get payRetryAction => 'Try paying again';
+
+  @override
+  String get payCancelledTitle => 'You didn\'t complete the payment';
+
+  @override
+  String get payCancelledBody =>
+      'Nothing has been charged. Your request is saved — you can pay whenever you\'re ready.';
+
+  @override
+  String get payPendingTitle => 'We\'re confirming your payment';
+
+  @override
+  String get payPendingBody =>
+      'Your bank is still processing this. It usually takes a few moments — you can stay here and we\'ll update this screen.';
+
+  @override
+  String get payTimeoutTitle => 'We don\'t have an answer yet';
+
+  @override
+  String get payTimeoutBody =>
+      'Your bank hasn\'t told us either way. Don\'t pay again — check your messages from your bank, and we\'ll email you as soon as we know.';
+
+  @override
+  String get payTimeoutCheck => 'Check again';
+
+  @override
+  String get payBackToRequest => 'Back to my request';
+
+  @override
+  String get payPolicyTitle => 'If you need to cancel or move this';
+
+  @override
+  String get payPolicyUnavailable =>
+      'We\'ll show the cancellation and reschedule terms here before you pay.';
+
+  @override
+  String get payPolicyAcknowledge => 'I understand the cancellation terms';
+
+  @override
+  String get payUnavailableTitle => 'We can\'t take payments in the app yet';
+
+  @override
+  String get payUnavailableBody =>
+      'Payment isn\'t switched on here yet. Get help and we\'ll take you through it.';
+
+  @override
+  String get payAlreadyPaid =>
+      'You\'ve already paid for this. There\'s nothing more to do.';
+
+  @override
+  String get paySubmitting => 'Setting up your payment';
 }
 
 /// The translations for English (`en_XA`).
@@ -3374,4 +3472,109 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewConfirm => '«Çôñţîñûé ţô páÿméñţ ng ang mga»';
+
+  @override
+  String get payHandoffTitle =>
+      '«Ÿôû\'řé ğôîñğ ţô ôûř páÿméñţ páğé ng ang mga sa»';
+
+  @override
+  String get payHandoffBody =>
+      '«Ŵé\'ļļ ôpéñ á šéçûřé páğé ţô ţáķé ÿôûř páÿméñţ. Ŵĥéñ ÿôû\'řé ðôñé, çômé báçķ ĥéřé áñð ŵé\'ļļ ţéļļ ÿôû šţřáîğĥţ áŵáÿ ŵĥéţĥéř îţ ŵéñţ ţĥřôûğĥ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get payHandoffAction => '«Ğô ţô ţĥé páÿméñţ páğé ng ang mga»';
+
+  @override
+  String payAmount(String amount) {
+    return '«Ÿôû\'řé páÿîñğ $amount ng ang»';
+  }
+
+  @override
+  String get paySuccessTitle => '«Páîð — ţĥáñķ ÿôû ng ang»';
+
+  @override
+  String get paySuccessBody =>
+      '«Ÿôûř páÿméñţ ŵéñţ ţĥřôûğĥ. Ŵé\'vé ţôļð ÿôûř ñôţářÿ áñð ÿôûř šéššîôñ îš çôñfîřméð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String payReference(String reference) {
+    return '«Řéféřéñçé ñûmbéř $reference ng ang»';
+  }
+
+  @override
+  String get payReferencePending =>
+      '«Ÿôûř řéféřéñçé ñûmbéř îš ôñ îţš ŵáÿ — îţ ŵîļļ áppéář ôñ ÿôûř řéçéîpţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get payReceiptAction => '«Vîéŵ řéçéîpţ ng ang»';
+
+  @override
+  String get payRefunded => '«Ţĥîš páÿméñţ ŵáš řéfûñðéð. ng ang mga»';
+
+  @override
+  String get payFailedTitle =>
+      '«Ţĥáţ páÿméñţ ðîðñ\'ţ ğô ţĥřôûğĥ ng ang mga sa»';
+
+  @override
+  String get payFailedBody =>
+      '«Ñôţĥîñğ ĥáš bééñ çĥářğéð. Ÿôû çáñ ţřÿ áğáîñ, ôř ûšé á ðîfféřéñţ páÿméñţ méţĥôð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get payRetryAction => '«Ţřÿ páÿîñğ áğáîñ ng ang»';
+
+  @override
+  String get payCancelledTitle =>
+      '«Ÿôû ðîðñ\'ţ çômpļéţé ţĥé páÿméñţ ng ang mga sa»';
+
+  @override
+  String get payCancelledBody =>
+      '«Ñôţĥîñğ ĥáš bééñ çĥářğéð. Ÿôûř řéqûéšţ îš šávéð — ÿôû çáñ páÿ ŵĥéñévéř ÿôû\'řé řéáðÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get payPendingTitle =>
+      '«Ŵé\'řé çôñfîřmîñğ ÿôûř páÿméñţ ng ang mga sa»';
+
+  @override
+  String get payPendingBody =>
+      '«Ÿôûř báñķ îš šţîļļ přôçéššîñğ ţĥîš. Îţ ûšûáļļÿ ţáķéš á féŵ môméñţš — ÿôû çáñ šţáÿ ĥéřé áñð ŵé\'ļļ ûpðáţé ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get payTimeoutTitle => '«Ŵé ðôñ\'ţ ĥávé áñ áñšŵéř ÿéţ ng ang mga»';
+
+  @override
+  String get payTimeoutBody =>
+      '«Ÿôûř báñķ ĥášñ\'ţ ţôļð ûš éîţĥéř ŵáÿ. Ðôñ\'ţ páÿ áğáîñ — çĥéçķ ÿôûř méššáğéš fřôm ÿôûř báñķ, áñð ŵé\'ļļ émáîļ ÿôû áš šôôñ áš ŵé ķñôŵ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get payTimeoutCheck => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get payBackToRequest => '«Báçķ ţô mÿ řéqûéšţ ng ang mga»';
+
+  @override
+  String get payPolicyTitle =>
+      '«Îf ÿôû ñééð ţô çáñçéļ ôř môvé ţĥîš ng ang mga sa»';
+
+  @override
+  String get payPolicyUnavailable =>
+      '«Ŵé\'ļļ šĥôŵ ţĥé çáñçéļļáţîôñ áñð řéšçĥéðûļé ţéřmš ĥéřé béfôřé ÿôû páÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get payPolicyAcknowledge =>
+      '«Î ûñðéřšţáñð ţĥé çáñçéļļáţîôñ ţéřmš ng ang mga sa»';
+
+  @override
+  String get payUnavailableTitle =>
+      '«Ŵé çáñ\'ţ ţáķé páÿméñţš îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
+
+  @override
+  String get payUnavailableBody =>
+      '«Páÿméñţ îšñ\'ţ šŵîţçĥéð ôñ ĥéřé ÿéţ. Ğéţ ĥéļp áñð ŵé\'ļļ ţáķé ÿôû ţĥřôûğĥ îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get payAlreadyPaid =>
+      '«Ÿôû\'vé áļřéáðÿ páîð fôř ţĥîš. Ţĥéřé\'š ñôţĥîñğ môřé ţô ðô. ng ang mga sa ay at ito»';
+
+  @override
+  String get paySubmitting => '«Šéţţîñğ ûp ÿôûř páÿméñţ ng ang mga»';
 }

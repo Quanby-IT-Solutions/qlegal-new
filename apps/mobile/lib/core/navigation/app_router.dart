@@ -19,6 +19,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -77,6 +78,9 @@ class AppRoutes {
   /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
   /// which ONB-3 reserved and ONB-10 has been routing to.
   static const requestWizard = '/request/new';
+
+  /// REQ-2 — payment for a notarisation request.
+  static const requestPayment = '/request/payment';
 
   /// AUTH-3 — the "Can't get in?" chooser (FR-AU-07).
   static const recovery = '/login/recovery';
@@ -308,6 +312,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
         builder: (context, state) => const RequestWizardRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.requestPayment,
+        name: AppRoutes.requestPayment,
+        builder: (context, state) => const PaymentRoute(),
       ),
       GoRoute(
         path: AppRoutes.identityIntro,

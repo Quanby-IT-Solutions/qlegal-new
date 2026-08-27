@@ -2897,6 +2897,174 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Continue to payment'**
   String get reqReviewConfirm;
+
+  /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re going to our payment page'**
+  String get payHandoffTitle;
+
+  /// REQ-2 / FR-REQ-06 — signals the secure page and promises a definite outcome on return, which is the user story in one sentence. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll open a secure page to take your payment. When you\'re done, come back here and we\'ll tell you straight away whether it went through.'**
+  String get payHandoffBody;
+
+  /// REQ-2 — names where the tap goes.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to the payment page'**
+  String get payHandoffAction;
+
+  /// REQ-2 — the amount, restated at the hand-off so the last thing the user reads before leaving is what they will be charged.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re paying {amount}'**
+  String payAmount(String amount);
+
+  /// REQ-2 / FR-REQ-07 — outcome 1 of 5. Unambiguous: the user story asks for 'paid or not paid'.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid — thank you'**
+  String get paySuccessTitle;
+
+  /// REQ-2 — says what happened next, so the user does not wonder whether anything else is required. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment went through. We\'ve told your notary and your session is confirmed.'**
+  String get paySuccessBody;
+
+  /// REQ-2 / FR-REQ-08 — the number the user quotes to support.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference number {reference}'**
+  String payReference(String reference);
+
+  /// REQ-2 / FR-REQ-08 — used when the gateway has not issued one yet. A success screen with an invented reference is worse than one that says the number is coming: the user writes it down and it matches nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reference number is on its way — it will appear on your receipt.'**
+  String get payReferencePending;
+
+  /// REQ-2 / FR-REQ-08 — the receipt, retrievable in-app.
+  ///
+  /// In en, this message translates to:
+  /// **'View receipt'**
+  String get payReceiptAction;
+
+  /// REQ-2 — a refunded payment still happened. Stated on the success screen rather than reported as 'not paid', which would be the ambiguity FR-REQ-07 removes.
+  ///
+  /// In en, this message translates to:
+  /// **'This payment was refunded.'**
+  String get payRefunded;
+
+  /// REQ-2 / FR-REQ-07 — outcome 2 of 5. Names the payment, not the user.
+  ///
+  /// In en, this message translates to:
+  /// **'That payment didn\'t go through'**
+  String get payFailedTitle;
+
+  /// REQ-2 — the first clause is what the user most needs to hear. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been charged. You can try again, or use a different payment method.'**
+  String get payFailedBody;
+
+  /// REQ-2 / FR-REQ-07 / NFR-OFF-07 — the explicit confirmation. Payment is never retried without this tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Try paying again'**
+  String get payRetryAction;
+
+  /// REQ-2 / FR-REQ-07 — outcome 3 of 5. Not an error: nothing went wrong, and a red screen would be the app blaming someone who changed their mind.
+  ///
+  /// In en, this message translates to:
+  /// **'You didn\'t complete the payment'**
+  String get payCancelledTitle;
+
+  /// REQ-2 — says the work is not lost, which is what stops a cancelled payment becoming an abandoned request. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been charged. Your request is saved — you can pay whenever you\'re ready.'**
+  String get payCancelledBody;
+
+  /// REQ-2 / FR-REQ-07 — outcome 4 of 5.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re confirming your payment'**
+  String get payPendingTitle;
+
+  /// REQ-2 — the technical note forbids leaving the user on an indeterminate screen, so the screen says it is resolving itself. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your bank is still processing this. It usually takes a few moments — you can stay here and we\'ll update this screen.'**
+  String get payPendingBody;
+
+  /// REQ-2 / FR-REQ-07 — outcome 5 of 5. Honest: the app stopped waiting, and says so rather than pretending to know.
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t have an answer yet'**
+  String get payTimeoutTitle;
+
+  /// REQ-2 — 'don't pay again' is the most important sentence on this screen: a second payment while the first is unresolved is how someone is charged twice. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your bank hasn\'t told us either way. Don\'t pay again — check your messages from your bank, and we\'ll email you as soon as we know.'**
+  String get payTimeoutBody;
+
+  /// REQ-2 — asks the server once more. A GET, so it is safe; it is not a second payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get payTimeoutCheck;
+
+  /// REQ-2 / SF-26 — every outcome screen has a way onward.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to my request'**
+  String get payBackToRequest;
+
+  /// REQ-2 / FR-REQ-09 — the cancellation and reschedule policy, headed plainly.
+  ///
+  /// In en, this message translates to:
+  /// **'If you need to cancel or move this'**
+  String get payPolicyTitle;
+
+  /// REQ-2 / FR-REQ-09 — shown while the policy text is unconfirmed. The terms are the Client's; inventing them would be the Developer writing a refund policy. See WN-046.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll show the cancellation and reschedule terms here before you pay.'**
+  String get payPolicyUnavailable;
+
+  /// REQ-2 / FR-REQ-09 — stated plainly BEFORE confirmation, and affirmatively acknowledged rather than assumed from continuing.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand the cancellation terms'**
+  String get payPolicyAcknowledge;
+
+  /// REQ-2 / INT-06 — the merchant configuration and sandbox are Client-supplied. Says the app cannot, never that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t take payments in the app yet'**
+  String get payUnavailableTitle;
+
+  /// REQ-2 / SF-26 — a forward path rather than a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment isn\'t switched on here yet. Get help and we\'ll take you through it.'**
+  String get payUnavailableBody;
+
+  /// REQ-2 / FR-REQ-07 — why the payment control is unavailable once a payment has succeeded. SF-08 requires a disabled control to say why; without this the user taps a dead button and concludes the app is broken — on the one screen where they most need certainty.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve already paid for this. There\'s nothing more to do.'**
+  String get payAlreadyPaid;
+
+  /// REQ-2 — why the control is unavailable while a request is in flight (SF-08, FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up your payment'**
+  String get paySubmitting;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
