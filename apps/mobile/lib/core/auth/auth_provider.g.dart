@@ -1,0 +1,550 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'auth_provider.dart';
+
+// **************************************************************************
+// RiverpodGenerator
+// **************************************************************************
+
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// ignore_for_file: type=lint, type=warning
+/// The Keychain/Keystore-backed vault session material lives in.
+///
+/// Its own provider, separate from FND-6's, so the namespace boundary D-02 requires is
+/// visible in the wiring rather than only in a comment.
+
+@ProviderFor(authSecureStorage)
+const authSecureStorageProvider = AuthSecureStorageProvider._();
+
+/// The Keychain/Keystore-backed vault session material lives in.
+///
+/// Its own provider, separate from FND-6's, so the namespace boundary D-02 requires is
+/// visible in the wiring rather than only in a comment.
+
+final class AuthSecureStorageProvider
+    extends
+        $FunctionalProvider<
+          SecureKeyValueStore,
+          SecureKeyValueStore,
+          SecureKeyValueStore
+        >
+    with $Provider<SecureKeyValueStore> {
+  /// The Keychain/Keystore-backed vault session material lives in.
+  ///
+  /// Its own provider, separate from FND-6's, so the namespace boundary D-02 requires is
+  /// visible in the wiring rather than only in a comment.
+  const AuthSecureStorageProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'authSecureStorageProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$authSecureStorageHash();
+
+  @$internal
+  @override
+  $ProviderElement<SecureKeyValueStore> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  SecureKeyValueStore create(Ref ref) {
+    return authSecureStorage(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SecureKeyValueStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SecureKeyValueStore>(value),
+    );
+  }
+}
+
+String _$authSecureStorageHash() => r'b9ce664d7b3bc751fbd3199c1277c01dde79458a';
+
+/// The only code that touches session material (D-02, SEC-02).
+
+@ProviderFor(tokenStore)
+const tokenStoreProvider = TokenStoreProvider._();
+
+/// The only code that touches session material (D-02, SEC-02).
+
+final class TokenStoreProvider
+    extends $FunctionalProvider<TokenStore, TokenStore, TokenStore>
+    with $Provider<TokenStore> {
+  /// The only code that touches session material (D-02, SEC-02).
+  const TokenStoreProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'tokenStoreProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$tokenStoreHash();
+
+  @$internal
+  @override
+  $ProviderElement<TokenStore> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  TokenStore create(Ref ref) {
+    return tokenStore(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(TokenStore value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<TokenStore>(value),
+    );
+  }
+}
+
+String _$tokenStoreHash() => r'45e0c7c195dce3a7d85d40a2ae2093e8b749cd43';
+
+/// The bearer-token transport.
+///
+/// **Open item INT-02 / risk R-01: the published `/api/v1` has no bearer path**, so what
+/// ships refuses rather than pretending. Overriding this provider is the entire
+/// integration surface once the contract in `auth-1-client-interface.md` lands.
+
+@ProviderFor(authClient)
+const authClientProvider = AuthClientProvider._();
+
+/// The bearer-token transport.
+///
+/// **Open item INT-02 / risk R-01: the published `/api/v1` has no bearer path**, so what
+/// ships refuses rather than pretending. Overriding this provider is the entire
+/// integration surface once the contract in `auth-1-client-interface.md` lands.
+
+final class AuthClientProvider
+    extends $FunctionalProvider<AuthClient, AuthClient, AuthClient>
+    with $Provider<AuthClient> {
+  /// The bearer-token transport.
+  ///
+  /// **Open item INT-02 / risk R-01: the published `/api/v1` has no bearer path**, so what
+  /// ships refuses rather than pretending. Overriding this provider is the entire
+  /// integration surface once the contract in `auth-1-client-interface.md` lands.
+  const AuthClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'authClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$authClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<AuthClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  AuthClient create(Ref ref) {
+    return authClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AuthClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AuthClient>(value),
+    );
+  }
+}
+
+String _$authClientHash() => r'18fd73a63d65964c7d148827d7820722b8b363a4';
+
+/// Everything sign-out removes (FR-AU-05, SEC-05).
+
+@ProviderFor(signOutPurge)
+const signOutPurgeProvider = SignOutPurgeProvider._();
+
+/// Everything sign-out removes (FR-AU-05, SEC-05).
+
+final class SignOutPurgeProvider
+    extends $FunctionalProvider<SignOutPurge, SignOutPurge, SignOutPurge>
+    with $Provider<SignOutPurge> {
+  /// Everything sign-out removes (FR-AU-05, SEC-05).
+  const SignOutPurgeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'signOutPurgeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$signOutPurgeHash();
+
+  @$internal
+  @override
+  $ProviderElement<SignOutPurge> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SignOutPurge create(Ref ref) {
+    return signOutPurge(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SignOutPurge value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SignOutPurge>(value),
+    );
+  }
+}
+
+String _$signOutPurgeHash() => r'7eee7e733f85464199dbccad06a7ec38554e10d4';
+
+/// The single session notifier every guarded route reads (D-02).
+
+@ProviderFor(sessionController)
+const sessionControllerProvider = SessionControllerProvider._();
+
+/// The single session notifier every guarded route reads (D-02).
+
+final class SessionControllerProvider
+    extends
+        $FunctionalProvider<
+          SessionController,
+          SessionController,
+          SessionController
+        >
+    with $Provider<SessionController> {
+  /// The single session notifier every guarded route reads (D-02).
+  const SessionControllerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionControllerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionControllerHash();
+
+  @$internal
+  @override
+  $ProviderElement<SessionController> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  SessionController create(Ref ref) {
+    return sessionController(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SessionController value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SessionController>(value),
+    );
+  }
+}
+
+String _$sessionControllerHash() => r'e1822f37d74c6bdbeafbcee3e21a15f1ffaf718d';
+
+/// The session status, as a value widgets can watch.
+
+@ProviderFor(SessionStatusController)
+const sessionStatusControllerProvider = SessionStatusControllerProvider._();
+
+/// The session status, as a value widgets can watch.
+final class SessionStatusControllerProvider
+    extends $NotifierProvider<SessionStatusController, SessionStatus> {
+  /// The session status, as a value widgets can watch.
+  const SessionStatusControllerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionStatusControllerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionStatusControllerHash();
+
+  @$internal
+  @override
+  SessionStatusController create() => SessionStatusController();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SessionStatus value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SessionStatus>(value),
+    );
+  }
+}
+
+String _$sessionStatusControllerHash() =>
+    r'da219d0c77ec4e2c9fc241040893ae1b3f99ff16';
+
+/// The session status, as a value widgets can watch.
+
+abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
+  SessionStatus build();
+  @$mustCallSuper
+  @override
+  void runBuild() {
+    final created = build();
+    final ref = this.ref as $Ref<SessionStatus, SessionStatus>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<SessionStatus, SessionStatus>,
+              SessionStatus,
+              Object?,
+              Object?
+            >;
+    element.handleValue(ref, created);
+  }
+}
+
+/// FR-AU-01, as a single predicate for the router to redirect on.
+
+@ProviderFor(hasValidSession)
+const hasValidSessionProvider = HasValidSessionProvider._();
+
+/// FR-AU-01, as a single predicate for the router to redirect on.
+
+final class HasValidSessionProvider
+    extends $FunctionalProvider<bool, bool, bool>
+    with $Provider<bool> {
+  /// FR-AU-01, as a single predicate for the router to redirect on.
+  const HasValidSessionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'hasValidSessionProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$hasValidSessionHash();
+
+  @$internal
+  @override
+  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  bool create(Ref ref) {
+    return hasValidSession(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$hasValidSessionHash() => r'a9447a9b3f147b604b320919f71806c96ce74cb4';
+
+/// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+
+@ProviderFor(biometricAuthenticator)
+const biometricAuthenticatorProvider = BiometricAuthenticatorProvider._();
+
+/// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+
+final class BiometricAuthenticatorProvider
+    extends
+        $FunctionalProvider<
+          BiometricAuthenticator,
+          BiometricAuthenticator,
+          BiometricAuthenticator
+        >
+    with $Provider<BiometricAuthenticator> {
+  /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+  const BiometricAuthenticatorProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'biometricAuthenticatorProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$biometricAuthenticatorHash();
+
+  @$internal
+  @override
+  $ProviderElement<BiometricAuthenticator> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  BiometricAuthenticator create(Ref ref) {
+    return biometricAuthenticator(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(BiometricAuthenticator value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<BiometricAuthenticator>(value),
+    );
+  }
+}
+
+String _$biometricAuthenticatorHash() =>
+    r'3433c8093f73571e3b4c422e51a484754abb420d';
+
+/// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
+
+@ProviderFor(BiometricPreference)
+const biometricPreferenceProvider = BiometricPreferenceProvider._();
+
+/// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
+final class BiometricPreferenceProvider
+    extends $NotifierProvider<BiometricPreference, bool> {
+  /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
+  const BiometricPreferenceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'biometricPreferenceProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$biometricPreferenceHash();
+
+  @$internal
+  @override
+  BiometricPreference create() => BiometricPreference();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$biometricPreferenceHash() =>
+    r'40dabc78cafdcc894b6935b47afd35f56f8b20bc';
+
+/// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
+
+abstract class _$BiometricPreference extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  void runBuild() {
+    final created = build();
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<bool, bool>,
+              bool,
+              Object?,
+              Object?
+            >;
+    element.handleValue(ref, created);
+  }
+}
+
+/// Biometric unlock, configured from the preference.
+///
+/// The preference is a *preference*, not a credential, so it lives in shared preferences
+/// rather than the Keychain — SEC-02 reserves the vault for tokens, and putting a boolean
+/// there would blur a boundary worth keeping sharp.
+
+@ProviderFor(biometricUnlock)
+const biometricUnlockProvider = BiometricUnlockProvider._();
+
+/// Biometric unlock, configured from the preference.
+///
+/// The preference is a *preference*, not a credential, so it lives in shared preferences
+/// rather than the Keychain — SEC-02 reserves the vault for tokens, and putting a boolean
+/// there would blur a boundary worth keeping sharp.
+
+final class BiometricUnlockProvider
+    extends
+        $FunctionalProvider<BiometricUnlock, BiometricUnlock, BiometricUnlock>
+    with $Provider<BiometricUnlock> {
+  /// Biometric unlock, configured from the preference.
+  ///
+  /// The preference is a *preference*, not a credential, so it lives in shared preferences
+  /// rather than the Keychain — SEC-02 reserves the vault for tokens, and putting a boolean
+  /// there would blur a boundary worth keeping sharp.
+  const BiometricUnlockProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'biometricUnlockProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$biometricUnlockHash();
+
+  @$internal
+  @override
+  $ProviderElement<BiometricUnlock> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  BiometricUnlock create(Ref ref) {
+    return biometricUnlock(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(BiometricUnlock value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<BiometricUnlock>(value),
+    );
+  }
+}
+
+String _$biometricUnlockHash() => r'db49d83026d25d90ff4f74097493b91d1b8d00a8';

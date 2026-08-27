@@ -1,0 +1,168 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+
+import '../shell/in_memory_secure_store.dart';
+
+/// The wiring D-02 specifies: one notifier, one token store, nothing else reading it.
+void main() {
+  setUp(TestWidgetsFlutterBinding.ensureInitialized);
+
+  Future<ProviderContainer> makeContainer([
+    Map<String, Object> initial = const <String, Object>{},
+  ]) async {
+    SharedPreferences.setMockInitialValues(initial);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final InMemorySecureStore vault = InMemorySecureStore();
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        authSecureStorageProvider.overrideWithValue(vault),
+        draftSecureStorageProvider.overrideWithValue(vault),
+      ],
+    );
+    addTearDown(container.dispose);
+    return container;
+  }
+
+  group('AUTH1-T19 — one session notifier, shared', () {
+    test(
+      'the controller is a singleton, so two routes cannot disagree',
+      () async {
+        final ProviderContainer container = await makeContainer();
+        expect(
+          container.read(sessionControllerProvider),
+          same(container.read(sessionControllerProvider)),
+        );
+      },
+    );
+
+    test(
+      'the shipped transport is the unimplemented one (INT-02, R-01)',
+      () async {
+        final ProviderContainer container = await makeContainer();
+        expect(
+          container.read(authClientProvider),
+          isA<UnavailableAuthClient>(),
+        );
+      },
+    );
+
+    test('a fresh install has no session, and the router sees that', () async {
+      final ProviderContainer container = await makeContainer();
+      await container.read(sessionControllerProvider).restore();
+
+      expect(container.read(hasValidSessionProvider), isFalse);
+    });
+
+    test(
+      'a restored live session makes the router let the user through',
+      () async {
+        final ProviderContainer container = await makeContainer();
+        await container
+            .read(sessionControllerProvider)
+            .adopt(
+              Session(
+                accessToken: 'a',
+                refreshToken: 'r',
+                expiresAt: DateTime.now().add(const Duration(hours: 6)),
+                accountReference: 'acct',
+              ),
+            );
+
+        expect(container.read(hasValidSessionProvider), isTrue);
+      },
+    );
+  });
+
+  group('AUTH1-T20 — biometric unlock is off until asked for (FR-AU-06)', () {
+    test('default off on a fresh install', () async {
+      final ProviderContainer container = await makeContainer();
+      expect(container.read(biometricPreferenceProvider), isFalse);
+      expect(container.read(biometricUnlockProvider).isEnabled, isFalse);
+    });
+
+    test('a stored preference is honoured, and persists', () async {
+      final ProviderContainer container = await makeContainer(<String, Object>{
+        BiometricPreference.storageKey: true,
+      });
+      expect(container.read(biometricPreferenceProvider), isTrue);
+
+      await container
+          .read(biometricPreferenceProvider.notifier)
+          .set(enabled: false);
+
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(BiometricPreference.storageKey), isFalse);
+    });
+
+    test(
+      'the preference is not a credential, so it is not in the vault',
+      () async {
+        final ProviderContainer container = await makeContainer();
+        await container
+            .read(biometricPreferenceProvider.notifier)
+            .set(enabled: true);
+
+        final InMemorySecureStore vault =
+            container.read(authSecureStorageProvider) as InMemorySecureStore;
+        expect(
+          vault.values.keys.where((String k) => k.contains('biometric')),
+          isEmpty,
+          reason:
+              'SEC-02 reserves the vault for tokens; a boolean blurs the boundary',
+        );
+      },
+    );
+
+    test(
+      'the shipped authenticator offers nothing, so the toggle stays hidden',
+      () async {
+        final ProviderContainer container = await makeContainer();
+        expect(
+          await container.read(biometricUnlockProvider).canBeOffered,
+          isFalse,
+        );
+      },
+    );
+  });
+
+  group('AUTH1-T21 — sign-out purges across every owner', () {
+    test('the purge clears tokens, drafts and the analytics consent', () async {
+      final ProviderContainer container = await makeContainer(<String, Object>{
+        'analytics_consent': 'granted',
+      });
+      final InMemorySecureStore vault =
+          container.read(authSecureStorageProvider) as InMemorySecureStore;
+
+      await container
+          .read(tokenStoreProvider)
+          .write(
+            Session(
+              accessToken: 'a',
+              refreshToken: 'r',
+              expiresAt: DateTime.now().add(const Duration(hours: 1)),
+              accountReference: 'acct',
+            ),
+          );
+      await container.read(draftStoreProvider).save('step', <String, String>{
+        'a': '1',
+      });
+
+      await container.read(signOutPurgeProvider).run();
+
+      expect(vault.values, isEmpty);
+      expect(
+        container.read(analyticsConsentControllerProvider),
+        AnalyticsConsent.unknown,
+        reason:
+            'the consent decision is personal state and goes with the account (SEC-05)',
+      );
+    });
+  });
+}

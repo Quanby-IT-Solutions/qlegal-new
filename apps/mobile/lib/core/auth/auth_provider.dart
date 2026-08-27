@@ -1,0 +1,108 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/biometric_unlock.dart';
+import 'package:mobile/core/auth/session_controller.dart';
+import 'package:mobile/core/auth/sign_out_purge.dart';
+import 'package:mobile/core/auth/token_store.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+
+part 'auth_provider.g.dart';
+
+/// The Keychain/Keystore-backed vault session material lives in.
+///
+/// Its own provider, separate from FND-6's, so the namespace boundary D-02 requires is
+/// visible in the wiring rather than only in a comment.
+@Riverpod(keepAlive: true)
+SecureKeyValueStore authSecureStorage(Ref ref) =>
+    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+
+/// The only code that touches session material (D-02, SEC-02).
+@Riverpod(keepAlive: true)
+TokenStore tokenStore(Ref ref) =>
+    TokenStore(ref.watch(authSecureStorageProvider));
+
+/// The bearer-token transport.
+///
+/// **Open item INT-02 / risk R-01: the published `/api/v1` has no bearer path**, so what
+/// ships refuses rather than pretending. Overriding this provider is the entire
+/// integration surface once the contract in `auth-1-client-interface.md` lands.
+@Riverpod(keepAlive: true)
+AuthClient authClient(Ref ref) => const UnavailableAuthClient();
+
+/// Everything sign-out removes (FR-AU-05, SEC-05).
+@Riverpod(keepAlive: true)
+SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
+  tokens: ref.watch(tokenStoreProvider),
+  drafts: ref.watch(draftStoreProvider),
+  extraPurges: <Future<void> Function()>[
+    // OBS-1's consent decision is personal state, so it goes with the account (SEC-05).
+    () => ref.read(analyticsConsentControllerProvider.notifier).clear(),
+  ],
+);
+
+/// The single session notifier every guarded route reads (D-02).
+@Riverpod(keepAlive: true)
+SessionController sessionController(Ref ref) {
+  final SessionController controller = SessionController(
+    store: ref.watch(tokenStoreProvider),
+    client: ref.watch(authClientProvider),
+    purge: ref.watch(signOutPurgeProvider),
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
+}
+
+/// The session status, as a value widgets can watch.
+@Riverpod(keepAlive: true)
+class SessionStatusController extends _$SessionStatusController {
+  @override
+  SessionStatus build() {
+    final SessionController controller = ref.watch(sessionControllerProvider);
+    void listener() => state = controller.status;
+    controller.addListener(listener);
+    ref.onDispose(() => controller.removeListener(listener));
+    return controller.status;
+  }
+}
+
+/// FR-AU-01, as a single predicate for the router to redirect on.
+@riverpod
+bool hasValidSession(Ref ref) {
+  final SessionStatus status = ref.watch(sessionStatusControllerProvider);
+  return status == SessionStatus.active || status == SessionStatus.expiring;
+}
+
+/// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+@Riverpod(keepAlive: true)
+BiometricAuthenticator biometricAuthenticator(Ref ref) =>
+    const UnavailableBiometricAuthenticator();
+
+/// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
+@Riverpod(keepAlive: true)
+class BiometricPreference extends _$BiometricPreference {
+  static const String storageKey = 'auth_biometric_unlock';
+
+  @override
+  bool build() =>
+      ref.watch(sharedPreferencesProvider).getBool(storageKey) ?? false;
+
+  Future<void> set({required bool enabled}) async {
+    await ref.read(sharedPreferencesProvider).setBool(storageKey, enabled);
+    state = enabled;
+  }
+}
+
+/// Biometric unlock, configured from the preference.
+///
+/// The preference is a *preference*, not a credential, so it lives in shared preferences
+/// rather than the Keychain — SEC-02 reserves the vault for tokens, and putting a boolean
+/// there would blur a boundary worth keeping sharp.
+@riverpod
+BiometricUnlock biometricUnlock(Ref ref) => BiometricUnlock(
+  authenticator: ref.watch(biometricAuthenticatorProvider),
+  isEnabled: ref.watch(biometricPreferenceProvider),
+);

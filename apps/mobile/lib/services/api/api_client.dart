@@ -1,7 +1,6 @@
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/network_policy.dart';
@@ -13,10 +12,12 @@ part 'api_client.g.dart';
 /// Creates a configured [Dio] client.
 ///
 /// - Sets the base URL from [ApiConstants].
-/// - Attaches a [PersistCookieJar] backed by the app's document directory
-///   (via `path_provider`) so Better Auth session cookies survive app restarts.
+/// - Attaches an in-memory cookie jar for the life of the process.
 /// - Attaches an interceptor that reads the session cookie from
-///   [SecureStorageService] and injects it as a header when present.
+///   [SecureStorageService] — Keychain/Keystore-backed — and injects it as a header,
+///   which is what actually carries the session across launches (SEC-02).
+/// - Attaches FND-6's [ShellInterceptor], so nothing above this function ever sees a
+///   protocol-level error (FR-GEN-05).
 Future<Dio> createDio(
   SecureStorageService storage, {
   required ConnectivityMonitor connectivity,
@@ -41,13 +42,16 @@ Future<Dio> createDio(
     ),
   );
 
-  // Persistent cookie jar — cookies are stored on disk so Better Auth
-  // session cookies survive between app launches.
-  final appDocDir = await getApplicationDocumentsDirectory();
-  final cookieJar = PersistCookieJar(
-    storage: FileStorage('${appDocDir.path}/.cookies/'),
-  );
-  dio.interceptors.add(CookieManager(cookieJar));
+  // AUTH-1 / R-17. This was a `PersistCookieJar` writing to
+  // `<app documents>/.cookies/` — plaintext files in a directory iOS includes in device
+  // and iCloud backups by default. Session material there breaches SEC-02 (Keychain and
+  // Keystore **only**), SEC-03 and SEC-04.
+  //
+  // The jar is now in memory. Persistence across launches was never actually its job:
+  // the interceptor below already reads the cookie back from Keychain/Keystore on every
+  // request and writes each `set-cookie` there, so the file store was a second copy of
+  // the same value in the one place it must not be.
+  dio.interceptors.add(CookieManager(CookieJar()));
 
   // Inject persisted cookie header when available
   dio.interceptors.add(

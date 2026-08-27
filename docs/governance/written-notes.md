@@ -917,3 +917,60 @@ mapping boundary handles a protocol exception again.
 conflicts when DSG-1 next issues. Neither blocks further build: AUTH-1's remaining
 dependency on FND-6 is now satisfied, so its outstanding gates are the sign-in screen
 approval and the bearer-token contract (`WN-021`).
+
+---
+
+## WN-024 — AUTH-1's session layer delivered; the screen and the transport held
+
+**Raised by:** AUTH-1 · **TOR:** DES-02, Sec. 3.5, INT-02, SEC-01..05, FR-AU-01..08
+**Refines `WN-021`.** · **Risks:** `R-01` (open), `R-17` (**closed**)
+
+**What changed.** `WN-021` reported AUTH-1 blocked on three gates. FND-6's delivery
+(`WN-023`) removed one. Applying the same test to the remaining two — *does this gate the
+whole ticket or one part of it?* — separates the ticket rather than stopping it.
+
+Six items are in scope. **Five are built**: the secure token store, the session lifecycle,
+expiry with return-path handling, the sign-out purge, and the biometric toggle. The sixth,
+session issuance, is built as far as the seam and stops at the transport.
+
+**Two things remain genuinely held, and only two:**
+
+1. **The sign-in screen.** `mock_signin.png` is unapproved (DES-02). Nothing built here
+   draws it.
+2. **The bearer transport.** The published `/api/v1` still has no `Authorization: Bearer`
+   path. `AuthClient` is that specification expressed as code; `UnavailableAuthClient`
+   ships and **refuses** with a typed failure. A stub returning a fabricated session would
+   be the insecure client-side substitute Sec. 3.5 prohibits, arriving by the back door —
+   so `secure-storage-audit.mjs` fails the build if the transport is implemented while the
+   contract is unanswered. Removing that assertion is part of the ticket that lands the
+   contract, not part of a merge.
+
+**The template's cookie sign-in still works and was not removed.** Replacing a working
+sign-in with one that cannot reach an endpoint would be a regression dressed as progress.
+
+**`R-17` is closed, and my earlier reasoning about it was wrong.** I recorded that the
+plaintext cookie files "close with `R-01`, in AUTH-1, not before", because deleting the jar
+while the backend authenticates by cookie would break sign-in. Inspection shows persistence
+across launches was never that jar's job: the interceptor beside it already reads the cookie
+from Keychain on every request and writes each `set-cookie` there. The file store was a
+second copy of the same value in the one place SEC-02 forbids. It is gone; sign-in is
+unaffected; the audit fails the build if any file-backed credential store reappears.
+
+**The audit is performed, not asserted.** AUTH-1's fourth criterion is phrased *"when
+audited"*, and a criterion phrased that way decays the moment nobody audits. It now runs on
+every build and writes the evidence the Definition of Done asks to be attached —
+credential stores on the filesystem, session material in preferences, undeclared doors to
+the vault, cleartext transport, and whether the transport has been implemented ahead of its
+contract.
+
+**Recommendation.** Two unchanged asks, both external:
+
+1. **Answer `auth-1-client-interface.md` §6.** Unchanged in substance and now the *only*
+   functional blocker: everything above the transport is built and exercised, so the
+   integration is one class and one provider override.
+2. **Approve `mock_signin.png`.** The screen is the remaining scope, and it is a design
+   decision rather than an engineering one.
+
+Neither blocks ONB-1 any longer for its session dependency — `hasValidSession` exists and
+the router can read it. ONB-1's own blocker is open item #13 (`WN-022`), which is untouched
+by this.
