@@ -6,7 +6,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
+import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 
 part 'document_list_route.g.dart';
 
@@ -40,6 +42,54 @@ class DocumentListController extends _$DocumentListController {
     // is empty-and-stale, which renders the offline notice rather than the empty state.
     return cached ??
         const DocumentList(documents: <DocumentSummary>[], isStale: true);
+  }
+
+  /// Renames a document, in the list the user is looking at (FR-DOC-08 AC 3).
+  ///
+  /// **The list updates before the server is told.** The criterion says the new title
+  /// appears "immediately", and a round trip on a slow connection is not immediate. The
+  /// cache is rewritten too, so the new name survives a relaunch rather than reverting to
+  /// the old one the next time the app opens — which would look like the rename having
+  /// silently failed.
+  Future<void> rename(String id, String title) async {
+    final DocumentList? current = state.value;
+    if (current == null) return;
+
+    final DocumentList next = DocumentList(
+      documents: <DocumentSummary>[
+        for (final DocumentSummary document in current.documents)
+          if (document.id == id)
+            DocumentSummary(
+              id: document.id,
+              title: title,
+              status: document.status,
+              reference: document.reference,
+              updatedAt: document.updatedAt,
+            )
+          else
+            document,
+      ],
+      retrievedAt: current.retrievedAt,
+      isStale: current.isStale,
+    );
+    state = AsyncData(next);
+    await ref.read(documentListCacheProvider).save(next);
+  }
+
+  /// Removes a document from the list. Called **only** after SF-24's confirmation.
+  Future<void> remove(String id) async {
+    final DocumentList? current = state.value;
+    if (current == null) return;
+
+    final DocumentList next = DocumentList(
+      documents: current.documents
+          .where((DocumentSummary d) => d.id != id)
+          .toList(),
+      retrievedAt: current.retrievedAt,
+      isStale: current.isStale,
+    );
+    state = AsyncData(next);
+    await ref.read(documentListCacheProvider).save(next);
   }
 
   /// Records what the server said, and caches it for the next launch.
@@ -77,13 +127,48 @@ class DocumentListRoute extends ConsumerWidget {
       ),
       data: (DocumentList value) => DocumentListScreen(
         list: value,
-        // DOC-3 owns preview; until it registers a route, opening is inert rather than
-        // faked. The row still says what it is and what is happening to it.
-        onOpen: (DocumentSummary _) {},
+        onOpen: (DocumentSummary document) =>
+            _openPreview(context, ref, document),
         onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );
   }
 
   static void _ignore(DocumentSummary _) {}
+
+  /// DOC-3's preview, over the list rather than as a tab.
+  ///
+  /// A pushed route, so Back returns to the list with the scroll position and the search
+  /// query intact — a user who opens the wrong document out of twelve should not have to
+  /// find their place again.
+  void _openPreview(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document,
+  ) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => DocumentPreviewScreen(
+          document: PreviewDocument(
+            id: document.id,
+            title: document.title,
+            // DEL-1 fetches the rendered pages; until it does, the preview shows its
+            // honest unavailable state rather than an empty page frame.
+            pageCount: 1,
+          ),
+          onBack: () => Navigator.of(context).pop(),
+          onRename: (String title) => ref
+              .read(documentListControllerProvider.notifier)
+              .rename(document.id, title),
+          onDelete: () async {
+            await ref
+                .read(documentListControllerProvider.notifier)
+                .remove(document.id);
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          onGetHelp: onGetHelp,
+        ),
+      ),
+    );
+  }
 }

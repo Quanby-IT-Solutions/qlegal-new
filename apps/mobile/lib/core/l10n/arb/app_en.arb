@@ -18,6 +18,9 @@
     "description": "Annex A screens 2, 5, 7 — the primary action label."
   },
 
+  "commonCancel": "Cancel",
+  "@commonCancel": { "description": "Shared — abandons an in-progress edit without saving. Added at DOC-3; every later ticket with a two-button form uses it rather than adding its own." },
+
   "commonBack": "Back",
   "@commonBack": {
     "description": "LOC-1 — the FR-GEN-04 Back control's default label. Screens that can name their destination more precisely should."
@@ -1733,5 +1736,80 @@
   "@docListRelativeDays": {
     "description": "DOC-2 — staleness in days. Past a day the exact hour stops mattering and 'yesterday' is what a person would say.",
     "placeholders": { "count": { "type": "num" } }
+  },
+
+  "docPreviewPageOf": "Page {position} of {total}",
+  "@docPreviewPageOf": {
+    "description": "DOC-3 / FR-DOC-07 — the page indicator, verbatim from mock_doc_preview.png.",
+    "placeholders": { "position": { "type": "num" }, "total": { "type": "num" } }
+  },
+
+  "docPreviewPreviousPage": "Previous page",
+  "@docPreviewPreviousPage": { "description": "DOC-3 / SF-14 — page navigation by tap. The mock draws only a forward chevron; both directions are needed, and both are named rather than left as bare arrows (SF-07)." },
+
+  "docPreviewNextPage": "Next page",
+  "@docPreviewNextPage": { "description": "DOC-3 / SF-14 — the tap equivalent of a swipe, which a user with a tremor cannot rely on." },
+
+  "docPreviewZoomIn": "Zoom in",
+  "@docPreviewZoomIn": { "description": "DOC-3 / FR-DOC-07 / SF-14 — the tap equivalent of a pinch. Pinch is a two-finger gesture and is exactly what an arthritic hand cannot do." },
+
+  "docPreviewZoomOut": "Zoom out",
+  "@docPreviewZoomOut": { "description": "DOC-3 — the other half of the zoom control." },
+
+  "docPreviewZoomReset": "Fit to screen",
+  "@docPreviewZoomReset": { "description": "DOC-3 — returns to the whole page. A user who has zoomed in and lost their place needs one tap back, not a reverse pinch." },
+
+  "docPreviewZoomLevel": "Zoom {percent}%",
+  "@docPreviewZoomLevel": {
+    "description": "DOC-3 — announced after a zoom, because a magnification change is silent to a screen reader.",
+    "placeholders": { "percent": { "type": "num" } }
+  },
+
+  "docPreviewUnavailable": "We can't show this document yet",
+  "@docPreviewUnavailable": { "description": "DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong." },
+
+  "docPreviewUnavailableBody": "Downloading documents isn't finished in the app yet. Get help and we'll send you a copy.",
+  "@docPreviewUnavailableBody": { "description": "DOC-3 — the honest unavailable state, with a forward path (SF-26)." },
+
+  "docRenameAction": "Rename",
+  "@docRenameAction": { "description": "DOC-3 / FR-DOC-08 — opens the rename field." },
+
+  "docRenameTitle": "What should we call this?",
+  "@docRenameTitle": { "description": "DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck." },
+
+  "docRenameFieldLabel": "Document name",
+  "@docRenameFieldLabel": { "description": "DOC-3 — the rename field label." },
+
+  "docRenameSave": "Save name",
+  "@docRenameSave": { "description": "DOC-3 — names the outcome rather than saying Save (SF-19)." },
+
+  "docRenameEmpty": "A document needs a name. Type one and we'll save it.",
+  "@docRenameEmpty": { "description": "DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again." },
+
+  "docRenameUnchanged": "That's already its name.",
+  "@docRenameUnchanged": { "description": "DOC-3 — saving without changing anything says so rather than pretending something happened." },
+
+  "docDeleteAction": "Delete",
+  "@docDeleteAction": { "description": "DOC-3 / SF-24 — the entry to the confirmation, never the deletion itself." },
+
+  "docDeleteTitle": "Delete this document?",
+  "@docDeleteTitle": { "description": "DOC-3 / SF-24 — verbatim from mock_doc_preview.png." },
+
+  "docDeleteConsequence": "\"{title}\" will be removed. This cannot be undone.",
+  "@docDeleteConsequence": {
+    "description": "DOC-3 / SF-24 — verbatim from mock_doc_preview.png. NAMES the document and states irreversibility, which are two of the four clauses SF-24 requires.",
+    "placeholders": { "title": { "type": "String", "example": "Deed of Sale.pdf" } }
+  },
+
+  "docDeleteConfirm": "Delete document",
+  "@docDeleteConfirm": { "description": "DOC-3 / SF-24 — the destructive verb, verbatim from the mock and from the criterion. Never OK, never Yes." },
+
+  "docDeleteKeep": "Keep it",
+  "@docDeleteKeep": { "description": "DOC-3 / SF-24 — the safe option, verbatim from the mock. Presented first." },
+
+  "docDeleteDone": "\"{title}\" was deleted.",
+  "@docDeleteDone": {
+    "description": "DOC-3 — announced after the deletion, because a screen disappearing is not the same as being told what happened.",
+    "placeholders": { "title": { "type": "String", "example": "Deed of Sale.pdf" } }
   }
 }

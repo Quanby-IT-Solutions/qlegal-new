@@ -18,6 +18,9 @@ class AppL10nEn extends AppL10n {
   String get commonContinue => 'Continue';
 
   @override
+  String get commonCancel => 'Cancel';
+
+  @override
   String get commonBack => 'Back';
 
   @override
@@ -1329,6 +1332,79 @@ class AppL10nEn extends AppL10n {
     );
     return '$_temp0';
   }
+
+  @override
+  String docPreviewPageOf(num position, num total) {
+    return 'Page $position of $total';
+  }
+
+  @override
+  String get docPreviewPreviousPage => 'Previous page';
+
+  @override
+  String get docPreviewNextPage => 'Next page';
+
+  @override
+  String get docPreviewZoomIn => 'Zoom in';
+
+  @override
+  String get docPreviewZoomOut => 'Zoom out';
+
+  @override
+  String get docPreviewZoomReset => 'Fit to screen';
+
+  @override
+  String docPreviewZoomLevel(num percent) {
+    return 'Zoom $percent%';
+  }
+
+  @override
+  String get docPreviewUnavailable => 'We can\'t show this document yet';
+
+  @override
+  String get docPreviewUnavailableBody =>
+      'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.';
+
+  @override
+  String get docRenameAction => 'Rename';
+
+  @override
+  String get docRenameTitle => 'What should we call this?';
+
+  @override
+  String get docRenameFieldLabel => 'Document name';
+
+  @override
+  String get docRenameSave => 'Save name';
+
+  @override
+  String get docRenameEmpty =>
+      'A document needs a name. Type one and we\'ll save it.';
+
+  @override
+  String get docRenameUnchanged => 'That\'s already its name.';
+
+  @override
+  String get docDeleteAction => 'Delete';
+
+  @override
+  String get docDeleteTitle => 'Delete this document?';
+
+  @override
+  String docDeleteConsequence(String title) {
+    return '\"$title\" will be removed. This cannot be undone.';
+  }
+
+  @override
+  String get docDeleteConfirm => 'Delete document';
+
+  @override
+  String get docDeleteKeep => 'Keep it';
+
+  @override
+  String docDeleteDone(String title) {
+    return '\"$title\" was deleted.';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -1343,6 +1419,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get commonContinue => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get commonCancel => '«Çáñçéļ ng»';
 
   @override
   String get commonBack => '«Báçķ ng»';
@@ -2702,5 +2781,79 @@ class AppL10nEnXa extends AppL10nEn {
       one: 'ÿéšţéřðáÿ',
     );
     return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String docPreviewPageOf(num position, num total) {
+    return '«Páğé $position ôf $total ng ang»';
+  }
+
+  @override
+  String get docPreviewPreviousPage => '«Přévîôûš páğé ng ang»';
+
+  @override
+  String get docPreviewNextPage => '«Ñéxţ páğé ng ang»';
+
+  @override
+  String get docPreviewZoomIn => '«Žôôm îñ ng»';
+
+  @override
+  String get docPreviewZoomOut => '«Žôôm ôûţ ng ang»';
+
+  @override
+  String get docPreviewZoomReset => '«Fîţ ţô šçřééñ ng ang»';
+
+  @override
+  String docPreviewZoomLevel(num percent) {
+    return '«Žôôm $percent% ng»';
+  }
+
+  @override
+  String get docPreviewUnavailable =>
+      '«Ŵé çáñ\'ţ šĥôŵ ţĥîš ðôçûméñţ ÿéţ ng ang mga sa»';
+
+  @override
+  String get docPreviewUnavailableBody =>
+      '«Ðôŵñļôáðîñğ ðôçûméñţš îšñ\'ţ fîñîšĥéð îñ ţĥé ápp ÿéţ. Ğéţ ĥéļp áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get docRenameAction => '«Řéñámé ng»';
+
+  @override
+  String get docRenameTitle => '«Ŵĥáţ šĥôûļð ŵé çáļļ ţĥîš? ng ang mga»';
+
+  @override
+  String get docRenameFieldLabel => '«Ðôçûméñţ ñámé ng ang»';
+
+  @override
+  String get docRenameSave => '«Šávé ñámé ng ang»';
+
+  @override
+  String get docRenameEmpty =>
+      '«Á ðôçûméñţ ñééðš á ñámé. Ţÿpé ôñé áñð ŵé\'ļļ šávé îţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get docRenameUnchanged => '«Ţĥáţ\'š áļřéáðÿ îţš ñámé. ng ang mga»';
+
+  @override
+  String get docDeleteAction => '«Ðéļéţé ng»';
+
+  @override
+  String get docDeleteTitle => '«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»';
+
+  @override
+  String docDeleteConsequence(String title) {
+    return '«\"$title\" ŵîļļ bé řémôvéð. Ţĥîš çáññôţ bé ûñðôñé. ng ang mga sa ay»';
+  }
+
+  @override
+  String get docDeleteConfirm => '«Ðéļéţé ðôçûméñţ ng ang»';
+
+  @override
+  String get docDeleteKeep => '«Ķéép îţ ng»';
+
+  @override
+  String docDeleteDone(String title) {
+    return '«\"$title\" ŵáš ðéļéţéð. ng ang»';
   }
 }

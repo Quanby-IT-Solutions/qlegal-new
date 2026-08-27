@@ -1851,3 +1851,63 @@ The search field required an ambient `Scaffold`. In the app the screen sits insi
 `QAppShell`, so it worked — and it failed the moment the evidence harness mounted the
 screen directly. A screen that renders only when someone else supplies the ancestor breaks
 on its first reuse; it now provides its own transparent `Material`.
+
+---
+
+## WN-044 — DOC-3: SF-24 was already a component, and the guard-rail scale found two layout defects
+
+**Raised:** DOC-3 · **Status:** delivered · **Severity:** S3
+**References:** FR-DOC-07, FR-DOC-08; SF-03, SF-14, SF-24; `mock_doc_preview.png`
+
+### The confirmation was not written here, and that is the point
+
+FND-1 built `QConfirmationDialog` with DOC-3 named in its own doc comment, and the ticket's
+technical note says *"Reuse the confirmation component from FND-1 — do not hand-roll a
+dialog."* All four SF-24 clauses are enforced by the component rather than by this screen:
+the title names the object, the consequence is required, the safe option renders **above**
+the destructive one, and `QButton.destructive` refuses "OK", "Yes" and "Confirm" outright.
+
+DOC-3 supplies only the words, and they are `mock_doc_preview.png`'s verbatim: *"Delete
+this document?"*, *"«Deed of Sale.pdf» will be removed. This cannot be undone."*, *"Keep
+it"*, *"Delete document"*. A test asserts the generic verbs never appear and that the safe
+option sits first in both reading and traversal order.
+
+### Every gesture has a button, because the gestures are the problem
+
+FR-DOC-07 asks for pinch-zoom; SF-14 asks that large controls have "a simple-tap
+equivalent". Preview is where those meet: **pinch is a two-finger gesture and swipe-to-page
+is a drag**, and the user this product is written for may have neither the grip for one nor
+the steadiness for the other. Both gestures are kept — they are what most people reach for
+— and each has a labelled button beside it. Zoom steps **multiplicatively**, so each tap
+makes the same visible difference; a fixed increment is a jump at 1× and imperceptible at
+3.5×. "Fit to screen" exists because a user who has zoomed in and lost their place needs one
+tap back, not a reverse pinch.
+
+Two additions the mock does not show, both required by the criteria rather than invented:
+a **Previous page** control (the mock draws only a forward chevron) and a **zoom
+announcement**, because a magnification change is otherwise silent to a screen reader.
+
+### The 3.1× guard rail found two real defects
+
+Both were invisible at 100% and would have shipped:
+
+* **The document title truncated at 200%.** It had `TextOverflow.ellipsis`, which SF-03
+  prohibits — and of everything on this screen the title is what tells the user they opened
+  the right document. It wraps now.
+* **The whole body overflowed vertically at 3.1×.** The page area, the two control rows and
+  the two actions are together taller than the screen once the text grows. The body scrolls
+  now and the page takes a *share* of the viewport rather than a fixed height, which is
+  SF-03's "reflow and scroll rather than shrink" applied literally. The action row also
+  reflows to a column past 130%, the same threshold `QOptionTile` uses.
+
+### Rename updates the list before the server is told
+
+AC 3 says the new title appears in the DOC-2 list "immediately", and a round trip on a slow
+connection is not immediate. The controller rewrites the list **and the cache**, so the new
+name survives a relaunch rather than reverting — which would look like the rename having
+silently failed. The name is trimmed and nothing else: a rename that quietly rewrites what
+the user typed is one they will not trust with anything else.
+
+**Preview has no pages to show yet.** Fetching the rendered document is DEL-1's, and
+`/api/v1` still needs the session cookie `R-01` is waiting on, so the screen shows its
+honest unavailable state with a route to support rather than an empty page frame.

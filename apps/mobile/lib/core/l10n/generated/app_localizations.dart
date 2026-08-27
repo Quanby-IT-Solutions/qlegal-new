@@ -114,6 +114,12 @@ abstract class AppL10n {
   /// **'Continue'**
   String get commonContinue;
 
+  /// Shared — abandons an in-progress edit without saving. Added at DOC-3; every later ticket with a two-button form uses it rather than adding its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get commonCancel;
+
   /// LOC-1 — the FR-GEN-04 Back control's default label. Screens that can name their destination more precisely should.
   ///
   /// In en, this message translates to:
@@ -2327,6 +2333,132 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{count, plural, =1{yesterday} other{{count} days ago}}'**
   String docListRelativeDays(num count);
+
+  /// DOC-3 / FR-DOC-07 — the page indicator, verbatim from mock_doc_preview.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {position} of {total}'**
+  String docPreviewPageOf(num position, num total);
+
+  /// DOC-3 / SF-14 — page navigation by tap. The mock draws only a forward chevron; both directions are needed, and both are named rather than left as bare arrows (SF-07).
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get docPreviewPreviousPage;
+
+  /// DOC-3 / SF-14 — the tap equivalent of a swipe, which a user with a tremor cannot rely on.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get docPreviewNextPage;
+
+  /// DOC-3 / FR-DOC-07 / SF-14 — the tap equivalent of a pinch. Pinch is a two-finger gesture and is exactly what an arthritic hand cannot do.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get docPreviewZoomIn;
+
+  /// DOC-3 — the other half of the zoom control.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get docPreviewZoomOut;
+
+  /// DOC-3 — returns to the whole page. A user who has zoomed in and lost their place needs one tap back, not a reverse pinch.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit to screen'**
+  String get docPreviewZoomReset;
+
+  /// DOC-3 — announced after a zoom, because a magnification change is silent to a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom {percent}%'**
+  String docPreviewZoomLevel(num percent);
+
+  /// DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t show this document yet'**
+  String get docPreviewUnavailable;
+
+  /// DOC-3 — the honest unavailable state, with a forward path (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading documents isn\'t finished in the app yet. Get help and we\'ll send you a copy.'**
+  String get docPreviewUnavailableBody;
+
+  /// DOC-3 / FR-DOC-08 — opens the rename field.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get docRenameAction;
+
+  /// DOC-3 — the rename prompt. Asks rather than instructs. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'What should we call this?'**
+  String get docRenameTitle;
+
+  /// DOC-3 — the rename field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Document name'**
+  String get docRenameFieldLabel;
+
+  /// DOC-3 — names the outcome rather than saying Save (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Save name'**
+  String get docRenameSave;
+
+  /// DOC-3 — an empty name is refused before it is sent. A document called nothing is one the user cannot find again.
+  ///
+  /// In en, this message translates to:
+  /// **'A document needs a name. Type one and we\'ll save it.'**
+  String get docRenameEmpty;
+
+  /// DOC-3 — saving without changing anything says so rather than pretending something happened.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s already its name.'**
+  String get docRenameUnchanged;
+
+  /// DOC-3 / SF-24 — the entry to the confirmation, never the deletion itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get docDeleteAction;
+
+  /// DOC-3 / SF-24 — verbatim from mock_doc_preview.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this document?'**
+  String get docDeleteTitle;
+
+  /// DOC-3 / SF-24 — verbatim from mock_doc_preview.png. NAMES the document and states irreversibility, which are two of the four clauses SF-24 requires.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{title}\" will be removed. This cannot be undone.'**
+  String docDeleteConsequence(String title);
+
+  /// DOC-3 / SF-24 — the destructive verb, verbatim from the mock and from the criterion. Never OK, never Yes.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete document'**
+  String get docDeleteConfirm;
+
+  /// DOC-3 / SF-24 — the safe option, verbatim from the mock. Presented first.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get docDeleteKeep;
+
+  /// DOC-3 — announced after the deletion, because a screen disappearing is not the same as being told what happened.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{title}\" was deleted.'**
+  String docDeleteDone(String title);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

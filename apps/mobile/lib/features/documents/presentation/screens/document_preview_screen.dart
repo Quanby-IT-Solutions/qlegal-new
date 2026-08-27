@@ -1,0 +1,451 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/domain/document_preview.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Read a document, rename it, delete it (DOC-3, FR-DOC-07, FR-DOC-08, SF-24).
+///
+/// **Every gesture has a button.** SF-14 requires "large controls each with a simple-tap
+/// equivalent", and preview is where that rule bites hardest: pinch-to-zoom is a
+/// two-finger gesture and swipe-to-page is a drag. Both are kept — they are what most
+/// people reach for — and both have a labelled button beside them, because the user this
+/// product is written for may have neither the grip for a pinch nor the steadiness for a
+/// swipe.
+class DocumentPreviewScreen extends StatefulWidget {
+  const DocumentPreviewScreen({
+    super.key,
+    required this.document,
+    required this.onBack,
+    required this.onRename,
+    required this.onDelete,
+    required this.onGetHelp,
+  });
+
+  final PreviewDocument document;
+  final VoidCallback onBack;
+
+  /// Called with the accepted new title. Validation happens before this (FR-DOC-08).
+  final void Function(String title) onRename;
+
+  /// Called **only** after the SF-24 confirmation has been given.
+  final VoidCallback onDelete;
+
+  final VoidCallback onGetHelp;
+
+  @override
+  State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
+}
+
+class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
+  late PreviewPosition _position = PreviewPosition(
+    pageIndex: 0,
+    pageCount: widget.document.pageCount,
+  );
+  PreviewZoom _zoom = const PreviewZoom.fitted();
+  final TransformationController _transform = TransformationController();
+  bool _renaming = false;
+  late final TextEditingController _title = TextEditingController(
+    text: widget.document.title,
+  );
+  String? _renameError;
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    _title.dispose();
+    super.dispose();
+  }
+
+  void _applyZoom(PreviewZoom next) {
+    setState(() {
+      _zoom = next;
+      // `scaleByDouble` rather than the deprecated `scale`: uniform on all three axes,
+      // which is what a page zoom is.
+      _transform.value = Matrix4.identity()
+        ..scaleByDouble(next.scale, next.scale, next.scale, 1);
+    });
+    // A magnification change is silent to a screen reader, so it is announced.
+    QSemantics.announce(
+      context,
+      context.l10n.docPreviewZoomLevel(next.percent),
+    );
+  }
+
+  Future<void> _confirmDelete() async {
+    final AppL10n l10n = context.l10n;
+    // FND-1's component, never a hand-rolled dialog — the technical note says so, and it
+    // is what enforces SF-24's four clauses rather than leaving them to this screen.
+    final bool confirmed = await QConfirmationDialog.show(
+      context,
+      title: l10n.docDeleteTitle,
+      consequence: l10n.docDeleteConsequence(widget.document.title),
+      confirmLabel: l10n.docDeleteConfirm,
+      cancelLabel: l10n.docDeleteKeep,
+    );
+    if (!confirmed || !mounted) return;
+
+    QSemantics.announce(context, l10n.docDeleteDone(widget.document.title));
+    widget.onDelete();
+  }
+
+  void _saveName() {
+    final AppL10n l10n = context.l10n;
+    final RenameRejection? rejection = DocumentRename.reject(
+      current: widget.document.title,
+      proposed: _title.text,
+    );
+    if (rejection != null) {
+      setState(
+        () => _renameError = switch (rejection) {
+          RenameRejection.empty => l10n.docRenameEmpty,
+          RenameRejection.unchanged => l10n.docRenameUnchanged,
+        },
+      );
+      return;
+    }
+    setState(() {
+      _renaming = false;
+      _renameError = null;
+    });
+    widget.onRename(DocumentRename.normalise(_title.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'documents',
+      step: 'document_preview',
+      index: 1,
+      count: 1,
+      child: Material(
+        // Its own, so the rename field does not depend on an ancestor this screen does
+        // not own — the reuse failure DOC-2 hit.
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.sm),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                    ),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        // No ellipsis. SF-03 requires layouts to "reflow and scroll
+                        // rather than shrink text", and a truncated document name at 200%
+                        // is the one piece of text on this screen the user most needs to
+                        // read — it is how they know they opened the right document.
+                        child: Text(
+                          widget.document.title,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // **The body scrolls (SF-03).** At the 3.1x guard-rail scale the controls
+              // and the two actions are together taller than the screen, and SF-03 says
+              // "reflow and scroll rather than shrink text". The page keeps a share of
+              // the viewport rather than a fixed height, so it stays readable while
+              // everything below it remains reachable.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) =>
+                      SingleChildScrollView(
+                        child: Column(
+                          children: <Widget>[
+                            SizedBox(
+                              height: (constraints.maxHeight * 0.6).clamp(
+                                240,
+                                double.infinity,
+                              ),
+                              child: widget.document.isAvailable
+                                  ? _page(theme, l10n)
+                                  : _unavailable(theme, l10n),
+                            ),
+                            if (widget.document.isAvailable) _controls(l10n),
+                            Padding(
+                              padding: AppLayout.pagePadding,
+                              child: _renaming
+                                  ? _renameForm(theme, l10n)
+                                  : _actions(l10n),
+                            ),
+                          ],
+                        ),
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _page(ThemeData theme, AppL10n l10n) {
+    final String path = widget.document.pagePaths[_position.pageIndex];
+    final bool exists = File(path).existsSync();
+
+    return Padding(
+      padding: AppLayout.pagePadding,
+      child: QCard(
+        child: InteractiveViewer(
+          transformationController: _transform,
+          minScale: PreviewZoom.minimum,
+          maxScale: PreviewZoom.maximum,
+          // Pinch, kept — it is what most people reach for. The buttons below are the
+          // equivalent, not the replacement.
+          onInteractionEnd: (ScaleEndDetails _) {
+            final double next = _transform.value.getMaxScaleOnAxis();
+            if ((next - _zoom.scale).abs() < 0.01) return;
+            setState(() => _zoom = _zoom.to(next));
+          },
+          child: SizedBox(
+            width: double.infinity,
+            child: exists
+                ? Image.file(
+                    File(path),
+                    fit: BoxFit.contain,
+                    // DES-11 — the page is the content, and its text is not something a
+                    // label could carry. Announced through the page indicator instead.
+                    excludeFromSemantics: true,
+                  )
+                : Icon(
+                    Icons.description_outlined,
+                    size: AppSizing.iconLg,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _unavailable(ThemeData theme, AppL10n l10n) => Padding(
+    padding: AppLayout.pagePadding,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Text(
+          l10n.docPreviewUnavailable,
+          style: theme.textTheme.headlineSmall,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          l10n.docPreviewUnavailableBody,
+          style: theme.textTheme.bodyLarge,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        QButton.secondary(
+          label: l10n.docListGetHelp,
+          onPressed: widget.onGetHelp,
+          analyticsAction: 'preview_unavailable_help',
+        ),
+      ],
+    ),
+  );
+
+  /// Page and zoom controls — labelled, never bare arrows (SF-07, SF-14).
+  Widget _controls(AppL10n l10n) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+    child: Column(
+      children: <Widget>[
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            _ControlButton(
+              label: l10n.docPreviewPreviousPage,
+              icon: Icons.chevron_left,
+              onPressed: _position.canGoBack
+                  ? () => setState(() => _position = _position.back())
+                  : null,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            // A live region: paging is silent otherwise, and "Page 2 of 3" is the only
+            // thing telling a screen-reader user the tap did anything.
+            // `Flexible`, so the indicator wraps between the two buttons rather than
+            // pushing them off the screen. At the 3.1x guard-rail scale "Page 1 of 3" is
+            // wider than the gap between them, and SF-03 says reflow, not shrink.
+            Flexible(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  l10n.docPreviewPageOf(
+                    _position.position,
+                    _position.pageCount,
+                  ),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _ControlButton(
+              label: l10n.docPreviewNextPage,
+              icon: Icons.chevron_right,
+              onPressed: _position.canGoForward
+                  ? () => setState(() => _position = _position.forward())
+                  : null,
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            _ControlButton(
+              label: l10n.docPreviewZoomOut,
+              icon: Icons.zoom_out,
+              onPressed: _zoom.canZoomOut
+                  ? () => _applyZoom(_zoom.zoomOut())
+                  : null,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            _ControlButton(
+              label: l10n.docPreviewZoomReset,
+              icon: Icons.fit_screen_outlined,
+              onPressed: _zoom.isFitted
+                  ? null
+                  : () => _applyZoom(const PreviewZoom.fitted()),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            _ControlButton(
+              label: l10n.docPreviewZoomIn,
+              icon: Icons.zoom_in,
+              onPressed: _zoom.canZoomIn
+                  ? () => _applyZoom(_zoom.zoomIn())
+                  : null,
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _actions(AppL10n l10n) {
+    // **Reflows rather than shrinks (SF-03).** Two buttons side by side stop fitting
+    // somewhere past 130% once the labels lengthen — and a Filipino "Rename" is longer
+    // than an English one, so this is not a hypothetical. 1.3 is the same threshold
+    // `QOptionTile` uses, for the same reason.
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
+    final Widget rename = QButton.secondary(
+      label: l10n.docRenameAction,
+      onPressed: () => setState(() => _renaming = true),
+      analyticsAction: 'open_rename',
+    );
+    final Widget delete = QButton.destructive(
+      label: l10n.docDeleteAction,
+      onPressed: _confirmDelete,
+      analyticsAction: 'open_delete_confirmation',
+    );
+
+    // SF-11's generous separation either way: the neighbour of a destructive control gets
+    // `destructiveNeighbourSpacing` rather than the ordinary minimum, because a mis-tap
+    // here is unrecoverable.
+    if (stacked) {
+      return Column(
+        children: <Widget>[
+          rename,
+          const SizedBox(height: AppSizing.destructiveNeighbourSpacing),
+          delete,
+        ],
+      );
+    }
+    return Row(
+      children: <Widget>[
+        Expanded(child: rename),
+        const SizedBox(width: AppSizing.destructiveNeighbourSpacing),
+        Expanded(child: delete),
+      ],
+    );
+  }
+
+  Widget _renameForm(ThemeData theme, AppL10n l10n) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      Text(l10n.docRenameTitle, style: theme.textTheme.titleMedium),
+      const SizedBox(height: AppSpacing.xs),
+      QTextField(
+        label: l10n.docRenameFieldLabel,
+        controller: _title,
+        keyboardType: TextInputType.text,
+        errorText: _renameError,
+        onChanged: (String _) {
+          if (_renameError != null) setState(() => _renameError = null);
+        },
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: QButton.secondary(
+              label: l10n.commonCancel,
+              onPressed: () => setState(() {
+                _renaming = false;
+                _renameError = null;
+                _title.text = widget.document.title;
+              }),
+              analyticsAction: 'cancel_rename',
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: QButton.primary(
+              label: l10n.docRenameSave,
+              onPressed: _saveName,
+              analyticsAction: 'save_rename',
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// One labelled control. Icon **and** words, and a real target (SF-07, SF-10).
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    button: true,
+    enabled: onPressed != null,
+    excludeSemantics: true,
+    child: QTapTarget(
+      child: IconButton.filledTonal(
+        onPressed: onPressed,
+        icon: Icon(icon),
+        // The tooltip is the visible name of an icon-only control. It is not a substitute
+        // for the semantic label above — a sighted user with a tremor needs it too.
+        tooltip: label,
+      ),
+    ),
+  );
+}
