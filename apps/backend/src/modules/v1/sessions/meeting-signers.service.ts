@@ -44,12 +44,9 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import {
-	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
-	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
-	isDoconchainPlotWorkspaceUrlReady,
 	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
@@ -1933,10 +1930,7 @@ export class MeetingSignersService {
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				await ensurePlotSignersOnProject(activeUuid)
 				try {
-					plotLink = finalizeDoconchainPlotLinkForClient(await mintPlotLink(activeUuid), enp.email)
-					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
-						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
-					}
+					plotLink = await mintPlotLink(activeUuid)
 					break
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)

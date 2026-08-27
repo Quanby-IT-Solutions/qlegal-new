@@ -179,8 +179,8 @@ export function AppointmentMeetingConnectionIssueDialog({
 					</DialogHeader>
 
 					<div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
-						Check your camera and microphone permissions, then try again. Make sure a working
-						camera and microphone are available on this device.
+						Check your camera and microphone permissions, then try again. Make sure a working camera
+						and microphone are available on this device.
 					</div>
 
 					<div className="grid gap-3 sm:grid-cols-3">
