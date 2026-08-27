@@ -100,11 +100,13 @@ function formatCount(count: number, singular: string, plural = `${singular}s`): 
 
 export function ClientAppointmentsCalendar({
 	appointments,
+	initialSelectedDate,
 	kycVerified,
 	layout,
 	onLayoutChange,
 }: {
 	appointments: Appointment[]
+	initialSelectedDate?: Date
 	kycVerified: boolean
 	layout: ClientAppointmentsLayout
 	onLayoutChange: (layout: ClientAppointmentsLayout) => void
@@ -129,7 +131,7 @@ export function ClientAppointmentsCalendar({
 	}, [appointments])
 
 	const [selected, setSelected] = React.useState<Date | undefined>(() =>
-		pickInitialSelectedDay(appointmentsByDay, new Date())
+		pickInitialSelectedDay(appointmentsByDay, initialSelectedDate ?? new Date())
 	)
 	const [month, setMonth] = React.useState<Date>(() => selected ?? new Date())
 	const [search, setSearch] = React.useState("")
@@ -139,11 +141,17 @@ export function ClientAppointmentsCalendar({
 
 	React.useEffect(() => {
 		if (appointmentsByDay.size === 0) return
+		if (initialSelectedDate) {
+			setSelected(initialSelectedDate)
+			setMonth(initialSelectedDate)
+			setPage(1)
+			return
+		}
 		setSelected(prev => {
 			if (prev && appointmentsByDay.has(dayKey(prev))) return prev
 			return pickInitialSelectedDay(appointmentsByDay, new Date())
 		})
-	}, [appointmentsByDay])
+	}, [appointmentsByDay, initialSelectedDate])
 
 	React.useEffect(() => {
 		if (!selected) return
