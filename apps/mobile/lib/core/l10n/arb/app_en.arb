@@ -1352,5 +1352,89 @@
   "@mfaUnavailableTitle": { "description": "AUTH-2 — shown when the MFA transport is missing (R-01). Says the app cannot do it, never that the user did something wrong." },
 
   "mfaUnavailableBody": "Signing in on this app isn't finished yet, so we can't send or check codes here. Get help and we'll sort it out with you.",
-  "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." }
+  "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." },
+
+  "recoveryEntry": "Can't get in?",
+  "@recoveryEntry": { "description": "AUTH-3 AC 1 — the one-tap entry on the sign-in screen. The same words as the screen it opens, so the user can see they arrived where they meant to. Verbatim from mock_recovery.png." },
+
+  "recoveryTitle": "Can't get in?",
+  "@recoveryTitle": { "description": "AUTH-3 — the recovery screen heading, verbatim from mock_recovery.png. Proposed design pending DSG-1 approval (DES-02)." },
+
+  "recoveryIntro": "No problem. Choose the way that's easiest for you.",
+  "@recoveryIntro": { "description": "AUTH-3 — verbatim from mock_recovery.png. Puts the choice with the user rather than prescribing a route, and opens by saying it is not their fault." },
+
+  "recoveryEmailTitle": "Reset by email",
+  "@recoveryEmailTitle": { "description": "AUTH-3 — route 1, verbatim from mock_recovery.png." },
+
+  "recoveryEmailSubtitle": "We'll send you a simple link",
+  "@recoveryEmailSubtitle": { "description": "AUTH-3 — verbatim from mock_recovery.png. The backend genuinely sends a link here (Better Auth sendResetPassword), unlike ONB-6 where the annex said link and the service sends a code." },
+
+  "recoveryCallTitle": "Call us and we'll help",
+  "@recoveryCallTitle": { "description": "AUTH-3 — route 2, verbatim from mock_recovery.png." },
+
+  "recoveryCallSubtitle": "{hotline} · {hours}",
+  "@recoveryCallSubtitle": {
+    "description": "AUTH-3 — the hotline and its hours. Both are Client-owned (Annex E open item #9); the card says it is unavailable rather than showing the mock's placeholder number.",
+    "placeholders": { "hotline": { "type": "String", "example": "(02) 8888 1234" }, "hours": { "type": "String", "example": "Mon-Fri 8AM-5PM" } }
+  },
+
+  "recoveryCallUnavailable": "Our phone line isn't set up in the app yet",
+  "@recoveryCallUnavailable": { "description": "AUTH-3 AC 3 / SF-26 — shown instead of the mock's placeholder number while open item #9 is open. The card stays on screen rather than disappearing: an option the user remembers seeing and can no longer find is a dead end they cannot even name." },
+
+  "recoveryChatTitle": "Chat with support",
+  "@recoveryChatTitle": { "description": "AUTH-3 — route 3, verbatim from mock_recovery.png." },
+
+  "recoveryChatSubtitle": "We usually reply within minutes",
+  "@recoveryChatSubtitle": { "description": "AUTH-3 — verbatim from mock_recovery.png. Shown only when a chat provider is wired; a reply time we cannot keep is a promise, not copy." },
+
+  "recoveryChatUnavailable": "Chat isn't switched on in the app yet",
+  "@recoveryChatUnavailable": { "description": "AUTH-3 AC 3 — while FND-4's chat provider is unwired (open item #4). Says what is true rather than opening a sheet that cannot connect." },
+
+  "recoveryUnavailableHint": "Use one of the other options above and we'll help you from there.",
+  "@recoveryUnavailableHint": { "description": "AUTH-3 AC 3 / SF-26 — the forward path attached to every unavailable route, so no card is ever an end in itself." },
+
+  "recoveryEmailPromptTitle": "What's your email address?",
+  "@recoveryEmailPromptTitle": { "description": "AUTH-3 — the reset-by-email step. One question per screen (SF-04). Developer-authored pending the Copy Deck." },
+
+  "recoveryEmailPromptBody": "We'll send a link to this address so you can set a new password.",
+  "@recoveryEmailPromptBody": { "description": "AUTH-3 — says what will happen before it happens. Developer-authored pending the Copy Deck." },
+
+  "recoveryEmailFieldLabel": "Email address",
+  "@recoveryEmailFieldLabel": { "description": "AUTH-3 — the field label." },
+
+  "recoveryEmailAction": "Send the link",
+  "@recoveryEmailAction": { "description": "AUTH-3 — the primary action, naming the outcome rather than saying Submit (SF-19)." },
+
+  "recoveryEmailSending": "Sending your link",
+  "@recoveryEmailSending": { "description": "AUTH-3 — the busy state (FR-GEN-09)." },
+
+  "recoverySignOutWarning": "Setting a new password signs you out on your other devices. You'll just sign in again there.",
+  "@recoverySignOutWarning": { "description": "AUTH-3 — the backend sets revokeSessionsOnPasswordReset. Said before the user commits: finding a tablet logged out afterwards reads as something having gone wrong. The second sentence keeps it from sounding like a penalty." },
+
+  "recoverySentTitle": "Check your email",
+  "@recoverySentTitle": { "description": "AUTH-3 — the sent state. Developer-authored pending the Copy Deck." },
+
+  "recoverySentBody": "If {email} has a QLegal account, a link is on its way. It works for the next hour.",
+  "@recoverySentBody": {
+    "description": "AUTH-3 — 'if ... has an account' is deliberate: the server answers the same way whether or not the address is registered, so claiming an email was sent would be stating something the app was not told. The hour is Better Auth's resetPasswordTokenExpiresIn.",
+    "placeholders": { "email": { "type": "String", "example": "sean@example.com" } }
+  },
+
+  "recoverySentNotArrived": "Nothing arrived?",
+  "@recoverySentNotArrived": { "description": "AUTH-3 AC 3 — the forward path from the sent state, which is otherwise the easiest place in the flow to strand someone." },
+
+  "recoverySentResend": "Send it again",
+  "@recoverySentResend": { "description": "AUTH-3 — resend from the sent state." },
+
+  "recoverySentOtherWays": "Try another way in",
+  "@recoverySentOtherWays": { "description": "AUTH-3 AC 3 / SF-26 — returns to the three routes rather than leaving the user with only a resend that may keep failing." },
+
+  "recoveryErrorThrottled": "We've just sent one. Give it a minute, then check your email — including your spam folder.",
+  "@recoveryErrorThrottled": { "description": "AUTH-3 AC 3 — a 429. Waiting fixes this and retrying does not, so the copy says wait rather than offering a button that will fail again. Developer-authored pending the Copy Deck." },
+
+  "recoveryErrorFailed": "We couldn't send the link just now. Try again, or use one of the other ways in.",
+  "@recoveryErrorFailed": { "description": "AUTH-3 AC 3 / SF-26 — two forward paths, because the one that just failed may keep failing. Developer-authored pending the Copy Deck." },
+
+  "recoveryEmailInvalid": "That doesn't look like an email address. It should look like juan@example.com.",
+  "@recoveryEmailInvalid": { "description": "AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10." }
 }

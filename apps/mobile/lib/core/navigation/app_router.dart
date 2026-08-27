@@ -15,6 +15,7 @@ import 'package:mobile/features/onboarding/presentation/providers/intent_provide
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
+import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -69,6 +70,12 @@ class AppRoutes {
 
   /// The value of `outcome` that selects the pending-review state.
   static const pendingReviewOutcome = 'pending';
+
+  /// AUTH-3 — the "Can't get in?" chooser (FR-AU-07).
+  static const recovery = '/login/recovery';
+
+  /// AUTH-3 — reset by email.
+  static const recoveryEmail = '/login/recovery/email';
 
   /// AUTH-2 — the OTP challenge. Its own route rather than a dialog over sign-in: AC 1
   /// requires the screen to be single-purpose, and a modal keeps the form behind it in the
@@ -157,7 +164,14 @@ GoRouter appRouter(Ref ref) {
       // register. Treating it as a guarded route would redirect the user away from the
       // screen that is trying to authenticate them.
       final isOnMfa = state.matchedLocation == AppRoutes.mfaOtp;
-      final isOnAuthRoute = isOnLogin || isOnRegister || isOnMfa;
+      // AUTH-3: recovery is reached *because* the user cannot sign in, so it must never
+      // be guarded — a redirect to login from the screen that exists to get them past
+      // login is the dead end SF-26 prohibits, at the worst possible moment.
+      final isOnRecovery =
+          state.matchedLocation == AppRoutes.recovery ||
+          state.matchedLocation == AppRoutes.recoveryEmail;
+      final isOnAuthRoute =
+          isOnLogin || isOnRegister || isOnMfa || isOnRecovery;
 
       // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees
       // onboarding again. Read from AUTH-1's session layer rather than from the template
@@ -297,6 +311,16 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.recovery,
+        name: AppRoutes.recovery,
+        builder: (context, state) => const RecoveryRouteScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.recoveryEmail,
+        name: AppRoutes.recoveryEmail,
+        builder: (context, state) => const RecoveryEmailRoute(),
       ),
       GoRoute(
         path: AppRoutes.mfaOtp,

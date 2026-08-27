@@ -917,6 +917,97 @@ class AppL10nEn extends AppL10n {
   @override
   String get mfaUnavailableBody =>
       'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
+
+  @override
+  String get recoveryEntry => 'Can\'t get in?';
+
+  @override
+  String get recoveryTitle => 'Can\'t get in?';
+
+  @override
+  String get recoveryIntro =>
+      'No problem. Choose the way that\'s easiest for you.';
+
+  @override
+  String get recoveryEmailTitle => 'Reset by email';
+
+  @override
+  String get recoveryEmailSubtitle => 'We\'ll send you a simple link';
+
+  @override
+  String get recoveryCallTitle => 'Call us and we\'ll help';
+
+  @override
+  String recoveryCallSubtitle(String hotline, String hours) {
+    return '$hotline · $hours';
+  }
+
+  @override
+  String get recoveryCallUnavailable =>
+      'Our phone line isn\'t set up in the app yet';
+
+  @override
+  String get recoveryChatTitle => 'Chat with support';
+
+  @override
+  String get recoveryChatSubtitle => 'We usually reply within minutes';
+
+  @override
+  String get recoveryChatUnavailable =>
+      'Chat isn\'t switched on in the app yet';
+
+  @override
+  String get recoveryUnavailableHint =>
+      'Use one of the other options above and we\'ll help you from there.';
+
+  @override
+  String get recoveryEmailPromptTitle => 'What\'s your email address?';
+
+  @override
+  String get recoveryEmailPromptBody =>
+      'We\'ll send a link to this address so you can set a new password.';
+
+  @override
+  String get recoveryEmailFieldLabel => 'Email address';
+
+  @override
+  String get recoveryEmailAction => 'Send the link';
+
+  @override
+  String get recoveryEmailSending => 'Sending your link';
+
+  @override
+  String get recoverySignOutWarning =>
+      'Setting a new password signs you out on your other devices. You\'ll just sign in again there.';
+
+  @override
+  String get recoverySentTitle => 'Check your email';
+
+  @override
+  String recoverySentBody(String email) {
+    return 'If $email has a QLegal account, a link is on its way. It works for the next hour.';
+  }
+
+  @override
+  String get recoverySentNotArrived => 'Nothing arrived?';
+
+  @override
+  String get recoverySentResend => 'Send it again';
+
+  @override
+  String get recoverySentOtherWays => 'Try another way in';
+
+  @override
+  String get recoveryErrorThrottled =>
+      'We\'ve just sent one. Give it a minute, then check your email — including your spam folder.';
+
+  @override
+  String get recoveryErrorFailed =>
+      'We couldn\'t send the link just now. Try again, or use one of the other ways in.';
+
+  @override
+  String get recoveryEmailInvalid =>
+      'That doesn\'t look like an email address. It should look like juan@example.com.';
 }
 
 /// The translations for English (`en_XA`).
@@ -1873,4 +1964,98 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get mfaUnavailableBody =>
       '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get recoveryEntry => '«Çáñ\'ţ ğéţ îñ? ng ang»';
+
+  @override
+  String get recoveryTitle => '«Çáñ\'ţ ğéţ îñ? ng ang»';
+
+  @override
+  String get recoveryIntro =>
+      '«Ñô přôbļém. Çĥôôšé ţĥé ŵáÿ ţĥáţ\'š éášîéšţ fôř ÿôû. ng ang mga sa ay at»';
+
+  @override
+  String get recoveryEmailTitle => '«Řéšéţ bÿ émáîļ ng ang»';
+
+  @override
+  String get recoveryEmailSubtitle =>
+      '«Ŵé\'ļļ šéñð ÿôû á šîmpļé ļîñķ ng ang mga sa»';
+
+  @override
+  String get recoveryCallTitle => '«Çáļļ ûš áñð ŵé\'ļļ ĥéļp ng ang mga»';
+
+  @override
+  String recoveryCallSubtitle(String hotline, String hours) {
+    return '«$hotline · $hours ng»';
+  }
+
+  @override
+  String get recoveryCallUnavailable =>
+      '«Ôûř pĥôñé ļîñé îšñ\'ţ šéţ ûp îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
+
+  @override
+  String get recoveryChatTitle => '«Çĥáţ ŵîţĥ šûppôřţ ng ang»';
+
+  @override
+  String get recoveryChatSubtitle =>
+      '«Ŵé ûšûáļļÿ řépļÿ ŵîţĥîñ mîñûţéš ng ang mga sa»';
+
+  @override
+  String get recoveryChatUnavailable =>
+      '«Çĥáţ îšñ\'ţ šŵîţçĥéð ôñ îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
+
+  @override
+  String get recoveryUnavailableHint =>
+      '«Ûšé ôñé ôf ţĥé ôţĥéř ôpţîôñš ábôvé áñð ŵé\'ļļ ĥéļp ÿôû fřôm ţĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get recoveryEmailPromptTitle =>
+      '«Ŵĥáţ\'š ÿôûř émáîļ áððřéšš? ng ang mga»';
+
+  @override
+  String get recoveryEmailPromptBody =>
+      '«Ŵé\'ļļ šéñð á ļîñķ ţô ţĥîš áððřéšš šô ÿôû çáñ šéţ á ñéŵ páššŵôřð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get recoveryEmailFieldLabel => '«Émáîļ áððřéšš ng ang»';
+
+  @override
+  String get recoveryEmailAction => '«Šéñð ţĥé ļîñķ ng ang»';
+
+  @override
+  String get recoveryEmailSending => '«Šéñðîñğ ÿôûř ļîñķ ng ang»';
+
+  @override
+  String get recoverySignOutWarning =>
+      '«Šéţţîñğ á ñéŵ páššŵôřð šîğñš ÿôû ôûţ ôñ ÿôûř ôţĥéř ðévîçéš. Ÿôû\'ļļ ĵûšţ šîğñ îñ áğáîñ ţĥéřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get recoverySentTitle => '«Çĥéçķ ÿôûř émáîļ ng ang»';
+
+  @override
+  String recoverySentBody(String email) {
+    return '«Îf $email ĥáš á QĻéğáļ áççôûñţ, á ļîñķ îš ôñ îţš ŵáÿ. Îţ ŵôřķš fôř ţĥé ñéxţ ĥôûř. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String get recoverySentNotArrived => '«Ñôţĥîñğ ářřîvéð? ng ang»';
+
+  @override
+  String get recoverySentResend => '«Šéñð îţ áğáîñ ng ang»';
+
+  @override
+  String get recoverySentOtherWays => '«Ţřÿ áñôţĥéř ŵáÿ îñ ng ang mga»';
+
+  @override
+  String get recoveryErrorThrottled =>
+      '«Ŵé\'vé ĵûšţ šéñţ ôñé. Ğîvé îţ á mîñûţé, ţĥéñ çĥéçķ ÿôûř émáîļ — îñçļûðîñğ ÿôûř špám fôļðéř. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get recoveryErrorFailed =>
+      '«Ŵé çôûļðñ\'ţ šéñð ţĥé ļîñķ ĵûšţ ñôŵ. Ţřÿ áğáîñ, ôř ûšé ôñé ôf ţĥé ôţĥéř ŵáÿš îñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get recoveryEmailInvalid =>
+      '«Ţĥáţ ðôéšñ\'ţ ļôôķ ļîķé áñ émáîļ áððřéšš. Îţ šĥôûļð ļôôķ ļîķé ĵûáñ@éxámpļé.çôm. ng ang mga sa ay at ito para ng»';
 }

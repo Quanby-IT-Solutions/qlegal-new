@@ -1563,3 +1563,63 @@ code rejected for being the wrong length.
 **Design status:** `mock_otp.png` is a *Proposed* design that "extends the approved
 language", not an Annex A sheet, so every string on this screen is Developer-authored
 pending the Copy Deck and the layout awaits DSG-1 approval under DES-02.
+
+---
+
+## WN-039 — AUTH-3 ships a working transport, and the recovery screen is where SF-26 actually bites
+
+**Raised:** AUTH-3 · **Status:** delivered; two Client inputs outstanding · **Severity:** S3
+**References:** FR-AU-07; SF-22, SF-26; Annex E open items #4, #9; `packages/auth/src/config.ts`
+
+**The reset-email path is not blocked by `R-01`.** Every ticket since AUTH-1 has hit the
+same wall — `/api/v1` routes authenticate by cookie and a native client cannot hold one —
+and it has been easy to assume the whole auth surface is unreachable. It is not:
+`POST /auth/forget-password` is **unauthenticated by design**, because the premise of the
+flow is that the user cannot sign in. So AUTH-3 ships `HttpRecoveryClient`, a real
+implementation over FND-6's Dio client, rather than another refusing seam.
+
+Two facts are transcribed from `packages/auth/src/config.ts` rather than invented:
+`resetPasswordTokenExpiresIn: 60 * 60` (the link lasts an hour — stated on screen, because
+a user opening the mail tomorrow otherwise reads a dead link as a broken app) and
+`revokeSessionsOnPasswordReset: true` (**said before the user commits** — finding a tablet
+signed out afterwards reads as something having gone wrong).
+
+**The sent state never claims an account exists.** Better Auth answers `{ status: true }`
+whether or not the address is registered, and that is correct: a different answer would
+turn this screen into a way to discover who has a QLegal account. The copy therefore says
+*"If {email} has a QLegal account, a link is on its way"* — honest about what the app was
+told rather than implying a confirmation it never received.
+
+**SF-26 is the whole ticket, and the tempting implementation breaks it.** Two of the three
+routes need Client input the project does not have — the hotline is open item **#9**, the
+chat provider is open item **#4** — and the natural thing is to render only what works.
+That is a dead end the user cannot even name: they remember three options, now see one, and
+have nothing to tell the agent they eventually reach. So an unavailable route is **drawn,
+not dropped**: the card stays, says plainly why it cannot be used, and carries the forward
+path. `RecoveryOptions.hasForwardPath` makes "at least one route always works" an assertable
+property rather than a layout that happens to be right, and a test proves it holds in
+today's configuration — no hotline, no chat, email alone.
+
+`mock_recovery.png` shows `(02) 8888 1234 · Mon-Fri 8AM-5PM`. **That number is not shown**,
+and a test asserts it never appears: a fictional hotline in front of someone already locked
+out is the worst place in the product to invent one.
+
+**One design point worth the Client's attention.** The primary action out of the sent state
+is *"Try another way in"*, not *"Send it again"*. A user whose link is merely late will tap
+resend repeatedly and hit the throttle; the user who actually needs help is the one who
+typed the wrong address, and resending only sends it to the wrong address again.
+
+**Added to FND-4, and belongs there:** `supportChatOpenerProvider` and
+`supportDiallerProvider`. Whether chat is wired was already an implicit fact — `SupportScope`
+fell back to a deliberate no-op — and AUTH-3 needs to *ask*. Two places deciding it
+independently is how a screen ends up offering a chat that cannot connect.
+
+**Still outstanding:** open item #9 (hotline and hours) and #4 (chat provider). Both are
+values in `config/*.json` or one provider override once answered — no code change.
+**Also outstanding:** AC 2 requires the flow to be *"walked by a non-technical tester …
+unaided"*, which is QA-3's task set. The flow is built and testable; the walkthrough is a
+QA-3 deliverable and cannot be self-certified here.
+
+**Design status:** `mock_recovery.png` is a *Proposed* design that extends the approved
+language, so the layout awaits DSG-1 approval under DES-02 and every string is
+Developer-authored pending the Copy Deck.

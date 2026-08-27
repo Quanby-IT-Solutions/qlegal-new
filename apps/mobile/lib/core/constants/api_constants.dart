@@ -7,6 +7,15 @@ class ApiConstants {
   static String get apiVersion => AppConfig.apiVersion;
   static String get versionedUrl => '$baseUrl/$apiVersion';
 
+  /// Where a password-reset link lands (AUTH-3, FR-AU-07).
+  ///
+  /// The web app's reset page, not an in-app deep link: association files are held at
+  /// `WN-029` pending Annex E question 1, and a link that opens nothing is worse than one
+  /// that opens a browser. Derived from the API origin rather than configured separately,
+  /// so it cannot drift from the environment the app is pointed at.
+  static String get passwordResetRedirect =>
+      '${Uri.parse(baseUrl).origin}/reset-password';
+
   // Auth endpoints (Better Auth - no envelope)
   static String get signIn => '$versionedUrl/auth/sign-in/email';
   static String get signUp => '$versionedUrl/auth/sign-up/email';

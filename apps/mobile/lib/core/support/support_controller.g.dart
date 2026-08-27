@@ -130,6 +130,125 @@ abstract class _$SupportContextController extends $Notifier<SupportContext> {
   }
 }
 
+/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+///
+/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
+/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// that its Call/Chat cards can say why a route is unavailable rather than pretending
+/// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
+/// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+
+@ProviderFor(supportChatOpener)
+const supportChatOpenerProvider = SupportChatOpenerProvider._();
+
+/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+///
+/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
+/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// that its Call/Chat cards can say why a route is unavailable rather than pretending
+/// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
+/// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+
+final class SupportChatOpenerProvider
+    extends
+        $FunctionalProvider<
+          SupportChatOpener?,
+          SupportChatOpener?,
+          SupportChatOpener?
+        >
+    with $Provider<SupportChatOpener?> {
+  /// The chat provider, or `null` while INT-09 is unselected (open item #5).
+  ///
+  /// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
+  /// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+  /// that its Call/Chat cards can say why a route is unavailable rather than pretending
+  /// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
+  /// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+  const SupportChatOpenerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'supportChatOpenerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$supportChatOpenerHash();
+
+  @$internal
+  @override
+  $ProviderElement<SupportChatOpener?> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  SupportChatOpener? create(Ref ref) {
+    return supportChatOpener(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SupportChatOpener? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SupportChatOpener?>(value),
+    );
+  }
+}
+
+String _$supportChatOpenerHash() => r'35aedd92b341138d82929b9b40cd6bd577937b70';
+
+/// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
+/// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
+
+@ProviderFor(supportDialler)
+const supportDiallerProvider = SupportDiallerProvider._();
+
+/// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
+/// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
+
+final class SupportDiallerProvider
+    extends $FunctionalProvider<SupportDialler, SupportDialler, SupportDialler>
+    with $Provider<SupportDialler> {
+  /// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
+  /// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
+  const SupportDiallerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'supportDiallerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$supportDiallerHash();
+
+  @$internal
+  @override
+  $ProviderElement<SupportDialler> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SupportDialler create(Ref ref) {
+    return supportDialler(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SupportDialler value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SupportDialler>(value),
+    );
+  }
+}
+
+String _$supportDiallerHash() => r'935664ca3e5128aad388f37500696aa4c11f98f1';
+
 /// Whether help should be surfaced without the user looking for it (SF-29).
 
 @ProviderFor(shouldOfferProactiveHelp)

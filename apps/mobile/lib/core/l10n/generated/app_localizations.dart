@@ -1691,6 +1691,162 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
   String get mfaUnavailableBody;
+
+  /// AUTH-3 AC 1 — the one-tap entry on the sign-in screen. The same words as the screen it opens, so the user can see they arrived where they meant to. Verbatim from mock_recovery.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t get in?'**
+  String get recoveryEntry;
+
+  /// AUTH-3 — the recovery screen heading, verbatim from mock_recovery.png. Proposed design pending DSG-1 approval (DES-02).
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t get in?'**
+  String get recoveryTitle;
+
+  /// AUTH-3 — verbatim from mock_recovery.png. Puts the choice with the user rather than prescribing a route, and opens by saying it is not their fault.
+  ///
+  /// In en, this message translates to:
+  /// **'No problem. Choose the way that\'s easiest for you.'**
+  String get recoveryIntro;
+
+  /// AUTH-3 — route 1, verbatim from mock_recovery.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset by email'**
+  String get recoveryEmailTitle;
+
+  /// AUTH-3 — verbatim from mock_recovery.png. The backend genuinely sends a link here (Better Auth sendResetPassword), unlike ONB-6 where the annex said link and the service sends a code.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send you a simple link'**
+  String get recoveryEmailSubtitle;
+
+  /// AUTH-3 — route 2, verbatim from mock_recovery.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us and we\'ll help'**
+  String get recoveryCallTitle;
+
+  /// AUTH-3 — the hotline and its hours. Both are Client-owned (Annex E open item #9); the card says it is unavailable rather than showing the mock's placeholder number.
+  ///
+  /// In en, this message translates to:
+  /// **'{hotline} · {hours}'**
+  String recoveryCallSubtitle(String hotline, String hours);
+
+  /// AUTH-3 AC 3 / SF-26 — shown instead of the mock's placeholder number while open item #9 is open. The card stays on screen rather than disappearing: an option the user remembers seeing and can no longer find is a dead end they cannot even name.
+  ///
+  /// In en, this message translates to:
+  /// **'Our phone line isn\'t set up in the app yet'**
+  String get recoveryCallUnavailable;
+
+  /// AUTH-3 — route 3, verbatim from mock_recovery.png.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with support'**
+  String get recoveryChatTitle;
+
+  /// AUTH-3 — verbatim from mock_recovery.png. Shown only when a chat provider is wired; a reply time we cannot keep is a promise, not copy.
+  ///
+  /// In en, this message translates to:
+  /// **'We usually reply within minutes'**
+  String get recoveryChatSubtitle;
+
+  /// AUTH-3 AC 3 — while FND-4's chat provider is unwired (open item #4). Says what is true rather than opening a sheet that cannot connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat isn\'t switched on in the app yet'**
+  String get recoveryChatUnavailable;
+
+  /// AUTH-3 AC 3 / SF-26 — the forward path attached to every unavailable route, so no card is ever an end in itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Use one of the other options above and we\'ll help you from there.'**
+  String get recoveryUnavailableHint;
+
+  /// AUTH-3 — the reset-by-email step. One question per screen (SF-04). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s your email address?'**
+  String get recoveryEmailPromptTitle;
+
+  /// AUTH-3 — says what will happen before it happens. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send a link to this address so you can set a new password.'**
+  String get recoveryEmailPromptBody;
+
+  /// AUTH-3 — the field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get recoveryEmailFieldLabel;
+
+  /// AUTH-3 — the primary action, naming the outcome rather than saying Submit (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Send the link'**
+  String get recoveryEmailAction;
+
+  /// AUTH-3 — the busy state (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your link'**
+  String get recoveryEmailSending;
+
+  /// AUTH-3 — the backend sets revokeSessionsOnPasswordReset. Said before the user commits: finding a tablet logged out afterwards reads as something having gone wrong. The second sentence keeps it from sounding like a penalty.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting a new password signs you out on your other devices. You\'ll just sign in again there.'**
+  String get recoverySignOutWarning;
+
+  /// AUTH-3 — the sent state. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email'**
+  String get recoverySentTitle;
+
+  /// AUTH-3 — 'if ... has an account' is deliberate: the server answers the same way whether or not the address is registered, so claiming an email was sent would be stating something the app was not told. The hour is Better Auth's resetPasswordTokenExpiresIn.
+  ///
+  /// In en, this message translates to:
+  /// **'If {email} has a QLegal account, a link is on its way. It works for the next hour.'**
+  String recoverySentBody(String email);
+
+  /// AUTH-3 AC 3 — the forward path from the sent state, which is otherwise the easiest place in the flow to strand someone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing arrived?'**
+  String get recoverySentNotArrived;
+
+  /// AUTH-3 — resend from the sent state.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it again'**
+  String get recoverySentResend;
+
+  /// AUTH-3 AC 3 / SF-26 — returns to the three routes rather than leaving the user with only a resend that may keep failing.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another way in'**
+  String get recoverySentOtherWays;
+
+  /// AUTH-3 AC 3 — a 429. Waiting fixes this and retrying does not, so the copy says wait rather than offering a button that will fail again. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve just sent one. Give it a minute, then check your email — including your spam folder.'**
+  String get recoveryErrorThrottled;
+
+  /// AUTH-3 AC 3 / SF-26 — two forward paths, because the one that just failed may keep failing. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the link just now. Try again, or use one of the other ways in.'**
+  String get recoveryErrorFailed;
+
+  /// AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10.
+  ///
+  /// In en, this message translates to:
+  /// **'That doesn\'t look like an email address. It should look like juan@example.com.'**
+  String get recoveryEmailInvalid;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

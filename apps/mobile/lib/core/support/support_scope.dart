@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/analytics/analytics.dart';
@@ -119,14 +118,17 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
                   : SupportSheet(
                       isOffline: widget.isOffline,
                       onDismiss: _close,
+                      // INT-09 unselected (open item #5): the provider answers `null`
+                      // and this stays a deliberate no-op rather than a pretend chat
+                      // window — the hotline card is the working channel and the sheet
+                      // always shows it. AUTH-3 reads the same provider to decide whether
+                      // to offer chat at all, so the two cannot disagree.
                       onOpenChat:
                           widget.onOpenChat ??
-                          (SupportContext _) async {
-                            // INT-09 unselected (open item #5). Deliberately a no-op
-                            // rather than a pretend chat window: the hotline card is the
-                            // working channel, and the sheet always shows it.
-                          },
-                      onDial: widget.dialler ?? (Uri uri) => launchUrl(uri),
+                          ref.watch(supportChatOpenerProvider) ??
+                          (SupportContext _) async {},
+                      onDial:
+                          widget.dialler ?? ref.watch(supportDiallerProvider),
                     ),
             ),
           ),

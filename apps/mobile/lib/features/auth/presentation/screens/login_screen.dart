@@ -1,6 +1,8 @@
 import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -183,7 +185,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     isLoading: isLoading,
                     child: const Text('Sign In'),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.md),
+                  // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
+                  // above the sign-up line rather than below it: someone who cannot get in
+                  // is not looking for a way to make a second account, and the TOR names
+                  // lost access as a top senior-support driver. The same words as the
+                  // screen it opens, so the user can see they arrived where they meant to.
+                  Center(
+                    child: QTapTarget(
+                      child: TextButton(
+                        onPressed: () => context.push(AppRoutes.recovery),
+                        child: Text(context.l10n.recoveryEntry),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

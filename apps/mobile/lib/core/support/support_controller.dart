@@ -1,4 +1,7 @@
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:mobile/core/support/support_contact.dart';
+import 'package:mobile/core/support/support_sheet.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -60,6 +63,21 @@ class SupportContextController extends _$SupportContextController {
     );
   }
 }
+
+/// The chat provider, or `null` while INT-09 is unselected (open item #5).
+///
+/// **Added at AUTH-3, and belongs here.** Whether chat is wired was already an implicit
+/// fact — `SupportScope` fell back to a deliberate no-op — and AUTH-3 needs to *ask*, so
+/// that its Call/Chat cards can say why a route is unavailable rather than pretending
+/// (SF-26). Two places deciding this independently is how a screen ends up offering a chat
+/// that cannot connect. `SupportScope` reads the same provider, so they cannot disagree.
+@Riverpod(keepAlive: true)
+SupportChatOpener? supportChatOpener(Ref ref) => null;
+
+/// Opens a `tel:` URI. Its own provider so a test can watch the dial without a plugin,
+/// and so AUTH-3's Call card and FND-4's hotline card share one implementation.
+@Riverpod(keepAlive: true)
+SupportDialler supportDialler(Ref ref) => launchUrl;
 
 /// Whether help should be surfaced without the user looking for it (SF-29).
 @riverpod

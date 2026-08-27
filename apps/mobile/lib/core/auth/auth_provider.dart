@@ -4,6 +4,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
+import 'package:mobile/core/auth/recovery_client.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
@@ -58,6 +60,15 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
 /// wiring this is one class rather than a negotiation.
 @Riverpod(keepAlive: true)
 MfaClient mfaClient(Ref ref) => const UnavailableMfaClient();
+
+/// AUTH-3's reset-email client (FR-AU-07).
+///
+/// A **real** implementation, not another refusing seam: `POST /auth/forget-password` is
+/// unauthenticated by design — the premise is that the user cannot sign in — so `R-01`,
+/// which is about routes needing a session cookie, does not block it.
+@Riverpod(keepAlive: true)
+RecoveryClient recoveryClient(Ref ref) =>
+    HttpRecoveryClient(ref.watch(dioProvider));
 
 /// The single session notifier every guarded route reads (D-02).
 @Riverpod(keepAlive: true)

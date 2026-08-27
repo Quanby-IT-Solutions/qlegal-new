@@ -10,7 +10,7 @@
 		"lib/core/theme/, and DES-13 forbids extending the palette without written approval."
 	],
 	"entries": {
-		"SIZE|lib/features/auth/presentation/screens/login_screen.dart": 7,
+		"SIZE|lib/features/auth/presentation/screens/login_screen.dart": 6,
 		"SIZE|lib/features/auth/presentation/screens/register_screen.dart": 8,
 		"SIZE|lib/features/home/presentation/widgets/dashboard_tab.dart": 8,
 		"SIZE|lib/features/home/presentation/widgets/settings_tab.dart": 6,

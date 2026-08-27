@@ -277,6 +277,64 @@ final class MfaClientProvider
 
 String _$mfaClientHash() => r'5546c98f96d5ede8c85f5b6caa9a3f9478e1a08c';
 
+/// AUTH-3's reset-email client (FR-AU-07).
+///
+/// A **real** implementation, not another refusing seam: `POST /auth/forget-password` is
+/// unauthenticated by design — the premise is that the user cannot sign in — so `R-01`,
+/// which is about routes needing a session cookie, does not block it.
+
+@ProviderFor(recoveryClient)
+const recoveryClientProvider = RecoveryClientProvider._();
+
+/// AUTH-3's reset-email client (FR-AU-07).
+///
+/// A **real** implementation, not another refusing seam: `POST /auth/forget-password` is
+/// unauthenticated by design — the premise is that the user cannot sign in — so `R-01`,
+/// which is about routes needing a session cookie, does not block it.
+
+final class RecoveryClientProvider
+    extends $FunctionalProvider<RecoveryClient, RecoveryClient, RecoveryClient>
+    with $Provider<RecoveryClient> {
+  /// AUTH-3's reset-email client (FR-AU-07).
+  ///
+  /// A **real** implementation, not another refusing seam: `POST /auth/forget-password` is
+  /// unauthenticated by design — the premise is that the user cannot sign in — so `R-01`,
+  /// which is about routes needing a session cookie, does not block it.
+  const RecoveryClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'recoveryClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$recoveryClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<RecoveryClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  RecoveryClient create(Ref ref) {
+    return recoveryClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RecoveryClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RecoveryClient>(value),
+    );
+  }
+}
+
+String _$recoveryClientHash() => r'77c1a51c958e8e40a75a710dfdcd5c039ab06407';
+
 /// The single session notifier every guarded route reads (D-02).
 
 @ProviderFor(sessionController)
