@@ -63,10 +63,17 @@ class OnboardingProgressStore {
   /// An expired or corrupt record deletes itself on read. Leaving it would mean the next
   /// read makes the same decision again, and on iOS — where the Keychain outlives the app
   /// — "the next read" can be a different person's install.
+  ///
+  /// **Nothing is deleted when there was nothing there**, and that distinction is not
+  /// pedantry. A read that starts before a write and finishes after it would otherwise
+  /// delete the record the write had just made — a lost invitation, produced by two
+  /// operations that were each individually correct. NAV-1 hit exactly this with the
+  /// interrupted action below.
   Future<InvitationContext?> readInvitation({DateTime? now}) async {
-    final InvitationContext? invitation = InvitationContext.fromJson(
-      await _readMap(invitationKey),
-    );
+    final Map<String, String> raw = await _readMap(invitationKey);
+    if (raw.isEmpty) return null;
+
+    final InvitationContext? invitation = InvitationContext.fromJson(raw);
     if (invitation == null) {
       await clearInvitation();
       return null;
@@ -85,10 +92,12 @@ class OnboardingProgressStore {
   Future<void> saveInterruptedAction(InterruptedAction action) =>
       _storage.write(interruptedActionKey, jsonEncode(action.toJson()));
 
+  /// See [readInvitation] on why an absent record is not deleted.
   Future<InterruptedAction?> readInterruptedAction({DateTime? now}) async {
-    final InterruptedAction? action = InterruptedAction.fromJson(
-      await _readMap(interruptedActionKey),
-    );
+    final Map<String, String> raw = await _readMap(interruptedActionKey);
+    if (raw.isEmpty) return null;
+
+    final InterruptedAction? action = InterruptedAction.fromJson(raw);
     if (action == null) {
       await clearInterruptedAction();
       return null;

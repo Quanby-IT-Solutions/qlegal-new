@@ -7,6 +7,7 @@ import 'package:mobile/app.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
 /// NFR-REL-04 — the integration test of the primary end-to-end journey.
@@ -38,6 +39,13 @@ void main() {
           // No network in an integration run: the connectivity monitor would otherwise
           // resolve a real host and the banner would depend on the CI machine's DNS.
           connectivityProbeProvider.overrideWithValue(_AlwaysReachable()),
+          // ONB-11 resumes from the Keychain, which **outlives the app on iOS** — so on a
+          // simulator that has ever run this app by hand, "a first launch" is not what
+          // this test would get. An in-memory vault is what makes the name of the test
+          // true; without it the assertion passes or fails depending on who last opened
+          // the app on the machine running CI.
+          onboardingProgressStorageProvider.overrideWithValue(_EmptyVault()),
+          draftSecureStorageProvider.overrideWithValue(_EmptyVault()),
         ],
         child: const App(),
       ),
@@ -65,6 +73,23 @@ void main() {
     // The journey continues here as ONB-2 lands.
     expect(find.text("Let's get started"), findsNothing);
   });
+}
+
+class _EmptyVault implements SecureKeyValueStore {
+  final Map<String, String> _values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async => _values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => _values.remove(key);
+
+  @override
+  Future<Map<String, String>> readAll() async =>
+      Map<String, String>.of(_values);
 }
 
 class _AlwaysReachable implements ConnectivityProbe {

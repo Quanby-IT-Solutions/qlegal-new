@@ -8,13 +8,14 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
-import 'package:mobile/features/home/presentation/screens/home_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
+import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
@@ -84,7 +85,18 @@ class AppRoutes {
 
   static const login = '/login';
   static const register = '/register';
+
+  /// NAV-1 — Annex A-2 screen 1. Where intent (d) lands, and the shell's first tab.
   static const home = '/';
+
+  /// NAV-1 — the Documents tab. DOC-2 owns the list; NAV-1 owns the destination.
+  static const documents = '/documents';
+
+  /// NAV-1 — the Notifications tab. NOT-1 owns the content.
+  static const notifications = '/notifications';
+
+  /// NAV-1 — the Help tab. SUP-1 owns the content.
+  static const help = '/help';
 }
 
 /// Provides the [GoRouter] instance configured with redirect logic
@@ -336,9 +348,43 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.register,
         builder: (context, state) => const RegisterScreen(),
       ),
-      GoRoute(
-        path: AppRoutes.home,
-        builder: (context, state) => const HomeScreen(),
+      // NAV-1 — the tabbed app. A ShellRoute so the bar and FND-4's support affordance are
+      // inherited by construction (FR-NAV-03): a screen added inside this branch cannot
+      // forget them, which is the difference between a rule and a convention.
+      ShellRoute(
+        builder: (context, state, child) =>
+            QAppShell(location: state.matchedLocation, child: child),
+        routes: <RouteBase>[
+          GoRoute(
+            path: AppRoutes.home,
+            name: AppRoutes.home,
+            builder: (context, state) => const HomeRoute(),
+          ),
+          GoRoute(
+            path: AppRoutes.documents,
+            name: AppRoutes.documents,
+            builder: (context, state) => TabPlaceholder(
+              title: context.l10n.navDocuments,
+              body: context.l10n.homeEmptyDocumentsBody,
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.notifications,
+            name: AppRoutes.notifications,
+            builder: (context, state) => TabPlaceholder(
+              title: context.l10n.navNotifications,
+              body: context.l10n.homeEmptyDocumentsBody,
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.help,
+            name: AppRoutes.help,
+            builder: (context, state) => TabPlaceholder(
+              title: context.l10n.navHelp,
+              body: context.l10n.homeHelpSubtitle,
+            ),
+          ),
+        ],
       ),
     ],
     // Wording and layout unchanged — LOC-1 only moved the string out of the source

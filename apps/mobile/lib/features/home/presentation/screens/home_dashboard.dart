@@ -1,0 +1,263 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Annex A-2 screen 1 — the front door (NAV-1, FR-NAV-01, FR-NAV-06).
+///
+/// **One dominant primary action, and everything else subordinate to it** (FR-GEN-01,
+/// SF-12). The hero card is the only filled, full-width, high-contrast element on the
+/// screen; "See all" is a text link, the help row is a tinted card, and the document rows
+/// are neutral. That hierarchy is the requirement, not decoration: a home screen with
+/// three equally weighted calls to action is the one where a senior user reads all three
+/// and taps none.
+class HomeDashboard extends StatelessWidget {
+  const HomeDashboard({
+    super.key,
+    required this.summary,
+    required this.onStartNotarization,
+    required this.onSeeAllDocuments,
+    required this.onOpenDocument,
+    required this.onGetHelp,
+    this.now,
+  });
+
+  final HomeSummary summary;
+
+  /// The one primary action. Gated by FR-NAV-05 for a browse-only user — the caller
+  /// decides, because the explanation and the resume belong to the shell, not here.
+  final VoidCallback onStartNotarization;
+
+  final VoidCallback onSeeAllDocuments;
+  final void Function(HomeDocument document) onOpenDocument;
+  final VoidCallback onGetHelp;
+
+  /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
+  /// that renders differently depending on when the test runs.
+  final DateTime? now;
+
+  /// The Annex A-2 greeting, by time of day.
+  static String greeting(AppL10n l10n, String? name, DateTime at) {
+    if (name == null || name.trim().isEmpty) return l10n.homeGreetingNoName;
+    final String first = name.trim().split(RegExp(r'\s+')).first;
+    // Boundaries chosen to match ordinary Philippine usage rather than a clock: "good
+    // afternoon" at 12:00 and "good evening" from 18:00.
+    if (at.hour < 12) return l10n.homeGreetingMorning(first);
+    if (at.hour < 18) return l10n.homeGreetingAfternoon(first);
+    return l10n.homeGreetingEvening(first);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'app',
+      step: 'home',
+      index: 1,
+      count: 1,
+      child: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const QBrandLockup(
+                height: 28,
+                // DES-11: the lockup names the product, so it is not decorative.
+                semantics: QImageSemantics.informative('Quanby Legal'),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              // Greeting and its subtitle read as one sentence — two nodes would make a
+              // screen reader pause between "Good morning, Maria" and being told why.
+              Semantics(
+                header: true,
+                label:
+                    '${greeting(l10n, summary.firstName, now ?? DateTime.now())} '
+                    '${l10n.homeGreetingSubtitle}',
+                excludeSemantics: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      greeting(l10n, summary.firstName, now ?? DateTime.now()),
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.homeGreetingSubtitle,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              _PrimaryCard(onPressed: onStartNotarization),
+              const SizedBox(height: AppSpacing.xl),
+
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      l10n.homeDocumentsTitle,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                  ),
+                  if (summary.documents.isNotEmpty)
+                    QTapTarget(
+                      child: TextButton(
+                        onPressed: onSeeAllDocuments,
+                        child: Text(l10n.homeDocumentsSeeAll),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+
+              if (summary.documents.isEmpty)
+                // FR-NAV-06 / FR-GEN-09 — never a blank area. Qee names the first action
+                // rather than the absence.
+                QGuidanceSlot(
+                  title: l10n.homeEmptyDocumentsTitle,
+                  message: l10n.homeEmptyDocumentsBody,
+                  tone: QCardTone.tinted,
+                  mascot: const QMascotSlot(
+                    pose: QeePose.neutral,
+                    height: 72,
+                    semantics: QImageSemantics.decorative(),
+                  ),
+                )
+              else
+                for (final HomeDocument document in summary.documents)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                    child: _DocumentRow(
+                      document: document,
+                      onTap: () => onOpenDocument(document),
+                    ),
+                  ),
+
+              const SizedBox(height: AppSpacing.md),
+              QOptionTile(
+                title: l10n.homeHelpTitle,
+                description: l10n.homeHelpSubtitle,
+                icon: Icons.support_agent_outlined,
+                semanticLabel:
+                    '${l10n.homeHelpTitle}. ${l10n.homeHelpSubtitle}',
+                onTap: onGetHelp,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one dominant action (FR-NAV-01, FR-GEN-01, SF-12).
+class _PrimaryCard extends StatelessWidget {
+  const _PrimaryCard({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QCard(
+      tone: QCardTone.hero,
+      // The whole card is the target, not just the label. Annex A-2 draws it as one
+      // block, and a card whose only live area is a line of text is a card people tap
+      // and nothing happens.
+      onTap: onPressed,
+      semanticLabel: '${l10n.homePrimaryTitle} ${l10n.homePrimaryAction}',
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.homePrimaryTitle,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: theme.colorScheme.onPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        l10n.homePrimaryAction,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Icon(
+                      Icons.arrow_forward,
+                      color: theme.colorScheme.onPrimary,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          const QMascotSlot(
+            pose: QeePose.waving,
+            height: 96,
+            semantics: QImageSemantics.decorative(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One document, with its status in words (FR-NAV-01).
+class _DocumentRow extends StatelessWidget {
+  const _DocumentRow({required this.document, required this.onTap});
+
+  final HomeDocument document;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final String status = document.status.labelOf(l10n);
+    final String? detail = document.detailOf(l10n);
+
+    return QOptionTile(
+      title: document.title,
+      description: detail == null ? status : '$status\n$detail',
+      icon: Icons.description_outlined,
+      // One node: name, state, and what is happening. Three fragments read separately is
+      // how a screen-reader user loses track of which document they are on.
+      semanticLabel: <String>[document.title, status, ?detail].join('. '),
+      trailing: QStatusBadge(label: status, tone: document.status.tone),
+      onTap: onTap,
+    );
+  }
+}

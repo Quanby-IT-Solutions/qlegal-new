@@ -1,0 +1,80 @@
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/q_status_badge.dart';
+
+/// A document as Home shows it (NAV-1, FR-NAV-01).
+///
+/// **Deliberately not DOC-2's model.** DOC-2 owns the document list, its full status
+/// vocabulary and its pagination; NAV-1 owns a *summary* of the most recent few, and the
+/// ticket puts the list itself out of scope. A shared model would mean NAV-1 defining the
+/// shape of DOC-2's data before DOC-2 exists — the module-ownership rule the tickets set
+/// out. When DOC-2 lands it maps its own rows into this.
+class HomeDocument {
+  const HomeDocument({
+    required this.id,
+    required this.title,
+    required this.status,
+    this.completedOn,
+  });
+
+  final String id;
+
+  /// The document's name, as the user named it. Never truncated in the model — the row
+  /// decides how much fits.
+  final String title;
+
+  final HomeDocumentStatus status;
+
+  /// When it finished. Annex A-2 shows "Aug 20, 2026" beneath "Completed".
+  final DateTime? completedOn;
+
+  /// The plain-language line beneath the status.
+  ///
+  /// Says what is happening, not what state a machine is in: Annex A-2 shows "Waiting for
+  /// notary", not "PENDING_NOTARY_ASSIGNMENT".
+  String? detailOf(AppL10n l10n) => switch (status) {
+    HomeDocumentStatus.inProgress => l10n.statusWaitingForNotary,
+    HomeDocumentStatus.completed =>
+      completedOn == null ? null : PhFormats.date(completedOn!),
+  };
+}
+
+/// The two states Annex A-2 screen 1 draws.
+///
+/// **Two, not the whole vocabulary.** DOC-2 owns the complete set; adding states here that
+/// no screen shows would be NAV-1 designing DOC-2's data model from a summary card.
+enum HomeDocumentStatus {
+  inProgress,
+  completed;
+
+  String labelOf(AppL10n l10n) => switch (this) {
+    HomeDocumentStatus.inProgress => l10n.statusInProgress,
+    HomeDocumentStatus.completed => l10n.statusCompleted,
+  };
+
+  QStatusTone get tone => switch (this) {
+    HomeDocumentStatus.inProgress => QStatusTone.inProgress,
+    HomeDocumentStatus.completed => QStatusTone.success,
+  };
+}
+
+/// Everything Home needs to render (FR-NAV-01, FR-NAV-06).
+class HomeSummary {
+  const HomeSummary({
+    this.firstName,
+    this.documents = const <HomeDocument>[],
+    this.isVerified = false,
+  });
+
+  /// Empty for a browse-only user who never gave a name, and for a first render before
+  /// the profile has loaded. The greeting handles both without inventing one.
+  final String? firstName;
+
+  /// The most recent few. Empty is a first-class state, not an error (FR-NAV-06).
+  final List<HomeDocument> documents;
+
+  /// Whether identity verification is complete.
+  ///
+  /// Drives FR-NAV-05: a browse-only user who taps the primary action is *explained to and
+  /// resumed*, never refused.
+  final bool isVerified;
+}

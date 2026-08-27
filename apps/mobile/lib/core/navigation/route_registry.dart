@@ -1,0 +1,275 @@
+import 'package:mobile/core/navigation/app_router.dart';
+
+/// Where a route sits in the app-wide navigation (FR-NAV-02).
+enum NavDestination {
+  home,
+  documents,
+  notifications,
+  help;
+
+  /// The route a tab lands on.
+  String get route => switch (this) {
+    NavDestination.home => AppRoutes.home,
+    NavDestination.documents => AppRoutes.documents,
+    NavDestination.notifications => AppRoutes.notifications,
+    NavDestination.help => AppRoutes.help,
+  };
+}
+
+/// What a route needs before it can be entered.
+enum RouteGate {
+  /// Anyone, signed in or not — onboarding, sign-in, recovery.
+  open,
+
+  /// A valid session (D-02).
+  session,
+
+  /// A session **and** completed identity verification.
+  ///
+  /// Its own value rather than a flag on [session], because FR-NAV-05's whole behaviour
+  /// hangs off the difference: a browse-only user has a session and must be *explained to
+  /// and resumed*, not bounced to sign-in.
+  verified,
+}
+
+/// One published route (FR-NAV-07).
+///
+/// **The registry is the point of this ticket that outlives it.** FR-NAV-07 requires the
+/// route list to be published so "FND-4's support-coverage audit and SUP-1's help mapping
+/// key off it, so coverage of new screens is verifiable rather than assumed". Until now
+/// `support-coverage.mjs` scraped `AppRoutes` with a regular expression and its own
+/// comment said so: *"NAV-1's registry replaces this."*
+///
+/// A scrape can only see what a route is called. It cannot see whether the screen needs a
+/// session, which help topic belongs to it, or which tab should look selected while the
+/// user is there — so each of those facts lived in whichever screen happened to need it,
+/// and nothing could check they agreed. Here they are one record per route, and a new
+/// screen that forgets one does not compile.
+class AppRoute {
+  const AppRoute({
+    required this.name,
+    required this.path,
+    required this.gate,
+    required this.helpTopic,
+    this.destination,
+    this.isFullScreen = false,
+  });
+
+  /// The stable identifier. Used by the support audit, SUP-1's help map and analytics —
+  /// never shown to a user, and never a path, so a path can change without breaking three
+  /// other things.
+  final String name;
+
+  final String path;
+  final RouteGate gate;
+
+  /// SUP-1's help mapping key.
+  ///
+  /// **Required, with no default.** A default would mean every new screen silently
+  /// inherits the help topic of whatever the fallback is, and the first person to notice
+  /// would be a user reading advice about a different screen.
+  final String helpTopic;
+
+  /// Which tab appears selected while the user is here. `null` for screens outside the
+  /// tabbed shell — onboarding, sign-in, a full-screen capture.
+  final NavDestination? destination;
+
+  /// Whether the screen replaces the shell rather than sitting inside it.
+  ///
+  /// True for onboarding and the notarial session: a bottom bar during a liveness check
+  /// or a live notarial act invites the user to walk out of a legal proceeding.
+  final bool isFullScreen;
+
+  /// Whether the shell — and with it FND-4's support affordance — wraps this route
+  /// (FR-NAV-03).
+  bool get inheritsShell => !isFullScreen;
+}
+
+/// Every route in the app (FR-NAV-07).
+///
+/// Ordered by flow rather than alphabetically, so reading it top to bottom is reading the
+/// product.
+class RouteRegistry {
+  const RouteRegistry._();
+
+  static const List<AppRoute> routes = <AppRoute>[
+    // ---------------------------------------------------------------- onboarding
+    AppRoute(
+      name: 'onboarding_welcome',
+      path: AppRoutes.welcome,
+      gate: RouteGate.open,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_how_it_works',
+      path: AppRoutes.howItWorks,
+      gate: RouteGate.open,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_choose_option',
+      path: AppRoutes.chooseOption,
+      gate: RouteGate.open,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_your_name',
+      path: AppRoutes.yourName,
+      gate: RouteGate.open,
+      helpTopic: 'your_details',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_your_email',
+      path: AppRoutes.yourEmail,
+      gate: RouteGate.open,
+      helpTopic: 'your_details',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_verify_email',
+      path: AppRoutes.verifyEmail,
+      gate: RouteGate.open,
+      helpTopic: 'email_verification',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_identity_intro',
+      path: AppRoutes.identityIntro,
+      gate: RouteGate.open,
+      helpTopic: 'identity_verification',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_id_capture',
+      path: AppRoutes.idCapture,
+      gate: RouteGate.open,
+      helpTopic: 'identity_verification',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_liveness',
+      path: AppRoutes.liveness,
+      gate: RouteGate.open,
+      helpTopic: 'identity_verification',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_success',
+      path: AppRoutes.onboardingSuccess,
+      gate: RouteGate.open,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'onboarding_legacy',
+      path: AppRoutes.onboarding,
+      gate: RouteGate.open,
+      helpTopic: 'getting_started',
+      isFullScreen: true,
+    ),
+
+    // ---------------------------------------------------------------------- auth
+    AppRoute(
+      name: 'sign_in',
+      path: AppRoutes.login,
+      gate: RouteGate.open,
+      helpTopic: 'signing_in',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'register',
+      path: AppRoutes.register,
+      gate: RouteGate.open,
+      helpTopic: 'signing_in',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'mfa_otp',
+      path: AppRoutes.mfaOtp,
+      gate: RouteGate.open,
+      helpTopic: 'signing_in',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'recovery',
+      path: AppRoutes.recovery,
+      gate: RouteGate.open,
+      helpTopic: 'account_recovery',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'recovery_email',
+      path: AppRoutes.recoveryEmail,
+      gate: RouteGate.open,
+      helpTopic: 'account_recovery',
+      isFullScreen: true,
+    ),
+
+    // ------------------------------------------------------------- the tabbed app
+    AppRoute(
+      name: 'home',
+      path: AppRoutes.home,
+      // **Session, not verified.** FR-NAV-04: intent (d) lands here with verification
+      // deferred. Gating Home on verification would make the browse-only path
+      // unreachable, which is the requirement inverted.
+      gate: RouteGate.session,
+      helpTopic: 'home',
+      destination: NavDestination.home,
+    ),
+    AppRoute(
+      name: 'documents',
+      path: AppRoutes.documents,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      destination: NavDestination.documents,
+    ),
+    AppRoute(
+      name: 'notifications',
+      path: AppRoutes.notifications,
+      gate: RouteGate.session,
+      helpTopic: 'notifications',
+      destination: NavDestination.notifications,
+    ),
+    AppRoute(
+      name: 'help',
+      path: AppRoutes.help,
+      gate: RouteGate.session,
+      helpTopic: 'help',
+      destination: NavDestination.help,
+    ),
+  ];
+
+  static AppRoute? byPath(String path) {
+    for (final AppRoute route in routes) {
+      if (route.path == path) return route;
+    }
+    return null;
+  }
+
+  static AppRoute? byName(String name) {
+    for (final AppRoute route in routes) {
+      if (route.name == name) return route;
+    }
+    return null;
+  }
+
+  /// Which tab should look selected at [path].
+  ///
+  /// Falls back to the destination of nothing rather than to Home: a screen outside the
+  /// shell has no selected tab, and defaulting to Home would light up a destination the
+  /// user is not at.
+  static NavDestination? destinationFor(String path) =>
+      byPath(path)?.destination;
+
+  /// The four destinations, in the order Annex A-2 draws them.
+  static const List<NavDestination> navigationOrder = <NavDestination>[
+    NavDestination.home,
+    NavDestination.documents,
+    NavDestination.notifications,
+    NavDestination.help,
+  ];
+}

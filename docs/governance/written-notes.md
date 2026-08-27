@@ -1623,3 +1623,84 @@ QA-3 deliverable and cannot be self-certified here.
 **Design status:** `mock_recovery.png` is a *Proposed* design that extends the approved
 language, so the layout awaits DSG-1 approval under DES-02 and every string is
 Developer-authored pending the Copy Deck.
+
+---
+
+## WN-040 — The proposed home contradicts Annex A-2's navigation, and the annex governs
+
+**Raised:** NAV-1 · **Status:** built to the annex; DSG-1 to confirm · **Severity:** S2 (DES-01)
+**References:** FR-NAV-01, FR-NAV-02; DES-01, DES-02; Annex A-2 screen 1 (`inapp_01-home.png`)
+
+Two home screens exist in the pack and they disagree about the most structural thing on
+the screen:
+
+| | `inapp_01-home.png` — **Annex A-2, approved** | `mock_home.png` — Proposed |
+|---|---|---|
+| Tabs | **Four**: Home · Documents · Notifications · Help | **Five**: Home · Documents · **Notarize** · Alerts · Profile |
+| Primary action | A full-width hero card, "Need a document notarized? → Start notarization" | A hero card **and** a floating centre `+` in the bar |
+| Secondary actions | None on the first screen | Two tiles: "Sign a document", "My invitations" |
+| Greeting | "Good morning, Maria! 👋" | "Hi, Sean!" |
+
+**Built to Annex A-2**, and the ticket says so explicitly: *"any proposed placeholder
+showing a different tab count or arrangement is corrected during DSG-1 approval; Annex A-2
+is binding and governs"*. This note records that the correction happened and what it cost.
+
+**The centre `+` is not merely a different arrangement.** It is an icon-only control with
+no text label, which SF-07 prohibits outright ("text labels, never icons alone") and which
+DES-27 repeats for icons generally. It also creates two competing primary actions on one
+screen — the hero card and the `+` — against FR-GEN-01 and SF-12's one-primary-action rule.
+For the user this product is written for, a floating unlabelled `+` is the control that
+gets described in support calls as "the round purple thing".
+
+**Where the proposed screen is better, and what was kept.** "Sign a document" and "My
+invitations" as visible tiles serve intents (b) and (c), which Annex A-2's screen 1 does
+not surface at all — those users reach their flow only through the Documents tab or a deep
+link. That is a real gap and it is **not** filled here, because filling it would mean
+adding elements to a binding sheet. **Raised for DSG-1**: does Annex A-2 screen 1 gain
+subordinate entries for intents (b) and (c), or do those intents rely on INV-1's deep link
+and DOC-2's list?
+
+**Also proposed for the Client:** the greeting. Annex A-2 draws "Good morning", which
+implies time-awareness; three forms are implemented (morning/afternoon/evening) plus a
+no-name fallback. Only the first is verbatim from the annex.
+
+---
+
+## WN-041 — FR-NAV-07's registry found a data-loss race in ONB-11 on its first use
+
+**Raised:** NAV-1 · **Status:** fixed here · **Severity:** S2
+**References:** FR-NAV-05, FR-NAV-07, FR-ON-RES-03
+
+The published route registry is FR-NAV-07's deliverable and the audit change is the
+visible half of it: `support-coverage.mjs` no longer scrapes `AppRoutes` with a regular
+expression — its own comment had said *"NAV-1's registry replaces this"* since FND-4 — and
+now reads the registry, reports each route's **help topic** for SUP-1 to key off, and fails
+on drift in either direction. A route in the router but not the registry is a screen with
+no help topic: invisible to SUP-1 and to the audit, which is the exact failure FR-NAV-07
+exists to prevent.
+
+**The more valuable find was a defect, not a feature.** Wiring FR-NAV-05 exposed a race in
+`OnboardingProgressStore`:
+
+`InterruptedActionController.build()` starts a read of the stored action. The user taps
+through the verification prompt, and `remember()` writes one. The read's continuation then
+runs, finds what it believes is an empty record, and **deletes it** — destroying the write
+that had just landed. Two operations, each individually correct, losing the user's place.
+
+The consequence is precisely the one FR-ON-RES-03 exists to prevent: a browse-only user
+told "you'll come straight back here afterwards" who then does not, because the route to
+come back to was deleted a millisecond after it was saved.
+
+**Root cause:** the read deleted on *any* null parse, including "there was nothing there".
+Deleting nothing is pointless on its own and harmful the moment anything else is writing.
+The read now distinguishes an absent record from an unreadable one: absent returns null and
+touches nothing; unreadable or expired is still cleaned up, which is what `WN-034` requires
+for the iOS Keychain case. Both `readInterruptedAction` and `readInvitation` were affected
+and both are fixed; a regression test drives the overlap with a delayed store.
+
+**A second, smaller find.** `primary_journey_test` asserted "a first launch" while reading
+the simulator's **real** Keychain — which on iOS outlives the app — so on any machine where
+someone had walked the app by hand, ONB-11 correctly resumed to screen 4 and the test
+failed for the right reason at the wrong time. It now supplies its own empty vault. A test
+whose name is "a first launch" must not depend on who last opened the app on the machine
+running CI.

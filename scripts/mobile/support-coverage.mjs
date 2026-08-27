@@ -28,11 +28,18 @@
  *   3. **Every registered route is enumerated in the evidence table.** The table is the
  *      AC-F-06 artefact.
  *
- * **On the registry.** FR-NAV-07's published route registry is NAV-1's, and NAV-1 is a
- * Wave-2 ticket that has not been built. Today the routes are read from `AppRoutes` in
- * `lib/core/navigation/app_router.dart`, which is the honest interim source. When NAV-1
- * publishes the registry this script re-points at it — the audit mechanism is what FND-4
- * owes, not the registry itself.
+ * **On the registry.** FR-NAV-07's published route registry landed with NAV-1, and this
+ * script now reads it — `lib/core/navigation/route_registry.dart` — rather than scraping
+ * `AppRoutes` with a regular expression. The difference is not cosmetic: a scrape sees
+ * only a name and a path, so "is this screen covered?" had to be inferred from the wrapper
+ * alone. The registry states, per route, whether the shell wraps it at all
+ * (`isFullScreen`), which is the fact this audit actually needs — a full-screen route is
+ * covered by SupportScope sitting above the router, a tabbed one by the shell, and the
+ * evidence table can now say which.
+ *
+ * `AppRoutes` remains the path constants; the registry is the published list. A route in
+ * one and not the other is a finding, and `findRegistryDrift` reports it — that is what
+ * stops the registry becoming a stale copy of the router.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -47,6 +54,13 @@ export const ROUTER_PATH = join(
 	"core",
 	"navigation",
 	"app_router.dart"
+)
+export const REGISTRY_PATH = join(
+	MOBILE_DIR,
+	"lib",
+	"core",
+	"navigation",
+	"route_registry.dart"
 )
 export const APP_PATH = join(MOBILE_DIR, "lib", "app.dart")
 export const EVIDENCE_PATH = join(
@@ -65,13 +79,63 @@ export const EVIDENCE_PATH = join(
  */
 export const EXEMPT_ROUTES = []
 
-/** The routes declared in `AppRoutes`. NAV-1's registry replaces this. */
+/**
+ * The path constants declared in `AppRoutes`.
+ *
+ * Only values that start with `/`. `AppRoutes` also holds non-path constants — the
+ * `outcome=pending` query value ONB-10 uses — and counting one as a route would report a
+ * permanent phantom gap, which is how a gate teaches people to ignore it.
+ */
 export function readRoutes(source) {
 	const block = /class AppRoutes \{([\s\S]*?)\n\}/.exec(source)
 	if (!block) return []
-	return [...block[1].matchAll(/static const (\w+)\s*=\s*'([^']+)'/g)].map(
-		match => ({ name: match[1], path: match[2] })
+	return [...block[1].matchAll(/static const (\w+)\s*=\s*'([^']+)'/g)]
+		.filter(match => match[2].startsWith("/"))
+		.map(match => ({ name: match[1], path: match[2] }))
+}
+
+/**
+ * NAV-1's published registry (FR-NAV-07) — the list this audit enumerates.
+ *
+ * Parsed rather than imported because this is Node reading Dart. The shape it looks for is
+ * the one the registry actually has, and a registry entry missing its `name` or `path`
+ * does not parse — which is the same outcome as it not compiling.
+ */
+export function readRegistry(source) {
+	const block = /static const List<AppRoute> routes = <AppRoute>\[([\s\S]*?)\n\s*\];/.exec(
+		source
 	)
+	if (!block) return []
+	return [...block[1].matchAll(/AppRoute\(([\s\S]*?)\n\s*\),/g)].map(entry => {
+		const body = entry[1]
+		const field = pattern => {
+			const match = pattern.exec(body)
+			return match ? match[1] : undefined
+		}
+		return {
+			name: field(/name:\s*'([^']+)'/),
+			path: field(/path:\s*AppRoutes\.(\w+)/),
+			helpTopic: field(/helpTopic:\s*'([^']+)'/),
+			destination: field(/destination:\s*NavDestination\.(\w+)/) ?? null,
+			isFullScreen: /isFullScreen:\s*true/.test(body),
+		}
+	})
+}
+
+/**
+ * Paths in `AppRoutes` that the registry never publishes, and vice versa.
+ *
+ * The registry is only useful while it is complete. A route added to the router and
+ * forgotten here would be a screen with no help topic, invisible to SUP-1 and to this
+ * audit — the exact failure FR-NAV-07 exists to make impossible.
+ */
+export function findRegistryDrift(routes, registry) {
+	const published = new Set(registry.map(entry => entry.path))
+	const declared = new Set(routes.map(route => route.name))
+	return {
+		unpublished: routes.filter(route => !published.has(route.name)).map(r => r.name),
+		orphaned: registry.filter(entry => !declared.has(entry.path)).map(e => e.name),
+	}
 }
 
 /**
@@ -118,8 +182,10 @@ export function findPerScreenAffordances(files) {
 		.map(entry => entry.path)
 }
 
-export function evaluate({ routerSource, appSource, files }) {
+export function evaluate({ routerSource, appSource, files, registrySource = "" }) {
 	const routes = readRoutes(routerSource)
+	const registry = readRegistry(registrySource)
+	const drift = findRegistryDrift(routes, registry)
 	const mounted = isWrapperMounted(appSource)
 	const perScreen = findPerScreenAffordances(files)
 
@@ -130,11 +196,18 @@ export function evaluate({ routerSource, appSource, files }) {
 
 	return {
 		routes,
+		registry,
+		drift,
 		mounted,
 		perScreen,
 		covered,
 		coverage: routes.length === 0 ? 0 : (covered.length / routes.length) * 100,
-		clean: mounted && perScreen.length === 0 && routes.length > 0,
+		clean:
+			mounted &&
+			perScreen.length === 0 &&
+			routes.length > 0 &&
+			drift.unpublished.length === 0 &&
+			drift.orphaned.length === 0,
 	}
 }
 
@@ -151,26 +224,32 @@ export function renderEvidence(result) {
 		`**Affordance mounted above the Navigator:** ${result.mounted ? "yes" : "**NO**"}`,
 		`**Per-screen support affordances (prohibited):** ${result.perScreen.length}`,
 		`**Coverage:** ${result.coverage.toFixed(0)}% (${result.covered.length}/${result.routes.length} routes)`,
+		`**Registry drift:** ${result.drift.unpublished.length + result.drift.orphaned.length}`,
 		"",
-		"| Route | Path | Support affordance | How |",
-		"|---|---|---|---|",
+		"| Route | Path | Help topic | Support affordance | How |",
+		"|---|---|---|---|---|",
 	]
 	for (const route of result.routes) {
 		const covered = result.covered.some(r => r.name === route.name)
+		const entry = result.registry.find(e => e.path === route.name)
+		const how = entry?.isFullScreen
+			? "`SupportScope` above the Navigator"
+			: "`SupportScope` above the Navigator, inside `QAppShell`"
 		lines.push(
-			`| \`${route.name}\` | \`${route.path}\` | ${covered ? "Present" : "**MISSING**"} ` +
-				`| Inherited from \`SupportScope\` in \`app.dart\` |`
+			`| \`${entry?.name ?? route.name}\` | \`${route.path}\` | ` +
+				`\`${entry?.helpTopic ?? "**UNPUBLISHED**"}\` | ` +
+				`${covered ? "Present" : "**MISSING**"} | ${how} |`
 		)
 	}
 	lines.push(
 		"",
 		"## Scope of this evidence",
 		"",
-		"The routes above are those declared in `AppRoutes`. FR-NAV-07's published registry is",
-		"**NAV-1's** and NAV-1 is a Wave-2 ticket that has not been built, so this is the honest",
-		"interim source: it enumerates what exists today rather than implying a registry that",
-		"does not. When NAV-1 publishes, this script re-points at it and the table grows with no",
-		"change to the affordance — which is the point of mounting it above the Navigator.",
+		"The table is the FR-NAV-07 registry, joined to `AppRoutes` for the paths. NAV-1 published",
+		"the registry and this audit now reads it, so the help topic beside each route is the one",
+		"SUP-1 will key off rather than a guess. A route in the router but not the registry — or",
+		"the reverse — fails this gate as drift, which is what stops the registry decaying into a",
+		"stale copy of the router.",
 		"",
 		"Coverage is a consequence of where the wrapper is mounted, not of what each screen",
 		"remembered to do. That is why the audit verifies rather than enforces (FND-4 technical",
@@ -183,6 +262,7 @@ export function renderEvidence(result) {
 function main() {
 	const result = evaluate({
 		routerSource: readFileSync(ROUTER_PATH, "utf8"),
+		registrySource: readFileSync(REGISTRY_PATH, "utf8"),
 		appSource: readFileSync(APP_PATH, "utf8"),
 		files: collectDartFiles({ excludeDirs: [] }),
 	})
@@ -206,6 +286,19 @@ function main() {
 					"    coverage in a screenshot and disappear the moment that screen changes.\n"
 			)
 		}
+		for (const name of result.drift.unpublished) {
+			console.error(
+				`  ✗ AppRoutes.${name} is not in the FR-NAV-07 registry.\n` +
+					"    A route the registry does not publish is a screen with no help topic —\n" +
+					"    invisible to SUP-1 and to this audit, which is what FR-NAV-07 prevents.\n"
+			)
+		}
+		for (const name of result.drift.orphaned) {
+			console.error(
+				`  ✗ The registry publishes '${name}', which AppRoutes no longer declares.\n` +
+					"    A registry that outlives its routes is a stale copy of the router.\n"
+			)
+		}
 		if (result.routes.length === 0) {
 			console.error("  ✗ No routes found — the audit has nothing to enumerate.\n")
 		}
@@ -214,7 +307,8 @@ function main() {
 
 	console.log(
 		`✓ SF-27 / AC-F-06 — support reachable on ${result.coverage.toFixed(0)}% of routes ` +
-			`(${result.covered.length}/${result.routes.length}), inherited from one wrapper`
+			`(${result.covered.length}/${result.routes.length}), inherited from one wrapper; ` +
+			`FR-NAV-07 registry in step (${result.registry.length} published, 0 drift)`
 	)
 	console.log(`  evidence → ${EVIDENCE_PATH.replace(`${MOBILE_DIR}/`, "")}`)
 }

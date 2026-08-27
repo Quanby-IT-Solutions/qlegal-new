@@ -362,6 +362,57 @@ void main() {
       },
     );
 
+    test('a read that finds nothing does not delete a concurrent write', () async {
+      // Found by NAV-1. `InterruptedActionController.build()` starts a read; the user taps
+      // through and `remember()` writes before that read's continuation runs. The read
+      // then saw an empty record and *deleted* it — destroying the write, with both
+      // operations individually correct. Deleting when there was nothing there is
+      // pointless on its own and harmful the moment anything else is writing.
+      final InMemorySecureStore vault = InMemorySecureStore(
+        readDelay: const Duration(milliseconds: 20),
+      );
+      final OnboardingProgressStore store = OnboardingProgressStore(vault);
+
+      final Future<InterruptedAction?> racingRead = store
+          .readInterruptedAction();
+      await store.saveInterruptedAction(
+        InterruptedAction(
+          route: '/request/new',
+          startedAt: DateTime.utc(2026, 8, 28),
+        ),
+      );
+      // What the overlapping read returns depends on which side of the write it lands,
+      // and either answer is legitimate. What must never happen is the read taking the
+      // write with it.
+      await racingRead;
+
+      expect(
+        (await store.readInterruptedAction(
+          now: DateTime.utc(2026, 8, 28),
+        ))?.route,
+        '/request/new',
+        reason: 'the write must survive a read that overlapped it',
+      );
+    });
+
+    test('an unreadable record is still cleaned up on read', () async {
+      final InMemorySecureStore vault = InMemorySecureStore();
+      final OnboardingProgressStore store = OnboardingProgressStore(vault);
+      await vault.write(
+        OnboardingProgressStore.interruptedActionKey,
+        '{"startedAt":"2026-08-28T00:00:00.000Z"}',
+      );
+
+      expect(await store.readInterruptedAction(), isNull);
+      expect(
+        vault.values.containsKey(OnboardingProgressStore.interruptedActionKey),
+        isFalse,
+        reason:
+            'a record that exists and cannot be parsed is still removed — otherwise the '
+            'next read makes the same decision again',
+      );
+    });
+
     test('a day-old transaction is not resurrected', () async {
       final InMemorySecureStore vault = InMemorySecureStore();
       final OnboardingProgressStore store = OnboardingProgressStore(vault);

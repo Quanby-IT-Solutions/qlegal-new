@@ -1008,6 +1008,77 @@ class AppL10nEn extends AppL10n {
   @override
   String get recoveryEmailInvalid =>
       'That doesn\'t look like an email address. It should look like juan@example.com.';
+
+  @override
+  String get navSelectedSuffix => 'selected';
+
+  @override
+  String homeGreetingMorning(String name) {
+    return 'Good morning, $name! 👋';
+  }
+
+  @override
+  String homeGreetingAfternoon(String name) {
+    return 'Good afternoon, $name! 👋';
+  }
+
+  @override
+  String homeGreetingEvening(String name) {
+    return 'Good evening, $name! 👋';
+  }
+
+  @override
+  String get homeGreetingNoName => 'Welcome back! 👋';
+
+  @override
+  String get homeGreetingSubtitle => 'Qee is here to help you.';
+
+  @override
+  String get homePrimaryTitle => 'Need a document notarized?';
+
+  @override
+  String get homePrimaryAction => 'Start notarization';
+
+  @override
+  String get homeDocumentsTitle => 'Your notarizations';
+
+  @override
+  String get homeDocumentsSeeAll => 'See all';
+
+  @override
+  String get homeHelpTitle => 'Need help?';
+
+  @override
+  String get homeHelpSubtitle => 'Talk to QLegal Support';
+
+  @override
+  String get homeEmptyDocumentsTitle => 'Nothing here yet';
+
+  @override
+  String get homeEmptyDocumentsBody =>
+      'When you notarize or sign something, it will appear here so you can find it again.';
+
+  @override
+  String get verifyNeededTitle => 'We need to check who you are first';
+
+  @override
+  String get verifyNeededBody =>
+      'Notarization is a legal process, so we have to confirm your identity before you can start. It takes a few minutes and you\'ll come straight back here afterwards.';
+
+  @override
+  String get verifyNeededAction => 'Verify my identity';
+
+  @override
+  String get verifyNeededLater => 'Not right now';
+
+  @override
+  String get statusInProgress => 'In Progress';
+
+  @override
+  String get statusCompleted => 'Completed';
+
+  @override
+  String get statusWaitingForNotary => 'Waiting for notary';
 }
 
 /// The translations for English (`en_XA`).
@@ -2058,4 +2129,76 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get recoveryEmailInvalid =>
       '«Ţĥáţ ðôéšñ\'ţ ļôôķ ļîķé áñ émáîļ áððřéšš. Îţ šĥôûļð ļôôķ ļîķé ĵûáñ@éxámpļé.çôm. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get navSelectedSuffix => '«šéļéçţéð ng ang»';
+
+  @override
+  String homeGreetingMorning(String name) {
+    return '«Ğôôð môřñîñğ, $name! 👋 ng ang mga»';
+  }
+
+  @override
+  String homeGreetingAfternoon(String name) {
+    return '«Ğôôð áfţéřñôôñ, $name! 👋 ng ang mga»';
+  }
+
+  @override
+  String homeGreetingEvening(String name) {
+    return '«Ğôôð évéñîñğ, $name! 👋 ng ang mga»';
+  }
+
+  @override
+  String get homeGreetingNoName => '«Ŵéļçômé báçķ! 👋 ng ang»';
+
+  @override
+  String get homeGreetingSubtitle => '«Qéé îš ĥéřé ţô ĥéļp ÿôû. ng ang mga»';
+
+  @override
+  String get homePrimaryTitle => '«Ñééð á ðôçûméñţ ñôţářîžéð? ng ang mga»';
+
+  @override
+  String get homePrimaryAction => '«Šţářţ ñôţářîžáţîôñ ng ang mga»';
+
+  @override
+  String get homeDocumentsTitle => '«Ÿôûř ñôţářîžáţîôñš ng ang mga»';
+
+  @override
+  String get homeDocumentsSeeAll => '«Šéé áļļ ng»';
+
+  @override
+  String get homeHelpTitle => '«Ñééð ĥéļp? ng ang»';
+
+  @override
+  String get homeHelpSubtitle => '«Ţáļķ ţô QĻéğáļ Šûppôřţ ng ang mga»';
+
+  @override
+  String get homeEmptyDocumentsTitle => '«Ñôţĥîñğ ĥéřé ÿéţ ng ang»';
+
+  @override
+  String get homeEmptyDocumentsBody =>
+      '«Ŵĥéñ ÿôû ñôţářîžé ôř šîğñ šôméţĥîñğ, îţ ŵîļļ áppéář ĥéřé šô ÿôû çáñ fîñð îţ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get verifyNeededTitle =>
+      '«Ŵé ñééð ţô çĥéçķ ŵĥô ÿôû ářé fîřšţ ng ang mga sa»';
+
+  @override
+  String get verifyNeededBody =>
+      '«Ñôţářîžáţîôñ îš á ļéğáļ přôçéšš, šô ŵé ĥávé ţô çôñfîřm ÿôûř îðéñţîţÿ béfôřé ÿôû çáñ šţářţ. Îţ ţáķéš á féŵ mîñûţéš áñð ÿôû\'ļļ çômé šţřáîğĥţ báçķ ĥéřé áfţéřŵářðš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get verifyNeededAction => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
+
+  @override
+  String get verifyNeededLater => '«Ñôţ řîğĥţ ñôŵ ng ang»';
+
+  @override
+  String get statusInProgress => '«Îñ Přôğřéšš ng ang»';
+
+  @override
+  String get statusCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get statusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';
 }

@@ -1436,5 +1436,89 @@
   "@recoveryErrorFailed": { "description": "AUTH-3 AC 3 / SF-26 — two forward paths, because the one that just failed may keep failing. Developer-authored pending the Copy Deck." },
 
   "recoveryEmailInvalid": "That doesn't look like an email address. It should look like juan@example.com.",
-  "@recoveryEmailInvalid": { "description": "AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10." }
+  "@recoveryEmailInvalid": { "description": "AUTH-3 — checked on the device so a typo is a hint rather than a silent non-delivery. Uses a reserved documentation domain (RFC 2606), unlike ONB-5's approved copy — see WN-036 F-10." },
+
+  "navHome": "Home",
+  "@navHome": { "description": "NAV-1 / FR-NAV-02 — navigation destination 1, verbatim from Annex A-2 screen 1." },
+
+  "navDocuments": "Documents",
+  "@navDocuments": { "description": "NAV-1 / FR-NAV-02 — navigation destination 2, verbatim from Annex A-2." },
+
+  "navNotifications": "Notifications",
+  "@navNotifications": { "description": "NAV-1 / FR-NAV-02 — navigation destination 3, verbatim from Annex A-2. Not 'Alerts' — that is the proposed placeholder's wording; Annex A-2 governs (DES-01)." },
+
+  "navHelp": "Help",
+  "@navHelp": { "description": "NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040." },
+
+  "navSelectedSuffix": "selected",
+  "@navSelectedSuffix": { "description": "NAV-1 / FR-NAV-02 — appended to the selected destination's screen-reader label, so the active tab is conveyed by more than colour and more than a filled icon." },
+
+  "homeGreetingMorning": "Good morning, {name}! 👋",
+  "@homeGreetingMorning": {
+    "description": "NAV-1 — Annex A-2 screen 1 greeting, verbatim. Time-of-day aware because the annex shows 'Good morning'.",
+    "placeholders": { "name": { "type": "String", "example": "Maria" } }
+  },
+
+  "homeGreetingAfternoon": "Good afternoon, {name}! 👋",
+  "@homeGreetingAfternoon": {
+    "description": "NAV-1 — the afternoon form of the Annex A-2 greeting.",
+    "placeholders": { "name": { "type": "String", "example": "Maria" } }
+  },
+
+  "homeGreetingEvening": "Good evening, {name}! 👋",
+  "@homeGreetingEvening": {
+    "description": "NAV-1 — the evening form of the Annex A-2 greeting.",
+    "placeholders": { "name": { "type": "String", "example": "Maria" } }
+  },
+
+  "homeGreetingNoName": "Welcome back! 👋",
+  "@homeGreetingNoName": { "description": "NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name." },
+
+  "homeGreetingSubtitle": "Qee is here to help you.",
+  "@homeGreetingSubtitle": { "description": "NAV-1 — Annex A-2 screen 1, verbatim." },
+
+  "homePrimaryTitle": "Need a document notarized?",
+  "@homePrimaryTitle": { "description": "NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1." },
+
+  "homePrimaryAction": "Start notarization",
+  "@homePrimaryAction": { "description": "NAV-1 / FR-NAV-01 — verbatim from Annex A-2 screen 1." },
+
+  "homeDocumentsTitle": "Your notarizations",
+  "@homeDocumentsTitle": { "description": "NAV-1 — Annex A-2 screen 1 section heading, verbatim." },
+
+  "homeDocumentsSeeAll": "See all",
+  "@homeDocumentsSeeAll": { "description": "NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab." },
+
+  "homeHelpTitle": "Need help?",
+  "@homeHelpTitle": { "description": "NAV-1 — Annex A-2 screen 1, verbatim." },
+
+  "homeHelpSubtitle": "Talk to QLegal Support",
+  "@homeHelpSubtitle": { "description": "NAV-1 — Annex A-2 screen 1, verbatim." },
+
+  "homeEmptyDocumentsTitle": "Nothing here yet",
+  "@homeEmptyDocumentsTitle": { "description": "NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck." },
+
+  "homeEmptyDocumentsBody": "When you notarize or sign something, it will appear here so you can find it again.",
+  "@homeEmptyDocumentsBody": { "description": "NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck." },
+
+  "verifyNeededTitle": "We need to check who you are first",
+  "@verifyNeededTitle": { "description": "NAV-1 / FR-NAV-05 — shown when a browse-only user starts a transaction. States the requirement without implying they did something wrong. Developer-authored pending the Copy Deck." },
+
+  "verifyNeededBody": "Notarization is a legal process, so we have to confirm your identity before you can start. It takes a few minutes and you'll come straight back here afterwards.",
+  "@verifyNeededBody": { "description": "NAV-1 / FR-NAV-05 — explains plainly why, how long, and that they will be returned to what they were doing. The last clause is the one that matters: without it, verifying feels like losing your place." },
+
+  "verifyNeededAction": "Verify my identity",
+  "@verifyNeededAction": { "description": "NAV-1 / FR-NAV-05 — resumes the deferred flow at ONB-11's entry step." },
+
+  "verifyNeededLater": "Not right now",
+  "@verifyNeededLater": { "description": "NAV-1 / FR-NAV-05 — declining returns to browsing rather than trapping the user in the prompt (SF-26)." },
+
+  "statusInProgress": "In Progress",
+  "@statusInProgress": { "description": "NAV-1 — document status, verbatim from Annex A-2 screen 1. DOC-2 owns the full vocabulary; NAV-1 shows the two the annex draws." },
+
+  "statusCompleted": "Completed",
+  "@statusCompleted": { "description": "NAV-1 — document status, verbatim from Annex A-2 screen 1." },
+
+  "statusWaitingForNotary": "Waiting for notary",
+  "@statusWaitingForNotary": { "description": "NAV-1 — the plain-language sub-line under an in-progress document, verbatim from Annex A-2 screen 1. Says what is happening rather than naming a state machine." }
 }

@@ -486,25 +486,25 @@ abstract class AppL10n {
   /// **'{label}, {percent} percent, {index} of {total}'**
   String textSizeStepSemantics(String label, int percent, int index, int total);
 
-  /// Annex A-2 screen 1 — navigation destination. FR-NAV-02 requires text labels, never icons alone.
+  /// NAV-1 / FR-NAV-02 — navigation destination 1, verbatim from Annex A-2 screen 1.
   ///
   /// In en, this message translates to:
   /// **'Home'**
   String get navHome;
 
-  /// Annex A-2 screen 1 — navigation destination.
+  /// NAV-1 / FR-NAV-02 — navigation destination 2, verbatim from Annex A-2.
   ///
   /// In en, this message translates to:
   /// **'Documents'**
   String get navDocuments;
 
-  /// Annex A-2 screen 1 — navigation destination. Written note WN-012: this is the label that cannot fit at 200% font scale; a shorter alternative is the recommended resolution.
+  /// NAV-1 / FR-NAV-02 — navigation destination 3, verbatim from Annex A-2. Not 'Alerts' — that is the proposed placeholder's wording; Annex A-2 governs (DES-01).
   ///
   /// In en, this message translates to:
   /// **'Notifications'**
   String get navNotifications;
 
-  /// Annex A-2 screen 1 — navigation destination.
+  /// NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040.
   ///
   /// In en, this message translates to:
   /// **'Help'**
@@ -1847,6 +1847,132 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'That doesn\'t look like an email address. It should look like juan@example.com.'**
   String get recoveryEmailInvalid;
+
+  /// NAV-1 / FR-NAV-02 — appended to the selected destination's screen-reader label, so the active tab is conveyed by more than colour and more than a filled icon.
+  ///
+  /// In en, this message translates to:
+  /// **'selected'**
+  String get navSelectedSuffix;
+
+  /// NAV-1 — Annex A-2 screen 1 greeting, verbatim. Time-of-day aware because the annex shows 'Good morning'.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning, {name}! 👋'**
+  String homeGreetingMorning(String name);
+
+  /// NAV-1 — the afternoon form of the Annex A-2 greeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Good afternoon, {name}! 👋'**
+  String homeGreetingAfternoon(String name);
+
+  /// NAV-1 — the evening form of the Annex A-2 greeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Good evening, {name}! 👋'**
+  String homeGreetingEvening(String name);
+
+  /// NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back! 👋'**
+  String get homeGreetingNoName;
+
+  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Qee is here to help you.'**
+  String get homeGreetingSubtitle;
+
+  /// NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Need a document notarized?'**
+  String get homePrimaryTitle;
+
+  /// NAV-1 / FR-NAV-01 — verbatim from Annex A-2 screen 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Start notarization'**
+  String get homePrimaryAction;
+
+  /// NAV-1 — Annex A-2 screen 1 section heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarizations'**
+  String get homeDocumentsTitle;
+
+  /// NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get homeDocumentsSeeAll;
+
+  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Need help?'**
+  String get homeHelpTitle;
+
+  /// NAV-1 — Annex A-2 screen 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to QLegal Support'**
+  String get homeHelpSubtitle;
+
+  /// NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here yet'**
+  String get homeEmptyDocumentsTitle;
+
+  /// NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'When you notarize or sign something, it will appear here so you can find it again.'**
+  String get homeEmptyDocumentsBody;
+
+  /// NAV-1 / FR-NAV-05 — shown when a browse-only user starts a transaction. States the requirement without implying they did something wrong. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We need to check who you are first'**
+  String get verifyNeededTitle;
+
+  /// NAV-1 / FR-NAV-05 — explains plainly why, how long, and that they will be returned to what they were doing. The last clause is the one that matters: without it, verifying feels like losing your place.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization is a legal process, so we have to confirm your identity before you can start. It takes a few minutes and you\'ll come straight back here afterwards.'**
+  String get verifyNeededBody;
+
+  /// NAV-1 / FR-NAV-05 — resumes the deferred flow at ONB-11's entry step.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my identity'**
+  String get verifyNeededAction;
+
+  /// NAV-1 / FR-NAV-05 — declining returns to browsing rather than trapping the user in the prompt (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Not right now'**
+  String get verifyNeededLater;
+
+  /// NAV-1 — document status, verbatim from Annex A-2 screen 1. DOC-2 owns the full vocabulary; NAV-1 shows the two the annex draws.
+  ///
+  /// In en, this message translates to:
+  /// **'In Progress'**
+  String get statusInProgress;
+
+  /// NAV-1 — document status, verbatim from Annex A-2 screen 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get statusCompleted;
+
+  /// NAV-1 — the plain-language sub-line under an in-progress document, verbatim from Annex A-2 screen 1. Says what is happening rather than naming a state machine.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for notary'**
+  String get statusWaitingForNotary;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

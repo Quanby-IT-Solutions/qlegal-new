@@ -7,11 +7,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/app_shell.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/home/presentation/screens/home_route.dart';
+import 'package:mobile/features/onboarding/data/onboarding_progress_store.dart';
+import 'package:mobile/features/onboarding/domain/invitation_context.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/features/onboarding/data/intent_store.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -122,6 +132,7 @@ void main() {
   });
 
   _successHandOff();
+  _browseOnlyLandsHome();
 
   testWidgets(
     'a stored intent from an older build does not resolve to a wrong one',
@@ -298,4 +309,244 @@ void _successHandOff() {
           'looking — ONB-11 must be able to bring them back to the pending state',
     );
   });
+}
+
+/// NAV-1 AC 1 / AC 5 — intent (d) lands on Home, and a transaction resumes verification
+/// and comes back (FR-NAV-04, FR-NAV-05, FR-ON-RES-03).
+void _browseOnlyLandsHome() {
+  testWidgets('"just exploring" resolves to Home, not to a wizard', (
+    WidgetTester tester,
+  ) async {
+    expect(
+      IntentDestination.forIntent(OnboardingIntent.explore),
+      AppRoutes.home,
+      reason:
+          'FR-NAV-04: the browse-only user lands on Home with verification deferred — '
+          'anywhere else and the deferral has nowhere to happen',
+    );
+    expect(
+      RouteRegistry.byPath(AppRoutes.home)!.gate,
+      RouteGate.session,
+      reason:
+          'gating Home on verification would make the destination unreachable for the '
+          'only intent that is supposed to reach it',
+    );
+  });
+
+  testWidgets(
+    'starting a transaction unverified remembers the place and resumes at screen 7',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final _MemoryVault vault = _MemoryVault();
+      final ProviderContainer container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          onboardingProgressStorageProvider.overrideWithValue(vault),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(onboardingIntentControllerProvider.notifier)
+          .choose(OnboardingIntent.explore);
+
+      final List<String> visited = <String>[];
+      final GoRouter router = GoRouter(
+        initialLocation: AppRoutes.home,
+        routes: <RouteBase>[
+          ShellRoute(
+            builder:
+                (BuildContext context, GoRouterState state, Widget child) =>
+                    QAppShell(location: state.matchedLocation, child: child),
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.home,
+                builder: (BuildContext context, GoRouterState state) =>
+                    const HomeRoute(summary: HomeSummary(firstName: 'Maria')),
+              ),
+              GoRoute(
+                path: AppRoutes.documents,
+                builder: (BuildContext context, GoRouterState state) =>
+                    const Text('documents'),
+              ),
+              GoRoute(
+                path: AppRoutes.notifications,
+                builder: (BuildContext context, GoRouterState state) =>
+                    const Text('notifications'),
+              ),
+              GoRoute(
+                path: AppRoutes.help,
+                builder: (BuildContext context, GoRouterState state) =>
+                    const Text('help'),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: AppRoutes.identityIntro,
+            builder: (BuildContext context, GoRouterState state) {
+              visited.add(AppRoutes.identityIntro);
+              return const Scaffold(body: Text('identity'));
+            },
+          ),
+          GoRoute(
+            path: IntentDestination.notarizeRoute,
+            builder: (BuildContext context, GoRouterState state) {
+              visited.add(IntentDestination.notarizeRoute);
+              return const Scaffold(body: Text('wizard'));
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: AnalyticsScope(
+            service: AnalyticsService(
+              sink: const NoOpAnalyticsSink(),
+              consent: AnalyticsConsent.unknown,
+              releaseTag: const ReleaseTag(
+                version: '1.0.0',
+                build: '1',
+                environment: 'integration-test',
+              ),
+            ),
+            child: MaterialApp.router(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Home, with the navigation bar, for a user who never verified. Asserted on the
+      // hero rather than the greeting: the greeting depends on the wall clock, and a test
+      // that passes only in the morning is a test that fails in CI at 6pm.
+      expect(find.text('Need a document notarized?'), findsOneWidget);
+      expect(find.byType(QNavBar), findsOneWidget);
+
+      await tester.tap(find.text('Need a document notarized?'));
+      await tester.pumpAndSettle();
+
+      // Explained, not refused.
+      expect(find.text('We need to check who you are first'), findsOneWidget);
+      expect(
+        find.text('Not right now'),
+        findsOneWidget,
+        reason:
+            'a prompt with one way out is a dead end wearing a button (SF-26)',
+      );
+      expect(
+        visited,
+        isEmpty,
+        reason: 'nothing has happened yet — the user has only been told why',
+      );
+
+      await tester.tap(find.text('Verify my identity'));
+      await tester.pumpAndSettle();
+
+      expect(
+        visited,
+        <String>[AppRoutes.identityIntro],
+        reason:
+            'ONB-11: screen 7, not screen 1 — they already gave their name, email and '
+            'intent, and sending them back through those is the restart this prevents',
+      );
+
+      // And the place they were going is kept, so screen 10 can return them to it.
+      final InterruptedAction? remembered = await OnboardingProgressStore(
+        vault,
+      ).readInterruptedAction();
+      expect(remembered?.route, IntentDestination.notarizeRoute);
+    },
+  );
+
+  testWidgets('declining leaves the user browsing rather than trapped', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        onboardingProgressStorageProvider.overrideWithValue(_MemoryVault()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final GoRouter router = GoRouter(
+      initialLocation: AppRoutes.home,
+      routes: <RouteBase>[
+        GoRoute(
+          path: AppRoutes.home,
+          builder: (BuildContext context, GoRouterState state) =>
+              const Scaffold(
+                body: HomeRoute(summary: HomeSummary(firstName: 'Maria')),
+              ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: AnalyticsScope(
+          service: AnalyticsService(
+            sink: const NoOpAnalyticsSink(),
+            consent: AnalyticsConsent.unknown,
+            releaseTag: const ReleaseTag(
+              version: '1.0.0',
+              build: '1',
+              environment: 'integration-test',
+            ),
+          ),
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            routerConfig: router,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Need a document notarized?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not right now'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your notarizations'), findsOneWidget);
+    expect(
+      find.text('We need to check who you are first'),
+      findsNothing,
+      reason:
+          '"not right now" is a legitimate answer from someone still deciding',
+    );
+  });
+}
+
+class _MemoryVault implements SecureKeyValueStore {
+  final Map<String, String> _values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async => _values[key] = value;
+
+  @override
+  Future<void> delete(String key) async => _values.remove(key);
+
+  @override
+  Future<Map<String, String>> readAll() async =>
+      Map<String, String>.of(_values);
 }

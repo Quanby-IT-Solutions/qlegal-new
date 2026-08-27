@@ -438,20 +438,100 @@ test("an unmounted wrapper is caught — coverage would be zero while everything
 	assert.equal(result.coverage, 0)
 })
 
+/** A registry publishing exactly the two routes the router below declares. */
+const TWO_ROUTE_REGISTRY = `static const List<AppRoute> routes = <AppRoute>[
+    AppRoute(
+      name: 'sign_in',
+      path: AppRoutes.login,
+      gate: RouteGate.open,
+      helpTopic: 'signing_in',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'home',
+      path: AppRoutes.home,
+      gate: RouteGate.session,
+      helpTopic: 'home',
+      destination: NavDestination.home,
+    ),
+  ];`
+
+const TWO_ROUTE_ROUTER =
+	"class AppRoutes {\n  static const login = '/login';\n  static const home = '/';\n}"
+
+const MOUNTED_APP =
+	"builder: (BuildContext context, Widget? child) => TextScaleScope(\n" +
+	"          child: SupportScope(child: child ?? const SizedBox.shrink()),\n        ),"
+
 test("a mounted wrapper covers every route", async () => {
 	const { evaluate } = await import("./support-coverage.mjs")
 
 	const result = evaluate({
-		routerSource:
-			"class AppRoutes {\n  static const login = '/login';\n  static const home = '/';\n}",
-		appSource:
-			"builder: (BuildContext context, Widget? child) => TextScaleScope(\n" +
-			"          child: SupportScope(child: child ?? const SizedBox.shrink()),\n        ),",
+		routerSource: TWO_ROUTE_ROUTER,
+		registrySource: TWO_ROUTE_REGISTRY,
+		appSource: MOUNTED_APP,
 		files: [],
 	})
 	assert.equal(result.mounted, true)
 	assert.equal(result.coverage, 100)
 	assert.equal(result.clean, true)
+})
+
+test("NAV-1 / FR-NAV-07 — the registry is read, with its help topics", async () => {
+	const { readRegistry } = await import("./support-coverage.mjs")
+
+	const registry = readRegistry(TWO_ROUTE_REGISTRY)
+	assert.equal(registry.length, 2)
+	assert.deepEqual(registry[0], {
+		name: "sign_in",
+		path: "login",
+		helpTopic: "signing_in",
+		destination: null,
+		isFullScreen: true,
+	})
+	assert.equal(registry[1].destination, "home")
+	assert.equal(registry[1].isFullScreen, false)
+})
+
+test("NAV-1 / FR-NAV-07 — a route the registry does not publish is drift", async () => {
+	const { evaluate } = await import("./support-coverage.mjs")
+
+	const result = evaluate({
+		routerSource:
+			TWO_ROUTE_ROUTER.replace("\n}", "\n  static const help = '/help';\n}"),
+		registrySource: TWO_ROUTE_REGISTRY,
+		appSource: MOUNTED_APP,
+		files: [],
+	})
+	// A screen with no help topic is invisible to SUP-1 and to this audit — the exact
+	// failure FR-NAV-07 exists to make impossible.
+	assert.deepEqual(result.drift.unpublished, ["help"])
+	assert.equal(result.clean, false)
+})
+
+test("NAV-1 / FR-NAV-07 — a registry entry with no route is drift too", async () => {
+	const { evaluate } = await import("./support-coverage.mjs")
+
+	const result = evaluate({
+		routerSource: "class AppRoutes {\n  static const home = '/';\n}",
+		registrySource: TWO_ROUTE_REGISTRY,
+		appSource: MOUNTED_APP,
+		files: [],
+	})
+	assert.deepEqual(result.drift.orphaned, ["sign_in"])
+	assert.equal(result.clean, false)
+})
+
+test("non-path constants in AppRoutes are not routes", async () => {
+	const { readRoutes } = await import("./support-coverage.mjs")
+
+	// ONB-10 keeps `outcome=pending` here. Counting it would report a permanent phantom
+	// gap, which is how a gate teaches people to ignore it.
+	const routes = readRoutes(
+		"class AppRoutes {\n  static const home = '/';\n" +
+			"  static const pendingReviewOutcome = 'pending';\n}"
+	)
+	assert.deepEqual(routes.map(r => r.name), ["home"])
 })
 
 test("a screen with its own help button is caught", async () => {
