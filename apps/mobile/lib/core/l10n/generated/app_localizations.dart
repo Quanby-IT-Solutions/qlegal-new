@@ -1553,6 +1553,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Liveness check'**
   String get onbStepLiveness;
+
+  /// ONB-10 AC 1 — the action labelled by the user's Screen-3 intent, quoted from the ticket's own example. Annex A draws the generic "Go to QLegal" (onbSuccessAction); the criterion requires the specific label and overrides it — see WN-030.
+  ///
+  /// In en, this message translates to:
+  /// **'Start my notarization'**
+  String get onbSuccessActionNotarize;
+
+  /// ONB-10 AC 1 — intent (b), routing to SGN-1. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Start signing my document'**
+  String get onbSuccessActionSign;
+
+  /// ONB-10 AC 1 — intent (c), routing to INV-1. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Open my invitation'**
+  String get onbSuccessActionInvited;
+
+  /// ONB-10 AC 1 — intent (d), routing to NAV-1 browse-only. Names what the user said they wanted rather than pushing them toward a transaction they declined. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a look around'**
+  String get onbSuccessActionExplore;
+
+  /// ONB-10 AC 2 — the pending-manual-review state, said plainly. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re checking your details'**
+  String get onbPendingTitle;
+
+  /// ONB-10 AC 2 — confirms notification and releases the user rather than parking them (SF-26). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone from our team is reviewing your ID. We\'ll notify you as soon as it\'s done — you don\'t need to stay on this screen.'**
+  String get onbPendingBody;
+
+  /// ONB-10 AC 2 — the expected waiting time. Client-owned: a waiting time is a service commitment rather than a Developer estimate, so it is a parameter and the sentence is omitted entirely until one is supplied. See WN-031.
+  ///
+  /// In en, this message translates to:
+  /// **'Most reviews finish within {window}.'**
+  String onbPendingWindow(String window);
+
+  /// ONB-10 — the step name in the onboarding progress indicator, verbatim from Annex A screen 10 ("10 Completed").
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get onbStepCompleted;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

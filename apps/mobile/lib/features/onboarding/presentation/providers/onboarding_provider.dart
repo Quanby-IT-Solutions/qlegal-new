@@ -1,4 +1,5 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:mobile/features/onboarding/data/completion_source.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 
 part 'onboarding_provider.g.dart';
@@ -29,6 +30,12 @@ class OnboardingState extends _$OnboardingState {
     state = false;
   }
 }
+
+/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
+/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+@Riverpod(keepAlive: true)
+OnboardingCompletionSource onboardingCompletionSource(Ref ref) =>
+    const UnavailableOnboardingCompletionSource();
 
 /// Convenience provider to check if onboarding has been completed.
 @riverpod

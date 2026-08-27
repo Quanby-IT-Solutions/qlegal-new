@@ -14,6 +14,8 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
@@ -44,6 +46,14 @@ class AppRoutes {
 
   /// ONB-6 — Annex A screen 6.
   static const verifyEmail = '/onboarding/verify-email';
+
+  /// ONB-10 — Annex A screen 10. Reached with `?outcome=pending` when a human still has
+  /// to look; the query carries it so a resumed launch lands in the right state rather
+  /// than congratulating someone whose review is still open (ONB-11).
+  static const onboardingSuccess = '/onboarding/success';
+
+  /// The value of `outcome` that selects the pending-review state.
+  static const pendingReviewOutcome = 'pending';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -89,6 +99,11 @@ GoRouter appRouter(Ref ref) {
           state.matchedLocation == AppRoutes.yourName ||
           state.matchedLocation == AppRoutes.yourEmail ||
           state.matchedLocation == AppRoutes.verifyEmail;
+      // ONB-10 is an onboarding route for rule 1 — a user who has just finished must not
+      // be bounced back to screen 1 — but deliberately not for rule 2. Rule 2 sends every
+      // onboarding page to a single destination, and screen 10's whole contract (AC 4) is
+      // that the destination depends on the intent. The screen performs its own hand-off.
+      final isOnSuccess = state.matchedLocation == AppRoutes.onboardingSuccess;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -100,10 +115,13 @@ GoRouter appRouter(Ref ref) {
       // two sources of truth about whether someone is signed in is how a user ends up
       // half-authenticated.
       if (!isOnboardingDone && !hasSession) {
-        return isOnWelcome || isOnOnboarding ? null : AppRoutes.welcome;
+        return isOnWelcome || isOnOnboarding || isOnSuccess
+            ? null
+            : AppRoutes.welcome;
       }
 
       // 2. Done with onboarding but still on an onboarding page → move on
+      if (isOnSuccess) return null;
       if (isOnOnboarding || isOnWelcome) {
         return isAuthenticated ? AppRoutes.home : AppRoutes.login;
       }
@@ -174,6 +192,17 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.verifyEmail,
         name: AppRoutes.verifyEmail,
         builder: (context, state) => const VerifyEmailRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboardingSuccess,
+        name: AppRoutes.onboardingSuccess,
+        builder: (context, state) => SuccessRoute(
+          outcome:
+              state.uri.queryParameters['outcome'] ==
+                  AppRoutes.pendingReviewOutcome
+              ? OnboardingOutcome.pendingReview
+              : OnboardingOutcome.verified,
+        ),
       ),
       GoRoute(
         path: AppRoutes.onboarding,

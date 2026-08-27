@@ -243,5 +243,13 @@
   "onbLivenessAssistedBody": "«Îf ţĥîš çĥéçķ îš ðîffîçûļţ, á mémbéř ôf ôûř ţéám çáñ véřîfÿ ÿôû ðîřéçţļÿ. Îţ ţáķéš á féŵ mîñûţéš áñð ŵôřķš ţĥé šámé ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
   "onbLivenessAssistedAction": "«Véřîfÿ ŵîţĥ ôûř ţéám îñšţéáð ng ang mga sa»",
   "onbLivenessAssistedRequested": "«Ŵé'vé ášķéð ôûř ţéám ţô ĥéļp. Ţĥéÿ'ļļ bé îñ ţôûçĥ šĥôřţļÿ, áñð ÿôû ðôñ'ţ ñééð ţô ŵáîţ ĥéřé. ng ang mga sa ay at ito para ng ang mga»",
-  "onbStepLiveness": "«Ļîvéñéšš çĥéçķ ng ang»"
+  "onbStepLiveness": "«Ļîvéñéšš çĥéçķ ng ang»",
+  "onbSuccessActionNotarize": "«Šţářţ mÿ ñôţářîžáţîôñ ng ang mga»",
+  "onbSuccessActionSign": "«Šţářţ šîğñîñğ mÿ ðôçûméñţ ng ang mga»",
+  "onbSuccessActionInvited": "«Ôpéñ mÿ îñvîţáţîôñ ng ang mga»",
+  "onbSuccessActionExplore": "«Ţáķé á ļôôķ ářôûñð ng ang mga»",
+  "onbPendingTitle": "«Ŵé'řé çĥéçķîñğ ÿôûř ðéţáîļš ng ang mga»",
+  "onbPendingBody": "«Šôméôñé fřôm ôûř ţéám îš řévîéŵîñğ ÿôûř ÎÐ. Ŵé'ļļ ñôţîfÿ ÿôû áš šôôñ áš îţ'š ðôñé — ÿôû ðôñ'ţ ñééð ţô šţáÿ ôñ ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
+  "onbPendingWindow": "«Môšţ řévîéŵš fîñîšĥ ŵîţĥîñ {window}. ng ang mga sa»",
+  "onbStepCompleted": "«Çômpļéţéð ng ang»"
 }

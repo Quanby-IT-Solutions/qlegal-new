@@ -79,6 +79,63 @@ abstract class _$OnboardingState extends $Notifier<bool> {
   }
 }
 
+/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
+/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+
+@ProviderFor(onboardingCompletionSource)
+const onboardingCompletionSourceProvider =
+    OnboardingCompletionSourceProvider._();
+
+/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
+/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+
+final class OnboardingCompletionSourceProvider
+    extends
+        $FunctionalProvider<
+          OnboardingCompletionSource,
+          OnboardingCompletionSource,
+          OnboardingCompletionSource
+        >
+    with $Provider<OnboardingCompletionSource> {
+  /// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
+  /// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+  const OnboardingCompletionSourceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'onboardingCompletionSourceProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$onboardingCompletionSourceHash();
+
+  @$internal
+  @override
+  $ProviderElement<OnboardingCompletionSource> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  OnboardingCompletionSource create(Ref ref) {
+    return onboardingCompletionSource(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(OnboardingCompletionSource value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<OnboardingCompletionSource>(value),
+    );
+  }
+}
+
+String _$onboardingCompletionSourceHash() =>
+    r'646265f28d950c0303b9c72de7b6063b65eba107';
+
 /// Convenience provider to check if onboarding has been completed.
 
 @ProviderFor(hasCompletedOnboarding)

@@ -1230,3 +1230,99 @@ ONB-6's technical note asks for them "now, not at M6", and INV-1 and AUTH-3 both
 infrastructure — but association files exist to make a *link* open the app, and whether
 there is a link is exactly what is unresolved. Building them now would be configuring an
 integration that may not exist. They are one ticket's work once question 1 is answered.
+
+---
+
+## WN-030 — Annex A screen 10 draws a generic button its own criterion forbids
+
+**Raised:** ONB-10 · **Status:** submitted for Client decision · **Severity:** S2 (DES-36)
+**References:** FR-ON-10; AC-F-08; Annex A screen 10 (`10-completed.png`)
+
+`10-completed.png` draws a single primary action reading **"Go to QLegal"**. ONB-10's first
+acceptance criterion requires that same action to be *"**labelled by intent** (e.g. 'Start
+my notarization'), **not a generic label**"*.
+
+The two cannot both be satisfied. This is not the usual case of the annex omitting
+something a criterion requires (`WN-028`) — the annex draws the exact thing the criterion
+prohibits, and either the sheet or the criterion has to give.
+
+**Built to the criterion**, for three reasons:
+
+1. The criterion is specific and gives a worked example; the sheet is a single frame that
+   could reasonably have been drawn before the Screen-3 intent existed. ONB-3's technical
+   note — *"Intent drives ONB-10's button label ('Start my notarization')"* — points the
+   same way, so two written requirements agree against one drawn one.
+2. The criterion is testable and is named in the Definition of Done ("four-intent routing
+   test green"). "Go to QLegal" has nothing to demonstrate per intent.
+3. It is the difference the user feels. Someone who said *I need a document notarized* nine
+   screens ago and is handed "Go to QLegal" has to find their way back to the thing they
+   already asked for — which is what AC-F-08 exists to prevent.
+
+**The generic label is kept as the fallback** for the case where no intent was recorded.
+That should not happen after ONB-3, and an empty button would be worse than the annex's
+own words.
+
+The four labels are Developer-authored English, not Copy Deck copy: *Start my
+notarization*, *Start signing my document*, *Open my invitation*, *Take a look around*.
+They are wording, not regulatory text (contrast DES-32), so they are proposed rather than
+held — **but they are proposed, and the Client may replace all four**.
+
+**Decision requested:** confirm the intent-specific labels, and confirm whether
+`10-completed.png` is superseded on this point or is to be re-issued.
+
+---
+
+## WN-031 — The pending-review waiting time is a service commitment, not a Developer estimate
+
+**Raised:** ONB-10 · **Status:** held pending Client input · **Severity:** S3
+**References:** FR-ON-10 AC 2; Annex E (open items)
+
+ONB-10's second criterion requires the pending-manual-review state to *"state expected
+waiting time"*. Nothing in the TOR, Annex A or the backend says what that time is:
+`derive-onboarding-step.ts` derives completion from profile state and never estimates when
+a review will finish, and no SLA for manual identity review appears anywhere in the
+governance set.
+
+A number written here would be read as a promise. "Most reviews finish within 24 hours" is
+the sentence a user quotes back when it takes three days, and the Developer would have
+authored a service commitment on the Client's behalf.
+
+**Built as a parameter.** `SuccessScreen.reviewWindow` renders
+*"Most reviews finish within {window}."* when a value is supplied and **omits the sentence
+entirely** when it is not — it never degrades to a guess. A test asserts that no duration
+appears without one, naming the words a guess would use. The rest of the criterion is met
+unconditionally: the screen says plainly that the details are being checked, confirms the
+user will be notified, and tells them they need not stay on the screen (SF-26).
+
+**Decision requested:** the review window to state, or confirmation that the sentence stays
+omitted.
+
+---
+
+## WN-032 — "Marked complete server-side" is not something this backend accepts
+
+**Raised:** ONB-10 · **Status:** recorded; no Client decision needed · **Severity:** S3
+**References:** FR-ON-10 AC 3; `apps/backend/src/modules/v1/onboarding/`
+
+ONB-10's third criterion says onboarding is *"marked complete **server-side**"*. The
+backend has no such call, by design:
+
+* `derive-onboarding-step.ts` **derives** completion from profile state
+  (`deriveOnboardingStep` → `complete`). `GET /onboarding/progress` reports the derivation
+  as `isComplete`.
+* `POST /onboarding/step` exists, but its `OnboardingStepEnum` is the ENP professional path
+  — `profile`, `certification_course`, `commission_details`. No step a client could submit
+  means "I finished Annex A".
+
+This is the right design and no change is requested. A client that could declare itself
+onboarded could declare itself verified; completion is a conclusion the server draws from
+evidence it holds, not a claim the device makes.
+
+**Built accordingly.** `OnboardingCompletionSource` **reads** the server's answer and never
+writes one; like `IntentSync` and `AuthClient` it refuses while the native client cannot
+authenticate (`R-01`, INT-02). The local flag is a launch-time cache so the app does not
+re-run onboarding before the first network call — not a second source of truth. Completion
+is recorded when the user leaves the screen, not when it appears: someone who force-quits
+on screen 10 has not been handed off to anything, and marking them complete would drop them
+into a product they have never seen with no way back. Pending review never marks
+completion at all.

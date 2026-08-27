@@ -1,11 +1,19 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/intent_store.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
+import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
 /// AC-F-08 — "routing demonstrated for all four intents in integration test".
@@ -113,6 +121,8 @@ void main() {
     }
   });
 
+  _successHandOff();
+
   testWidgets(
     'a stored intent from an older build does not resolve to a wrong one',
     (WidgetTester tester) async {
@@ -128,4 +138,164 @@ void main() {
       );
     },
   );
+}
+
+/// ONB-10 AC 4 / AC-F-08 — the hand-off itself, per intent, through a real router.
+void _successHandOff() {
+  Future<void> pumpSuccess(
+    WidgetTester tester, {
+    required ProviderContainer container,
+    required List<String> visited,
+    OnboardingOutcome outcome = OnboardingOutcome.verified,
+  }) async {
+    final GoRouter router = GoRouter(
+      initialLocation: '/success',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/success',
+          builder: (BuildContext context, GoRouterState state) =>
+              SuccessRoute(outcome: outcome),
+        ),
+        for (final String destination in IntentDestination.all.values.toSet())
+          GoRoute(
+            path: destination,
+            builder: (BuildContext context, GoRouterState state) {
+              visited.add(destination);
+              return const Scaffold(body: Center(child: Text('destination')));
+            },
+          ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: AnalyticsScope(
+          service: AnalyticsService(
+            sink: const NoOpAnalyticsSink(),
+            consent: AnalyticsConsent.unknown,
+            releaseTag: const ReleaseTag(
+              version: '1.0.0',
+              build: '1',
+              environment: 'integration-test',
+            ),
+          ),
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            routerConfig: router,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'each intent is chosen on screen 3, survives a relaunch, and hands off from screen 10',
+    (WidgetTester tester) async {
+      for (final OnboardingIntent intent in OnboardingIntent.values) {
+        // Screen 3, in one session.
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final SharedPreferences chooserPrefs =
+            await SharedPreferences.getInstance();
+        final ProviderContainer chooser = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(chooserPrefs),
+          ],
+        );
+        addTearDown(chooser.dispose);
+        await chooser
+            .read(onboardingIntentControllerProvider.notifier)
+            .choose(intent);
+
+        // Screen 10, in another — the verification gap is minutes at best and a new
+        // launch at worst, which is exactly when a session-only intent would be lost.
+        final SharedPreferences prefs = await SharedPreferences.getInstance();
+        final ProviderContainer relaunched = ProviderContainer(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        );
+        addTearDown(relaunched.dispose);
+
+        final List<String> visited = <String>[];
+        await pumpSuccess(tester, container: relaunched, visited: visited);
+
+        final AppL10n l10n = AppL10n.of(
+          tester.element(find.byType(SuccessScreen)),
+        );
+        final String label = SuccessScreen.actionLabelFor(l10n, intent);
+        expect(
+          find.text(label),
+          findsOneWidget,
+          reason: '${intent.wireName}: the button is not labelled by intent',
+        );
+        expect(
+          find.text(l10n.onbSuccessAction),
+          findsNothing,
+          reason: '${intent.wireName}: AC 1 forbids the generic label',
+        );
+
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+
+        expect(
+          visited,
+          <String>[IntentDestination.forIntent(intent)],
+          reason:
+              '${intent.wireName} did not land on the destination ONB-3 names — '
+              '(a) REQ-1, (b) SGN-1, (c) INV-1, (d) NAV-1 browse-only',
+        );
+        expect(
+          relaunched.read(hasCompletedOnboardingProvider),
+          isTrue,
+          reason:
+              '${intent.wireName}: AC 3 — onboarding must not reappear on the next launch',
+        );
+
+        await relaunched
+            .read(onboardingIntentControllerProvider.notifier)
+            .clear();
+        await relaunched
+            .read(onboardingStateProvider.notifier)
+            .resetOnboarding();
+      }
+    },
+  );
+
+  testWidgets('a pending review hands off without claiming completion', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final ProviderContainer container = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    await container
+        .read(onboardingIntentControllerProvider.notifier)
+        .choose(OnboardingIntent.notarize);
+
+    final List<String> visited = <String>[];
+    await pumpSuccess(
+      tester,
+      container: container,
+      visited: visited,
+      outcome: OnboardingOutcome.pendingReview,
+    );
+
+    await tester.tap(find.text('Start my notarization'));
+    await tester.pumpAndSettle();
+
+    expect(visited, <String>[IntentDestination.notarizeRoute]);
+    expect(
+      container.read(hasCompletedOnboardingProvider),
+      isFalse,
+      reason:
+          'the user is free to leave, but nothing is finished while a human is still '
+          'looking — ONB-11 must be able to bring them back to the pending state',
+    );
+  });
 }

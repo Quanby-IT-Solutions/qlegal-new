@@ -835,6 +835,33 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepLiveness => 'Liveness check';
+
+  @override
+  String get onbSuccessActionNotarize => 'Start my notarization';
+
+  @override
+  String get onbSuccessActionSign => 'Start signing my document';
+
+  @override
+  String get onbSuccessActionInvited => 'Open my invitation';
+
+  @override
+  String get onbSuccessActionExplore => 'Take a look around';
+
+  @override
+  String get onbPendingTitle => 'We\'re checking your details';
+
+  @override
+  String get onbPendingBody =>
+      'Someone from our team is reviewing your ID. We\'ll notify you as soon as it\'s done — you don\'t need to stay on this screen.';
+
+  @override
+  String onbPendingWindow(String window) {
+    return 'Most reviews finish within $window.';
+  }
+
+  @override
+  String get onbStepCompleted => 'Completed';
 }
 
 /// The translations for English (`en_XA`).
@@ -1708,4 +1735,31 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepLiveness => '«Ļîvéñéšš çĥéçķ ng ang»';
+
+  @override
+  String get onbSuccessActionNotarize => '«Šţářţ mÿ ñôţářîžáţîôñ ng ang mga»';
+
+  @override
+  String get onbSuccessActionSign => '«Šţářţ šîğñîñğ mÿ ðôçûméñţ ng ang mga»';
+
+  @override
+  String get onbSuccessActionInvited => '«Ôpéñ mÿ îñvîţáţîôñ ng ang mga»';
+
+  @override
+  String get onbSuccessActionExplore => '«Ţáķé á ļôôķ ářôûñð ng ang mga»';
+
+  @override
+  String get onbPendingTitle => '«Ŵé\'řé çĥéçķîñğ ÿôûř ðéţáîļš ng ang mga»';
+
+  @override
+  String get onbPendingBody =>
+      '«Šôméôñé fřôm ôûř ţéám îš řévîéŵîñğ ÿôûř ÎÐ. Ŵé\'ļļ ñôţîfÿ ÿôû áš šôôñ áš îţ\'š ðôñé — ÿôû ðôñ\'ţ ñééð ţô šţáÿ ôñ ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String onbPendingWindow(String window) {
+    return '«Môšţ řévîéŵš fîñîšĥ ŵîţĥîñ $window. ng ang mga sa»';
+  }
+
+  @override
+  String get onbStepCompleted => '«Çômpļéţéð ng ang»';
 }
