@@ -1,5 +1,5 @@
 import 'package:awesome_notifications/awesome_notifications.dart';
-import 'package:flutter/material.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 
 /// Singleton service wrapping [AwesomeNotifications] for local push
 /// notification management.
@@ -24,8 +24,8 @@ class NotificationService {
           channelKey: 'basic_channel',
           channelName: 'Basic notifications',
           channelDescription: 'Default notification channel',
-          defaultColor: const Color(0xFF9D50DD),
-          ledColor: Colors.white,
+          defaultColor: AppPalette.royalPurple,
+          ledColor: AppPalette.white,
           importance: NotificationImportance.High,
         ),
       ],
@@ -53,9 +53,7 @@ class NotificationService {
   Future<void> setListeners({
     required Future<void> Function(ReceivedAction) onAction,
   }) async {
-    await AwesomeNotifications().setListeners(
-      onActionReceivedMethod: onAction,
-    );
+    await AwesomeNotifications().setListeners(onActionReceivedMethod: onAction);
   }
 
   // ── Show notification ─────────────────────────────────────────────────────
