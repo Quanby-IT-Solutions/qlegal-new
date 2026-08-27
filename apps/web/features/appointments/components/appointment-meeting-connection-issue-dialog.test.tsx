@@ -18,9 +18,7 @@ describe("AppointmentMeetingConnectionIssueDialog", () => {
 
 		expect(screen.getByRole("dialog", { name: "Meeting connection needs attention" })).toBeVisible()
 		expect(screen.queryByText("Could not start video source")).not.toBeInTheDocument()
-		expect(
-			screen.getByText(/check your camera and microphone permissions/i)
-		).toBeVisible()
+		expect(screen.getByText(/check your camera and microphone permissions/i)).toBeVisible()
 		expect(
 			screen.getAllByText(/make sure a working camera and microphone are available/i).length
 		).toBeGreaterThan(0)
