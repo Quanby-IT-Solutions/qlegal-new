@@ -495,5 +495,9 @@
   "payUnavailableTitle": "«Ŵé çáñ'ţ ţáķé páÿméñţš îñ ţĥé ápp ÿéţ ng ang mga sa ay»",
   "payUnavailableBody": "«Páÿméñţ îšñ'ţ šŵîţçĥéð ôñ ĥéřé ÿéţ. Ğéţ ĥéļp áñð ŵé'ļļ ţáķé ÿôû ţĥřôûğĥ îţ. ng ang mga sa ay at ito para ng»",
   "payAlreadyPaid": "«Ÿôû'vé áļřéáðÿ páîð fôř ţĥîš. Ţĥéřé'š ñôţĥîñğ môřé ţô ðô. ng ang mga sa ay at ito»",
-  "paySubmitting": "«Šéţţîñğ ûp ÿôûř páÿméñţ ng ang mga»"
+  "paySubmitting": "«Šéţţîñğ ûp ÿôûř páÿméñţ ng ang mga»",
+  "signHoldingTitle": "«Šîğñîñğ îš çômîñğ šôôñ ng ang mga»",
+  "signHoldingBody": "«Ÿôû çĥôšé ţô šîğñ á ðôçûméñţ řáţĥéř ţĥáñ ĥávé ôñé ñôţářîžéð. Ŵé'řé šţîļļ šéţţîñğ ţĥáţ pářţ ûp — îţ îšñ'ţ řéáðÿ ÿéţ, áñð ŵé ðîðñ'ţ ŵáñţ ţô šéñð ÿôû šôméŵĥéřé ţĥáţ ðôéšñ'ţ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»",
+  "signHoldingNotarize": "«Ĥávé á ðôçûméñţ ñôţářîžéð îñšţéáð ng ang mga sa»",
+  "signHoldingHelp": "«Ţáļķ ţô ûš ábôûţ šîğñîñğ ng ang mga»"
 }

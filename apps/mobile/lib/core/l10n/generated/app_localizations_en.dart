@@ -1759,6 +1759,19 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get paySubmitting => 'Setting up your payment';
+
+  @override
+  String get signHoldingTitle => 'Signing is coming soon';
+
+  @override
+  String get signHoldingBody =>
+      'You chose to sign a document rather than have one notarized. We\'re still setting that part up — it isn\'t ready yet, and we didn\'t want to send you somewhere that doesn\'t work.';
+
+  @override
+  String get signHoldingNotarize => 'Have a document notarized instead';
+
+  @override
+  String get signHoldingHelp => 'Talk to us about signing';
 }
 
 /// The translations for English (`en_XA`).
@@ -3577,4 +3590,18 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get paySubmitting => '«Šéţţîñğ ûp ÿôûř páÿméñţ ng ang mga»';
+
+  @override
+  String get signHoldingTitle => '«Šîğñîñğ îš çômîñğ šôôñ ng ang mga»';
+
+  @override
+  String get signHoldingBody =>
+      '«Ÿôû çĥôšé ţô šîğñ á ðôçûméñţ řáţĥéř ţĥáñ ĥávé ôñé ñôţářîžéð. Ŵé\'řé šţîļļ šéţţîñğ ţĥáţ pářţ ûp — îţ îšñ\'ţ řéáðÿ ÿéţ, áñð ŵé ðîðñ\'ţ ŵáñţ ţô šéñð ÿôû šôméŵĥéřé ţĥáţ ðôéšñ\'ţ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get signHoldingNotarize =>
+      '«Ĥávé á ðôçûméñţ ñôţářîžéð îñšţéáð ng ang mga sa»';
+
+  @override
+  String get signHoldingHelp => '«Ţáļķ ţô ûš ábôûţ šîğñîñğ ng ang mga»';
 }

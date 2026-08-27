@@ -2138,5 +2138,17 @@
   "@payAlreadyPaid": { "description": "REQ-2 / FR-REQ-07 — why the payment control is unavailable once a payment has succeeded. SF-08 requires a disabled control to say why; without this the user taps a dead button and concludes the app is broken — on the one screen where they most need certainty." },
 
   "paySubmitting": "Setting up your payment",
-  "@paySubmitting": { "description": "REQ-2 — why the control is unavailable while a request is in flight (SF-08, FR-GEN-09)." }
+  "@paySubmitting": { "description": "REQ-2 — why the control is unavailable while a request is in flight (SF-08, FR-GEN-09)." },
+
+  "signHoldingTitle": "Signing is coming soon",
+  "@signHoldingTitle": { "description": "SGN-1 — the holding screen for onboarding intent (b). The flow's shape is a Client determination (Annex E open item #24) and FR-SGN-01 forbids building on an assumed answer, so intent (b) lands somewhere real and honest rather than on a route that does not exist. See WN-047." },
+
+  "signHoldingBody": "You chose to sign a document rather than have one notarized. We're still setting that part up — it isn't ready yet, and we didn't want to send you somewhere that doesn't work.",
+  "@signHoldingBody": { "description": "SGN-1 — says what the user chose, what is missing, and why they are seeing this. Never implies the user did something wrong. Developer-authored pending the Copy Deck." },
+
+  "signHoldingNotarize": "Have a document notarized instead",
+  "@signHoldingNotarize": { "description": "SGN-1 / SF-26 — a forward path. Offered rather than assumed: signing and notarizing are different things, and FR-SGN-01 exists because the product must not treat one as a variant of the other." },
+
+  "signHoldingHelp": "Talk to us about signing",
+  "@signHoldingHelp": { "description": "SGN-1 / SF-26 — the second forward path, to FND-4 support, for a user whose need is genuinely signing." }
 }

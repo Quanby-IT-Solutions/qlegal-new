@@ -3065,6 +3065,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Setting up your payment'**
   String get paySubmitting;
+
+  /// SGN-1 — the holding screen for onboarding intent (b). The flow's shape is a Client determination (Annex E open item #24) and FR-SGN-01 forbids building on an assumed answer, so intent (b) lands somewhere real and honest rather than on a route that does not exist. See WN-047.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing is coming soon'**
+  String get signHoldingTitle;
+
+  /// SGN-1 — says what the user chose, what is missing, and why they are seeing this. Never implies the user did something wrong. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose to sign a document rather than have one notarized. We\'re still setting that part up — it isn\'t ready yet, and we didn\'t want to send you somewhere that doesn\'t work.'**
+  String get signHoldingBody;
+
+  /// SGN-1 / SF-26 — a forward path. Offered rather than assumed: signing and notarizing are different things, and FR-SGN-01 exists because the product must not treat one as a variant of the other.
+  ///
+  /// In en, this message translates to:
+  /// **'Have a document notarized instead'**
+  String get signHoldingNotarize;
+
+  /// SGN-1 / SF-26 — the second forward path, to FND-4 support, for a user whose need is genuinely signing.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to us about signing'**
+  String get signHoldingHelp;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

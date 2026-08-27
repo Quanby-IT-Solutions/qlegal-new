@@ -232,6 +232,14 @@ class RouteRegistry {
       isFullScreen: true,
     ),
 
+    AppRoute(
+      name: 'signing',
+      path: AppRoutes.signing,
+      gate: RouteGate.session,
+      helpTopic: 'signing',
+      isFullScreen: true,
+    ),
+
     // ------------------------------------------------------------- the tabbed app
     AppRoute(
       name: 'home',

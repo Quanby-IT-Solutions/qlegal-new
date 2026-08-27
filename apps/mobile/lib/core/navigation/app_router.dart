@@ -20,6 +20,7 @@ import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
+import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -78,6 +79,10 @@ class AppRoutes {
   /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
   /// which ONB-3 reserved and ONB-10 has been routing to.
   static const requestWizard = '/request/new';
+
+  /// SGN-1 — onboarding intent (b). Matches `IntentDestination.signRoute`, which ONB-3
+  /// reserved so the mapping could be proven before the flow existed.
+  static const signing = '/sign';
 
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
@@ -312,6 +317,15 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
         builder: (context, state) => const RequestWizardRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.signing,
+        name: AppRoutes.signing,
+        builder: (context, state) => SigningHoldingScreen(
+          onNotarizeInstead: () => context.go(AppRoutes.requestWizard),
+          onGetHelp: () => context.go(AppRoutes.help),
+          onBack: () => context.go(AppRoutes.home),
+        ),
       ),
       GoRoute(
         path: AppRoutes.requestPayment,

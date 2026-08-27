@@ -2057,3 +2057,62 @@ screen is a `GET`, and the copy says so.
   its ink on the nearest `Material`, and `QCard`'s decorated background sat between — so the
   row that acknowledges a legal term would have shown nothing when tapped. Flutter asserts
   on it in debug; in release it would simply have looked broken.
+
+---
+
+## WN-047 — SGN-1 is BLOCKED, and its first criterion is the reason
+
+**Raised:** SGN-1 · **Status:** **BLOCKED — hard, on Annex E open item #24** · **Severity:** S1
+**References:** FR-SGN-01..06; Module K.1; open item #24; risk `R-05`
+
+### Why this one is different from every other PARTIAL
+
+Thirty-three tickets have shipped with parts held — a missing hotline, an unissued pin, an
+absent transport. In every one of those the ticket still said *what* to build and the gap
+was a value or a channel.
+
+SGN-1's **first acceptance criterion is an instruction not to build**:
+
+> *Given* open item #24, *when* the Client confirms in writing which determination applies,
+> *then* the flow is designed and built accordingly; **build MUST NOT start on an assumed
+> answer** (FR-SGN-01).
+
+The determination is whether signing is *(i)* a distinct non-notarial e-signature service
+or *(ii)* a variant of the REQ-1 wizard. AC 2 and AC 3 describe two different products.
+Choosing either would fail AC 1 **by building at all** — and the failure would be expensive
+in the direction nobody notices: building (ii) means the notarial-act step, the notary
+selection and the session scheduling all appear in a flow that may need none of them, and
+unpicking that later is harder than not doing it.
+
+`open-items.md` marks #24 **M1** and a hard blocker, with the block upstream of build:
+DSG-1 cannot produce designs either, so there is no screen reference for this ticket at all.
+
+### What was delivered anyway, and why it is not an assumption
+
+**AC 7 — "when onboarding completes, the user lands in this flow."** ONB-3 has offered
+*"I want to sign a document"* as a first-class option on an **approved** screen since screen
+3, and ONB-10 has been routing intent (b) to `/sign` since it landed. Until now that route
+did not exist, so the one user group whose choice the product invited would have reached the
+router's not-found page — the only outcome worse than being told the feature is not ready.
+
+So `/sign` exists, is published in the FR-NAV-07 registry, and shows a screen that says what
+is true: what they chose, that it is not built, and that we did not want to send them
+somewhere broken. It offers two ways onward (SF-26) and **assumes neither determination** —
+notarizing is *offered*, not substituted, because treating signing as a variant of Module D
+is exactly what FR-SGN-01 forbids.
+
+It also reports its own funnel step. OBJ-03 can therefore count how many users chose intent
+(b) and found nothing, which is the most useful argument available for answering #24.
+
+**The technical note is already satisfied.** *"Shares the signature control with VID-2 —
+build it once in FND-1 and consume it in both."* FND-1 built `QSignaturePad`; a test asserts
+it exists so a later ticket that hand-rolls a second pad fails rather than ships.
+
+### What is needed, exactly
+
+One written determination from the Client — (i) or (ii). Everything else follows: DSG-1
+produces designs, and SGN-1 builds the flow AC 2 or AC 3 describes. **No Developer work can
+reduce this**, and no amount of it should be attempted.
+
+**The applied determination, recorded against FR-SGN-01 as the Definition of Done
+requires: none. Open item #24 is unanswered as at 2026-08-28.**
