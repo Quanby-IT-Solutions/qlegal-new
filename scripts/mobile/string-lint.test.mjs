@@ -1051,3 +1051,64 @@ test("REL-2 — the privacy declaration fails when it drifts from the code", asy
 	const doc = renderDeclaration()
 	assert.ok(doc.includes("No location, no contacts, no advertising identifier"))
 })
+
+test("OBS-2 — the funnel spec cannot name an event the app does not emit", async () => {
+	const { FUNNEL, CONVERSION, ALERTS, findUnpublishedEvents, publishedEvents } =
+		await import("./funnel-spec.mjs")
+
+	// A specification describing a dashboard nobody can build is worse than none: it gets
+	// configured, shows zero, and the zero is read as a product failure.
+	assert.deepEqual(
+		findUnpublishedEvents([{ stage: "Ghost", event: "never_emitted" }], new Set(["step_viewed"])),
+		["Ghost"]
+	)
+
+	// Every real stage resolves against OBS-1's real dictionary.
+	const events = publishedEvents()
+	assert.deepEqual(findUnpublishedEvents(FUNNEL, events), [])
+	assert.deepEqual(findUnpublishedEvents(CONVERSION, events), [])
+
+	// The funnel starts at first launch and ends at completion — OBJ-03's denominator and
+	// numerator. A funnel that starts after consent cannot measure the drop-off it exists for.
+	assert.equal(FUNNEL[0].step, "welcome")
+	assert.equal(FUNNEL.at(-1).step, "success")
+
+	// Every alert is a rate over a window, never a raw count: a count alarm fires on a busy
+	// Tuesday and stays silent through a quiet outage.
+	for (const alert of ALERTS) {
+		assert.match(
+			alert.condition,
+			/%|rate|median|exceeds/,
+			`${alert.name} must be expressed as a rate`
+		)
+		assert.ok(alert.why.length > 20, `${alert.name} must say why it is worth paging for`)
+	}
+})
+
+test("HRD-2 — a closed MASVS finding cannot be reopened silently", async () => {
+	const { parseFindings, findReopened, CLOSURE_CONTROLS, stripXmlComments } = await import(
+		"./masvs-remediation.mjs"
+	)
+
+	const findings = parseFindings()
+	assert.equal(findings.length, 10)
+	assert.equal(findings.filter(f => f.state === "closed").length, 4)
+
+	// Every closed finding has a control that would detect its return. A closed finding with
+	// no control is a finding nobody would notice reopening.
+	const closed = findings.filter(f => f.state === "closed").map(f => f.id)
+	for (const id of closed) {
+		assert.ok(
+			CLOSURE_CONTROLS.some(c => c.id === id),
+			`${id} is closed but has no re-check control`
+		)
+	}
+
+	// Nothing has reopened.
+	assert.deepEqual(findReopened(), [])
+
+	// The controls strip comments first: `api_client.dart` and the Android manifest both
+	// *explain* their fix in a comment, and a check that matches its own fix note fires on
+	// correct code. Second occurrence of this mistake in the repo (WN-064).
+	assert.equal(stripXmlComments('<!-- usesCleartextTraffic="true" was here -->\n<app/>'), "\n<app/>")
+})

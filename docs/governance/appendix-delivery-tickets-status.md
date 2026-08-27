@@ -18,8 +18,8 @@ Client credential or a person, it says so and names the blocker.
 | **DSG-1** | **Blocked — Client** | Design workstream. Held on Annex E #24 (signing determination, `R-05`) for the signing screens, and on Client approval for every proposed (non-annex) screen. Four proposed designs have been built against and their divergences recorded — see below. |
 | **REL-1** | **Done** | Committed `34ee6d61` and `ee95e98f`. CI (`mobile-ci.yml`, `mobile-release.yml`), signed builds, environments, the D-15 runbook and the ratcheting quality gates. Signing verified with a throwaway key; the Client's key is `R-15`. |
 | **REL-2** | **Partial — declaration delivered, submission blocked** | `scripts/mobile/privacy-declaration.mjs` — the D-16 store privacy declaration, **generated from the code** and failing the build when a declared data drawer no longer exists. Store assets and submission still need the Apple and Google accounts (access item **A-13**, `R-15`) and the application ID (`WN-006`). |
-| **OBS-2** | **Blocked — Client** | OBS-1 built the funnel, the consent gate and the dictionary; OBS-2 wires a **vendor** over it. No vendor is selected, and `AnalyticsSink` refuses rather than no-ops so the gap is visible. Production alerting and the OBJ-03 dashboard live in the vendor. |
-| **HRD-2** | **Partial** | Per-release SBOM automation is **done** — `gate:sbom` runs in `verify` and in CI, emitting CycloneDX (175 components). The **second MASVS pass** is a release-time activity against a built artefact; HRD-1's first pass is at `docs/security/hrd-1-masvs-m2.md` with finding **F-05** open (TLS pins, `DEV-01`). |
+| **OBS-2** | **Partial — spec delivered, vendor blocked** | `scripts/mobile/funnel-spec.mjs` — the OBJ-03 funnel definition and alert thresholds, generated from OBS-1's event dictionary and failing when a stage names an event the app cannot emit. **9 onboarding stages, 7 conversion stages, 6 alerts.** The vendor wiring itself needs a vendor; the completion *target* is Annex E #3 and left deliberately blank. |
+| **HRD-2** | **Partial — closure tracked, second pass blocked** | Per-release SBOM automation is **done** (`gate:sbom`, CycloneDX, 175 components). `scripts/mobile/masvs-remediation.mjs` now re-checks, on every run, the control that closed each of HRD-1's four closed findings — **4 closed, 5 open, 1 accepted**. The second pass needs a signed build (**A-13**); every open finding is Client-owned. |
 | **QA-1** | **Delivered here** | `scripts/mobile/conformance-pack.mjs` — D-11 pack pairing all **23 approved annex screens** with three-scale evidence, run as a gate. Found and fixed one real gap: Annex A-2 screen 8 had no evidence capture. |
 | **QA-2** | **Delivered here (report), blocked (device pass)** | `scripts/mobile/accessibility-report.mjs` — D-12 report over AC-A-01..13: **7 automated, 3 partial, 3 owed**. Added `textContrastGuideline` to the snapshot harness, closing AC-A-02, which nothing had been measuring. |
 | **QA-3** | **Blocked — people** | ≥ 8 unassisted participants aged 60+. Recruitment is Client-owned (Sec. 10.1); compensation policy is Annex E #18. Gates M6 (`R-09`, `R-10`). |
@@ -123,6 +123,53 @@ on correct code is a gate whose threshold gets widened until it holds nothing.
 
 It cannot describe what the **backend** does after the data arrives: server-side retention,
 onward sharing and sub-processors are the Client's to state, and Annex E #14 is still open.
+
+## OBS-2 — the half a vendor has to be configured with
+
+`build/evidence/obs-2/obj-03-funnel-spec.md`, regenerated every run.
+
+No analytics vendor is selected, so the wiring cannot be done. What a vendor must be
+*configured with* can be, and it is the half carrying the product decisions rather than the
+integration work: nine onboarding stages ordered as the user experiences them, seven
+conversion stages, and six alert thresholds.
+
+The funnel is built from **one event with a step filter**, not ten bespoke events — a
+dictionary that grows an event per screen is one nobody keeps in step with the app. Every
+threshold is a **rate over a window**, never a raw count: a count alarm fires on a busy
+Tuesday and stays silent through a quiet outage. A stage naming an event the app cannot emit
+fails the build, because a spec describing a dashboard nobody can build gets configured,
+shows zero, and the zero is read as a product failure.
+
+**The completion target is left blank.** OBJ-03's target rate is Annex E open item #3. A
+funnel measured against an invented number is worse than an unmeasured funnel: it produces
+confident reports about a goal nobody set.
+
+And the dashboard must state that the funnel measures **consenting** users — consent
+defaults to off (`WN-019`), and reporting a consented sample as a population is the mistake
+that note exists to prevent.
+
+## HRD-2 — closure that is re-checked, not remembered
+
+`build/evidence/hrd-2/masvs-remediation-status.md`, regenerated every run.
+
+Per-release SBOM automation is delivered. The second MASVS pass is a review against a built,
+signed artefact and needs the signing key (**A-13**).
+
+What was added is the part that decays fastest: for each of HRD-1's four closed findings, the
+**control that closed it is re-checked on every run**. A findings table written at M2 and
+re-read at M6 tells you what was true in August, and a regression that silently reopens a
+High finding — `PersistCookieJar` reappearing, `usesCleartextTraffic` returning to the
+manifest — is a one-line change somebody could make in good faith.
+
+The check fired on correct code first time round: `api_client.dart` and the manifest both
+*explain* their fix in a comment, and the search matched its own fix note. Comments are now
+stripped first. That is the second occurrence of this exact mistake in this repository
+(`WN-064`), and the second time the fix was to correct what the check measures rather than to
+loosen it.
+
+**All five open findings are Client-owned** — TLS pins (`DEV-01`), the retention limit (#14),
+authenticated transport (`R-01`), the root/jailbreak policy (#15) and ONB-5's example email
+address (`WN-036`). None is a Developer task waiting to be done.
 
 ## What would close the blocked ones
 
