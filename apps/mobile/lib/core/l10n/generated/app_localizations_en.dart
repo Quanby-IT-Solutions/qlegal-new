@@ -485,6 +485,28 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepHowItWorks => 'How it works';
+
+  @override
+  String get onbChooseOptionTitle => 'What would you like to do today?';
+
+  @override
+  String get onbChooseOptionIntro =>
+      'This helps us personalize your experience.';
+
+  @override
+  String get onbIntentExplore => 'I\'m just exploring';
+
+  @override
+  String get onbChooseOptionListLabel =>
+      'What would you like to do? Four options';
+
+  @override
+  String onbIntentSelected(String option) {
+    return '$option selected';
+  }
+
+  @override
+  String get onbStepChooseOption => 'Choose an option';
 }
 
 /// The translations for English (`en_XA`).
@@ -993,4 +1015,27 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepHowItWorks => '«Ĥôŵ îţ ŵôřķš ng ang»';
+
+  @override
+  String get onbChooseOptionTitle =>
+      '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô ţôðáÿ? ng ang mga sa»';
+
+  @override
+  String get onbChooseOptionIntro =>
+      '«Ţĥîš ĥéļpš ûš péřšôñáļîžé ÿôûř éxpéřîéñçé. ng ang mga sa ay»';
+
+  @override
+  String get onbIntentExplore => '«Î\'m ĵûšţ éxpļôřîñğ ng ang mga»';
+
+  @override
+  String get onbChooseOptionListLabel =>
+      '«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô? Fôûř ôpţîôñš ng ang mga sa ay»';
+
+  @override
+  String onbIntentSelected(String option) {
+    return '«$option šéļéçţéð ng ang»';
+  }
+
+  @override
+  String get onbStepChooseOption => '«Çĥôôšé áñ ôpţîôñ ng ang»';
 }

@@ -30,6 +30,9 @@ enum QeePose {
   /// ONB-10 — "celebration Qee".
   celebration('celebration'),
 
+  /// ONB-3 — Qee considering the four options, with a question mark.
+  thinking('thinking'),
+
   /// NAV-1 — home and empty states.
   neutral('neutral');
 

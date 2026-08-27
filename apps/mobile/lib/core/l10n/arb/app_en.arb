@@ -748,4 +748,53 @@
   "@onbStepHowItWorks": {
     "description": "ONB-2 — the step name in the onboarding progress indicator, verbatim from Annex A screen 2 (\"2 How it works\")."
   }
+,
+
+  "onbChooseOptionTitle": "What would you like to do today?",
+  "@onbChooseOptionTitle": {
+    "description": "Annex A screen 3 — heading, verbatim (DES-33)."
+  },
+
+  "onbChooseOptionIntro": "This helps us personalize your experience.",
+  "@onbChooseOptionIntro": {
+    "description": "Annex A screen 3 — the line beneath the heading, verbatim."
+  },
+
+  "onbIntentNotarize": "Notarize a document",
+  "@onbIntentNotarize": {
+    "description": "Annex A screen 3 — intent (a), verbatim. Routes to REQ-1 after screen 10."
+  },
+
+  "onbIntentSign": "Sign a document",
+  "@onbIntentSign": {
+    "description": "Annex A screen 3 — intent (b), verbatim. Routes to SGN-1, not the notarization wizard: FR-SGN-01 forbids assuming signing is a variant of Module D."
+  },
+
+  "onbIntentInvited": "I was invited to sign",
+  "@onbIntentInvited": {
+    "description": "Annex A screen 3 — intent (c), verbatim. Routes to INV-1."
+  },
+
+  "onbIntentExplore": "I'm just exploring",
+  "@onbIntentExplore": {
+    "description": "Annex A screen 3 — intent (d), verbatim. Routes to NAV-1 browse-only, with identity verification deferred until a real transaction (FR-ON-RES-03)."
+  },
+
+  "onbChooseOptionListLabel": "What would you like to do? Four options",
+  "@onbChooseOptionListLabel": {
+    "description": "ONB-3 — SF-30: names the option group so a screen reader introduces four choices rather than reading four loose phrases. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIntentSelected": "{option} selected",
+  "@onbIntentSelected": {
+    "description": "ONB-3 — announced when a choice is made, so a screen-reader user learns the tap registered before the screen changes (SF-30). Developer-authored pending the Copy Deck.",
+    "placeholders": {
+      "option": { "type": "String", "example": "Notarize a document" }
+    }
+  },
+
+  "onbStepChooseOption": "Choose an option",
+  "@onbStepChooseOption": {
+    "description": "ONB-3 — the step name in the onboarding progress indicator, verbatim from Annex A screen 3 (\"3 Choose an option\")."
+  }
 }

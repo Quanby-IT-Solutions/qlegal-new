@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
@@ -10,6 +11,8 @@ import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
 import 'package:mobile/features/home/presentation/screens/home_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
+import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
@@ -26,6 +29,9 @@ class AppRoutes {
 
   /// ONB-2 — Annex A screen 2.
   static const howItWorks = '/onboarding/how-it-works';
+
+  /// ONB-3 — Annex A screen 3.
+  static const chooseOption = '/onboarding/choose-option';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -66,7 +72,8 @@ GoRouter appRouter(Ref ref) {
       final hasSession = ref.read(hasValidSessionProvider);
       final isOnWelcome =
           state.matchedLocation == AppRoutes.welcome ||
-          state.matchedLocation == AppRoutes.howItWorks;
+          state.matchedLocation == AppRoutes.howItWorks ||
+          state.matchedLocation == AppRoutes.chooseOption;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -116,10 +123,26 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.howItWorks,
         name: AppRoutes.howItWorks,
         builder: (context, state) => HowItWorksScreen(
-          onContinue: () => context.go(AppRoutes.onboarding),
+          onContinue: () => context.go(AppRoutes.chooseOption),
           // SF-21: back returns to screen 1 with nothing lost — this screen collects no
           // input, so "nothing lost" is a property of the screen rather than of a guard.
           onBack: () => context.go(AppRoutes.welcome),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.chooseOption,
+        name: AppRoutes.chooseOption,
+        builder: (context, state) => Consumer(
+          builder: (context, ref, _) => ChooseOptionScreen(
+            selected: ref.watch(onboardingIntentControllerProvider),
+            onChoose: (intent) async {
+              await ref
+                  .read(onboardingIntentControllerProvider.notifier)
+                  .choose(intent);
+              if (context.mounted) context.go(AppRoutes.onboarding);
+            },
+            onBack: () => context.go(AppRoutes.howItWorks),
+          ),
         ),
       ),
       GoRoute(

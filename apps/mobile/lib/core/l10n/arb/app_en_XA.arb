@@ -142,5 +142,11 @@
   "onbHowStepReceiveDetail": "«ñôţářîžéð ðôçûméñţ ng ang mga»",
   "onbHowItWorksStepsLabel": "«Ĥôŵ ñôţářîžîñğ ŵôřķš, îñ fôûř šţépš ng ang mga sa»",
   "onbContinueAction": "«Çôñţîñûé ng ang»",
-  "onbStepHowItWorks": "«Ĥôŵ îţ ŵôřķš ng ang»"
+  "onbStepHowItWorks": "«Ĥôŵ îţ ŵôřķš ng ang»",
+  "onbChooseOptionTitle": "«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô ţôðáÿ? ng ang mga sa»",
+  "onbChooseOptionIntro": "«Ţĥîš ĥéļpš ûš péřšôñáļîžé ÿôûř éxpéřîéñçé. ng ang mga sa ay»",
+  "onbIntentExplore": "«Î'm ĵûšţ éxpļôřîñğ ng ang mga»",
+  "onbChooseOptionListLabel": "«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô? Fôûř ôpţîôñš ng ang mga sa ay»",
+  "onbIntentSelected": "«{option} šéļéçţéð ng ang»",
+  "onbStepChooseOption": "«Çĥôôšé áñ ôpţîôñ ng ang»"
 }

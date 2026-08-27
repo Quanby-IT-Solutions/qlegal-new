@@ -204,19 +204,19 @@ abstract class AppL10n {
   /// **'This helps us personalize your experience.'**
   String get onbIntentSubtitle;
 
-  /// Annex A screen 3 — intent (a); routes to REQ-1.
+  /// Annex A screen 3 — intent (a), verbatim. Routes to REQ-1 after screen 10.
   ///
   /// In en, this message translates to:
   /// **'Notarize a document'**
   String get onbIntentNotarize;
 
-  /// Annex A screen 3 — intent (b); routes to SGN-1, which is blocked on open item #24.
+  /// Annex A screen 3 — intent (b), verbatim. Routes to SGN-1, not the notarization wizard: FR-SGN-01 forbids assuming signing is a variant of Module D.
   ///
   /// In en, this message translates to:
   /// **'Sign a document'**
   String get onbIntentSign;
 
-  /// Annex A screen 3 — intent (c); routes to INV-1.
+  /// Annex A screen 3 — intent (c), verbatim. Routes to INV-1.
   ///
   /// In en, this message translates to:
   /// **'I was invited to sign'**
@@ -947,6 +947,42 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'How it works'**
   String get onbStepHowItWorks;
+
+  /// Annex A screen 3 — heading, verbatim (DES-33).
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to do today?'**
+  String get onbChooseOptionTitle;
+
+  /// Annex A screen 3 — the line beneath the heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'This helps us personalize your experience.'**
+  String get onbChooseOptionIntro;
+
+  /// Annex A screen 3 — intent (d), verbatim. Routes to NAV-1 browse-only, with identity verification deferred until a real transaction (FR-ON-RES-03).
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m just exploring'**
+  String get onbIntentExplore;
+
+  /// ONB-3 — SF-30: names the option group so a screen reader introduces four choices rather than reading four loose phrases. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to do? Four options'**
+  String get onbChooseOptionListLabel;
+
+  /// ONB-3 — announced when a choice is made, so a screen-reader user learns the tap registered before the screen changes (SF-30). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'{option} selected'**
+  String onbIntentSelected(String option);
+
+  /// ONB-3 — the step name in the onboarding progress indicator, verbatim from Annex A screen 3 ("3 Choose an option").
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an option'**
+  String get onbStepChooseOption;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
