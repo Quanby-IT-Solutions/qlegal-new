@@ -17,6 +17,25 @@ jest.mock("@/config/env.config", () => ({
 describe("assertDoconchainEditDraftPlotLink", () => {
 	const owner = "mavis@example.com"
 
+	it("accepts path-session ENTERPRISE_API plot URLs without query tokens", () => {
+		const gold =
+			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&email=mavis%40example.com&signer_role=Signer&api=true"
+		expect(rawDoconchainPlotLinkIndicatesNonApiProject(gold)).toBe(false)
+		const normalized = normalizeDoconchainPlotLink(gold)
+		expect(() => assertDoconchainEditDraftPlotLink(normalized, owner)).not.toThrow()
+		expect(isDoconchainPlotWorkspaceUrlReady(normalized, owner)).toBe(true)
+		const params = new URL(normalized).searchParams
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("api")).toBe("true")
+		expect(params.get("rm")).toBe("true")
+	})
+
+	it("rejects signer-shell URLs that lack user_type=ENTERPRISE_API before open", () => {
+		const signerShell =
+			"https://stg-app.doconchain.com/ljWPcvSBZCwzytZ?token=MR3GH0DW56&api_token=xyz&page=1&email=mavis%40example.com&signer_role=Signer&api=true"
+		expect(rawDoconchainPlotLinkIndicatesNonApiProject(signerShell)).toBe(true)
+	})
+
 	it("accepts API plot workspace URLs with token and api=true", () => {
 		expect(() =>
 			assertDoconchainEditDraftPlotLink(

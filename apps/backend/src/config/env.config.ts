@@ -50,6 +50,8 @@ export const env = createEnv({
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/** Bearer token required for /api/v1/internal/health detailed operational health. */
+		HEALTH_DETAIL_TOKEN: z.string().optional(),
 		/**
 		 * Operator bootstrap (ATH-1). Staging may set these; leave unset in true production.
 		 * Empty string is treated as unset.

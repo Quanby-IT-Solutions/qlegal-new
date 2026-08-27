@@ -20,6 +20,28 @@ function plotLinkHasSessionToken(url: URL): boolean {
 	)
 }
 
+/**
+ * DocOnChain sometimes puts the plot session in the path (`/O9YBBdPZx9ahKpL`) instead of
+ * `?token=` / `?api_token=`. Those URLs still open the correct ENTERPRISE_API plotter when
+ * `user_type=ENTERPRISE_API` and `api=true` are present.
+ */
+function plotLinkHasPathSession(url: URL): boolean {
+	const segments = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean)
+	if (segments.length !== 1) return false
+	const slug = segments[0] ?? ""
+	if (!slug || slug.startsWith("plot-mock")) return false
+	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
+}
+
+/** Query token/api_token, or path slug + ENTERPRISE_API API workspace. */
+function plotLinkHasWorkspaceSession(url: URL): boolean {
+	if (plotLinkHasSessionToken(url)) return true
+	const isEnterpriseApiWorkspace =
+		url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+		url.searchParams.get("api") === "true"
+	return isEnterpriseApiWorkspace && plotLinkHasPathSession(url)
+}
+
 const PLOT_LINK_MAX_ATTEMPTS = 3
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
@@ -46,7 +68,7 @@ export function isDoconchainPlotWorkspaceUrlReady(
 		if (url.searchParams.get("api") !== "true") return false
 		if (url.searchParams.get("user_type") !== "ENTERPRISE_API") return false
 		if (url.searchParams.get("rm") !== "true") return false
-		if (!plotLinkHasSessionToken(url)) return false
+		if (!plotLinkHasWorkspaceSession(url)) return false
 
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole === "viewer") return false
@@ -83,22 +105,25 @@ export function isDoconchainPlotLinkRecreateWorthyError(message: string): boolea
  * DocOnChain non-API-integrated projects return plot URLs like:
  * `...?token=…&api_token=…&api=true&signer_role=Signer` without `user_type` / `rm=true`.
  * Normalizing query params does not fix the wrong in-app UI — the project must be recreated.
+ *
+ * Path-session ENTERPRISE_API URLs (`/slug?user_type=ENTERPRISE_API&api=true`) are valid
+ * even when `rm` / query tokens are absent (normalization adds `rm`).
  */
 export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): boolean {
 	if (isDoconchainShortPlotLink(rawLink)) return false
 
 	try {
 		const url = new URL(rawLink.trim())
-		if (!plotLinkHasSessionToken(url)) return false
 		if (
 			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-			url.searchParams.get("rm") === "true"
+			(url.searchParams.get("rm") === "true" || plotLinkHasPathSession(url))
 		) {
 			return false
 		}
+		if (!plotLinkHasSessionToken(url) && !plotLinkHasPathSession(url)) return false
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole && signerRole !== "signer") return false
-		return url.searchParams.get("api") === "true" || plotLinkHasSessionToken(url)
+		return url.searchParams.get("user_type") !== "ENTERPRISE_API"
 	} catch {
 		return false
 	}
@@ -140,7 +165,8 @@ export function normalizeDoconchainPlotLink(link: string): string {
 	const looksLikePlotLink =
 		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
 		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
-		plotLinkHasSessionToken(url)
+		plotLinkHasSessionToken(url) ||
+		plotLinkHasPathSession(url)
 
 	if (!looksLikePlotLink) return url.toString()
 
@@ -194,7 +220,11 @@ export async function materializeDoconchainPlotLinkForClient(
 	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
 }
 
-/** Plot links must open the API-integrated signer workspace (`token` + `api=true`), not the raw enterprise editor. */
+/**
+ * Plot links must open the API-integrated ENTERPRISE_API workspace (`api=true` +
+ * session), not the raw enterprise editor or guest signer shell.
+ * Callers should run {@link normalizeDoconchainPlotLink} first so `user_type` / `rm` are set.
+ */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
 	if (isDoconchainShortPlotLink(link)) {
 		throw new Error(
@@ -205,11 +235,12 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 	const url = new URL(link)
 	const owner = projectOwnerEmail.trim().toLowerCase()
 	const hasSessionToken = plotLinkHasSessionToken(url)
+	const hasWorkspaceSession = plotLinkHasWorkspaceSession(url)
 	const hasApiMode = url.searchParams.get("api") === "true"
-	const enterpriseWithoutToken =
-		url.searchParams.has("user_type") && !hasSessionToken && !hasApiMode
+	const enterpriseWithoutSession =
+		url.searchParams.has("user_type") && !hasWorkspaceSession && !hasApiMode
 
-	if (enterpriseWithoutToken) {
+	if (enterpriseWithoutSession) {
 		throw new Error(
 			"DocOnChain returned the enterprise project editor without a session token. Recreate the signing project."
 		)
@@ -239,7 +270,7 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 		)
 	}
 
-	if (!hasSessionToken && !hasApiMode) {
+	if (!hasWorkspaceSession) {
 		throw new Error(
 			"DocOnChain plot link is missing the session token. Recreate the signing project."
 		)
