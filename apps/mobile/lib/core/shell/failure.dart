@@ -1,0 +1,137 @@
+import 'package:flutter/foundation.dart';
+
+/// What went wrong, in terms the app can reason about.
+///
+/// FR-GEN-05 bans raw codes and provider messages from reaching the user, which means
+/// nothing downstream of the network layer may ever see one. A `DioException` carries a
+/// status line, a provider body and a stack trace; a [QFailure] carries a *kind* and a
+/// recovery. The mapping happens once, at the boundary, and the untyped original never
+/// travels further.
+enum FailureKind {
+  /// The device has no usable connection (NFR-OFF-01).
+  offline,
+
+  /// The request was sent and nothing came back in time.
+  timeout,
+
+  /// The server answered, but with a fault of its own — 5xx.
+  server,
+
+  /// The session is no longer valid. AUTH-1 owns what happens next.
+  unauthorized,
+
+  /// Authenticated, but not permitted.
+  forbidden,
+
+  /// The thing being asked for is not there.
+  notFound,
+
+  /// The request conflicts with the current state — a duplicate submission, a stale
+  /// version. Never auto-retried: a conflict retried is a duplicate created.
+  conflict,
+
+  /// The server rejected the input. The field-level detail belongs beside the field, not
+  /// in a dialog.
+  validation,
+
+  /// Something the app does not recognise. Deliberately last, and deliberately rare —
+  /// [QFailure] is exhaustive over the kinds above so a new one cannot silently land here.
+  unknown,
+}
+
+/// How the user gets out of a failure.
+///
+/// **SF-26 — "dead-end screens are prohibited" — is enforced as a type.** Every [QFailure]
+/// must carry one of these, so a failure state with no way forward cannot be constructed,
+/// let alone rendered. This is the same shape FND-3 used for image classification: the
+/// requirement is met by the code not compiling otherwise, rather than by a review
+/// noticing.
+enum FailureRecovery {
+  /// The same operation can safely be tried again — a read, or a write the user
+  /// explicitly re-confirms.
+  retry,
+
+  /// Retrying will not help; the user must do something else first (reconnect, sign in,
+  /// pick a different file).
+  alternative,
+
+  /// The app cannot resolve this. FND-4's affordance is already on every screen, so the
+  /// forward path exists without this ticket drawing a second one.
+  contactSupport,
+}
+
+/// A failure, in a form the presentation layer can render without knowing any protocol.
+@immutable
+class QFailure {
+  const QFailure({
+    required this.kind,
+    required this.recovery,
+    required this.supportCode,
+    this.fieldErrors = const <String, String>{},
+    this.retryAfter,
+  }) : assert(
+         supportCode != '',
+         'FR-GEN-05 allows a support-referenceable code beneath the message. A blank one '
+         'gives the user nothing to quote and support nothing to search.',
+       );
+
+  final FailureKind kind;
+
+  /// The way out. Required — see [FailureRecovery].
+  final FailureRecovery recovery;
+
+  /// A short, stable, non-identifying code the user can quote to support (FR-GEN-05).
+  ///
+  /// Deliberately *not* the HTTP status or the provider's error id: those change when the
+  /// backend changes, and a support agent who has learned that "E-503" means the upload
+  /// service is down should not have to relearn it. Deliberately not PII either — it is
+  /// generated from the kind, so it carries nothing about the user or the request.
+  final String supportCode;
+
+  /// Field-level messages for [FailureKind.validation], keyed by field name.
+  ///
+  /// Kept separate from the main message because SF-08 and FR-GEN-05 want the explanation
+  /// beside the control that caused it, not in a dialog the user has to memorise and
+  /// dismiss before they can act on it.
+  final Map<String, String> fieldErrors;
+
+  /// How long the server asked us to wait, when it said so.
+  final Duration? retryAfter;
+
+  /// Whether the app may repeat the request on the user's behalf.
+  ///
+  /// Distinct from [recovery]: `retry` means *the user* may try again from a button.
+  /// This is about the app doing it silently, which NFR-OFF-07 restricts and which
+  /// `network_policy.dart` decides per request method.
+  bool get isAutomaticallyRetryable =>
+      kind == FailureKind.timeout || kind == FailureKind.server;
+
+  /// A vocabulary token for OBS-1, so a retry reports *why* without carrying a message.
+  String get analyticsReason => switch (kind) {
+    FailureKind.offline => 'network_unavailable',
+    FailureKind.timeout => 'request_timeout',
+    FailureKind.server => 'server_error',
+    FailureKind.unauthorized => 'session_expired',
+    FailureKind.forbidden => 'not_permitted',
+    FailureKind.notFound => 'not_found',
+    FailureKind.conflict => 'duplicate_or_stale',
+    FailureKind.validation => 'invalid_input',
+    FailureKind.unknown => 'unrecognised_failure',
+  };
+
+  @override
+  String toString() => 'QFailure(${kind.name}, $supportCode)';
+
+  @override
+  bool operator ==(Object other) =>
+      other is QFailure &&
+      other.kind == kind &&
+      other.recovery == recovery &&
+      other.supportCode == supportCode &&
+      mapEquals(other.fieldErrors, fieldErrors) &&
+      other.retryAfter == retryAfter;
+
+  @override
+  int get hashCode =>
+      Object.hash(kind, recovery, supportCode, retryAfter, fieldErrors.length);
+}

@@ -3,6 +3,8 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -15,7 +17,11 @@ part 'api_client.g.dart';
 ///   (via `path_provider`) so Better Auth session cookies survive app restarts.
 /// - Attaches an interceptor that reads the session cookie from
 ///   [SecureStorageService] and injects it as a header when present.
-Future<Dio> createDio(SecureStorageService storage) async {
+Future<Dio> createDio(
+  SecureStorageService storage, {
+  required ConnectivityMonitor connectivity,
+  NetworkPolicy policy = const NetworkPolicy(),
+}) async {
   // Better Auth performs CSRF validation on POST requests by checking
   // the Origin header against its trustedOrigins list. Native mobile
   // HTTP clients don't send an Origin header by default, so we set one
@@ -62,6 +68,14 @@ Future<Dio> createDio(SecureStorageService storage) async {
         handler.next(response);
       },
     ),
+  );
+
+  // FND-6 last, so it sees the final outcome of every other interceptor. Everything it
+  // rejects is a typed QFailure: above this line the app deals in statuses and provider
+  // bodies, below it nothing does, which is what makes FR-GEN-05 a property of the
+  // architecture rather than of each screen's catch block.
+  dio.interceptors.add(
+    ShellInterceptor(policy: policy, connectivity: connectivity, client: dio),
   );
 
   return dio;

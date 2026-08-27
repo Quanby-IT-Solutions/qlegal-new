@@ -487,4 +487,183 @@
   "@localeNameEnglish": {
     "description": "LOC-1 — the display name of the English locale, shown in the SET-1 language control (FR-SET-02). Written in its own language, as language pickers conventionally are."
   }
+,
+
+  "shellOfflineTitle": "No connection right now",
+  "@shellOfflineTitle": {
+    "description": "FND-6 — the persistent connectivity indicator (NFR-OFF-01). Verbatim from mock_offline.png. Deliberately not alarming: it states a condition, not a fault, and never blames the user or their device."
+  },
+
+  "shellOfflineBody": "Don't worry — we saved your work.",
+  "@shellOfflineBody": {
+    "description": "FND-6 — verbatim from mock_offline.png. Paired with the title so the indicator answers the question it raises (NFR-OFF-03: input is preserved)."
+  },
+
+  "shellRetryAction": "Try again",
+  "@shellRetryAction": {
+    "description": "FND-6 — verbatim from mock_offline.png. The forward path out of a retryable failure (SF-26)."
+  },
+
+  "shellDraftSafeTitle": "Everything you typed is safe.",
+  "@shellDraftSafeTitle": {
+    "description": "FND-6 — verbatim from mock_offline.png. Shown when a draft was preserved through a connectivity loss (NFR-OFF-03)."
+  },
+
+  "shellDraftSafeBody": "We'll pick up right where you left off.",
+  "@shellDraftSafeBody": {
+    "description": "FND-6 — verbatim from mock_offline.png."
+  },
+
+  "shellConnectionRequiredTitle": "You'll need a connection for this",
+  "@shellConnectionRequiredTitle": {
+    "description": "FND-6 — NFR-OFF-06 requires the app to say plainly that a connection is required *before* the user starts a step that cannot complete offline, rather than letting them begin and fail. Developer-authored pending the Copy Deck (DES-31, WN-013)."
+  },
+
+  "shellConnectionRequiredBody": "This step needs to reach our service. We'll start it as soon as you're back online.",
+  "@shellConnectionRequiredBody": {
+    "description": "FND-6 — NFR-OFF-06. States what to expect rather than instructing the user to fix their connection, which they may not be able to do. Developer-authored pending the Copy Deck."
+  },
+
+  "shellLoadingLabel": "Just a moment",
+  "@shellLoadingLabel": {
+    "description": "FND-6 — FR-GEN-09 forbids an unexplained blank screen for any operation over one second. Developer-authored pending the Copy Deck."
+  },
+
+  "shellLoadingBody": "We're getting this ready for you.",
+  "@shellLoadingBody": {
+    "description": "FND-6 — the reassuring copy FR-GEN-09 asks for beside the progress state. Developer-authored pending the Copy Deck."
+  },
+
+  "shellSupportCode": "Reference: {code}",
+  "@shellSupportCode": {
+    "description": "FND-6 — FR-GEN-05 permits a small support-referenceable code beneath the message. It is generated from the failure kind, so it is stable across backend changes and carries nothing about the user or the request.",
+    "placeholders": {
+      "code": { "type": "String", "example": "QL20" }
+    }
+  },
+
+  "shellErrorOfflineTitle": "We can't reach our service",
+  "@shellErrorOfflineTitle": {
+    "description": "FND-6 — FR-GEN-05 error copy: what happened. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorOfflineBody": "Your device isn't connected right now. Nothing you entered has been lost.",
+  "@shellErrorOfflineBody": {
+    "description": "FND-6 — FR-GEN-05: why, then what to do. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorTimeoutTitle": "That took longer than expected",
+  "@shellErrorTimeoutTitle": {
+    "description": "FND-6 — FR-GEN-05 error copy for a request that did not come back in time. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorTimeoutBody": "The connection is slow at the moment. Trying again usually works.",
+  "@shellErrorTimeoutBody": {
+    "description": "FND-6 — SF-19 forbids blaming language; the slowness is described as a condition, not as the user's fault. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorServerTitle": "Something went wrong on our side",
+  "@shellErrorServerTitle": {
+    "description": "FND-6 — FR-GEN-05. Names the app as the source rather than leaving the user to wonder whether they caused it. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorServerBody": "This isn't anything you did. Please try again in a moment.",
+  "@shellErrorServerBody": {
+    "description": "FND-6 — SF-19: never blaming language. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorSessionTitle": "Please sign in again",
+  "@shellErrorSessionTitle": {
+    "description": "FND-6 — the plain-language notice FR-AU-04 requires when a session ends. AUTH-1 owns where it leads. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorSessionBody": "For your security, we signed you out after a while away. Your progress is saved.",
+  "@shellErrorSessionBody": {
+    "description": "FND-6 — explains the reason, which is the difference between a security measure and an apparent malfunction. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorForbiddenTitle": "This isn't available to you",
+  "@shellErrorForbiddenTitle": {
+    "description": "FND-6 — FR-GEN-05 copy for a permitted-but-refused action. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorForbiddenBody": "Your account doesn't have access to this. Our team can tell you why.",
+  "@shellErrorForbiddenBody": {
+    "description": "FND-6 — SF-26: the forward path is a human, because the app cannot resolve it. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorNotFoundTitle": "We couldn't find that",
+  "@shellErrorNotFoundTitle": {
+    "description": "FND-6 — FR-GEN-05. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorNotFoundBody": "It may have been moved or removed. Going back should help.",
+  "@shellErrorNotFoundBody": {
+    "description": "FND-6 — SF-26 forward path. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorConflictTitle": "This looks like it already went through",
+  "@shellErrorConflictTitle": {
+    "description": "FND-6 — a duplicate or stale submission. Never auto-retried (NFR-OFF-07): a conflict retried is a duplicate created. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorConflictBody": "We didn't send it twice. Please check before trying again.",
+  "@shellErrorConflictBody": {
+    "description": "FND-6 — reassures that the app has not duplicated the action, which is the user's first worry. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorValidationTitle": "Some details need another look",
+  "@shellErrorValidationTitle": {
+    "description": "FND-6 — SF-19 forbids 'invalid input'. The per-field explanation sits beside its field (SF-08); this is only the summary. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorValidationBody": "We've marked the ones to check.",
+  "@shellErrorValidationBody": {
+    "description": "FND-6 — points at the field-level messages rather than repeating them. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorUnknownTitle": "Something unexpected happened",
+  "@shellErrorUnknownTitle": {
+    "description": "FND-6 — the exhaustive fallback. Reached only when the app does not recognise the failure, which is why its forward path is a human. Developer-authored pending the Copy Deck."
+  },
+
+  "shellErrorUnknownBody": "We're not sure what went wrong. Our team can help you from here.",
+  "@shellErrorUnknownBody": {
+    "description": "FND-6 — SF-26: honest about not knowing, and still not a dead end. Developer-authored pending the Copy Deck."
+  },
+
+  "shellTimeoutWarningTitle": "Do you need more time?",
+  "@shellTimeoutWarningTitle": {
+    "description": "FND-6 — SF-23 requires a warning *before* expiry, not a notice after it. Phrased as a question because the answer is one tap away. Developer-authored pending the Copy Deck."
+  },
+
+  "shellTimeoutWarningBody": "We'll close this shortly to keep your details secure. Everything you've entered is saved either way.",
+  "@shellTimeoutWarningBody": {
+    "description": "FND-6 — SF-23 and AC-A-09: states the reason and promises the data preservation the shell actually performs. Developer-authored pending the Copy Deck."
+  },
+
+  "shellTimeoutExtendAction": "I need more time",
+  "@shellTimeoutExtendAction": {
+    "description": "FND-6 — SF-23 names this affordance in these words: a one-tap extension. Kept verbatim from the requirement."
+  },
+
+  "shellTimeoutContinueAction": "I'm still here",
+  "@shellTimeoutContinueAction": {
+    "description": "FND-6 — the dismissal that also extends, so neither button in the warning is a way to lose your work. Developer-authored pending the Copy Deck."
+  },
+
+  "shellTimeoutExpiredTitle": "We closed this to keep it secure",
+  "@shellTimeoutExpiredTitle": {
+    "description": "FND-6 — SF-23's expiry state. Developer-authored pending the Copy Deck."
+  },
+
+  "shellTimeoutExpiredBody": "Everything you entered is still here. Pick up where you left off.",
+  "@shellTimeoutExpiredBody": {
+    "description": "FND-6 — AC-A-09 requires entered data to survive expiry, and the copy must say so or the user assumes otherwise and starts again. Developer-authored pending the Copy Deck."
+  },
+
+  "shellOfflineIndicatorSemantics": "You are offline. Your work is saved.",
+  "@shellOfflineIndicatorSemantics": {
+    "description": "FND-6 — SF-30: the banner is announced as one node with its meaning, rather than read as two disconnected fragments. Developer-authored pending the Copy Deck."
+  }
 }

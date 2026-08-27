@@ -647,6 +647,216 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'English'**
   String get localeNameEnglish;
+
+  /// FND-6 — the persistent connectivity indicator (NFR-OFF-01). Verbatim from mock_offline.png. Deliberately not alarming: it states a condition, not a fault, and never blames the user or their device.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection right now'**
+  String get shellOfflineTitle;
+
+  /// FND-6 — verbatim from mock_offline.png. Paired with the title so the indicator answers the question it raises (NFR-OFF-03: input is preserved).
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t worry — we saved your work.'**
+  String get shellOfflineBody;
+
+  /// FND-6 — verbatim from mock_offline.png. The forward path out of a retryable failure (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get shellRetryAction;
+
+  /// FND-6 — verbatim from mock_offline.png. Shown when a draft was preserved through a connectivity loss (NFR-OFF-03).
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you typed is safe.'**
+  String get shellDraftSafeTitle;
+
+  /// FND-6 — verbatim from mock_offline.png.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll pick up right where you left off.'**
+  String get shellDraftSafeBody;
+
+  /// FND-6 — NFR-OFF-06 requires the app to say plainly that a connection is required *before* the user starts a step that cannot complete offline, rather than letting them begin and fail. Developer-authored pending the Copy Deck (DES-31, WN-013).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll need a connection for this'**
+  String get shellConnectionRequiredTitle;
+
+  /// FND-6 — NFR-OFF-06. States what to expect rather than instructing the user to fix their connection, which they may not be able to do. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This step needs to reach our service. We\'ll start it as soon as you\'re back online.'**
+  String get shellConnectionRequiredBody;
+
+  /// FND-6 — FR-GEN-09 forbids an unexplained blank screen for any operation over one second. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Just a moment'**
+  String get shellLoadingLabel;
+
+  /// FND-6 — the reassuring copy FR-GEN-09 asks for beside the progress state. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re getting this ready for you.'**
+  String get shellLoadingBody;
+
+  /// FND-6 — FR-GEN-05 permits a small support-referenceable code beneath the message. It is generated from the failure kind, so it is stable across backend changes and carries nothing about the user or the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference: {code}'**
+  String shellSupportCode(String code);
+
+  /// FND-6 — FR-GEN-05 error copy: what happened. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t reach our service'**
+  String get shellErrorOfflineTitle;
+
+  /// FND-6 — FR-GEN-05: why, then what to do. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your device isn\'t connected right now. Nothing you entered has been lost.'**
+  String get shellErrorOfflineBody;
+
+  /// FND-6 — FR-GEN-05 error copy for a request that did not come back in time. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That took longer than expected'**
+  String get shellErrorTimeoutTitle;
+
+  /// FND-6 — SF-19 forbids blaming language; the slowness is described as a condition, not as the user's fault. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection is slow at the moment. Trying again usually works.'**
+  String get shellErrorTimeoutBody;
+
+  /// FND-6 — FR-GEN-05. Names the app as the source rather than leaving the user to wonder whether they caused it. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong on our side'**
+  String get shellErrorServerTitle;
+
+  /// FND-6 — SF-19: never blaming language. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t anything you did. Please try again in a moment.'**
+  String get shellErrorServerBody;
+
+  /// FND-6 — the plain-language notice FR-AU-04 requires when a session ends. AUTH-1 owns where it leads. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please sign in again'**
+  String get shellErrorSessionTitle;
+
+  /// FND-6 — explains the reason, which is the difference between a security measure and an apparent malfunction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'For your security, we signed you out after a while away. Your progress is saved.'**
+  String get shellErrorSessionBody;
+
+  /// FND-6 — FR-GEN-05 copy for a permitted-but-refused action. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available to you'**
+  String get shellErrorForbiddenTitle;
+
+  /// FND-6 — SF-26: the forward path is a human, because the app cannot resolve it. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account doesn\'t have access to this. Our team can tell you why.'**
+  String get shellErrorForbiddenBody;
+
+  /// FND-6 — FR-GEN-05. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t find that'**
+  String get shellErrorNotFoundTitle;
+
+  /// FND-6 — SF-26 forward path. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been moved or removed. Going back should help.'**
+  String get shellErrorNotFoundBody;
+
+  /// FND-6 — a duplicate or stale submission. Never auto-retried (NFR-OFF-07): a conflict retried is a duplicate created. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This looks like it already went through'**
+  String get shellErrorConflictTitle;
+
+  /// FND-6 — reassures that the app has not duplicated the action, which is the user's first worry. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We didn\'t send it twice. Please check before trying again.'**
+  String get shellErrorConflictBody;
+
+  /// FND-6 — SF-19 forbids 'invalid input'. The per-field explanation sits beside its field (SF-08); this is only the summary. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Some details need another look'**
+  String get shellErrorValidationTitle;
+
+  /// FND-6 — points at the field-level messages rather than repeating them. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve marked the ones to check.'**
+  String get shellErrorValidationBody;
+
+  /// FND-6 — the exhaustive fallback. Reached only when the app does not recognise the failure, which is why its forward path is a human. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Something unexpected happened'**
+  String get shellErrorUnknownTitle;
+
+  /// FND-6 — SF-26: honest about not knowing, and still not a dead end. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re not sure what went wrong. Our team can help you from here.'**
+  String get shellErrorUnknownBody;
+
+  /// FND-6 — SF-23 requires a warning *before* expiry, not a notice after it. Phrased as a question because the answer is one tap away. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you need more time?'**
+  String get shellTimeoutWarningTitle;
+
+  /// FND-6 — SF-23 and AC-A-09: states the reason and promises the data preservation the shell actually performs. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll close this shortly to keep your details secure. Everything you\'ve entered is saved either way.'**
+  String get shellTimeoutWarningBody;
+
+  /// FND-6 — SF-23 names this affordance in these words: a one-tap extension. Kept verbatim from the requirement.
+  ///
+  /// In en, this message translates to:
+  /// **'I need more time'**
+  String get shellTimeoutExtendAction;
+
+  /// FND-6 — the dismissal that also extends, so neither button in the warning is a way to lose your work. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m still here'**
+  String get shellTimeoutContinueAction;
+
+  /// FND-6 — SF-23's expiry state. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We closed this to keep it secure'**
+  String get shellTimeoutExpiredTitle;
+
+  /// FND-6 — AC-A-09 requires entered data to survive expiry, and the copy must say so or the user assumes otherwise and starts again. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you entered is still here. Pick up where you left off.'**
+  String get shellTimeoutExpiredBody;
+
+  /// FND-6 — SF-30: the banner is announced as one node with its meaning, rather than read as two disconnected fragments. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Your work is saved.'**
+  String get shellOfflineIndicatorSemantics;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

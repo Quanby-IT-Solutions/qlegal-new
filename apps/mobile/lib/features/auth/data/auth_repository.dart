@@ -126,7 +126,11 @@ class AuthRepository {
         return SessionModel.fromAuthResponse(body);
       }
       return null;
-    } on DioException {
+    } on Object {
+      // FND-6: any failure here means "no usable session", and this runs before a screen
+      // exists to show anything on. Catching `Object` rather than `DioException` also
+      // closes the gap the narrower catch left — a parse failure escaped it and became a
+      // crash on launch.
       return null;
     }
   }

@@ -1,0 +1,79 @@
+import 'package:mobile/core/l10n/generated/app_localizations.dart';
+import 'package:mobile/core/shell/failure.dart';
+
+/// The plain-language rendering of a failure (FR-GEN-05).
+///
+/// FR-GEN-05 asks for "what happened → why → what to do", never a raw code or provider
+/// message. [title] is what happened; [body] carries the why and the what-to-do together,
+/// because splitting them into two paragraphs reads as a form rather than as a sentence
+/// someone is saying to you.
+class FailureCopy {
+  const FailureCopy({
+    required this.title,
+    required this.body,
+    required this.supportCode,
+    required this.recovery,
+  });
+
+  final String title;
+  final String body;
+
+  /// Rendered small, beneath the message. Permitted by FR-GEN-05, and the only
+  /// machine-shaped thing on the screen.
+  final String supportCode;
+
+  final FailureRecovery recovery;
+
+  /// Builds the copy for [failure] from the catalogue.
+  ///
+  /// **The switch is exhaustive over [FailureKind] and has no `default`.** That is the
+  /// point: adding a kind without adding its copy stops compiling, so a new failure can
+  /// never reach a user as "something went wrong" merely because nobody wrote its words.
+  factory FailureCopy.of(AppL10n l10n, QFailure failure) {
+    final (String title, String body) = switch (failure.kind) {
+      FailureKind.offline => (
+        l10n.shellErrorOfflineTitle,
+        l10n.shellErrorOfflineBody,
+      ),
+      FailureKind.timeout => (
+        l10n.shellErrorTimeoutTitle,
+        l10n.shellErrorTimeoutBody,
+      ),
+      FailureKind.server => (
+        l10n.shellErrorServerTitle,
+        l10n.shellErrorServerBody,
+      ),
+      FailureKind.unauthorized => (
+        l10n.shellErrorSessionTitle,
+        l10n.shellErrorSessionBody,
+      ),
+      FailureKind.forbidden => (
+        l10n.shellErrorForbiddenTitle,
+        l10n.shellErrorForbiddenBody,
+      ),
+      FailureKind.notFound => (
+        l10n.shellErrorNotFoundTitle,
+        l10n.shellErrorNotFoundBody,
+      ),
+      FailureKind.conflict => (
+        l10n.shellErrorConflictTitle,
+        l10n.shellErrorConflictBody,
+      ),
+      FailureKind.validation => (
+        l10n.shellErrorValidationTitle,
+        l10n.shellErrorValidationBody,
+      ),
+      FailureKind.unknown => (
+        l10n.shellErrorUnknownTitle,
+        l10n.shellErrorUnknownBody,
+      ),
+    };
+
+    return FailureCopy(
+      title: title,
+      body: body,
+      supportCode: l10n.shellSupportCode(failure.supportCode),
+      recovery: failure.recovery,
+    );
+  }
+}

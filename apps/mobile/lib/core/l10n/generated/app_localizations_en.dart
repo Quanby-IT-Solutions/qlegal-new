@@ -318,6 +318,127 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get localeNameEnglish => 'English';
+
+  @override
+  String get shellOfflineTitle => 'No connection right now';
+
+  @override
+  String get shellOfflineBody => 'Don\'t worry — we saved your work.';
+
+  @override
+  String get shellRetryAction => 'Try again';
+
+  @override
+  String get shellDraftSafeTitle => 'Everything you typed is safe.';
+
+  @override
+  String get shellDraftSafeBody => 'We\'ll pick up right where you left off.';
+
+  @override
+  String get shellConnectionRequiredTitle =>
+      'You\'ll need a connection for this';
+
+  @override
+  String get shellConnectionRequiredBody =>
+      'This step needs to reach our service. We\'ll start it as soon as you\'re back online.';
+
+  @override
+  String get shellLoadingLabel => 'Just a moment';
+
+  @override
+  String get shellLoadingBody => 'We\'re getting this ready for you.';
+
+  @override
+  String shellSupportCode(String code) {
+    return 'Reference: $code';
+  }
+
+  @override
+  String get shellErrorOfflineTitle => 'We can\'t reach our service';
+
+  @override
+  String get shellErrorOfflineBody =>
+      'Your device isn\'t connected right now. Nothing you entered has been lost.';
+
+  @override
+  String get shellErrorTimeoutTitle => 'That took longer than expected';
+
+  @override
+  String get shellErrorTimeoutBody =>
+      'The connection is slow at the moment. Trying again usually works.';
+
+  @override
+  String get shellErrorServerTitle => 'Something went wrong on our side';
+
+  @override
+  String get shellErrorServerBody =>
+      'This isn\'t anything you did. Please try again in a moment.';
+
+  @override
+  String get shellErrorSessionTitle => 'Please sign in again';
+
+  @override
+  String get shellErrorSessionBody =>
+      'For your security, we signed you out after a while away. Your progress is saved.';
+
+  @override
+  String get shellErrorForbiddenTitle => 'This isn\'t available to you';
+
+  @override
+  String get shellErrorForbiddenBody =>
+      'Your account doesn\'t have access to this. Our team can tell you why.';
+
+  @override
+  String get shellErrorNotFoundTitle => 'We couldn\'t find that';
+
+  @override
+  String get shellErrorNotFoundBody =>
+      'It may have been moved or removed. Going back should help.';
+
+  @override
+  String get shellErrorConflictTitle =>
+      'This looks like it already went through';
+
+  @override
+  String get shellErrorConflictBody =>
+      'We didn\'t send it twice. Please check before trying again.';
+
+  @override
+  String get shellErrorValidationTitle => 'Some details need another look';
+
+  @override
+  String get shellErrorValidationBody => 'We\'ve marked the ones to check.';
+
+  @override
+  String get shellErrorUnknownTitle => 'Something unexpected happened';
+
+  @override
+  String get shellErrorUnknownBody =>
+      'We\'re not sure what went wrong. Our team can help you from here.';
+
+  @override
+  String get shellTimeoutWarningTitle => 'Do you need more time?';
+
+  @override
+  String get shellTimeoutWarningBody =>
+      'We\'ll close this shortly to keep your details secure. Everything you\'ve entered is saved either way.';
+
+  @override
+  String get shellTimeoutExtendAction => 'I need more time';
+
+  @override
+  String get shellTimeoutContinueAction => 'I\'m still here';
+
+  @override
+  String get shellTimeoutExpiredTitle => 'We closed this to keep it secure';
+
+  @override
+  String get shellTimeoutExpiredBody =>
+      'Everything you entered is still here. Pick up where you left off.';
+
+  @override
+  String get shellOfflineIndicatorSemantics =>
+      'You are offline. Your work is saved.';
 }
 
 /// The translations for English (`en_XA`).
@@ -646,4 +767,137 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get localeNameEnglish => '«Éñğļîšĥ ng»';
+
+  @override
+  String get shellOfflineTitle => '«Ñô çôññéçţîôñ řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String get shellOfflineBody =>
+      '«Ðôñ\'ţ ŵôřřÿ — ŵé šávéð ÿôûř ŵôřķ. ng ang mga sa»';
+
+  @override
+  String get shellRetryAction => '«Ţřÿ áğáîñ ng ang»';
+
+  @override
+  String get shellDraftSafeTitle =>
+      '«Évéřÿţĥîñğ ÿôû ţÿpéð îš šáfé. ng ang mga sa»';
+
+  @override
+  String get shellDraftSafeBody =>
+      '«Ŵé\'ļļ pîçķ ûp řîğĥţ ŵĥéřé ÿôû ļéfţ ôff. ng ang mga sa ay»';
+
+  @override
+  String get shellConnectionRequiredTitle =>
+      '«Ÿôû\'ļļ ñééð á çôññéçţîôñ fôř ţĥîš ng ang mga sa»';
+
+  @override
+  String get shellConnectionRequiredBody =>
+      '«Ţĥîš šţép ñééðš ţô řéáçĥ ôûř šéřvîçé. Ŵé\'ļļ šţářţ îţ áš šôôñ áš ÿôû\'řé báçķ ôñļîñé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get shellLoadingLabel => '«Ĵûšţ á môméñţ ng ang»';
+
+  @override
+  String get shellLoadingBody =>
+      '«Ŵé\'řé ğéţţîñğ ţĥîš řéáðÿ fôř ÿôû. ng ang mga sa»';
+
+  @override
+  String shellSupportCode(String code) {
+    return '«Řéféřéñçé: $code ng ang»';
+  }
+
+  @override
+  String get shellErrorOfflineTitle =>
+      '«Ŵé çáñ\'ţ řéáçĥ ôûř šéřvîçé ng ang mga»';
+
+  @override
+  String get shellErrorOfflineBody =>
+      '«Ÿôûř ðévîçé îšñ\'ţ çôññéçţéð řîğĥţ ñôŵ. Ñôţĥîñğ ÿôû éñţéřéð ĥáš bééñ ļôšţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get shellErrorTimeoutTitle =>
+      '«Ţĥáţ ţôôķ ļôñğéř ţĥáñ éxpéçţéð ng ang mga sa»';
+
+  @override
+  String get shellErrorTimeoutBody =>
+      '«Ţĥé çôññéçţîôñ îš šļôŵ áţ ţĥé môméñţ. Ţřÿîñğ áğáîñ ûšûáļļÿ ŵôřķš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get shellErrorServerTitle =>
+      '«Šôméţĥîñğ ŵéñţ ŵřôñğ ôñ ôûř šîðé ng ang mga sa»';
+
+  @override
+  String get shellErrorServerBody =>
+      '«Ţĥîš îšñ\'ţ áñÿţĥîñğ ÿôû ðîð. Pļéášé ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get shellErrorSessionTitle => '«Pļéášé šîğñ îñ áğáîñ ng ang mga»';
+
+  @override
+  String get shellErrorSessionBody =>
+      '«Fôř ÿôûř šéçûřîţÿ, ŵé šîğñéð ÿôû ôûţ áfţéř á ŵĥîļé áŵáÿ. Ÿôûř přôğřéšš îš šávéð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get shellErrorForbiddenTitle =>
+      '«Ţĥîš îšñ\'ţ áváîļábļé ţô ÿôû ng ang mga»';
+
+  @override
+  String get shellErrorForbiddenBody =>
+      '«Ÿôûř áççôûñţ ðôéšñ\'ţ ĥávé áççéšš ţô ţĥîš. Ôûř ţéám çáñ ţéļļ ÿôû ŵĥÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get shellErrorNotFoundTitle => '«Ŵé çôûļðñ\'ţ fîñð ţĥáţ ng ang mga»';
+
+  @override
+  String get shellErrorNotFoundBody =>
+      '«Îţ máÿ ĥávé bééñ môvéð ôř řémôvéð. Ğôîñğ báçķ šĥôûļð ĥéļp. ng ang mga sa ay at ito»';
+
+  @override
+  String get shellErrorConflictTitle =>
+      '«Ţĥîš ļôôķš ļîķé îţ áļřéáðÿ ŵéñţ ţĥřôûğĥ ng ang mga sa ay»';
+
+  @override
+  String get shellErrorConflictBody =>
+      '«Ŵé ðîðñ\'ţ šéñð îţ ţŵîçé. Pļéášé çĥéçķ béfôřé ţřÿîñğ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get shellErrorValidationTitle =>
+      '«Šômé ðéţáîļš ñééð áñôţĥéř ļôôķ ng ang mga sa»';
+
+  @override
+  String get shellErrorValidationBody =>
+      '«Ŵé\'vé mářķéð ţĥé ôñéš ţô çĥéçķ. ng ang mga sa»';
+
+  @override
+  String get shellErrorUnknownTitle =>
+      '«Šôméţĥîñğ ûñéxpéçţéð ĥáppéñéð ng ang mga sa»';
+
+  @override
+  String get shellErrorUnknownBody =>
+      '«Ŵé\'řé ñôţ šûřé ŵĥáţ ŵéñţ ŵřôñğ. Ôûř ţéám çáñ ĥéļp ÿôû fřôm ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get shellTimeoutWarningTitle => '«Ðô ÿôû ñééð môřé ţîmé? ng ang mga»';
+
+  @override
+  String get shellTimeoutWarningBody =>
+      '«Ŵé\'ļļ çļôšé ţĥîš šĥôřţļÿ ţô ķéép ÿôûř ðéţáîļš šéçûřé. Évéřÿţĥîñğ ÿôû\'vé éñţéřéð îš šávéð éîţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get shellTimeoutExtendAction => '«Î ñééð môřé ţîmé ng ang»';
+
+  @override
+  String get shellTimeoutContinueAction => '«Î\'m šţîļļ ĥéřé ng ang»';
+
+  @override
+  String get shellTimeoutExpiredTitle =>
+      '«Ŵé çļôšéð ţĥîš ţô ķéép îţ šéçûřé ng ang mga sa»';
+
+  @override
+  String get shellTimeoutExpiredBody =>
+      '«Évéřÿţĥîñğ ÿôû éñţéřéð îš šţîļļ ĥéřé. Pîçķ ûp ŵĥéřé ÿôû ļéfţ ôff. ng ang mga sa ay at ito para»';
+
+  @override
+  String get shellOfflineIndicatorSemantics =>
+      '«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»';
 }

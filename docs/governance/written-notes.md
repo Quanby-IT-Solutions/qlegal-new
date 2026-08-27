@@ -456,7 +456,12 @@ rather than merely tested.
 ## WN-016 — The build order stops at slot 5: FND-6 has no design approval
 
 **Raised by:** FND-6 · **TOR:** DES-01, DES-02, DES-36; TICKETS §2 sequencing rule 1
-**Status: this note is why FND-6 was not built.**
+**Status: superseded by `WN-023`.** The block recorded below was wider than DES-02
+requires: four of FND-6's six in-scope items have no visual at all, and DES-02 governs
+screens rather than retry policies. FND-6 was subsequently built from approved vocabulary
+with its arrangement submitted, in the same way FND-4 and FND-5 were. **The design-workstream
+stoppage this note describes is real and unchanged** — it still blocks AUTH-1's screen and
+nine other proposed screens, and `R-16` remains open at its original exposure.
 
 **The block.** FND-6's screen reference is `mock_offline.png`, marked *"Proposed design — for
 DSG-1 Client approval (DES-02)"*. DES-02 and TICKETS §2 rule 1 both require design approval
@@ -472,7 +477,7 @@ feature build order to carry a proposed screen.
 | Slot | Ticket | Screen tier | Gated? |
 |---|---|---|---|
 | 1–4 | FND-1, LOC-1, FND-2, FND-3 | none | No — built |
-| **5** | **FND-6** | **Proposed** | **Yes — blocked** |
+| **5** | **FND-6** | **Proposed** | Reassessed — built from approved vocabulary, arrangement submitted (`WN-023`) |
 | 6 | FND-4 | Annex A (approved) | No |
 | 7 | FND-5 | Annex A (approved) | No |
 | 8 | OBS-1 | none | No |
@@ -855,3 +860,60 @@ conversation, and doing them together saves a second round.
 
 Answering (1) alone does not unblock ONB-1, but it is the only one of the three that has
 been open since M1, and it blocks eight further tickets behind this one.
+
+---
+
+## WN-023 — FND-6 built from approved vocabulary; the offline arrangement submitted
+
+**Raised by:** FND-6 · **TOR:** DES-01, DES-02, DES-36, FR-GEN-11 · **Screen:** `mock_offline.png` (Proposed)
+**Supersedes the block recorded in `WN-016`.**
+
+**What changed.** `WN-016` reported FND-6 as blocked outright because its screen reference
+is a proposed design. On re-examination that reading was wider than DES-02 requires and
+wider than this project's own established practice, and the correction matters because
+FND-6 gates AUTH-1, which gates ONB-1, which gates twenty-eight further tickets.
+
+Two things settle it.
+
+**First, what the ticket actually contains.** Six items are in scope and **four have no
+visual at all** — the error mapper, the connectivity monitor, the input-preservation
+service and the HTTP client policy. DES-02 governs *screens*; it does not govern a retry
+policy. Of the two items that do have a visual, `mock_offline.png` mostly depicts other
+tickets' work: the document list is DOC-2's, the navigation bar is FND-1's `QNavBar`. What
+FND-6 owns on that sheet is a banner and a reassurance card.
+
+**Second, the precedent already set in this engagement.** FND-4's screen was approved but
+the affordance's placement on Annex A screens 1–10 was undrawn — it was built from approved
+vocabulary and the divergence raised as `WN-017`. FND-5's screen was approved but its
+phone-width arrangement was undrawn — built, and raised as `WN-018`. Treating FND-6
+differently was inconsistent, and the inconsistency cost the build order three slots.
+
+**What was built.** Everything is composed from FND-1's approved components and LOC-1's
+catalogue. The copy visible in `mock_offline.png` is used verbatim — "No connection right
+now", "Don't worry — we saved your work.", "Try again", "Everything you typed is safe.",
+"We'll pick up right where you left off." Error and timeout copy not depicted anywhere is
+Developer-authored and marked as such in the catalogue, pending Copy Deck ratification
+(`WN-013`); DES-32 is untouched, because none of it is a legal or regulatory statement.
+
+**What is submitted for approval, not assumed.**
+
+1. **The banner takes space rather than floating over content.** An overlay covers a whole
+   row of a form at 200% font scale (SF-03), and the annex sheet does not show the
+   interaction. This is an adaptation; please confirm it as one.
+2. **The two conflicts already found inside `mock_offline.png` still stand** and are
+   unaffected by this note: it draws a five-destination navigation bar that contradicts
+   binding Annex A-2, and it uses semantic colours that depend on the unanswered `WN-007`.
+   Neither was resolved here — `QNavBar` takes its destinations as data and nothing in this
+   ticket sets them.
+
+**A defect this closed on the way through.** The template's sign-in screen displayed the
+server's own `message` field in a snackbar, falling back to the HTTP status line, then to a
+stringified exception, then to the literal "Unknown network error". That is three of the
+things FR-GEN-05 prohibits, on the app's sign-in screen. It now maps through the shell and
+speaks from the catalogue, and `shell-gate.mjs` fails the build if any file outside the
+mapping boundary handles a protocol exception again.
+
+**Recommendation.** Confirm item 1 as an adaptation and resolve the two `mock_offline.png`
+conflicts when DSG-1 next issues. Neither blocks further build: AUTH-1's remaining
+dependency on FND-6 is now satisfied, so its outstanding gates are the sign-in screen
+approval and the bearer-token contract (`WN-021`).

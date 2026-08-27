@@ -4,6 +4,7 @@ import 'package:toastification/toastification.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
@@ -20,6 +21,11 @@ import 'package:mobile/core/theme/theme_provider.dart';
 ///   every shared component in every route can emit without a screen wiring anything
 ///   (NFR-REL-06). It is *inside* [TextScaleScope] and *outside* [SupportScope] so the
 ///   support affordance's own `help_invoked` event has a scope to find.
+/// * **FND-6** — the app shell. [AppShell] mounts the connectivity indicator above the
+///   Navigator, because NFR-OFF-01 asks for a *persistent* indicator and one that each
+///   screen remembers to add is persistent until the first screen that forgets. It sits
+///   *outside* [SupportScope] so the banner takes space from the route rather than
+///   painting over it — at 200% scale an overlay would cover a whole row of a form.
 /// * **FND-4** — the support affordance. [SupportScope] wraps the Navigator rather than
 ///   any screen, so every route inherits one-tap help including modals, capture and the
 ///   video session (SF-27, FR-SUP-01). Per-screen help buttons are prohibited: they are
@@ -63,7 +69,9 @@ class App extends ConsumerWidget {
         builder: (BuildContext context, Widget? child) => TextScaleScope(
           child: AnalyticsScope(
             service: analytics,
-            child: SupportScope(child: child ?? const SizedBox.shrink()),
+            child: AppShell(
+              child: SupportScope(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         ),
       ),

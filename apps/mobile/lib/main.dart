@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/notifications/notification_service.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -23,7 +25,13 @@ Future<void> main() async {
 
   final sharedPreferences = results[0] as SharedPreferences;
   final storage = results[1] as SecureStorageService;
-  final dio = await createDio(storage);
+  // FND-6. The monitor is built here rather than resolved from the container because the
+  // Dio client needs it and the container needs the client: one of the two has to exist
+  // first, and the monitor is the one with no dependencies of its own.
+  final connectivity = ConnectivityMonitor(
+    probe: DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host),
+  );
+  final dio = await createDio(storage, connectivity: connectivity);
 
   // OBS-1. The container is built before `runApp` so crash reporting is installed before
   // the first frame — an error during the first build is exactly the error worth having,
@@ -34,6 +42,7 @@ Future<void> main() async {
       sharedPreferencesProvider.overrideWithValue(sharedPreferences),
       secureStorageProvider.overrideWithValue(storage),
       dioProvider.overrideWithValue(dio),
+      connectivityMonitorProvider.overrideWithValue(connectivity),
     ],
   );
   CrashReporter(() => container.read(analyticsServiceProvider)).install();

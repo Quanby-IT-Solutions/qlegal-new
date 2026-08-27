@@ -1,6 +1,8 @@
 import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -44,22 +46,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (authState.hasError) {
       if (!context.mounted) return;
 
-      // Extract a user-friendly error message from the error.
-      final error = authState.error;
-      String message;
-      if (error is DioException) {
-        final data = error.response?.data;
-        if (data is Map<String, dynamic> && data.containsKey('message')) {
-          message = data['message'].toString();
-        } else {
-          message =
-              error.response?.statusMessage ??
-              error.message ??
-              'Unknown network error';
-        }
-      } else {
-        message = error.toString();
-      }
+      // FND-6. This screen previously showed the server's own `message` field, then the
+      // HTTP status line, then a stringified exception — all three of the things
+      // FR-GEN-05 prohibits, on the app's sign-in screen. The shell now types the failure
+      // once and the words come from the catalogue.
+      final QFailure failure = FailureMapper.map(authState.error!);
+      final FailureCopy copy = FailureCopy.of(context.l10n, failure);
+      final String message = '${copy.body}\n${copy.supportCode}';
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -69,7 +62,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.transparent,
             content: AwesomeSnackbarContent(
-              title: 'Sign In Failed',
+              title: copy.title,
               message: message,
               contentType: ContentType.failure,
             ),
