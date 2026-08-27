@@ -1,0 +1,693 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppL10n
+/// returned by `AppL10n.of(context)`.
+///
+/// Applications need to include `AppL10n.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'generated/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppL10n.localizationsDelegates,
+///   supportedLocales: AppL10n.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppL10n.supportedLocales
+/// property.
+abstract class AppL10n {
+  AppL10n(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppL10n of(BuildContext context) {
+    return Localizations.of<AppL10n>(context, AppL10n)!;
+  }
+
+  static const LocalizationsDelegate<AppL10n> delegate = _AppL10nDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('en', 'XA'),
+  ];
+
+  /// LOC-1 — the application name shown in the task switcher and app listing. Product name, per the TOR and DOMAIN-MODEL; not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'QLegal'**
+  String get appTitle;
+
+  /// Annex A screen 1 — the wordmark strapline.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Electronic Notarization Guide'**
+  String get appTagline;
+
+  /// Annex A screens 2, 5, 7 — the primary action label.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get commonContinue;
+
+  /// LOC-1 — the FR-GEN-04 Back control's default label. Screens that can name their destination more precisely should.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get commonBack;
+
+  /// LOC-1 — the SF-20 progress indicator's accessible value and visible label. See written note WN-009 on whether the numbers are drawn as well as announced.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String commonStepOf(int current, int total);
+
+  /// LOC-1 — the router's fallback when a route cannot be resolved. Externalised as-is, wording unchanged: FND-6 owns the shared error surface and its plain-language copy (FR-GEN-05) and NAV-1 owns the route registry, so LOC-1 moved the string without rewriting it or the screen around it.
+  ///
+  /// In en, this message translates to:
+  /// **'Page not found: {location}'**
+  String routeNotFound(String location);
+
+  /// Annex A screen 1 — mascot greeting heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Hi! I\'m Qee. 👋'**
+  String get onbWelcomeGreeting;
+
+  /// Annex A screen 1 — first body line.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ll guide you through QLegal.'**
+  String get onbWelcomeIntro;
+
+  /// Annex A screen 1 — second body line.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t need to be tech-savvy. I\'ll walk you through each step.'**
+  String get onbWelcomeReassurance;
+
+  /// Annex A screen 1 — primary action.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s get started'**
+  String get onbWelcomeAction;
+
+  /// Annex A screen 2 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Here\'s how QLegal works'**
+  String get onbHowItWorksTitle;
+
+  /// Annex A screen 2 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarize your documents online in just a few simple steps.'**
+  String get onbHowItWorksSubtitle;
+
+  /// Annex A screen 2 — step 1 of the illustrated sequence.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your document'**
+  String get onbHowItWorksStepUpload;
+
+  /// Annex A screen 2 — step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity'**
+  String get onbHowItWorksStepVerify;
+
+  /// Annex A screen 2 — step 3.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet with a notary'**
+  String get onbHowItWorksStepMeet;
+
+  /// Annex A screen 2 — step 4.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive your notarized document'**
+  String get onbHowItWorksStepReceive;
+
+  /// Annex A screen 3 — screen title. The choice recorded here is the ONB-3 intent (DOMAIN-MODEL).
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to do today?'**
+  String get onbIntentTitle;
+
+  /// Annex A screen 3 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This helps us personalize your experience.'**
+  String get onbIntentSubtitle;
+
+  /// Annex A screen 3 — intent (a); routes to REQ-1.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarize a document'**
+  String get onbIntentNotarize;
+
+  /// Annex A screen 3 — intent (b); routes to SGN-1, which is blocked on open item #24.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign a document'**
+  String get onbIntentSign;
+
+  /// Annex A screen 3 — intent (c); routes to INV-1.
+  ///
+  /// In en, this message translates to:
+  /// **'I was invited to sign'**
+  String get onbIntentInvited;
+
+  /// Annex A screen 3 — intent (d); routes to NAV-1 browse-only.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m just exploring'**
+  String get onbIntentExploring;
+
+  /// Annex A screen 4 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s your name?'**
+  String get onbNameTitle;
+
+  /// Annex A screen 4 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s start with the basics.'**
+  String get onbNameSubtitle;
+
+  /// Annex A screen 4 — field label.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get onbNameFirstLabel;
+
+  /// Annex A screen 4 — field placeholder. Supplementary to the label, never a replacement for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your first name'**
+  String get onbNameFirstHint;
+
+  /// Annex A screen 4 — field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get onbNameLastLabel;
+
+  /// Annex A screen 4 — field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your last name'**
+  String get onbNameLastHint;
+
+  /// Annex A screen 5 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s your email?'**
+  String get onbEmailTitle;
+
+  /// Annex A screen 5 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll use your email to secure your account and send important updates.'**
+  String get onbEmailSubtitle;
+
+  /// Annex A screen 5 — field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get onbEmailLabel;
+
+  /// Annex A screen 5 — field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your email address'**
+  String get onbEmailHint;
+
+  /// Annex A screen 6 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s verify your email'**
+  String get onbVerifyEmailTitle;
+
+  /// Annex A screen 6 — confirmation line. The address is the user's own, so it is a parameter.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a verification link to {email}'**
+  String onbVerifyEmailSentTo(String email);
+
+  /// Annex A screen 6 — instruction card.
+  ///
+  /// In en, this message translates to:
+  /// **'Open your email and tap Verify my email to continue.'**
+  String get onbVerifyEmailInstruction;
+
+  /// Annex A screen 6 — primary action; opens the mail app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Email'**
+  String get onbVerifyEmailOpenAction;
+
+  /// Annex A screen 6 — recovery prompt. SF-26 forward path.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn\'t receive the email?'**
+  String get onbVerifyEmailNotReceived;
+
+  /// Annex A screen 6 — recovery action.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend email'**
+  String get onbVerifyEmailResend;
+
+  /// Annex A screen 6 — recovery action.
+  ///
+  /// In en, this message translates to:
+  /// **'Change email'**
+  String get onbVerifyEmailChange;
+
+  /// Annex A screen 7 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s verify your identity'**
+  String get onbConsentTitle;
+
+  /// Annex A screen 7 — explanation of why identity verification is required. Transcribed verbatim; the consent text itself and the accepted-ID list (open item #6) are Client-authored and are deliberately absent from this catalogue (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'Because notarization is a legal process, we need to confirm that you are really you.'**
+  String get onbConsentExplanation;
+
+  /// Annex A screen 7 — assurance list item.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure & private'**
+  String get onbConsentAssuranceSecure;
+
+  /// Annex A screen 7 — assurance list item.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick & easy'**
+  String get onbConsentAssuranceQuick;
+
+  /// Annex A screen 7 — assurance list item.
+  ///
+  /// In en, this message translates to:
+  /// **'Legally compliant'**
+  String get onbConsentAssuranceCompliant;
+
+  /// Annex A screen 8 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo of your ID'**
+  String get onbIdCaptureTitle;
+
+  /// Annex A screen 8 — instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Place your ID inside the frame.'**
+  String get onbIdCaptureInstruction;
+
+  /// Annex A screen 8 — checkmark guidance list (DES-25).
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure all corners are visible'**
+  String get onbIdCaptureTipCorners;
+
+  /// Annex A screen 8 — checkmark guidance list.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid glare and shadows'**
+  String get onbIdCaptureTipGlare;
+
+  /// Annex A screen 8 — checkmark guidance list.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure text is readable'**
+  String get onbIdCaptureTipReadable;
+
+  /// Annex A screen 9 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'One last quick check'**
+  String get onbLivenessTitle;
+
+  /// Annex A screen 9 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Look at the camera and follow the instructions.'**
+  String get onbLivenessSubtitle;
+
+  /// Annex A screen 9 — the one liveness prompt the annex shows. The remaining prompts come from the KYC SDK (INT-03) and are added by ONB-9 once the vendor contract is known; they are not invented here.
+  ///
+  /// In en, this message translates to:
+  /// **'Great! Now turn your head slightly to the right.'**
+  String get onbLivenessPromptTurnRight;
+
+  /// Annex A screen 10 — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all set! 🎉'**
+  String get onbSuccessTitle;
+
+  /// Annex A screen 10 — subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity has been successfully verified.'**
+  String get onbSuccessSubtitle;
+
+  /// Annex A screen 10 — next-steps card.
+  ///
+  /// In en, this message translates to:
+  /// **'You can now start notarizing or signing documents with QLegal.'**
+  String get onbSuccessNextSteps;
+
+  /// Annex A screen 10 — primary action. ONB-10's label and destination derive from the recorded intent (DOMAIN-MODEL routing contract), so ONB-10 may override this with an intent-specific label.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to QLegal'**
+  String get onbSuccessAction;
+
+  /// FND-2 — the text-size control's heading. Settings copy: FND-2 owns the control, SET-1 places it, and DSG-1 confirms the wording with the Settings screen (WN-015).
+  ///
+  /// In en, this message translates to:
+  /// **'Text size'**
+  String get textSizeTitle;
+
+  /// FND-2 — what the text-size control does, in plain language. Wording pending DSG-1 (WN-015).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the size that is easiest for you to read. It applies everywhere in the app.'**
+  String get textSizeDescription;
+
+  /// FND-2 — a sentence rendered at the selected size so the effect is visible before leaving the screen. Product language rather than a pangram: a senior user is judging whether they can read the app, not a font. Wording pending DSG-1 (WN-015).
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarized document is ready to download.'**
+  String get textSizePreview;
+
+  /// FND-2 — text-size step at 100%. Not 'Small': nothing renders below the SF-01 floor.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get textSizeStepNormal;
+
+  /// FND-2 — text-size step at 125%.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get textSizeStepLarge;
+
+  /// FND-2 — text-size step at 150%.
+  ///
+  /// In en, this message translates to:
+  /// **'Larger'**
+  String get textSizeStepLarger;
+
+  /// FND-2 — text-size step at 175%.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest'**
+  String get textSizeStepLargest;
+
+  /// FND-2 — text-size step at 200%. 'Biggest' rather than 'Maximum': SF-15 asks for Grade 5–6 reading level, and 'maximum' is not that word.
+  ///
+  /// In en, this message translates to:
+  /// **'Biggest'**
+  String get textSizeStepMaximum;
+
+  /// FND-2 — what a screen reader announces for one step. Position and percentage are included because 'Larger' alone tells a non-sighted user nothing about where they are in the list (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, {percent} percent, {index} of {total}'**
+  String textSizeStepSemantics(String label, int percent, int index, int total);
+
+  /// Annex A-2 screen 1 — navigation destination. FR-NAV-02 requires text labels, never icons alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// Annex A-2 screen 1 — navigation destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get navDocuments;
+
+  /// Annex A-2 screen 1 — navigation destination. Written note WN-012: this is the label that cannot fit at 200% font scale; a shorter alternative is the recommended resolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get navNotifications;
+
+  /// Annex A-2 screen 1 — navigation destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get navHelp;
+
+  /// Annex A support panel — heading. Consumed by FND-4.
+  ///
+  /// In en, this message translates to:
+  /// **'Need help?'**
+  String get supportTitle;
+
+  /// Annex A support panel — heading continuation.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re here for you!'**
+  String get supportSubtitle;
+
+  /// Annex A support panel — body.
+  ///
+  /// In en, this message translates to:
+  /// **'Our support team is ready to assist you at any step of the way.'**
+  String get supportBody;
+
+  /// Annex A support panel — chat affordance. Vendor is open item #5.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with us'**
+  String get supportChatTitle;
+
+  /// Annex A support panel — chat affordance detail.
+  ///
+  /// In en, this message translates to:
+  /// **'We usually reply within minutes.'**
+  String get supportChatSubtitle;
+
+  /// Annex A support panel — hotline affordance.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us'**
+  String get supportCallTitle;
+
+  /// Annex A support panel — the hotline number. The annex shows a placeholder; the real number is Annex E open item #9 and is Client-owned, so it is a parameter and is never baked into the catalogue. FND-4 supplies it, bundled for offline dialling (NFR-OFF-04).
+  ///
+  /// In en, this message translates to:
+  /// **'{number}'**
+  String supportCallNumber(String number);
+
+  /// Annex A support panel — operating hours. Open item #9, same treatment as the number.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}'**
+  String supportCallHours(String hours);
+
+  /// FND-4 — the persistent support affordance's label. Annex A depicts the support panel (screen 11) but no affordance on screens 1-10; the placement and wording are submitted as WN-017.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help'**
+  String get supportOpenLabel;
+
+  /// FND-4 — dismisses the support sheet. SF-34 requires an announced means of dismissal.
+  ///
+  /// In en, this message translates to:
+  /// **'Close help'**
+  String get supportCloseLabel;
+
+  /// FND-4 — shown in place of the number while Annex E open item #9 is unconfirmed. States the situation plainly and keeps a forward path (SF-26, FR-GEN-05). Removed the moment #9 is answered; wording pending DSG-1 (WN-017).
+  ///
+  /// In en, this message translates to:
+  /// **'Our phone line isn\'t set up in this version yet. Chat with us instead — we\'re here for you.'**
+  String get supportCallUnavailable;
+
+  /// FND-4 — offered outside the stated operating hours (FR-SUP-02). Wording pending DSG-1 (WN-017).
+  ///
+  /// In en, this message translates to:
+  /// **'Request a call back'**
+  String get supportCallbackTitle;
+
+  /// FND-4 — the out-of-hours forward path, so being outside hours is never a dead end (SF-26). Wording pending DSG-1 (WN-017).
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re closed right now. Leave your number and we\'ll call you when we open.'**
+  String get supportCallbackBody;
+
+  /// FND-4 — surfaced automatically after the same step fails twice (SF-29), without the user having to look for it. Wording pending DSG-1 (WN-017).
+  ///
+  /// In en, this message translates to:
+  /// **'Having trouble? Let us help.'**
+  String get supportProactiveTitle;
+
+  /// FND-4 — dismisses the proactive offer. Proactive help that cannot be dismissed becomes an obstacle rather than an offer.
+  ///
+  /// In en, this message translates to:
+  /// **'No thanks, I\'ll keep trying'**
+  String get supportProactiveDismiss;
+
+  /// FND-4 — NFR-OFF-04: the hotline is bundled into the app and dials without a connection, so being offline must not read as being cut off. Wording pending DSG-1 (WN-017).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline, but you can still call us.'**
+  String get supportOfflineNote;
+
+  /// Annex A security notice — heading. Consumed by FND-5 and rendered by ONB-7.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data is safe with us.'**
+  String get securityNoticeTitle;
+
+  /// Annex A security notice — body.
+  ///
+  /// In en, this message translates to:
+  /// **'We use industry-standard security to protect your information and documents.'**
+  String get securityNoticeBody;
+
+  /// Annex A security notice — action opening the security explainer (FND-5).
+  ///
+  /// In en, this message translates to:
+  /// **'Learn more about security'**
+  String get securityNoticeAction;
+
+  /// FND-5 — the security explainer's screen title. A navigational label, not a regulatory statement: the explanations themselves are Client-authored (DES-32) and live in the Copy Deck. Wording pending DSG-1.
+  ///
+  /// In en, this message translates to:
+  /// **'How we protect your data'**
+  String get securityExplainerTitle;
+
+  /// FND-5 — shown while the Copy Deck's security sections are absent (WN-013). Says what is true and offers a forward path rather than dead-ending (SF-26). Deliberately makes no claim about how data is handled — that would be the Developer authoring a regulatory statement, which DES-32 forbids.
+  ///
+  /// In en, this message translates to:
+  /// **'The full details aren\'t in this version of the app yet. If you have a question about your data right now, we can answer it.'**
+  String get securityExplainerUnavailable;
+
+  /// FND-5 — the Copy Deck version of the text shown. SEC-08 requires consent to be recorded with the version of the document the user saw; ONB-7 records it, and this is what the user can see so the record is checkable.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String securityExplainerVersion(String version);
+
+  /// LOC-1 — the display name of the English locale, shown in the SET-1 language control (FR-SET-02). Written in its own language, as language pickers conventionally are.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get localeNameEnglish;
+}
+
+class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
+  const _AppL10nDelegate();
+
+  @override
+  Future<AppL10n> load(Locale locale) {
+    return SynchronousFuture<AppL10n>(lookupAppL10n(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppL10nDelegate old) => false;
+}
+
+AppL10n lookupAppL10n(Locale locale) {
+  // Lookup logic when language+country codes are specified.
+  switch (locale.languageCode) {
+    case 'en':
+      {
+        switch (locale.countryCode) {
+          case 'XA':
+            return AppL10nEnXa();
+        }
+        break;
+      }
+  }
+
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppL10nEn();
+  }
+
+  throw FlutterError(
+    'AppL10n.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

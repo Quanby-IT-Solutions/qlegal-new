@@ -1,0 +1,490 @@
+{
+  "@@locale": "en",
+
+  "@@x-provenance": "LOC-1 owns this file's structure; DSG-1 owns its content (D-05). Entries marked `Annex A` are transcribed verbatim from the approved onboarding mockup as DES-33 requires; entries marked `LOC-1` are shell strings the localisation architecture itself needs. Nothing here is Developer-authored product copy, and no legal or regulatory statement appears — DES-32 reserves those to the Client. Values the Client has not confirmed (hotline number and hours, open item #9; the accepted-ID list, open item #6) are placeholders in the annex and are therefore parameters here, never baked in.",
+
+  "appTitle": "QLegal",
+  "@appTitle": {
+    "description": "LOC-1 — the application name shown in the task switcher and app listing. Product name, per the TOR and DOMAIN-MODEL; not translated."
+  },
+
+  "appTagline": "Your Electronic Notarization Guide",
+  "@appTagline": {
+    "description": "Annex A screen 1 — the wordmark strapline."
+  },
+
+  "commonContinue": "Continue",
+  "@commonContinue": {
+    "description": "Annex A screens 2, 5, 7 — the primary action label."
+  },
+
+  "commonBack": "Back",
+  "@commonBack": {
+    "description": "LOC-1 — the FR-GEN-04 Back control's default label. Screens that can name their destination more precisely should."
+  },
+
+  "commonStepOf": "Step {current} of {total}",
+  "@commonStepOf": {
+    "description": "LOC-1 — the SF-20 progress indicator's accessible value and visible label. See written note WN-009 on whether the numbers are drawn as well as announced.",
+    "placeholders": {
+      "current": { "type": "int", "example": "3" },
+      "total": { "type": "int", "example": "10" }
+    }
+  },
+
+  "routeNotFound": "Page not found: {location}",
+  "@routeNotFound": {
+    "description": "LOC-1 — the router's fallback when a route cannot be resolved. Externalised as-is, wording unchanged: FND-6 owns the shared error surface and its plain-language copy (FR-GEN-05) and NAV-1 owns the route registry, so LOC-1 moved the string without rewriting it or the screen around it.",
+    "placeholders": {
+      "location": { "type": "String", "example": "/unknown/path" }
+    }
+  },
+
+  "onbWelcomeGreeting": "Hi! I'm Qee. 👋",
+  "@onbWelcomeGreeting": {
+    "description": "Annex A screen 1 — mascot greeting heading."
+  },
+
+  "onbWelcomeIntro": "I'll guide you through QLegal.",
+  "@onbWelcomeIntro": {
+    "description": "Annex A screen 1 — first body line."
+  },
+
+  "onbWelcomeReassurance": "You don't need to be tech-savvy. I'll walk you through each step.",
+  "@onbWelcomeReassurance": {
+    "description": "Annex A screen 1 — second body line."
+  },
+
+  "onbWelcomeAction": "Let's get started",
+  "@onbWelcomeAction": {
+    "description": "Annex A screen 1 — primary action."
+  },
+
+  "onbHowItWorksTitle": "Here's how QLegal works",
+  "@onbHowItWorksTitle": {
+    "description": "Annex A screen 2 — screen title."
+  },
+
+  "onbHowItWorksSubtitle": "Notarize your documents online in just a few simple steps.",
+  "@onbHowItWorksSubtitle": {
+    "description": "Annex A screen 2 — subtitle."
+  },
+
+  "onbHowItWorksStepUpload": "Upload your document",
+  "@onbHowItWorksStepUpload": {
+    "description": "Annex A screen 2 — step 1 of the illustrated sequence."
+  },
+
+  "onbHowItWorksStepVerify": "Verify your identity",
+  "@onbHowItWorksStepVerify": {
+    "description": "Annex A screen 2 — step 2."
+  },
+
+  "onbHowItWorksStepMeet": "Meet with a notary",
+  "@onbHowItWorksStepMeet": {
+    "description": "Annex A screen 2 — step 3."
+  },
+
+  "onbHowItWorksStepReceive": "Receive your notarized document",
+  "@onbHowItWorksStepReceive": {
+    "description": "Annex A screen 2 — step 4."
+  },
+
+  "onbIntentTitle": "What would you like to do today?",
+  "@onbIntentTitle": {
+    "description": "Annex A screen 3 — screen title. The choice recorded here is the ONB-3 intent (DOMAIN-MODEL)."
+  },
+
+  "onbIntentSubtitle": "This helps us personalize your experience.",
+  "@onbIntentSubtitle": {
+    "description": "Annex A screen 3 — subtitle."
+  },
+
+  "onbIntentNotarize": "Notarize a document",
+  "@onbIntentNotarize": {
+    "description": "Annex A screen 3 — intent (a); routes to REQ-1."
+  },
+
+  "onbIntentSign": "Sign a document",
+  "@onbIntentSign": {
+    "description": "Annex A screen 3 — intent (b); routes to SGN-1, which is blocked on open item #24."
+  },
+
+  "onbIntentInvited": "I was invited to sign",
+  "@onbIntentInvited": {
+    "description": "Annex A screen 3 — intent (c); routes to INV-1."
+  },
+
+  "onbIntentExploring": "I'm just exploring",
+  "@onbIntentExploring": {
+    "description": "Annex A screen 3 — intent (d); routes to NAV-1 browse-only."
+  },
+
+  "onbNameTitle": "What's your name?",
+  "@onbNameTitle": {
+    "description": "Annex A screen 4 — screen title."
+  },
+
+  "onbNameSubtitle": "Let's start with the basics.",
+  "@onbNameSubtitle": {
+    "description": "Annex A screen 4 — subtitle."
+  },
+
+  "onbNameFirstLabel": "First name",
+  "@onbNameFirstLabel": {
+    "description": "Annex A screen 4 — field label."
+  },
+
+  "onbNameFirstHint": "Enter your first name",
+  "@onbNameFirstHint": {
+    "description": "Annex A screen 4 — field placeholder. Supplementary to the label, never a replacement for it."
+  },
+
+  "onbNameLastLabel": "Last name",
+  "@onbNameLastLabel": {
+    "description": "Annex A screen 4 — field label."
+  },
+
+  "onbNameLastHint": "Enter your last name",
+  "@onbNameLastHint": {
+    "description": "Annex A screen 4 — field placeholder."
+  },
+
+  "onbEmailTitle": "What's your email?",
+  "@onbEmailTitle": {
+    "description": "Annex A screen 5 — screen title."
+  },
+
+  "onbEmailSubtitle": "We'll use your email to secure your account and send important updates.",
+  "@onbEmailSubtitle": {
+    "description": "Annex A screen 5 — subtitle."
+  },
+
+  "onbEmailLabel": "Email address",
+  "@onbEmailLabel": {
+    "description": "Annex A screen 5 — field label."
+  },
+
+  "onbEmailHint": "Enter your email address",
+  "@onbEmailHint": {
+    "description": "Annex A screen 5 — field placeholder."
+  },
+
+  "onbVerifyEmailTitle": "Let's verify your email",
+  "@onbVerifyEmailTitle": {
+    "description": "Annex A screen 6 — screen title."
+  },
+
+  "onbVerifyEmailSentTo": "We sent a verification link to {email}",
+  "@onbVerifyEmailSentTo": {
+    "description": "Annex A screen 6 — confirmation line. The address is the user's own, so it is a parameter.",
+    "placeholders": {
+      "email": { "type": "String", "example": "sean@example.com" }
+    }
+  },
+
+  "onbVerifyEmailInstruction": "Open your email and tap Verify my email to continue.",
+  "@onbVerifyEmailInstruction": {
+    "description": "Annex A screen 6 — instruction card."
+  },
+
+  "onbVerifyEmailOpenAction": "Open Email",
+  "@onbVerifyEmailOpenAction": {
+    "description": "Annex A screen 6 — primary action; opens the mail app."
+  },
+
+  "onbVerifyEmailNotReceived": "Didn't receive the email?",
+  "@onbVerifyEmailNotReceived": {
+    "description": "Annex A screen 6 — recovery prompt. SF-26 forward path."
+  },
+
+  "onbVerifyEmailResend": "Resend email",
+  "@onbVerifyEmailResend": {
+    "description": "Annex A screen 6 — recovery action."
+  },
+
+  "onbVerifyEmailChange": "Change email",
+  "@onbVerifyEmailChange": {
+    "description": "Annex A screen 6 — recovery action."
+  },
+
+  "onbConsentTitle": "Let's verify your identity",
+  "@onbConsentTitle": {
+    "description": "Annex A screen 7 — screen title."
+  },
+
+  "onbConsentExplanation": "Because notarization is a legal process, we need to confirm that you are really you.",
+  "@onbConsentExplanation": {
+    "description": "Annex A screen 7 — explanation of why identity verification is required. Transcribed verbatim; the consent text itself and the accepted-ID list (open item #6) are Client-authored and are deliberately absent from this catalogue (DES-32)."
+  },
+
+  "onbConsentAssuranceSecure": "Secure & private",
+  "@onbConsentAssuranceSecure": {
+    "description": "Annex A screen 7 — assurance list item."
+  },
+
+  "onbConsentAssuranceQuick": "Quick & easy",
+  "@onbConsentAssuranceQuick": {
+    "description": "Annex A screen 7 — assurance list item."
+  },
+
+  "onbConsentAssuranceCompliant": "Legally compliant",
+  "@onbConsentAssuranceCompliant": {
+    "description": "Annex A screen 7 — assurance list item."
+  },
+
+  "onbIdCaptureTitle": "Take a photo of your ID",
+  "@onbIdCaptureTitle": {
+    "description": "Annex A screen 8 — screen title."
+  },
+
+  "onbIdCaptureInstruction": "Place your ID inside the frame.",
+  "@onbIdCaptureInstruction": {
+    "description": "Annex A screen 8 — instruction."
+  },
+
+  "onbIdCaptureTipCorners": "Make sure all corners are visible",
+  "@onbIdCaptureTipCorners": {
+    "description": "Annex A screen 8 — checkmark guidance list (DES-25)."
+  },
+
+  "onbIdCaptureTipGlare": "Avoid glare and shadows",
+  "@onbIdCaptureTipGlare": {
+    "description": "Annex A screen 8 — checkmark guidance list."
+  },
+
+  "onbIdCaptureTipReadable": "Make sure text is readable",
+  "@onbIdCaptureTipReadable": {
+    "description": "Annex A screen 8 — checkmark guidance list."
+  },
+
+  "onbLivenessTitle": "One last quick check",
+  "@onbLivenessTitle": {
+    "description": "Annex A screen 9 — screen title."
+  },
+
+  "onbLivenessSubtitle": "Look at the camera and follow the instructions.",
+  "@onbLivenessSubtitle": {
+    "description": "Annex A screen 9 — subtitle."
+  },
+
+  "onbLivenessPromptTurnRight": "Great! Now turn your head slightly to the right.",
+  "@onbLivenessPromptTurnRight": {
+    "description": "Annex A screen 9 — the one liveness prompt the annex shows. The remaining prompts come from the KYC SDK (INT-03) and are added by ONB-9 once the vendor contract is known; they are not invented here."
+  },
+
+  "onbSuccessTitle": "You're all set! 🎉",
+  "@onbSuccessTitle": {
+    "description": "Annex A screen 10 — screen title."
+  },
+
+  "onbSuccessSubtitle": "Your identity has been successfully verified.",
+  "@onbSuccessSubtitle": {
+    "description": "Annex A screen 10 — subtitle."
+  },
+
+  "onbSuccessNextSteps": "You can now start notarizing or signing documents with QLegal.",
+  "@onbSuccessNextSteps": {
+    "description": "Annex A screen 10 — next-steps card."
+  },
+
+  "onbSuccessAction": "Go to QLegal",
+  "@onbSuccessAction": {
+    "description": "Annex A screen 10 — primary action. ONB-10's label and destination derive from the recorded intent (DOMAIN-MODEL routing contract), so ONB-10 may override this with an intent-specific label."
+  },
+
+  "textSizeTitle": "Text size",
+  "@textSizeTitle": {
+    "description": "FND-2 — the text-size control's heading. Settings copy: FND-2 owns the control, SET-1 places it, and DSG-1 confirms the wording with the Settings screen (WN-015)."
+  },
+
+  "textSizeDescription": "Choose the size that is easiest for you to read. It applies everywhere in the app.",
+  "@textSizeDescription": {
+    "description": "FND-2 — what the text-size control does, in plain language. Wording pending DSG-1 (WN-015)."
+  },
+
+  "textSizePreview": "Your notarized document is ready to download.",
+  "@textSizePreview": {
+    "description": "FND-2 — a sentence rendered at the selected size so the effect is visible before leaving the screen. Product language rather than a pangram: a senior user is judging whether they can read the app, not a font. Wording pending DSG-1 (WN-015)."
+  },
+
+  "textSizeStepNormal": "Normal",
+  "@textSizeStepNormal": {
+    "description": "FND-2 — text-size step at 100%. Not 'Small': nothing renders below the SF-01 floor."
+  },
+
+  "textSizeStepLarge": "Large",
+  "@textSizeStepLarge": {
+    "description": "FND-2 — text-size step at 125%."
+  },
+
+  "textSizeStepLarger": "Larger",
+  "@textSizeStepLarger": {
+    "description": "FND-2 — text-size step at 150%."
+  },
+
+  "textSizeStepLargest": "Largest",
+  "@textSizeStepLargest": {
+    "description": "FND-2 — text-size step at 175%."
+  },
+
+  "textSizeStepMaximum": "Biggest",
+  "@textSizeStepMaximum": {
+    "description": "FND-2 — text-size step at 200%. 'Biggest' rather than 'Maximum': SF-15 asks for Grade 5–6 reading level, and 'maximum' is not that word."
+  },
+
+  "textSizeStepSemantics": "{label}, {percent} percent, {index} of {total}",
+  "@textSizeStepSemantics": {
+    "description": "FND-2 — what a screen reader announces for one step. Position and percentage are included because 'Larger' alone tells a non-sighted user nothing about where they are in the list (SF-30).",
+    "placeholders": {
+      "label": { "type": "String", "example": "Larger" },
+      "percent": { "type": "int", "example": "150" },
+      "index": { "type": "int", "example": "3" },
+      "total": { "type": "int", "example": "5" }
+    }
+  },
+
+  "navHome": "Home",
+  "@navHome": {
+    "description": "Annex A-2 screen 1 — navigation destination. FR-NAV-02 requires text labels, never icons alone."
+  },
+
+  "navDocuments": "Documents",
+  "@navDocuments": {
+    "description": "Annex A-2 screen 1 — navigation destination."
+  },
+
+  "navNotifications": "Notifications",
+  "@navNotifications": {
+    "description": "Annex A-2 screen 1 — navigation destination. Written note WN-012: this is the label that cannot fit at 200% font scale; a shorter alternative is the recommended resolution."
+  },
+
+  "navHelp": "Help",
+  "@navHelp": {
+    "description": "Annex A-2 screen 1 — navigation destination."
+  },
+
+  "supportTitle": "Need help?",
+  "@supportTitle": {
+    "description": "Annex A support panel — heading. Consumed by FND-4."
+  },
+
+  "supportSubtitle": "We're here for you!",
+  "@supportSubtitle": {
+    "description": "Annex A support panel — heading continuation."
+  },
+
+  "supportBody": "Our support team is ready to assist you at any step of the way.",
+  "@supportBody": {
+    "description": "Annex A support panel — body."
+  },
+
+  "supportChatTitle": "Chat with us",
+  "@supportChatTitle": {
+    "description": "Annex A support panel — chat affordance. Vendor is open item #5."
+  },
+
+  "supportChatSubtitle": "We usually reply within minutes.",
+  "@supportChatSubtitle": {
+    "description": "Annex A support panel — chat affordance detail."
+  },
+
+  "supportCallTitle": "Call us",
+  "@supportCallTitle": {
+    "description": "Annex A support panel — hotline affordance."
+  },
+
+  "supportCallNumber": "{number}",
+  "@supportCallNumber": {
+    "description": "Annex A support panel — the hotline number. The annex shows a placeholder; the real number is Annex E open item #9 and is Client-owned, so it is a parameter and is never baked into the catalogue. FND-4 supplies it, bundled for offline dialling (NFR-OFF-04).",
+    "placeholders": {
+      "number": { "type": "String", "example": "(02) 8888 1234" }
+    }
+  },
+
+  "supportCallHours": "{hours}",
+  "@supportCallHours": {
+    "description": "Annex A support panel — operating hours. Open item #9, same treatment as the number.",
+    "placeholders": {
+      "hours": { "type": "String", "example": "Mon - Fri, 8AM - 5PM" }
+    }
+  },
+
+  "supportOpenLabel": "Get help",
+  "@supportOpenLabel": {
+    "description": "FND-4 — the persistent support affordance's label. Annex A depicts the support panel (screen 11) but no affordance on screens 1-10; the placement and wording are submitted as WN-017."
+  },
+
+  "supportCloseLabel": "Close help",
+  "@supportCloseLabel": {
+    "description": "FND-4 — dismisses the support sheet. SF-34 requires an announced means of dismissal."
+  },
+
+  "supportCallUnavailable": "Our phone line isn't set up in this version yet. Chat with us instead — we're here for you.",
+  "@supportCallUnavailable": {
+    "description": "FND-4 — shown in place of the number while Annex E open item #9 is unconfirmed. States the situation plainly and keeps a forward path (SF-26, FR-GEN-05). Removed the moment #9 is answered; wording pending DSG-1 (WN-017)."
+  },
+
+  "supportCallbackTitle": "Request a call back",
+  "@supportCallbackTitle": {
+    "description": "FND-4 — offered outside the stated operating hours (FR-SUP-02). Wording pending DSG-1 (WN-017)."
+  },
+
+  "supportCallbackBody": "We're closed right now. Leave your number and we'll call you when we open.",
+  "@supportCallbackBody": {
+    "description": "FND-4 — the out-of-hours forward path, so being outside hours is never a dead end (SF-26). Wording pending DSG-1 (WN-017)."
+  },
+
+  "supportProactiveTitle": "Having trouble? Let us help.",
+  "@supportProactiveTitle": {
+    "description": "FND-4 — surfaced automatically after the same step fails twice (SF-29), without the user having to look for it. Wording pending DSG-1 (WN-017)."
+  },
+
+  "supportProactiveDismiss": "No thanks, I'll keep trying",
+  "@supportProactiveDismiss": {
+    "description": "FND-4 — dismisses the proactive offer. Proactive help that cannot be dismissed becomes an obstacle rather than an offer."
+  },
+
+  "supportOfflineNote": "You're offline, but you can still call us.",
+  "@supportOfflineNote": {
+    "description": "FND-4 — NFR-OFF-04: the hotline is bundled into the app and dials without a connection, so being offline must not read as being cut off. Wording pending DSG-1 (WN-017)."
+  },
+
+  "securityNoticeTitle": "Your data is safe with us.",
+  "@securityNoticeTitle": {
+    "description": "Annex A security notice — heading. Consumed by FND-5 and rendered by ONB-7."
+  },
+
+  "securityNoticeBody": "We use industry-standard security to protect your information and documents.",
+  "@securityNoticeBody": {
+    "description": "Annex A security notice — body."
+  },
+
+  "securityNoticeAction": "Learn more about security",
+  "@securityNoticeAction": {
+    "description": "Annex A security notice — action opening the security explainer (FND-5)."
+  },
+
+  "securityExplainerTitle": "How we protect your data",
+  "@securityExplainerTitle": {
+    "description": "FND-5 — the security explainer's screen title. A navigational label, not a regulatory statement: the explanations themselves are Client-authored (DES-32) and live in the Copy Deck. Wording pending DSG-1."
+  },
+
+  "securityExplainerUnavailable": "The full details aren't in this version of the app yet. If you have a question about your data right now, we can answer it.",
+  "@securityExplainerUnavailable": {
+    "description": "FND-5 — shown while the Copy Deck's security sections are absent (WN-013). Says what is true and offers a forward path rather than dead-ending (SF-26). Deliberately makes no claim about how data is handled — that would be the Developer authoring a regulatory statement, which DES-32 forbids."
+  },
+
+  "securityExplainerVersion": "Version {version}",
+  "@securityExplainerVersion": {
+    "description": "FND-5 — the Copy Deck version of the text shown. SEC-08 requires consent to be recorded with the version of the document the user saw; ONB-7 records it, and this is what the user can see so the record is checkable.",
+    "placeholders": {
+      "version": { "type": "String", "example": "2026.1" }
+    }
+  },
+
+  "localeNameEnglish": "English",
+  "@localeNameEnglish": {
+    "description": "LOC-1 — the display name of the English locale, shown in the SET-1 language control (FR-SET-02). Written in its own language, as language pickers conventionally are."
+  }
+}

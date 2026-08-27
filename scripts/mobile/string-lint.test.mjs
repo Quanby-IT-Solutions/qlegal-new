@@ -1,0 +1,544 @@
+/**
+ * Self-tests for the NFR-LOC-01 hard-coded-string gate and the SF-16 pseudo-localiser.
+ *
+ * NFR-LOC-01's whole value is that it holds *before* the first screen is written. A lint
+ * that silently matches nothing would look identical to a clean repository on the day the
+ * first screen lands, which is the one day it has to work.
+ */
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+
+import {
+	buildPseudoArb,
+	EXPANSION,
+	pseudoLocalise,
+	splitOnPlaceholders,
+	TEMPLATE_ARB,
+} from "./pseudo-localise.mjs"
+import {
+	collectDartFiles,
+	evaluate,
+	isDisplayText,
+	scan,
+	STRING_BASELINE_PATH,
+} from "./string-lint.mjs"
+import { checkPseudo, checkUntranslated } from "./l10n-gate.mjs"
+
+const file = (path, source) => [{ path, source }]
+
+// ── The lint ────────────────────────────────────────────────────────────────
+
+test("a literal inside Text is a violation", () => {
+	const found = scan(file("lib/x.dart", "const Text('Welcome back'),"))
+	assert.equal(found.length, 1)
+	assert.equal(found[0].code, "text-literal")
+	assert.equal(found[0].snippet, "Welcome back")
+})
+
+test("double quotes and SelectableText are caught too", () => {
+	assert.equal(scan(file("lib/x.dart", 'Text("Welcome back")')).length, 1)
+	assert.equal(scan(file("lib/x.dart", "SelectableText('Reference')")).length, 1)
+})
+
+test("a literal in a display argument is a violation", () => {
+	for (const source of [
+		"label: 'Continue',",
+		"hintText: 'Enter your email address',",
+		"semanticLabel: 'Authorization Letter',",
+		"confirmLabel: 'Delete document',",
+		"disabledReason: 'Enter your email first.',",
+	]) {
+		const found = scan(file("lib/x.dart", source))
+		assert.equal(found.length, 1, `expected a violation for: ${source}`)
+		assert.equal(found[0].code, "display-parameter-literal")
+	}
+})
+
+test("a catalogue lookup is not a violation", () => {
+	const source =
+		"Text(context.l10n.onbWelcomeAction), label: context.l10n.commonContinue,"
+	assert.equal(scan(file("lib/x.dart", source)).length, 0)
+})
+
+test("identifiers that merely happen to be strings are not display text", () => {
+	// Flagging these is how a gate earns a reputation for crying wolf.
+	const source =
+		"routeName: 'home', fontFamily: 'Roboto', channelKey: 'basic_channel', " +
+		"Key('q-signature-canvas'), path: '/login',"
+	assert.equal(scan(file("lib/x.dart", source)).length, 0)
+})
+
+test("punctuation-only literals are not copy", () => {
+	assert.equal(isDisplayText("·"), false)
+	assert.equal(isDisplayText("%"), false)
+	assert.equal(isDisplayText("₱"), false)
+	assert.equal(isDisplayText("Aug"), true)
+	assert.equal(scan(file("lib/x.dart", "Text(' · ')")).length, 0)
+})
+
+test("a string quoted in a comment is not a violation", () => {
+	const source = "// never write Text('Welcome back') in a screen\nfinal x = 1;"
+	assert.equal(scan(file("lib/x.dart", source)).length, 0)
+})
+
+test("the catalogue directory is excluded from the sweep", () => {
+	const paths = collectDartFiles().map(entry => entry.path)
+	assert.ok(paths.length > 0)
+	assert.ok(!paths.some(path => path.startsWith("lib/core/l10n/")))
+})
+
+test("the theme directory IS swept — it is exempt from the colour rule, not this one", () => {
+	const paths = collectDartFiles().map(entry => entry.path)
+	assert.ok(paths.some(path => path.startsWith("lib/core/theme/")))
+})
+
+test("a violation in a file with no allowance fails the gate", () => {
+	const result = evaluate({
+		files: file("lib/features/onboarding/welcome_screen.dart", "Text('Welcome')"),
+		baseline: { entries: {} },
+	})
+	assert.equal(result.clean, false)
+	assert.equal(result.introduced.length, 1)
+})
+
+test("an allowance permits its recorded count and no more", () => {
+	assert.equal(
+		evaluate({
+			files: file("lib/x.dart", "Text('a word')"),
+			baseline: { entries: { "lib/x.dart": 1 } },
+		}).clean,
+		true
+	)
+	assert.equal(
+		evaluate({
+			files: file("lib/x.dart", "Text('a word') Text('another')"),
+			baseline: { entries: { "lib/x.dart": 1 } },
+		}).clean,
+		false
+	)
+})
+
+test("a shrinking allowance is reported so the baseline can be tightened", () => {
+	const result = evaluate({
+		files: file("lib/x.dart", "final x = 1;"),
+		baseline: { entries: { "lib/x.dart": 4 } },
+	})
+	assert.equal(result.clean, true)
+	assert.equal(result.resolved.length, 1)
+})
+
+test("the shared spine holds no allowance at all", () => {
+	// The claim LOC-1 is actually making: FND-1's components and the localisation
+	// architecture itself contain zero embedded display strings, so the baseline is
+	// entirely template screens that NAV-1 removes.
+	const baseline = JSON.parse(readFileSync(STRING_BASELINE_PATH, "utf8"))
+	const spine = Object.keys(baseline.entries).filter(path =>
+		/^lib\/(core\/(l10n|theme|navigation)|shared\/widgets)\//.test(path)
+	)
+	assert.deepEqual(spine, [])
+})
+
+// ── The pseudo-localiser ────────────────────────────────────────────────────
+
+test("placeholders survive pseudo-localisation", () => {
+	const out = pseudoLocalise("We sent a verification link to {email}")
+	assert.ok(out.includes("{email}"), out)
+	assert.ok(!out.includes("{éɱáîļ}"), out)
+})
+
+test("ICU placeholders are split out, not transformed", () => {
+	assert.deepEqual(splitOnPlaceholders("Step {current} of {total}"), [
+		"Step ",
+		"{current}",
+		" of ",
+		"{total}",
+		"",
+	])
+})
+
+test("a message expands by at least the stated allowance", () => {
+	const source = "Verify your identity"
+	const out = pseudoLocalise(source)
+	// The guillemets are two characters and are not part of the length allowance.
+	const inner = out.slice(1, -1)
+	assert.ok(
+		inner.length >= Math.ceil(source.length * EXPANSION),
+		`${inner.length} < ${Math.ceil(source.length * EXPANSION)}`
+	)
+})
+
+test("a message with a placeholder still expands", () => {
+	// The regression that made `Step {current} of {total}` come back unpadded: the
+	// trailing text run was empty, so there was nowhere to put the padding.
+	const out = pseudoLocalise("Step {current} of {total}")
+	assert.ok(out.length > "«Step {current} of {total}»".length, out)
+})
+
+test("a message that is only a placeholder is left alone", () => {
+	// `supportCallNumber` is `{number}` — wrapping it would put guillemets into a phone
+	// number, and the hotline value is Client-owned (open item #9) anyway.
+	assert.equal(pseudoLocalise("{number}"), "{number}")
+})
+
+test("accents are applied so an untranslated string is obvious", () => {
+	assert.ok(pseudoLocalise("Continue").includes("Çôñţîñûé"))
+})
+
+test("emoji pass through unharmed", () => {
+	assert.ok(pseudoLocalise("You're all set! 🎉").includes("🎉"))
+})
+
+test("every message in the catalogue gets a pseudo counterpart", () => {
+	const template = JSON.parse(readFileSync(TEMPLATE_ARB, "utf8"))
+	const pseudo = buildPseudoArb(template)
+	const keys = Object.keys(template).filter(key => !key.startsWith("@"))
+	assert.ok(keys.length > 0)
+	for (const key of keys) {
+		assert.ok(key in pseudo, `${key} has no pseudo-localised form`)
+	}
+	assert.equal(pseudo["@@locale"], "en_XA")
+})
+
+test("the committed pseudo-locale is current, and nothing is untranslated", () => {
+	assert.equal(checkPseudo().ok, true)
+	assert.equal(checkUntranslated().ok, true)
+})
+
+// ── The catalogue's own rules ───────────────────────────────────────────────
+
+test("every message carries a description naming its provenance", () => {
+	// DES-31 requires a single version-controlled deck "covering every string"; a key with
+	// no description is a key nobody can translate or trace back to an annex screen.
+	const template = JSON.parse(readFileSync(TEMPLATE_ARB, "utf8"))
+	const missing = Object.keys(template)
+		.filter(key => !key.startsWith("@"))
+		.filter(key => !template[`@${key}`]?.description)
+	assert.deepEqual(missing, [])
+})
+
+test("the catalogue holds no Client-owned unconfirmed value", () => {
+	// Open item #9: the hotline number and hours are Client-owned and unconfirmed, and the
+	// annex shows placeholders. They are parameters in the catalogue, never baked in.
+	const template = JSON.parse(readFileSync(TEMPLATE_ARB, "utf8"))
+	assert.equal(template.supportCallNumber, "{number}")
+	assert.equal(template.supportCallHours, "{hours}")
+	const values = Object.entries(template)
+		.filter(([key]) => !key.startsWith("@"))
+		.map(([, value]) => value)
+		.join("\n")
+	assert.ok(!/\(02\)\s*\d/.test(values), "a hotline number was baked into the catalogue")
+})
+
+test("the gates are wired into the mobile verify chain", () => {
+	const pkg = JSON.parse(
+		readFileSync(new URL("../../apps/mobile/package.json", import.meta.url), "utf8")
+	)
+	for (const script of ["gate:strings", "gate:l10n", "l10n:pseudo"]) {
+		assert.ok(pkg.scripts[script], `${script} script missing`)
+	}
+	assert.ok(pkg.scripts.verify.includes("gate:strings"))
+	assert.ok(pkg.scripts.verify.includes("gate:l10n"))
+})
+
+// ── The AC-A-01 evidence gate ───────────────────────────────────────────────
+
+test("the evidence gate reports a screen missing a scale", async () => {
+	const { findIncompleteScreens, evaluate } = await import("./evidence-gate.mjs")
+
+	const partial = [
+		{ ticket: "onb-1", screen: "welcome", scale: "100", modified: 10 },
+		{ ticket: "onb-1", screen: "welcome", scale: "150", modified: 10 },
+	]
+	assert.deepEqual(findIncompleteScreens(partial), [
+		{ screen: "onb-1/welcome", missing: ["200"] },
+	])
+	assert.equal(evaluate({ evidence: partial, sourceChangedAt: 0 }).clean, false)
+})
+
+test("the evidence gate accepts a complete set", async () => {
+	const { evaluate } = await import("./evidence-gate.mjs")
+
+	const complete = ["100", "150", "200"].map(scale => ({
+		ticket: "onb-1",
+		screen: "welcome",
+		scale,
+		modified: 10,
+	}))
+	assert.equal(evaluate({ evidence: complete, sourceChangedAt: 0 }).clean, true)
+})
+
+test("a greyscale capture is not mistaken for a missing scale", async () => {
+	const { findIncompleteScreens } = await import("./evidence-gate.mjs")
+
+	const withGreyscale = [
+		...["100", "150", "200"].map(scale => ({
+			ticket: "fnd-1",
+			screen: "status",
+			scale,
+			modified: 10,
+		})),
+		{ ticket: "fnd-1", screen: "status", scale: "greyscale", modified: 10 },
+	]
+	assert.deepEqual(findIncompleteScreens(withGreyscale), [])
+})
+
+test("the evidence gate rejects an empty pack and a stale one", async () => {
+	const { evaluate } = await import("./evidence-gate.mjs")
+
+	assert.equal(evaluate({ evidence: [], sourceChangedAt: 0 }).empty, true)
+
+	const stale = ["100", "150", "200"].map(scale => ({
+		ticket: "onb-1",
+		screen: "welcome",
+		scale,
+		modified: 1,
+	}))
+	// Source changed after the images were written: the pack describes an older build.
+	assert.equal(evaluate({ evidence: stale, sourceChangedAt: 99 }).clean, false)
+})
+
+test("the real pack is complete and current", async () => {
+	const { collectEvidence, evaluate, newestSourceChange } = await import(
+		"./evidence-gate.mjs"
+	)
+	const result = evaluate({
+		evidence: collectEvidence(),
+		sourceChangedAt: newestSourceChange(),
+	})
+	// Skipped when the tests have not been run in this working tree — the gate itself
+	// fails loudly in that case, and this suite should not depend on run order.
+	if (result.empty) return
+	assert.deepEqual(result.incomplete, [])
+})
+
+// ── The SF-30 accessibility lint ────────────────────────────────────────────
+
+test("an unclassified image is a violation, a classified one is not", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	assert.equal(scan([{ path: "lib/x.dart", source: "Image.asset('qee.png')" }]).length, 1)
+	assert.equal(
+		scan([
+			{ path: "lib/x.dart", source: "Image.asset('qee.png', excludeFromSemantics: true)" },
+		]).length,
+		0
+	)
+	assert.equal(
+		scan([
+			{ path: "lib/x.dart", source: "Image.asset('id.png', semanticLabel: 'Your ID')" },
+		]).length,
+		0
+	)
+})
+
+test("an IconButton without a tooltip is a violation", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	const found = scan([
+		{ path: "lib/x.dart", source: "IconButton(icon: Icon(Icons.close), onPressed: pop)" },
+	])
+	assert.equal(found.length, 1)
+	assert.equal(found[0].code, "untooltipped-icon-button")
+	assert.equal(
+		scan([
+			{
+				path: "lib/x.dart",
+				source: "IconButton(tooltip: 'Close', icon: Icon(Icons.close), onPressed: pop)",
+			},
+		]).length,
+		0
+	)
+})
+
+test("a tappable region with no Semantics anywhere in its file is a violation", async () => {
+	const { findUnlabelledTapRegions } = await import("./a11y-lint.mjs")
+
+	assert.equal(
+		findUnlabelledTapRegions("lib/x.dart", "GestureDetector(onTap: go, child: box)").length,
+		1
+	)
+	// A Semantics elsewhere in the same file is the common correct pattern.
+	assert.equal(
+		findUnlabelledTapRegions(
+			"lib/x.dart",
+			"Semantics(button: true, label: l, child: GestureDetector(onTap: go, child: box))"
+		).length,
+		0
+	)
+	// A drag-only detector is not a control a screen reader activates — the signature pad.
+	assert.equal(
+		findUnlabelledTapRegions("lib/x.dart", "GestureDetector(onPanStart: begin)").length,
+		0
+	)
+})
+
+test("the deprecated announcement API is flagged", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	const found = scan([
+		{ path: "lib/x.dart", source: "SemanticsService.announce(msg, dir);" },
+	])
+	assert.equal(found.length, 1)
+	assert.equal(found[0].code, "deprecated-announce")
+})
+
+test("the a11y primitives directory is exempt from its own rules", async () => {
+	const { collectDartFiles } = await import("./a11y-lint.mjs")
+	const paths = collectDartFiles().map(entry => entry.path)
+	assert.ok(paths.length > 0)
+	assert.ok(!paths.some(path => path.startsWith("lib/core/a11y/")))
+})
+
+test("the a11y baseline holds no allowance for the shared spine", async () => {
+	const { A11Y_BASELINE_PATH } = await import("./a11y-lint.mjs")
+	const baseline = JSON.parse(readFileSync(A11Y_BASELINE_PATH, "utf8"))
+	const spine = Object.keys(baseline.entries).filter(key =>
+		/\|lib\/(core|shared\/widgets)\//.test(key)
+	)
+	assert.deepEqual(spine, [])
+})
+
+test("the a11y gate is wired into the mobile verify chain", () => {
+	const pkg = JSON.parse(
+		readFileSync(new URL("../../apps/mobile/package.json", import.meta.url), "utf8")
+	)
+	assert.ok(pkg.scripts["gate:a11y"])
+	assert.ok(pkg.scripts.verify.includes("gate:a11y"))
+})
+
+// ── The AC-F-06 support-coverage audit ──────────────────────────────────────
+
+test("the audit reads the declared routes", async () => {
+	const { readRoutes } = await import("./support-coverage.mjs")
+
+	const routes = readRoutes(
+		"class AppRoutes {\n  static const login = '/login';\n  static const home = '/';\n}"
+	)
+	assert.deepEqual(routes, [
+		{ name: "login", path: "/login" },
+		{ name: "home", path: "/" },
+	])
+})
+
+test("an unmounted wrapper is caught — coverage would be zero while everything compiles", async () => {
+	const { isWrapperMounted, evaluate } = await import("./support-coverage.mjs")
+
+	const withoutScope =
+		"builder: (BuildContext context, Widget? child) => TextScaleScope(\n" +
+		"          child: child ?? const SizedBox.shrink(),\n        ),"
+	assert.equal(isWrapperMounted(withoutScope), false)
+
+	const result = evaluate({
+		routerSource: "class AppRoutes {\n  static const home = '/';\n}",
+		appSource: withoutScope,
+		files: [],
+	})
+	assert.equal(result.clean, false)
+	assert.equal(result.coverage, 0)
+})
+
+test("a mounted wrapper covers every route", async () => {
+	const { evaluate } = await import("./support-coverage.mjs")
+
+	const result = evaluate({
+		routerSource:
+			"class AppRoutes {\n  static const login = '/login';\n  static const home = '/';\n}",
+		appSource:
+			"builder: (BuildContext context, Widget? child) => TextScaleScope(\n" +
+			"          child: SupportScope(child: child ?? const SizedBox.shrink()),\n        ),",
+		files: [],
+	})
+	assert.equal(result.mounted, true)
+	assert.equal(result.coverage, 100)
+	assert.equal(result.clean, true)
+})
+
+test("a screen with its own help button is caught", async () => {
+	const { findPerScreenAffordances } = await import("./support-coverage.mjs")
+
+	// Per-screen affordances look like coverage in a screenshot and vanish the moment
+	// that screen changes — the failure the route-level wrapper exists to remove.
+	assert.deepEqual(
+		findPerScreenAffordances([
+			{
+				path: "lib/features/onboarding/welcome_screen.dart",
+				source: "QButton.primary(label: context.l10n.supportOpenLabel, ...)",
+			},
+		]),
+		["lib/features/onboarding/welcome_screen.dart"]
+	)
+})
+
+test("the catalogue and the support module itself are not screens", async () => {
+	const { findPerScreenAffordances } = await import("./support-coverage.mjs")
+
+	// The generated localisations declare a getter per message, including
+	// `supportOpenLabel`. Flagging them would fire on the strings existing.
+	assert.deepEqual(
+		findPerScreenAffordances([
+			{
+				path: "lib/core/l10n/generated/app_localizations.dart",
+				source: "String get supportOpenLabel;",
+			},
+			{ path: "lib/core/support/support_scope.dart", source: "SupportScope(" },
+			{ path: "lib/app.dart", source: "SupportScope(child: child)" },
+		]),
+		[]
+	)
+})
+
+test("no route is exempt from the affordance", async () => {
+	const { EXEMPT_ROUTES } = await import("./support-coverage.mjs")
+
+	// SF-27 lists camera capture, liveness and the video session *as* screens that must
+	// carry it. An entry here needs a written DES-04 exemption, not a code change.
+	assert.deepEqual(EXEMPT_ROUTES, [])
+})
+
+test("the real repository passes the audit", async () => {
+	const { readFileSync: read } = await import("node:fs")
+	const { evaluate, ROUTER_PATH, APP_PATH } = await import("./support-coverage.mjs")
+	const { collectDartFiles: collect } = await import("./design-token-gate.mjs")
+
+	const result = evaluate({
+		routerSource: read(ROUTER_PATH, "utf8"),
+		appSource: read(APP_PATH, "utf8"),
+		files: collect({ excludeDirs: [] }),
+	})
+	assert.equal(result.mounted, true, "SupportScope must wrap MaterialApp.builder")
+	assert.deepEqual(result.perScreen, [])
+	assert.equal(result.coverage, 100)
+})
+
+test("the support audit is wired into the mobile verify chain", () => {
+	const pkg = JSON.parse(
+		readFileSync(new URL("../../apps/mobile/package.json", import.meta.url), "utf8")
+	)
+	assert.ok(pkg.scripts["gate:support"])
+	assert.ok(pkg.scripts.verify.includes("gate:support"))
+})
+
+test("letters that come from an interpolation are not hard-coded copy", async () => {
+	const { isDisplayText, scan } = await import("./string-lint.mjs")
+
+	// Composing two catalogue strings with a separator is legitimate, and screens need it
+	// to build semantic labels. The only literal part is the punctuation.
+	assert.equal(isDisplayText('${context.l10n.chatTitle}. '), false)
+	assert.equal(isDisplayText("$name — $role"), false)
+	// But real copy around an interpolation is still copy.
+	assert.equal(isDisplayText('Hello ${name}'), true)
+	assert.equal(
+		scan([
+			{
+				path: "lib/x.dart",
+				source: 'semanticLabel: "${context.l10n.a}. ${context.l10n.b}",',
+			},
+		]).length,
+		0
+	)
+	assert.equal(
+		scan([{ path: "lib/x.dart", source: 'Text("Welcome, ${name}")' }]).length,
+		1
+	)
+})

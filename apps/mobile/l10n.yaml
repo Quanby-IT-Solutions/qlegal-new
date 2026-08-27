@@ -1,0 +1,18 @@
+# LOC-1 — localisation code generation (NFR-LOC-01).
+#
+# The catalogue is the source of truth and the generated Dart is committed alongside it,
+# so `flutter analyze` and `flutter test` work on a fresh clone with no generation step.
+# `pnpm --filter @repo/mobile gate:l10n` fails if the two ever diverge.
+#
+# Output goes to a real directory inside the feature-first tree that D-02 §2 fixes;
+# synthetic packages are deprecated in Flutter 3.44.
+arb-dir: lib/core/l10n/arb
+template-arb-file: app_en.arb
+output-dir: lib/core/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppL10n
+nullable-getter: false
+
+# Every string must exist in the template. An untranslated key falling back silently is
+# how a screen ships half-Filipino; LOC-1 would rather the build say so.
+untranslated-messages-file: lib/core/l10n/arb/untranslated.json
