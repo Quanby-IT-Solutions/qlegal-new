@@ -122,6 +122,13 @@ class AppSizing {
   /// Border on a selected or focused control. Thicker as well as differently coloured,
   /// so selection survives a greyscale render (SF-07).
   static const double borderWidthSelected = 2;
+
+  /// The unread marker on a notification row (NOT-1, Annex A-2 screen 11).
+  ///
+  /// Deliberately small: it is a second channel beside the row's tint and its spoken
+  /// "Unread", not a control. Anything tappable at this size would fail SF-05's target
+  /// minimum, which is why the whole row is the tap target and the dot is decorative.
+  static const double unreadDot = 10;
 }
 
 /// Elevation and shadow (DES-21 — "soft shadows … elevation treatment").

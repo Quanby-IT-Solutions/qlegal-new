@@ -58,6 +58,11 @@ export const VAULT_DOORS = [
 	// last one's documents, so the sign-out purge clears it.
 	"lib/features/documents/presentation/screens/document_list_route.dart",
 	"lib/services/storage/secure_storage_service.dart",
+	// NOT-1 — the notification drawer (`notifications_`). Stored messages name the
+	// document and the act ("Your 'Deed of Sale' is ready"), and the drawer holds the
+	// push device token, which is a credential for receiving this user's notifications
+	// (SEC-05). The sign-out purge retires the token and clears the drawer.
+	"lib/features/notifications/presentation/screens/notification_centre_route.dart",
 ]
 
 /** Words that make a persisted key session material. */

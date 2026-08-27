@@ -2337,3 +2337,83 @@ difference is the consequence of the gap:
 **TS-04 is satisfied** against GOV-1's proposed decision — the session is exempt from the
 portrait lock, and a test renders it at a landscape surface and asserts all five controls
 survive with no overflow.
+
+---
+
+## WN-051 — NOT-1: push must be data-only, or FR-NOT-06 cannot be honoured
+
+**Raised:** 2026-08-28 · **Ticket:** NOT-1 · **Refs:** FR-NOT-06, SEC-05, INT-08, R-03
+
+FCM and APNs will render a `notification` block themselves. If the server sends one, the OS
+draws the sender's title and body on the lock screen of a phone lying on a table, and the
+app is never consulted. FR-NOT-06 forbids sensitive document content there. **The app cannot
+redact text it never sees.**
+
+So the contract NOT-1 submits to the Client backend team requires **data-only** messages
+(`data` payload, no `notification` block; `content-available` on APNs). The app composes what
+is displayed, which is the only arrangement in which `PushPayload.lockScreen()` can be
+honoured. A test asserts the redacted pair contains none of the document name, the counter-
+party, the notary or the word "Notarized".
+
+The payload's route field carries a **registry route name**, not a URL or a path. A path
+arriving over the network is a path an attacker chooses; a name is looked up in NAV-1's
+`RouteRegistry` and anything unpublished resolves to nothing. Tested with
+`https://evil.example.com/steal`, a bare `/documents` and an unknown name.
+
+### The gap, re-verified at NOT-1's build window rather than assumed
+
+Zero occurrences of `fcm`, `apns`, `firebase` or `device_token` anywhere in
+`apps/backend/src`, `packages/contracts/src` or `packages/db/src/schema.ts`. No device-token
+table. No `FCM_*`/`APNS_*` configuration. R-03 stands exactly as written.
+
+**What does exist, and is worth separating from it:** `EventsService.emitToUser` — a Socket.IO
+fan-out to "every tab where the target user has an authenticated connection", with a
+`emitToUserScoped` variant that rejects cross-user emits. That is a real transport for the
+*in-app, foreground* half of NOT-1, and it means the two halves of this ticket are blocked for
+different reasons: push has no infrastructure at all, while in-app delivery has a server but
+no client (INT-05, already recorded at VID-2). Collapsing both into "push is a backend gap"
+would hide the fact that one of them is nearly reachable.
+
+### What was built anyway
+
+Everything that does not need the transport: the permission policy, the delivery rules,
+the notification centre, the token lifecycle including de-registration, the deep-link
+resolution and all three delivery states. `UnavailablePushRegistrar` **refuses** rather than
+returning a fake token — a no-op registrar would have every caller believe the device is
+registered, and the failure would surface months later as "I never got the notification".
+
+---
+
+## WN-052 — NOT-1: "Mark all as read" is hidden when there is nothing unread
+
+**Raised:** 2026-08-28 · **Ticket:** NOT-1 · **Refs:** FR-NOT-04, Annex A-2 screen 11, SF-26
+
+Annex A-2 screen 11 draws "Mark all as read" unconditionally. The build shows it only when
+`unreadCount > 0`.
+
+A control that provably does nothing is worse than an absent one: the user taps it, nothing
+changes, and the reasonable conclusion is that the app is broken. The alternative — rendering
+it disabled — would need a disabled reason under SF-08, and the only honest reason is "there
+is nothing to mark", which is a sentence about the absence of work rather than about the
+control.
+
+Recorded rather than resolved unilaterally: if the Client prefers the control always visible,
+it is a one-line change and this note is the record of why it is not the default.
+
+Two further points where the annex is drawn one way and built another, both in the same
+direction — adding a channel, never removing one:
+
+* **Read state.** The annex distinguishes read from unread by a dot and a background tint.
+  The build keeps both and adds the word: every row's semantic label begins "Unread" or
+  "Read". A dot is a shape and therefore satisfies SF-07 on its own; neither a dot nor a tint
+  reaches a screen reader, which would otherwise announce two identical-sounding rows, one of
+  which the user has already dealt with.
+* **Timestamps.** The annex shows `10:48 AM` on today's rows and `Aug 26, 10:43 AM` on
+  earlier ones. Built as drawn, and the rule is now explicit in `AppNotification.stampFor`:
+  a bare time on a three-day-old message reads as "just now".
+
+### Found by the 200% pass, not by looking at it
+
+The heading and "Mark all as read" share a row. At 200% font scale that row overflowed by
+29 pixels — the button was unconstrained beside an `Expanded` heading. Fixed by making the
+action `Flexible` so its label wraps (SF-03).

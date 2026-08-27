@@ -2092,6 +2092,82 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidSessionUnavailableBody =>
       'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.';
+
+  @override
+  String get notCentreTitle => 'Notifications';
+
+  @override
+  String get notMarkAllRead => 'Mark all as read';
+
+  @override
+  String get notSectionToday => 'Today';
+
+  @override
+  String get notSectionEarlier => 'Earlier';
+
+  @override
+  String get notUnread => 'Unread';
+
+  @override
+  String get notRead => 'Read';
+
+  @override
+  String get notEmptyTitle => 'Nothing to catch up on';
+
+  @override
+  String get notEmptyBody =>
+      'When your notary is ready or your document arrives, we\'ll tell you here.';
+
+  @override
+  String get notPrePromptTitle => 'Shall we let you know?';
+
+  @override
+  String get notPrePromptBody =>
+      'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn\'t ask for.';
+
+  @override
+  String get notPrePromptAllow => 'Yes, tell me';
+
+  @override
+  String get notPrePromptDecline => 'Not now';
+
+  @override
+  String get notCategorySession => 'Your notary session';
+
+  @override
+  String get notCategoryDocument => 'Your documents';
+
+  @override
+  String get notCategoryInvitation => 'Invitations to sign';
+
+  @override
+  String get notCategoryAccount => 'Your account';
+
+  @override
+  String get notQuietHours => 'Quiet hours';
+
+  @override
+  String notQuietHoursRange(String from, String to) {
+    return 'No messages between $from and $to.';
+  }
+
+  @override
+  String get notQuietHoursOverride =>
+      'We\'ll still tell you when your notary is ready — that one can\'t wait.';
+
+  @override
+  String get notLockScreenTitle => 'QLegal';
+
+  @override
+  String get notLockScreenBody =>
+      'You have a new message. Open QLegal to read it.';
+
+  @override
+  String get notUnavailableTitle => 'We can\'t send you messages yet';
+
+  @override
+  String get notUnavailableBody =>
+      'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.';
 }
 
 /// The translations for English (`en_XA`).
@@ -4257,4 +4333,81 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSessionUnavailableBody =>
       '«Ĵôîñîñğ á ļîvé šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé îţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get notCentreTitle => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get notMarkAllRead => '«Mářķ áļļ áš řéáð ng ang»';
+
+  @override
+  String get notSectionToday => '«Ţôðáÿ ng»';
+
+  @override
+  String get notSectionEarlier => '«Éářļîéř ng»';
+
+  @override
+  String get notUnread => '«Ûñřéáð ng»';
+
+  @override
+  String get notRead => '«Řéáð ng»';
+
+  @override
+  String get notEmptyTitle => '«Ñôţĥîñğ ţô çáţçĥ ûp ôñ ng ang mga»';
+
+  @override
+  String get notEmptyBody =>
+      '«Ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ ôř ÿôûř ðôçûméñţ ářřîvéš, ŵé\'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notPrePromptTitle => '«Šĥáļļ ŵé ļéţ ÿôû ķñôŵ? ng ang mga»';
+
+  @override
+  String get notPrePromptBody =>
+      '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ ářřîvéš. Ñôţĥîñğ éļšé — ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get notPrePromptAllow => '«Ÿéš, ţéļļ mé ng ang»';
+
+  @override
+  String get notPrePromptDecline => '«Ñôţ ñôŵ ng»';
+
+  @override
+  String get notCategorySession => '«Ÿôûř ñôţářÿ šéššîôñ ng ang mga»';
+
+  @override
+  String get notCategoryDocument => '«Ÿôûř ðôçûméñţš ng ang»';
+
+  @override
+  String get notCategoryInvitation => '«Îñvîţáţîôñš ţô šîğñ ng ang mga»';
+
+  @override
+  String get notCategoryAccount => '«Ÿôûř áççôûñţ ng ang»';
+
+  @override
+  String get notQuietHours => '«Qûîéţ ĥôûřš ng ang»';
+
+  @override
+  String notQuietHoursRange(String from, String to) {
+    return '«Ñô méššáğéš béţŵééñ $from áñð $to. ng ang mga»';
+  }
+
+  @override
+  String get notQuietHoursOverride =>
+      '«Ŵé\'ļļ šţîļļ ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ — ţĥáţ ôñé çáñ\'ţ ŵáîţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notLockScreenTitle => '«QĻéğáļ ng»';
+
+  @override
+  String get notLockScreenBody =>
+      '«Ÿôû ĥávé á ñéŵ méššáğé. Ôpéñ QĻéğáļ ţô řéáð îţ. ng ang mga sa ay at»';
+
+  @override
+  String get notUnavailableTitle =>
+      '«Ŵé çáñ\'ţ šéñð ÿôû méššáğéš ÿéţ ng ang mga sa»';
+
+  @override
+  String get notUnavailableBody =>
+      '«Šéñðîñğ ñôţîfîçáţîôñš îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ķéép áñ éÿé ôñ ÿôûř ðôçûméñţš ļîšţ — évéřÿţĥîñğ šĥôŵš ûp ţĥéřé ţôô. ng ang mga sa ay at ito para ng ang mga sa ay»';
 }

@@ -12,6 +12,7 @@ import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -55,6 +56,11 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // to whom, so it goes with the account (SEC-05, FR-AU-05) — and on a shared handset
     // the next user must not read the last one's documents.
     () => ref.read(documentListCacheProvider).clearAll(),
+    // NOT-1's push registration and stored messages (FR-NOT-01, FR-AU-05). The device
+    // token is retired with the backend *and* deleted locally; a live token surviving
+    // sign-out means the next user of a shared handset receives the last one's
+    // notifications, and the stored messages name their documents.
+    () => ref.read(pushRegistrationProvider.notifier).deregister(),
   ],
 );
 

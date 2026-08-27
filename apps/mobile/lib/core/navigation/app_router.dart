@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
@@ -455,9 +456,12 @@ GoRouter appRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.notifications,
             name: AppRoutes.notifications,
-            builder: (context, state) => TabPlaceholder(
-              title: context.l10n.navNotifications,
-              body: context.l10n.homeEmptyDocumentsBody,
+            builder: (context, state) => NotificationCentreRoute(
+              // FR-NOT-03 — a tapped notification's target is a **registry path**, already
+              // validated by `PushPayload.destination()`. The router still applies its own
+              // redirect, so a deep link into a gated screen while signed out resumes
+              // through sign-in rather than bypassing it (FR-NAV-05).
+              onFollowDeepLink: (String path) => context.go(path),
             ),
           ),
           GoRoute(

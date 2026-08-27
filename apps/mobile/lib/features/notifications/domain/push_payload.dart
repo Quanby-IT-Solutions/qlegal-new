@@ -1,0 +1,123 @@
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+
+/// How the app was showing when a notification was tapped (FR-NOT-03, AC-F-05).
+///
+/// Named rather than inferred, because the three states fail differently: foreground has a
+/// router and can navigate immediately; background has a router whose stack must not be
+/// duplicated; terminated has no router at all yet and the target must be **held** until
+/// the first frame. AC-F-05 requires all three to be tested, so all three are values.
+enum PushDeliveryState { foreground, background, terminated }
+
+/// A message as it comes off the wire (NOT-1, INT-08).
+///
+/// **Data-only, by design.** FCM and APNs will render a `notification` block themselves,
+/// with whatever text the sender put in it, on the lock screen of a phone lying on a
+/// table. FR-NOT-06 forbids sensitive content there, and the app cannot redact text it
+/// never sees. So the contract is that the server sends *data* and the app composes what
+/// is displayed — which is the only arrangement in which [lockScreen] can be honoured.
+/// Recorded as a requirement on the backend gap in WN-051.
+class PushPayload {
+  const PushPayload({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.sentAt,
+    this.routeName,
+  });
+
+  final String id;
+  final NotificationCategory category;
+  final String title;
+  final String body;
+  final DateTime sentAt;
+
+  /// A **registry route name** (FR-NAV-07), never a URL.
+  ///
+  /// A path from the network is a path an attacker can choose. A name is looked up in
+  /// [RouteRegistry]; anything unrecognised resolves to nothing and the tap opens the
+  /// notification centre instead of a screen the sender picked.
+  final String? routeName;
+
+  /// Parses a push data map. Returns `null` for anything it cannot trust.
+  ///
+  /// Silence is the right failure here: a malformed push is a bug on the sending side, and
+  /// showing the user "notification error" tells them about a problem they cannot act on.
+  /// The parse failure is worth logging, not displaying.
+  static PushPayload? parse(Map<String, Object?> data) {
+    final Object? id = data['id'];
+    final Object? title = data['title'];
+    final Object? body = data['body'];
+    final NotificationCategory? category = NotificationCategory.parse(
+      data['category'] as String?,
+    );
+    if (id is! String || id.isEmpty) return null;
+    if (title is! String || title.isEmpty) return null;
+    if (body is! String) return null;
+    if (category == null) return null;
+    final DateTime sentAt =
+        DateTime.tryParse(data['sentAt'] as String? ?? '') ?? DateTime.now();
+    return PushPayload(
+      id: id,
+      category: category,
+      title: title,
+      body: body,
+      sentAt: sentAt,
+      routeName: data['route'] as String?,
+    );
+  }
+
+  AppNotification toNotification() => AppNotification(
+    id: id,
+    category: category,
+    title: title,
+    body: body,
+    receivedAt: sentAt,
+    deepLink: destination(),
+  );
+
+  /// The path to open, or `null` when the sender named no route or an unknown one.
+  ///
+  /// Deliberately does **not** check the route's gate. The router's own redirect owns
+  /// that (NAV-1), and duplicating the rule here would mean two places to keep in step —
+  /// a deep link into a session route while signed out lands on sign-in and resumes,
+  /// which is FR-NAV-05's behaviour and not this class's to re-decide.
+  String? destination() {
+    final String? name = routeName;
+    if (name == null) return null;
+    return RouteRegistry.byName(name)?.path;
+  }
+
+  /// What may appear on a locked screen (FR-NOT-06).
+  ///
+  /// Returns the app's name and a neutral sentence — never [title] or [body], both of
+  /// which can name a document, a counterparty or a legal act. "Deed of Sale — 14 Mabini
+  /// St is ready" on a lock screen tells everyone in the jeepney what the user is doing.
+  LockScreenPreview lockScreen(AppL10n l10n) => LockScreenPreview(
+    title: l10n.notLockScreenTitle,
+    body: l10n.notLockScreenBody,
+  );
+
+  /// What may appear once the device is unlocked — the real message.
+  LockScreenPreview unlockedPreview() =>
+      LockScreenPreview(title: title, body: body);
+}
+
+/// The two lines the OS will draw. Held as a type so a caller cannot pass the unredacted
+/// pair where the redacted one belongs by getting the argument order right by accident.
+class LockScreenPreview {
+  const LockScreenPreview({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LockScreenPreview && other.title == title && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(title, body);
+}

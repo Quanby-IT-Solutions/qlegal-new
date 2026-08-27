@@ -6,6 +6,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -30,6 +31,9 @@ void main() {
         onboardingProgressStorageProvider.overrideWithValue(vault),
         // DOC-2's cached list joined the purge; same vault, its own drawer.
         documentCacheStorageProvider.overrideWithValue(vault),
+        // NOT-1's notification drawer joined the purge — stored messages and the push
+        // device token; same vault, its own drawer.
+        notificationStorageProvider.overrideWithValue(vault),
       ],
     );
     addTearDown(container.dispose);
@@ -159,10 +163,22 @@ void main() {
       await container.read(draftStoreProvider).save('step', <String, String>{
         'a': '1',
       });
+      // NOT-1's drawer: a stored message names a document, and the device token receives
+      // this user's notifications on a handset the next person may pick up (FR-NOT-01).
+      await container.read(notificationStoreProvider).saveToken('device-token');
 
+      // Completes despite NOT-1's registrar refusing (R-03): retiring the token with the
+      // server is best-effort, and reporting a *failed sign-out* to someone whose session
+      // is in fact gone would be the worst of both answers.
       await container.read(signOutPurgeProvider).run();
 
       expect(vault.values, isEmpty);
+      expect(
+        await container.read(notificationStoreProvider).readToken(),
+        isNull,
+        reason:
+            'a live push token must not survive sign-out (FR-NOT-01, SEC-05)',
+      );
       expect(
         container.read(analyticsConsentControllerProvider),
         AnalyticsConsent.unknown,

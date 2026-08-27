@@ -2447,5 +2447,77 @@
   "@vidSessionUnavailableTitle": { "description": "VID-2 / INT-04, INT-05 — the media and realtime providers are not wired. Says the app cannot." },
 
   "vidSessionUnavailableBody": "Joining a live session from the app isn't finished yet. Get in touch and we'll arrange it with you.",
-  "@vidSessionUnavailableBody": { "description": "VID-2 / SF-26 — a human is the forward path." }
+  "@vidSessionUnavailableBody": { "description": "VID-2 / SF-26 — a human is the forward path." },
+
+  "notCentreTitle": "Notifications",
+  "@notCentreTitle": { "description": "NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11." },
+
+  "notMarkAllRead": "Mark all as read",
+  "@notMarkAllRead": { "description": "NOT-1 / FR-NOT-04 — verbatim from Annex A-2 screen 11." },
+
+  "notSectionToday": "Today",
+  "@notSectionToday": { "description": "NOT-1 — section heading, verbatim from Annex A-2 screen 11." },
+
+  "notSectionEarlier": "Earlier",
+  "@notSectionEarlier": { "description": "NOT-1 — section heading, verbatim from Annex A-2 screen 11." },
+
+  "notUnread": "Unread",
+  "@notUnread": { "description": "NOT-1 / FR-NOT-04 / SF-07 — read state in words. Annex A-2 draws a dot and a tint; a dot alone tells a screen-reader user nothing and a tint alone fails a greyscale render." },
+
+  "notRead": "Read",
+  "@notRead": { "description": "NOT-1 / FR-NOT-04 — the other half of the read state, so both are stated rather than one being the absence of the other." },
+
+  "notEmptyTitle": "Nothing to catch up on",
+  "@notEmptyTitle": { "description": "NOT-1 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck." },
+
+  "notEmptyBody": "When your notary is ready or your document arrives, we'll tell you here.",
+  "@notEmptyBody": { "description": "NOT-1 — names exactly the two things the user story asks to be told about, and nothing else." },
+
+  "notPrePromptTitle": "Shall we let you know?",
+  "@notPrePromptTitle": { "description": "NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's." },
+
+  "notPrePromptBody": "We'll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn't ask for.",
+  "@notPrePromptBody": { "description": "NOT-1 / FR-NOT-02 — says what will be sent AND what will not, because the reason people decline notifications is the fear of the second. Developer-authored pending the Copy Deck." },
+
+  "notPrePromptAllow": "Yes, tell me",
+  "@notPrePromptAllow": { "description": "NOT-1 / FR-NOT-02 — proceeds to the OS prompt. Named as the answer to the question rather than as 'Allow', which is the OS dialog's word." },
+
+  "notPrePromptDecline": "Not now",
+  "@notPrePromptDecline": { "description": "NOT-1 / FR-NOT-02 / SEC-10 — declining the PRE-prompt never reaches the OS dialog, which preserves the one chance the OS gives to ask." },
+
+  "notCategorySession": "Your notary session",
+  "@notCategorySession": { "description": "NOT-1 / FR-NOT-05 — a notification category the user can control." },
+
+  "notCategoryDocument": "Your documents",
+  "@notCategoryDocument": { "description": "NOT-1 / FR-NOT-05 — a notification category." },
+
+  "notCategoryInvitation": "Invitations to sign",
+  "@notCategoryInvitation": { "description": "NOT-1 / FR-NOT-05 — a notification category." },
+
+  "notCategoryAccount": "Your account",
+  "@notCategoryAccount": { "description": "NOT-1 / FR-NOT-05 — a notification category, for security and sign-in notices." },
+
+  "notQuietHours": "Quiet hours",
+  "@notQuietHours": { "description": "NOT-1 / FR-NOT-05 — the quiet-hours setting, consumed by SET-1." },
+
+  "notQuietHoursRange": "No messages between {from} and {to}.",
+  "@notQuietHoursRange": {
+    "description": "NOT-1 / FR-NOT-05 — states the window in the user's own time (Asia/Manila, 12-hour) so there is nothing to work out.",
+    "placeholders": { "from": { "type": "String", "example": "9:00 PM" }, "to": { "type": "String", "example": "7:00 AM" } }
+  },
+
+  "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
+  "@notQuietHoursOverride": { "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented." },
+
+  "notLockScreenTitle": "QLegal",
+  "@notLockScreenTitle": { "description": "NOT-1 / FR-NOT-06 — the lock-screen title when previews are hidden. The app's name and nothing else." },
+
+  "notLockScreenBody": "You have a new message. Open QLegal to read it.",
+  "@notLockScreenBody": { "description": "NOT-1 / FR-NOT-06 — the redacted lock-screen body. No document name, no party, no status: a lock screen is visible to whoever picks the phone up." },
+
+  "notUnavailableTitle": "We can't send you messages yet",
+  "@notUnavailableTitle": { "description": "NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong." },
+
+  "notUnavailableBody": "Sending notifications isn't switched on yet. Keep an eye on your documents list — everything shows up there too.",
+  "@notUnavailableBody": { "description": "NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing." }
 }

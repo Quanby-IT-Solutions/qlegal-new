@@ -3647,6 +3647,144 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.'**
   String get vidSessionUnavailableBody;
+
+  /// NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notCentreTitle;
+
+  /// NOT-1 / FR-NOT-04 — verbatim from Annex A-2 screen 11.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all as read'**
+  String get notMarkAllRead;
+
+  /// NOT-1 — section heading, verbatim from Annex A-2 screen 11.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get notSectionToday;
+
+  /// NOT-1 — section heading, verbatim from Annex A-2 screen 11.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get notSectionEarlier;
+
+  /// NOT-1 / FR-NOT-04 / SF-07 — read state in words. Annex A-2 draws a dot and a tint; a dot alone tells a screen-reader user nothing and a tint alone fails a greyscale render.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get notUnread;
+
+  /// NOT-1 / FR-NOT-04 — the other half of the read state, so both are stated rather than one being the absence of the other.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get notRead;
+
+  /// NOT-1 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to catch up on'**
+  String get notEmptyTitle;
+
+  /// NOT-1 — names exactly the two things the user story asks to be told about, and nothing else.
+  ///
+  /// In en, this message translates to:
+  /// **'When your notary is ready or your document arrives, we\'ll tell you here.'**
+  String get notEmptyBody;
+
+  /// NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's.
+  ///
+  /// In en, this message translates to:
+  /// **'Shall we let you know?'**
+  String get notPrePromptTitle;
+
+  /// NOT-1 / FR-NOT-02 — says what will be sent AND what will not, because the reason people decline notifications is the fear of the second. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else — no offers, no reminders you didn\'t ask for.'**
+  String get notPrePromptBody;
+
+  /// NOT-1 / FR-NOT-02 — proceeds to the OS prompt. Named as the answer to the question rather than as 'Allow', which is the OS dialog's word.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, tell me'**
+  String get notPrePromptAllow;
+
+  /// NOT-1 / FR-NOT-02 / SEC-10 — declining the PRE-prompt never reaches the OS dialog, which preserves the one chance the OS gives to ask.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get notPrePromptDecline;
+
+  /// NOT-1 / FR-NOT-05 — a notification category the user can control.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary session'**
+  String get notCategorySession;
+
+  /// NOT-1 / FR-NOT-05 — a notification category.
+  ///
+  /// In en, this message translates to:
+  /// **'Your documents'**
+  String get notCategoryDocument;
+
+  /// NOT-1 / FR-NOT-05 — a notification category.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations to sign'**
+  String get notCategoryInvitation;
+
+  /// NOT-1 / FR-NOT-05 — a notification category, for security and sign-in notices.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get notCategoryAccount;
+
+  /// NOT-1 / FR-NOT-05 — the quiet-hours setting, consumed by SET-1.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet hours'**
+  String get notQuietHours;
+
+  /// NOT-1 / FR-NOT-05 — states the window in the user's own time (Asia/Manila, 12-hour) so there is nothing to work out.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages between {from} and {to}.'**
+  String notQuietHoursRange(String from, String to);
+
+  /// NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll still tell you when your notary is ready — that one can\'t wait.'**
+  String get notQuietHoursOverride;
+
+  /// NOT-1 / FR-NOT-06 — the lock-screen title when previews are hidden. The app's name and nothing else.
+  ///
+  /// In en, this message translates to:
+  /// **'QLegal'**
+  String get notLockScreenTitle;
+
+  /// NOT-1 / FR-NOT-06 — the redacted lock-screen body. No document name, no party, no status: a lock screen is visible to whoever picks the phone up.
+  ///
+  /// In en, this message translates to:
+  /// **'You have a new message. Open QLegal to read it.'**
+  String get notLockScreenBody;
+
+  /// NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t send you messages yet'**
+  String get notUnavailableTitle;
+
+  /// NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.'**
+  String get notUnavailableBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

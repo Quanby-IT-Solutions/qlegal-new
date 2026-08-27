@@ -64,5 +64,6 @@ needed-by date passes or a ticket in the current wave depends on it, whichever c
 | #19 (timeline) | Needed at issuance — **escalate at M0 kick-off.** Raised as `WN-001`. |
 | #24 (signing determination) | Needed by M1, blocks a Wave-2 ticket and its Wave-1 designs — **escalate at M0 kick-off** to protect DSG-1's lead time. Raised as `WN-002`. |
 | #2 (focal person) | Needed at issuance; without it no Standard DoD item 1 can be satisfied — **escalate at M0 kick-off.** Raised as `WN-001`. |
+| **FCM/APNs configuration** (`R-03`, not an Annex E number) | **Now due.** NOT-1 was reached in the build sequence on 2026-08-28 and everything not needing the transport is delivered; what remains is Client-supplied configuration plus a sender honouring `docs/integrations/not-1-push-contract.md`. AC-F-05's on-device three-state recording cannot be produced until then, so NOT-1 is PARTIAL and DEL-1 inherits the same ceiling. Raised as `WN-051`. |
 
 All other items are within their needed-by window and are reviewed weekly.

@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/features/notifications/data/notification_store.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
+import 'package:mobile/features/notifications/data/push_registrar.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
+
+part 'notification_centre_route.g.dart';
+
+/// The vault the notification drawer sits in (SEC-05).
+///
+/// Its own provider, on the `documents_`/`onboarding_` precedent, so tests can substitute
+/// an in-memory vault and so the namespace separation from AUTH-1's `auth_` keys stays
+/// visible (D-02).
+@Riverpod(keepAlive: true)
+SecureKeyValueStore notificationStorage(Ref ref) =>
+    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+
+@Riverpod(keepAlive: true)
+NotificationStore notificationStore(Ref ref) =>
+    NotificationStore(ref.watch(notificationStorageProvider));
+
+/// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
+@Riverpod(keepAlive: true)
+PushRegistrar pushRegistrar(Ref ref) => const UnavailablePushRegistrar();
+
+/// The OS permission seam (SEC-10).
+@Riverpod(keepAlive: true)
+NotificationPermission notificationPermission(Ref ref) =>
+    const UnavailableNotificationPermission();
+
+@Riverpod(keepAlive: true)
+PushGateway pushGateway(Ref ref) =>
+    PushGateway(ref.watch(notificationStoreProvider));
+
+/// The deep link a terminated-state launch arrived with (FR-NOT-03).
+///
+/// `keepAlive` and app-wide: the tap happens before any screen exists, so the holder must
+/// outlive every screen that could claim it.
+@Riverpod(keepAlive: true)
+PendingDeepLink pendingDeepLink(Ref ref) => PendingDeepLink();
+
+/// Registers the device and retires the registration on sign-out (FR-NOT-01).
+///
+/// **De-registration is a purge step, not a courtesy.** Signing out on a shared handset
+/// while the device still holds a live push token means the next person receives the last
+/// person's "Your notarized document is ready". `SignOutPurge` runs every step even when
+/// one throws, so a registrar that cannot reach the server still leaves the local token
+/// deleted rather than aborting the purge — see `SignOutPurge.run`.
+@Riverpod(keepAlive: true)
+class PushRegistration extends _$PushRegistration {
+  @override
+  Future<String?> build() async =>
+      ref.read(notificationStoreProvider).readToken();
+
+  /// Called after sign-in (FR-NOT-01).
+  Future<void> register() async {
+    final PushRegistrar registrar = ref.read(pushRegistrarProvider);
+    state = const AsyncValue<String?>.loading();
+    state = await AsyncValue.guard(() async {
+      final String token = await registrar.register();
+      await ref.read(notificationStoreProvider).saveToken(token);
+      return token;
+    });
+  }
+
+  /// Called by the sign-out purge (FR-NOT-01, FR-AU-05).
+  Future<void> deregister() async {
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    final String? token = await store.readToken();
+    try {
+      if (token != null) {
+        await ref.read(pushRegistrarProvider).deregister(token);
+      }
+    } on Object {
+      // **Swallowed here, and only here.** Retiring the token with the server is
+      // best-effort: if it fails, the local drawer is still cleared and the user is still
+      // signed out. `SignOutPurge.run` rethrows the first error it collected, so letting
+      // this escape would report a *failed sign-out* to someone whose session is in fact
+      // gone — the worst of both answers. Every other purge step still reports its own
+      // failures; this is the one whose failure the user cannot act on and does not need
+      // to hear about. That a stale token may survive server-side is R-03's problem, and
+      // is recorded there rather than converted into a scary dialog.
+    } finally {
+      // The local drawer goes whether or not the server could be told. Leaving the token
+      // behind because the network was down would be the wrong half to skip.
+      await store.clear();
+      state = const AsyncValue<String?>.data(null);
+    }
+  }
+}
+
+/// The notification centre's contents (FR-NOT-04).
+@Riverpod(keepAlive: true)
+class NotificationCentre extends _$NotificationCentre {
+  @override
+  Future<NotificationInbox> build() =>
+      ref.read(notificationStoreProvider).readInbox();
+
+  Future<void> markRead(String id) async {
+    final NotificationInbox? current = state.value;
+    if (current == null) return;
+    final NotificationInbox next = current.markRead(id);
+    state = AsyncValue<NotificationInbox>.data(next);
+    await ref.read(notificationStoreProvider).saveInbox(next);
+  }
+
+  /// FR-NOT-04's "Mark all as read". Idempotent — running it on an already-read list
+  /// writes the same list back rather than failing or double-counting.
+  Future<void> markAllRead() async {
+    final NotificationInbox? current = state.value;
+    if (current == null) return;
+    final NotificationInbox next = current.markAllRead();
+    state = AsyncValue<NotificationInbox>.data(next);
+    await ref.read(notificationStoreProvider).saveInbox(next);
+  }
+}
+
+/// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
+@Riverpod(keepAlive: true)
+class NotificationPrePromptState extends _$NotificationPrePromptState {
+  @override
+  Future<NotificationPermissionPolicy> build() async =>
+      NotificationPermissionPolicy(
+        authorization: await ref.read(notificationPermissionProvider).status(),
+        hasDeclinedPrePrompt: await ref
+            .read(notificationStoreProvider)
+            .hasDeclinedPrePrompt(),
+      );
+
+  /// The user said yes to **our** prompt; only now may the OS one appear.
+  Future<void> allow() async {
+    final NotificationPermissionPolicy? policy = state.value;
+    if (policy == null) return;
+    if (!policy.mayRequestSystemDialog(userAcceptedPrePrompt: true)) return;
+    final NotificationAuthorization result = await ref
+        .read(notificationPermissionProvider)
+        .request();
+    state = AsyncValue<NotificationPermissionPolicy>.data(
+      NotificationPermissionPolicy(
+        authorization: result,
+        hasDeclinedPrePrompt: policy.hasDeclinedPrePrompt,
+      ),
+    );
+    if (result == NotificationAuthorization.granted) {
+      await ref.read(pushRegistrationProvider.notifier).register();
+    }
+  }
+
+  /// "Not now". Remembered, so the same moment does not ask again on the next visit.
+  Future<void> decline() async {
+    final NotificationPermissionPolicy? policy = state.value;
+    if (policy == null) return;
+    await ref.read(notificationStoreProvider).declinePrePrompt();
+    state = AsyncValue<NotificationPermissionPolicy>.data(
+      NotificationPermissionPolicy(
+        authorization: policy.authorization,
+        hasDeclinedPrePrompt: true,
+      ),
+    );
+  }
+}
+
+/// Annex A-2 screen 11, wired (NOT-1).
+class NotificationCentreRoute extends ConsumerWidget {
+  const NotificationCentreRoute({super.key, required this.onFollowDeepLink});
+
+  /// Navigation is the caller's, not this screen's — the router owns where a path leads.
+  final void Function(String path) onFollowDeepLink;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<NotificationInbox> inbox = ref.watch(
+      notificationCentreProvider,
+    );
+    final AsyncValue<NotificationPermissionPolicy> policy = ref.watch(
+      notificationPrePromptStateProvider,
+    );
+
+    return inbox.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (Object error, StackTrace stack) => QErrorView(
+        failure: FailureMapper.map(error),
+        onRetry: () => ref.invalidate(notificationCentreProvider),
+      ),
+      data: (NotificationInbox value) => NotificationCentreScreen(
+        inbox: value,
+        now: DateTime.now(),
+        // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
+        // it is a moment at which asking is not an interruption. First launch is not a
+        // `PermissionMoment` at all, so no code path can ask there.
+        prePromptMoment:
+            policy.value?.mayPrompt(
+                  PermissionMoment.notificationCentreOpened,
+                ) ==
+                true
+            ? PermissionMoment.notificationCentreOpened
+            : null,
+        onAllowNotifications: () =>
+            ref.read(notificationPrePromptStateProvider.notifier).allow(),
+        onDeclineNotifications: () =>
+            ref.read(notificationPrePromptStateProvider.notifier).decline(),
+        isPushUnavailable:
+            policy.value?.authorization == NotificationAuthorization.unknown,
+        onMarkAllRead: () =>
+            ref.read(notificationCentreProvider.notifier).markAllRead(),
+        onOpen: (AppNotification notification) {
+          ref
+              .read(notificationCentreProvider.notifier)
+              .markRead(notification.id);
+          final String? path = notification.deepLink;
+          if (path != null) onFollowDeepLink(path);
+        },
+      ),
+    );
+  }
+}
