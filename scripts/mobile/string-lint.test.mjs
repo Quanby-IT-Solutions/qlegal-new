@@ -542,3 +542,20 @@ test("letters that come from an interpolation are not hard-coded copy", async ()
 		1
 	)
 })
+
+test("NFR-LOC-01 — two catalogue messages joined by a newline are not copy", () => {
+	// Found by ONB-1: the source of a newline contains the letter "n", so a string that
+	// was nothing but two correctly-externalised messages read as hard-coded copy.
+	assert.equal(isDisplayText("${l10n.intro}\\n\\n${l10n.reassurance}"), false)
+})
+
+test("NFR-LOC-01 — a bare escape sequence is not copy", () => {
+	for (const value of ["\\n", "\\t", "\\r\\n", "\\u{1F44B}", "\\x20"]) {
+		assert.equal(isDisplayText(value), false, value)
+	}
+})
+
+test("NFR-LOC-01 — real copy beside an escape or interpolation is still caught", () => {
+	assert.equal(isDisplayText("${count} documents ready"), true)
+	assert.equal(isDisplayText("Hello\\n\\nthere"), true)
+})

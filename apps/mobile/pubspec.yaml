@@ -54,8 +54,11 @@ dependencies:
   # Feature tour / showcase
   showcaseview: ^5.0.1
 
-  # Local push notifications
-  awesome_notifications: ^0.11.0
+  # NOT-1 will reintroduce a notification plugin. `awesome_notifications` was removed at
+  # ONB-1: merely registering it prompts for iOS notification authorization, because its
+  # constructor syncs the app badge and setting a badge requires that permission. That put
+  # a system dialog over a blank app on first launch, which SEC-10 and ONB-1's third
+  # acceptance criterion both forbid. No Dart-side configuration avoids it — see WN-026.
   url_launcher: ^6.3.2
 
 dev_dependencies:
@@ -63,6 +66,11 @@ dev_dependencies:
     sdk: flutter
 
   flutter_lints: ^6.0.0
+
+  # NFR-REL-04: the integration test of the primary end-to-end journey. Armed by the
+  # coverage gate the moment the first real onboarding screen landed (ONB-1).
+  integration_test:
+    sdk: flutter
 
   # FND-6: SF-23's timeouts are minutes long, so the tests drive a virtual clock rather
   # than waiting. Already present transitively via flutter_test; declared because it is

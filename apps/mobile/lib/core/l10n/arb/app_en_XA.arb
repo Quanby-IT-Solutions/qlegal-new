@@ -127,5 +127,8 @@
   "shellTimeoutContinueAction": "«Î'm šţîļļ ĥéřé ng ang»",
   "shellTimeoutExpiredTitle": "«Ŵé çļôšéð ţĥîš ţô ķéép îţ šéçûřé ng ang mga sa»",
   "shellTimeoutExpiredBody": "«Évéřÿţĥîñğ ÿôû éñţéřéð îš šţîļļ ĥéřé. Pîçķ ûp ŵĥéřé ÿôû ļéfţ ôff. ng ang mga sa ay at ito para»",
-  "shellOfflineIndicatorSemantics": "«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»"
+  "shellOfflineIndicatorSemantics": "«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»",
+  "onbWelcomeSignInPrompt": "«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»",
+  "onbWelcomeSignInAction": "«Šîğñ îñ ng»",
+  "onbStepWelcome": "«Ŵéļçômé ng»"
 }

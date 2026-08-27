@@ -29,6 +29,19 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// every screen and SF-28 forbids hiding it behind a menu, gesture or scroll. Something had
 /// to be drawn; the placement is submitted for DSG-1 approval rather than settled here.
 class SupportScope extends ConsumerStatefulWidget {
+  /// The vertical room the persistent affordance occupies at the bottom of the screen.
+  ///
+  /// Published so a screen with a **pinned bottom action** can reserve it rather than be
+  /// overlapped. Found by ONB-1: the affordance floats bottom-right over the route, which
+  /// is correct on a scrolling screen and wrong the moment a full-width primary button is
+  /// pinned to the bottom — the two occupy the same pixels and the affordance wins,
+  /// covering the one action the screen exists to offer.
+  ///
+  /// FND-4 owns the number because FND-4 owns the button. `QFormLayout` consumes it, so
+  /// every screen using the shared layout is clear of it without knowing why.
+  static const double reservedGutter =
+      AppSizing.minTouchTarget + AppSpacing.md * 2;
+
   const SupportScope({
     super.key,
     required this.child,

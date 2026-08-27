@@ -120,6 +120,14 @@ export function isDisplayText(value) {
 	const withoutInterpolations = value
 		.replace(/\$\{[^}]*\}/g, "")
 		.replace(/\$\w+/g, "")
+		// Escape sequences are layout, not copy. Found by ONB-1: a string that is nothing
+		// but two catalogue messages joined by `\n\n` was flagged as hard-coded, because
+		// the source of a newline contains the letter "n". A gate that fires on the
+		// separator between two correctly-externalised messages teaches people that the
+		// right thing looks wrong.
+		.replace(/\\u\{[0-9a-fA-F]+\}/g, "")
+		.replace(/\\x[0-9a-fA-F]{2}/g, "")
+		.replace(/\\[nrtbfv0'"$\\]/g, "")
 	return /\p{L}/u.test(withoutInterpolations)
 }
 

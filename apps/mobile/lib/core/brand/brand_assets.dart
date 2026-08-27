@@ -12,8 +12,8 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 ///
 /// **What is still missing is Qee.** The mascot appears in eight distinct poses across
 /// Annex A and Annex A-2 and exists nowhere in this repository. DES-10 forbids drawing
-/// one, so no stand-in is provided and `QGuidanceSlot` continues to render correctly with
-/// none. See `onb-brand-asset-manifest.md` and open item #13.
+/// one, so no stand-in is provided: [QMascotSlot] reserves the space and draws nothing
+/// until the pack lands. See `onb-brand-asset-manifest.md`, open item #13 and `WN-025`.
 class BrandAssets {
   const BrandAssets._();
 

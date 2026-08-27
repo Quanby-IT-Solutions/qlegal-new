@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/support/support_scope.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// A form page whose primary action stays reachable with the keyboard open (SF-13).
@@ -46,45 +47,88 @@ class QFormLayout extends StatelessWidget {
 
   final EdgeInsets padding;
 
+  /// The most of the viewport the pinned action region may take before it scrolls.
+  ///
+  /// Above this the content area would be squeezed to nothing, which trades one
+  /// unreachable thing for another.
+  static const double maxPinnedFraction = 0.6;
+
   @override
   Widget build(BuildContext context) {
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Column(
-      children: <Widget>[
-        Expanded(
-          child: SingleChildScrollView(
-            // Always scrollable: a screen that fits at 100% and not at 200% should not
-            // change its interaction model between the two.
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: padding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: children,
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return Column(
+          children: <Widget>[
+            Expanded(
+              child: SingleChildScrollView(
+                // Always scrollable: a screen that fits at 100% and not at 200% should
+                // not change its interaction model between the two.
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: children,
+                ),
+              ),
             ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.only(
-            left: padding.left,
-            right: padding.right,
-            bottom: padding.bottom + keyboardInset,
-            top: AppSpacing.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              primaryAction,
-              if (secondaryAction != null) ...<Widget>[
-                const SizedBox(height: AppSizing.minNeighbourSpacing),
-                secondaryAction!,
-              ],
-            ],
-          ),
-        ),
-      ],
+
+            // The pinned region: a **non-flex** child, so the Column gives it its natural
+            // height and hands the remainder to the content above.
+            //
+            // It was briefly a `Flexible`, which looked equivalent and was not: `Expanded`
+            // and `Flexible` both default to flex 1, so the two split the viewport evenly
+            // and the action landed halfway down the screen, behind the keyboard. Caught
+            // by this file's own SF-13 tests.
+            //
+            // The cap and the internal scroll are what ONB-1 needed at the 3.1× guard
+            // rail: a primary button whose label wraps to three lines, above a two-line
+            // subordinate action, is taller than the viewport, and the Column then
+            // overflowed with nothing left for the content. Pinning the action is what
+            // SF-13 asks for; pinning it at any height is what breaks.
+            // The keyboard inset is applied *outside* the cap, and the cap is computed
+            // from what remains above the keyboard. Putting the inset inside the cap
+            // makes the keyboard eat the room the button needs — the region stays within
+            // its budget and the action sits just below the fold, which is the defect
+            // this whole layout exists to prevent.
+            Padding(
+              padding: EdgeInsets.only(bottom: keyboardInset),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      (constraints.maxHeight - keyboardInset) *
+                      maxPinnedFraction,
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.only(
+                    left: padding.left,
+                    right: padding.right,
+                    // FND-4's persistent affordance floats bottom-right over every route.
+                    // Without this reservation it lands on top of the pinned action —
+                    // covering the one control the screen exists to offer. FND-4 owns the
+                    // number; this consumes it, so no screen has to know.
+                    bottom: padding.bottom + SupportScope.reservedGutter,
+                    top: AppSpacing.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      primaryAction,
+                      if (secondaryAction != null) ...<Widget>[
+                        const SizedBox(height: AppSizing.minNeighbourSpacing),
+                        secondaryAction!,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

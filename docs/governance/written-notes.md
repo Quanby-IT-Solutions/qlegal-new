@@ -985,3 +985,131 @@ contract.
 Neither blocks ONB-1 any longer for its session dependency — `hasValidSession` exists and
 the router can read it. ONB-1's own blocker is open item #13 (`WN-022`), which is untouched
 by this.
+
+---
+
+## WN-025 — Client direction: onboarding proceeds with the Qee slot empty
+
+**Raised by:** ONB-1 · **TOR:** DES-08, DES-10, DES-36 · **Open item:** #13
+**Status: Client-directed. Recorded for the consequence, not for the decision.**
+
+**The direction.** The Client directed on 2026-08-27 that onboarding proceed with a
+placeholder for Qee — "blank for now, we can attach later" — rather than waiting for the
+asset pack. That is the Client's call to make and it is not questioned here. What follows
+is what it means, which is the Developer's obligation to state (DES-04).
+
+**What was built, and what deliberately was not.** `QMascotSlot` **reserves space and draws
+nothing**. No owl was drawn, no outline, no shimmer, no "image failed to load" box. Three
+reasons:
+
+1. **DES-10 forbids redrawing or re-posing Qee.** A drawn placeholder is a redraw, and a
+   good-looking one is worse than a bad one because it survives review.
+2. **A visible placeholder on a first-launch screen reads to a user as something broken**
+   and to a reviewer as a design decision. Neither is true.
+3. **Reserving the space means the artwork drops in without a layout change.** The screens
+   can be built, measured at every text scale and laid out against Annex A now; when the
+   pack lands, `QMascotSlot.hasArtwork` flips in one place and every screen gains its
+   mascot. A test asserts it is still `false`, so artwork cannot arrive half-wired.
+
+All eight poses are declared as `QeePose` values with their file paths, so the pack is a
+drop-in rather than eight code changes.
+
+**The consequence, stated plainly.** Annex A is a **binding** design reference (DES-01) and
+DES-36 makes non-conformance to one an **S2 by definition**. Every onboarding screen that
+Annex A draws with Qee — screens 1, 4, 5, 6, 7, 9 and 10, plus Annex A-2's home and empty
+states — **will not match its reference until the pack arrives.** Therefore:
+
+* **Design Conformance sign-off (QA-1, D-11) for those screens is deferred, not passed.**
+  Each carries a known, recorded, single-cause mismatch. Signing them off now would record
+  a conformance that does not exist.
+* **The M2 gate condition "zero open S1/S2" is affected.** If the pack has not landed by
+  M2, these are open S2s by DES-36's own definition. They close the moment the assets do,
+  with no code change — but they do not close on their own.
+* **UAT and senior-user testing (QA-3) see screens with a gap where the guide should be.**
+  Qee is the reassurance mechanism for an anxious first-time user, so testing without it
+  measures a different experience from the one that ships.
+
+**Recommendation.** Proceed as directed, and treat the asset pack as an M2 gate item rather
+than a backlog item. `onb-brand-asset-manifest.md` §3 lists the eight poses; §6 lists the
+three remaining questions. **The lockup half of open item #13 is already resolved** — the
+mark was found in the Client's own web app and now ships.
+
+---
+
+## WN-026 — SEC-10 was breached on first launch, and only a real first launch showed it
+
+**Raised by:** ONB-1 · **TOR:** SEC-10, FR-ON-01, ONB-1 AC 3 · **Risk:** `R-18`
+**Status: fixed. Recorded because of how it was found.**
+
+**The defect.** `main.dart` called `NotificationService.initialize()` before `runApp`, and
+that method called `requestPermissionToSendNotifications()`. On a freshly installed device
+the iOS notification dialog therefore appeared **over a blank app**, before the welcome
+screen had rendered.
+
+SEC-10 forbids it. ONB-1's third acceptance criterion states it as a criterion of its own.
+FR-ON-01 calls it out as "critically" so. It was in the Turbo Template scaffolding from the
+start and had survived every review, every gate and every test to this point.
+
+**Why nothing caught it.** Three layers each missed it for a different reason, and the
+pattern is the useful part:
+
+| Layer | Why it missed |
+|---|---|
+| The widget test I wrote for AC 3 | It watched permission channels *while the screen was mounted*. The prompt fired from `main()`, before any screen existed |
+| Eight prior `flutter run` checks in this build | The simulator had already answered the dialog. **iOS never asks twice** |
+| Every gate | None inspects app bootstrap for permission requests |
+
+It took uninstalling the app and launching genuinely fresh. That is now the routine for any
+criterion about *first* launch: a device that has answered a permission dialog cannot
+demonstrate a permission defect.
+
+**The fix.** Startup no longer touches the notification layer at all. `NOT-1` — whose title
+is "Push and in-app notifications with **contextual** permission" — starts it at a moment
+the user has been told what it is for. A permission dialog with no context is one people
+decline, and on iOS a declined notification permission **cannot be asked for again**; the
+app must send them to Settings. So the worst possible moment to ask was the moment this
+code asked.
+
+`awesome_notifications` was also removed from the dependency set: nothing uses it before
+NOT-1, and a plugin whose registration path touches notification APIs is not worth carrying
+for a Wave-3 feature.
+
+**One thing not proven, stated as such.** After removing the explicit request I saw the
+dialog again on two further runs, and concluded that plugin registration alone must prompt.
+That conclusion is **not supported**: a stuck simulator alert from the earlier runs — never
+dismissed, because I never tapped it — was still on screen and confounded both
+observations. A reboot cleared it. What is certain is that our own code requested the
+permission and no longer does; whether registration alone would have prompted was never
+isolated. The plugin removal stands on its own merits rather than on that reasoning.
+
+**Recommendation.** Add "install fresh, then launch" to the QA-5 negative-path plan for
+every permission-related criterion (SEC-10, and ONB-8/ONB-9's camera prompts). It is the
+only configuration in which these defects are visible.
+
+---
+
+## WN-027 — The persistent help affordance covered the primary action
+
+**Raised by:** ONB-1 · **TOR:** SF-11, SF-27, FR-GEN-01 · **Related:** `WN-017`
+
+**The defect.** FND-4's affordance floats bottom-right above every route — correct on a
+scrolling screen, and wrong the moment a screen pins a full-width primary action to the
+bottom. On Annex A screen 1 the two occupied the same pixels and "Get help" won, covering
+"Let's get started": the one control the screen exists to offer.
+
+No screen with a pinned bottom action existed until ONB-1, so nothing had exercised the
+combination. Found by looking at the running app, not by a test.
+
+**The fix, and where it lives.** `SupportScope` now publishes `reservedGutter` — FND-4 owns
+the number because FND-4 owns the button — and `QFormLayout` reserves it beneath the pinned
+action. Every screen on the shared layout is clear of it without knowing why, which is the
+same reasoning that put the affordance above the Navigator in the first place. A regression
+test asserts the primary action clears the gutter at the smallest supported width.
+
+**This is more evidence for `WN-017`, not a replacement for it.** That note already records
+that Annex A draws no support affordance on screens 1–10 while SF-27 requires one on every
+screen, and submits the placement for DSG-1. The collision is what that unresolved question
+looks like in practice: the Developer chose bottom-right, and bottom-right is where the
+approved design puts its primary button. **DSG-1's answer should state where the affordance
+sits on a screen with a pinned action**, because reserving a gutter is a workaround for a
+placement nobody has approved.

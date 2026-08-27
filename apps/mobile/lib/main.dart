@@ -1,4 +1,3 @@
-import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
@@ -6,16 +5,31 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
-import 'package:mobile/services/notifications/notification_service.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// **The notification layer is deliberately not started here (SEC-10).**
+///
+/// `AwesomeNotifications().initialize` asks iOS for notification authorization as part of
+/// registering its channels, so calling it before `runApp` put a system permission dialog
+/// over a blank app on the very first launch. ONB-1's third acceptance criterion and
+/// SEC-10 both forbid that, and FR-ON-01 calls it out as "critically" so.
+///
+/// Removing the request from our own wrapper was not enough — the prompt came from the
+/// plugin's own initialisation — so the whole call is deferred. Nothing in onboarding
+/// sends a notification, and **NOT-1** ("Push and in-app notifications with *contextual*
+/// permission") starts the layer at the point the user has been told what it is for.
+/// The plugin itself was removed: merely registering `awesome_notifications` prompts,
+/// because its constructor syncs the app badge and setting an iOS badge requires
+/// notification authorization. No Dart-side configuration avoids that, so **NOT-1**
+/// ("Push and in-app notifications with *contextual* permission") reintroduces a
+/// notification plugin when it needs one — see `WN-026`.
+///
+/// Verified on a freshly installed simulator, which is the only place this is visible: a
+/// device that has already answered the dialog never shows it again.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize awesome_notifications before runApp so channels are registered.
-  await NotificationService.instance.initialize();
 
   // Initialize services in parallel for faster startup
   final results = await Future.wait([
@@ -48,34 +62,4 @@ Future<void> main() async {
   CrashReporter(() => container.read(analyticsServiceProvider)).install();
 
   runApp(UncontrolledProviderScope(container: container, child: const App()));
-
-  // Set up notification action listeners after runApp so navigation and
-  // UI updates work correctly when the user taps a notification.
-  await NotificationService.instance.setListeners(
-    onAction: _handleNotificationAction,
-  );
-}
-
-/// Global handler for notification tap and action button events.
-///
-/// This runs on the main isolate after [runApp], so it has access to the
-/// navigator and can route the user to the appropriate screen. Extend this
-/// function to add routing logic based on the payload.
-@pragma('vm:entry-point')
-Future<void> _handleNotificationAction(ReceivedAction receivedAction) async {
-  final payload = receivedAction.payload;
-  if (payload == null) return;
-
-  final screen = payload['screen'];
-  debugPrint(
-    'Notification action received: '
-    'buttonKey=${receivedAction.buttonKeyPressed}, '
-    'screen=$screen',
-  );
-
-  // TODO: Add navigation logic here once a global navigator key is available.
-  // Example:
-  // if (screen == 'todos') {
-  //   navigatorKey.currentState?.pushNamed('/todos');
-  // }
 }

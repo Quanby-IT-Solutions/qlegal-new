@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
 import 'package:mobile/features/home/presentation/screens/home_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 part 'app_router.g.dart';
 
@@ -17,6 +19,9 @@ class AppRoutes {
   AppRoutes._();
 
   static const onboarding = '/onboarding';
+
+  /// ONB-1 — Annex A screen 1. The first screen a user without a session sees.
+  static const welcome = '/onboarding/welcome';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -40,6 +45,11 @@ GoRouter appRouter(Ref ref) {
   ref.listen(hasCompletedOnboardingProvider, (_, _) {
     refreshNotifier.value++;
   });
+  // AUTH-1: expiry, sign-out and session issuance all re-run the redirect, so a session
+  // ending mid-task moves the user without a screen having to notice.
+  ref.listen(hasValidSessionProvider, (_, _) {
+    refreshNotifier.value++;
+  });
 
   final router = GoRouter(
     initialLocation: AppRoutes.home,
@@ -49,18 +59,24 @@ GoRouter appRouter(Ref ref) {
       final isOnboardingDone = ref.read(hasCompletedOnboardingProvider);
       final authState = ref.read(authStateProvider);
       final isAuthenticated = !authState.isLoading && authState.value != null;
+      final hasSession = ref.read(hasValidSessionProvider);
+      final isOnWelcome = state.matchedLocation == AppRoutes.welcome;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
       final isOnAuthRoute = isOnLogin || isOnRegister;
 
-      // 1. Not done with onboarding → force onboarding
-      if (!isOnboardingDone) {
-        return isOnOnboarding ? null : AppRoutes.onboarding;
+      // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees
+      // onboarding again. Read from AUTH-1's session layer rather than from the template
+      // auth state: D-02 makes that notifier the one thing guarded routes consult, and
+      // two sources of truth about whether someone is signed in is how a user ends up
+      // half-authenticated.
+      if (!isOnboardingDone && !hasSession) {
+        return isOnWelcome || isOnOnboarding ? null : AppRoutes.welcome;
       }
 
-      // 2. Done with onboarding but still on onboarding page → go to login
-      if (isOnOnboarding) {
+      // 2. Done with onboarding but still on an onboarding page → move on
+      if (isOnOnboarding || isOnWelcome) {
         return isAuthenticated ? AppRoutes.home : AppRoutes.login;
       }
 
@@ -77,6 +93,19 @@ GoRouter appRouter(Ref ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: AppRoutes.welcome,
+        name: AppRoutes.welcome,
+        builder: (context, state) => WelcomeScreen(
+          onGetStarted: () => context.go(AppRoutes.onboarding),
+          // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
+          onSignIn: () => context.go(AppRoutes.login),
+          // AC 4 scopes the entry to a *returning* user. Someone who has never opened the
+          // app has no account to sign in to, and offering one is a question they cannot
+          // answer — so it appears only once onboarding has been seen before.
+          showSignIn: ref.read(hasCompletedOnboardingProvider),
+        ),
+      ),
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => const OnboardingScreen(),

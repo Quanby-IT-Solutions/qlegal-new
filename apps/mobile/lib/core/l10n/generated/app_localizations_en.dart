@@ -439,6 +439,15 @@ class AppL10nEn extends AppL10n {
   @override
   String get shellOfflineIndicatorSemantics =>
       'You are offline. Your work is saved.';
+
+  @override
+  String get onbWelcomeSignInPrompt => 'Already have an account?';
+
+  @override
+  String get onbWelcomeSignInAction => 'Sign in';
+
+  @override
+  String get onbStepWelcome => 'Welcome';
 }
 
 /// The translations for English (`en_XA`).
@@ -900,4 +909,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get shellOfflineIndicatorSemantics =>
       '«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»';
+
+  @override
+  String get onbWelcomeSignInPrompt => '«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»';
+
+  @override
+  String get onbWelcomeSignInAction => '«Šîğñ îñ ng»';
+
+  @override
+  String get onbStepWelcome => '«Ŵéļçômé ng»';
 }

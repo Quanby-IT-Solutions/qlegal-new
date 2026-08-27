@@ -857,6 +857,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You are offline. Your work is saved.'**
   String get shellOfflineIndicatorSemantics;
+
+  /// ONB-1 — AC 4 requires a visually subordinate sign-in entry for a returning user without a session. Annex A screen 1 does not draw one (conflict raised as WN-022), so the wording is Developer-authored pending the Copy Deck and the placement is submitted for DSG-1.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account?'**
+  String get onbWelcomeSignInPrompt;
+
+  /// ONB-1 — the subordinate sign-in action. Rendered as a tertiary control at full touch-target size (SF-10), so it is subordinate in weight without being harder to hit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get onbWelcomeSignInAction;
+
+  /// ONB-1 — the step name in the onboarding progress indicator, verbatim from Annex A screen 1 ("1 Welcome").
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
+  String get onbStepWelcome;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
