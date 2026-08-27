@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -105,6 +106,12 @@ class AppRoutes {
 
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
+
+  /// SET-1 — Settings, and the three screens it leads to.
+  static const settings = '/settings';
+  static const settingsLanguage = '/settings/language';
+  static const settingsNotifications = '/settings/notifications';
+  static const settingsPrivacy = '/settings/privacy';
 
   /// DEL-1 — Annex A-2 screen 9, the completion screen.
   static const deliveryCompleted = '/document/completed';
@@ -389,6 +396,42 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestPayment,
         name: AppRoutes.requestPayment,
         builder: (context, state) => const PaymentRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        name: AppRoutes.settings,
+        builder: (context, state) => SettingsRoute(
+          onLanguage: () => context.go(AppRoutes.settingsLanguage),
+          onNotifications: () => context.go(AppRoutes.settingsNotifications),
+          onPrivacy: () => context.go(AppRoutes.settingsPrivacy),
+          // FND-4's channel, not a second one: SET-1's "Contact us" and the persistent
+          // support affordance must reach the same place, or the hotline changes in one
+          // and not the other.
+          onContact: () => context.go(AppRoutes.help),
+          onVerifyIdentity: () => context.go(AppRoutes.identityIntro),
+          onBack: () => context.go(AppRoutes.home),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsLanguage,
+        name: AppRoutes.settingsLanguage,
+        builder: (context, state) =>
+            LanguageRoute(onBack: () => context.go(AppRoutes.settings)),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsNotifications,
+        name: AppRoutes.settingsNotifications,
+        builder: (context, state) => NotificationPreferencesRoute(
+          onBack: () => context.go(AppRoutes.settings),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsPrivacy,
+        name: AppRoutes.settingsPrivacy,
+        builder: (context, state) => PrivacyRoute(
+          onContact: () => context.go(AppRoutes.help),
+          onBack: () => context.go(AppRoutes.settings),
+        ),
       ),
       GoRoute(
         path: AppRoutes.deliveryCompleted,

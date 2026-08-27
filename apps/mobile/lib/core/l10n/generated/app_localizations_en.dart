@@ -2289,6 +2289,155 @@ class AppL10nEn extends AppL10n {
   @override
   String get delSignedPendingBody =>
       'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.';
+
+  @override
+  String get setTitle => 'Settings';
+
+  @override
+  String get setSectionDisplay => 'How the app looks';
+
+  @override
+  String get setSectionFeedback => 'Sounds and vibration';
+
+  @override
+  String get setSectionPrivacy => 'Privacy and my data';
+
+  @override
+  String get setSectionAbout => 'About this app';
+
+  @override
+  String get setLanguage => 'Language';
+
+  @override
+  String get setLanguageChoose => 'Choose your language';
+
+  @override
+  String get setLanguageApplies =>
+      'The app changes language straight away. You can change it back any time.';
+
+  @override
+  String get setNotifications => 'Notifications';
+
+  @override
+  String get setNotificationsSubtitle => 'Manage what we send you';
+
+  @override
+  String get setHaptics => 'Vibration';
+
+  @override
+  String get setHapticsSubtitle => 'A short buzz when something finishes.';
+
+  @override
+  String get setSounds => 'Sounds';
+
+  @override
+  String get setSoundsSubtitle => 'A short tone when something finishes.';
+
+  @override
+  String get setPrivacySubtitle => 'Consents, my data, delete account';
+
+  @override
+  String get setLegal => 'Terms and Privacy Notice';
+
+  @override
+  String get setLegalUnavailable =>
+      'The final wording is being prepared. Contact us and we\'ll send you a copy.';
+
+  @override
+  String setVersion(String version, String build) {
+    return 'Version $version ($build)';
+  }
+
+  @override
+  String get setContact => 'Contact us';
+
+  @override
+  String get setSignOut => 'Sign out';
+
+  @override
+  String get setSignOutConfirmTitle => 'Sign out of QLegal?';
+
+  @override
+  String get setSignOutConfirmBody =>
+      'Your documents and messages will be removed from this phone. They stay safe in your account, and you\'ll see them again when you sign back in.';
+
+  @override
+  String get setProfileVerified => 'Identity verified';
+
+  @override
+  String get setProfileUnverified => 'Identity not verified yet';
+
+  @override
+  String get setProfileVerify => 'Verify my identity';
+
+  @override
+  String get setProfileNameUnavailable => 'Your account';
+
+  @override
+  String get setLegalNameEdit => 'Change my legal name';
+
+  @override
+  String get setLegalNameWarning =>
+      'Changing your legal name may mean verifying your identity again, because the name on your documents has to match your ID.';
+
+  @override
+  String get setRightsHeading => 'Your rights over your data';
+
+  @override
+  String get setRightConsents => 'See what I agreed to';
+
+  @override
+  String get setRightConsentsConsequence =>
+      'Shows the date you agreed and what each agreement covers. Nothing changes by looking.';
+
+  @override
+  String get setRightWithdraw => 'Withdraw an agreement';
+
+  @override
+  String get setRightWithdrawConsequence =>
+      'Some agreements can\'t be withdrawn while a notarization is in progress, because the law requires us to keep the record. We\'ll tell you which before anything changes.';
+
+  @override
+  String get setRightCopy => 'Get a copy of my data';
+
+  @override
+  String get setRightCopyConsequence =>
+      'We\'ll prepare a file with the information we hold about you and tell you when it\'s ready. Nothing is deleted.';
+
+  @override
+  String get setRightDelete => 'Delete my account';
+
+  @override
+  String get setRightDeleteConsequence =>
+      'Your account and everything in it are removed. Notarized documents already issued stay valid, and we may have to keep the notarial record — the law requires it. This can\'t be undone.';
+
+  @override
+  String get setRightsUnavailableTitle =>
+      'These requests aren\'t switched on yet';
+
+  @override
+  String get setRightsUnavailableBody =>
+      'Your rights still apply. Contact us and we\'ll take your request and send you a receipt.';
+
+  @override
+  String get setReceiptTitle => 'We\'ve got your request';
+
+  @override
+  String setReceiptBody(String reference) {
+    return 'Reference $reference. Keep this — it\'s how you can ask us about your request.';
+  }
+
+  @override
+  String setConsentRecordedOn(String date) {
+    return 'Agreed on $date';
+  }
+
+  @override
+  String get setConsentsUnavailable =>
+      'We can\'t show your agreements here yet. Contact us and we\'ll send you what we hold.';
+
+  @override
+  String get commonSelected => 'Selected';
 }
 
 /// The translations for English (`en_XA`).
@@ -4655,4 +4804,156 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get delSignedPendingBody =>
       '«Ŵĥéñ šîğñîñğ îš áváîļábļé, á šîğñéð ðôçûméñţ ŵîļļ áppéář ôñ ţĥîš šçřééñ îñ ţĥé šámé ŵáÿ. Ŵĥáţ îţ šĥôŵš ŵîļļ ðépéñð ôñ ţĥé šéřvîçé çĥôšéñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get setTitle => '«Šéţţîñğš ng ang»';
+
+  @override
+  String get setSectionDisplay => '«Ĥôŵ ţĥé ápp ļôôķš ng ang»';
+
+  @override
+  String get setSectionFeedback => '«Šôûñðš áñð vîbřáţîôñ ng ang mga»';
+
+  @override
+  String get setSectionPrivacy => '«Přîváçÿ áñð mÿ ðáţá ng ang mga»';
+
+  @override
+  String get setSectionAbout => '«Ábôûţ ţĥîš ápp ng ang»';
+
+  @override
+  String get setLanguage => '«Ļáñğûáğé ng ang»';
+
+  @override
+  String get setLanguageChoose => '«Çĥôôšé ÿôûř ļáñğûáğé ng ang mga»';
+
+  @override
+  String get setLanguageApplies =>
+      '«Ţĥé ápp çĥáñğéš ļáñğûáğé šţřáîğĥţ áŵáÿ. Ÿôû çáñ çĥáñğé îţ báçķ áñÿ ţîmé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get setNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get setNotificationsSubtitle => '«Máñáğé ŵĥáţ ŵé šéñð ÿôû ng ang mga»';
+
+  @override
+  String get setHaptics => '«Vîbřáţîôñ ng ang»';
+
+  @override
+  String get setHapticsSubtitle =>
+      '«Á šĥôřţ bûžž ŵĥéñ šôméţĥîñğ fîñîšĥéš. ng ang mga sa ay»';
+
+  @override
+  String get setSounds => '«Šôûñðš ng»';
+
+  @override
+  String get setSoundsSubtitle =>
+      '«Á šĥôřţ ţôñé ŵĥéñ šôméţĥîñğ fîñîšĥéš. ng ang mga sa ay»';
+
+  @override
+  String get setPrivacySubtitle =>
+      '«Çôñšéñţš, mÿ ðáţá, ðéļéţé áççôûñţ ng ang mga sa»';
+
+  @override
+  String get setLegal => '«Ţéřmš áñð Přîváçÿ Ñôţîçé ng ang mga»';
+
+  @override
+  String get setLegalUnavailable =>
+      '«Ţĥé fîñáļ ŵôřðîñğ îš béîñğ přépářéð. Çôñţáçţ ûš áñð ŵé\'ļļ šéñð ÿôû á çôpÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String setVersion(String version, String build) {
+    return '«Véřšîôñ $version ($build) ng ang»';
+  }
+
+  @override
+  String get setContact => '«Çôñţáçţ ûš ng ang»';
+
+  @override
+  String get setSignOut => '«Šîğñ ôûţ ng ang»';
+
+  @override
+  String get setSignOutConfirmTitle => '«Šîğñ ôûţ ôf QĻéğáļ? ng ang mga»';
+
+  @override
+  String get setSignOutConfirmBody =>
+      '«Ÿôûř ðôçûméñţš áñð méššáğéš ŵîļļ bé řémôvéð fřôm ţĥîš pĥôñé. Ţĥéÿ šţáÿ šáfé îñ ÿôûř áççôûñţ, áñð ÿôû\'ļļ šéé ţĥém áğáîñ ŵĥéñ ÿôû šîğñ báçķ îñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get setProfileVerified => '«Îðéñţîţÿ véřîfîéð ng ang»';
+
+  @override
+  String get setProfileUnverified => '«Îðéñţîţÿ ñôţ véřîfîéð ÿéţ ng ang mga»';
+
+  @override
+  String get setProfileVerify => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
+
+  @override
+  String get setProfileNameUnavailable => '«Ÿôûř áççôûñţ ng ang»';
+
+  @override
+  String get setLegalNameEdit => '«Çĥáñğé mÿ ļéğáļ ñámé ng ang mga»';
+
+  @override
+  String get setLegalNameWarning =>
+      '«Çĥáñğîñğ ÿôûř ļéğáļ ñámé máÿ méáñ véřîfÿîñğ ÿôûř îðéñţîţÿ áğáîñ, béçáûšé ţĥé ñámé ôñ ÿôûř ðôçûméñţš ĥáš ţô máţçĥ ÿôûř ÎÐ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get setRightsHeading => '«Ÿôûř řîğĥţš ôvéř ÿôûř ðáţá ng ang mga»';
+
+  @override
+  String get setRightConsents => '«Šéé ŵĥáţ Î áğřééð ţô ng ang mga»';
+
+  @override
+  String get setRightConsentsConsequence =>
+      '«Šĥôŵš ţĥé ðáţé ÿôû áğřééð áñð ŵĥáţ éáçĥ áğřééméñţ çôvéřš. Ñôţĥîñğ çĥáñğéš bÿ ļôôķîñğ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get setRightWithdraw => '«Ŵîţĥðřáŵ áñ áğřééméñţ ng ang mga»';
+
+  @override
+  String get setRightWithdrawConsequence =>
+      '«Šômé áğřééméñţš çáñ\'ţ bé ŵîţĥðřáŵñ ŵĥîļé á ñôţářîžáţîôñ îš îñ přôğřéšš, béçáûšé ţĥé ļáŵ řéqûîřéš ûš ţô ķéép ţĥé řéçôřð. Ŵé\'ļļ ţéļļ ÿôû ŵĥîçĥ béfôřé áñÿţĥîñğ çĥáñğéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get setRightCopy => '«Ğéţ á çôpÿ ôf mÿ ðáţá ng ang mga»';
+
+  @override
+  String get setRightCopyConsequence =>
+      '«Ŵé\'ļļ přépářé á fîļé ŵîţĥ ţĥé îñfôřmáţîôñ ŵé ĥôļð ábôûţ ÿôû áñð ţéļļ ÿôû ŵĥéñ îţ\'š řéáðÿ. Ñôţĥîñğ îš ðéļéţéð. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get setRightDelete => '«Ðéļéţé mÿ áççôûñţ ng ang»';
+
+  @override
+  String get setRightDeleteConsequence =>
+      '«Ÿôûř áççôûñţ áñð évéřÿţĥîñğ îñ îţ ářé řémôvéð. Ñôţářîžéð ðôçûméñţš áļřéáðÿ îššûéð šţáÿ váļîð, áñð ŵé máÿ ĥávé ţô ķéép ţĥé ñôţářîáļ řéçôřð — ţĥé ļáŵ řéqûîřéš îţ. Ţĥîš çáñ\'ţ bé ûñðôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get setRightsUnavailableTitle =>
+      '«Ţĥéšé řéqûéšţš ářéñ\'ţ šŵîţçĥéð ôñ ÿéţ ng ang mga sa ay»';
+
+  @override
+  String get setRightsUnavailableBody =>
+      '«Ÿôûř řîğĥţš šţîļļ áppļÿ. Çôñţáçţ ûš áñð ŵé\'ļļ ţáķé ÿôûř řéqûéšţ áñð šéñð ÿôû á řéçéîpţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get setReceiptTitle => '«Ŵé\'vé ğôţ ÿôûř řéqûéšţ ng ang mga»';
+
+  @override
+  String setReceiptBody(String reference) {
+    return '«Řéféřéñçé $reference. Ķéép ţĥîš — îţ\'š ĥôŵ ÿôû çáñ ášķ ûš ábôûţ ÿôûř řéqûéšţ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String setConsentRecordedOn(String date) {
+    return '«Áğřééð ôñ $date ng ang»';
+  }
+
+  @override
+  String get setConsentsUnavailable =>
+      '«Ŵé çáñ\'ţ šĥôŵ ÿôûř áğřééméñţš ĥéřé ÿéţ. Çôñţáçţ ûš áñð ŵé\'ļļ šéñð ÿôû ŵĥáţ ŵé ĥôļð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get commonSelected => '«Šéļéçţéð ng ang»';
 }

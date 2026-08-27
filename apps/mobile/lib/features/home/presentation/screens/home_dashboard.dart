@@ -25,6 +25,7 @@ class HomeDashboard extends StatelessWidget {
     required this.onSeeAllDocuments,
     required this.onOpenDocument,
     required this.onGetHelp,
+    required this.onOpenSettings,
     this.now,
   });
 
@@ -37,6 +38,10 @@ class HomeDashboard extends StatelessWidget {
   final VoidCallback onSeeAllDocuments;
   final void Function(HomeDocument document) onOpenDocument;
   final VoidCallback onGetHelp;
+
+  /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
+  /// Profile tab for Settings to live in — see `WN-059`.
+  final VoidCallback onOpenSettings;
 
   /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
   /// that renders differently depending on when the test runs.
@@ -75,10 +80,28 @@ class HomeDashboard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const QBrandLockup(
-                height: 28,
-                // DES-11: the lockup names the product, so it is not decorative.
-                semantics: QImageSemantics.informative('Quanby Legal'),
+              // SET-1's entry point. **Here, not in a fifth tab.** Annex A-2's four-tab
+              // bar is binding under DES-01 and has no Profile destination; the proposed
+              // settings design shows a different bar entirely, which is a change to a
+              // binding annex and the Client's to make (`WN-059`). A header control is
+              // the least invasive place that reaches Settings from the app's home.
+              Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: QBrandLockup(
+                      height: 28,
+                      // DES-11: the lockup names the product, so it is not decorative.
+                      semantics: QImageSemantics.informative('Quanby Legal'),
+                    ),
+                  ),
+                  QTapTarget(
+                    child: IconButton(
+                      onPressed: onOpenSettings,
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: l10n.setTitle,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.lg),
 

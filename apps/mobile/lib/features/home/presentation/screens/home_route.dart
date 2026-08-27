@@ -40,6 +40,7 @@ class HomeRoute extends ConsumerWidget {
       onSeeAllDocuments: () => context.go(AppRoutes.documents),
       onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
       onGetHelp: () => context.go(AppRoutes.help),
+      onOpenSettings: () => context.go(AppRoutes.settings),
     );
   }
 

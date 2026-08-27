@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/core/a11y/feedback_service.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/settings/data/data_rights_client.dart';
+import 'package:mobile/features/settings/domain/data_right.dart';
+import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+part 'settings_route.g.dart';
+
+/// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
+@Riverpod(keepAlive: true)
+DataRightsClient dataRightsClient(Ref ref) =>
+    const UnavailableDataRightsClient();
+
+/// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
+@Riverpod(keepAlive: true)
+class NotificationPreferencesController
+    extends _$NotificationPreferencesController {
+  @override
+  Future<NotificationPreferences> build() =>
+      ref.read(notificationStoreProvider).readPreferences();
+
+  /// Applies **and persists** before the state changes.
+  ///
+  /// FR-SET-07's criterion is that a change "applies immediately and persists across
+  /// sessions". Writing first means a crash between the two cannot leave the screen showing
+  /// a setting the store does not hold — the same ordering LOC-1's `setLocale` uses.
+  Future<void> _apply(NotificationPreferences next) async {
+    await ref.read(notificationStoreProvider).savePreferences(next);
+    state = AsyncValue<NotificationPreferences>.data(next);
+  }
+
+  Future<void> setCategory(NotificationCategory category, bool on) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(current.toggle(category, on));
+  }
+
+  Future<void> setQuietHours(QuietHours? quietHours) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(
+      quietHours == null
+          ? current.copyWith(clearQuietHours: true)
+          : current.copyWith(quietHours: quietHours),
+    );
+  }
+
+  Future<void> setOverride(bool allowed) async {
+    final NotificationPreferences? current = state.value;
+    if (current == null) return;
+    await _apply(current.copyWith(allowTimeCriticalOverride: allowed));
+  }
+}
+
+/// Settings, wired (SET-1).
+class SettingsRoute extends ConsumerWidget {
+  const SettingsRoute({
+    super.key,
+    required this.onLanguage,
+    required this.onNotifications,
+    required this.onPrivacy,
+    required this.onContact,
+    required this.onVerifyIdentity,
+    required this.onBack,
+  });
+
+  final VoidCallback onLanguage;
+  final VoidCallback onNotifications;
+  final VoidCallback onPrivacy;
+  final VoidCallback onContact;
+  final VoidCallback onVerifyIdentity;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppL10n l10n = context.l10n;
+    final ReleaseTag release = ReleaseTag.current();
+    final bool isVerified = !DeferredVerification.isOutstanding(
+      ref.watch(onboardingResumeControllerProvider).value?.step,
+    );
+
+    return SettingsScreen(
+      releaseVersion: release.version,
+      releaseBuild: release.build,
+      isVerified: isVerified,
+      // **Never invented.** `Session` carries an opaque account reference and no name or
+      // email — AUTH-1's deliberate design — and `/profile/me` is cookie-authenticated
+      // (`R-01`). The card falls back to a neutral heading (`WN-057`).
+      accountName: null,
+      onLanguage: onLanguage,
+      onNotifications: onNotifications,
+      onPrivacy: onPrivacy,
+      onLegal: () => _showLegalUnavailable(context),
+      onContact: onContact,
+      onVerifyIdentity: onVerifyIdentity,
+      hapticEnabled: ref.watch(hapticEnabledProvider),
+      soundEnabled: ref.watch(soundEnabledProvider),
+      onHapticChanged: (bool on) =>
+          ref.read(hapticEnabledProvider.notifier).set(enabled: on),
+      onSoundChanged: (bool on) =>
+          ref.read(soundEnabledProvider.notifier).set(enabled: on),
+      onSignOut: () async {
+        // SF-24 — signing out clears every local artefact, including notarized documents.
+        // Confirmed, and the consequence says both what goes and what does not.
+        final bool confirmed = await QConfirmationDialog.show(
+          context,
+          title: l10n.setSignOutConfirmTitle,
+          consequence: l10n.setSignOutConfirmBody,
+          confirmLabel: l10n.setSignOut,
+          cancelLabel: l10n.commonCancel,
+        );
+        if (!confirmed) return;
+        await ref.read(sessionControllerProvider).signOut();
+        onBack();
+      },
+    );
+  }
+
+  /// The legal copy is the Client's (Sec. 10.1, out of scope). Rather than an empty page
+  /// or invented terms, the app says the wording is being prepared and names the channel
+  /// that can supply it today.
+  void _showLegalUnavailable(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(l10n.setLegalUnavailable)));
+  }
+}
+
+/// Language selection, wired (FR-SET-02).
+class LanguageRoute extends ConsumerWidget {
+  const LanguageRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => LanguageScreen(
+    locales: ref.watch(selectableLocalesProvider),
+    selected: ref.watch(localeControllerProvider),
+    nameOf: (Locale locale) => _languageName(context.l10n, locale),
+    onSelect: (Locale locale) =>
+        ref.read(localeControllerProvider.notifier).setLocale(locale),
+    onBack: onBack,
+  );
+}
+
+/// A language's name in its own language.
+///
+/// Falls back to the raw language tag rather than to "English": a locale the catalogue has
+/// no name for is a gap, and showing `fil` makes it visible the moment Annex E open item
+/// #10 adds a language, instead of silently mislabelling it.
+String _languageName(AppL10n l10n, Locale locale) =>
+    switch (AppLocale.tag(locale)) {
+      'en' => l10n.localeNameEnglish,
+      _ => AppLocale.tag(locale),
+    };
+
+/// Notification preferences, wired (FR-SET-03; NOT-1 owns the rules).
+class NotificationPreferencesRoute extends ConsumerWidget {
+  const NotificationPreferencesRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(notificationPreferencesControllerProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (Object error, StackTrace stack) => QErrorView(
+          failure: FailureMapper.map(error),
+          onRetry: () =>
+              ref.invalidate(notificationPreferencesControllerProvider),
+        ),
+        data: (NotificationPreferences preferences) =>
+            NotificationPreferencesScreen(
+              preferences: preferences,
+              onBack: onBack,
+              onCategoryChanged: (NotificationCategory category, bool on) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setCategory(category, on),
+              onQuietHoursChanged: (QuietHours? quiet) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setQuietHours(quiet),
+              onOverrideChanged: (bool allowed) => ref
+                  .read(notificationPreferencesControllerProvider.notifier)
+                  .setOverride(allowed),
+            ),
+      );
+}
+
+/// Privacy and data-subject rights, wired (FR-SET-04, FR-SET-06).
+class PrivacyRoute extends ConsumerStatefulWidget {
+  const PrivacyRoute({
+    super.key,
+    required this.onContact,
+    required this.onBack,
+  });
+
+  final VoidCallback onContact;
+  final VoidCallback onBack;
+
+  @override
+  ConsumerState<PrivacyRoute> createState() => _PrivacyRouteState();
+}
+
+class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
+  DataRightReceipt? _receipt;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return PrivacyScreen(
+      onBack: widget.onBack,
+      onContact: widget.onContact,
+      receipt: _receipt,
+      // Both false today: no data-rights route exists and consent is a single timestamp
+      // rather than a set of records (`WN-058`).
+      areRightsAvailable: false,
+      areConsentsAvailable: false,
+      onExercise: (DataRight right) async {
+        if (right.isDestructive) {
+          final bool confirmed = await QConfirmationDialog.show(
+            context,
+            title: right.labelOf(l10n),
+            consequence: right.consequenceOf(l10n),
+            confirmLabel: right.labelOf(l10n),
+            cancelLabel: l10n.commonCancel,
+          );
+          if (!confirmed) return;
+        }
+        final DataRightReceipt receipt = await _run(right);
+        if (!mounted) return;
+        setState(() => _receipt = receipt);
+      },
+      // FR-SET-06 — the warning is on the card; the edit itself needs `/profile/me`, which
+      // is cookie-authenticated (`R-01`), so it routes to support rather than opening a
+      // form that cannot save.
+      onEditLegalName: widget.onContact,
+    );
+  }
+
+  Future<DataRightReceipt> _run(DataRight right) async => switch (right) {
+    DataRight.viewConsents || DataRight.withdrawConsent =>
+      ref.read(dataRightsClientProvider).withdraw(right.name),
+    DataRight.requestCopy => ref.read(dataRightsClientProvider).requestCopy(),
+    DataRight.deleteAccount =>
+      ref.read(dataRightsClientProvider).requestDeletion(),
+  };
+}

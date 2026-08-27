@@ -294,6 +294,41 @@ class RouteRegistry {
       helpTopic: 'documents',
       destination: NavDestination.documents,
     ),
+    // SET-1 — Settings and the three screens it leads to. Full-screen for the same
+    // reason as DEL-1's document view: the registry cannot say "inside a tab but not its
+    // root" (`WN-056`), and Annex A-2's binding four-tab bar has no Profile destination
+    // for these to belong to (`WN-059`).
+    AppRoute(
+      name: 'settings',
+      path: AppRoutes.settings,
+      // A session, not verification: a browse-only user must still be able to change the
+      // text size and sign out (FR-NAV-04, FR-SET-01).
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'settingsLanguage',
+      path: AppRoutes.settingsLanguage,
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'settingsNotifications',
+      path: AppRoutes.settingsNotifications,
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'settingsPrivacy',
+      path: AppRoutes.settingsPrivacy,
+      gate: RouteGate.session,
+      helpTopic: 'privacy',
+      isFullScreen: true,
+    ),
+
     // DEL-1 — the delivery surface. Full-screen: completion is the end of a flow, and a
     // bottom bar under "You're all set!" invites the user to walk away from the document
     // they just waited for.

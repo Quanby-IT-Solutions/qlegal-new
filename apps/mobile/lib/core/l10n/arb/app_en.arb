@@ -2633,5 +2633,146 @@
   "@delSignedPending": { "description": "DEL-1 — SGN-1 is blocked on Annex E open item #24, so the signing branch of this shared surface is named rather than guessed at. See WN-055." },
 
   "delSignedPendingBody": "When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.",
-  "@delSignedPendingBody": { "description": "DEL-1 — states the dependency plainly rather than drawing a signing view on an unmade decision." }
+  "@delSignedPendingBody": { "description": "DEL-1 — states the dependency plainly rather than drawing a signing view on an unmade decision." },
+
+  "setTitle": "Settings",
+  "@setTitle": { "description": "SET-1 — the Settings heading, from the proposed design." },
+
+  "setSectionDisplay": "How the app looks",
+  "@setSectionDisplay": { "description": "SET-1 / FR-SET-01 — groups text size and language. Named for what it does rather than 'Display', which is a word about screens." },
+
+  "setSectionFeedback": "Sounds and vibration",
+  "@setSectionFeedback": { "description": "SET-1 / FR-SET-03 / SF-32 — groups the haptic and sound toggles." },
+
+  "setSectionPrivacy": "Privacy and my data",
+  "@setSectionPrivacy": { "description": "SET-1 / FR-SET-04 — verbatim from the proposed design." },
+
+  "setSectionAbout": "About this app",
+  "@setSectionAbout": { "description": "SET-1 / FR-SET-05 — groups legal documents, version and contact." },
+
+  "setLanguage": "Language",
+  "@setLanguage": { "description": "SET-1 / FR-SET-02 — verbatim from the proposed design." },
+
+  "setLanguageChoose": "Choose your language",
+  "@setLanguageChoose": { "description": "SET-1 / FR-SET-02 / SF-16 — the language screen heading." },
+
+  "setLanguageApplies": "The app changes language straight away. You can change it back any time.",
+  "@setLanguageApplies": { "description": "SET-1 — says the change is immediate and reversible, because the fear of an irreversible setting is why people do not touch settings." },
+
+  "setNotifications": "Notifications",
+  "@setNotifications": { "description": "SET-1 / FR-SET-03 — verbatim from the proposed design." },
+
+  "setNotificationsSubtitle": "Manage what we send you",
+  "@setNotificationsSubtitle": { "description": "SET-1 — verbatim from the proposed design." },
+
+  "setHaptics": "Vibration",
+  "@setHaptics": { "description": "SET-1 / FR-SET-03 / SF-32 — the haptic feedback toggle. 'Vibration' rather than 'Haptics', which is a word from a spec sheet." },
+
+  "setHapticsSubtitle": "A short buzz when something finishes.",
+  "@setHapticsSubtitle": { "description": "SET-1 — says what the setting does in terms of what the user will feel." },
+
+  "setSounds": "Sounds",
+  "@setSounds": { "description": "SET-1 / FR-SET-03 / SF-32 — the sound toggle." },
+
+  "setSoundsSubtitle": "A short tone when something finishes.",
+  "@setSoundsSubtitle": { "description": "SET-1 — the sound half of the same pair." },
+
+  "setPrivacySubtitle": "Consents, my data, delete account",
+  "@setPrivacySubtitle": { "description": "SET-1 / FR-SET-04 — verbatim from the proposed design." },
+
+  "setLegal": "Terms and Privacy Notice",
+  "@setLegal": { "description": "SET-1 / FR-SET-05 — the legal documents row." },
+
+  "setLegalUnavailable": "The final wording is being prepared. Contact us and we'll send you a copy.",
+  "@setLegalUnavailable": { "description": "SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms." },
+
+  "setVersion": "Version {version} ({build})",
+  "@setVersion": {
+    "description": "SET-1 / FR-SET-05 — the version and build, which support asks for first.",
+    "placeholders": { "version": { "type": "String", "example": "1.0.0" }, "build": { "type": "String", "example": "42" } }
+  },
+
+  "setContact": "Contact us",
+  "@setContact": { "description": "SET-1 / FR-SET-05 — routes to FND-4's support channel rather than a second one." },
+
+  "setSignOut": "Sign out",
+  "@setSignOut": { "description": "SET-1 — verbatim from the proposed design." },
+
+  "setSignOutConfirmTitle": "Sign out of QLegal?",
+  "@setSignOutConfirmTitle": { "description": "SET-1 / SF-24 — signing out clears everything on this device, so it is confirmed." },
+
+  "setSignOutConfirmBody": "Your documents and messages will be removed from this phone. They stay safe in your account, and you'll see them again when you sign back in.",
+  "@setSignOutConfirmBody": { "description": "SET-1 / SF-24 — states the consequence AND that it is not a loss, because 'everything will be removed' reads as deletion." },
+
+  "setProfileVerified": "Identity verified",
+  "@setProfileVerified": { "description": "SET-1 — the verification state, which the app genuinely knows." },
+
+  "setProfileUnverified": "Identity not verified yet",
+  "@setProfileUnverified": { "description": "SET-1 / FR-NAV-05 — the browse-only state. States the fact without scolding." },
+
+  "setProfileVerify": "Verify my identity",
+  "@setProfileVerify": { "description": "SET-1 — resumes verification from Settings, the same destination Home offers." },
+
+  "setProfileNameUnavailable": "Your account",
+  "@setProfileNameUnavailable": { "description": "SET-1 — the profile card's heading when the name cannot be read. The app never invents a name; see WN-057." },
+
+  "setLegalNameEdit": "Change my legal name",
+  "@setLegalNameEdit": { "description": "SET-1 / FR-SET-06 — the legal-name edit." },
+
+  "setLegalNameWarning": "Changing your legal name may mean verifying your identity again, because the name on your documents has to match your ID.",
+  "@setLegalNameWarning": { "description": "SET-1 / FR-SET-06 — the plain warning, with the reason. 'May' because whether re-verification is required is the Client's rule, not ours to state as certain." },
+
+  "setRightsHeading": "Your rights over your data",
+  "@setRightsHeading": { "description": "SET-1 / FR-SET-04 / SEC-12 — the Data Privacy Act rights section." },
+
+  "setRightConsents": "See what I agreed to",
+  "@setRightConsents": { "description": "SET-1 / FR-SET-04 — viewing the consents ONB-7 recorded." },
+
+  "setRightConsentsConsequence": "Shows the date you agreed and what each agreement covers. Nothing changes by looking.",
+  "@setRightConsentsConsequence": { "description": "SET-1 / FR-SET-04 — the required plain consequence statement. Says explicitly that looking is safe, because people avoid privacy screens for fear of triggering something." },
+
+  "setRightWithdraw": "Withdraw an agreement",
+  "@setRightWithdraw": { "description": "SET-1 / FR-SET-04 — withdrawing consent where lawful." },
+
+  "setRightWithdrawConsequence": "Some agreements can't be withdrawn while a notarization is in progress, because the law requires us to keep the record. We'll tell you which before anything changes.",
+  "@setRightWithdrawConsequence": { "description": "SET-1 / FR-SET-04 — 'where lawful' stated as a plain consequence rather than a legal caveat." },
+
+  "setRightCopy": "Get a copy of my data",
+  "@setRightCopy": { "description": "SET-1 / FR-SET-04 / SEC-12 — the data-portability right." },
+
+  "setRightCopyConsequence": "We'll prepare a file with the information we hold about you and tell you when it's ready. Nothing is deleted.",
+  "@setRightCopyConsequence": { "description": "SET-1 / FR-SET-04 — the consequence, including the reassurance that a copy request is not a deletion request." },
+
+  "setRightDelete": "Delete my account",
+  "@setRightDelete": { "description": "SET-1 / FR-SET-04 / SF-24 — named for the action it performs, not 'Continue'." },
+
+  "setRightDeleteConsequence": "Your account and everything in it are removed. Notarized documents already issued stay valid, and we may have to keep the notarial record — the law requires it. This can't be undone.",
+  "@setRightDeleteConsequence": { "description": "SET-1 / FR-SET-04 / SF-24 — the consequence, including the two things a person would be wrong to assume: that their notarized deeds stop being valid, and that everything disappears." },
+
+  "setRightsUnavailableTitle": "These requests aren't switched on yet",
+  "@setRightsUnavailableTitle": { "description": "SET-1 — no data-subject-rights endpoint exists (Sec. 3.5 gap). Says the app cannot, never that the user cannot ask." },
+
+  "setRightsUnavailableBody": "Your rights still apply. Contact us and we'll take your request and send you a receipt.",
+  "@setRightsUnavailableBody": { "description": "SET-1 / SEC-12 / SF-26 — the right exists whether or not the button does, and the support channel is a real route that takes the request today. See WN-058." },
+
+  "setReceiptTitle": "We've got your request",
+  "@setReceiptTitle": { "description": "SET-1 / FR-SET-04 — the confirmed submission receipt." },
+
+  "setReceiptBody": "Reference {reference}. Keep this — it's how you can ask us about your request.",
+  "@setReceiptBody": {
+    "description": "SET-1 / FR-SET-04 — the receipt carries a reference, because 'we got it' with nothing to quote is not a receipt.",
+    "placeholders": { "reference": { "type": "String", "example": "DSR-2026-0007" } }
+  },
+
+  "setConsentRecordedOn": "Agreed on {date}",
+  "@setConsentRecordedOn": {
+    "description": "SET-1 / SEC-08 — when a consent was given.",
+    "placeholders": { "date": { "type": "String", "example": "Aug 26, 2026" } }
+  },
+
+  "setConsentsUnavailable": "We can't show your agreements here yet. Contact us and we'll send you what we hold.",
+  "@setConsentsUnavailable": { "description": "SET-1 — the backend keeps one acceptance timestamp, not per-purpose consent records, so there is nothing granular to list. See WN-058." },
+
+  "commonSelected": "Selected",
+  "@commonSelected": { "description": "SET-1 / SF-07 / SF-30 — announces the chosen item in a list of options. A tick alone tells a screen-reader user nothing about which of five languages is in use. Shared, because SET-1 will not be the last list of choices." }
 }

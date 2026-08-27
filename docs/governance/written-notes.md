@@ -2545,3 +2545,102 @@ sits above the Navigator, which is how every other full-screen route is covered.
 the fix is a `NavDestination? selects` field distinct from `destination`, plus a shell that
 draws the bar for a selects-only route. That is a NAV-1 change and not DEL-1's to make
 unilaterally — one screen is a workaround, three is a missing concept.
+
+---
+
+## WN-057 — SET-1: the profile card has no name to show, and does not invent one
+
+**Raised:** 2026-08-28 · **Ticket:** SET-1 · **Refs:** FR-SET-01, R-01, `WN-048`
+
+The proposed settings design draws a profile card with a name, an email and a "Verified"
+badge. The app can supply exactly one of the three.
+
+`Session` carries an opaque `accountReference` and no name or email — AUTH-1's deliberate
+design, already recorded at `WN-048` when INV-1 needed an email to compare against. And
+`GET /profile/me` is cookie-authenticated, so `R-01` blocks it: a native client cannot hold
+the cookie those routes authenticate by.
+
+**So the card shows the verification state, which the app genuinely knows** (from ONB-11's
+resume record, the same source Home uses), and falls back to a neutral heading for the name.
+A test asserts the words *User*, *Guest*, *Unknown* and *null* never reach the screen.
+
+A placeholder name is worse than none on this particular card, because a settings screen is
+where a person checks *which account they are signed in to* — and "User" answers that
+question wrongly rather than not at all.
+
+Verification state carries words as well as an icon (SF-07), and when it is absent the card
+offers the way forward rather than only stating the lack (FR-NAV-05).
+
+---
+
+## WN-058 — SET-1: the data-subject rights exist; the endpoints do not
+
+**Raised:** 2026-08-28 · **Ticket:** SET-1 · **Refs:** FR-SET-04, SEC-12, RA 10173, Sec. 3.5
+
+Two gaps, different in kind, and reporting them as one "backend gap" would hide the second.
+
+**1. No data-subject-rights routes exist at all.** Searching `packages/contracts/src` and
+`apps/backend/src` for a data-copy or account-deletion route returns `/admin/users/soft-delete`
+— a staff action performed *on* a user — and `/compliance/exports`, which belongs to the
+compliance-audit module. Neither is a person exercising a right over their own data. Using
+either would be the app pretending to a capability it does not have.
+
+**2. Consent is one timestamp, not a set of records.** `user.termsAcceptedAt` is a single
+nullable column covering "Terms & Conditions / Data Privacy Act consent" together. There is
+no consent table. So "view your consents" has nothing granular to show, and "withdraw one"
+has nothing granular to withdraw. This is worth stating separately because SEC-08 and ONB-7
+are written as though per-purpose consent records exist, and a reader of those documents
+would reasonably assume they do.
+
+### What was built
+
+Every right is **listed**, with its plain consequence statement, whether or not the transport
+exists. The right exists under RA 10173 regardless of whether our button does, and hiding it
+would be the app deciding the user has fewer rights than they have. The controls carry SF-08
+reasons, and the screen names the support channel — which takes the request today and can
+issue the receipt — rather than leaving the user with a dead end (SF-26).
+
+`UnavailableDataRightsClient` **throws** rather than returning an empty consent list. An empty
+list renders as *"you have agreed to nothing"*, which is false, and is exactly the reassuring
+lie a privacy screen must never tell.
+
+The consequence copy denies the two things a person would wrongly assume about erasure — that
+their already-notarized deeds stop being valid, and that everything disappears despite the
+notarial record the law requires be kept — and states that a copy request deletes nothing.
+Only erasure is confirmed: putting a dialog in front of all four would teach the user to
+dismiss the one that matters (SF-24).
+
+**The receipt is a reference, not a boolean.** FR-SET-04 asks for a "confirmed submission
+receipt", and "we got it" with nothing to quote is an animation. `DataRightReceipt.fromJson`
+returns null for a blank reference, so a receipt without one cannot be displayed.
+
+Logged as Developer-raised open item **DEV-03**.
+
+---
+
+## WN-059 — SET-1: the proposed settings design implies a different navigation bar
+
+**Raised:** 2026-08-28 · **Ticket:** SET-1 · **Refs:** DES-01, DES-02, FR-NAV-02, Annex A-2, Annex E #25
+
+`mock_settings.png` is a **proposed** design, and its own screen reference says so — "extends
+the approved language; for DSG-1 Client approval". Two things in it go further than an
+extension:
+
+* it draws a **five-item navigation bar** — Home, Documents, **Notarize** (a centre action
+  button), **Alerts**, **Profile**
+* Annex A-2's binding bar is **four** — Home, Documents, Notifications, Help
+
+That is not an extension of the approved language; it renames two destinations, adds a fifth
+and adds a floating action. Annex A-2 is binding under DES-01, so the build follows it and
+the difference is raised rather than resolved.
+
+**Consequence for this ticket:** with no Profile tab, Settings needs an entry point. It is a
+header control on Home — the least invasive place that reaches Settings from the app's home
+screen — and Settings and its three sub-screens are full-screen routes for the reason
+`WN-056` gives. If the Client approves the proposed bar, the entry point moves and nothing
+else changes.
+
+Related but distinct: Annex E open item **#25** asks whether pending-invitation items get
+their own destination. That question and this one are now the same decision — *what are the
+navigation destinations?* — and answering #25 without also answering this would leave the bar
+half-decided. Recommended they be taken together at DSG-1 review.

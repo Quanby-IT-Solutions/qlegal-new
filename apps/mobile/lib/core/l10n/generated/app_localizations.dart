@@ -4001,6 +4001,270 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.'**
   String get delSignedPendingBody;
+
+  /// SET-1 — the Settings heading, from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get setTitle;
+
+  /// SET-1 / FR-SET-01 — groups text size and language. Named for what it does rather than 'Display', which is a word about screens.
+  ///
+  /// In en, this message translates to:
+  /// **'How the app looks'**
+  String get setSectionDisplay;
+
+  /// SET-1 / FR-SET-03 / SF-32 — groups the haptic and sound toggles.
+  ///
+  /// In en, this message translates to:
+  /// **'Sounds and vibration'**
+  String get setSectionFeedback;
+
+  /// SET-1 / FR-SET-04 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy and my data'**
+  String get setSectionPrivacy;
+
+  /// SET-1 / FR-SET-05 — groups legal documents, version and contact.
+  ///
+  /// In en, this message translates to:
+  /// **'About this app'**
+  String get setSectionAbout;
+
+  /// SET-1 / FR-SET-02 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get setLanguage;
+
+  /// SET-1 / FR-SET-02 / SF-16 — the language screen heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your language'**
+  String get setLanguageChoose;
+
+  /// SET-1 — says the change is immediate and reversible, because the fear of an irreversible setting is why people do not touch settings.
+  ///
+  /// In en, this message translates to:
+  /// **'The app changes language straight away. You can change it back any time.'**
+  String get setLanguageApplies;
+
+  /// SET-1 / FR-SET-03 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get setNotifications;
+
+  /// SET-1 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage what we send you'**
+  String get setNotificationsSubtitle;
+
+  /// SET-1 / FR-SET-03 / SF-32 — the haptic feedback toggle. 'Vibration' rather than 'Haptics', which is a word from a spec sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Vibration'**
+  String get setHaptics;
+
+  /// SET-1 — says what the setting does in terms of what the user will feel.
+  ///
+  /// In en, this message translates to:
+  /// **'A short buzz when something finishes.'**
+  String get setHapticsSubtitle;
+
+  /// SET-1 / FR-SET-03 / SF-32 — the sound toggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sounds'**
+  String get setSounds;
+
+  /// SET-1 — the sound half of the same pair.
+  ///
+  /// In en, this message translates to:
+  /// **'A short tone when something finishes.'**
+  String get setSoundsSubtitle;
+
+  /// SET-1 / FR-SET-04 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Consents, my data, delete account'**
+  String get setPrivacySubtitle;
+
+  /// SET-1 / FR-SET-05 — the legal documents row.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms and Privacy Notice'**
+  String get setLegal;
+
+  /// SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms.
+  ///
+  /// In en, this message translates to:
+  /// **'The final wording is being prepared. Contact us and we\'ll send you a copy.'**
+  String get setLegalUnavailable;
+
+  /// SET-1 / FR-SET-05 — the version and build, which support asks for first.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} ({build})'**
+  String setVersion(String version, String build);
+
+  /// SET-1 / FR-SET-05 — routes to FND-4's support channel rather than a second one.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get setContact;
+
+  /// SET-1 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get setSignOut;
+
+  /// SET-1 / SF-24 — signing out clears everything on this device, so it is confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out of QLegal?'**
+  String get setSignOutConfirmTitle;
+
+  /// SET-1 / SF-24 — states the consequence AND that it is not a loss, because 'everything will be removed' reads as deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Your documents and messages will be removed from this phone. They stay safe in your account, and you\'ll see them again when you sign back in.'**
+  String get setSignOutConfirmBody;
+
+  /// SET-1 — the verification state, which the app genuinely knows.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verified'**
+  String get setProfileVerified;
+
+  /// SET-1 / FR-NAV-05 — the browse-only state. States the fact without scolding.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity not verified yet'**
+  String get setProfileUnverified;
+
+  /// SET-1 — resumes verification from Settings, the same destination Home offers.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my identity'**
+  String get setProfileVerify;
+
+  /// SET-1 — the profile card's heading when the name cannot be read. The app never invents a name; see WN-057.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get setProfileNameUnavailable;
+
+  /// SET-1 / FR-SET-06 — the legal-name edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Change my legal name'**
+  String get setLegalNameEdit;
+
+  /// SET-1 / FR-SET-06 — the plain warning, with the reason. 'May' because whether re-verification is required is the Client's rule, not ours to state as certain.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing your legal name may mean verifying your identity again, because the name on your documents has to match your ID.'**
+  String get setLegalNameWarning;
+
+  /// SET-1 / FR-SET-04 / SEC-12 — the Data Privacy Act rights section.
+  ///
+  /// In en, this message translates to:
+  /// **'Your rights over your data'**
+  String get setRightsHeading;
+
+  /// SET-1 / FR-SET-04 — viewing the consents ONB-7 recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'See what I agreed to'**
+  String get setRightConsents;
+
+  /// SET-1 / FR-SET-04 — the required plain consequence statement. Says explicitly that looking is safe, because people avoid privacy screens for fear of triggering something.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the date you agreed and what each agreement covers. Nothing changes by looking.'**
+  String get setRightConsentsConsequence;
+
+  /// SET-1 / FR-SET-04 — withdrawing consent where lawful.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw an agreement'**
+  String get setRightWithdraw;
+
+  /// SET-1 / FR-SET-04 — 'where lawful' stated as a plain consequence rather than a legal caveat.
+  ///
+  /// In en, this message translates to:
+  /// **'Some agreements can\'t be withdrawn while a notarization is in progress, because the law requires us to keep the record. We\'ll tell you which before anything changes.'**
+  String get setRightWithdrawConsequence;
+
+  /// SET-1 / FR-SET-04 / SEC-12 — the data-portability right.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a copy of my data'**
+  String get setRightCopy;
+
+  /// SET-1 / FR-SET-04 — the consequence, including the reassurance that a copy request is not a deletion request.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll prepare a file with the information we hold about you and tell you when it\'s ready. Nothing is deleted.'**
+  String get setRightCopyConsequence;
+
+  /// SET-1 / FR-SET-04 / SF-24 — named for the action it performs, not 'Continue'.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get setRightDelete;
+
+  /// SET-1 / FR-SET-04 / SF-24 — the consequence, including the two things a person would be wrong to assume: that their notarized deeds stop being valid, and that everything disappears.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account and everything in it are removed. Notarized documents already issued stay valid, and we may have to keep the notarial record — the law requires it. This can\'t be undone.'**
+  String get setRightDeleteConsequence;
+
+  /// SET-1 — no data-subject-rights endpoint exists (Sec. 3.5 gap). Says the app cannot, never that the user cannot ask.
+  ///
+  /// In en, this message translates to:
+  /// **'These requests aren\'t switched on yet'**
+  String get setRightsUnavailableTitle;
+
+  /// SET-1 / SEC-12 / SF-26 — the right exists whether or not the button does, and the support channel is a real route that takes the request today. See WN-058.
+  ///
+  /// In en, this message translates to:
+  /// **'Your rights still apply. Contact us and we\'ll take your request and send you a receipt.'**
+  String get setRightsUnavailableBody;
+
+  /// SET-1 / FR-SET-04 — the confirmed submission receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve got your request'**
+  String get setReceiptTitle;
+
+  /// SET-1 / FR-SET-04 — the receipt carries a reference, because 'we got it' with nothing to quote is not a receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference {reference}. Keep this — it\'s how you can ask us about your request.'**
+  String setReceiptBody(String reference);
+
+  /// SET-1 / SEC-08 — when a consent was given.
+  ///
+  /// In en, this message translates to:
+  /// **'Agreed on {date}'**
+  String setConsentRecordedOn(String date);
+
+  /// SET-1 — the backend keeps one acceptance timestamp, not per-purpose consent records, so there is nothing granular to list. See WN-058.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t show your agreements here yet. Contact us and we\'ll send you what we hold.'**
+  String get setConsentsUnavailable;
+
+  /// SET-1 / SF-07 / SF-30 — announces the chosen item in a list of options. A tick alone tells a screen-reader user nothing about which of five languages is in use. Shared, because SET-1 will not be the last list of choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get commonSelected;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
