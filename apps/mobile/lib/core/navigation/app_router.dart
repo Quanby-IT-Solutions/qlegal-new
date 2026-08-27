@@ -8,6 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -540,9 +541,13 @@ GoRouter appRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.help,
             name: AppRoutes.help,
-            builder: (context, state) => TabPlaceholder(
-              title: context.l10n.navHelp,
-              body: context.l10n.homeHelpSubtitle,
+            builder: (context, state) => HelpRoute(
+              // FR-SUP-04 — the screen the user came from, so its help is offered first.
+              // Read from the query rather than from history: a deep link into Help and a
+              // tap from a screen must behave the same way.
+              fromPath: state.uri.queryParameters['from'],
+              // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
+              onRefresher: () => context.go(AppRoutes.howItWorks),
             ),
           ),
         ],

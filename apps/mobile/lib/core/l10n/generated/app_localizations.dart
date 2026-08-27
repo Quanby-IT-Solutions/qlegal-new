@@ -4265,6 +4265,336 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Selected'**
   String get commonSelected;
+
+  /// SUP-1 — the help screen heading, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'How can we help?'**
+  String get helpTitle;
+
+  /// SUP-1 / FND-4 — verbatim from the proposed design. FND-4 owns the channel; SUP-1 only places the entry point.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with us'**
+  String get helpChat;
+
+  /// SUP-1 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply in minutes'**
+  String get helpChatSubtitle;
+
+  /// SUP-1 / FND-4 — verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us'**
+  String get helpCall;
+
+  /// SUP-1 / FR-SUP-05 — the FAQ section heading, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Common questions'**
+  String get helpCommonQuestions;
+
+  /// SUP-1 / FR-SUP-04 — the contextual-help heading. Names what the help is about, so a user who opened it by accident knows why it is there.
+  ///
+  /// In en, this message translates to:
+  /// **'About this screen'**
+  String get helpAboutThisScreen;
+
+  /// SUP-1 / FR-SUP-05 — the How-it-works refresher. Opens ONB-2's screen rather than a second copy of it.
+  ///
+  /// In en, this message translates to:
+  /// **'How QLegal works'**
+  String get helpRefresher;
+
+  /// SUP-1 / FR-SUP-04 — the escalation heading on a help topic, so chat and call are always one tap away.
+  ///
+  /// In en, this message translates to:
+  /// **'Still stuck?'**
+  String get helpStillStuck;
+
+  /// SUP-1 / FR-SUP-07 / NFR-OFF-04 — help ships with the app, so it reads offline including on a first launch. Says what still works rather than what does not.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. You can still read the help below.'**
+  String get helpOfflineNotice;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `getting_started` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting started'**
+  String get helpTopicGettingStartedTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `getting_started` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'QLegal lets you get a document notarized without going anywhere. You take photos of it, we check who you are, and a notary meets you by video. Each step tells you what to do next.'**
+  String get helpTopicGettingStartedBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `signing_in` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in'**
+  String get helpTopicSigningInTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `signing_in` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the email address you signed up with. We send a code to that address instead of asking for a password. If the code does not arrive, wait a minute and ask for a new one.'**
+  String get helpTopicSigningInBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `your_details` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name and email'**
+  String get helpTopicYourDetailsTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `your_details` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your full legal name, spelled the way it is on your ID. The notary has to match them. You can fix a spelling later, but a new name may mean checking your ID again.'**
+  String get helpTopicYourDetailsBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `email_verification` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your email'**
+  String get helpTopicEmailVerificationTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `email_verification` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'We send you a six-digit code. Type it in to show the address is yours. The code lasts a few minutes. Look in your spam folder if you cannot find it.'**
+  String get helpTopicEmailVerificationBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `identity_verification` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Proving who you are'**
+  String get helpTopicIdentityVerificationTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `identity_verification` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'The law says a notary must know who signed. You take a photo of your ID and a short video of your face. We compare the two. Your photos are stored safely and are not shared.'**
+  String get helpTopicIdentityVerificationBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `account_recovery` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting back in'**
+  String get helpTopicAccountRecoveryTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `account_recovery` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'If you cannot get in, we email you a link to set a new password. The link only works for a short time. Ask for a new one if it has run out.'**
+  String get helpTopicAccountRecoveryBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `home` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your home screen'**
+  String get helpTopicHomeTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `home` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Home shows what you have going on. Start a new notarization from the button at the top. Anything you have sent us appears below it.'**
+  String get helpTopicHomeBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `documents` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your documents'**
+  String get helpTopicDocumentsTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `documents` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Every document you send us is here, with what is happening to it. Tap one to read it, rename it or remove it. A document being checked cannot be opened yet.'**
+  String get helpTopicDocumentsBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `notarization_request` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking for a notary'**
+  String get helpTopicNotarizationRequestTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `notarization_request` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what kind of notarial act you need and when you are free. We show the fee before you pay. A notary is then matched to you.'**
+  String get helpTopicNotarizationRequestBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `payment` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Paying'**
+  String get helpTopicPaymentTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `payment` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'You pay before the session. The screen shows the fee and any charges. If a payment fails, nothing is taken and you can try again.'**
+  String get helpTopicPaymentBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `video_session` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your video session'**
+  String get helpTopicVideoSessionTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `video_session` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'You meet the notary by video. Make sure your face is lit and your phone is charged. The session is recorded because the law requires it. You sign on screen at the end.'**
+  String get helpTopicVideoSessionBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `signing` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing a document'**
+  String get helpTopicSigningTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `signing` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing without a notary is not ready yet. If your document needs a notary, you can ask for one now. Contact us if you are not sure which you need.'**
+  String get helpTopicSigningBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `invitations` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Being asked to sign'**
+  String get helpTopicInvitationsTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `invitations` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone can invite you to sign their document. Open the link they sent you. If it has run out or was cancelled, ask them to send a new one.'**
+  String get helpTopicInvitationsBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `delivery` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your finished document'**
+  String get helpTopicDeliveryTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `delivery` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'When it is done you can read it, save it and send it on. It carries a code anyone can check to see the notarization is real. The code does not show them the document.'**
+  String get helpTopicDeliveryBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `notifications` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from us'**
+  String get helpTopicNotificationsTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `notifications` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'We tell you when your notary is ready and when your document is done. You choose what we send you in Settings. We never send offers.'**
+  String get helpTopicNotificationsBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `settings` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get helpTopicSettingsTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `settings` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Make the text bigger, choose your language, and pick what we tell you about. Every change happens straight away and is remembered.'**
+  String get helpTopicSettingsBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `privacy` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data'**
+  String get helpTopicPrivacyTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `privacy` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'You can see what you agreed to, ask for a copy of what we hold, and ask us to delete your account. We explain what each one does before you choose.'**
+  String get helpTopicPrivacyBody;
+
+  /// SUP-1 / FR-SUP-04 — contextual help for the `help` registry topic. Developer-authored at Grade 5-6 (SF-15) pending the DSG-1 Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get helpTopicHelpTitle;
+
+  /// SUP-1 / FR-SUP-04 — answers the questions that arise on the `help` screens. Short sentences and common words, checked by the readability gate.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat or call us any time during opening hours. The questions below cover what people ask most. Each screen also has help for that step.'**
+  String get helpTopicHelpBody;
+
+  /// SUP-1 / FR-SUP-05 — an FAQ question, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'What is a jurat?'**
+  String get helpFaqJuratQuestion;
+
+  /// SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'A jurat is a notarial act where you swear that what your document says is true. You sign it in front of the notary. It is used for affidavits and sworn statements.'**
+  String get helpFaqJuratAnswer;
+
+  /// SUP-1 / FR-SUP-05 — an FAQ question, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'How much does notarization cost?'**
+  String get helpFaqCostQuestion;
+
+  /// SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'The fee depends on the act. We show you the exact amount before you pay, and nothing is charged until you agree to it.'**
+  String get helpFaqCostAnswer;
+
+  /// SUP-1 / FR-SUP-05 — an FAQ question, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Is online notarization legal?'**
+  String get helpFaqLegalQuestion;
+
+  /// SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'Yes. The Supreme Court allows notarization by video in the Philippines. The notary must see you, check your ID and keep a record of the session.'**
+  String get helpFaqLegalAnswer;
+
+  /// SUP-1 / FR-SUP-05 — an FAQ question, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'What IDs can I use?'**
+  String get helpFaqIdsQuestion;
+
+  /// SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'Any current government ID with your photo and signature works. A passport, driver\'s licence, PhilID or UMID are all fine. It must not be expired.'**
+  String get helpFaqIdsAnswer;
+
+  /// SUP-1 / FR-SUP-05 — an FAQ question, verbatim from the proposed design.
+  ///
+  /// In en, this message translates to:
+  /// **'Can someone help me on the phone?'**
+  String get helpFaqPhoneQuestion;
+
+  /// SUP-1 / FR-SUP-05 — the answer, Developer-authored at Grade 5-6 pending the DSG-1 Copy Deck (DES-32).
+  ///
+  /// In en, this message translates to:
+  /// **'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.'**
+  String get helpFaqPhoneAnswer;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

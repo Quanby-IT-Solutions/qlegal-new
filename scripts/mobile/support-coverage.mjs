@@ -63,6 +63,15 @@ export const REGISTRY_PATH = join(
 	"route_registry.dart"
 )
 export const APP_PATH = join(MOBILE_DIR, "lib", "app.dart")
+/** SUP-1's help catalogue, keyed to the same registry this audit reads. */
+export const HELP_CATALOGUE_PATH = join(
+	MOBILE_DIR,
+	"lib",
+	"features",
+	"help",
+	"domain",
+	"help_entry.dart"
+)
 export const EVIDENCE_PATH = join(
 	MOBILE_DIR,
 	"build",
@@ -150,6 +159,33 @@ export function findRegistryDrift(routes, registry) {
  */
 export const BUILDER_WINDOW = 400
 
+/**
+ * Registry help topics with no entry in SUP-1's catalogue, and entries no route points at.
+ *
+ * SUP-1's DoD: *"every screen has a mapped help entry or a filed exemption"*, and its
+ * technical note says to key help to **this same registry** so coverage is "checkable rather
+ * than assumed". This is that check, and it runs in **both** directions — an orphaned entry
+ * is dead help, which drifts just as quietly as a missing one.
+ */
+export function findHelpDrift(registry, catalogueSource) {
+	const topics = new Set(registry.map(entry => entry.helpTopic).filter(Boolean))
+	const covered = new Set(
+		[...catalogueSource.matchAll(/^\s*'([a-z_]+)':\s*HelpEntry\(/gm)].map(m => m[1])
+	)
+	const exemptBlock = /static const Map<String, String> exemptions = <String, String>\{([\s\S]*?)\};/.exec(
+		catalogueSource
+	)
+	const exempt = new Set(
+		exemptBlock ? [...exemptBlock[1].matchAll(/'([a-z_]+)':/g)].map(m => m[1]) : []
+	)
+	return {
+		uncovered: [...topics].filter(t => !covered.has(t) && !exempt.has(t)).sort(),
+		orphaned: [...covered].filter(t => !topics.has(t)).sort(),
+		exempt: [...exempt].sort(),
+		topics: [...topics].sort(),
+	}
+}
+
 export function isWrapperMounted(appSource) {
 	const index = appSource.indexOf("builder:")
 	if (index === -1) return false
@@ -182,12 +218,19 @@ export function findPerScreenAffordances(files) {
 		.map(entry => entry.path)
 }
 
-export function evaluate({ routerSource, appSource, files, registrySource = "" }) {
+export function evaluate({
+	routerSource,
+	appSource,
+	files,
+	registrySource = "",
+	helpCatalogueSource = "",
+}) {
 	const routes = readRoutes(routerSource)
 	const registry = readRegistry(registrySource)
 	const drift = findRegistryDrift(routes, registry)
 	const mounted = isWrapperMounted(appSource)
 	const perScreen = findPerScreenAffordances(files)
+	const help = findHelpDrift(registry, helpCatalogueSource)
 
 	// Coverage is a consequence of the mounting: if the wrapper is above the Navigator,
 	// every route inherits it. Reporting it per route is what makes the evidence table an
@@ -200,6 +243,7 @@ export function evaluate({ routerSource, appSource, files, registrySource = "" }
 		drift,
 		mounted,
 		perScreen,
+		help,
 		covered,
 		coverage: routes.length === 0 ? 0 : (covered.length / routes.length) * 100,
 		clean:
@@ -207,7 +251,9 @@ export function evaluate({ routerSource, appSource, files, registrySource = "" }
 			perScreen.length === 0 &&
 			routes.length > 0 &&
 			drift.unpublished.length === 0 &&
-			drift.orphaned.length === 0,
+			drift.orphaned.length === 0 &&
+			help.uncovered.length === 0 &&
+			help.orphaned.length === 0,
 	}
 }
 
@@ -265,6 +311,7 @@ function main() {
 		registrySource: readFileSync(REGISTRY_PATH, "utf8"),
 		appSource: readFileSync(APP_PATH, "utf8"),
 		files: collectDartFiles({ excludeDirs: [] }),
+		helpCatalogueSource: readFileSync(HELP_CATALOGUE_PATH, "utf8"),
 	})
 
 	mkdirSync(dirname(EVIDENCE_PATH), { recursive: true })
@@ -272,6 +319,17 @@ function main() {
 
 	if (!result.clean) {
 		console.error("\n✗ AC-F-06 support-coverage audit failed\n")
+		for (const topic of result.help.uncovered) {
+			console.error(
+				`  ✗ Help topic '${topic}' is published by the route registry but has no\n` +
+					`    HelpEntry in HelpCatalogue and no filed exemption (SUP-1 DoD).\n`
+			)
+		}
+		for (const topic of result.help.orphaned) {
+			console.error(
+				`  ✗ HelpEntry '${topic}' has no route pointing at it — dead help.\n`
+			)
+		}
 		if (!result.mounted) {
 			console.error(
 				"  ✗ SupportScope is not mounted in MaterialApp.builder.\n" +
@@ -309,6 +367,10 @@ function main() {
 		`✓ SF-27 / AC-F-06 — support reachable on ${result.coverage.toFixed(0)}% of routes ` +
 			`(${result.covered.length}/${result.routes.length}), inherited from one wrapper; ` +
 			`FR-NAV-07 registry in step (${result.registry.length} published, 0 drift)`
+	)
+	console.log(
+		`  SUP-1 — ${result.help.topics.length} help topic(s), all mapped ` +
+			`(${result.help.exempt.length} exempt, 0 orphaned)`
 	)
 	console.log(`  evidence → ${EVIDENCE_PATH.replace(`${MOBILE_DIR}/`, "")}`)
 }

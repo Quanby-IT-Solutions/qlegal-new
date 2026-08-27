@@ -25,6 +25,14 @@ import {
 	STRING_BASELINE_PATH,
 } from "./string-lint.mjs"
 import { checkPseudo, checkUntranslated } from "./l10n-gate.mjs"
+import {
+	GRADE_CEILING,
+	gradeLevel,
+	report,
+	sentences,
+	syllables,
+} from "./readability-gate.mjs"
+import { findHelpDrift } from "./support-coverage.mjs"
 
 const file = (path, source) => [{ path, source }]
 
@@ -464,6 +472,13 @@ const MOUNTED_APP =
 	"builder: (BuildContext context, Widget? child) => TextScaleScope(\n" +
 	"          child: SupportScope(child: child ?? const SizedBox.shrink()),\n        ),"
 
+// SUP-1 keys help to the same registry, so a fixture registry needs a fixture catalogue —
+// without one both topics are genuinely uncovered, which is the gate working.
+const TWO_TOPIC_CATALOGUE = `static const Map<String, String> exemptions = <String, String>{};
+    'signing_in': HelpEntry(
+    'home': HelpEntry(
+`
+
 test("a mounted wrapper covers every route", async () => {
 	const { evaluate } = await import("./support-coverage.mjs")
 
@@ -472,10 +487,12 @@ test("a mounted wrapper covers every route", async () => {
 		registrySource: TWO_ROUTE_REGISTRY,
 		appSource: MOUNTED_APP,
 		files: [],
+		helpCatalogueSource: TWO_TOPIC_CATALOGUE,
 	})
 	assert.equal(result.mounted, true)
 	assert.equal(result.coverage, 100)
 	assert.equal(result.clean, true)
+	assert.deepEqual(result.help.uncovered, [])
 })
 
 test("NAV-1 / FR-NAV-07 — the registry is read, with its help topics", async () => {
@@ -746,4 +763,100 @@ test("SF-30 — an untooltipped IconButton is still caught, and so are its varia
 		1,
 		"the named constructors are the same control"
 	)
+})
+
+test("SUP-1 — SF-15: the readability report — grades a plain sentence within the Grade 5–6 band", () => {
+	// "You take a photo of your ID. We check it. Then a notary meets you by video."
+	const grade = gradeLevel(
+		"You take a photo of your ID. We check it. Then a notary meets you by video."
+	)
+	assert.ok(grade < GRADE_CEILING, `expected under ${GRADE_CEILING}, got ${grade}`)
+})
+
+test("SUP-1 — SF-15: the readability report — catches the sentence that grew two subordinate clauses", () => {
+	// The regression this gate exists for: a well-meaning sentence after review.
+	const grade = gradeLevel(
+		"Notwithstanding the aforementioned identification requirements, the notarial " +
+			"officer retains discretionary authority to decline the acknowledgement where " +
+			"documentary irregularities are subsequently identified during examination."
+	)
+	assert.ok(grade > GRADE_CEILING, `expected over ${GRADE_CEILING}, got ${grade}`)
+})
+
+test("SUP-1 — SF-15: the readability report — does not grade headings, because the formula is nonsense on a label", () => {
+	// "Settings" scores Grade 8.4 as a one-word sentence. Excluding it is not a dodge:
+	// the exclusion is a word count, so a failing sentence cannot hide behind it.
+	const { rows, short } = report({
+		helpTopicSettingsTitle: "Settings",
+		helpFaqLegalQuestion: "Is online notarization legal?",
+		helpTopicHomeBody:
+			"Home shows what you have going on. Start a new one from the button at the " +
+			"top. Anything you have sent us shows up below it.",
+	})
+	assert.equal(rows.length, 1)
+	assert.equal(rows[0].key, "helpTopicHomeBody")
+	assert.equal(short.length, 2)
+})
+
+test("SUP-1 — SF-15: the readability report — counts syllables the way the grade level needs", () => {
+	assert.equal(syllables("the"), 1)
+	assert.equal(syllables("notary"), 3)
+	// "simple" is two syllables — the silent-e rule must not eat the "-le".
+	assert.equal(syllables("simple"), 2)
+	assert.equal(syllables("makes"), 1)
+})
+
+test("SUP-1 — SF-15: the readability report — treats a text with no terminal punctuation as one sentence, not zero", () => {
+	// Dividing by zero sentences would report Infinity and fail every such entry.
+	assert.equal(sentences("a line with no full stop"), 1)
+	assert.ok(Number.isFinite(gradeLevel("a line with no full stop")))
+})
+
+test("SUP-1 — SF-15: the readability report — only measures help keys", () => {
+	const { rows, short } = report({
+		helpTopicHomeBody: "One two three four five six seven eight nine ten eleven twelve.",
+		docListTitle: "Your documents",
+		helpers: "not a help key",
+	})
+	assert.deepEqual(
+		[...rows, ...short].map(r => r.key),
+		["helpTopicHomeBody"]
+	)
+})
+
+	const registry = [
+		{ name: "home", helpTopic: "home" },
+		{ name: "liveness", helpTopic: "identity_verification" },
+	]
+
+test("SUP-1 — every registry help topic is mapped — flags a topic with no entry and no exemption", () => {
+	const drift = findHelpDrift(
+		registry,
+		"static const Map<String, String> exemptions = <String, String>{};\n" +
+			"    'home': HelpEntry(\n"
+	)
+	assert.deepEqual(drift.uncovered, ["identity_verification"])
+	assert.deepEqual(drift.orphaned, [])
+})
+
+test("SUP-1 — every registry help topic is mapped — accepts a filed exemption, because the DoD allows one", () => {
+	const drift = findHelpDrift(
+		registry,
+		"static const Map<String, String> exemptions = <String, String>{\n" +
+			"    'identity_verification': 'the SDK owns this screen',\n  };\n" +
+			"    'home': HelpEntry(\n"
+	)
+	assert.deepEqual(drift.uncovered, [])
+	assert.deepEqual(drift.exempt, ["identity_verification"])
+})
+
+test("SUP-1 — every registry help topic is mapped — flags dead help — an entry no route points at", () => {
+	const drift = findHelpDrift(
+		registry,
+		"static const Map<String, String> exemptions = <String, String>{};\n" +
+			"    'home': HelpEntry(\n    'identity_verification': HelpEntry(\n" +
+			"    'a_removed_screen': HelpEntry(\n"
+	)
+	assert.deepEqual(drift.uncovered, [])
+	assert.deepEqual(drift.orphaned, ["a_removed_screen"])
 })

@@ -2644,3 +2644,83 @@ Related but distinct: Annex E open item **#25** asks whether pending-invitation 
 their own destination. That question and this one are now the same decision — *what are the
 navigation destinations?* — and answering #25 without also answering this would leave the bar
 half-decided. Recommended they be taken together at DSG-1 review.
+
+---
+
+## WN-060 — SUP-1: help ships in the binary, because a cache is empty the first time
+
+**Raised:** 2026-08-28 · **Ticket:** SUP-1 · **Refs:** FR-SUP-04, FR-SUP-07, NFR-OFF-04, DES-32
+
+FR-SUP-07 requires *"previously retrieved help content remains viewable"* offline, and the
+ticket puts "offline caching" in scope. Built as a cache alone, that criterion is satisfied
+**from the second time onwards**. The first time a person needs help with no signal — which
+is exactly when people reach for help — the cache is empty and the screen is blank.
+
+So the help copy is authored in the LOC-1 catalogue and **ships in the binary**. Help reads
+offline always, including on a first launch on a phone that has never had signal.
+`HelpContentSource` overlays server-supplied copy on top when it can be fetched, and
+`HelpOverlayCache` keeps the last overlay so it survives going offline — but the overlay can
+only *replace* an entry, never remove one. A partial overlay entry is dropped rather than
+half-rendered: a heading with nothing under it is worse than falling back to the bundled
+text.
+
+The cost is that changing a sentence needs a release. That is already true of every other
+string in the app under LOC-1, and DSG-1's Copy Deck is a release-time artefact anyway.
+
+The overlay cache is in plain storage, not the vault: help copy is public content that says
+nothing about the person reading it, and putting it in SEC-05's encrypted store would blur
+the line the storage audit relies on.
+
+---
+
+## WN-061 — SUP-1: the SF-15 readability report, and what it cannot tell you
+
+**Raised:** 2026-08-28 · **Ticket:** SUP-1 · **Refs:** SF-15, DES-32
+
+SUP-1's third criterion says *"given the readability report, when run over help content,
+then Grade 5–6 level is met"*. The criterion names a report, so one was built rather than
+the level being left to judgement: `scripts/mobile/readability-gate.mjs` computes
+**Flesch–Kincaid Grade Level** over every `help*` string and fails above **Grade 6.5** — the
+top of SF-15's band plus half a grade of noise inherent in a syllable heuristic.
+
+Current state: **23 passages graded, average Grade 3.7, worst Grade 5.9.**
+
+### Two honest limits, stated rather than buried
+
+**It measures two things only** — sentence length and syllable count. It cannot tell whether
+"jurat" was explained, and it will happily pass a short sentence made of jargon. That is why
+DES-32 still routes the copy through the Client-approved Copy Deck and why this gate is a
+floor, not a verdict. What it *is* good at is catching the thing that actually happens in
+practice: a well-meaning sentence that grows two subordinate clauses during review.
+
+**It is nonsense on a label.** "Settings" scores Grade 8.4 — one three-syllable word divided
+by a notional sentence count of one — and "Is online notarization legal?" scores 15.5.
+Neither number says anything about readability. Headings and button labels are therefore
+excluded, and the exclusion is a **word count** (20 words) rather than a hand-maintained skip
+list, because a skip list is a place to hide a sentence that failed. The count of excluded
+entries is printed on every run, so the exclusion is visible rather than silent.
+
+---
+
+## WN-062 — SUP-1: help coverage is now audited in both directions
+
+**Raised:** 2026-08-28 · **Ticket:** SUP-1 · **Refs:** FR-SUP-04, FR-NAV-07, AC-F-06
+
+The ticket's technical note asks that help entries be keyed to *"the same registry FND-4's
+inventory audit uses — coverage then becomes checkable rather than assumed"*. They are, and
+`support-coverage.mjs` now performs that check as part of the existing AC-F-06 audit.
+
+It runs **both ways**:
+
+* a registry `helpTopic` with no `HelpEntry` and no filed exemption fails the gate — the
+  DoD's *"every screen has a mapped help entry or a filed exemption"*
+* an entry no route points at also fails — **dead help**, which drifts just as quietly as
+  missing help and is harder to notice, because nothing looks broken
+
+Current state: **18 topics, all mapped, 0 exempt, 0 orphaned.** The exemption mechanism
+exists and is deliberately empty: an exemption would appear in the map with its reason, in a
+diff, rather than a topic quietly falling through.
+
+Copy authoring remains DSG-1's and the Copy Deck's (DES-32) — the ticket puts it out of
+scope. What ships is Developer-authored at Grade 5–6 so the framework, the audit and the
+readability report are all exercised against real content rather than lorem ipsum.

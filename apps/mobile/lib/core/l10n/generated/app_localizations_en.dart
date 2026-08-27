@@ -2438,6 +2438,195 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get commonSelected => 'Selected';
+
+  @override
+  String get helpTitle => 'How can we help?';
+
+  @override
+  String get helpChat => 'Chat with us';
+
+  @override
+  String get helpChatSubtitle => 'Reply in minutes';
+
+  @override
+  String get helpCall => 'Call us';
+
+  @override
+  String get helpCommonQuestions => 'Common questions';
+
+  @override
+  String get helpAboutThisScreen => 'About this screen';
+
+  @override
+  String get helpRefresher => 'How QLegal works';
+
+  @override
+  String get helpStillStuck => 'Still stuck?';
+
+  @override
+  String get helpOfflineNotice =>
+      'You\'re offline. You can still read the help below.';
+
+  @override
+  String get helpTopicGettingStartedTitle => 'Getting started';
+
+  @override
+  String get helpTopicGettingStartedBody =>
+      'QLegal lets you get a document notarized without going anywhere. You take photos of it, we check who you are, and a notary meets you by video. Each step tells you what to do next.';
+
+  @override
+  String get helpTopicSigningInTitle => 'Signing in';
+
+  @override
+  String get helpTopicSigningInBody =>
+      'Use the email address you signed up with. We send a code to that address instead of asking for a password. If the code does not arrive, wait a minute and ask for a new one.';
+
+  @override
+  String get helpTopicYourDetailsTitle => 'Your name and email';
+
+  @override
+  String get helpTopicYourDetailsBody =>
+      'Use your full legal name, spelled the way it is on your ID. The notary has to match them. You can fix a spelling later, but a new name may mean checking your ID again.';
+
+  @override
+  String get helpTopicEmailVerificationTitle => 'Checking your email';
+
+  @override
+  String get helpTopicEmailVerificationBody =>
+      'We send you a six-digit code. Type it in to show the address is yours. The code lasts a few minutes. Look in your spam folder if you cannot find it.';
+
+  @override
+  String get helpTopicIdentityVerificationTitle => 'Proving who you are';
+
+  @override
+  String get helpTopicIdentityVerificationBody =>
+      'The law says a notary must know who signed. You take a photo of your ID and a short video of your face. We compare the two. Your photos are stored safely and are not shared.';
+
+  @override
+  String get helpTopicAccountRecoveryTitle => 'Getting back in';
+
+  @override
+  String get helpTopicAccountRecoveryBody =>
+      'If you cannot get in, we email you a link to set a new password. The link only works for a short time. Ask for a new one if it has run out.';
+
+  @override
+  String get helpTopicHomeTitle => 'Your home screen';
+
+  @override
+  String get helpTopicHomeBody =>
+      'Home shows what you have going on. Start a new notarization from the button at the top. Anything you have sent us appears below it.';
+
+  @override
+  String get helpTopicDocumentsTitle => 'Your documents';
+
+  @override
+  String get helpTopicDocumentsBody =>
+      'Every document you send us is here, with what is happening to it. Tap one to read it, rename it or remove it. A document being checked cannot be opened yet.';
+
+  @override
+  String get helpTopicNotarizationRequestTitle => 'Asking for a notary';
+
+  @override
+  String get helpTopicNotarizationRequestBody =>
+      'Tell us what kind of notarial act you need and when you are free. We show the fee before you pay. A notary is then matched to you.';
+
+  @override
+  String get helpTopicPaymentTitle => 'Paying';
+
+  @override
+  String get helpTopicPaymentBody =>
+      'You pay before the session. The screen shows the fee and any charges. If a payment fails, nothing is taken and you can try again.';
+
+  @override
+  String get helpTopicVideoSessionTitle => 'Your video session';
+
+  @override
+  String get helpTopicVideoSessionBody =>
+      'You meet the notary by video. Make sure your face is lit and your phone is charged. The session is recorded because the law requires it. You sign on screen at the end.';
+
+  @override
+  String get helpTopicSigningTitle => 'Signing a document';
+
+  @override
+  String get helpTopicSigningBody =>
+      'Signing without a notary is not ready yet. If your document needs a notary, you can ask for one now. Contact us if you are not sure which you need.';
+
+  @override
+  String get helpTopicInvitationsTitle => 'Being asked to sign';
+
+  @override
+  String get helpTopicInvitationsBody =>
+      'Someone can invite you to sign their document. Open the link they sent you. If it has run out or was cancelled, ask them to send a new one.';
+
+  @override
+  String get helpTopicDeliveryTitle => 'Your finished document';
+
+  @override
+  String get helpTopicDeliveryBody =>
+      'When it is done you can read it, save it and send it on. It carries a code anyone can check to see the notarization is real. The code does not show them the document.';
+
+  @override
+  String get helpTopicNotificationsTitle => 'Messages from us';
+
+  @override
+  String get helpTopicNotificationsBody =>
+      'We tell you when your notary is ready and when your document is done. You choose what we send you in Settings. We never send offers.';
+
+  @override
+  String get helpTopicSettingsTitle => 'Settings';
+
+  @override
+  String get helpTopicSettingsBody =>
+      'Make the text bigger, choose your language, and pick what we tell you about. Every change happens straight away and is remembered.';
+
+  @override
+  String get helpTopicPrivacyTitle => 'Your data';
+
+  @override
+  String get helpTopicPrivacyBody =>
+      'You can see what you agreed to, ask for a copy of what we hold, and ask us to delete your account. We explain what each one does before you choose.';
+
+  @override
+  String get helpTopicHelpTitle => 'Help';
+
+  @override
+  String get helpTopicHelpBody =>
+      'Chat or call us any time during opening hours. The questions below cover what people ask most. Each screen also has help for that step.';
+
+  @override
+  String get helpFaqJuratQuestion => 'What is a jurat?';
+
+  @override
+  String get helpFaqJuratAnswer =>
+      'A jurat is a notarial act where you swear that what your document says is true. You sign it in front of the notary. It is used for affidavits and sworn statements.';
+
+  @override
+  String get helpFaqCostQuestion => 'How much does notarization cost?';
+
+  @override
+  String get helpFaqCostAnswer =>
+      'The fee depends on the act. We show you the exact amount before you pay, and nothing is charged until you agree to it.';
+
+  @override
+  String get helpFaqLegalQuestion => 'Is online notarization legal?';
+
+  @override
+  String get helpFaqLegalAnswer =>
+      'Yes. The Supreme Court allows notarization by video in the Philippines. The notary must see you, check your ID and keep a record of the session.';
+
+  @override
+  String get helpFaqIdsQuestion => 'What IDs can I use?';
+
+  @override
+  String get helpFaqIdsAnswer =>
+      'Any current government ID with your photo and signature works. A passport, driver\'s licence, PhilID or UMID are all fine. It must not be expired.';
+
+  @override
+  String get helpFaqPhoneQuestion => 'Can someone help me on the phone?';
+
+  @override
+  String get helpFaqPhoneAnswer =>
+      'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.';
 }
 
 /// The translations for English (`en_XA`).
@@ -4956,4 +5145,199 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get commonSelected => '«Šéļéçţéð ng ang»';
+
+  @override
+  String get helpTitle => '«Ĥôŵ çáñ ŵé ĥéļp? ng ang»';
+
+  @override
+  String get helpChat => '«Çĥáţ ŵîţĥ ûš ng ang»';
+
+  @override
+  String get helpChatSubtitle => '«Řépļÿ îñ mîñûţéš ng ang»';
+
+  @override
+  String get helpCall => '«Çáļļ ûš ng»';
+
+  @override
+  String get helpCommonQuestions => '«Çômmôñ qûéšţîôñš ng ang»';
+
+  @override
+  String get helpAboutThisScreen => '«Ábôûţ ţĥîš šçřééñ ng ang»';
+
+  @override
+  String get helpRefresher => '«Ĥôŵ QĻéğáļ ŵôřķš ng ang»';
+
+  @override
+  String get helpStillStuck => '«Šţîļļ šţûçķ? ng ang»';
+
+  @override
+  String get helpOfflineNotice =>
+      '«Ÿôû\'řé ôffļîñé. Ÿôû çáñ šţîļļ řéáð ţĥé ĥéļp béļôŵ. ng ang mga sa ay at»';
+
+  @override
+  String get helpTopicGettingStartedTitle => '«Ğéţţîñğ šţářţéð ng ang»';
+
+  @override
+  String get helpTopicGettingStartedBody =>
+      '«QĻéğáļ ļéţš ÿôû ğéţ á ðôçûméñţ ñôţářîžéð ŵîţĥôûţ ğôîñğ áñÿŵĥéřé. Ÿôû ţáķé pĥôţôš ôf îţ, ŵé çĥéçķ ŵĥô ÿôû ářé, áñð á ñôţářÿ mééţš ÿôû bÿ vîðéô. Éáçĥ šţép ţéļļš ÿôû ŵĥáţ ţô ðô ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get helpTopicSigningInTitle => '«Šîğñîñğ îñ ng ang»';
+
+  @override
+  String get helpTopicSigningInBody =>
+      '«Ûšé ţĥé émáîļ áððřéšš ÿôû šîğñéð ûp ŵîţĥ. Ŵé šéñð á çôðé ţô ţĥáţ áððřéšš îñšţéáð ôf ášķîñğ fôř á páššŵôřð. Îf ţĥé çôðé ðôéš ñôţ ářřîvé, ŵáîţ á mîñûţé áñð ášķ fôř á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get helpTopicYourDetailsTitle => '«Ÿôûř ñámé áñð émáîļ ng ang mga»';
+
+  @override
+  String get helpTopicYourDetailsBody =>
+      '«Ûšé ÿôûř fûļļ ļéğáļ ñámé, špéļļéð ţĥé ŵáÿ îţ îš ôñ ÿôûř ÎÐ. Ţĥé ñôţářÿ ĥáš ţô máţçĥ ţĥém. Ÿôû çáñ fîx á špéļļîñğ ļáţéř, bûţ á ñéŵ ñámé máÿ méáñ çĥéçķîñğ ÿôûř ÎÐ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get helpTopicEmailVerificationTitle =>
+      '«Çĥéçķîñğ ÿôûř émáîļ ng ang mga»';
+
+  @override
+  String get helpTopicEmailVerificationBody =>
+      '«Ŵé šéñð ÿôû á šîx-ðîğîţ çôðé. Ţÿpé îţ îñ ţô šĥôŵ ţĥé áððřéšš îš ÿôûřš. Ţĥé çôðé ļášţš á féŵ mîñûţéš. Ļôôķ îñ ÿôûř špám fôļðéř îf ÿôû çáññôţ fîñð îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get helpTopicIdentityVerificationTitle =>
+      '«Přôvîñğ ŵĥô ÿôû ářé ng ang mga»';
+
+  @override
+  String get helpTopicIdentityVerificationBody =>
+      '«Ţĥé ļáŵ šáÿš á ñôţářÿ mûšţ ķñôŵ ŵĥô šîğñéð. Ÿôû ţáķé á pĥôţô ôf ÿôûř ÎÐ áñð á šĥôřţ vîðéô ôf ÿôûř fáçé. Ŵé çômpářé ţĥé ţŵô. Ÿôûř pĥôţôš ářé šţôřéð šáféļÿ áñð ářé ñôţ šĥářéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get helpTopicAccountRecoveryTitle => '«Ğéţţîñğ báçķ îñ ng ang»';
+
+  @override
+  String get helpTopicAccountRecoveryBody =>
+      '«Îf ÿôû çáññôţ ğéţ îñ, ŵé émáîļ ÿôû á ļîñķ ţô šéţ á ñéŵ páššŵôřð. Ţĥé ļîñķ ôñļÿ ŵôřķš fôř á šĥôřţ ţîmé. Ášķ fôř á ñéŵ ôñé îf îţ ĥáš řûñ ôûţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpTopicHomeTitle => '«Ÿôûř ĥômé šçřééñ ng ang»';
+
+  @override
+  String get helpTopicHomeBody =>
+      '«Ĥômé šĥôŵš ŵĥáţ ÿôû ĥávé ğôîñğ ôñ. Šţářţ á ñéŵ ñôţářîžáţîôñ fřôm ţĥé bûţţôñ áţ ţĥé ţôp. Áñÿţĥîñğ ÿôû ĥávé šéñţ ûš áppéářš béļôŵ îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpTopicDocumentsTitle => '«Ÿôûř ðôçûméñţš ng ang»';
+
+  @override
+  String get helpTopicDocumentsBody =>
+      '«Évéřÿ ðôçûméñţ ÿôû šéñð ûš îš ĥéřé, ŵîţĥ ŵĥáţ îš ĥáppéñîñğ ţô îţ. Ţáp ôñé ţô řéáð îţ, řéñámé îţ ôř řémôvé îţ. Á ðôçûméñţ béîñğ çĥéçķéð çáññôţ bé ôpéñéð ÿéţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get helpTopicNotarizationRequestTitle =>
+      '«Ášķîñğ fôř á ñôţářÿ ng ang mga»';
+
+  @override
+  String get helpTopicNotarizationRequestBody =>
+      '«Ţéļļ ûš ŵĥáţ ķîñð ôf ñôţářîáļ áçţ ÿôû ñééð áñð ŵĥéñ ÿôû ářé fřéé. Ŵé šĥôŵ ţĥé féé béfôřé ÿôû páÿ. Á ñôţářÿ îš ţĥéñ máţçĥéð ţô ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpTopicPaymentTitle => '«Páÿîñğ ng»';
+
+  @override
+  String get helpTopicPaymentBody =>
+      '«Ÿôû páÿ béfôřé ţĥé šéššîôñ. Ţĥé šçřééñ šĥôŵš ţĥé féé áñð áñÿ çĥářğéš. Îf á páÿméñţ fáîļš, ñôţĥîñğ îš ţáķéñ áñð ÿôû çáñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpTopicVideoSessionTitle => '«Ÿôûř vîðéô šéššîôñ ng ang mga»';
+
+  @override
+  String get helpTopicVideoSessionBody =>
+      '«Ÿôû mééţ ţĥé ñôţářÿ bÿ vîðéô. Máķé šûřé ÿôûř fáçé îš ļîţ áñð ÿôûř pĥôñé îš çĥářğéð. Ţĥé šéššîôñ îš řéçôřðéð béçáûšé ţĥé ļáŵ řéqûîřéš îţ. Ÿôû šîğñ ôñ šçřééñ áţ ţĥé éñð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get helpTopicSigningTitle => '«Šîğñîñğ á ðôçûméñţ ng ang mga»';
+
+  @override
+  String get helpTopicSigningBody =>
+      '«Šîğñîñğ ŵîţĥôûţ á ñôţářÿ îš ñôţ řéáðÿ ÿéţ. Îf ÿôûř ðôçûméñţ ñééðš á ñôţářÿ, ÿôû çáñ ášķ fôř ôñé ñôŵ. Çôñţáçţ ûš îf ÿôû ářé ñôţ šûřé ŵĥîçĥ ÿôû ñééð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get helpTopicInvitationsTitle => '«Béîñğ ášķéð ţô šîğñ ng ang mga»';
+
+  @override
+  String get helpTopicInvitationsBody =>
+      '«Šôméôñé çáñ îñvîţé ÿôû ţô šîğñ ţĥéîř ðôçûméñţ. Ôpéñ ţĥé ļîñķ ţĥéÿ šéñţ ÿôû. Îf îţ ĥáš řûñ ôûţ ôř ŵáš çáñçéļļéð, ášķ ţĥém ţô šéñð á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpTopicDeliveryTitle => '«Ÿôûř fîñîšĥéð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get helpTopicDeliveryBody =>
+      '«Ŵĥéñ îţ îš ðôñé ÿôû çáñ řéáð îţ, šávé îţ áñð šéñð îţ ôñ. Îţ çářřîéš á çôðé áñÿôñé çáñ çĥéçķ ţô šéé ţĥé ñôţářîžáţîôñ îš řéáļ. Ţĥé çôðé ðôéš ñôţ šĥôŵ ţĥém ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get helpTopicNotificationsTitle => '«Méššáğéš fřôm ûš ng ang»';
+
+  @override
+  String get helpTopicNotificationsBody =>
+      '«Ŵé ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ îš ðôñé. Ÿôû çĥôôšé ŵĥáţ ŵé šéñð ÿôû îñ Šéţţîñğš. Ŵé ñévéř šéñð ôfféřš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpTopicSettingsTitle => '«Šéţţîñğš ng ang»';
+
+  @override
+  String get helpTopicSettingsBody =>
+      '«Máķé ţĥé ţéxţ bîğğéř, çĥôôšé ÿôûř ļáñğûáğé, áñð pîçķ ŵĥáţ ŵé ţéļļ ÿôû ábôûţ. Évéřÿ çĥáñğé ĥáppéñš šţřáîğĥţ áŵáÿ áñð îš řémémbéřéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get helpTopicPrivacyTitle => '«Ÿôûř ðáţá ng ang»';
+
+  @override
+  String get helpTopicPrivacyBody =>
+      '«Ÿôû çáñ šéé ŵĥáţ ÿôû áğřééð ţô, ášķ fôř á çôpÿ ôf ŵĥáţ ŵé ĥôļð, áñð ášķ ûš ţô ðéļéţé ÿôûř áççôûñţ. Ŵé éxpļáîñ ŵĥáţ éáçĥ ôñé ðôéš béfôřé ÿôû çĥôôšé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get helpTopicHelpTitle => '«Ĥéļp ng»';
+
+  @override
+  String get helpTopicHelpBody =>
+      '«Çĥáţ ôř çáļļ ûš áñÿ ţîmé ðûřîñğ ôpéñîñğ ĥôûřš. Ţĥé qûéšţîôñš béļôŵ çôvéř ŵĥáţ péôpļé ášķ môšţ. Éáçĥ šçřééñ áļšô ĥáš ĥéļp fôř ţĥáţ šţép. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpFaqJuratQuestion => '«Ŵĥáţ îš á ĵûřáţ? ng ang»';
+
+  @override
+  String get helpFaqJuratAnswer =>
+      '«Á ĵûřáţ îš á ñôţářîáļ áçţ ŵĥéřé ÿôû šŵéář ţĥáţ ŵĥáţ ÿôûř ðôçûméñţ šáÿš îš ţřûé. Ÿôû šîğñ îţ îñ fřôñţ ôf ţĥé ñôţářÿ. Îţ îš ûšéð fôř áffîðávîţš áñð šŵôřñ šţáţéméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get helpFaqCostQuestion =>
+      '«Ĥôŵ mûçĥ ðôéš ñôţářîžáţîôñ çôšţ? ng ang mga sa»';
+
+  @override
+  String get helpFaqCostAnswer =>
+      '«Ţĥé féé ðépéñðš ôñ ţĥé áçţ. Ŵé šĥôŵ ÿôû ţĥé éxáçţ ámôûñţ béfôřé ÿôû páÿ, áñð ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé ţô îţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get helpFaqLegalQuestion =>
+      '«Îš ôñļîñé ñôţářîžáţîôñ ļéğáļ? ng ang mga sa»';
+
+  @override
+  String get helpFaqLegalAnswer =>
+      '«Ÿéš. Ţĥé Šûpřémé Çôûřţ áļļôŵš ñôţářîžáţîôñ bÿ vîðéô îñ ţĥé Pĥîļîppîñéš. Ţĥé ñôţářÿ mûšţ šéé ÿôû, çĥéçķ ÿôûř ÎÐ áñð ķéép á řéçôřð ôf ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpFaqIdsQuestion => '«Ŵĥáţ ÎÐš çáñ Î ûšé? ng ang mga»';
+
+  @override
+  String get helpFaqIdsAnswer =>
+      '«Áñÿ çûřřéñţ ğôvéřñméñţ ÎÐ ŵîţĥ ÿôûř pĥôţô áñð šîğñáţûřé ŵôřķš. Á páššpôřţ, ðřîvéř\'š ļîçéñçé, PĥîļÎÐ ôř ÛMÎÐ ářé áļļ fîñé. Îţ mûšţ ñôţ bé éxpîřéð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpFaqPhoneQuestion =>
+      '«Çáñ šôméôñé ĥéļp mé ôñ ţĥé pĥôñé? ng ang mga sa»';
+
+  @override
+  String get helpFaqPhoneAnswer =>
+      '«Ÿéš. Çáļļ ûš áñð á péřšôñ ŵîļļ ŵáļķ ÿôû ţĥřôûğĥ îţ. Ÿôû çáñ áļšô ášķ á fámîļÿ mémbéř ţô šîţ ŵîţĥ ÿôû ŵĥîļé ÿôû ûšé ţĥé ápp. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 }
