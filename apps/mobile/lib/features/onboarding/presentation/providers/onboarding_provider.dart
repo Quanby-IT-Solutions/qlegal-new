@@ -1,5 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/onboarding/data/completion_source.dart';
+import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 
 part 'onboarding_provider.g.dart';
@@ -31,11 +32,17 @@ class OnboardingState extends _$OnboardingState {
   }
 }
 
-/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
-/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+/// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
+/// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
+/// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
 @Riverpod(keepAlive: true)
-OnboardingCompletionSource onboardingCompletionSource(Ref ref) =>
-    const UnavailableOnboardingCompletionSource();
+OnboardingProgressSource onboardingProgressSource(Ref ref) =>
+    const UnavailableOnboardingProgressSource();
+
+/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
+/// (`R-04`); the capture screen draws no shutter while it does.
+@Riverpod(keepAlive: true)
+IdCaptureSdk idCaptureSdk(Ref ref) => const UnavailableIdCaptureSdk();
 
 /// Convenience provider to check if onboarding has been completed.
 @riverpod

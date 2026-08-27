@@ -1326,3 +1326,93 @@ is recorded when the user leaves the screen, not when it appears: someone who fo
 on screen 10 has not been handed off to anything, and marking them complete would drop them
 into a product they have never seen with no way back. Pending review never marks
 completion at all.
+
+---
+
+## WN-033 — The server's onboarding vocabulary is coarser than Annex A's ten screens
+
+**Raised:** ONB-11 · **Status:** recorded; a backend change is proposed, not required
+**Severity:** S3 · **References:** FR-ON-RES-01; AC-F-04; `packages/contracts/…/shared/enums.ts`
+
+ONB-11's first criterion makes the **server-derived** step the single source of truth for
+resumption across relaunch, reinstall and second devices. That is the right design — a
+reinstall and a second device have no local record at all, so anything that preferred the
+device would restart both from zero.
+
+The server cannot name an Annex A screen. `OnboardingStepEnum` has nine values, and the
+ones a client account can reach are `profile`, `client_profile`, `identity_verification`,
+`review` and `complete`. One `identity_verification` covers **screens 7, 8 and 9**; nothing
+distinguishes screen 4 from screen 5; and there is no value at all for the Screen-3 intent
+(already noted at `WN-029`) or for email verification.
+
+**Built as stage-plus-refinement.** The server names a *stage* and the device refines it to
+a *screen inside that stage*, never outside it:
+
+* Inside the stage — the device says which of screens 7–9 was reached, and is believed.
+* Ahead of the stage — the device is claiming work the server has no record of. After a
+  failed upload that is precisely the claim that would skip the re-upload, so it is
+  discarded and the stage's first screen is used.
+* Behind the stage — the device has not caught up; the server wins.
+* `complete` — final, whatever the device thinks.
+
+Taking the **earliest** screen of a stage is the safe end of the range: re-reading an
+instruction costs a tap, whereas landing past an unfinished screen leaves a gap nothing
+comes back for.
+
+**Proposed, not required:** were `/onboarding/progress` to carry the client's own step
+alongside the derived stage, the refinement layer would become unnecessary and a second
+device would resume exactly rather than approximately. This is a nice-to-have; the current
+behaviour meets the criterion.
+
+---
+
+## WN-034 — The Keychain surviving uninstall is what makes "across reinstall" work, and is also a hazard
+
+**Raised:** ONB-11 · **Status:** recorded; no Client decision needed · **Severity:** S3
+**References:** FR-ON-RES-01; FR-ON-RES-05; SEC-02; SEC-05
+
+ONB-11 requires resumption "across relaunch, **reinstall** and second devices", and the
+invitation context to survive "including across app termination and reinstall". On iOS this
+works because Keychain items outlive the app that wrote them — deleting QLegal does not
+delete what QLegal put in the Keychain.
+
+The same property is the hazard. A phone is sold, handed to a family member, or reset
+without erasing the Keychain, and a stale invitation reference would route a **different
+person** into a stranger's document — with more confidence than routing them nowhere.
+
+**Three things bound it:**
+
+1. `InvitationContext.lifetime` is **30 days**. Long enough for the interruption the ticket
+   describes ("a confused week"), short enough that a handed-down phone does not carry it.
+   An expired record deletes itself on read rather than being skipped, because "the next
+   read" can be a different person's install.
+2. `InterruptedAction.lifetime` is **one day**. Returning someone to a transaction they
+   started three weeks ago is a surprise, not a courtesy.
+3. Sign-out clears the whole `onboarding_` namespace, via the FR-AU-05 purge.
+
+The invitation reference is treated as a capability throughout: never parsed, never logged
+(`toString()` omits it), and only ever spent once INV-1 has somewhere to spend it.
+
+---
+
+## WN-035 — FR-ON-RES-04 (mid-flow reminders) is held on open item #17
+
+**Raised:** ONB-11 · **Status:** held pending Client input · **Severity:** S3
+**References:** FR-ON-RES-04; Annex E open item #17
+
+ONB-11's fifth criterion: *"Given a mid-flow exit, when reminder communications are
+configured, then they follow the Client's consent policy."* The criterion is conditional on
+a configuration that does not exist, and the ticket's own out-of-scope line puts the
+reminder content and policy with the Client.
+
+**Nothing is built, deliberately.** A reminder is an unsolicited message to someone who
+stopped part-way through giving us their identity documents; sending one under a policy the
+Developer invented is the exact failure the criterion is written to prevent, and RA 10173
+consent for marketing versus transactional messages is not a distinction to guess at.
+
+**What exists to build on:** the mid-flow exit is already observable — `OnboardingProgressStore`
+records the furthest step and OBS-1 emits `step_abandoned` with a duration — so the trigger
+side is done. What is missing is the consent policy, the channel, and the copy.
+
+**Decision requested (open item #17):** whether reminders are in scope for M2 at all, and if
+so under which consent basis and channel.

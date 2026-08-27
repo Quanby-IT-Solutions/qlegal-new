@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
 import '../shell/in_memory_secure_store.dart';
@@ -24,6 +25,8 @@ void main() {
         sharedPreferencesProvider.overrideWithValue(prefs),
         authSecureStorageProvider.overrideWithValue(vault),
         draftSecureStorageProvider.overrideWithValue(vault),
+        // ONB-11's resume namespace joined the purge; same vault, its own drawer.
+        onboardingProgressStorageProvider.overrideWithValue(vault),
       ],
     );
     addTearDown(container.dispose);

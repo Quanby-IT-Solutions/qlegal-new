@@ -79,62 +79,113 @@ abstract class _$OnboardingState extends $Notifier<bool> {
   }
 }
 
-/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
-/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+/// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
+/// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
+/// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
 
-@ProviderFor(onboardingCompletionSource)
-const onboardingCompletionSourceProvider =
-    OnboardingCompletionSourceProvider._();
+@ProviderFor(onboardingProgressSource)
+const onboardingProgressSourceProvider = OnboardingProgressSourceProvider._();
 
-/// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
-/// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
+/// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
+/// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
+/// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
 
-final class OnboardingCompletionSourceProvider
+final class OnboardingProgressSourceProvider
     extends
         $FunctionalProvider<
-          OnboardingCompletionSource,
-          OnboardingCompletionSource,
-          OnboardingCompletionSource
+          OnboardingProgressSource,
+          OnboardingProgressSource,
+          OnboardingProgressSource
         >
-    with $Provider<OnboardingCompletionSource> {
-  /// ONB-10 — the server's view of completion (AC 3). Refuses until the native client can
-  /// authenticate; see [OnboardingCompletionSource] for why nothing is written to it.
-  const OnboardingCompletionSourceProvider._()
+    with $Provider<OnboardingProgressSource> {
+  /// The server's view of onboarding progress — ONB-10's completion check (AC 3) and
+  /// ONB-11's resume stage (FR-ON-RES-01) out of one endpoint. Refuses until the native
+  /// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
+  const OnboardingProgressSourceProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'onboardingCompletionSourceProvider',
+        name: r'onboardingProgressSourceProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$onboardingCompletionSourceHash();
+  String debugGetCreateSourceHash() => _$onboardingProgressSourceHash();
 
   @$internal
   @override
-  $ProviderElement<OnboardingCompletionSource> $createElement(
+  $ProviderElement<OnboardingProgressSource> $createElement(
     $ProviderPointer pointer,
   ) => $ProviderElement(pointer);
 
   @override
-  OnboardingCompletionSource create(Ref ref) {
-    return onboardingCompletionSource(ref);
+  OnboardingProgressSource create(Ref ref) {
+    return onboardingProgressSource(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(OnboardingCompletionSource value) {
+  Override overrideWithValue(OnboardingProgressSource value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<OnboardingCompletionSource>(value),
+      providerOverride: $SyncValueProvider<OnboardingProgressSource>(value),
     );
   }
 }
 
-String _$onboardingCompletionSourceHash() =>
-    r'646265f28d950c0303b9c72de7b6063b65eba107';
+String _$onboardingProgressSourceHash() =>
+    r'4e824e1a75cfdee88456af006d0866bdcb3be9a7';
+
+/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
+/// (`R-04`); the capture screen draws no shutter while it does.
+
+@ProviderFor(idCaptureSdk)
+const idCaptureSdkProvider = IdCaptureSdkProvider._();
+
+/// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
+/// (`R-04`); the capture screen draws no shutter while it does.
+
+final class IdCaptureSdkProvider
+    extends $FunctionalProvider<IdCaptureSdk, IdCaptureSdk, IdCaptureSdk>
+    with $Provider<IdCaptureSdk> {
+  /// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
+  /// (`R-04`); the capture screen draws no shutter while it does.
+  const IdCaptureSdkProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'idCaptureSdkProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$idCaptureSdkHash();
+
+  @$internal
+  @override
+  $ProviderElement<IdCaptureSdk> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  IdCaptureSdk create(Ref ref) {
+    return idCaptureSdk(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IdCaptureSdk value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IdCaptureSdk>(value),
+    );
+  }
+}
+
+String _$idCaptureSdkHash() => r'd97b010169757f4d24d17fcfbcbfa4ed36115bb6';
 
 /// Convenience provider to check if onboarding has been completed.
 

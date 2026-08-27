@@ -14,6 +14,10 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
@@ -46,6 +50,16 @@ class AppRoutes {
 
   /// ONB-6 — Annex A screen 6.
   static const verifyEmail = '/onboarding/verify-email';
+
+  /// ONB-7 — Annex A screen 7. Registered by ONB-11 so a resume can land on it; the
+  /// screen and its held provider belong to ONB-7 (`R-04`).
+  static const identityIntro = '/onboarding/identity';
+
+  /// ONB-8 — Annex A screen 8.
+  static const idCapture = '/onboarding/id-capture';
+
+  /// ONB-9 — Annex A screen 9.
+  static const liveness = '/onboarding/liveness';
 
   /// ONB-10 — Annex A screen 10. Reached with `?outcome=pending` when a human still has
   /// to look; the query carries it so a resumed launch lands in the right state rather
@@ -83,11 +97,33 @@ GoRouter appRouter(Ref ref) {
     refreshNotifier.value++;
   });
 
+  // ONB-11: the resume point is resolved asynchronously — the vault read is a platform
+  // channel and the server call is a network hop. Re-running the redirect when it lands is
+  // what turns "screen 1 for a moment, then screen 6" into landing on screen 6.
+  ref.listen(onboardingResumeControllerProvider, (_, _) {
+    refreshNotifier.value++;
+  });
+
+  // ONB-11 — the resume redirect fires **once**, when the resolved point arrives.
+  //
+  // Without this the redirect would be self-defeating: the first pass (before the vault
+  // read and the server call return) has no resume point, so it parks the user on screen
+  // 1 — and screen 1 is an Annex A route, which the "leave them where they are" branch
+  // then protects from every later pass. The user would be pinned to the screen they were
+  // parked on while the answer sat unused.
+  bool resumeApplied = false;
+
   final router = GoRouter(
     initialLocation: AppRoutes.home,
     debugLogDiagnostics: true,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      // ONB-11 / FR-ON-RES-01 — every arrival at an Annex A screen is recorded as the
+      // furthest point reached. Done here rather than per screen for the reason FND-4
+      // gives for the support context: a screen that forgets is a user who loses their
+      // place, and the forgetting is invisible until someone's battery dies.
+      _recordOnboardingStep(ref, state.matchedLocation);
+
       final isOnboardingDone = ref.read(hasCompletedOnboardingProvider);
       final authState = ref.read(authStateProvider);
       final isAuthenticated = !authState.isLoading && authState.value != null;
@@ -98,7 +134,10 @@ GoRouter appRouter(Ref ref) {
           state.matchedLocation == AppRoutes.chooseOption ||
           state.matchedLocation == AppRoutes.yourName ||
           state.matchedLocation == AppRoutes.yourEmail ||
-          state.matchedLocation == AppRoutes.verifyEmail;
+          state.matchedLocation == AppRoutes.verifyEmail ||
+          state.matchedLocation == AppRoutes.identityIntro ||
+          state.matchedLocation == AppRoutes.idCapture ||
+          state.matchedLocation == AppRoutes.liveness;
       // ONB-10 is an onboarding route for rule 1 — a user who has just finished must not
       // be bounced back to screen 1 — but deliberately not for rule 2. Rule 2 sends every
       // onboarding page to a single destination, and screen 10's whole contract (AC 4) is
@@ -115,9 +154,34 @@ GoRouter appRouter(Ref ref) {
       // two sources of truth about whether someone is signed in is how a user ends up
       // half-authenticated.
       if (!isOnboardingDone && !hasSession) {
-        return isOnWelcome || isOnOnboarding || isOnSuccess
-            ? null
-            : AppRoutes.welcome;
+        final ResumePoint? resume = ref
+            .read(onboardingResumeControllerProvider)
+            .value;
+
+        // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
+        if (!resumeApplied && resume != null) {
+          resumeApplied = true;
+          final OnboardingStep? here = OnboardingStep.forRoute(
+            state.matchedLocation,
+          );
+          // Only ever forward. A user quick enough to tap through before the vault read
+          // returns is *ahead* of their stored point, and pulling them back to it would
+          // undo a step they just took.
+          if (here == null || resume.step.isAtOrAfter(here)) {
+            return state.matchedLocation == resume.route ? null : resume.route;
+          }
+          return null;
+        }
+
+        // Already somewhere in Annex A — leave them there. Back navigation through the
+        // flow is normal, and a redirect that dragged the user forward to their furthest
+        // point every time they tapped Back would make the flow one-way (SF-21).
+        if (isOnWelcome || isOnOnboarding || isOnSuccess) return null;
+
+        // Still resolving: screen 1 is where an unplaced user waits, and it is also where
+        // a first run genuinely belongs — so the wait costs nothing when the answer is
+        // "start at the beginning".
+        return AppRoutes.welcome;
       }
 
       // 2. Done with onboarding but still on an onboarding page → move on
@@ -194,6 +258,21 @@ GoRouter appRouter(Ref ref) {
         builder: (context, state) => const VerifyEmailRoute(),
       ),
       GoRoute(
+        path: AppRoutes.identityIntro,
+        name: AppRoutes.identityIntro,
+        builder: (context, state) => const IdentityIntroRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.idCapture,
+        name: AppRoutes.idCapture,
+        builder: (context, state) => const IdCaptureRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.liveness,
+        name: AppRoutes.liveness,
+        builder: (context, state) => const LivenessRoute(),
+      ),
+      GoRoute(
         path: AppRoutes.onboardingSuccess,
         name: AppRoutes.onboardingSuccess,
         builder: (context, state) => SuccessRoute(
@@ -246,6 +325,20 @@ GoRouter appRouter(Ref ref) {
   });
 
   return router;
+}
+
+/// Records an Annex A arrival as onboarding progress (ONB-11, FR-ON-RES-01).
+///
+/// Deferred by a microtask for the reason [_SupportContextObserver] gives: `redirect` runs
+/// during the navigator's build, and a provider mutation inside a build lets two watchers
+/// see different states in the same frame. Nothing depends on this being synchronous —
+/// it is read on the *next* launch.
+void _recordOnboardingStep(Ref ref, String location) {
+  final OnboardingStep? step = OnboardingStep.forRoute(location);
+  if (step == null) return;
+  Future<void>.microtask(
+    () => ref.read(onboardingResumeControllerProvider.notifier).record(step),
+  );
 }
 
 /// Reports each route into the FND-4 support context (FR-SUP-03).

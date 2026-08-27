@@ -8,6 +8,7 @@ import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
 part 'auth_provider.g.dart';
@@ -41,6 +42,11 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
   extraPurges: <Future<void> Function()>[
     // OBS-1's consent decision is personal state, so it goes with the account (SEC-05).
     () => ref.read(analyticsConsentControllerProvider.notifier).clear(),
+    // ONB-11's resume state — the furthest step, the invitation reference and any
+    // interrupted action. A user who signs out on a shared handset must not leave the
+    // next person a route back into a half-finished verification, and the invitation
+    // reference is a capability to somebody else's document (SEC-05, FR-AU-05).
+    () => ref.read(onboardingProgressStoreProvider).clearAll(),
   ],
 );
 

@@ -11,10 +11,13 @@ import 'package:mobile/features/onboarding/data/completion_source.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+
+import '../../core/shell/in_memory_secure_store.dart';
 
 /// ONB-10 — AC 3 (completion flag) and AC 4 (intent-driven hand-off).
 void main() {
@@ -31,7 +34,13 @@ void main() {
     SharedPreferences.setMockInitialValues(prefs);
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     final ProviderContainer container = ProviderContainer(
-      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        // ONB-11: screen 10's hand-off reads the invitation and the interrupted action.
+        onboardingProgressStorageProvider.overrideWithValue(
+          InMemorySecureStore(),
+        ),
+      ],
     );
     addTearDown(container.dispose);
 
@@ -177,9 +186,9 @@ void main() {
   });
 
   group('ONB10-T08 — the server is read, never asserted (AC 3)', () {
-    test('the shipped completion source refuses rather than answering false', () {
-      const OnboardingCompletionSource shipped =
-          UnavailableOnboardingCompletionSource();
+    test('the shipped progress source refuses rather than answering false', () {
+      const OnboardingProgressSource shipped =
+          UnavailableOnboardingProgressSource();
       expect(
         shipped.isComplete(),
         throwsA(anything),

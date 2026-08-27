@@ -48,6 +48,10 @@ export const VAULT_DOORS = [
 	"lib/core/auth/auth_provider.dart",
 	"lib/core/shell/draft_store.dart",
 	"lib/core/shell/shell_provider.dart",
+	// ONB-11 — the resume namespace. Its own drawer (`onboarding_`), never an `auth_` or
+	// `draft_` key: the invitation reference is a capability to somebody else's document
+	// and the furthest step reveals where a named person stopped verifying (SEC-02, D-02).
+	"lib/features/onboarding/presentation/providers/resume_provider.dart",
 	"lib/services/storage/secure_storage_service.dart",
 ]
 

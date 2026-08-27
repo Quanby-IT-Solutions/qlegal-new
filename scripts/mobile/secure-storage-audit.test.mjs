@@ -98,7 +98,10 @@ describe("AUTH-1 — SEC-02: the vault has few, named doors", () => {
 
 	it("the repo's doors are exactly the declared set", () => {
 		assert.deepEqual(findUndeclaredVaultDoors(collectDartFiles({ excludeDirs: [] })), [])
-		assert.equal(VAULT_DOORS.length, 4)
+		// A count, not a list: the point of SEC-02 is that a new door is a decision someone
+		// makes on purpose, and a bare `deepEqual` above would let one be added silently by
+		// anyone editing the array. Raising this number is the deliberate act.
+		assert.equal(VAULT_DOORS.length, 5)
 	})
 })
 
