@@ -26,7 +26,19 @@ Where a note's resolution would change scope, design, timeline or cost, it becom
 | WN-002 | 2026-08-27 | Missing input | Open item #24 blocks design, not just build — needed earlier than its M1 date implies | Open | — |
 | WN-003 | 2026-08-27 | Source-document conflict | `SF-20` and `FR-GEN-02` state the same progress-indicator rule but Annex F assigns them to different tickets | Open | — |
 | WN-004 | 2026-08-27 | Platform / legal | TS-04 orientation policy: recommendation submitted for approval | Open | — |
-| WN-005 | 2026-08-27 | Accessibility risk | Brand palette pairings need a contrast decision before FND-1 fixes the tokens | Open | — |
+| WN-005 | 2026-08-27 | Accessibility risk | Brand palette pairings need a contrast decision before FND-1 fixes the tokens | **Answered by measurement — decision required**, see WN-007 | — |
+| WN-007 | 2026-08-27 | Design / accessibility | FND-1 contrast report: pink restricted under DES-14, and eleven semantic tokens submitted under DES-13 | Open | — |
+| WN-008 | 2026-08-27 | Design / scope | No dark appearance ships while open item #11 is unanswered (DES-30) | Open | — |
+| WN-009 | 2026-08-27 | Source-document conflict | Annex A shows the progress bar without step numbers; SF-20 and FR-GEN-02 require them | Open | — |
+| WN-010 | 2026-08-27 | Design / scope | Open item #25 and the Annex A-2 navigation bar: absorbed as data rather than deferred | Open | — |
+| WN-011 | 2026-08-27 | Accessibility / design | SF-14 requires a tap equivalent for drawing a signature; Annex A-2 shows none | Open | — |
+| WN-012 | 2026-08-27 | Design / accessibility | The Annex A-2 navigation bar cannot show four labels at 200% font scale without scrolling | Open | — |
+| WN-013 | 2026-08-27 | Missing input | D-05 Copy Deck not issued; LOC-1 has defined and submitted the structure it loads through | Open | — |
+| WN-014 | 2026-08-27 | Source-document conflict | Taglish has no language tag; a locale mapping is proposed against open item #10 | Open | — |
+| WN-015 | 2026-08-27 | Design / copy | FND-2's text-size control needed Settings copy before SET-1 and the Copy Deck exist | Open | — |
+| WN-016 | 2026-08-27 | Missing input | **FND-6 is blocked**: its screen is a proposed design and DSG-1 has issued no approval. The feature build order stops at slot 5 | Open | — |
+| WN-017 | 2026-08-27 | Source-document conflict | Annex A shows no support affordance on onboarding screens 1–10, while SF-27 requires one on every screen | Open | — |
+| WN-018 | 2026-08-27 | Design | The Annex A security notice is drawn as a full-sheet-width strip; on a phone it must stack | Open | — |
 
 ---
 
@@ -114,3 +126,732 @@ disabled) is submitted for written approval under DES-13 rather than added silen
 
 **Why raised now rather than at FND-1.** FND-1 is the next ticket but one, and DSG-1 designs against FND-1's
 tokens. A contrast decision taken after DSG-1 has designed against the palette re-opens the designs.
+
+---
+
+## WN-006 — Application identifier and store account provisioning
+
+**Conflict.** TS-07 requires the pipeline to produce **signed** `.ipa` and `.aab` artifacts and distribute
+them to TestFlight and Google Play internal testing (D-07). Two inputs to that are Client-owned and neither
+may be chosen by the Developer:
+
+1. **Store accounts and signing material** — access item **A-13** (TOR Sec. 10.1.4). Not yet provisioned.
+2. **The application identifier.** `apps/mobile/android/app/build.gradle.kts` still carries the Flutter
+   template default `com.example.mobile`. Google Play rejects the `com.example.*` namespace outright, and
+   the identifier is **permanent once published** — it binds the app to the Client's store listing for the
+   life of the product. Picking one unilaterally would either be rejected at submission or lock the Client
+   into a Developer-invented identity.
+
+**What REL-1 did instead of assuming.** The identifier is a build-time input
+(`-PqlegalApplicationId=…` / `ANDROID_APPLICATION_ID`), and the release lane refuses to distribute while it
+is unset. The pipeline is complete and merged; it produces unsigned artifacts and reports the gap in the run
+summary rather than failing, because a lane held permanently red by a Client-owned dependency would itself be
+grounds for rejecting a submission under TOR Sec. 9.1.
+
+**Decision required from the Client.**
+
+| # | Item | Needed by |
+|---|---|---|
+| 1 | The Android `applicationId` and iOS bundle identifier (typically the same reverse-DNS string, e.g. under a `ph.…` domain the Client controls) | Before the first distributed milestone build |
+| 2 | Apple Developer and Google Play account access, plus the signing material listed in the D-15 runbook §6.1 | Same |
+
+**Status.** Raised at M0. Tracked as risk **R-15** and access item **A-13**. **No identifier has been chosen**;
+the placeholder remains in the build file precisely so it cannot be mistaken for a settled value.
+
+
+---
+
+## WN-007 — FND-1 contrast report: one restriction and eleven token proposals
+
+**Raised by:** FND-1 · **Answers:** WN-005 · **TOR:** SF-06, DES-13, DES-14, AC-A-02
+
+WN-005 predicted a brand-versus-contrast conflict and deferred the arithmetic to FND-1. The
+arithmetic is now done, computed rather than eyeballed, over every pairing the component library
+renders. The full report is `docs/design/evidence/fnd-1-contrast-report.md`, regenerated on every
+test run from the shipped tokens so it cannot drift.
+
+**Finding 1 — pink `#E0219E` fails AA for normal-size text.** Measured 4.30:1 on white, 3.82:1 on
+lavender `#F4F0F8`, 3.97:1 on `#F9F4FC`. It clears the 3:1 threshold for large text (≥ 18 pt regular
+or ≥ 14 pt bold) and for non-text elements on all three.
+
+**Recommendation.** Restrict the pairing; do not alter the brand colour. DES-14 requires exactly
+this. Pink is used for the terminal stop of the brand gradient, large accent text and non-text
+accents, and never for body copy. The restriction is encoded as `AppColorUse.pink` and a test asserts
+that no registered pairing puts normal text on pink, so the rule cannot decay into a convention.
+
+**Finding 2 — magenta `#B90173` is not marginal.** 6.34:1 on white, 5.63:1 on lavender. It clears
+normal text everywhere it is used and needs no restriction. WN-005's flag on magenta is closed.
+
+**Finding 3 — eleven semantic tokens are unavoidable, and are submitted rather than added.** DES-13
+requires written approval for any palette extension. The component library cannot render an error
+slot, a completed status, a disabled control or an input outline out of the six brand values alone.
+The proposed values are listed in `D-03-design-specification.md` §5 with their measured ratios; each
+was chosen to clear AA against all three light surfaces rather than for appearance, and all eleven
+live in one class so that an answer changing any of them is a single-file edit.
+
+**Decision required.** (a) Confirm the pink restriction, and (b) approve, amend or replace the eleven
+semantic values. Until (b) is answered they are provisional and are marked as such in code, in the
+report and in the RTM.
+
+---
+
+## WN-008 — No dark appearance ships while open item #11 is unanswered
+
+**Raised by:** FND-1 · **TOR:** DES-01, DES-30, NFR-LOC-04 · **Open item:** #11
+
+**Conflict.** DES-30 requires delivery of "all screens in both light appearance and **any approved**
+dark appearance". Annex A and Annex A-2 are supplied as light-only layouts and are binding under
+DES-01, so there is no approved dark appearance to conform to, and DES-36 makes non-conformance to
+the binding references S2 by definition. Meanwhile `open-items.md` #11 records that FND-1 "delivers
+the dark-mode legibility check either way".
+
+Shipping a dark theme would mean the Developer designing 21 screens' worth of dark appearance and
+declaring it approved. Shipping nothing would mean skipping a check the register says is owed.
+
+**Position taken, and why it is not a unilateral resolution.** Both halves are delivered and they are
+kept apart:
+
+* The dark token set is built and **every one of its ten pairings is contrast-asserted** on each test
+  run. That is the legibility check, evidenced in the contrast report under its own heading.
+* The application is pinned to light appearance by a single constant,
+  `darkAppearanceEnabled = false`. The theme-mode control the repository inherited from its template
+  has been removed, because a control that offers an unapproved appearance is worse than no control.
+
+**Recommendation.** Confirm #11. If a dark appearance is in scope, it needs DSG-1 designs before
+FND-1's token set can be called conformant, and the constant flips with no other code change. If it
+is out of scope, the dark tokens stay as the NFR-LOC-04 legibility evidence and nothing ships.
+
+---
+
+## WN-009 — The progress indicator: Annex A versus SF-20 and FR-GEN-02
+
+**Raised by:** FND-1 · **TOR:** DES-24, SF-20, FR-GEN-02, SF-07 · **Related:** WN-003
+
+**Conflict.** `SF-20` requires every onboarding step to "display a visible progress indicator showing
+the current step **and the total**", and `FR-GEN-02` states the same obligation. Annex A screens 2–9
+show a gradient bar and no numbers anywhere on the screen. A bar communicates progress by length
+alone, which is also what SF-07 (no information by colour or shape alone) is aimed at.
+
+DES-01 makes Annex A binding and DES-36 makes deviation S2; SF-* requirements are contractual
+acceptance criteria. They cannot both be satisfied by copying the mockup.
+
+**What was built.** `QStepProgressBar` **always** exposes "Step 3 of 10" as its accessible value — an
+indicator with no accessible value is a decoration, and that much is not in tension with anything. It
+draws the numbers by default and accepts `showStepLabel: false`, which reproduces Annex A exactly.
+The decision is therefore one parameter, not a rebuild, whichever way it goes.
+
+**Recommendation.** Show the numbers. Add "Step 3 of 10" to the Copy Deck as a first-class string and
+treat the addition to Annex A as a DES-03 approved deviation. The alternative — drawing the bar alone
+and relying on the screen reader for the count — satisfies SF-30 but leaves a sighted senior user
+with no step count, which is what SF-20 exists to prevent.
+
+**Note.** This does **not** claim the SF-20 RTM row, which sits with ONB-2 pending `WN-003`. FND-1
+owns the component treatment (DES-24); the screens own the obligation to use it.
+
+---
+
+## WN-010 — Open item #25 and the Annex A-2 navigation bar
+
+**Raised by:** FND-1 · **TOR:** FR-NAV-02, DES-21..28 · **Open item:** #25
+
+**Conflict.** `open-items.md` #25 asks whether pending-invitation items get a distinct navigation
+destination, notes that this "affects the Annex A-2 nav bar contents, which are otherwise binding",
+and warns that the Client must "resolve before FND-1 codes the nav bar or accept a rework".
+
+**Position taken.** Neither waiting nor assuming. `QNavBar` takes its destinations as a parameter, so
+the Annex A-2 set — Home, Documents, Notifications, Help — is the binding default that NAV-1 passes
+in, and a fifth destination is a change to that list rather than to the component. A test constructs
+the bar with five destinations and asserts it renders correctly, so the claim is demonstrated rather
+than asserted. This is the same shape the register has already blessed for OBS-1's vendor abstraction
+(#5) and LOC-1's locale set (#10).
+
+**Residual risk, stated plainly.** The abstraction removes the *component* rework. It does not remove
+the design question: a fifth destination changes the visual balance of a binding Annex A-2 screen and
+would need DSG-1 to redraw it, and it interacts with WN-012 below — a fifth label makes the 200%
+fit worse, not better.
+
+**Recommendation.** Confirm #25 before NAV-1 starts, which is when the destination list is actually
+authored. FND-1 is no longer a reason to hurry the answer.
+
+---
+
+## WN-011 — SF-14 and the signature control
+
+**Raised by:** FND-1 · **TOR:** SF-14, AC-A-12, FR-VID-06, FR-SGN-04, DES-01
+
+**Conflict.** SF-14 prohibits requiring "multi-finger gestures, long-press-only actions, drag-only
+actions, swipe-only actions … to perform any essential function", and AC-A-12 requires every
+gesture-based action to have a **demonstrated** simple-tap equivalent. Drawing a signature is a
+drag-only interaction, and signing is unambiguously an essential function. Annex A-2 screen 8 shows
+"Add my signature" and a drawn mark, and no alternative — so there is no approved alternative to
+reproduce, and DES-04 forbids inventing one.
+
+**What was built.** `QSignaturePad` takes `tapAlternative` as a **required** constructor argument: a
+label and a callback. The control cannot be instantiated without one, the affordance renders beside
+the drawing area rather than behind a menu, and a test taps it and asserts it acts. FND-1 therefore
+guarantees the affordance exists, is labelled and is reachable — and deliberately does not design the
+flow behind it.
+
+**Recommendation.** DSG-1 to design the alternative and the Client to approve it, before VID-2 and
+SGN-1 build. The obvious candidates are a typed signature adopted in a chosen script, or an
+assisted-capture path handled by the notary in-session; both have legal implications for a notarial
+act that are the Client's to weigh, not the Developer's.
+
+---
+
+## WN-012 — The navigation bar at 200% font scale
+
+**Raised by:** FND-1 · **TOR:** SF-03, SF-01, FR-NAV-02, DES-01, DES-19
+
+**Conflict.** Three binding requirements meet in one 375 dp-wide strip:
+
+* **FR-NAV-02 / DES-27** — destinations carry text labels; icons alone are prohibited.
+* **SF-01 / DES-19** — the smallest label permitted is 14 pt at Regular 400 or heavier.
+* **SF-03** — at 200% OS font scale there must be "no truncation, clipping, overlap, or unreachable
+  control", and layouts must "reflow and scroll rather than shrink text".
+
+At 200% the four Annex A-2 labels measure roughly 950 dp laid out in a row. They cannot fit across a
+375 dp screen at any permitted type size, and Material's `NavigationBar` resolves the overflow by
+clipping — an SF-03 failure. This was found by FND-1's own three-scale evidence test, not by review.
+
+**What was built.** `QNavBar` is a custom bar rather than Material's, for two measured reasons:
+`NavigationBar` also lays its destinations out flush, giving adjacent tap targets zero separating
+space and failing SF-11. Destinations here are inset to preserve the 8 dp gap, size to their content
+with the leftover width shared evenly, and the row **scrolls horizontally** when it outgrows the
+screen instead of clipping. At 100% and 150% the Annex A-2 set fits with no scrolling; evidence
+attached.
+
+**Recommendation, for Client and DSG-1 direction.** A scrolling navigation bar is a
+senior-usability trade-off, not a free win: destinations three and four are off-screen at 200% until
+the user scrolls, and discoverability is exactly what a bottom bar exists for. Three options, in the
+order the Developer would recommend them:
+
+1. **Shorten the labels in the Copy Deck** — "Alerts" for "Notifications" is the single highest-value
+   change and needs no design rework. Preferred.
+2. **Approve the scrolling bar** as the 200% behaviour, with a scroll affordance added by DSG-1.
+3. **Switch to a labels-beside-icons list at large scales** — best for legibility, largest deviation
+   from Annex A-2, and needs DES-03 approval.
+
+Interacts with WN-010: a fifth destination from open item #25 makes this worse.
+
+
+---
+
+## WN-013 — The Copy Deck is not issued, so LOC-1 defined the structure it loads through
+
+**Raised by:** LOC-1 · **TOR:** NFR-LOC-01, DES-31, DES-32, DES-33 · **Deliverable:** D-05
+
+**Conflict.** LOC-1's dependencies are "FND-1; **DSG-1 (Copy Deck structure)**", and D-05 has not
+been issued. Taken literally that blocks LOC-1 — but LOC-1 is **build-order #2**, and it is there
+because NFR-LOC-01 requires the architecture "**before** the first product screen is built". A
+ticket cannot both precede every screen and wait on a deliverable that is itself scheduled against
+those screens. DOMAIN-MODEL resolves the apparent contradiction and is followed here: *"DSG-1 owns
+the deck; **LOC-1 owns the externalisation architecture it loads through**."*
+
+**What was done.** The architecture, and the structure the deck will load through, are complete and
+documented in [`docs/design/D-05-copy-deck-structure.md`](../design/D-05-copy-deck-structure.md):
+the ARB format, the key convention, the provenance rule, the parameter rule for unconfirmed values,
+and the language and register model. Six items are listed there for confirmation.
+
+**What was *not* done, deliberately.** No product copy was authored. The 72 English messages now in
+the catalogue are **transcribed verbatim from Annex A and Annex A-2** as DES-33 requires, each with
+a description naming the annex screen it came from. Absent by design and failing the build if a
+screen reaches for them: the accepted-ID list (open item #6), every consent, legal and regulatory
+statement (DES-32), and the readability scores DES-31 and SF-15 require — those are DSG-1's and the
+Client's.
+
+**Unconfirmed values are parameters, not literals.** The hotline number and hours are open item #9
+and the annex shows placeholders, so `supportCallNumber` is `{number}` and `supportCallHours` is
+`{hours}`. A test asserts no phone number is baked into the catalogue. NFR-OFF-04 bundles the number
+into the binary for offline dialling, so a late change costs a release — and a fictional number in
+front of a user who needs help is worse than an empty one.
+
+**Recommendation.** DSG-1 and the Client confirm the six items in D-05 §7 — most importantly the
+transcription, which is content in DSG-1's territory placed there so ONB-1 consumes strings rather
+than inventing them. If the structure is directed differently, the change is a mechanical re-key:
+the architecture is key-driven and no screen depends on a key's spelling. **The cost of confirming
+late is low; the cost of ONB-1 starting with no catalogue is a retrofit across ten screens, which is
+what NFR-LOC-01 exists to prevent.**
+
+---
+
+## WN-014 — Taglish has no language tag
+
+**Raised by:** LOC-1 · **TOR:** SF-16, FR-SET-02 · **Open item:** #10
+
+**Conflict.** SF-16 requires the app to support "English, Filipino and mixed-register" copy. The
+first two have ISO codes. **Taglish does not** — it is code-switching, not a registered language,
+and every mechanism that carries a language between systems (the OS language list, store metadata,
+`Accept-Language`, the platform locale APIs) wants a valid BCP-47 tag. A locale set cannot be
+implemented without deciding what to call the third one, and open item #10 — the language
+configuration — is unanswered.
+
+**Proposal, not a decision.**
+
+| Register | Tag | Reasoning |
+|---|---|---|
+| International English | `en` | The Annex A source copy |
+| Filipino | `fil` | The ISO-639-2 code for Filipino, deliberately not `tl` (Tagalog) — they are not the same language and the Philippine government distinguishes them |
+| **Taglish** | **`en-PH`** | A valid tag meaning "English as used in the Philippines", which is a fair description of an English-matrix register. Every platform accepts it, and nothing has to be taught what it means |
+| Pseudo | `en-XA` | CLDR convention; `XA` is user-assigned and can never collide with a real country |
+
+The alternatives were weighed and rejected: a private-use subtag (`fil-PH-x-taglish`) is valid but
+invisible to the OS language picker and the stores, and `tl` is a different language rather than a
+different register.
+
+**What was built regardless.** Register is modelled as its own axis (`AppLanguageRegister`) rather
+than folded into the language, and the whole mapping is one table. Whichever way #10 is answered,
+the change is that table plus an ARB file — no screen and no component is affected. **English ships
+today**; `fil` and `en-PH` are named as targets and are deliberately *not* selectable, because a
+language control that silently falls back to English is a dead end (SF-26) wearing a feature's
+clothes.
+
+**Recommendation.** Confirm #10 with the tag mapping above, or direct a different one. Needed before
+translation begins, not before the next ticket — the architecture does not depend on the answer.
+
+
+---
+
+## WN-015 — The text-size control needed Settings copy before Settings exists
+
+**Raised by:** FND-2 · **TOR:** SF-02, FR-SET-01, DES-31, DES-32, SF-15 · **Related:** WN-013
+
+**Conflict.** SF-02 makes the text-size capability a Wave-1 obligation — "applied app-wide
+and persisted", provable at M2 — while the Settings screen that hosts it is **SET-1**, in
+Wave 3. TICKETS §4.1 splits them deliberately: FND-2 owns the capability, "SET-1 owns only
+its placement in Settings". FND-2's own Definition of Done says "Settings control shipped".
+
+A control has to say something. Nine strings are unavoidable: a heading, a description, a
+preview sentence, five step labels and the screen-reader announcement. All nine are
+Settings copy, which belongs to the Copy Deck that DSG-1 owns and that has not been issued
+(`WN-013`).
+
+**What was built.** `QTextSizeControl` takes **every string as a required parameter** —
+the same rule FND-1's components follow — so the control itself authors nothing and moves
+to SET-1's screen with no change. Nine English strings were added to the catalogue so the
+capability is reachable in a running build, each marked in its `description` as FND-2's and
+pending DSG-1 confirmation.
+
+**Two wording choices worth a specific look**, because they are judgement calls a Copy Deck
+owner should make rather than inherit:
+
+1. **"Biggest", not "Maximum"**, for the 200% step. SF-15 asks for Grade 5–6 reading level,
+   and "maximum" is not that word.
+2. **The preview sentence is product language** — "Your notarized document is ready to
+   download." — rather than a pangram. A senior user is judging whether they can read *this
+   app*, not a typeface.
+
+Also of note: the first step is labelled **"Normal", not "Small"**. Nothing in the app
+renders below the SF-01 floor, and offering "Small" would imply a size that does not exist.
+
+**Recommendation.** DSG-1 confirms or replaces the nine strings when D-05 is issued, and
+SET-1 mounts the control on the approved Settings screen. Neither needs a code change:
+re-pointing the parameters at different catalogue keys is the whole of the work. Until
+then the control is mounted on the template Settings tab so the capability is demonstrable
+rather than merely tested.
+
+
+---
+
+## WN-016 — The build order stops at slot 5: FND-6 has no design approval
+
+**Raised by:** FND-6 · **TOR:** DES-01, DES-02, DES-36; TICKETS §2 sequencing rule 1
+**Status: this note is why FND-6 was not built.**
+
+**The block.** FND-6's screen reference is `mock_offline.png`, marked *"Proposed design — for
+DSG-1 Client approval (DES-02)"*. DES-02 and TICKETS §2 rule 1 both require design approval
+for a screen to **precede build of the ticket that owns it**, and DOMAIN-MODEL says a
+proposed screen is "built only after written DSG-1 approval". No such approval exists: the
+design workstream has issued nothing — no Copy Deck (`WN-013`), no approved proposed
+screens, no Change Request carrying one.
+
+**How far this reaches.** Slots 1–4 carried no screen reference at all, which is why FND-1,
+LOC-1, FND-2 and FND-3 were built. FND-6 at **slot 5** is the first ticket in the entire
+feature build order to carry a proposed screen.
+
+| Slot | Ticket | Screen tier | Gated? |
+|---|---|---|---|
+| 1–4 | FND-1, LOC-1, FND-2, FND-3 | none | No — built |
+| **5** | **FND-6** | **Proposed** | **Yes — blocked** |
+| 6 | FND-4 | Annex A (approved) | No |
+| 7 | FND-5 | Annex A (approved) | No |
+| 8 | OBS-1 | none | No |
+| **9** | **AUTH-1** | **Proposed** (`mock_signin.png`) | **Yes — blocked, see `WN-021`** |
+| **10** | **ONB-1** | Annex A (approved) | Not by *this* gate — blocked on its dependencies and open item #13, see `WN-022` |
+| 9 | AUTH-1 | **Proposed** | Yes |
+
+So the order does not halt outright — FND-4, FND-5 and OBS-1 can proceed — but the **next
+hard stop is AUTH-1 at slot 9**, and AUTH-1 gates ONB-6 and therefore all of onboarding and
+milestone M2. Ten tickets in total carry proposed screens.
+
+**Two conflicts inside the mock itself**, raised here because DES-04 requires conflicts to
+be raised rather than resolved, and because whoever approves this design should see them
+first:
+
+1. **The navigation bar contradicts binding Annex A-2.** `mock_offline.png` shows *Home ·
+   Documents · Notarize (centre action) · Alerts · Profile* — five destinations with a
+   centre floating action. Annex A-2's binding bar is *Home · Documents · Notifications ·
+   Help* — four, no floating action. DES-01 makes Annex A-2 binding and DES-36 makes
+   deviation **S2 by definition**. PRD §45 and NAV-1's technical notes already record that
+   this 5-tab pattern is superseded, but nothing records it *against this mock*, and FND-6
+   is the ticket that would have built from it.
+2. **It uses semantic colours that are not yet approved.** The amber offline banner and the
+   green "Notarized" badge are outside the six-value brand palette. FND-1 proposed the
+   semantic set under DES-13 as `WN-007`; it is unanswered. Approving this screen would
+   implicitly approve those values through the back door, which DES-13 exists to prevent.
+
+**Recommendation — a scope decision for the Client, not the Developer's to take.**
+
+FND-6 is two things in one ticket. Its **service layer** — HTTP timeouts, exponential
+backoff, the never-auto-retry-payment rule (NFR-OFF-07), the ≥ 5-minute timeout floor
+(SF-23), connectivity detection, form-input preservation (NFR-OFF-03) — has **no design
+surface at all**: none of it is depicted in `mock_offline.png` and none of it can be
+designed. Its **presentation layer** — the offline banner, the error and loading states —
+is what the mock depicts, and that is properly gated.
+
+We recommend splitting FND-6 so the service layer proceeds now and the presentation layer
+waits for approval. The reason is sequencing, not convenience: the service layer is what
+AUTH-1 and every ONB ticket consume, and holding it holds M2 behind a design approval for a
+screen whose navigation pattern is already known to be wrong.
+
+**Exact unblock action, either way:**
+
+1. DSG-1 issues `mock_offline.png` for Client approval with the 5-tab navigation corrected
+   to the Annex A-2 pattern, and answer `WN-007` so the banner's colours are approved rather
+   than assumed. **Or**
+2. The Client directs the split above in writing, and FND-6's service layer proceeds while
+   the presentation layer stays with the design queue.
+
+Until one of those arrives, FND-6 is not built. No part of it has been implemented.
+
+
+---
+
+## WN-017 — Annex A shows no support affordance on the screens that must carry one
+
+**Raised by:** FND-4 · **TOR:** SF-27, SF-28, FR-SUP-01, FR-SUP-02, DES-01, DES-36
+**Open item:** #9 (hotline number and hours)
+
+### The conflict
+
+Three binding obligations meet, and the approved design satisfies two of them.
+
+* **SF-27** — one-tap access to chat and a telephone hotline "from **every screen**",
+  "**100% of screens**, including camera capture, liveness and video-session screens",
+  verified by screen-inventory audit.
+* **SF-28** — the entry point "MUST NOT be hidden behind a menu, gesture or scroll on any
+  screen".
+* **FR-SUP-01** — "including modal and full-screen states".
+
+Annex A screen 11 defines the approved *treatment* — "Need help? We're here for you", chat
+and hotline side by side — and FND-4 reproduces it exactly. But **Annex A screens 1–10 show
+no support affordance at all.** There is nothing on the welcome screen, the intent screen,
+the name and email screens, the ID capture screen or the liveness screen. Annex A-2 does
+better: screen 1 carries a "Need help? Talk to QLegal Support" row and the navigation bar
+has a Help destination — but a nav destination is not available on a modal or a
+full-screen capture, and a row inside a scrolling list is behind a scroll, which SF-28
+prohibits.
+
+Something had to be drawn. Building nothing would fail a contractual 100%-coverage
+criterion that is audited by inventory; DES-01 makes Annex A binding and DES-36 makes
+deviation S2. The two cannot both be satisfied by copying the mockup.
+
+### What was built, and what is submitted
+
+A labelled pill — icon plus the words "Get help" (DES-27: never an icon alone) — anchored
+bottom-right, rendered by the route-level `SupportScope` **above** the navigator so it is
+present on every route including modals and full-screen states. It opens the Annex A screen
+11 treatment verbatim.
+
+**Recommendation.** The decision submitted for DSG-1 is the *placement and form* of the
+persistent entry point on Annex A screens 1–10 — not the treatment behind it, which is
+approved and reproduced verbatim. Three options, in the order the Developer would recommend
+them:
+
+1. **Approve the bottom-right pill** and add it to the Annex A screens as a DES-03 approved
+   deviation. It is the only option that satisfies SF-28 on capture and liveness screens,
+   where there is no chrome to put anything else in.
+2. **A header affordance** on onboarding screens, with a separate treatment for capture,
+   liveness and the video session. Two patterns to maintain, and the second one is still
+   option 1.
+3. **Direct that onboarding is exempt** from SF-27. This would need a written Client
+   decision against a contractual acceptance criterion, and is recorded only for
+   completeness.
+
+### The hotline, while open item #9 is unanswered
+
+FR-SUP-02 requires "Call" to open a dialler pre-filled with the hotline, and the number is
+open item #9 — Client-owned, `[TO BE CONFIRMED]`.
+
+**Nothing was assumed.** The number and hours are build-time configuration
+(`SUPPORT_HOTLINE`, `SUPPORT_HOURS` in `config/*.json`, injected per TS-08) and are
+**empty**. A test asserts the shipped configuration contains no number, so the day someone
+invents one the build fails.
+
+While it is empty the Call card **stays and explains** — "Our phone line isn't set up in
+this version yet. Chat with us instead — we're here for you." — rather than disappearing or
+dialling nothing. A channel that vanishes leaves the user wondering whether they missed it;
+a dialler that opens blank fails at the moment the user most needed it to work. Chat remains
+one tap away, so this is not a dead end (SF-26).
+
+Every behaviour behind #9 is implemented and tested against a fixture: `(02) 8888 1234`
+dials `tel:0288881234`, the hours render beside the number, and the number stays dialable
+offline because `tel:` needs no network (NFR-OFF-04). **When #9 is answered it is a value in
+`config/*.json`, not a code change.**
+
+`open-items.md` #9 warns that a late change costs a release, because NFR-OFF-04 requires the
+number compiled into the binary. That warning stands: the build-time injection removes the
+*code* cost, not the *release* cost.
+
+### Also outstanding
+
+FR-SUP-02's out-of-hours "Request a call back" form needs the operating hours to evaluate
+"outside hours" at all, so it is gated on the same item. The strings exist; the form is
+SUP-1's surface.
+
+### Exact unblock actions
+
+1. **DSG-1 / Client:** decide the placement above, so the affordance stops being a
+   Developer choice on ten binding screens.
+2. **Client:** confirm open item **#9** — the hotline number and its operating hours.
+
+
+---
+
+## WN-018 — The security notice cannot hold its Annex A arrangement on a phone
+
+**Raised by:** FND-5 · **TOR:** DES-01, DES-36, SF-03 · **Screen:** `12-security-notice.png`
+
+**The observation.** Annex A draws the data-security notice as a **full-sheet-width strip**
+spanning all five onboarding columns of the sheet — roughly three times a phone's width —
+with the copy on the left and "Learn more about security" on the right. It depicts the
+*treatment*, not a phone layout: there is no phone-width rendering of this element in the
+annex.
+
+Placed side by side on the smallest supported screen (375 dp, TS-02), the copy and the
+action **overflow by 377 pixels at 100% font scale**, before any accessibility setting is
+involved. Measured, not estimated.
+
+**What was built.** The arrangement is chosen by available width: side by side where the
+annex's own proportions hold (≥ 560 dp, the token content ceiling), stacked below it. Text
+scale is still consulted, because a wide screen at 200% runs out of room too. Everything
+else — the deep-purple gradient surface, the shield, the copy verbatim, the circled
+forward arrow — reproduces Annex A exactly, and the rendered result is attached at
+`build/evidence/fnd-5/security-notice@100.png` for side-by-side review.
+
+**Recommendation.** Confirm that stacking on phone widths is an adaptation rather than a
+deviation, and record it as such. The Developer's reading is that it must be: the alternative
+is truncating a data-security statement, which is the one place in the app where truncation
+is least acceptable, and SF-03 forbids it outright. This is raised rather than assumed
+because DES-36 makes non-conformance to a binding reference S2 by definition, and a reviewer
+holding the two images side by side will see a different arrangement.
+
+If DSG-1 would rather specify a phone-width layout for this element, it is a token change
+here and nothing else.
+
+---
+
+## WN-019 — Does the anonymous onboarding funnel need consent before it may be emitted?
+
+**Raised by:** OBS-1 · **TOR:** SEC-09, NFR-REL-06, AC-N-07, OBJ-03 · **Decision owner:** Client — Project Owner (privacy)
+
+**The observation.** Two requirements in the TOR pull in opposite directions at exactly one
+point, and the point is the beginning of onboarding.
+
+SEC-09 requires that analytics "MUST NOT transmit personal data, document content or
+identity data" and that SDKs are "consent-gated where required". OBJ-03 requires the app to
+evidence reduced onboarding abandonment, and AC-N-07 requires the funnel "live and reporting
+from M2 onward". NFR-REL-06 is explicit that instrumentation must precede the onboarding
+screens so the funnel carries data from first UAT.
+
+The collision: consent is captured on **screen 7 of 10** (ONB-7). If every event waits for
+it, the funnel's first six steps are invisible — and those six steps are where abandonment
+happens. A funnel that starts after the point of maximum drop-off cannot measure drop-off.
+
+**What was built.** Events are split into two categories, and the split is structural
+rather than advisory:
+
+* **Essential** — the six funnel events and the two reliability events. They carry no
+  identifier of any kind: no account reference, no device id, no session id. A payload can
+  hold only a vocabulary token, a count bounded to 9999, a duration bounded to a day, or a
+  boolean, so a person cannot be named, described or re-identified in one. Emitted before
+  the consent screen; stopped immediately if consent is declined or withdrawn.
+* **Attributable** — every transaction event. They happen inside an authenticated session,
+  so they are joinable to a person and require an explicit yes.
+
+**This is a privacy determination and the Developer has not made it.** Whether counts that
+identify nobody constitute personal data under the Data Privacy Act is a legal reading, and
+DES-04 requires it to be raised rather than resolved unilaterally. What is delivered is the
+mechanism and both answers wired: `AnalyticsConsent.allowsEssential` is one expression, and
+moving the funnel behind consent costs no instrumentation, no screen change and no
+re-testing.
+
+**Recommendation.** Confirm the split as built, or direct that essential events also wait
+for consent. If the latter, the Client should record that OBJ-03 will measure abandonment
+only from screen 7 onward, because that is the measurable consequence and it should be a
+decision rather than a discovery at UAT.
+
+The two questions are independent of vendor selection and can be answered now.
+
+---
+
+## WN-020 — No analytics vendor may be wired until open items #5 *and* #14 are both answered
+
+**Raised by:** OBS-1 · **TOR:** SEC-09, INT-10 · **Open items:** #5 (vendors), #14 (data residency)
+
+**The observation.** Open item #5 leaves the analytics and crash-reporting vendors
+unselected. Open item #14 leaves data residency unanswered. These are usually read as two
+separate gaps; for this ticket they are one, because they are the two halves of a single
+question — *may this payload leave the device, and where may it land?*
+
+Answering only #5 is the dangerous state: a vendor is named, an SDK is available, wiring it
+is an afternoon's work, and the residency question gets settled by whichever region the
+vendor's default account happens to sit in. That is a data-residency decision made by an
+account-creation form.
+
+**What was built.** The shipped sink has no destination — it accepts records and discards
+them — and **nothing under `lib/core/analytics/` imports a network client**. That is not a
+convention: `scripts/mobile/analytics-gate.mjs` fails the build if any file in that
+directory imports `dio`, `http`, `dart:io` or a socket library, and the failure message
+names this note. The instrumentation above the sink is complete, exercised and tested; only
+the destination is absent, and its absence is enforced rather than remembered.
+
+**Recommendation.** Answer #5 and #14 together, and record the residency decision in the
+Privacy Notice before OBS-2 begins. When both are answered, integration is one override of
+`analyticsSinkProvider` and one implementation of a two-method interface — no screen
+changes, no re-instrumentation, and the gate is relaxed deliberately as part of that ticket
+rather than quietly as part of a merge.
+
+---
+
+## WN-021 — AUTH-1 is blocked on three independent gates, and one of them is a live security defect
+
+**Raised by:** AUTH-1 · **TOR:** DES-02, DES-36, Sec. 3.5, INT-02, SEC-02..04 · **Screen:** `mock_signin.png`
+**Status: this note is why AUTH-1 was not built.** · **Risks:** `R-01`, `R-02`, `R-16`, `R-17`
+
+**The block.** AUTH-1 fails three gates that are unrelated to each other. Any one would stop
+the ticket; all three are open.
+
+| # | Gate | State |
+|---|---|---|
+| 1 | **Dependency FND-6** | Not implemented — itself blocked by `WN-016`. AUTH-1's second acceptance criterion says outright that "the pre-expiry warning and extension come from FND-6 (SF-23)", so that criterion is unimplementable, not merely unimplemented |
+| 2 | **Screen `mock_signin.png`** | Marked *"Proposed design — for DSG-1 Client approval (DES-02)"*. No approval exists; DES-02 names sign-in explicitly as a screen requiring one; D-04 is Not started |
+| 3 | **INT-02 — bearer tokens** | The published `/api/v1` contract has **no** `Authorization: Bearer` path. Verified, not assumed: zero occurrences of `bearer` in `packages/auth/src/`, no `addBearerAuth` registered, and every inbound `Authorization` match in `apps/backend/src/` is an *outbound* call to a third party |
+
+Gates 1 and 2 are the same design-workstream stoppage `R-16` predicted would land here —
+*"AUTH-1 (slot 9) is the next hard stop"*. That prediction is now realised.
+
+**A finding that outlives the block.** Auditing the current storage for gate 3 turned up a
+breach of the very criterion AUTH-1 exists to satisfy. The template API client persists
+Better Auth session cookies **twice**: once into Keychain/Keystore, which is correct, and
+once into `<app documents>/.cookies/` as plaintext files via `PersistCookieJar`. On iOS that
+directory is included in device and iCloud backups by default. SEC-02 requires credentials
+in Keychain/Keystore **only**; SEC-03 and SEC-04 forbid them in backups. Recorded as `R-17`.
+
+It is **not** fixed here, and that is a decision rather than an omission. Deleting the cookie
+jar while the backend still authenticates by cookie would break sign-in, and replacing it
+with a token store requires the contract gate 3 is waiting on. A partial fix would be
+exactly the client-side improvisation Sec. 3.5 prohibits. The two close together or not at
+all.
+
+**What was produced instead.** AUTH-1's technical note requires the client interface to be
+specified and sent to the backend team in week 1. That obligation is gated by nothing, so it
+is discharged: `auth-1-client-interface.md` specifies the token issue / refresh-with-rotation
+/ revoke / per-request contract, the MFA additions `R-02` needs, and the session-issuance
+path AC 6 requires — each written against the endpoints that actually exist.
+
+That specification also surfaced a defect worth the backend team's attention on its own:
+`/api/v1/email/verification/*` derives the user from the session cookie and, when there is
+none, returns **HTTP 200 with a falsy body** rather than 401. A native client cannot tell
+"not signed in" from "wrong code" — which is precisely the distinction ONB-6 must state in
+plain language (FR-GEN-05, SF-19).
+
+**Recommendation.** Three actions, in this order, none of which the Developer can take:
+
+1. **Answer `auth-1-client-interface.md` §6.** This is the long-pole item: it needs backend
+   work, not a decision, and it blocks ONB-6 and therefore all of M2.
+2. **Approve `mock_signin.png`**, or direct that AUTH-1's non-visual scope — token store,
+   session lifecycle, sign-out purge — proceed ahead of its screen. That split is the same
+   one `WN-016` recommends for FND-6 and is the Client's to direct.
+3. **Unblock FND-6**, per `WN-016`.
+
+Until then AUTH-1 stays where it is. Slots 6, 7 and 8 (FND-4, FND-5, OBS-1) absorbed the
+first stoppage; there is nothing left after slot 9 that is not design-gated, so the feature
+build order has now genuinely stopped rather than slowed.
+
+---
+
+## WN-022 — ONB-1 is blocked on two unbuilt dependencies and an unconfirmed brand requirement
+
+**Raised by:** ONB-1 · **TOR:** DES-06..10, FR-ON-01, FR-GEN-07, SEC-10 · **Screen:** `01-welcome.png` (Annex A — approved)
+**Status: this note is why ONB-1 was not built.** · **Open item:** #13 · **Risks:** `R-16`
+
+**The screen gate passes.** `01-welcome.png` is Annex A and approved, so unlike FND-6 and
+AUTH-1 this ticket is not waiting on a design decision. It is waiting on three other things.
+
+| # | Gate | State |
+|---|---|---|
+| 1 | **Dependency FND-6** | Not implemented — blocked by `WN-016` |
+| 2 | **Dependency AUTH-1** | Not implemented — blocked by `WN-021`. Two of ONB-1's five criteria depend on it directly: the returning-user session bypass (FR-GEN-07) and the subordinate sign-in entry, which has nowhere to lead |
+| 3 | **DES-07 is `[TO BE CONFIRMED]`** | ONB-1 **owns** DES-06..09. DES-07 — minimum clear space and minimum reproduction size for the logo — is marked `[TO BE CONFIRMED — Client to supply]` in the TOR itself, and open item #13 (the brand asset pack, incl. the Qee set) is open |
+
+Gate 3 is the one that would stop this ticket even if FND-6 and AUTH-1 were finished, and it
+is worth being precise about why. ONB-1's first acceptance criterion is that the screen
+"matches the attached Annex A screen: Quanby Legal logo + wordmark … Qee waving". Those two
+assets occupy roughly the upper two-thirds of the sheet. Neither exists in the repository,
+DES-06 requires the mark "exactly as supplied", and DES-10 forbids redrawing or re-posing
+Qee. **There is nothing to build the top of this screen out of**, and drawing a stand-in
+would both breach DES-10 and make the Definition of Done's "Design Conformance side-by-side
+at 100%/200%" a comparison against something invented.
+
+DES-07 compounds it. Clear space and minimum reproduction size are the two numbers that
+decide how the lockup behaves when the surrounding text grows — at 200% font scale (SF-03)
+the copy expands and the mark does not, so whether the lockup reflows or shrinks is exactly
+the DES-07 decision. Assuming a value here would be assuming the brand.
+
+**What was produced instead.** Open item #13 has been open since M1 and now blocks the whole
+`ONB` epic, not one screen. The usual failure mode for an asset request is a partial answer:
+a logo arrives, work resumes, and a missing mascot pose stops the same epic three screens
+later. So `onb-brand-asset-manifest.md` enumerates **everything** the Annex A and Annex A-2
+screens need — the four lockup components and **eight distinct Qee poses**, each traced to
+the ticket criterion that names it — together with formats, densities, size ceilings and the
+DES-11 classification each asset needs before it can be rendered at all.
+
+Two findings came out of assembling it:
+
+* **Q-6, the ONB-9 head-turn guidance, is not decorative.** It carries instructional content,
+  so it needs a description as well as artwork, and a pose that does not clearly read as
+  "turn right" fails FR-ON-09 however well it is drawn. That is a briefing input, not a
+  drafting note.
+* **The empty states may need more than one pose.** FR-NAV-06 and FR-GEN-09 require Qee to
+  guide the first action on three different empty states. Whether one neutral pose serves
+  all three is a Client decision, and asking now is cheaper than asking at NAV-1.
+
+The app has **no `assets:` section and no `assets/` directory**, deliberately: no stand-in
+artwork was committed that could later be mistaken for an approved asset. The pipeline is
+created by the first ticket with a real asset to put in it.
+
+**A second conflict, of the same class as `WN-017`.** ONB-1's fourth criterion requires "a
+visually subordinate sign-in entry with a full-size touch target" for a returning user
+without a session. **Annex A screen 1 does not draw one.** The sheet ends with the primary
+"Let's get started" button and the step indicator; there is no sign-in affordance anywhere
+on it. As with the support affordance on screens 1–10, something has to be drawn that the
+binding reference does not depict, and DES-36 makes any divergence from a binding screen an
+S2 by definition — so the placement is a design decision, not an implementation detail.
+
+This is recorded now rather than at build time because it interacts with the block: the
+sign-in entry leads to `mock_signin.png`, which is itself an unapproved proposed screen
+(`WN-021`). Approving the sign-in screen and deciding this placement are the same
+conversation, and doing them together saves a second round.
+
+**Recommendation.** Three actions, none of which the Developer can take:
+
+1. **Answer `onb-brand-asset-manifest.md` §6** — the asset pack, the DES-07 numbers, the
+   format preference, and the per-asset accessibility classification.
+2. **Decide where the sign-in entry sits on Annex A screen 1**, alongside approving
+   `mock_signin.png` — the two are one conversation.
+3. **Unblock AUTH-1** per `WN-021` — the long pole is the bearer-token contract.
+4. **Unblock FND-6** per `WN-016`.
+
+Answering (1) alone does not unblock ONB-1, but it is the only one of the three that has
+been open since M1, and it blocks eight further tickets behind this one.

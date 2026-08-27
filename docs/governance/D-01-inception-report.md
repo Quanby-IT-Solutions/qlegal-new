@@ -116,20 +116,22 @@ TOR Sec. 10.1.
 | A-10 | **FCM / APNs**: developer accounts, certificates, keys, and backend push infrastructure | NOT-1 | INT-08 | Before Wave 3 | **Gap — risk R-03** |
 | A-11 | Live chat vendor SDK + keys | FND-4 | INT-09 | Before M2 | Blocked on open item #5 |
 | A-12 | Analytics / crash-reporting vendor keys | OBS-1, OBS-2 | INT-10 | Before M2 | Blocked on open item #5; OBS-1 ships behind an abstraction |
-| A-13 | Apple Developer + Google Play accounts (Client-owned) | REL-1, REL-2 | Sec. 10.1.4 | Before first signed build | Required at Wave 1 for TestFlight/internal-track distribution, not at M6 |
+| A-13 | Apple Developer + Google Play accounts (Client-owned) | REL-1, REL-2 | Sec. 10.1.4 | Before first signed build | **Gap — risk R-15.** Required at Wave 1 for TestFlight/internal-track distribution, not at M6. REL-1's release lane is built and arms on the secrets alone; the application identifier is also owed (WN-006) |
 | A-14 | Brand asset pack incl. **Qee asset set**, brand guidelines | FND-1, DSG-1 | DES-07, DES-10 | Before FND-1 | Blocked on open item #13 |
 | A-15 | Licensed typeface family | FND-1 | DES-16 | Before FND-1 | Blocked on open item #12 |
 | A-16 | Legal/regulatory copy: Terms, Privacy Notice, consent texts, translations | ONB-7, FND-5, SET-1, SUP-1 | Sec. 10.1.5, DES-32 | Per consuming ticket | **Developer must never author these** (DES-32) |
 | A-17 | Approved government ID list | ONB-7, ONB-8 | FR-ON-07 | Before M2 | Blocked on open item #6 |
 | A-18 | Support hotline number and operating hours | FND-4, SUP-1 | FR-SUP-02 | Before M2 | Blocked on open item #9; bundled into the app for offline dialling |
 | A-19 | Approved device test matrix | QA-4 | TS-03 | **M0** | **Blocked on open item #4 — overdue** |
-| A-20 | **JDK 21** on every build machine and in CI (Gradle 8.12 / Flutter 3.44.9 do not support JDK 25) | All Android builds | TS-07 | T0 | Satisfied locally (OpenJDK 21.0.12); **CI pin owed by REL-1** — see E-01 |
+| A-20 | **JDK 21** on every build machine and in CI (Gradle 8.12 / Flutter 3.44.9 do not support JDK 25) | All Android builds | TS-07 | T0 | Satisfied locally (OpenJDK 21.0.12); **CI pin delivered by REL-1** — `.github/workflows/mobile-ci.yml` selects `JAVA_HOME_21_X64` explicitly (E-01 closed) |
 
 **Environments.** Development, staging and production, with configuration injected at build time per
 environment and **no secrets in the binary or in source control** (TS-08). REL-1 owns injection and the
 signing runbook. Note the known default mismatch to fix in REL-1: backend `.env.example` uses `PORT=3080`
-while `apps/mobile/.env.example` points at `:3000` (Android emulator should target
-`http://10.0.2.2:3080/api`).
+while `apps/mobile/.env.example` pointed at `:3000` (Android emulator should target
+`http://10.0.2.2:3080/api`). **Closed by REL-1:** the dotenv mechanism is removed entirely — configuration is
+injected at build time from `apps/mobile/config/{dev,staging,production}.json` and `config/dev.json` carries the
+correct `:3080` emulator host.
 
 ### 3.1 Toolchain findings at M0
 
@@ -139,8 +141,8 @@ D-01 owns environment requirements, and because the first blocks Android builds 
 
 | # | Finding | Effect | Next action |
 |---|---|---|---|
-| E-01 | **Android builds failed on the default toolchain.** Android Studio's bundled JDK is **25.0.2**; Gradle 8.12 and the Kotlin plugin shipped with Flutter 3.44.9 do not support it — `java.lang.IllegalArgumentException: 25.0.2` at `JavaVersion.parse`, thrown during Kotlin DSL *script compilation*, before any Android configuration is evaluated. | `flutter build apk` failed for every configuration, with and without the TS-02 `minSdk` change (so it was never a regression — but it blocked all Android verification). | **Resolved locally:** OpenJDK **21.0.12** installed and selected with `flutter config --jdk-dir`. `flutter build apk --debug` now green and TS-02 verified in the built artifact. **REL-1 must still pin JDK 21 in CI** so pipeline and local builds agree — the local setting is machine-scoped and is deliberately *not* committed as `org.gradle.java.home`, which would hard-code one machine's path for the whole team. |
-| E-02 | **iOS builds were failing** on `Using bridging headers with module interfaces is unsupported`. `IosAwnCore` (a dependency of `awesome_notifications`) declares `BUILD_LIBRARY_FOR_DISTRIBUTION = YES`, which CocoaPods propagates to the **app** target through the aggregate `Pods-Runner.*.xcconfig`; combined with `Runner-Bridging-Header.h`, Swift refuses to emit a module interface. | Simulator and device builds failed. | Fixed: `apps/mobile/ios/Podfile` `post_install` strips the flag from the aggregate xcconfigs only, leaving each pod's own setting intact. `flutter build ios --simulator --debug` verified green. REL-1 should carry the same fix into CI. |
+| E-01 | **Android builds failed on the default toolchain.** Android Studio's bundled JDK is **25.0.2**; Gradle 8.12 and the Kotlin plugin shipped with Flutter 3.44.9 do not support it — `java.lang.IllegalArgumentException: 25.0.2` at `JavaVersion.parse`, thrown during Kotlin DSL *script compilation*, before any Android configuration is evaluated. | `flutter build apk` failed for every configuration, with and without the TS-02 `minSdk` change (so it was never a regression — but it blocked all Android verification). | **Resolved locally:** OpenJDK **21.0.12** installed and selected with `flutter config --jdk-dir`. `flutter build apk --debug` now green and TS-02 verified in the built artifact. **Closed by REL-1:** `.github/workflows/mobile-ci.yml` and `mobile-release.yml` select `JAVA_HOME_21_X64` explicitly on every Android job, so pipeline and local builds agree. The local setting remains machine-scoped and is deliberately *not* committed as `org.gradle.java.home`, which would hard-code one machine's path for the whole team. |
+| E-02 | **iOS builds were failing** on `Using bridging headers with module interfaces is unsupported`. `IosAwnCore` (a dependency of `awesome_notifications`) declares `BUILD_LIBRARY_FOR_DISTRIBUTION = YES`, which CocoaPods propagates to the **app** target through the aggregate `Pods-Runner.*.xcconfig`; combined with `Runner-Bridging-Header.h`, Swift refuses to emit a module interface. | Simulator and device builds failed. | Fixed: `apps/mobile/ios/Podfile` `post_install` strips the flag from the aggregate xcconfigs only, leaving each pod's own setting intact. `flutter build ios --simulator --debug` verified green. **Carried into CI by REL-1:** `mobile-ci.yml`'s `ios-build` job runs that same simulator build on every pull request, so a regression in the Podfile fix fails the pipeline rather than the next release. |
 
 
 ---

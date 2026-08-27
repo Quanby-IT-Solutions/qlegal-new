@@ -20,8 +20,16 @@ import { GOVERNANCE_DIR, REPO_ROOT, parseMarkdownTable, parseTicketRegister } fr
 /** Annex E runs #1..#25; every one must be logged. */
 const ANNEX_E_ITEM_COUNT = 25
 
-/** Where test case IDs cited by the RTM must resolve to a real test. */
-const TEST_SOURCE = "scripts/governance/governance.test.mjs"
+/**
+ * Where test case IDs cited by the RTM must resolve to a real test. Every ticket that owns RTM rows
+ * adds its suite here — a citation that resolves to nothing is a decorative trace, which is exactly
+ * what Annex C's evidence column exists to prevent.
+ */
+const TEST_SOURCES = [
+	"scripts/governance/governance.test.mjs",
+	"scripts/mobile/mobile-gates.test.mjs",
+	"apps/mobile/test/core/config/app_config_test.dart",
+]
 
 /** TOR Sec. 10.5 names these explicitly as the risk register's mandatory minimum. */
 const MANDATED_RISKS = [
@@ -190,11 +198,13 @@ export function checkRtmEvidence(report, rtm, testSource) {
 				`RTM ${row["Req ID"]} is "${row["Status"]}" but has no ${column} (Standard DoD item 13)`
 			)
 		}
-		for (const id of (row["Test Case ID"] ?? "").split(",").map(part => part.trim())) {
-			if (!id || id === "—") continue
+		// Identifiers are extracted rather than split on a delimiter, so that a range
+		// ("TC-REL-1-04..TC-REL-1-08") is checked at both ends instead of being read as one
+		// nonexistent identifier.
+		for (const id of (row["Test Case ID"] ?? "").match(/TC-[A-Z0-9-]+\d/g) ?? []) {
 			report.assert(
 				testSource.includes(id),
-				`RTM ${row["Req ID"]} cites test case ${id}, which does not exist in governance.test.mjs`
+				`RTM ${row["Req ID"]} cites test case ${id}, which exists in no test suite`
 			)
 		}
 	}
@@ -262,7 +272,11 @@ export function checkPlatformFloors(report) {
 /** Run every governance check and return the report, so tests can assert on it without a process exit. */
 export function runAllChecks(report = new Report()) {
 	const rtm = checkRtm(report)
-	checkRtmEvidence(report, rtm, readFileSync(join(REPO_ROOT, TEST_SOURCE), "utf8"))
+	checkRtmEvidence(
+		report,
+		rtm,
+		TEST_SOURCES.map(source => readFileSync(join(REPO_ROOT, source), "utf8")).join("\n")
+	)
 	checkOpenItems(report)
 	checkRiskRegister(report)
 	checkChangeRequests(report, rtm)
@@ -298,4 +312,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	main()
 }
 
-export { MANDATED_RISKS, ANNEX_E_ITEM_COUNT, TS_DECISIONS, PLATFORM_FLOORS, TEST_SOURCE }
+export { MANDATED_RISKS, ANNEX_E_ITEM_COUNT, TS_DECISIONS, PLATFORM_FLOORS, TEST_SOURCES }

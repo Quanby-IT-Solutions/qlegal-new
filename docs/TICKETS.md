@@ -2,7 +2,7 @@
 
 Source: **Terms of Reference v1.1** — Design and Development of the Quanby Legal ("QLegal") Mobile Application, Quanby Solutions, Inc. Every ticket cites its TOR requirement ID(s); each maps to a UAT test and a Requirements Traceability Matrix row (Annex C). **Annex A** (approved onboarding mockup, 10 screens) and **Annex A-2** (approved in-app design, rebranded — 11 screens) are the binding design references under DES-01; screens without a client design carry proposed mocks pending DSG-1 approval (DES-02). Senior-friendly requirements (SF-*) are contractual acceptance criteria.
 
-**50 tickets · 22 epics · 4 waves:** BLOCKING (gates M2) → CORE (gates M3) → SESSION, DELIVERY & ENGAGEMENT (gates M4) → QUALITY & RELEASE (gates M5/M6/M7).
+**38 feature tickets · 17 epics · 3 waves:** BLOCKING → CORE → SESSION, DELIVERY & ENGAGEMENT. Delivery-process tickets (governance, design workstream, CI/CD, quality gates, store publication, handover) are listed in the Appendix — they gate milestones but are not app features.
 
 Screen files referenced below live in `tickets/screens/`; full sheets: `quanby-legal-onboarding-rebrand.png` (Annex A) and `quanby-legal-inapp-rebrand.png` (Annex A-2).
 
@@ -12,12 +12,9 @@ Screen files referenced below live in `tickets/screens/`; full sheets: `quanby-l
 
 | Epic key | Label | TOR source | Note |
 |---|---|---|---|
-| `GOV` | Inception & Governance | D-01, D-02; TS-01..05; Sec. 10 | M0 in ticket form: plan, architecture, risk register, RTM. Everything depends on it. |
 | `FND` | Senior-Friendly Foundations | Sec. 5.1; DES-05, DES-12..30; FR-GEN-11 | Design tokens, text sizing, assistive baseline, app shell, support affordance, security notice. Everything else builds on these. |
-| `DSG` | Extended Designs & Copy Deck | DES-02, DES-31..33; D-04, D-05 | Remaining screens designed + approved BEFORE build; every string in one approved deck. |
 | `LOC` | Localisation & Formats | NFR-LOC-01/02; SF-16; FR-SET-02 | Externalised strings, Taglish architecture, PH date/currency/time. **Blocking wave** — must precede the first screen. |
-| `REL` | Build, Release & Stores | TS-06..08; NFR-REL-03/04; DES-34; NFR-LOC-03; D-15, D-16 | CI/CD + signing, then store assets, privacy labels and actual publication (AC-N-06). |
-| `OBS` | Analytics & Crash Reporting | NFR-REL-01/06; SEC-09; OBJ-03; INT-10 | Instrumentation foundation (blocking) + vendor/funnel (core). |
+| `OBS` | Analytics & Crash Reporting | NFR-REL-01/06; SEC-09; OBJ-03; INT-10 | In-app crash reporting + analytics instrumentation (vendor wiring: Appendix OBS-2). |
 | `ONB` | Onboarding (Annex A, Screens 1-10) | Module A; FR-ON-01..10, FR-ON-RES-01..05 | One ticket per approved screen, screenshot attached. Gates milestone M2. |
 | `AUTH` | Account, Auth & Session | Module B; FR-AU-01..08 | Sign-in, OTP MFA, recovery, session lifecycle. AUTH-1 precedes ONB-6 (email verification issues a session). |
 | `NAV` | App Home & Navigation | **Module J**; FR-NAV-01..07 | The post-onboarding destination: home, navigation shell, browse-only state. Annex A-2 screen 1. |
@@ -31,102 +28,72 @@ Screen files referenced below live in `tickets/screens/`; full sheets: `quanby-l
 | `SET` | Settings, Profile & Privacy | Module I; FR-SET-01..06, SEC-12 | Text size, language, consents, data-subject rights. |
 | `SUP` | Help Content | Module H; FR-SUP-04/05/07 | Contextual help, FAQ, refresher, offline help (FND-4 covers the chat/call affordance). |
 | `OPS` | Operability | FR-GEN-10; NFR-REL-02, NFR-REL-05 | Maintenance kill-switch, forced update, feature flags. |
-| `HRD` | Client Security Hardening | Sec. 5.2; D-13 | Controls + M2 MASVS pass (blocking); final MASVS, SBOM automation (quality). |
-| `QA` | Quality Gates | Sec. 9; SF-35..40, DES-35/36; PERF; D-09..D-14 | Design conformance, accessibility, functional, performance, senior-user. **Recurring at every wave gate.** |
-| `CLO` | Handover & Closeout | D-17..D-21; OBJ-07; Sec. 10.6 | Docs, knowledge transfer, final RTM, IP/asset transfer — warranty starts here. |
+| `HRD` | Client Security Hardening | Sec. 5.2; D-13 | In-app security controls: pinning, secure storage, backup exclusion, screenshot matrix (assessments: Appendix). |
 
 ---
 
 ## 2. Build order
 
-### Wave 1 — BLOCKING (delivers M2, Onboarding Release)
+Feature tickets only, in dependency order. Delivery gates (QA passes, CI/CD, store publication) run alongside per the Appendix.
+
+### Wave 1 — BLOCKING (onboarding release, M2)
 
 | # | Ticket | Why here |
 |---|---|---|
-| 1 | **GOV-1** Inception, architecture & governance | M0. Plan, architecture and risk register precede all build work |
-| 2 | **REL-1** CI/CD, signing & environments | A red pipeline is grounds for rejecting a submission (Sec. 9.1) — it must exist before the first merge |
-| 3 | **FND-1** Design tokens, type scale & component library | The vocabulary every later ticket consumes — **including the token vocabulary DSG-1 designs against** |
-| 4 | **DSG-1** Extended designs & Copy Deck | Opens here as a continuous workstream running 1–2 sprints ahead of build (DES-02); needs FND-1's tokens to design against |
-| 5 | **LOC-1** Localisation architecture | **Must precede the first screen** (NFR-LOC-01) — otherwise onboarding ships hard-coded strings and the retrofit re-opens QA-1 |
-| 6 | **FND-2** Text-size & 200% font scaling | The snapshot harness becomes every screen ticket's pre-merge gate |
-| 7 | **FND-3** Assistive baseline | Defaults and lint rules, before any screen can ship unlabelled controls |
-| 8 | **FND-6** App shell: errors, loading, offline, timeout extension | Shared networking + presentation layer |
-| 9 | **FND-4** Persistent support affordance | Route-level wrapper, so new screens inherit coverage |
-| 10 | **FND-5** Data-security notice | Consumed by ONB-7 |
-| 11 | **OBS-1** Analytics & crash-reporting instrumentation | **Must precede onboarding** (NFR-REL-06) so the OBJ-03 funnel carries data from first UAT |
-| 12 | **AUTH-1** Session, sign-in & secure storage | Email verification issues a session — the session layer precedes the screen that depends on it |
-| 13 | **ONB-1** Welcome |  |
-| 14 | **ONB-2** How it works |  |
-| 15 | **ONB-3** Choose an option |  |
-| 16 | **ONB-4** Enter name |  |
-| 17 | **ONB-5** Enter email |  |
-| 18 | **ONB-6** Verify email |  |
-| 19 | **ONB-7** Identity intro + consent |  |
-| 20 | **ONB-8** ID capture |  |
-| 21 | **ONB-9** Liveness |  |
-| 22 | **ONB-10** Success |  |
-| 23 | **ONB-11** Resume & persistence |  |
-| 24 | **HRD-1** Security hardening controls + M2 MASVS pass | SEC-13 requires a pass at M2, when the app first handles identity data |
+| 1 | **FND-1** Design tokens, type scale & component library | The vocabulary every later ticket consumes |
+| 2 | **LOC-1** Localisation architecture | Must 2precede the first screen (NFR-LOC-01) — no screen is ever authored with embedded strings |
+| 3 | **FND-2** Text-size & 200% font scaling | The snapshot harness becomes every screen ticket's pre-merge check |
+| 4 | **FND-3** Assistive baseline | Defaults and lint rules before any screen can ship unlabelled controls |
+| 5 | **FND-6** App shell: errors, loading, offline, timeout extension | Shared networking + presentation layer |
+| 6 | **FND-4** Persistent support affordance | Route-level wrapper, so new screens inherit coverage |
+| 7 | **FND-5** Data-security notice | Consumed by ONB-7 |
+| 8 | **OBS-1** Analytics & crash-reporting instrumentation | Must precede onboarding (NFR-REL-06) so the funnel carries data from first UAT |
+| 9 | **AUTH-1** Session, sign-in & secure storage | Email verification issues a session — precedes ONB-6 |
+| 10 | **ONB-1** Welcome |  |
+| 11 | **ONB-2** How it works |  |
+| 12 | **ONB-3** Choose an option |  |
+| 13 | **ONB-4** Enter name |  |
+| 14 | **ONB-5** Enter email |  |
+| 15 | **ONB-6** Verify email |  |
+| 16 | **ONB-7** Identity intro + consent |  |
+| 17 | **ONB-8** ID capture |  |
+| 18 | **ONB-9** Liveness |  |
+| 19 | **ONB-10** Success |  |
+| 20 | **ONB-11** Resume & persistence |  |
+| 21 | **HRD-1** Security hardening controls + M2 MASVS pass | The app is hardened before it first handles identity data (SEC-13) |
 
-**⛔ Gate M2** — all four must clear before M2 acceptance: **QA-1** (Annex A conformance pack, DES-36) · **QA-2** (accessibility pass 1) · **QA-4** (performance pass 1: PERF-01, PERF-02) · **QA-5** (D-09 v1 + onboarding negative-path suite) · zero open S1/S2.
-
-### Wave 2 — CORE (delivers M3: Modules C, D, J, K)
+### Wave 2 — CORE (Modules C, D, J, K → M3)
 
 | # | Ticket | Why here |
 |---|---|---|
-| 25 | **AUTH-2** OTP MFA | Once the session layer is proven |
-| 26 | **AUTH-3** Account recovery | Reuses ONB-6 link infrastructure |
-| 27 | **OBS-2** Vendor integration, OBJ-03 funnel & production thresholds | Over the Wave 1 instrumentation |
-| 28 | **NAV-1** App home & navigation shell | The shell every Module C–K screen mounts inside |
-| 29 | **DOC-1** Add a document |  |
-| 30 | **DOC-2** List, status & offline list |  |
-| 31 | **DOC-3** Preview, rename & confirmed delete |  |
-| 32 | **REQ-1** Request wizard (incl. notary selection) |  |
-| 33 | **REQ-2** Payment |  |
-| 34 | **SGN-1** Signing flow (intent b) | **Blocked until Annex E open item #24 is confirmed** |
-| 35 | **INV-1** Signer invitation flow (intent c) |  |
+| 22 | **AUTH-2** OTP MFA | Once the session layer is proven |
+| 23 | **AUTH-3** Account recovery | Reuses ONB-6 link infrastructure |
+| 24 | **NAV-1** App home & navigation shell | The shell every Module C–K screen mounts inside |
+| 25 | **DOC-1** Add a document |  |
+| 26 | **DOC-2** List, status & offline list |  |
+| 27 | **DOC-3** Preview, rename & confirmed delete |  |
+| 28 | **REQ-1** Request wizard (incl. notary selection) |  |
+| 29 | **REQ-2** Payment |  |
+| 30 | **SGN-1** Signing flow (intent b) | Blocked until Annex E open item #24 is confirmed |
+| 31 | **INV-1** Signer invitation flow (intent c) |  |
 
-**⛔ Gate M3** — **QA-1** (conformance for Annex A-2 screens delivered this wave) · **QA-2** (pass 2) · **QA-5** (D-09 v2, transaction negative paths, cross-device regression) · zero open S1/S2.
-
-### Wave 3 — SESSION, DELIVERY & ENGAGEMENT (delivers M4: Modules E, F, G, H, I)
+### Wave 3 — SESSION, DELIVERY & ENGAGEMENT (Modules E, F, G, H, I → M4)
 
 | # | Ticket | Why here |
 |---|---|---|
-| 36 | **VID-1** Pre-join lobby |  |
-| 37 | **VID-2** Live session & signature |  |
-| 38 | **NOT-1** Notifications | Delivery notification depends on the notification layer — must precede DEL-1 |
-| 39 | **DEL-1** Notarized document delivery |  |
-| 40 | **SET-1** Settings, profile & privacy rights |  |
-| 41 | **SUP-1** Help content |  |
-| 42 | **OPS-1** Maintenance, forced update, feature flags |  |
-
-**⛔ Gate M4** — **QA-1** (remaining screens) · **QA-2** (pass 3) · **QA-5** (full negative-path suite incl. maintenance and forced update) · zero open S1/S2.
-
-### Wave 4 — QUALITY & RELEASE (delivers M5 / M6 / M7)
-
-| # | Ticket | Why here |
-|---|---|---|
-| 43 | **HRD-2** Final MASVS, SBOM automation, remediation closure |  |
-| 44 | **QA-1** (final) Consolidated Design Conformance Pack — D-11, all 21 approved screens |  |
-| 45 | **QA-2** (final) Accessibility Conformance Report — D-12 |  |
-| 46 | **QA-4** (final) Performance verification across the device matrix — D-14 |  |
-| 47 | **QA-5** (final) Full functional regression + final D-09 |  |
-| 48 | **QA-3** Senior-user testing round | **Blocks M6** (TOR Sec. 8, constraint 2) |
-| 49 | **QA-3** (re-test) Blocking findings re-tested with senior participants | SF-40 |
-| 50 | **REL-2** Store readiness & publication |  |
-| 51 | **CLO-1** Handover & closeout | Warranty commences |
-
-> **Slots vs tickets.** The sequence has 51 numbered slots for 50 distinct tickets: QA-1, QA-2, QA-4 and QA-5 each run a pass at every wave gate and appear again here for their final deliverable compilation, and QA-3 carries a mandatory re-test slot. Every distinct ticket appears at least once.
+| 32 | **VID-1** Pre-join lobby |  |
+| 33 | **VID-2** Live session & signature |  |
+| 34 | **NOT-1** Notifications | Delivery notification depends on the notification layer — precedes DEL-1 |
+| 35 | **DEL-1** Notarized document delivery |  |
+| 36 | **SET-1** Settings, profile & privacy rights |  |
+| 37 | **SUP-1** Help content |  |
+| 38 | **OPS-1** Maintenance, forced update, feature flags |  |
 
 ### Sequencing rules carried from the TOR
 
-1. No milestone is accepted with an open S1 or S2 defect (Sec. 9.6).
-2. Design non-conformance to Annex A or Annex A-2 is **S2 by definition** (DES-36).
-3. **QA-1, QA-2, QA-4 and QA-5 are recurring gates**, not end-of-project activities — each runs a pass at every wave gate and a final compilation in Wave 4.
-4. DSG-1 approval for a screen MUST precede build of the ticket that owns it (DES-02).
-5. A ticket blocked on an Annex E open item MUST NOT proceed on an assumed value; it is logged in the risk register with an owner and needed-by date (Sec. 10.5).
-6. Backend enablement gaps (Sec. 3.5) MUST NOT be worked around with insecure client-side substitutes; slippage is a risk-register entry, not a silent scope deferral.
-7. Every MUST requirement maps to an RTM row (Annex C) — no orphan rows at any milestone.
+1. Design approval for a screen MUST precede build of the ticket that owns it (DES-02; workstream: Appendix DSG-1).
+2. A ticket blocked on an Annex E open item MUST NOT proceed on an assumed value; it is logged with an owner and needed-by date (Sec. 10.5).
+3. Backend enablement gaps (Sec. 3.5) MUST NOT be worked around with insecure client-side substitutes.
 
 ---
 
@@ -173,18 +140,18 @@ Every ticket below that says **"Standard"** in its Definition of Done means all 
 | Module G — Notifications: FR-NOT-01..06 | NOT-1 |
 | Module H — Support: FR-SUP-01..07 | FND-4 (affordance), SUP-1 (content, incl. **FR-SUP-07** offline help) |
 | Module I — Settings & rights: FR-SET-01..06, SEC-12 | SET-1 (text size = FND-2; language = LOC-1) |
-| Senior-friendly & accessibility: SF-01..35 | FND-1..3 foundations; enforced per screen; audited by QA-2 |
-| Senior-user testing: SF-36..40, AC-S-01..07 | QA-3 (gate for M5/M6) |
-| Security & privacy: SEC-01..16, D-13 (MASVS), SBOM | HRD-1 (controls + M2 pass), **HRD-2** (final MASVS + SBOM), AUTH-1, ONB-7 (consent), VID-2 (capture protection), SET-1 (rights), OBS-1 (SEC-09) |
-| Performance: PERF-01..11, AC-N-01, D-14 | QA-4 (M2 pass + final) |
+| Senior-friendly & accessibility: SF-01..35 | FND-1..3 foundations; enforced per screen (audit gate: Appendix QA-2) |
+| Senior-user testing: SF-36..40, AC-S-01..07 | Appendix — QA-3 (delivery gate) |
+| Security & privacy: SEC-01..16 | HRD-1 (in-app controls), AUTH-1, ONB-7 (consent), VID-2 (capture protection), SET-1 (rights), OBS-1 (SEC-09); assessments/SBOM: Appendix HRD-2 |
+| Performance: PERF-01..11 | Feature tickets build to target; verification: Appendix QA-4 |
 | Connectivity & offline: NFR-OFF-01..07 | FND-6 (owner); DOC-1 uploads; **DOC-2 offline list**; **DEL-1 offline document**; **SUP-1 offline help**; FND-4 offline hotline; VID-1 fallback; REQ-2 no-auto-retry |
-| Reliability & observability: NFR-REL-01, 03, 04, 06; OBJ-03 funnel | OBS-1 (instrumentation), OBS-2 (funnel + thresholds), REL-1 (lint + coverage gates) |
-| Localisation & store compliance: NFR-LOC-01..04; SF-16 | LOC-1; REL-2 (store policies); FND-1 (dark-mode legibility) |
-| Design requirements: DES-01..36 | FND-1 (tokens/components), DSG-1 (Modules B–K + Copy Deck), QA-1 (conformance, **21 screens**), REL-2 (DES-34 store assets) |
-| **Functional testing: D-09, AC-F-02, AC-F-03, AC-F-07, AC-F-08; Sec. 9.6, 9.7** | **QA-5** |
-| Technical scope: TS-01..08; integrations INT-01..10 | GOV-1 (TS-01..05 decisions); REL-1 (TS-06..08); per-epic integration tickets (INT refs inline) |
-| Programme objectives OBJ-01..08 | OBJ-01 → QA-1; OBJ-02 → QA-3; OBJ-03 → OBS-1+OBS-2; OBJ-04 → QA-5 (AC-F-02 end-to-end); OBJ-05 → QA-2; OBJ-06 → HRD-1/HRD-2 + Annex D; OBJ-07 → CLO-1 + REL-1; OBJ-08 → FND-4 |
-| Deliverables D-01..D-21 | D-01/02 → GOV-1; D-03/04/05 → FND-1 + DSG-1; D-06/07/08 → all build tickets via REL-1; **D-09 → QA-5**; D-10 → QA-3; D-11 → QA-1; D-12 → QA-2; D-13 → HRD-1 + HRD-2; D-14 → QA-4; D-15 → REL-1; D-16 → REL-2; D-17..21 → CLO-1 |
+| Reliability & observability: NFR-REL-01, 06 | OBS-1 (instrumentation); funnel/thresholds and CI gates: Appendix OBS-2, REL-1 |
+| Localisation & store compliance: NFR-LOC-01..02, 04; SF-16 | LOC-1; FND-1 (dark-mode legibility); store policies: Appendix REL-2 |
+| Design requirements: DES-01..33 | FND-1 (tokens/components); design workstream & conformance: Appendix DSG-1, QA-1 |
+| Functional testing: AC-F-02..08 | Feature tickets carry the behaviors; test-plan ownership: Appendix QA-5 |
+| Integrations INT-01..10 | Per-epic feature tickets (INT refs inline); TS decisions and pipeline: Appendix GOV-1, REL-1 |
+| Programme objectives OBJ-03, OBJ-06, OBJ-08 (app-side) | OBS-1 (funnel data), HRD-1 (compliance controls), FND-4 (human help); remaining objectives: Appendix tickets |
+| Deliverables D-01..D-21 | D-06 (source) via every feature ticket; document deliverables: Appendix tickets |
 
 ### 4.1 Owner vs consumer — shared requirements
 
@@ -211,27 +178,6 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 
 ---
 ## 5. Full tickets
-
-### Epic: `GOV` — Inception & Governance
-
----
-
-**Title:** [GOV-1] Inception: work plan, technical architecture and engagement governance
-**Epic:** `GOV`
-**TOR references:** D-01, D-02; TS-01..05; Sec. 3.5 (backend gaps), 3.6, 10.2, 10.4, 10.5; Annex C (RTM)
-**Problem / context:** Milestone M0 has its own deliverables that no build ticket owns: the Inception Report (detailed plan, team roster, access needs, risk register, communication plan) and the Technical Architecture Document (app architecture, state management, navigation model, API integration approach, offline strategy, security design). Several TS decisions also need a documented home: minimum OS versions (TS-02: iOS 15+ / Android 8+ with store-current target SDKs), the orientation policy (TS-04: support both orientations or lock portrait with justification — while the video session must still function when rotated), and the rule that the app consumes only the published /api/v1 contracts, never dev-only endpoints (TS-05).
-**User story:** As the Client, I want the plan, the architecture and the risk picture agreed in writing before build starts so that every later dispute has a reference and every dependency has an owner.
-**Acceptance criteria:**
-- *Given* M0, *when* submitted, *then* the Inception Report (D-01) contains the detailed work plan mapped to milestones M0–M7 **and to the four waves in Section 2**, team roster with CVs, environment/access requirements, communication plan, and the initial risk register per Sec. 10.5 — explicitly tracking the four named backend-enablement gaps (bearer tokens, mobile MFA, push infrastructure, native KYC SDK) **and the pending signing-service determination (open item #24)**.
-- *Given* the Architecture Document (D-02), *when* approved, *then* it fixes: Flutter single-codebase structure in the Client monorepo (TS-01), state management, the navigation model NAV-1 implements, /api/v1-only integration (TS-05), the offline strategy FND-6 implements, and the security design HRD-1 implements.
-- *Given* platform targets, *when* documented, *then* minimum versions are iOS 15.0 / Android 8.0 (API 26) with target SDKs meeting store requirements at each release (TS-02), and the orientation decision is recorded per TS-04 with the video-session rotation requirement carried into VID-2.
-- *Given* governance, *when* running, *then* weekly written progress reports and the weekly meeting operate per Sec. 10.2/10.3, blockers escalate within 2 working days, **a Change Request log is opened and presented at each milestone review (Sec. 10.4)**, and the Requirements Traceability Matrix (Annex C) is initialised with one row per MUST requirement, maintained from M0 onward.
-- *Given* any [TO BE CONFIRMED] item in Annex E, *when* planning, *then* it is logged with an owner and needed-by date — never silently assumed (per TOR reading rules).
-**In scope:** D-01; D-02; TS decision records; risk register; Change Request log; RTM initialisation; reporting cadence.
-**Out of scope:** The implementations themselves (owned by build tickets); Client-side approvals (Sec. 10.1).
-**Technical notes:** This is milestone M0 in ticket form. Everything else formally depends on it; keep the risk register and RTM living documents, resubmitted at every milestone.
-**Definition of done:** M0 accepted in writing; RTM v1 issued; risk register and CR log live.
-**Dependencies:** None — first ticket of the engagement.
 
 ### Epic: `FND` — Senior-Friendly Foundations
 
@@ -352,29 +298,6 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Dependencies:** FND-1.
 **Screen reference:** `mock_offline.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
 
-### Epic: `DSG` — Extended Designs & Copy Deck
-
----
-
-**Title:** [DSG-1] Extended screen designs for Modules B–K and the Copy Deck
-**Epic:** `DSG`
-**TOR references:** DES-02, DES-04, DES-05, DES-31..33; D-04, D-05; SF-15, SF-16
-**Problem / context:** Annex A covers onboarding (10 screens) and Annex A-2 covers the core in-app journey (11 screens); the remaining screens — sign-in, OTP, recovery, document preview/delete, review & pay, payment outcomes, **the signing flow**, invitation states, settings and privacy, help, maintenance and forced update, offline/error states — still MUST be designed as a direct extension of the approved design language and approved by the Client BEFORE development of the owning ticket (DES-02). Every string in the app must live in one version-controlled Copy Deck with readability scores, approved before implementation (DES-31/32). Skipping this puts every non-onboarding ticket at risk of rejection.
-**User story:** As the Client, I want to approve what every screen will look like and say before code is written so that conformance review is confirmation, not conflict.
-**Acceptance criteria:**
-- *Given* the screens not covered by Annex A or Annex A-2, *when* designs are submitted, *then* every screen extends the approved language (tokens, cards, one task per screen, Qee guidance where approved) and carries the full SF-* rules; **Client approval is obtained in writing before the owning ticket starts build** (DES-02).
-- *Given* the Copy Deck, *when* delivered, *then* it covers every string, empty state, error, notification and support message, with Grade 5–6 readability scores per SF-15, structured for English/Filipino/Taglish (SF-16); onboarding copy matches Annex A verbatim and in-app copy matches Annex A-2 verbatim (DES-33).
-- *Given* legal or regulatory statements, *when* needed, *then* they are Client-supplied — never Developer-authored (DES-32).
-- *Given* any platform-convention conflict, *when* found, *then* it is raised in writing with a recommendation per DES-04, not resolved unilaterally.
-- *Given* **the navigation pattern**, *when* any proposed screen is reviewed, *then* it is reconciled to **Annex A-2's approved navigation bar**; Annex A-2 governs (DES-01) and every proposed placeholder showing a different pattern is corrected during approval.
-- *Given* **the signing flow (SGN-1)**, *when* its designs are prepared, *then* they follow the Client's written determination on **open item #24** — design MUST NOT proceed on an assumed answer.
-**In scope:** Design files for all DES-02 screens (D-04); Copy Deck (D-05) with readability report; approval workflow tracking; navigation-pattern reconciliation.
-**Out of scope:** Annex A and Annex A-2 themselves (already approved and binding); translations (Client-supplied, Developer-implemented).
-**Technical notes:** Run 1–2 sprints ahead of build throughout — this ticket stays open as a workstream until the last module design is approved. Track approval status per screen so build tickets can check their gate before starting.
-**Definition of done:** All DES-02 designs approved in writing; Copy Deck v1 approved; both under version control; navigation pattern reconciled to Annex A-2.
-**Dependencies:** FND-1 (token vocabulary).
-**Blocks:** every ticket whose screens await DES-02 approval. The **signing-flow designs cannot be produced at all** until Annex E open item #24 is confirmed, which in turn blocks SGN-1.
-
 ### Epic: `LOC` — Localisation & Formats
 
 ---
@@ -416,24 +339,6 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Definition of done:** Standard + event dictionary approved; events verified emitting from the component gallery with zero PII in payloads.
 **Dependencies:** FND-1.
 
----
-
-**Title:** [OBS-2] Vendor integration, OBJ-03 funnel and production thresholds
-**Epic:** `OBS`
-**TOR references:** OBJ-03; NFR-REL-01; PERF-10, PERF-11 monitoring; INT-10; AC-N-07
-**Problem / context:** With instrumentation in place from OBS-1, this ticket wires the selected vendor, builds the funnel the Client reads, and stands up alerting against the production reliability thresholds (≥ 99.5% crash-free sessions rolling 7-day; ≤ 0.47% ANR).
-**User story:** As the product owner, I want a funnel I can open and an alert that reaches me — without ever collecting who the users are.
-**Acceptance criteria:**
-- *Given* the selected vendor (open item #5), *when* wired behind the OBS-1 abstraction, *then* no re-instrumentation of screens is required.
-- *Given* the funnel, *when* viewed, *then* onboarding drop-off is visible step by step across ONB-1..10, with resume, retry and help-invocation rates, and is measurable against the OBJ-03 target (open item #3).
-- *Given* production monitoring, *when* live, *then* crash-free session rate and ANR rate are tracked with alerting at the PERF-10/PERF-11 thresholds, feeding QA-4.
-- *Given* SEC-09, *when* the integration is audited, *then* no personal data leaves the device through analytics or crash reporting.
-**In scope:** Vendor integration; funnel dashboard; alerting; QA-4 threshold feed.
-**Out of scope:** Vendor procurement (Client); instrumentation (OBS-1).
-**Technical notes:** Confirm open item #3 (target completion rate) so the funnel has a line to measure against.
-**Definition of done:** Standard + funnel visible end-to-end on staging with synthetic traffic; alerting verified firing.
-**Dependencies:** OBS-1; INT-10; open items #3, #5.
-
 ### Epic: `AUTH` — Account, Auth & Session
 
 ---
@@ -456,6 +361,7 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Definition of done:** Standard + secure-storage audit evidence attached.
 **Dependencies:** FND-1..3, FND-6; INT-02.
 **Screen reference:** `mock_signin.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
 ### Epic: `ONB` — Onboarding (Annex A, Screens 1-10)
 
 ---
@@ -886,6 +792,7 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Definition of done:** Standard + end-to-end test: fresh device → email link → install → onboard → land on the invited document.
 **Dependencies:** ONB-11, DOC-2, NAV-1, AUTH-1.
 **Screen reference:** `mock_invite.png` — Proposed design — extends the approved language; for DSG-1 Client approval (DES-02)
+
 ### Epic: `VID` — Notary Video Session
 
 ---
@@ -1062,211 +969,42 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Definition of done:** Standard + M2 MASVS pass delivered; storage/logging audit evidence attached; screenshot matrix documented.
 **Dependencies:** AUTH-1, ONB-8, ONB-9, REL-1; open items #14, #15.
 
----
+## 6. Appendix — Delivery-process tickets (not app features)
 
-**Title:** [HRD-2] Final MASVS assessment, SBOM automation and remediation closure
-**Epic:** `HRD`
-**TOR references:** **SEC-13 (second pass)**, SEC-16; D-13; AC-N-03
-**Problem / context:** With the full application built, SEC-13 requires a second MASVS assessment, and SEC-16 requires a per-release Software Bill of Materials with licence and data-handling notes and no known High/Critical vulnerable dependencies. D-13 is only complete when both passes and the remediation log are delivered.
-**User story:** As the platform operator, I want release approval to be a checklist, not a debate.
-**Acceptance criteria:**
-- *Given* each release, *when* built, *then* CI generates an updated **SBOM** with licence + data-handling notes, and the build fails on any known High/Critical vulnerable dependency (SEC-16).
-- *Given* the final MASVS assessment (L1 baseline; L2 for identity + session components), *when* delivered, *then* it covers the complete application and its remediation log shows **zero open High/Critical findings** (SEC-13, AC-N-03).
-- *Given* D-13, *when* submitted, *then* it presents both the M2 and the final pass, with every finding traced to closure or an accepted, Client-signed residual risk.
-- *Given* open-source components, *when* declared, *then* no copyleft licence compels disclosure of Client proprietary code without prior written approval (Sec. 10.6).
-**In scope:** Final MASVS pass; SBOM generation automated in CI (with REL-1); remediation closure; D-13 compilation.
-**Out of scope:** Backend security; the controls themselves (HRD-1).
-**Technical notes:** REL-2's store privacy declarations are cross-checked against this ticket's findings and OBS-1's payload audit.
-**Definition of done:** D-13 accepted; zero open High/Critical; SBOM generated per release in CI.
-**Dependencies:** HRD-1, REL-1, all feature epics.
+These twelve tickets from the full engagement backlog are governance, design-workstream, quality-gate and release work. They gate milestones and are referenced by feature tickets (e.g. "DSG-1 approval", "per REL-1"), but they add no app behavior, so they sit outside the feature set. Full text lives in the engagement backlog.
 
-### Epic: `QA` — Quality Gates
-
----
-
-**Title:** [QA-1] Design Conformance Pack — Annex A and Annex A-2 (recurring wave gate)
-**Epic:** `QA`
-**TOR references:** DES-35, DES-36; AC-F-01; D-11
-**Problem / context:** No milestone can be accepted until the Client confirms **in writing** that every approved screen delivered in it conforms to the binding design. This covers **all 21 approved screens** across Annex A and Annex A-2. The evidence pack is prescriptive: side-by-sides on both platforms at 100% and 200% font scale, greyscale renders, and contrast reports per screen. **This is a recurring gate, not an end-of-project ticket** — it runs at every wave boundary.
-**User story:** As the Client's reviewer, I want a complete evidence pack so that conformance sign-off is a review, not an investigation.
-**Acceptance criteria:**
-- *Given* **each approved screen delivered in the milestone** (Annex A's 10 at M2; Annex A-2's 11 across M3/M4), *when* the pack is compiled, *then* it contains: approved design vs built side-by-side (**iOS + Android**), at **100% and 200%** scale, a **greyscale render** (SF-07 evidence), and a **contrast report** (SF-06 evidence).
-- *Given* any deviation, *when* found, *then* it either carries written approval under DES-03 or **is fixed before submission** — design non-conformance is S2 by definition (DES-36, Sec. 9.6).
-- *Given* the pack, *when* submitted, *then* the RTM rows for the delivered FR-* and DES-* requirements are updated with evidence links.
-- *Given* M2, M3 and M4, *when* each is submitted, *then* a pack covering that wave's approved screens has been accepted before the milestone is accepted.
-**In scope:** Automated screenshot generation reusing the FND-2 harness; pack assembly per wave; RTM updates.
-**Out of scope:** Fixes found (routed to owning tickets as S2).
-**Technical notes:** Reuse FND-2's snapshot harness rather than building a second capture path.
-**Definition of done:** Client written confirmation per DES-36 at **each** wave gate.
-**Dependencies:** ONB-1..11 (M2 pack); NAV-1, DOC-1..2, REQ-1 (M3 pack); VID-1..2, DEL-1, NOT-1 (M4 pack).
+| ID | Title | What it is |
+|---|---|---|
+| GOV-1 | Inception: work plan, architecture, governance | M0 deliverables (D-01/D-02), TS decisions, risk register, RTM initialisation |
+| DSG-1 | Extended screen designs & Copy Deck | Design workstream: every non-Annex screen approved before build (DES-02); Copy Deck (D-05) |
+| REL-1 | CI/CD, signing & environments | Pipeline, signed builds, test distribution, quality gates, runbook (D-15) |
+| REL-2 | Store readiness & publication | Store assets, privacy declarations, submission and review management (D-16) |
+| OBS-2 | Analytics vendor, funnel & thresholds | Vendor wiring over OBS-1, OBJ-03 funnel dashboard, production alerting |
+| HRD-2 | Final MASVS, SBOM automation, closure | Second MASVS pass, per-release SBOM in CI, remediation closure (D-13) |
+| QA-1 | Design Conformance Pack | Side-by-side evidence for all 21 approved screens per wave (D-11) |
+| QA-2 | Accessibility audit & report | WCAG 2.1 AA evidence, AC-A-01..13 (D-12) |
+| QA-3 | Senior-user testing round | ≥ 8 participants aged 60+, unassisted; thresholds gate M6 (D-10) |
+| QA-4 | Performance verification | Section 5.3 targets on the device matrix (D-14) |
+| QA-5 | Functional test plan & regression | D-09, end-to-end journey, negative paths, UAT support |
+| CLO-1 | Handover & closeout | Docs, knowledge transfer, final RTM, IP/asset transfer (D-17..21) |
 
 ---
 
-**Title:** [QA-2] Accessibility Conformance audit and report — WCAG 2.1 AA (recurring wave gate)
-**Epic:** `QA`
-**TOR references:** SF-35; AC-A-01..AC-A-13; D-12
-**Problem / context:** All screens must evidence WCAG 2.1 AA: contrast, touch targets, screen-reader walkthroughs recorded, OS-setting resilience, timeout rules, gesture equivalents, pseudo-localisation resilience, and confirmation patterns — with every exception carrying a documented, tested alternative path (notably the liveness SDK). Run continuously from M2; the report is the final compilation.
-**User story:** As the Client, I want a conformance report I can hand to a regulator or partner so that accessibility claims are evidenced, not asserted.
-**Acceptance criteria:**
-- *Given* the audit, *when* executed, *then* **AC-A-01 through AC-A-13** are each evidenced: zero layout defects at 3 font scales; zero contrast failures; greyscale proof; 100% target sizing and spacing; full recorded VoiceOver/TalkBack walkthroughs; OS-setting resilience; progress/back verification; **timeout and extension verification (AC-A-09)**; confirmation-pattern review; **gesture tap-equivalents (AC-A-12)**; and **pseudo-localisation with zero truncation at 200% (AC-A-13)**.
-- *Given* any exception, *when* listed, *then* it includes its documented alternative path with test evidence (e.g. ONB-9 assisted verification).
-- *Given* failures, *when* found, *then* each is filed against the owning ticket at **S2** and re-verified after fix.
-- *Given* each wave gate, *when* reached, *then* a pass covering that wave's screens has been run before milestone acceptance.
-**In scope:** Audit execution per wave; D-12 report compilation; remediation tracking.
-**Out of scope:** The fixes (owning tickets).
-**Technical notes:** Run continuously from M2, not only at M5 — the report is the final compilation, not the first look.
-**Definition of done:** D-12 accepted; **no open S2 accessibility defects**.
-**Dependencies:** All screen-bearing tickets.
+## 7. Verification status
 
----
-
-**Title:** [QA-3] Senior-user testing round (mandatory acceptance gate — blocks M6)
-**Epic:** `QA`
-**TOR references:** SF-36..40; AC-S-01..07; D-10
-**Problem / context:** The contract's defining test: ≥ 8 participants aged 60+, real devices, unassisted (moderator help logged as failure), with thresholds — ≥ 90% complete onboarding, ≥ 80% complete upload+request and video-join, 100% find human help within 10 seconds, ease rating ≥ 4.0/5, zero unresolved critical failures. Blocking findings are remediated and **re-tested with senior participants** before M5 acceptance; M6 cannot start before this passes.
-**User story:** As the product owner, I want proof — not hope — that a 68-year-old with a mid-range Android can notarize a document alone.
-**Acceptance criteria:**
-- *Given* recruitment, *when* completed, *then* ≥ 8 participants aged 60+, varied smartphone familiarity, ≥ half not confident with technology, mixed Android/iOS (SF-36).
-- *Given* sessions, *when* run, *then* real devices, preferred language/register, approved script, recorded with consent, the moderator is **not** the screen's designer/developer, and no procedural help before abandonment — **assistance logged as failure** (SF-37, Sec. 9.4 protocol).
-- *Given* results, *when* scored, *then* AC-S-01..06 thresholds are met: onboarding ≥ 90%, core transaction ≥ 80%, video-join ≥ 80%, help located by 100% within 10s, mean ease ≥ 4.0, **zero unresolved critical failures**.
-- *Given* blocking findings, *when* remediated, *then* they are **re-tested with senior participants** before milestone acceptance (SF-40, AC-S-07).
-- *Given* the report (D-10), *when* delivered, *then* it includes per-task completion, time-on-task, error/assistance events, verbatim difficulties, and a remediation plan with committed dates (SF-39).
-**In scope:** Protocol + script (Client-approved); execution; D-10 report; the re-test round.
-**Out of scope:** Participant recruitment cost ownership (Client per Sec. 10.1 unless agreed); compensation policy (open item #18).
-**Technical notes:** **Schedule two calendar slots** — initial round and re-test. This gate blocks M6 (TOR Sec. 8, constraint 2); AUTH-3's recovery flow is part of the task set.
-**Definition of done:** All AC-S thresholds met and evidenced; Client sign-off.
-**Dependencies:** QA-1, QA-2, QA-5, and all functional epics.
-
----
-
-**Title:** [QA-4] Performance verification against Section 5.3 targets (M2 pass + final)
-**Epic:** `QA`
-**TOR references:** PERF-01..11; TS-03; AC-N-01; D-14
-**Problem / context:** Performance targets are acceptance criteria measured on the approved device matrix — including the lowest tier: cold start ≤ 3.0s to first interactive screen, ≤ 300ms perceived navigation, 60fps primary flows, a stable 30-minute video session on a 3 GB-RAM device, upload of 10 MB over 3 Mbps without timeout, and production thresholds of ≥ 99.5% crash-free sessions and ≤ 0.47% ANR. **A first pass runs at M2** so architectural problems surface before M5, when they are most expensive.
-**User story:** As a user on a 3-year-old budget Android, I want the app to open fast and my notary session to survive half an hour so that the phone I own is enough.
-**Acceptance criteria:**
-- *Given* **M2**, *when* the first pass runs, *then* PERF-01 (cold start) and PERF-02 (navigation) are measured on the lowest-tier device and any miss is filed as a remediation ticket before M3 begins.
-- *Given* the approved device matrix (TS-03: low-tier ≤ 3 GB Android, mid-tier Android, smallest iPhone, one large/tablet — open item #4), *when* the full PERF suite runs, *then* PERF-01..05 and PERF-09 are met and evidenced **per device tier**.
-- *Given* a 30-minute video session on the 3 GB device, *when* profiled, *then* memory is stable with no crash/OS termination (PERF-07) and battery consumption is measured and reported (PERF-08 — target open item #16).
-- *Given* binary size, *when* measured, *then* it meets the confirmed ceiling (PERF-06 — open item #16; recommended 80 MB download per platform).
-- *Given* production monitoring (OBS-2), *when* live, *then* crash-free ≥ 99.5% rolling 7-day and ANR ≤ 0.47% are tracked with alerting (PERF-10, PERF-11).
-- *Given* D-14, *when* submitted, *then* results per device tier are documented with methodology, and **every miss carries a remediation ticket**.
-**In scope:** Perf test suite + profiling; device-lab runs; M2 pass and final pass; D-14 report; remediation filing.
-**Out of scope:** Fixes (owning tickets); backend latency (server-side).
-**Technical notes:** Confirm open item #4 (device matrix) at M0 — the suite cannot be scoped without it.
-**Definition of done:** D-14 accepted; AC-N-01 satisfied on the full matrix.
-**Dependencies:** REL-1 (build lanes), OBS-2 (production thresholds), all feature epics.
-
----
-
-**Title:** [QA-5] Functional test plan, end-to-end journey, negative paths, regression and UAT support
-**Epic:** `QA`
-**TOR references:** **D-09**; AC-F-02, AC-F-03, AC-F-04, AC-F-05, AC-F-07, AC-F-08; **AC-N-02**; NFR-REL-04; Sec. 9.2, 9.6, 9.7
-**Problem / context:** QA-1 through QA-4 cover design, accessibility, performance and senior users — functional correctness needs its own owner. This ticket owns **D-09 (Test Plan and Test Cases)**, the **end-to-end journey test (AC-F-02)**, the **full negative-path suite (AC-F-03)**, **cross-device functional regression (AC-F-07)**, defect triage, and the **named UAT support engineer (Sec. 9.7)**, and runs as a recurring gate at every wave.
-**User story:** As the Client, I want a documented test plan and a green end-to-end run before I am asked to accept anything — and a named engineer on the phone during UAT.
-**Acceptance criteria:**
-- *Given* D-09, *when* delivered, *then* it documents test cases for every MUST requirement, versioned per wave (v1 at M2, v2 at M3, final at M5), and is submitted with each milestone.
-- *Given* **AC-F-02**, *when* run on a production-equivalent build, *then* the full journey passes: install → onboarding → identity verification → document upload → request → payment → live notarial session → receipt of the notarized document; **and the same journey exists as an automated integration test** (NFR-REL-04).
-- *Given* **AC-F-03**, *when* the negative-path suite runs, *then* every listed path is handled without dead ends: denied permissions, failed ID capture, failed liveness, expired verification link, duplicate account, payment failure and cancellation, session disconnection, connectivity loss, expired session, **invalid or expired invitation**, maintenance mode and forced update.
-- *Given* **AC-F-04**, *when* tested, *then* onboarding resumes correctly after force-close, reinstall and second-device sign-in, and invitation context survives the same interruptions.
-- *Given* **AC-F-05**, *when* tested, *then* push notifications deep-link correctly from foreground, background and terminated states on both platforms.
-- *Given* **AC-F-07**, *when* the cross-device regression runs on the full TS-03 matrix, *then* no platform-specific functional defects remain.
-- *Given* **AC-F-08**, *when* tested, *then* all four onboarding intents land at their correct destinations, including browse-only and deferred verification.
-- *Given* **AC-N-02**, *when* the offline suite runs, *then* every NFR-OFF-04 obligation is verified end-to-end: the document list (DOC-2), downloaded notarized documents (DEL-1), retrieved help content (SUP-1), and **the support hotline dialable with no connectivity** (FND-4).
-- *Given* defects, *when* found, *then* each is triaged to the Sec. 9.6 severities and **no milestone is submitted with an open S1 or S2**.
-- *Given* each UAT window, *when* it opens, *then* a **named engineer is available for UAT support during business hours** for its full duration (Sec. 9.7).
-**In scope:** D-09 authoring and maintenance; end-to-end automated journey test; negative-path suite; cross-device regression runs; defect triage; UAT support staffing.
-**Out of scope:** The fixes (owning tickets); accessibility cases (QA-2); performance cases (QA-4).
-**Technical notes:** FND-6's fault-injection suite is the seed of the AC-F-03 evidence base — extend it rather than starting over. OPS-1 must be wired before the maintenance and forced-update cases can run.
-**Definition of done:** D-09 accepted at each wave; end-to-end journey green in CI; negative-path suite green; zero open S1/S2 at each milestone submission.
-**Dependencies:** FND-6, OPS-1, and all functional epics; REL-1 (CI lanes).
-
-### Epic: `REL` — Build, Release & Stores
-
----
-
-**Title:** [REL-1] CI/CD, signing, environments and test distribution
-**Epic:** `REL`
-**TOR references:** TS-03, TS-06, TS-07, TS-08; NFR-REL-03, NFR-REL-04; SEC-13/SEC-16 hooks; D-15
-**Problem / context:** Everything ships through this: source in the Client's repository under the agreed branch/PR workflow; a reproducible CI pipeline producing signed .ipa/.aab and distributing TestFlight/Play-internal builds; per-environment config injection with zero secrets in the binary or source; lint passing with zero new warnings; and the 70% business-logic coverage gate with widget tests for all onboarding screens and an integration test of the primary end-to-end journey.
-**User story:** As the Client's engineering lead, I want every milestone build to come off a pipeline I can run myself so that acceptance and eventual handover are non-events.
-**Acceptance criteria:**
-- *Given* the repository, *when* work proceeds, *then* it lives in the Client's repo with the agreed commit/PR workflow (TS-06).
-- *Given* CI, *when* a release candidate builds, *then* it **reproducibly** produces signed .ipa and .aab and distributes to TestFlight and Google Play internal testing (TS-07, D-07).
-- *Given* the binary and repo, *when* scanned, *then* **no secrets, keys or provider credentials exist**; configuration injects at build time per environment — dev, staging, production (TS-08).
-- *Given* the quality gates, *when* a PR merges, *then* lint/format/analysis pass with **zero errors and zero new warnings** (NFR-REL-03), coverage stays ≥ 70% of business logic, all onboarding screens carry widget tests, the primary-journey integration test is green (NFR-REL-04), **and the hard-coded-string and raw-colour lint rules pass** (LOC-1, DES-12).
-- *Given* a red pipeline, *when* a submission is made, *then* it is grounds for rejecting that submission without further review (Sec. 9.1).
-- *Given* the runbook (D-15), *when* followed by a Client engineer, *then* they can build, sign and distribute **without Developer assistance**.
-**In scope:** Pipeline; signing management; environment config; quality gates; SBOM + dependency-scan hooks (with HRD-2); D-15 runbook; device-matrix test lanes (TS-03).
-**Out of scope:** Store production submission (REL-2); store/developer accounts (Client-owned).
-**Technical notes:** **Stand this up in week one** — the TOR rejects any submission whose pipeline is failing, so it must exist before the first screen merges.
-**Definition of done:** Green pipeline producing installable signed builds on both channels; a Client engineer completes a build from the runbook alone.
-**Dependencies:** Client repo access + developer accounts (Sec. 10.1).
-
----
-
-**Title:** [REL-2] Store readiness and publication on App Store and Google Play
-**Epic:** `REL`
-**TOR references:** DES-34; NFR-LOC-03, NFR-LOC-04; D-16; AC-N-06; Sec. 8 (10-day review buffers)
-**Problem / context:** The engagement is only successful when both apps are live under the Client's accounts (Sec. 2.3). That requires brand-consistent icons, splash screens and store screenshots for approval; accurate privacy nutrition labels and data-safety declarations prepared for Client sign-off; compliance with then-current store policies; and surviving review with the mandated 10-working-day buffer per platform.
-**User story:** As the Client, I want the launch to be a scheduled event, not a scramble — assets approved, declarations accurate, review risks pre-empted.
-**Acceptance criteria:**
-- *Given* store assets, *when* submitted for Client approval, *then* app icons, splash/launch screens, screenshots and previews are brand-consistent per DES-34 (Client supplies listing copy; Developer formats and submits).
-- *Given* privacy declarations, *when* prepared, *then* the Apple privacy nutrition label and Google data-safety form **accurately reflect actual data practices** — cross-checked against HRD-2's findings and OBS-1's payload audit — and are Client-approved before submission (NFR-LOC-03).
-- *Given* OS dark mode, *when* the app is not shipping a dark theme, *then* it still renders correctly and legibly (NFR-LOC-04; scope per open item #11).
-- *Given* submission, *when* scheduled, *then* **≥ 10 working days of review buffer per platform** is planned; rejections are triaged same-day with a mitigation to the Client within 2 working days (Sec. 8).
-- *Given* completion, *when* verified, *then* both apps are approved and published under the Client's developer accounts (D-16, AC-N-06).
-**In scope:** Asset production; declaration drafting for approval; submission packages; review-cycle management; release notes.
-**Out of scope:** Store listing copy authoring (Client); account fees (Client).
-**Technical notes:** Age rating, encryption export declaration, and **background-mode justifications (video)** are common rejection points — prepare them explicitly. Universal Links / App Links association files come from ONB-6.
-**Definition of done:** Both store listings live; AC-N-06 satisfied.
-**Dependencies:** REL-1, HRD-2, OBS-2; **QA-1..QA-5 gates passed**.
-
-### Epic: `CLO` — Handover & Closeout
-
----
-
-**Title:** [CLO-1] Handover, documentation, knowledge transfer and closeout
-**Epic:** `CLO`
-**TOR references:** D-17, D-18, D-19, D-20, D-21; OBJ-07; Sec. 10.6; Sec. 12 (warranty start)
-**Problem / context:** The engagement ends only at M7: support-staff user guide delivered and in-app help implemented, an Operations & Maintenance handbook (configuration, feature flags, troubleshooting, escalation), two recorded knowledge-transfer sessions, the final Requirements Traceability Matrix, and full transfer of source assets including the Qee set with IP assignment — leaving Client engineers able to build and release with no Developer in the room. Warranty (Sec. 12) starts at acceptance of this ticket's milestone.
-**User story:** As the Client, I want to own and operate this product completely — code, assets, pipeline, knowledge — so that the Developer's exit changes nothing.
-**Acceptance criteria:**
-- *Given* the support-staff guide (D-17), *when* delivered, *then* QLegal support can walk a user through every flow, and the in-app help/FAQ content is implemented (with SUP-1).
-- *Given* the O&M handbook (D-18), *when* followed, *then* a Client engineer can operate configuration, feature flags (OPS-1), troubleshooting and escalation unaided.
-- *Given* knowledge transfer (D-19), *when* completed, *then* at least **two sessions are held and recorded**, and a Client engineer independently builds, signs and releases via the REL-1 runbook (OBJ-07).
-- *Given* the final RTM (D-20), *when* submitted, *then* **every MUST requirement** maps to owning ticket, implementation, test case, result and evidence — **no orphan rows**.
-- *Given* asset transfer (D-21), *when* executed, *then* all design files, exported assets and the **Qee asset set** transfer with IP assignment per Sec. 10.6, open-source components are declared in the SBOM with compliant licences, and the Developer **certifies secure deletion** of Client/user data.
-**In scope:** All five deliverables; transfer verification; closeout checklist against TOR Annex D.
-**Out of scope:** Post-warranty support package (Sec. 12.4 — optional, separately quoted).
-**Technical notes:** Draft D-18 continuously from M4 rather than writing it retrospectively at M7.
-**Definition of done:** M7 accepted in writing; warranty period commenced with **zero open S1/S2 defects** (Sec. 2.3).
-**Dependencies:** All tickets; QA gates; REL-2 publication.
-
----
-
-## 6. Verification status
-
-Machine-checked against the TOR on every point below:
+Machine-checked on every point below:
 
 | Check | Result |
 |---|---|
-| Distinct tickets defined | 50 |
-| Tickets present in the numbered build sequence | 50 of 50 (51 slots — QA-1/2/4/5 recur at gates, QA-3 carries a re-test slot) |
-| Build-order numbering | 1–51, no gaps, no duplicates |
-| Dependency-order violations (a ticket depending on a later one) | **0** |
-| Phantom ticket references | **0** |
-| Phantom requirement IDs (cited but absent from the TOR) | **0** |
-| TOR requirements uncited by any ticket | **0 of 255** |
-| Tickets missing a required field | **0 of 50** |
-| Epic-map keys unused / ticket prefixes without an epic row | **0 / 0** |
-| Deliverables D-01..D-21 unowned | **0** |
-| Annex E open-item citations out of range | **0** |
+| Feature tickets defined | 38 |
+| Tickets in the numbered build sequence | 38 of 38 (1–38, no gaps, no duplicates) |
+| Dependency references unresolvable (feature set + Appendix) | **0** |
+| Delivery-process tickets relocated to the Appendix | 12 |
+| Epic-map keys without tickets / ticket prefixes without an epic row | **0 / 0** |
+| Screen references attached | 32 (all files present; SGN-1 pending by design) |
+| Acceptance criteria in Given/When/Then form | 192 of 192 |
 | Wave composition vs TOR milestone modules (M2/M3/M4) | matches |
-| Reciprocal cross-ticket claims verified | 10 of 10 |
-| Acceptance criteria in Given/When/Then form | 256 of 256 |
-| Requirements with ambiguous ownership | **0** (16 shared requirements resolved in Section 4.1) |
 
 ---
 
-**How a developer uses this package:** open your assigned ticket (**50 total**) → check that its DSG-1 design approval and any blocking Annex E open item are cleared → the referenced screen is the visual spec (Annex A / Annex A-2 screens are **binding** per DES-01; "proposed" screens await DSG-1 approval) → build from the acceptance criteria (each maps to a TOR MUST requirement and a UAT test) → satisfy the **Standard Definition of Done** in Section 3 → raise any design, platform or legal conflict **in writing** per DES-04 rather than resolving it unilaterally → update your Requirements Traceability Matrix row with evidence at submission. Every `[TO BE CONFIRMED]` item is tracked in TOR Annex E; **do not substitute assumed values.**
+**How a developer uses this package:** open your assigned ticket (**38 feature tickets**) → check that its design approval (DES-02, Appendix DSG-1) and any blocking Annex E open item are cleared → the referenced screen is the visual spec (Annex A / Annex A-2 screens are **binding** per DES-01; "proposed" screens await design approval) → build from the acceptance criteria (each maps to a TOR MUST requirement and a UAT test) → satisfy the **Standard Definition of Done** in Section 3 → raise any design, platform or legal conflict **in writing** per DES-04 rather than resolving it unilaterally → update your Requirements Traceability Matrix row with evidence at submission. Every `[TO BE CONFIRMED]` item is tracked in TOR Annex E; **do not substitute assumed values.**

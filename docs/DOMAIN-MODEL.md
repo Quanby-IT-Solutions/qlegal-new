@@ -1,6 +1,6 @@
 # QLegal Mobile App — Domain Model (shared vocabulary)
 
-One page so every ticket names the same things the same way. Names are the ticket package's own (TICKETS.md v1.1); IDs are the TOR's.
+One page so every ticket names the same things the same way. Names are the ticket package's own (TICKETS.md: 38 feature tickets + delivery Appendix); IDs are the TOR's.
 
 ## Glossary (ubiquitous language)
 
@@ -16,7 +16,8 @@ One page so every ticket names the same things the same way. Names are the ticke
 - **Invitation context** — the pending-invitation payload that must survive onboarding, app termination and reinstall so an invited signer lands on their document after verifying (FR-ON-RES-05). Persistence contract owned by ONB-11; resolution owned by INV-1 (deep link, deferred deep link, mismatch and expiry states).
 - **Snapshot harness** — FND-2's 100/150/200% font-scale capture rig, the pre-merge gate for every screen ticket and the generator QA-1 reuses for conformance packs. Pseudo-localisation rides the same harness (AC-A-13).
 - **Timeout service** — FND-6's SF-23 owner: no step timeout under 5 minutes anywhere; longer timeouts warn before expiry, offer one-tap "I need more time", preserve entered data (AC-A-09).
-- **Wave gate** — the recurring QA pass (QA-1 conformance, QA-2 accessibility, QA-4 performance, QA-5 functional) that must clear before M2/M3/M4 acceptance; final compilations are Wave-4 slots 44–47. Zero open S1/S2 at every gate (Sec. 9.6).
+- **Wave gate** — the recurring QA pass (Appendix QA-1 conformance, QA-2 accessibility, QA-4 performance, QA-5 functional) that must clear before M2/M3/M4 acceptance, with final compilations before M5. Zero open S1/S2 at every gate (Sec. 9.6).
+- **Delivery-process ticket** — one of the 12 Appendix tickets (GOV-1, DSG-1, REL-1/2, OBS-2, HRD-2, QA-1..5, CLO-1): milestone-gating engagement work that adds no app behavior. Feature tickets reference them by ID ("DSG-1 approval", "per REL-1") and those references resolve to the Appendix — a delivery ticket never appears in the feature build order.
 - **Standard DoD** — TICKETS §3's 14 items; "Definition of done: Standard" in any ticket means all of them.
 - **Open item** — an Annex E `[TO BE CONFIRMED]` value. Never assumed; logged in the GOV-1 risk register with owner + needed-by date. **#24 (signing-service determination) blocks DSG-1's signing designs and therefore SGN-1.**
 - **Backend enablement gap** — Sec. 3.5's four named dependencies (bearer tokens, mobile MFA, push infrastructure, native KYC SDK). Coordinated in week 1, tracked as risk; **no insecure client-side substitutes**.

@@ -1,13 +1,13 @@
 # QLegal Mobile App — PRD
 
-Source: *Terms of Reference v1.1* — Design and Development of the Quanby Legal ("QLegal") Mobile Application, Quanby Solutions, Inc. Delivered as the reconciled ticket package: **50 tickets · 22 epics · 4 waves · milestones M0–M7**.
+Source: *Terms of Reference v1.1* — Design and Development of the Quanby Legal ("QLegal") Mobile Application, Quanby Solutions, Inc. Delivered as the feature ticket package: **38 feature tickets · 17 epics · 3 waves**, with 12 delivery-process tickets (governance, design workstream, CI/CD, QA gates, store publication, handover) tracked in the TICKETS Appendix.
 Stack: Flutter single codebase (iOS 15+ / Android 8+) in the Client monorepo, consuming the published `/api/v1` contracts only; KYC via native provider SDK (incumbent HyperVerge); media via LiveKit; realtime via Socket.IO `/events`; payment via gateway hand-off (INT-06).
 
 ## Problem
 The Philippines' Supreme Court-accredited electronic notarization platform has no mobile client, and its primary users — including senior citizens with low technology confidence — cannot complete a legal act designed around desktop assumptions. The TOR makes senior-friendliness *contractual*: SF-01..40 are acceptance criteria, senior-user testing (≥ 8 participants aged 60+, unassisted) gates milestone M6, and two binding design references (Annex A onboarding, Annex A-2 in-app) define what "correct" looks like pixel by pixel.
 
 ## Goal
-Both apps live on the App Store and Google Play under the Client's accounts (AC-N-06), with every MUST requirement traced to an owning ticket, a test, and evidence in the RTM (Annex C) — and a 68-year-old on a 3 GB-RAM Android able to notarize a document alone. Wave gates: BLOCKING → M2 (onboarding) · CORE → M3 (documents, request, home, signing) · SESSION/DELIVERY/ENGAGEMENT → M4 · QUALITY & RELEASE → M5/M6/M7.
+Both apps live on the App Store and Google Play under the Client's accounts (AC-N-06), with every MUST requirement traced to an owning ticket, a test, and evidence in the RTM (Annex C) — and a 68-year-old on a 3 GB-RAM Android able to notarize a document alone. Feature waves: BLOCKING → M2 (onboarding) · CORE → M3 (documents, request, home, signing) · SESSION/DELIVERY/ENGAGEMENT → M4. Milestones M5–M7 are carried by the Appendix delivery tickets (QA gates, publication, handover).
 
 ## Primary users
 Senior and low-tech-confidence Filipinos notarizing documents; invited co-signers arriving by email link; QLegal support staff walking users through flows; the Client's reviewers accepting each milestone against the TOR.
@@ -18,6 +18,7 @@ Senior and low-tech-confidence Filipinos notarizing documents; invited co-signer
 - Legal/regulatory copy, translations, brand assets, provider credentials, store accounts — all Client-supplied (Sec. 10.1).
 - Fee computation, ENP assignment logic, OTP issuance policy — server-side.
 - Any feature not traceable to a TOR requirement ID.
+- Delivery-process work as feature tickets — governance, design workstream, CI/CD, QA gates, publication and handover run alongside the build and are tracked as the 12 Appendix tickets, keeping the feature board focused on app behavior.
 
 ## Key constraints
 - **Binding designs:** Annex A + Annex A-2 govern under DES-01; non-conformance is S2 by definition (DES-36). Screens without a client design are built only after written DSG-1 approval (DES-02).
@@ -45,9 +46,10 @@ The **Standard DoD** (TICKETS §3, 14 items) plus ticket-specific items: criteri
 3. **Signing flow shape awaits open item #24** — distinct service vs REQ-1 variant is a Client determination; SGN-1 and its designs are blocked, tracked in the GOV-1 risk register.
 4. **Browse-only intent (d) defers verification** — exploration lands on Home; verification resumes at the correct step when a real transaction starts (FR-NAV-04/05).
 
-**Notable structural calls (TICKETS §6, 28 logged changes):**
-- QA-1/2/4/5 run as **recurring wave gates**, not end-of-project activities; QA-3 carries a mandatory senior re-test slot.
-- QA-5 added to own D-09, the end-to-end journey (AC-F-02), negative paths (AC-F-03) and the named UAT engineer — functional correctness previously had no owner.
-- OBS and HRD each split foundation-vs-completion so instrumentation and the first MASVS pass land in the blocking wave (NFR-REL-06, SEC-13).
+**Notable structural calls:**
+- **Feature/delivery split:** the ticket set contains only app features; the 12 delivery-process tickets (GOV, DSG, REL, QA, OBS-2, HRD-2, CLO) live in the Appendix with resolvable IDs, since feature tickets gate on them ("DSG-1 approval", "per REL-1").
+- QA-1/2/4/5 run as **recurring wave gates** alongside the feature waves, not end-of-project activities; QA-3 carries a mandatory senior re-test.
+- QA-5 (Appendix) owns D-09, the end-to-end journey (AC-F-02), negative paths (AC-F-03) and the named UAT engineer — feature tickets carry the behaviors; the test plan has one owner.
+- OBS and HRD each split app-side vs process: OBS-1 instrumentation and HRD-1 in-app controls are feature tickets in the blocking wave (NFR-REL-06, SEC-13); OBS-2 dashboards and HRD-2 assessments/SBOM are Appendix delivery work.
 - Cross-cutting rules centralised via FR-GEN-11: FND-1 owns sizing/spacing/gesture/confirmation, FND-6 owns the SF-23 timeout extension.
 - Ticket keys (GOV/FND/DSG/LOC/OBS/ONB/AUTH/NAV/DOC/REQ/SGN/INV/VID/DEL/NOT/SET/SUP/OPS/HRD/QA/REL/CLO) are distinct from TOR requirement IDs, so "FR-NAV-01" always means the requirement and "NAV-1" the ticket.
