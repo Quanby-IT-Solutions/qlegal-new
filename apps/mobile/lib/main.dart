@@ -1,8 +1,8 @@
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
+import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/notifications/notification_service.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -11,9 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Load environment variables
-  await dotenv.load(fileName: '.env');
 
   // Initialize awesome_notifications before runApp so channels are registered.
   await NotificationService.instance.initialize();
@@ -28,16 +25,20 @@ Future<void> main() async {
   final storage = results[1] as SecureStorageService;
   final dio = await createDio(storage);
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(sharedPreferences),
-        secureStorageProvider.overrideWithValue(storage),
-        dioProvider.overrideWithValue(dio),
-      ],
-      child: const App(),
-    ),
+  // OBS-1. The container is built before `runApp` so crash reporting is installed before
+  // the first frame — an error during the first build is exactly the error worth having,
+  // and a reporter installed inside the widget tree would miss it. `analyticsSinkProvider`
+  // is the single override a selected vendor needs (INT-10, open item #5).
+  final container = ProviderContainer(
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+      secureStorageProvider.overrideWithValue(storage),
+      dioProvider.overrideWithValue(dio),
+    ],
   );
+  CrashReporter(() => container.read(analyticsServiceProvider)).install();
+
+  runApp(UncontrolledProviderScope(container: container, child: const App()));
 
   // Set up notification action listeners after runApp so navigation and
   // UI updates work correctly when the user taps a notification.
