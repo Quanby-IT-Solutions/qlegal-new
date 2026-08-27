@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
@@ -46,8 +48,7 @@ GoRouter appRouter(Ref ref) {
     redirect: (context, state) {
       final isOnboardingDone = ref.read(hasCompletedOnboardingProvider);
       final authState = ref.read(authStateProvider);
-      final isAuthenticated =
-          !authState.isLoading && authState.value != null;
+      final isAuthenticated = !authState.isLoading && authState.value != null;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -93,9 +94,21 @@ GoRouter appRouter(Ref ref) {
         builder: (context, state) => const HomeScreen(),
       ),
     ],
+    // Wording and layout unchanged — LOC-1 only moved the string out of the source
+    // (NFR-LOC-01). The shared error surface, its plain-language copy (FR-GEN-05) and
+    // its forward path (SF-26) belong to FND-6; the registry belongs to NAV-1.
+    // FND-4: every navigation reports the route into the support context, so chat opens
+    // knowing where the user is without asking them (FR-SUP-03). Done here rather than
+    // per screen — a screen that forgets is a support conversation that starts with
+    // "which page are you on?".
+    observers: <NavigatorObserver>[
+      _SupportContextObserver(
+        () => ref.read(supportContextControllerProvider.notifier),
+      ),
+    ],
     errorBuilder: (context, state) => Scaffold(
       body: Center(
-        child: Text('Page not found: ${state.uri}'),
+        child: Text(context.l10n.routeNotFound(state.uri.toString())),
       ),
     ),
   );
@@ -106,4 +119,37 @@ GoRouter appRouter(Ref ref) {
   });
 
   return router;
+}
+
+/// Reports each route into the FND-4 support context (FR-SUP-03).
+///
+/// A `NavigatorObserver` rather than a per-screen call: FND-4's rule is that screens
+/// inherit support coverage rather than opting into it, and the same applies to the
+/// context that makes the coverage useful.
+class _SupportContextObserver extends NavigatorObserver {
+  _SupportContextObserver(this._controller);
+
+  final SupportContextController Function() _controller;
+
+  void _report(Route<dynamic>? route) {
+    final String? name = route?.settings.name;
+    if (name == null || name.isEmpty) return;
+    // Deferred by one microtask. `didPush` fires *during* the navigator's build, and
+    // Riverpod refuses a provider mutation inside a build for good reason — two widgets
+    // watching the same provider could otherwise see different states in one frame.
+    // The support context has no reason to be set synchronously with the frame.
+    Future<void>.microtask(() => _controller().enterRoute(name));
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _report(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _report(previousRoute);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _report(newRoute);
 }

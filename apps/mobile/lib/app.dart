@@ -1,14 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:toastification/toastification.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/support/support.dart';
+import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
 
 /// Root widget for the application.
 ///
-/// Wrapped with [ToastificationWrapper] so toasts can show globally.
-/// Uses [GoRouter] for declarative routing with redirect logic based on
-/// onboarding completion and authentication state.
+/// The spine capabilities attach here and nowhere else:
+///
+/// * **FND-1** — the theme, built entirely from tokens.
+/// * **FND-2** — the text-scale engine. [TextScaleScope] is mounted in `builder`, the
+///   only place both above every screen and below the platform's own `MediaQuery`, so it
+///   can combine the in-app step with the OS font scale (SF-02, SF-03).
+/// * **OBS-1** — the analytics dispatcher. [AnalyticsScope] sits above the Navigator, so
+///   every shared component in every route can emit without a screen wiring anything
+///   (NFR-REL-06). It is *inside* [TextScaleScope] and *outside* [SupportScope] so the
+///   support affordance's own `help_invoked` event has a scope to find.
+/// * **FND-4** — the support affordance. [SupportScope] wraps the Navigator rather than
+///   any screen, so every route inherits one-tap help including modals, capture and the
+///   video session (SF-27, FR-SUP-01). Per-screen help buttons are prohibited: they are
+///   how coverage gaps get hidden.
+/// * **LOC-1** — the string catalogue and the locale. `locale` is driven by
+///   [localeControllerProvider], so a language change rebuilds every localised widget in
+///   the next frame rather than on the next launch (FR-SET-02, "applies app-wide
+///   immediately").
+/// * `onGenerateTitle` rather than `title`, so the name shown in the task switcher is a
+///   catalogue string too. `title` is a display string like any other, and it is the one
+///   people forget (NFR-LOC-01).
 class App extends ConsumerWidget {
   const App({super.key});
 
@@ -18,15 +40,32 @@ class App extends ConsumerWidget {
     final light = ref.watch(lightThemeProvider);
     final dark = ref.watch(darkThemeProvider);
     final router = ref.watch(appRouterProvider);
+    final locale = ref.watch(localeControllerProvider);
+    final analytics = ref.watch(analyticsServiceProvider);
 
     return ToastificationWrapper(
       child: MaterialApp.router(
-        title: 'Turbo Template',
+        onGenerateTitle: (BuildContext context) => context.l10n.appTitle,
         debugShowCheckedModeBanner: false,
         themeMode: mode,
         theme: light,
         darkTheme: dark,
+        locale: locale,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        // Every locale the catalogue can render, including the SF-16 pseudo-locale, which
+        // has to be *supported* for the AC-A-13 test to put the app into it. It is
+        // excluded from `AppLocale.selectable`, so no user can reach it.
+        supportedLocales: AppLocale.supported,
         routerConfig: router,
+        // Order matters. TextScaleScope is outermost so the support affordance scales
+        // with everything else (SF-03); SupportScope is inside it and *after* the
+        // Navigator, so it paints above every route.
+        builder: (BuildContext context, Widget? child) => TextScaleScope(
+          child: AnalyticsScope(
+            service: analytics,
+            child: SupportScope(child: child ?? const SizedBox.shrink()),
+          ),
+        ),
       ),
     );
   }
