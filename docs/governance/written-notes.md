@@ -2887,3 +2887,64 @@ Copy Deck.
 Showing any of those green would be a claim that a VoiceOver walkthrough happened when none
 did. The RTM's AC-A rows are now generated from the same source as the report, so the matrix
 and the report cannot drift apart.
+
+---
+
+## WN-066 — The Appendix §6 tickets: what was deliverable, and why the rest is not
+
+**Raised:** 2026-08-28 · **Tickets:** QA-1, QA-2, QA-5, REL-2, OBS-2, HRD-2, CLO-1 · **Refs:** TICKETS.md §6
+
+TICKETS.md §6 lists twelve delivery-process tickets whose full text "lives in the engagement
+backlog", which is not in this repository. Working from their one-line definitions and their
+D-numbers, seven had a part that could be built now, and building those parts early rather
+than at closeout is the point of this note.
+
+**The pattern in all seven is the same:** the deliverable is a document, documents rot, and a
+document generated from the repository does not. Each is regenerated on every `verify` and
+each **fails the build** on the specific way it could become false:
+
+| Ticket | Artefact | What makes it fail |
+|---|---|---|
+| QA-1 | D-11 conformance pack | an approved screen with no evidence |
+| QA-2 | D-12 accessibility report | a non-automated criterion with no stated gap |
+| QA-5 | D-09 test plan | a cited test that exists nowhere |
+| REL-2 | D-16 privacy declaration | a declared data drawer no longer in the source |
+| OBS-2 | OBJ-03 funnel spec | a stage naming an event the app cannot emit |
+| HRD-2 | D-13 MASVS closure | a closed finding whose control has gone |
+| CLO-1 | D-17 handover index | a gate in the chain the index does not describe |
+
+Each of those checks found something on its first run. QA-1 found an approved screen built
+and never captured. QA-2 found AC-A-02 unmeasured — the harness asserted five accessibility
+guidelines and not contrast. QA-5 found its own corpus walk collecting only `.dart`. REL-2
+found its drift check searching the wrong files. HRD-2 found two closed findings "reopened"
+by their own fix notes. CLO-1 found the index omitting itself.
+
+That six of seven found a real defect immediately is the argument for generating these
+artefacts rather than writing them. A document written by hand would have contained the same
+mistakes and reported success.
+
+### The five that could not be built, and what each needs
+
+* **DSG-1** — a design workstream. Held on Annex E #24 for the signing screens and on Client
+  approval for every proposed screen. Four proposed designs have been built against, each
+  divergence recorded.
+* **QA-3** — ≥ 8 unassisted participants aged 60+. Recruitment is Client-owned; compensation
+  is Annex E #18.
+* **QA-4** — Section 5.3 performance on the device matrix, Annex E **#4**, overdue at M0. No
+  performance number here is measured on a handset.
+* **REL-2's submission half** — the Apple and Google accounts (access item A-13).
+* **OBS-2's vendor wiring** — a vendor.
+
+**None of these is a Developer task waiting to be done.** Each needs a person, a device, a
+credential or a decision that is somebody else's to make, and each is logged with an owner in
+`open-items.md` and `risk-register.md`. `docs/governance/appendix-delivery-tickets-status.md`
+holds the per-ticket assessment.
+
+### One thing worth carrying forward
+
+Three times now a gate has fired on correct code because a comment matched what the gate was
+looking for — support-coverage's builder window, HRD-2's `PersistCookieJar` fix note, and the
+Android manifest's cleartext note. Every time, the fix was to strip comments before searching,
+never to loosen the search. A gate that fails on correct code trains people to widen its
+threshold, and the third time that happens it holds nothing. Any new source-scanning check in
+this repository should strip comments as its first step.

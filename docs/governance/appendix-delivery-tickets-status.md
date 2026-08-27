@@ -25,7 +25,7 @@ Client credential or a person, it says so and names the blocker.
 | **QA-3** | **Blocked — people** | ≥ 8 unassisted participants aged 60+. Recruitment is Client-owned (Sec. 10.1); compensation policy is Annex E #18. Gates M6 (`R-09`, `R-10`). |
 | **QA-4** | **Blocked — devices** | Section 5.3 performance targets on the device matrix, which is Annex E **#4** and overdue at M0 (`R-08`). No performance number in this repository is measured on a real handset. |
 | **QA-5** | **Delivered here (plan), blocked (drills)** | `scripts/mobile/functional-test-plan.mjs` — the D-09 plan over AC-F-01..08: **3 automated, 3 partial, 2 owed**. Every citation is **checked to exist**, so a renamed test fails the build rather than passing review. AC-F-03's maintenance and forced-update drill is now *runnable* — OPS-1 shipped a real maintenance client — but needs staging and both platforms. |
-| **CLO-1** | **Not started — end of engagement** | Handover, knowledge transfer, final RTM and IP transfer. The RTM is generated and current on every run, which is the substantive input; the rest is a closeout activity with nothing to build. |
+| **CLO-1** | **Partial — index delivered, closeout owed** | `scripts/mobile/handover-pack.mjs` — the D-17 handover index, generated on every run so it is already accurate whenever closeout comes. Knowledge transfer, IP transfer and RTM sign-off remain end-of-engagement activities needing people, the Client's accounts (**A-13**) and the focal person (**#2**). |
 
 ## QA-1 — what the pack established, and what it did not
 
@@ -170,6 +170,26 @@ loosen it.
 **All five open findings are Client-owned** — TLS pins (`DEV-01`), the retention limit (#14),
 authenticated transport (`R-01`), the root/jailbreak policy (#15) and ONB-5's example email
 address (`WN-036`). None is a Developer task waiting to be done.
+
+## CLO-1 — a handover index that is never out of date
+
+`docs/governance/D-17-handover-pack.md`, regenerated every run.
+
+A handover written at the end is written by someone reconstructing decisions from memory, six
+months after making them, at the point everyone is least available. This is generated from
+the repository, so it is already accurate whenever the engagement ends.
+
+The orientation prose is hand-written — "why is it built this way" is not derivable from a
+file listing — and states the four things a new engineer needs first: that every unimplemented
+integration **refuses** rather than no-ops; that divergences from an approved design are
+**recorded**, never resolved unilaterally; that the gates are the specification and a gate
+failing on correct code is fixed by correcting what it measures; and that Client-owned gaps
+are tracked rather than worked around.
+
+Everything countable is counted from the source: 23 gates, 307 RTM rows, 65 written notes,
+23 risks, 40 evidence sets. A test asserts that **every gate in the verify chain is described
+in the index and vice versa** — an undescribed gate is one the next engineer disables because
+they cannot tell what it holds. It caught the index omitting itself on the first run.
 
 ## What would close the blocked ones
 

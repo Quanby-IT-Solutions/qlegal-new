@@ -1112,3 +1112,31 @@ test("HRD-2 — a closed MASVS finding cannot be reopened silently", async () =>
 	// correct code. Second occurrence of this mistake in the repo (WN-064).
 	assert.equal(stripXmlComments('<!-- usesCleartextTraffic="true" was here -->\n<app/>'), "\n<app/>")
 })
+
+test("CLO-1 — the handover index counts the repository, not a memory of it", async () => {
+	const { inventory, renderPack, GATES } = await import("./handover-pack.mjs")
+
+	const inv = inventory()
+	// A handover written at the end is written from memory. These come from the source, so
+	// the index is already accurate whenever the engagement ends.
+	assert.ok(inv.rtmRows > 200, `expected a populated RTM, got ${inv.rtmRows} rows`)
+	assert.ok(inv.writtenNotes > 50, `expected the DES-04 notes, got ${inv.writtenNotes}`)
+	assert.ok(inv.risks >= 20, `expected the risk register, got ${inv.risks}`)
+	assert.ok(inv.evidenceTickets > 20, `expected generated evidence, got ${inv.evidenceTickets}`)
+
+	// Every gate in the chain is described. An undescribed gate is one the next engineer
+	// disables because they cannot tell what it holds.
+	const chain = JSON.parse(
+		readFileSync(new URL("../../apps/mobile/package.json", import.meta.url), "utf8")
+	).scripts.verify
+	for (const name of Object.keys(GATES)) {
+		assert.ok(chain.includes(name), `${name} is described but not in the verify chain`)
+	}
+	for (const step of chain.split("&&").map(s => s.trim().replace(/^pnpm /, ""))) {
+		assert.ok(GATES[step], `${step} runs in verify but the handover index does not describe it`)
+	}
+
+	const pack = renderPack(inv)
+	assert.ok(pack.includes("Every unimplemented integration refuses"))
+	assert.ok(pack.includes("never to widen its threshold"))
+})
