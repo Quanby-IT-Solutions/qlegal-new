@@ -1,0 +1,396 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Annex A-2 screen 6 plus the checks the criteria require (VID-1, FR-VID-01..03,
+/// NFR-OFF-05, SEC-10).
+///
+/// **The annex draws the ready moment; the criteria are mostly about the checks.** Screen 6
+/// shows the celebration, the time, and one large "Join session" — which is AC 3, exactly.
+/// AC 1, 2, 4 and 5 are the readiness work the sheet does not draw, so it sits above the
+/// join action where the user meets it before committing rather than after.
+class SessionLobbyScreen extends StatelessWidget {
+  const SessionLobbyScreen({
+    super.key,
+    required this.readiness,
+    required this.scheduledAt,
+    required this.onJoin,
+    required this.onReschedule,
+    required this.onRecheck,
+    required this.onConfirmSelfView,
+    required this.onConfirmAudio,
+    required this.onBack,
+    this.isAvailable = true,
+    this.onOpenSettings,
+    this.onJoinAudioOnly,
+    this.onGetHelp,
+  });
+
+  final SessionReadiness readiness;
+  final DateTime scheduledAt;
+
+  /// FR-VID-03 — the single large unmistakable action.
+  final VoidCallback onJoin;
+
+  final VoidCallback onReschedule;
+  final VoidCallback onRecheck;
+  final VoidCallback onConfirmSelfView;
+  final VoidCallback onConfirmAudio;
+  final VoidCallback onBack;
+
+  /// Whether the video provider is wired at all (INT-04).
+  final bool isAvailable;
+
+  /// SEC-10's recovery route for a previously denied permission.
+  final VoidCallback? onOpenSettings;
+
+  /// NFR-OFF-05's fallback, offered only where the provider supports it.
+  final VoidCallback? onJoinAudioOnly;
+
+  final VoidCallback? onGetHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'session',
+      step: 'lobby',
+      index: 1,
+      count: 1,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: onBack,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: isAvailable
+                    ? _lobby(context, theme, l10n)
+                    : _unavailable(theme, l10n),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _unavailable(ThemeData theme, AppL10n l10n) => QFormLayout(
+    primaryAction: QButton.primary(
+      label: l10n.docListGetHelp,
+      onPressed: onGetHelp,
+      analyticsAction: 'lobby_unavailable_help',
+    ),
+    secondaryAction: QButton.secondary(
+      label: l10n.vidLobbyReschedule,
+      onPressed: onReschedule,
+      analyticsAction: 'lobby_unavailable_reschedule',
+    ),
+    children: <Widget>[
+      Text(
+        l10n.vidLobbyUnavailableTitle,
+        style: theme.textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(l10n.vidLobbyUnavailableBody, style: theme.textTheme.bodyLarge),
+    ],
+  );
+
+  Widget _lobby(BuildContext context, ThemeData theme, AppL10n l10n) {
+    final bool canJoin = readiness.canJoin;
+
+    return QFormLayout(
+      primaryAction: QButton.primary(
+        label: l10n.vidLobbyJoin,
+        icon: Icons.videocam_outlined,
+        onPressed: canJoin ? onJoin : null,
+        // SF-08 — a disabled control says why, and here the reason is the criterion:
+        // the confirmations happen **before** joining.
+        disabledReason: canJoin ? null : l10n.vidReadinessPending,
+        analyticsAction: 'join_session',
+      ),
+      secondaryAction: QButton.secondary(
+        label: l10n.vidLobbyReschedule,
+        onPressed: onReschedule,
+        analyticsAction: 'reschedule_session',
+      ),
+      children: <Widget>[
+        const Center(
+          child: QMascotSlot(
+            pose: QeePose.celebration,
+            height: 140,
+            semantics: QImageSemantics.decorative(),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Semantics(
+          header: true,
+          label: '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}',
+          excludeSemantics: true,
+          child: Column(
+            children: <Widget>[
+              Text(
+                l10n.vidLobbyTitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineMedium,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.vidLobbySubtitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+
+        // The time, as Annex A-2 draws it — Manila, 12-hour (NFR-LOC-02).
+        QCard(
+          tone: QCardTone.tinted,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _IconLine(
+                icon: Icons.calendar_today_outlined,
+                text: PhFormats.date(scheduledAt),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _IconLine(
+                icon: Icons.schedule_outlined,
+                text: PhFormats.time(scheduledAt),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(l10n.vidLobbyDuration, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: AppSpacing.xl),
+
+        // FR-VID-01 — the checks, each with its state in words and a one-line fix.
+        Text(l10n.vidLobbyChecksTitle, style: theme.textTheme.titleLarge),
+        const SizedBox(height: AppSpacing.sm),
+        for (final ReadinessCheck check in ReadinessCheck.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: _CheckRow(
+              result: readiness.resultFor(check) ?? CheckResult.checking(check),
+              onOpenSettings: onOpenSettings,
+            ),
+          ),
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: QTapTarget(
+            child: TextButton.icon(
+              onPressed: onRecheck,
+              icon: const Icon(Icons.refresh, size: AppSizing.iconSm),
+              label: Text(l10n.vidCheckAgain),
+            ),
+          ),
+        ),
+
+        // NFR-OFF-05 — the warning and the fallback, together, because a warning without
+        // an alternative is just bad news.
+        if (readiness.shouldOfferAudioOnly &&
+            onJoinAudioOnly != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          QCard(
+            tone: QCardTone.tinted,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.vidPoorConnectionTitle,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  l10n.vidPoorConnectionBody,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                QButton.secondary(
+                  label: l10n.vidAudioOnlyJoin,
+                  onPressed: onJoinAudioOnly,
+                  analyticsAction: 'join_audio_only',
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        const SizedBox(height: AppSpacing.xl),
+        // FR-VID-02 — confirmed by the user, not inferred. A preview nobody looked at is
+        // not a check, and the first anyone should learn of a dead microphone is here.
+        _Confirmation(
+          title: l10n.vidSelfViewTitle,
+          confirmLabel: l10n.vidSelfViewConfirm,
+          isConfirmed: readiness.hasConfirmedSelfView,
+          onConfirm: onConfirmSelfView,
+          analyticsAction: 'confirm_self_view',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _Confirmation(
+          title: l10n.vidAudioTestTitle,
+          confirmLabel: l10n.vidAudioTestConfirm,
+          isConfirmed: readiness.hasConfirmedAudio,
+          onConfirm: onConfirmAudio,
+          analyticsAction: 'confirm_audio_test',
+        ),
+      ],
+    );
+  }
+}
+
+class _IconLine extends StatelessWidget {
+  const _IconLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      Icon(icon, size: AppSizing.iconSm),
+      const SizedBox(width: AppSpacing.xs),
+      Expanded(
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    ],
+  );
+}
+
+/// One check: name, state in words, and — when it needs one — the fix (FR-VID-01).
+class _CheckRow extends StatelessWidget {
+  const _CheckRow({required this.result, required this.onOpenSettings});
+
+  final CheckResult result;
+  final VoidCallback? onOpenSettings;
+
+  static IconData iconFor(CheckState state) => switch (state) {
+    CheckState.checking => Icons.more_horiz,
+    CheckState.passed => Icons.check_circle_outline,
+    CheckState.failed => Icons.error_outline,
+    CheckState.unknown => Icons.help_outline,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String name = result.check.labelOf(l10n);
+    final String state = result.stateLabelOf(l10n);
+    final String? fix = result.fixOf(l10n);
+
+    return QCard(
+      // One node: what was checked, how it went, and what to do. Three fragments read
+      // separately is how a screen-reader user loses which check they are on.
+      semanticLabel: <String>[name, state, ?fix].join('. '),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              // Icon **and** words — never a green dot alone (SF-07).
+              Icon(iconFor(result.state)),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(name, style: theme.textTheme.titleMedium)),
+              Text(state, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+          if (fix != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(fix, style: theme.textTheme.bodyMedium),
+          ],
+          // SEC-10 — one tap to the OS settings page, for a permission the user
+          // previously denied. Offered only where that is actually the cause.
+          if (result.needsSettings && onOpenSettings != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: QTapTarget(
+                child: TextButton.icon(
+                  onPressed: onOpenSettings,
+                  icon: const Icon(
+                    Icons.settings_outlined,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(l10n.vidOpenSettings),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A confirmation the user gives, rather than one the app infers (FR-VID-02).
+class _Confirmation extends StatelessWidget {
+  const _Confirmation({
+    required this.title,
+    required this.confirmLabel,
+    required this.isConfirmed,
+    required this.onConfirm,
+    required this.analyticsAction,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final bool isConfirmed;
+  final VoidCallback onConfirm;
+  final String analyticsAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return QCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          if (isConfirmed)
+            Row(
+              children: <Widget>[
+                const Icon(Icons.check_circle_outline),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(confirmLabel, style: theme.textTheme.bodyMedium),
+                ),
+              ],
+            )
+          else
+            QButton.secondary(
+              label: confirmLabel,
+              onPressed: onConfirm,
+              analyticsAction: analyticsAction,
+            ),
+        ],
+      ),
+    );
+  }
+}

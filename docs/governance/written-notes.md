@@ -2191,3 +2191,74 @@ association and a resolution endpoint; neither exists.
 *Whether invitations get their own navigation destination.* NAV-1's `QNavBar` takes its
 destinations as data, so the answer changes a list rather than a component — the arrangement
 `WN-010` set up. Pending invitations surface today through DOC-2's "You are invited to sign".
+
+---
+
+## WN-049 — VID-1: a check that cannot run must never report "Ready"
+
+**Raised:** VID-1 · **Status:** PARTIAL — the lobby is built, the four probes need platform
+capabilities · **Severity:** S2 · **References:** FR-VID-01..03; NFR-OFF-05; SEC-10; INT-04
+
+### The rule the whole screen turns on
+
+Four checks, four probes, and none of them can run today: no permission plugin, no battery
+plugin, and no LiveKit SDK to measure a video-grade connection. The tempting shortcut is to
+report a pass and let the session sort it out.
+
+**`unknown` is therefore its own state, and it never counts as a pass.** Reporting "Ready"
+for a camera the app never asked about is the exact failure this screen exists to prevent —
+the user finds out in front of the notary, which is the moment the ticket's problem
+statement names.
+
+It also **never blocks**. A user whose equipment is perfectly fine must not be stranded by a
+probe that could not run, so an unknown check shows "We couldn't check this" with a line
+saying they can still join and we will help if anything goes wrong. Both halves are
+asserted.
+
+The same reasoning gives the connection check its shape: FND-6's monitor knows whether the
+device is *reachable*, and reachable is not *good enough for video*. So a live connection
+reports **unknown**, not passed. Offline reports a failure with its own reason, because the
+fix differs.
+
+### Which failures block, and which only warn
+
+| Failure | Blocks? | Why |
+|---|---|---|
+| Camera or microphone | **Yes** | Without them there is no session |
+| Offline | **Yes** | Nothing will connect |
+| Weak connection | No — warns, and offers audio-only | NFR-OFF-05 |
+| Low battery | No — warns | Someone with 15% who needs a document notarised today should be told, not stopped |
+
+The audio-only copy says *"the session still counts"*, and that clause is the point: a user
+offered a degraded option will refuse it unless told the notarial act remains valid.
+
+### Two decisions worth recording
+
+**The lobby's permission probe is separate from ONB-7's, deliberately.** ONB-7's
+`CameraPermission` answers *"may we capture an identity document?"* and is held with the KYC
+provider (`R-04`). This one answers *"will a video call work?"*, is checked at a different
+moment, and recovers differently — SEC-10 requires a **re-check with a one-tap OS-settings
+route** here, where onboarding requires a pre-prompt. Merging them would tie a lobby check to
+a KYC decision.
+
+**The Settings route appears only where Settings is the cause.** Offering it for a camera
+held by another app wastes the one instruction the user was given.
+
+### INT-04, and what the backend already has
+
+`POST /sessions/join-token` exists, and its summary is literally *"Mint LiveKit token for ENP
+or client **after lobby checks**"* — the backend already models the lobby-then-join sequence
+this ticket builds. `JoinTicket` is transcribed from `JoinTokenPayloadSchema`, and its
+`toString()` omits the token: whoever holds it can join a notarial session, and a log line is
+not where that belongs (SEC-03).
+
+**What is missing is the client side of INT-04** — no `livekit_client` is in the app, so even
+with a valid token there is nothing to render a self-view, run an audio test, or join a room.
+That is one dependency and a provider override, not a redesign.
+
+### The annex draws the ready moment; the criteria are mostly the checks
+
+`inapp_06-notary-ready.png` shows the celebration, the time, and one large "Join session" —
+which is AC 3, exactly, and is built verbatim. AC 1, 2, 4 and 5 are readiness work the sheet
+does not draw, placed **above** the join action so the user meets it before committing rather
+than after.

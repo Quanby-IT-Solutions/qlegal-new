@@ -21,6 +21,7 @@ import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
@@ -80,6 +81,9 @@ class AppRoutes {
   /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
   /// which ONB-3 reserved and ONB-10 has been routing to.
   static const requestWizard = '/request/new';
+
+  /// VID-1 — the pre-join lobby for a notarial session.
+  static const sessionLobby = '/session/lobby';
 
   /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
   /// universal link maps to a route without a query string a mail client might strip.
@@ -334,6 +338,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
         builder: (context, state) => const RequestWizardRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.sessionLobby,
+        name: AppRoutes.sessionLobby,
+        builder: (context, state) => const SessionLobbyRoute(),
       ),
       GoRoute(
         path: AppRoutes.invitationWithToken,

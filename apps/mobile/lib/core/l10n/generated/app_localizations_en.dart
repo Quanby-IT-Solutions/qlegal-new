@@ -1837,6 +1837,119 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get invGetHelp => 'Get help with this invitation';
+
+  @override
+  String get vidLobbyTitle => 'Your notary session is ready!';
+
+  @override
+  String get vidLobbySubtitle => 'Your notary is now available.';
+
+  @override
+  String get vidLobbyDuration => 'The session usually takes 10-15 minutes.';
+
+  @override
+  String get vidLobbyJoin => 'Join session';
+
+  @override
+  String get vidLobbyReschedule => 'Reschedule';
+
+  @override
+  String get vidLobbyChecksTitle => 'Let\'s check everything works';
+
+  @override
+  String get vidCheckCamera => 'Camera';
+
+  @override
+  String get vidCheckMicrophone => 'Microphone';
+
+  @override
+  String get vidCheckConnection => 'Connection';
+
+  @override
+  String get vidCheckBattery => 'Battery';
+
+  @override
+  String get vidCheckPassed => 'Ready';
+
+  @override
+  String get vidCheckFailed => 'Needs attention';
+
+  @override
+  String get vidCheckUnknown => 'We couldn\'t check this';
+
+  @override
+  String get vidCheckChecking => 'Checking';
+
+  @override
+  String get vidFixCameraDenied =>
+      'Turn on camera access for QLegal in Settings, then come back.';
+
+  @override
+  String get vidFixMicrophoneDenied =>
+      'Turn on microphone access for QLegal in Settings, then come back.';
+
+  @override
+  String get vidFixCameraUnavailable =>
+      'Close any other app that might be using your camera, then check again.';
+
+  @override
+  String get vidFixMicrophoneUnavailable =>
+      'Unplug any headset and check again, or use the audio-only option below.';
+
+  @override
+  String get vidFixConnectionWeak =>
+      'Move closer to your wifi router, or switch to mobile data.';
+
+  @override
+  String get vidFixConnectionOffline =>
+      'You\'re not connected right now. Reconnect and we\'ll check again.';
+
+  @override
+  String get vidFixBatteryLow =>
+      'Plug your phone in before you start — video calls use a lot of battery.';
+
+  @override
+  String get vidFixUnknown =>
+      'We couldn\'t check this one. You can still join, and we\'ll help if anything goes wrong.';
+
+  @override
+  String get vidOpenSettings => 'Open Settings';
+
+  @override
+  String get vidCheckAgain => 'Check again';
+
+  @override
+  String get vidSelfViewTitle => 'Can you see yourself?';
+
+  @override
+  String get vidSelfViewConfirm => 'Yes, I can see myself';
+
+  @override
+  String get vidAudioTestTitle => 'Say something — can you hear it back?';
+
+  @override
+  String get vidAudioTestConfirm => 'Yes, I could hear it';
+
+  @override
+  String get vidReadinessPending =>
+      'Confirm you can be seen and heard before joining.';
+
+  @override
+  String get vidPoorConnectionTitle => 'Your connection looks weak';
+
+  @override
+  String get vidPoorConnectionBody =>
+      'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.';
+
+  @override
+  String get vidAudioOnlyJoin => 'Join with audio only';
+
+  @override
+  String get vidLobbyUnavailableTitle => 'We can\'t start video sessions yet';
+
+  @override
+  String get vidLobbyUnavailableBody =>
+      'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.';
 }
 
 /// The translations for English (`en_XA`).
@@ -3737,4 +3850,123 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get invGetHelp => '«Ğéţ ĥéļp ŵîţĥ ţĥîš îñvîţáţîôñ ng ang mga sa»';
+
+  @override
+  String get vidLobbyTitle => '«Ÿôûř ñôţářÿ šéššîôñ îš řéáðÿ! ng ang mga sa»';
+
+  @override
+  String get vidLobbySubtitle =>
+      '«Ÿôûř ñôţářÿ îš ñôŵ áváîļábļé. ng ang mga sa»';
+
+  @override
+  String get vidLobbyDuration =>
+      '«Ţĥé šéššîôñ ûšûáļļÿ ţáķéš 10-15 mîñûţéš. ng ang mga sa ay»';
+
+  @override
+  String get vidLobbyJoin => '«Ĵôîñ šéššîôñ ng ang»';
+
+  @override
+  String get vidLobbyReschedule => '«Řéšçĥéðûļé ng ang»';
+
+  @override
+  String get vidLobbyChecksTitle =>
+      '«Ļéţ\'š çĥéçķ évéřÿţĥîñğ ŵôřķš ng ang mga sa»';
+
+  @override
+  String get vidCheckCamera => '«Çáméřá ng»';
+
+  @override
+  String get vidCheckMicrophone => '«Mîçřôpĥôñé ng ang»';
+
+  @override
+  String get vidCheckConnection => '«Çôññéçţîôñ ng ang»';
+
+  @override
+  String get vidCheckBattery => '«Báţţéřÿ ng»';
+
+  @override
+  String get vidCheckPassed => '«Řéáðÿ ng»';
+
+  @override
+  String get vidCheckFailed => '«Ñééðš áţţéñţîôñ ng ang»';
+
+  @override
+  String get vidCheckUnknown => '«Ŵé çôûļðñ\'ţ çĥéçķ ţĥîš ng ang mga»';
+
+  @override
+  String get vidCheckChecking => '«Çĥéçķîñğ ng ang»';
+
+  @override
+  String get vidFixCameraDenied =>
+      '«Ţûřñ ôñ çáméřá áççéšš fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çômé báçķ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixMicrophoneDenied =>
+      '«Ţûřñ ôñ mîçřôpĥôñé áççéšš fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çômé báçķ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixCameraUnavailable =>
+      '«Çļôšé áñÿ ôţĥéř ápp ţĥáţ mîğĥţ bé ûšîñğ ÿôûř çáméřá, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixMicrophoneUnavailable =>
+      '«Ûñpļûğ áñÿ ĥéáðšéţ áñð çĥéçķ áğáîñ, ôř ûšé ţĥé áûðîô-ôñļÿ ôpţîôñ béļôŵ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixConnectionWeak =>
+      '«Môvé çļôšéř ţô ÿôûř ŵîfî řôûţéř, ôř šŵîţçĥ ţô môbîļé ðáţá. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidFixConnectionOffline =>
+      '«Ÿôû\'řé ñôţ çôññéçţéð řîğĥţ ñôŵ. Řéçôññéçţ áñð ŵé\'ļļ çĥéçķ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixBatteryLow =>
+      '«Pļûğ ÿôûř pĥôñé îñ béfôřé ÿôû šţářţ — vîðéô çáļļš ûšé á ļôţ ôf báţţéřÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidFixUnknown =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ ţĥîš ôñé. Ÿôû çáñ šţîļļ ĵôîñ, áñð ŵé\'ļļ ĥéļp îf áñÿţĥîñğ ğôéš ŵřôñğ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
+
+  @override
+  String get vidCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get vidSelfViewTitle => '«Çáñ ÿôû šéé ÿôûřšéļf? ng ang mga»';
+
+  @override
+  String get vidSelfViewConfirm => '«Ÿéš, Î çáñ šéé mÿšéļf ng ang mga»';
+
+  @override
+  String get vidAudioTestTitle =>
+      '«Šáÿ šôméţĥîñğ — çáñ ÿôû ĥéář îţ báçķ? ng ang mga sa ay»';
+
+  @override
+  String get vidAudioTestConfirm => '«Ÿéš, Î çôûļð ĥéář îţ ng ang mga»';
+
+  @override
+  String get vidReadinessPending =>
+      '«Çôñfîřm ÿôû çáñ bé šééñ áñð ĥéářð béfôřé ĵôîñîñğ. ng ang mga sa ay at»';
+
+  @override
+  String get vidPoorConnectionTitle =>
+      '«Ÿôûř çôññéçţîôñ ļôôķš ŵéáķ ng ang mga»';
+
+  @override
+  String get vidPoorConnectionBody =>
+      '«Vîðéô máÿ fřééžé. Ÿôû çáñ ĵôîñ ŵîţĥ áûðîô ôñļÿ — ţĥé ñôţářÿ çáñ šţîļļ véřîfÿ ÿôû áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidAudioOnlyJoin => '«Ĵôîñ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
+
+  @override
+  String get vidLobbyUnavailableTitle =>
+      '«Ŵé çáñ\'ţ šţářţ vîðéô šéššîôñš ÿéţ ng ang mga sa»';
+
+  @override
+  String get vidLobbyUnavailableBody =>
+      '«Ĵôîñîñğ á šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé ÿôûř šéššîôñ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
 }

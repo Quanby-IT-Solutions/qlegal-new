@@ -251,6 +251,17 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'session_lobby',
+      path: AppRoutes.sessionLobby,
+      gate: RouteGate.session,
+      helpTopic: 'video_session',
+      // Outside the shell, and this one is not a preference: a bottom bar while someone
+      // is about to join a notarial act invites them to walk out of a legal proceeding
+      // (the same rule HRD-1's screen-capture matrix applies to the session itself).
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'signing',
       path: AppRoutes.signing,
       gate: RouteGate.session,

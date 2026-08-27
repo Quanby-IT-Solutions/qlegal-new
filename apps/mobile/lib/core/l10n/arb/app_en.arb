@@ -2213,5 +2213,107 @@
   "@invOpenAction": { "description": "INV-1 / FR-INV-04 — resolves in one step to the pending item." },
 
   "invGetHelp": "Get help with this invitation",
-  "@invGetHelp": { "description": "INV-1 / FR-INV-05 — one-tap human help on every error screen." }
+  "@invGetHelp": { "description": "INV-1 / FR-INV-05 — one-tap human help on every error screen." },
+
+  "vidLobbyTitle": "Your notary session is ready!",
+  "@vidLobbyTitle": { "description": "VID-1 — verbatim from Annex A-2 screen 6." },
+
+  "vidLobbySubtitle": "Your notary is now available.",
+  "@vidLobbySubtitle": { "description": "VID-1 — verbatim from Annex A-2 screen 6." },
+
+  "vidLobbyDuration": "The session usually takes 10-15 minutes.",
+  "@vidLobbyDuration": { "description": "VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call." },
+
+  "vidLobbyJoin": "Join session",
+  "@vidLobbyJoin": { "description": "VID-1 / FR-VID-03 — the single large unmistakable action, verbatim from Annex A-2 screen 6." },
+
+  "vidLobbyReschedule": "Reschedule",
+  "@vidLobbyReschedule": { "description": "VID-1 — verbatim from Annex A-2 screen 6. A way out that is not abandoning the request (SF-26)." },
+
+  "vidLobbyChecksTitle": "Let's check everything works",
+  "@vidLobbyChecksTitle": { "description": "VID-1 / FR-VID-01 — heads the readiness checks. Framed as doing it together, because the user story is about the app checking WITH them. Developer-authored pending the Copy Deck." },
+
+  "vidCheckCamera": "Camera",
+  "@vidCheckCamera": { "description": "VID-1 / FR-VID-01 — check name." },
+
+  "vidCheckMicrophone": "Microphone",
+  "@vidCheckMicrophone": { "description": "VID-1 / FR-VID-01 — check name." },
+
+  "vidCheckConnection": "Connection",
+  "@vidCheckConnection": { "description": "VID-1 / FR-VID-01 — check name." },
+
+  "vidCheckBattery": "Battery",
+  "@vidCheckBattery": { "description": "VID-1 / FR-VID-01 — check name." },
+
+  "vidCheckPassed": "Ready",
+  "@vidCheckPassed": { "description": "VID-1 / FR-VID-01 / SF-07 — the state in words, paired with an icon, never a green dot alone." },
+
+  "vidCheckFailed": "Needs attention",
+  "@vidCheckFailed": { "description": "VID-1 / FR-VID-01 — a failed check. Not 'Error': something needs doing, and the next line says what." },
+
+  "vidCheckUnknown": "We couldn't check this",
+  "@vidCheckUnknown": { "description": "VID-1 / FR-VID-01 — a check that could not run. Its own state: claiming a camera works when we never asked is worse than saying we do not know." },
+
+  "vidCheckChecking": "Checking",
+  "@vidCheckChecking": { "description": "VID-1 — a check in progress." },
+
+  "vidFixCameraDenied": "Turn on camera access for QLegal in Settings, then come back.",
+  "@vidFixCameraDenied": { "description": "VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a previously denied camera permission, paired with the one-tap Settings route the criterion requires." },
+
+  "vidFixMicrophoneDenied": "Turn on microphone access for QLegal in Settings, then come back.",
+  "@vidFixMicrophoneDenied": { "description": "VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a denied microphone permission." },
+
+  "vidFixCameraUnavailable": "Close any other app that might be using your camera, then check again.",
+  "@vidFixCameraUnavailable": { "description": "VID-1 — the commonest cause of a camera that is permitted but unusable, and the fix in one line." },
+
+  "vidFixMicrophoneUnavailable": "Unplug any headset and check again, or use the audio-only option below.",
+  "@vidFixMicrophoneUnavailable": { "description": "VID-1 — one line, one action." },
+
+  "vidFixConnectionWeak": "Move closer to your wifi router, or switch to mobile data.",
+  "@vidFixConnectionWeak": { "description": "VID-1 / NFR-OFF-05 — the one-line fix for a weak connection. Two options because one of them is usually unavailable." },
+
+  "vidFixConnectionOffline": "You're not connected right now. Reconnect and we'll check again.",
+  "@vidFixConnectionOffline": { "description": "VID-1 — offline is not a weak connection, and the fix is different." },
+
+  "vidFixBatteryLow": "Plug your phone in before you start — video calls use a lot of battery.",
+  "@vidFixBatteryLow": { "description": "VID-1 / FR-VID-01 — says why, because a battery warning without a reason reads as fussy." },
+
+  "vidFixUnknown": "We couldn't check this one. You can still join, and we'll help if anything goes wrong.",
+  "@vidFixUnknown": { "description": "VID-1 — an unrunnable check never blocks joining. Blocking on a check that could not run would strand a user whose equipment is perfectly fine." },
+
+  "vidOpenSettings": "Open Settings",
+  "@vidOpenSettings": { "description": "VID-1 / SEC-10 — the one-tap route to the OS settings page, for a permission the user previously denied." },
+
+  "vidCheckAgain": "Check again",
+  "@vidCheckAgain": { "description": "VID-1 — re-runs the checks after the user has fixed something." },
+
+  "vidSelfViewTitle": "Can you see yourself?",
+  "@vidSelfViewTitle": { "description": "VID-1 / FR-VID-02 — the self-view confirmation, asked as a question the user answers rather than a preview they are left to judge." },
+
+  "vidSelfViewConfirm": "Yes, I can see myself",
+  "@vidSelfViewConfirm": { "description": "VID-1 / FR-VID-02 — the confirmation. Explicit, because a preview the user did not look at is not a check." },
+
+  "vidAudioTestTitle": "Say something — can you hear it back?",
+  "@vidAudioTestTitle": { "description": "VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen." },
+
+  "vidAudioTestConfirm": "Yes, I could hear it",
+  "@vidAudioTestConfirm": { "description": "VID-1 / FR-VID-02 — the audio confirmation." },
+
+  "vidReadinessPending": "Confirm you can be seen and heard before joining.",
+  "@vidReadinessPending": { "description": "VID-1 / FR-VID-02 / SF-08 — why the Join action is unavailable. The criterion says the confirmation happens BEFORE joining." },
+
+  "vidPoorConnectionTitle": "Your connection looks weak",
+  "@vidPoorConnectionTitle": { "description": "VID-1 / NFR-OFF-05 — the pre-session warning." },
+
+  "vidPoorConnectionBody": "Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.",
+  "@vidPoorConnectionBody": { "description": "VID-1 / NFR-OFF-05 — the second clause matters most: a user offered audio-only will refuse it unless told the session is still valid." },
+
+  "vidAudioOnlyJoin": "Join with audio only",
+  "@vidAudioOnlyJoin": { "description": "VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it." },
+
+  "vidLobbyUnavailableTitle": "We can't start video sessions yet",
+  "@vidLobbyUnavailableTitle": { "description": "VID-1 / INT-04 — the video provider is not wired. Says the app cannot, never that the user's equipment is at fault." },
+
+  "vidLobbyUnavailableBody": "Joining a session from the app isn't finished yet. Get in touch and we'll arrange your session with you.",
+  "@vidLobbyUnavailableBody": { "description": "VID-1 / SF-26 — a human is the forward path while INT-04 is unwired." }
 }

@@ -1,0 +1,611 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
+/// VID-1 — FR-VID-01..03, NFR-OFF-05, SEC-10, INT-04.
+void main() {
+  late RecordingAnalyticsSink sink;
+  late AnalyticsService analytics;
+  final DateTime scheduled = DateTime.utc(2026, 8, 26, 6);
+
+  setUp(() {
+    sink = RecordingAnalyticsSink();
+    analytics = AnalyticsService(
+      sink: sink,
+      consent: AnalyticsConsent.unknown,
+      releaseTag: const ReleaseTag(
+        version: '1.0.0',
+        build: '1',
+        environment: 'test',
+      ),
+    );
+  });
+
+  SessionReadiness readyToJoin({
+    List<CheckResult>? results,
+    bool selfView = true,
+    bool audio = true,
+  }) => SessionReadiness(
+    results:
+        results ??
+        const <CheckResult>[
+          CheckResult.passed(ReadinessCheck.camera),
+          CheckResult.passed(ReadinessCheck.microphone),
+          CheckResult.passed(ReadinessCheck.connection),
+          CheckResult.passed(ReadinessCheck.battery),
+        ],
+    hasConfirmedSelfView: selfView,
+    hasConfirmedAudio: audio,
+  );
+
+  Widget lobby({
+    SessionReadiness? readiness,
+    bool isAvailable = true,
+    VoidCallback? onJoin,
+    VoidCallback? onSettings,
+    VoidCallback? onAudioOnly,
+    VoidCallback? onSelfView,
+    VoidCallback? onAudio,
+  }) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: analytics,
+      child: Scaffold(
+        body: SessionLobbyScreen(
+          readiness: readiness ?? readyToJoin(),
+          scheduledAt: scheduled,
+          isAvailable: isAvailable,
+          onJoin: onJoin ?? () {},
+          onReschedule: () {},
+          onRecheck: () {},
+          onConfirmSelfView: onSelfView ?? () {},
+          onConfirmAudio: onAudio ?? () {},
+          onBack: () {},
+          onOpenSettings: onSettings,
+          onJoinAudioOnly: onAudioOnly,
+          onGetHelp: () {},
+        ),
+      ),
+    ),
+  );
+
+  group('VID1-T01 — four checks, each with a one-line fix (AC 1, FR-VID-01)', () {
+    testWidgets('all four are named and report in words', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(lobby());
+      await tester.pump();
+
+      for (final String name in <String>[
+        'Camera',
+        'Microphone',
+        'Connection',
+        'Battery',
+      ]) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(
+        find.text('Ready'),
+        findsNWidgets(4),
+        reason: 'the state is in words, never a green dot alone (SF-07)',
+      );
+    });
+
+    test('every failure reason produces a specific, actionable line', () async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      const Map<CheckFailure, ReadinessCheck> cases =
+          <CheckFailure, ReadinessCheck>{
+            CheckFailure.permissionDenied: ReadinessCheck.camera,
+            CheckFailure.deviceUnavailable: ReadinessCheck.microphone,
+            CheckFailure.connectionWeak: ReadinessCheck.connection,
+            CheckFailure.offline: ReadinessCheck.connection,
+            CheckFailure.batteryLow: ReadinessCheck.battery,
+          };
+
+      final Set<String> fixes = <String>{};
+      for (final MapEntry<CheckFailure, ReadinessCheck> entry
+          in cases.entries) {
+        final CheckResult result = CheckResult(
+          check: entry.value,
+          state: CheckState.failed,
+          failure: entry.key,
+        );
+        final String? fix = result.fixOf(l10n);
+        expect(fix, isNotNull, reason: entry.key.name);
+        fixes.add(fix!);
+        // "Check your camera" helps nobody; a fix names something a person can do.
+        expect(
+          fix.split(' ').length,
+          greaterThan(4),
+          reason: '${entry.key.name}: a fix must say what to do',
+        );
+      }
+      expect(
+        fixes,
+        hasLength(cases.length),
+        reason:
+            'a shared message for two different causes sends someone to fix the '
+            'wrong thing',
+      );
+    });
+
+    test('a failed check cannot be constructed without its reason', () {
+      expect(
+        () =>
+            CheckResult(check: ReadinessCheck.camera, state: CheckState.failed),
+        throwsA(isA<AssertionError>()),
+        reason:
+            'FR-VID-01: the reason is what makes the one-line fix specific enough to act on',
+      );
+    });
+
+    testWidgets('a failed check shows its fix on screen', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        lobby(
+          readiness: readyToJoin(
+            results: const <CheckResult>[
+              CheckResult(
+                check: ReadinessCheck.camera,
+                state: CheckState.failed,
+                failure: CheckFailure.deviceUnavailable,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.textContaining(
+          'Close any other app that might be using your camera',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Needs attention'), findsOneWidget);
+    });
+  });
+
+  group('VID1-T02 — an unrunnable check never passes and never blocks', () {
+    test('unknown is its own state', () {
+      const CheckResult unknown = CheckResult.unknown(ReadinessCheck.camera);
+      expect(unknown.state, CheckState.unknown);
+      expect(unknown.state, isNot(CheckState.passed));
+    });
+
+    test('unknown does not block joining', () {
+      final SessionReadiness readiness = SessionReadiness(
+        results: const <CheckResult>[
+          CheckResult.unknown(ReadinessCheck.camera),
+          CheckResult.unknown(ReadinessCheck.microphone),
+          CheckResult.unknown(ReadinessCheck.connection),
+          CheckResult.unknown(ReadinessCheck.battery),
+        ],
+        hasConfirmedSelfView: true,
+        hasConfirmedAudio: true,
+      );
+      expect(
+        readiness.hasBlockingFailure,
+        isFalse,
+        reason:
+            'blocking on a probe that could not run strands a user whose equipment is '
+            'perfectly fine',
+      );
+      expect(readiness.canJoin, isTrue);
+    });
+
+    test('the shipped probes report unknown, never a pass', () async {
+      const MediaDeviceProbe media = UnavailableMediaDeviceProbe();
+      expect((await media.camera()).state, CheckState.unknown);
+      expect(
+        (await media.microphone()).state,
+        CheckState.unknown,
+        reason:
+            'reporting "Ready" for a camera we never asked about is the failure this '
+            'whole screen exists to prevent — the user finds out in front of the notary',
+      );
+      expect(await media.openSettings(), isFalse);
+
+      const BatteryProbe battery = UnavailableBatteryProbe();
+      expect((await battery.level()).state, CheckState.unknown);
+    });
+
+    test('a live connection is unknown, not passed', () async {
+      final _Probe probe = _Probe();
+      final ConnectivityMonitor monitor = ConnectivityMonitor(probe: probe);
+      addTearDown(monitor.dispose);
+
+      expect(
+        (await ConnectionCheck(monitor).measure()).state,
+        CheckState.unknown,
+        reason:
+            '"reachable" is not "good enough for video", and saying otherwise is the claim '
+            'that fails in front of the notary',
+      );
+
+      probe.reachable = false;
+      await monitor.check();
+      final CheckResult offline = await ConnectionCheck(monitor).measure();
+      expect(offline.state, CheckState.failed);
+      expect(offline.failure, CheckFailure.offline);
+    });
+  });
+
+  group('VID1-T03 — seen and heard, before joining (AC 2, AC 3)', () {
+    testWidgets('the join action is unavailable until both are confirmed', (
+      WidgetTester tester,
+    ) async {
+      int joins = 0;
+      await tester.pumpWidget(
+        lobby(
+          readiness: readyToJoin(selfView: false, audio: false),
+          onJoin: () => joins++,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Can you see yourself?'), findsOneWidget);
+      expect(
+        find.text('Say something — can you hear it back?'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Confirm you can be seen and heard before joining.'),
+        findsWidgets,
+        reason: 'SF-08 — a disabled control says why',
+      );
+
+      await tester.tap(find.text('Join session'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(joins, 0);
+    });
+
+    test('one confirmation is not enough', () {
+      expect(readyToJoin(selfView: true, audio: false).canJoin, isFalse);
+      expect(readyToJoin(selfView: false, audio: true).canJoin, isFalse);
+      expect(
+        readyToJoin().canJoin,
+        isTrue,
+        reason:
+            'the first anyone learns of a dead microphone must not be the notary asking '
+            'why they are silent',
+      );
+    });
+
+    test(
+      'confirmation is the user\'s, never inferred from a passing check',
+      () {
+        final SessionReadiness allPassed = SessionReadiness(
+          results: const <CheckResult>[
+            CheckResult.passed(ReadinessCheck.camera),
+            CheckResult.passed(ReadinessCheck.microphone),
+          ],
+        );
+        expect(
+          allPassed.canJoin,
+          isFalse,
+          reason: 'a preview nobody looked at is not a confirmation',
+        );
+      },
+    );
+
+    testWidgets('joining is one large action, and it fires once confirmed', (
+      WidgetTester tester,
+    ) async {
+      int joins = 0;
+      await tester.pumpWidget(lobby(onJoin: () => joins++));
+      await tester.pump();
+
+      expect(find.text('Join session'), findsOneWidget);
+      await tester.tap(find.text('Join session'));
+      await tester.pumpAndSettle();
+      expect(joins, 1);
+    });
+
+    testWidgets('a confirmation can be given', (WidgetTester tester) async {
+      int confirmed = 0;
+      await tester.pumpWidget(
+        lobby(
+          readiness: readyToJoin(selfView: false),
+          onSelfView: () => confirmed++,
+        ),
+      );
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Yes, I can see myself'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Yes, I can see myself'));
+      await tester.pumpAndSettle();
+      expect(confirmed, 1);
+    });
+  });
+
+  group('VID1-T04 — a weak connection warns and offers audio-only (AC 4)', () {
+    testWidgets('the warning and the fallback appear together', (
+      WidgetTester tester,
+    ) async {
+      int audioOnly = 0;
+      await tester.pumpWidget(
+        lobby(
+          readiness: readyToJoin(
+            results: const <CheckResult>[
+              CheckResult(
+                check: ReadinessCheck.connection,
+                state: CheckState.failed,
+                failure: CheckFailure.connectionWeak,
+              ),
+            ],
+          ),
+          onAudioOnly: () => audioOnly++,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Your connection looks weak'), findsOneWidget);
+      expect(
+        find.textContaining('the session still counts'),
+        findsOneWidget,
+        reason:
+            'a user offered audio-only will refuse it unless told the session is still '
+            'valid',
+      );
+
+      await tester.ensureVisible(find.text('Join with audio only'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Join with audio only'));
+      await tester.pumpAndSettle();
+      expect(audioOnly, 1);
+    });
+
+    testWidgets(
+      'no fallback is offered where the provider does not support it',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          lobby(
+            readiness: readyToJoin(
+              results: const <CheckResult>[
+                CheckResult(
+                  check: ReadinessCheck.connection,
+                  state: CheckState.failed,
+                  failure: CheckFailure.connectionWeak,
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.text('Join with audio only'),
+          findsNothing,
+          reason: 'the criterion says "where the provider supports it"',
+        );
+      },
+    );
+
+    test('a weak connection warns but does not block; offline does block', () {
+      expect(
+        readyToJoin(
+          results: const <CheckResult>[
+            CheckResult(
+              check: ReadinessCheck.connection,
+              state: CheckState.failed,
+              failure: CheckFailure.connectionWeak,
+            ),
+          ],
+        ).hasBlockingFailure,
+        isFalse,
+      );
+      expect(
+        readyToJoin(
+          results: const <CheckResult>[
+            CheckResult(
+              check: ReadinessCheck.connection,
+              state: CheckState.failed,
+              failure: CheckFailure.offline,
+            ),
+          ],
+        ).hasBlockingFailure,
+        isTrue,
+      );
+      expect(
+        readyToJoin(
+          results: const <CheckResult>[
+            CheckResult(
+              check: ReadinessCheck.battery,
+              state: CheckState.failed,
+              failure: CheckFailure.batteryLow,
+            ),
+          ],
+        ).hasBlockingFailure,
+        isFalse,
+        reason:
+            'someone with 15% battery who needs a document notarised today should be '
+            'told, not stopped',
+      );
+    });
+  });
+
+  group(
+    'VID1-T05 — a denied permission recovers through Settings (AC 5, SEC-10)',
+    () {
+      testWidgets(
+        'the settings route is offered, and only where it is the cause',
+        (WidgetTester tester) async {
+          int opened = 0;
+          await tester.pumpWidget(
+            lobby(
+              readiness: readyToJoin(
+                results: const <CheckResult>[
+                  CheckResult(
+                    check: ReadinessCheck.camera,
+                    state: CheckState.failed,
+                    failure: CheckFailure.permissionDenied,
+                  ),
+                ],
+              ),
+              onSettings: () => opened++,
+            ),
+          );
+          await tester.pump();
+
+          expect(
+            find.textContaining('Turn on camera access for QLegal in Settings'),
+            findsOneWidget,
+          );
+          await tester.ensureVisible(find.text('Open Settings'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Open Settings'));
+          await tester.pumpAndSettle();
+          expect(opened, 1);
+        },
+      );
+
+      testWidgets('no settings route for a cause Settings cannot fix', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(
+          lobby(
+            readiness: readyToJoin(
+              results: const <CheckResult>[
+                CheckResult(
+                  check: ReadinessCheck.camera,
+                  state: CheckState.failed,
+                  failure: CheckFailure.deviceUnavailable,
+                ),
+              ],
+            ),
+            onSettings: () {},
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.text('Open Settings'),
+          findsNothing,
+          reason:
+              'sending someone to Settings for another app holding the camera wastes the '
+              'one instruction they were given',
+        );
+      });
+    },
+  );
+
+  group('VID1-T06 — the join handshake, and INT-04 (technical note)', () {
+    test('the ticket is transcribed from the real contract', () {
+      final JoinTicket? ticket = JoinTicket.fromJson(<String, Object?>{
+        'token': 'jwt-value',
+        'livekitUrl': 'wss://livekit.example.com',
+        'livekitRoomName': 'room-1',
+        'displayName': 'Maria Santos',
+      });
+      expect(ticket!.roomName, 'room-1');
+      expect(ticket.displayName, 'Maria Santos');
+      expect(
+        JoinTicket.fromJson(<String, Object?>{'token': 'x'}),
+        isNull,
+        reason: 'a ticket without a room cannot join anything',
+      );
+    });
+
+    test('the token never reaches a log line', () {
+      const JoinTicket ticket = JoinTicket(
+        token: 'super-secret-jwt',
+        livekitUrl: 'wss://x',
+        roomName: 'room-1',
+        displayName: 'Maria',
+      );
+      expect(
+        ticket.toString(),
+        isNot(contains('super-secret-jwt')),
+        reason:
+            'whoever holds it can join a notarial session; a log line is not where it '
+            'belongs (SEC-03)',
+      );
+    });
+
+    test('the shipped join client refuses', () {
+      const SessionJoinClient client = UnavailableSessionJoinClient();
+      expect(client.issueJoinToken('appt-1'), throwsA(anything));
+    });
+
+    testWidgets('with no provider, the lobby says so and offers a human', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(lobby(isAvailable: false));
+      await tester.pump();
+
+      expect(find.text("We can't start video sessions yet"), findsOneWidget);
+      expect(find.text('Join session'), findsNothing);
+      expect(find.text('Reschedule'), findsOneWidget);
+    });
+  });
+
+  group('VID1-T07 — the funnel, and every scale', () {
+    testWidgets('the lobby reports itself', (WidgetTester tester) async {
+      await tester.pumpWidget(lobby());
+      await tester.pump();
+      expect(
+        sink.payloads.firstWhere(
+          (Map<String, Object> p) => p['event'] == 'step_viewed',
+        ),
+        containsPair('step', 'lobby'),
+      );
+    });
+
+    testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'vid-1/lobby',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => SessionLobbyScreen(
+          readiness: readyToJoin(),
+          scheduledAt: scheduled,
+          onJoin: () {},
+          onReschedule: () {},
+          onRecheck: () {},
+          onConfirmSelfView: () {},
+          onConfirmAudio: () {},
+          onBack: () {},
+        ),
+      );
+    });
+
+    testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await SnapshotHarness.verifyPseudoLocalised(
+        tester,
+        name: 'vid-1/lobby-pseudo',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => SessionLobbyScreen(
+          readiness: readyToJoin(selfView: false, audio: false),
+          scheduledAt: scheduled,
+          onJoin: () {},
+          onReschedule: () {},
+          onRecheck: () {},
+          onConfirmSelfView: () {},
+          onConfirmAudio: () {},
+          onBack: () {},
+        ),
+      );
+    });
+  });
+}
+
+class _Probe implements ConnectivityProbe {
+  bool reachable = true;
+
+  @override
+  Future<bool> isReachable() async => reachable;
+}

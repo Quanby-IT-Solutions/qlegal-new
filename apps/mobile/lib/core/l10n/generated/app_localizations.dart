@@ -3197,6 +3197,210 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Get help with this invitation'**
   String get invGetHelp;
+
+  /// VID-1 — verbatim from Annex A-2 screen 6.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary session is ready!'**
+  String get vidLobbyTitle;
+
+  /// VID-1 — verbatim from Annex A-2 screen 6.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is now available.'**
+  String get vidLobbySubtitle;
+
+  /// VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call.
+  ///
+  /// In en, this message translates to:
+  /// **'The session usually takes 10-15 minutes.'**
+  String get vidLobbyDuration;
+
+  /// VID-1 / FR-VID-03 — the single large unmistakable action, verbatim from Annex A-2 screen 6.
+  ///
+  /// In en, this message translates to:
+  /// **'Join session'**
+  String get vidLobbyJoin;
+
+  /// VID-1 — verbatim from Annex A-2 screen 6. A way out that is not abandoning the request (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Reschedule'**
+  String get vidLobbyReschedule;
+
+  /// VID-1 / FR-VID-01 — heads the readiness checks. Framed as doing it together, because the user story is about the app checking WITH them. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s check everything works'**
+  String get vidLobbyChecksTitle;
+
+  /// VID-1 / FR-VID-01 — check name.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get vidCheckCamera;
+
+  /// VID-1 / FR-VID-01 — check name.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone'**
+  String get vidCheckMicrophone;
+
+  /// VID-1 / FR-VID-01 — check name.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get vidCheckConnection;
+
+  /// VID-1 / FR-VID-01 — check name.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery'**
+  String get vidCheckBattery;
+
+  /// VID-1 / FR-VID-01 / SF-07 — the state in words, paired with an icon, never a green dot alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get vidCheckPassed;
+
+  /// VID-1 / FR-VID-01 — a failed check. Not 'Error': something needs doing, and the next line says what.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs attention'**
+  String get vidCheckFailed;
+
+  /// VID-1 / FR-VID-01 — a check that could not run. Its own state: claiming a camera works when we never asked is worse than saying we do not know.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check this'**
+  String get vidCheckUnknown;
+
+  /// VID-1 — a check in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking'**
+  String get vidCheckChecking;
+
+  /// VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a previously denied camera permission, paired with the one-tap Settings route the criterion requires.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on camera access for QLegal in Settings, then come back.'**
+  String get vidFixCameraDenied;
+
+  /// VID-1 / FR-VID-01 / SEC-10 — the one-line fix for a denied microphone permission.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on microphone access for QLegal in Settings, then come back.'**
+  String get vidFixMicrophoneDenied;
+
+  /// VID-1 — the commonest cause of a camera that is permitted but unusable, and the fix in one line.
+  ///
+  /// In en, this message translates to:
+  /// **'Close any other app that might be using your camera, then check again.'**
+  String get vidFixCameraUnavailable;
+
+  /// VID-1 — one line, one action.
+  ///
+  /// In en, this message translates to:
+  /// **'Unplug any headset and check again, or use the audio-only option below.'**
+  String get vidFixMicrophoneUnavailable;
+
+  /// VID-1 / NFR-OFF-05 — the one-line fix for a weak connection. Two options because one of them is usually unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Move closer to your wifi router, or switch to mobile data.'**
+  String get vidFixConnectionWeak;
+
+  /// VID-1 — offline is not a weak connection, and the fix is different.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re not connected right now. Reconnect and we\'ll check again.'**
+  String get vidFixConnectionOffline;
+
+  /// VID-1 / FR-VID-01 — says why, because a battery warning without a reason reads as fussy.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug your phone in before you start — video calls use a lot of battery.'**
+  String get vidFixBatteryLow;
+
+  /// VID-1 — an unrunnable check never blocks joining. Blocking on a check that could not run would strand a user whose equipment is perfectly fine.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check this one. You can still join, and we\'ll help if anything goes wrong.'**
+  String get vidFixUnknown;
+
+  /// VID-1 / SEC-10 — the one-tap route to the OS settings page, for a permission the user previously denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get vidOpenSettings;
+
+  /// VID-1 — re-runs the checks after the user has fixed something.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get vidCheckAgain;
+
+  /// VID-1 / FR-VID-02 — the self-view confirmation, asked as a question the user answers rather than a preview they are left to judge.
+  ///
+  /// In en, this message translates to:
+  /// **'Can you see yourself?'**
+  String get vidSelfViewTitle;
+
+  /// VID-1 / FR-VID-02 — the confirmation. Explicit, because a preview the user did not look at is not a check.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I can see myself'**
+  String get vidSelfViewConfirm;
+
+  /// VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen.
+  ///
+  /// In en, this message translates to:
+  /// **'Say something — can you hear it back?'**
+  String get vidAudioTestTitle;
+
+  /// VID-1 / FR-VID-02 — the audio confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I could hear it'**
+  String get vidAudioTestConfirm;
+
+  /// VID-1 / FR-VID-02 / SF-08 — why the Join action is unavailable. The criterion says the confirmation happens BEFORE joining.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm you can be seen and heard before joining.'**
+  String get vidReadinessPending;
+
+  /// VID-1 / NFR-OFF-05 — the pre-session warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Your connection looks weak'**
+  String get vidPoorConnectionTitle;
+
+  /// VID-1 / NFR-OFF-05 — the second clause matters most: a user offered audio-only will refuse it unless told the session is still valid.
+  ///
+  /// In en, this message translates to:
+  /// **'Video may freeze. You can join with audio only — the notary can still verify you and the session still counts.'**
+  String get vidPoorConnectionBody;
+
+  /// VID-1 / NFR-OFF-05 — the fallback, offered where the provider supports it.
+  ///
+  /// In en, this message translates to:
+  /// **'Join with audio only'**
+  String get vidAudioOnlyJoin;
+
+  /// VID-1 / INT-04 — the video provider is not wired. Says the app cannot, never that the user's equipment is at fault.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t start video sessions yet'**
+  String get vidLobbyUnavailableTitle;
+
+  /// VID-1 / SF-26 — a human is the forward path while INT-04 is unwired.
+  ///
+  /// In en, this message translates to:
+  /// **'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.'**
+  String get vidLobbyUnavailableBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
