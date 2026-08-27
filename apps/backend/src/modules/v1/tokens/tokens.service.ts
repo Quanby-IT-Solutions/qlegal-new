@@ -52,6 +52,7 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
@@ -95,6 +96,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"quote_apply",
 		"quote_apply_reversal",
 		"hearing_apply",
+		"sub_org_grant",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -288,6 +290,8 @@ export class TokensService {
 		input: { amountPhp: number; paymentOptionCode?: string }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		await assertFirmEnpCannotSelfPurchase(ctx.userId)
 
 		await assertTokenPurchaseModuleEnabled()
 
@@ -581,7 +585,7 @@ export class TokensService {
 			throw new ORPCError("FORBIDDEN", {
 				message:
 					minimum <= 1
-						? "Buy at least 1 token (₱30) before starting identity verification."
+						? `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) before starting identity verification.`
 						: `You need at least ${minimum} tokens. Buy tokens on Profile first.`,
 			})
 		}
@@ -614,7 +618,7 @@ export class TokensService {
 		const wallet = await this.loadWalletState(input.userId)
 		if (wallet.availableTokens < 1) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Buy at least 1 token (₱30) to complete identity verification.",
+				message: `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) to complete identity verification.`,
 			})
 		}
 
@@ -634,7 +638,7 @@ export class TokensService {
 				const before = await this.loadWalletStateTx(tx, input.userId)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("FORBIDDEN", {
-						message: "Buy at least 1 token (₱30) to complete identity verification.",
+						message: `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) to complete identity verification.`,
 					})
 				}
 
@@ -646,7 +650,7 @@ export class TokensService {
 				})
 				if (!debited) {
 					throw new ORPCError("FORBIDDEN", {
-						message: "Buy at least 1 token (₱30) to complete identity verification.",
+						message: `Buy at least 1 token (₱${TOKEN_PHP_PER_TOKEN}) to complete identity verification.`,
 					})
 				}
 				const availableTokens = debited.availableTokens

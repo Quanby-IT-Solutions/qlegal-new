@@ -59,6 +59,7 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"enb_access_request",
 	"cancellation_fee",
 	"token_purchase",
+	"sub_org_token_allocation",
 	"other",
 ])
 
@@ -85,10 +86,10 @@ export const CreatePaymentIntentSchema = z
 	.object({
 		/**
 		 * PMT-2: clients name a priced entity, never an amount/purpose/description.
-		 * Token packs are priced server-side at ₱30 per token.
+		 * Token packs are priced server-side at ₱50 per token.
 		 */
 		entity: z.literal("token_pack"),
-		tokenCount: z.number().int().min(1).max(1_666),
+		tokenCount: z.number().int().min(1).max(1_000),
 		currency: z.string().default("PHP").optional(),
 	})
 	.strict()

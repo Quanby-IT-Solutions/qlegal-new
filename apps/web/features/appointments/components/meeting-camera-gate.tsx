@@ -117,8 +117,12 @@ export function MeetingCameraOffWarningGuard({
 					</AlertDialogHeader>
 					{error ? <p className="text-destructive text-sm">{error}</p> : null}
 					{requireCamera ? (
-						<AlertDialogFooter>
-							<AlertDialogAction type="button" onClick={() => setWarningOpen(false)}>
+						<AlertDialogFooter className="group-data-[size=sm]/alert-dialog-content:grid-cols-1">
+							<AlertDialogAction
+								type="button"
+								className="w-full"
+								onClick={() => setWarningOpen(false)}
+							>
 								Got it
 							</AlertDialogAction>
 						</AlertDialogFooter>

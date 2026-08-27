@@ -55,9 +55,9 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
-import { useMeetingScreenShareGate } from "@/features/appointments/components/meeting-screen-share-gate"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -85,6 +85,7 @@ import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
+	useMeetingSigningUpdatedSync,
 	usePrincipalMeetingDocumentUploadMutation,
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
@@ -458,6 +459,8 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
+	sessionMode,
+	clientUserId,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -483,6 +486,8 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	clientUserId?: string
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -490,6 +495,10 @@ function DocumentInstrumentCard({
 		{
 			pollWhileSigning: sessionPollsDoconchain && !isConsultationViewOnly,
 		}
+	)
+	useMeetingSigningUpdatedSync(
+		isConsultationViewOnly ? undefined : meetingId,
+		isConsultationViewOnly ? undefined : attachment.fileObjectId
 	)
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -512,10 +521,11 @@ function DocumentInstrumentCard({
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
 	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
 	const signingComplete =
-		signersResult?.completed === true ||
-		(signersResult?.totalCount !== undefined &&
-			signersResult.totalCount > 0 &&
-			signersResult.signedCount === signersResult.totalCount)
+		signersResult?.doconchainDeclined !== true &&
+		(signersResult?.completed === true ||
+			(signersResult?.totalCount !== undefined &&
+				signersResult.totalCount > 0 &&
+				signersResult.signedCount === signersResult.totalCount))
 	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const waitForSealedPdf =
@@ -1077,6 +1087,8 @@ function DocumentInstrumentCard({
 								isInPersonQuickSign={isInPersonQuickSign}
 								isPreSigned={isPreSigned}
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+								sessionMode={sessionMode}
+								clientUserId={clientUserId}
 							/>
 						) : null}
 					</>
@@ -1123,7 +1135,6 @@ export function SessionDocumentsPanel({
 	paymentStatus,
 	documentSigning,
 	documentPlotting,
-	requireScreenShare = false,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -1134,8 +1145,6 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	/** Remote REN: block plot/sign until LiveKit screen share is active. */
-	requireScreenShare?: boolean
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
@@ -1158,37 +1167,13 @@ export function SessionDocumentsPanel({
 		(appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
-	const screenShareRequiredForSigning = requireScreenShare && !isInPersonQuickSign
-	const { ensureScreenShareForSigning } = useMeetingScreenShareGate(screenShareRequiredForSigning)
-
-	const gatedDocumentSigning = React.useMemo(
-		() => ({
-			...documentSigning,
-			handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => {
-				void (async () => {
-					if (!(await ensureScreenShareForSigning())) return
-					documentSigning.handleSignClick(email, documentId, role)
-				})()
-			},
-		}),
-		[documentSigning, ensureScreenShareForSigning]
-	)
-
-	const gatedDocumentPlotting = React.useMemo((): ReturnType<typeof useMeetingPlotting> => {
-		return {
-			...documentPlotting,
-			handlePlotClick: async (documentId: string): Promise<void> => {
-				if (!(await ensureScreenShareForSigning())) return
-				await documentPlotting.handlePlotClick(documentId)
-			},
-		}
-	}, [documentPlotting, ensureScreenShareForSigning])
 
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
+	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+		refetchIntervalMs: !socketConnected && appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 
@@ -1228,6 +1213,8 @@ export function SessionDocumentsPanel({
 			email: p.email,
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
+			appearanceMode: p.appearanceMode,
+			pendingJoin: p.pendingJoin,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(
@@ -1408,14 +1395,16 @@ export function SessionDocumentsPanel({
 				enpUserId={enpUserId}
 				currentUserId={currentUserId}
 				currentUserEmail={currentUserEmail}
-				documentSigning={gatedDocumentSigning}
-				documentPlotting={gatedDocumentPlotting}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
+				sessionMode={appointment?.sessionMode}
+				clientUserId={appointment?.clientId}
 			/>
 		))
 	}

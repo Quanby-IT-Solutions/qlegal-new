@@ -18,9 +18,8 @@ import {
 	SheetTrigger,
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 export type NavbarItem = {
 	label: string
@@ -41,7 +40,7 @@ export function Navbar({
 	items = defaultNavItems,
 }: {
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
@@ -70,6 +69,12 @@ export function Navbar({
 			>
 				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
+					<Link
+						href={"/enp-commission-application" as Route}
+						className={cn(buttonVariants({ size: "sm" }), "font-medium")}
+					>
+						Apply as ENP
+					</Link>
 					{items.map(item =>
 						item.href.startsWith("#") ? (
 							<a
@@ -129,6 +134,19 @@ export function Navbar({
 								<SheetTitle>Menu</SheetTitle>
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
+								<SheetClose
+									render={
+										<Link
+											href={"/enp-commission-application" as Route}
+											className={cn(
+												buttonVariants({ size: "lg" }),
+												"h-12 justify-start text-base font-medium"
+											)}
+										/>
+									}
+								>
+									Apply as ENP
+								</SheetClose>
 								{items.map(item =>
 									item.href.startsWith("#") ? (
 										<SheetClose

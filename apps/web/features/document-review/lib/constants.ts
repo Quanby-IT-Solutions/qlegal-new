@@ -23,7 +23,7 @@ export const APPOINTMENT_PURPOSE_OPTIONS = [
 
 export type WizardAppointmentPurpose = (typeof APPOINTMENT_PURPOSE_OPTIONS)[number]["value"]
 
-/** Principal-facing REN / IEN choice for document review uploads. */
+/** Principal-facing REN / IEN / Hybrid choice for document review uploads. */
 export const REVIEW_SESSION_MODES = [
 	{
 		value: "remote" as const,
@@ -37,6 +37,14 @@ export const REVIEW_SESSION_MODES = [
 		description:
 			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
 	},
+	// Hybrid is implemented end-to-end, but hidden from principal upload until we
+	// re-enable this as a user-facing booking choice.
+	// {
+	// 	value: "hybrid" as const,
+	// 	label: "Hybrid",
+	// 	description:
+	// 		"One notarization session where some principals or witnesses appear in person at the notary's office and others join on video. The notary assigns each signer's appearance during the session.",
+	// },
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
 export const MAX_DOCUMENT_FILES = 10

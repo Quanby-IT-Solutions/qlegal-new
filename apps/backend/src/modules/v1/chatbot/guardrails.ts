@@ -2,7 +2,7 @@ export const CHATBOT_OUT_OF_SCOPE_REPLY =
 	"I only answer questions relating to QLegal — what QLegal is, notarization, features, verification, compliance, FAQs, contact info, the ENP commission announcement, and our partners. For anything else, please reach out through /contact."
 
 export const CHATBOT_UNAVAILABLE_REPLY =
-	"The chat assistant isn't available right now. Please check the FAQs section or reach out through /contact."
+	"The NotarioPH Assistant is currently offline.\nFor assistance, visit the FAQs section or submit a request via our contact page."
 
 export function buildChatbotSystemPrompt(context: string): string {
 	return [

@@ -6,7 +6,7 @@ import { Award04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import {
 	Tooltip,
@@ -40,7 +40,7 @@ export function ApplyAsEnpButton({
 }: {
 	className?: string
 	id?: string
-	profile: UserProfile | null | undefined
+	profile: UserProfile | SessionBootstrap | null | undefined
 	visibility?: "desktop" | "mobile"
 }) {
 	const router = useRouter()
@@ -58,6 +58,10 @@ export function ApplyAsEnpButton({
 			setKycGateOpen(true)
 			return
 		}
+		continueApply()
+	}
+
+	const continueApply = React.useCallback(() => {
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -68,7 +72,7 @@ export function ApplyAsEnpButton({
 						: "Could not start ENP setup. Try again."
 				toast.error(msg)
 			})
-	}
+	}, [bootstrap, inProgress, router])
 
 	const label = bootstrap.isPending
 		? "Starting…"
@@ -119,12 +123,13 @@ export function ApplyAsEnpButton({
 				<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
 				{label}
 			</button>
-			{profile ? (
+			{profile && kycGateOpen ? (
 				<ProfileKycRequiredDialog
 					open={kycGateOpen}
 					onOpenChange={setKycGateOpen}
 					profile={profile}
 					context="applyEnp"
+					onVerified={continueApply}
 				/>
 			) : null}
 		</>

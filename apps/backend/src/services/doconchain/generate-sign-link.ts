@@ -1,7 +1,28 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
-import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
+import {
+	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
+	isDoconchainEnvelopeDeclined,
+	isDoconchainProjectDeclined,
+	isDoconchainProjectStillDraft,
+} from "./doconchain-project-details"
+
+/**
+ * Plot workspace URLs (`user_type=ENTERPRISE_API` + `rm=true`) must never be
+ * opened as a principal/witness signing link.
+ */
+export function isDoconchainPlotWorkspaceLink(link: string): boolean {
+	try {
+		const url = new URL(link.trim())
+		return (
+			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+			url.searchParams.get("rm") === "true"
+		)
+	} catch {
+		return false
+	}
+}
 
 /**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
@@ -88,16 +109,19 @@ export async function assertDoconchainProjectReadyForSigning(
 		return
 	}
 
+	// Reuse one ENP JWT for the whole poll — reminting via /generate/token revokes
+	// the previous token and kills open DocOnChain plot/sign browser sessions.
+	let token = await dc.getAccessToken(ownerEmail, {
+		allowOrgFallback: false,
+		preferGenerated: true,
+	})
+
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
-			dc.clearTokenCacheForEmail(ownerEmail)
-			const token = await dc.getAccessToken(ownerEmail, {
-				allowOrgFallback: false,
-				preferGenerated: true,
-			})
 			const details = await dc.getProjectDetails({
 				token,
 				projectUuid: args.projectUuid,
+				bypassCache: true,
 			})
 			if (!details) {
 				if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
@@ -105,10 +129,24 @@ export async function assertDoconchainProjectReadyForSigning(
 			}
 			sawDetails = true
 			lastStatus = details.projectStatus ?? null
+			if (isDoconchainEnvelopeDeclined(details)) {
+				throw new Error(DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE)
+			}
 			if (!isDoconchainProjectStillDraft(lastStatus)) {
 				return
 			}
-		} catch {
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("declined this document")) {
+				throw e instanceof Error ? e : new Error(msg)
+			}
+			if (isDoconchainUnauthorizedError(msg) && attempt < maxAttempts - 1) {
+				dc.clearTokenCacheForEmail(ownerEmail)
+				token = await dc.getAccessToken(ownerEmail, {
+					allowOrgFallback: false,
+					preferGenerated: true,
+				})
+			}
 			if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
 			continue
 		}
@@ -119,6 +157,10 @@ export async function assertDoconchainProjectReadyForSigning(
 
 	if (!sawDetails) {
 		return
+	}
+
+	if (isDoconchainProjectDeclined(lastStatus)) {
+		throw new Error(DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE)
 	}
 
 	throw new Error(
@@ -148,10 +190,10 @@ export async function generateDoconchainSignLink(
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			// If details lookup fails, still try minting — getSignLink retries cover races.
-			if (/still a draft|click Send/i.test(msg)) {
+			if (/still a draft|click Send|declined this document/i.test(msg)) {
 				throw e instanceof Error ? e : new Error(String(e))
 			}
+			// If details lookup fails, still try minting — getSignLink retries cover races.
 		}
 	}
 
@@ -165,7 +207,8 @@ export async function generateDoconchainSignLink(
 	let lastError: unknown
 	for (const tokenEmail of tokenCandidates) {
 		try {
-			dc.clearTokenCacheForEmail(tokenEmail)
+			// Prefer the in-process cached JWT for this email. DocOnChain revokes prior
+			// api_tokens when /generate/token is called again for the same user/client.
 			const token = await dc.getAccessToken(tokenEmail, {
 				allowOrgFallback: false,
 				preferGenerated: true,
@@ -175,11 +218,17 @@ export async function generateDoconchainSignLink(
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			if (isDoconchainPlotWorkspaceLink(link)) {
+				throw new Error(
+					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+				)
+			}
 			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (isDoconchainUnauthorizedError(msg)) {
+				// Only remint after a real 401 — never clear the cache on the happy path.
 				dc.clearTokenCacheForEmail(tokenEmail)
 				continue
 			}
@@ -199,6 +248,11 @@ export async function generateDoconchainSignLink(
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			if (isDoconchainPlotWorkspaceLink(link)) {
+				throw new Error(
+					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+				)
+			}
 			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e

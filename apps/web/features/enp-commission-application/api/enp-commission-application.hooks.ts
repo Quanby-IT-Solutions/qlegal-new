@@ -73,7 +73,12 @@ export function useSubmitEnpCommissionApplicationMutation() {
 				input
 			) as Promise<EnpCommissionApplication>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({
+				queryKey: api.enpCommissionApplication.listMine.key(),
+			})
+			void queryClient.invalidateQueries({
+				queryKey: api.enpCommissionApplication.listForReview.key(),
+			})
 		},
 	})
 }
@@ -118,8 +123,8 @@ export function useScheduleEnpCommissionSummaryHearingMutation() {
 					api.enpCommissionApplication.get.key({ input: { id: data.id } }),
 					data
 				)
+				invalidateCommissionApplicationQueries(queryClient, data.id)
 			}
-			await queryClient.invalidateQueries()
 		},
 	})
 }

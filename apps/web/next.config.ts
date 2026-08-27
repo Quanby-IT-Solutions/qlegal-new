@@ -14,7 +14,7 @@ const contentSecurityPolicyReportOnly = [
 	"form-action 'self'",
 	"frame-ancestors 'none'",
 	"object-src 'none'",
-	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.googletagmanager.com https://www.google-analytics.com",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https:",
 	"font-src 'self' data:",
@@ -34,7 +34,8 @@ const securityHeaders = [
 	{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 	{
 		key: "Permissions-Policy",
-		value: "camera=(self), microphone=(self), geolocation=(self), fullscreen=(self)",
+		value:
+			"camera=(self), microphone=(self), display-capture=(self), geolocation=(self), fullscreen=(self)",
 	},
 ]
 
@@ -51,13 +52,19 @@ const config: NextConfig = {
 	},
 
 	/**
-	 * Proxy `/api/*` and `/socket.io/*` through Next so the browser stays same-origin (`:3001`).
-	 * Session cookies set by Better Auth on the same host then attach to `fetch("/api/...")`.
-	 * Runs in dev AND prod (`pnpm start`) — set `BACKEND_PROXY_ORIGIN` to point at the Nest origin.
+	 * Local `pnpm dev` / `pnpm start` without nginx: proxy `/api/*` and `/socket.io/*`
+	 * through Next so the browser stays same-origin (`:3001`). Session cookies then attach
+	 * to `fetch("/api/...")`. Set `BACKEND_PROXY_ORIGIN` to the Nest origin.
+	 * Docker staging/production split `/api` to Nest at nginx (`docker/nginx/staging-edge.conf`);
+	 * these rewrites are not on the public request path there. RSC still uses INTERNAL_API_BASE_URL.
 	 */
 	async rewrites() {
 		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")
 		return [
+			{ source: "/api/v1/metrics", destination: "/404" },
+			{ source: "/api/v1/docs", destination: "/404" },
+			{ source: "/api/v1/spec.json", destination: "/404" },
+			{ source: "/api/v1/internal/:path*", destination: "/404" },
 			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
 			{ source: "/socket.io", destination: `${backend}/socket.io` },
 			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },

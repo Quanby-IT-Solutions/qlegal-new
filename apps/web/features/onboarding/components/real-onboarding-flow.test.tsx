@@ -38,6 +38,8 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 }))
 
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -52,6 +54,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: true,
 		ibpDate: null,
@@ -65,6 +69,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
+		tokenGrantFromSubOrg: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -87,7 +92,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 
@@ -136,7 +142,7 @@ describe("RealOnboardingFlow", () => {
 
 		expect(screen.getByText("Identity verification required")).toBeInTheDocument()
 		expect(
-			screen.getByText(/verify your identity on your profile before you can apply as an enp/i)
+			screen.getByText(/we need to verify your identity before you can apply as an enp/i)
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()

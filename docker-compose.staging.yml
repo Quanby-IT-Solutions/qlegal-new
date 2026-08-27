@@ -70,7 +70,7 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
-      # Next rewrites + RSC server fetches (must match backend service name on Docker network)
+      # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
       - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
@@ -100,13 +100,15 @@ services:
       - BETTER_AUTH_URL=${BETTER_AUTH_URL}
       - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
       - BETTER_AUTH_COOKIE_DOMAIN=${BETTER_AUTH_COOKIE_DOMAIN}
+      # Staging operator bootstrap — unset in true production
+      - DEV_WAREHOUSE_PASSWORD=${DEV_WAREHOUSE_PASSWORD:-}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
       # QLearn LMS — ENP onboarding certification course handoff
-      # MUST be https://qlearn-core.quanbyit.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
+      # MUST be https://core.qlearns.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
       - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
       - LMS_INTEGRATION_API_KEY=${LMS_INTEGRATION_API_KEY}
       - LMS_INTEGRATION_COURSE_URL=${LMS_INTEGRATION_COURSE_URL}
@@ -137,6 +139,17 @@ services:
       - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://stg-qlegal.quanbyai.com/appointments}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL}
+      # HyperVerge identity KYC (Results webhook for dashboard approve/decline)
+      - HYPERVERGE_APP_ID=${HYPERVERGE_APP_ID:-}
+      - HYPERVERGE_APP_KEY=${HYPERVERGE_APP_KEY:-}
+      - HYPERVERGE_API_URL=${HYPERVERGE_API_URL:-}
+      - HYPERVERGE_AUTH_BASE_URL=${HYPERVERGE_AUTH_BASE_URL:-}
+      - HYPERVERGE_WORKFLOW_ID=${HYPERVERGE_WORKFLOW_ID:-}
+      - HYPERVERGE_LIVENESS_WORKFLOW_ID=${HYPERVERGE_LIVENESS_WORKFLOW_ID:-}
+      - HYPERVERGE_WEB_SDK_VERSION=${HYPERVERGE_WEB_SDK_VERSION:-}
+      - HYPERVERGE_WEBHOOK_SECRET=${HYPERVERGE_WEBHOOK_SECRET:-}
+      - HYPERVERGE_WEBHOOK_SIGNATURE_HEADER=${HYPERVERGE_WEBHOOK_SIGNATURE_HEADER:-}
+      - KYC_VERIFICATION_VALIDITY_DAYS=${KYC_VERIFICATION_VALIDITY_DAYS:-14}
       - S3_ENDPOINT=${S3_ENDPOINT}
       - S3_REGION=${S3_REGION}
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
@@ -149,6 +162,10 @@ services:
       - REDIS_URL=${REDIS_URL:-}
       - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
       - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
+      # Compliance export manifest signing + envelope encryption for stored integration secrets —
+      # both required in production (apps/backend/src/config/env.config.ts). See CFG-7 / #314.
+      - COMPLIANCE_EXPORT_SIGNING_KEY=${COMPLIANCE_EXPORT_SIGNING_KEY}
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
     deploy:
       resources:
         limits:
@@ -191,6 +208,9 @@ services:
       - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
       - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
       - COMPLIANCE_EXPORT_SIGNING_KEY=${COMPLIANCE_EXPORT_SIGNING_KEY}
+      # Shares apps/backend's env schema (@/config/env.config), so this is required at boot
+      # even though the worker itself never touches envelope-encrypted secrets.
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
       - S3_ENDPOINT=${S3_ENDPOINT}
       - S3_REGION=${S3_REGION}
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}

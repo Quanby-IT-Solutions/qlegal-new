@@ -246,7 +246,7 @@ export interface LmsCertificateResult {
 	studentName?: string
 }
 
-const QLEARN_STUDENT_CERTIFICATES_URL = "https://qlearn.quanbyit.com/student/certificates"
+const QLEARN_STUDENT_CERTIFICATES_URL = "https://qlearns.com/student/certificates"
 
 /**
  * QLearn certificates/query sometimes returns viewUrl like
@@ -1126,7 +1126,7 @@ export class LmsClient implements OnModuleInit {
 			return entry.toString()
 		}
 
-		const entry = new URL("https://qlearn.quanbyit.com/sso/auto")
+		const entry = new URL("https://qlearns.com/sso/auto")
 		if (qlegalReturnUri?.trim()) {
 			entry.searchParams.set("returnTo", qlegalReturnUri.trim())
 		}
@@ -1171,7 +1171,7 @@ export class LmsClient implements OnModuleInit {
 		courseId?: string
 	): string {
 		const redeemBase =
-			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ?? "https://qlearn.quanbyit.com/sso/callback"
+			env.LMS_INTEGRATION_SSO_REDEEM_URL?.trim() ?? "https://qlearns.com/sso/callback"
 		const url = new URL(redeemBase)
 		url.searchParams.set("code", code)
 		url.searchParams.set("classCode", classCode)

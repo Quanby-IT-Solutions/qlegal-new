@@ -30,11 +30,13 @@ function normalizeErrorCode(raw: string | null): string | null {
 	return raw.trim().toLowerCase().replace(/\s+/g, "_")
 }
 
-function copyForError(code: string | null): { title: string; body: string } {
+function copyForError(code: string | null, cleared: boolean): { title: string; body: string } {
 	if (code && STATE_RELATED_CODES.has(code)) {
 		return {
 			title: "Sign-in needs a fresh start",
-			body: "Your Google sign-in session expired or got out of sync (often from a previous login left open). We’ve cleared the old sign-in data — try Google again.",
+			body: cleared
+				? "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). We’ve cleared the old browser sign-in cookies — try Google again."
+				: "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). Clearing old browser sign-in cookies…",
 		}
 	}
 	return {
@@ -46,33 +48,59 @@ function copyForError(code: string | null): { title: string; body: string } {
 export function OAuthErrorClient() {
 	const searchParams = useSearchParams()
 	const code = normalizeErrorCode(searchParams.get("error"))
-	const { title, body } = copyForError(code)
 	const [isPending, setIsPending] = React.useState(false)
+	const [isClearing, setIsClearing] = React.useState(true)
 	const [retryError, setRetryError] = React.useState<string | null>(null)
-	const clearedRef = React.useRef(false)
+	const oauthStartLockRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (clearedRef.current) return
-		clearedRef.current = true
-		void prepareFreshOAuthSignIn()
+		let cancelled = false
+		void (async () => {
+			try {
+				await prepareFreshOAuthSignIn()
+			} finally {
+				if (!cancelled) setIsClearing(false)
+			}
+		})()
+		return () => {
+			cancelled = true
+		}
 	}, [])
 
+	const { title, body } = copyForError(code, !isClearing)
+
 	const handleTryGoogleAgain = React.useCallback(async () => {
+		if (oauthStartLockRef.current) return
+		oauthStartLockRef.current = true
 		setIsPending(true)
 		setRetryError(null)
 		try {
+			// Finish any in-flight mount cleanup first; never start OAuth while a
+			// competing signOut could still arrive and wipe the new oauth_state.
 			await prepareFreshOAuthSignIn()
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
 				errorCallbackURL: getOAuthErrorUrl(),
+				disableRedirect: true,
 			})
 			if (result?.error) {
 				setRetryError(result.error.message || "Could not start Google sign-in. Please try again.")
+				oauthStartLockRef.current = false
 				setIsPending(false)
+				return
 			}
+			const redirectUrl = result?.data?.url
+			if (typeof redirectUrl === "string" && redirectUrl.length > 0) {
+				window.location.assign(redirectUrl)
+				return
+			}
+			setRetryError("Could not start Google sign-in. Please try again.")
+			oauthStartLockRef.current = false
+			setIsPending(false)
 		} catch {
 			setRetryError("Could not start Google sign-in. Please try again.")
+			oauthStartLockRef.current = false
 			setIsPending(false)
 		}
 	}, [])
@@ -107,14 +135,14 @@ export function OAuthErrorClient() {
 					<Button
 						type="button"
 						className="h-10 w-full gap-2.5"
-						disabled={isPending}
+						disabled={isPending || isClearing}
 						onClick={() => void handleTryGoogleAgain()}
 						data-testid="oauth-error-retry-google"
 					>
 						<span className="size-4.5 shrink-0">
 							<GoogleIcon />
 						</span>
-						{isPending ? "Redirecting…" : "Try Google again"}
+						{isPending ? "Redirecting…" : isClearing ? "Preparing…" : "Try Google again"}
 					</Button>
 					<Link
 						href={"/login" as Route}

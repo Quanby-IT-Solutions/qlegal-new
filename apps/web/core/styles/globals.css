@@ -8,8 +8,9 @@
 	--color-foreground: var(--foreground);
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-geist-mono);
-	--font-poppins: var(--font-poppins);
-	--font-montserrat: var(--font-montserrat);
+	/* Brand typeface: Inter. Aliases keep existing font-* utilities working. */
+	--font-poppins: var(--font-sans);
+	--font-montserrat: var(--font-sans);
 	--font-mono-accent: var(--font-mono-accent);
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);
@@ -81,6 +82,7 @@
 	}
 }
 
+/* Quanby Legal global theme — also used by portaled dialogs/sheets outside shell scopes */
 :root,
 .dark {
 	--background: #0b0414;

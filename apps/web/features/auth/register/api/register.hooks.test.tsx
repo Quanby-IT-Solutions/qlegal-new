@@ -74,8 +74,10 @@ describe("useRegisterMutation", () => {
 
 		await result.current.mutateAsync({
 			email: "user@example.com",
-			name: "User One",
-			phone: "09171234567",
+			firstName: "User",
+			middleName: "",
+			lastName: "One",
+			suffix: "",
 			password: "password123",
 		})
 
@@ -85,12 +87,40 @@ describe("useRegisterMutation", () => {
 			password: "password123",
 		})
 		expect(mocks.authProfileEnsureClientProfile).toHaveBeenCalled()
-		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({ phone: "+639171234567" })
+		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({
+			firstName: "User",
+			middleName: "",
+			lastName: "One",
+		})
 
 		await waitFor(() => {
 			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), undefined, {
 				documentReload: true,
 			})
+		})
+	})
+
+	it("includes middle name and suffix in the display name", async () => {
+		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			email: "user@example.com",
+			firstName: "Juan",
+			middleName: "Santos",
+			lastName: "Dela Cruz",
+			suffix: "Jr.",
+			password: "password123",
+		})
+
+		expect(mocks.signUpEmail).toHaveBeenCalledWith({
+			email: "user@example.com",
+			name: "Juan Santos Dela Cruz Jr.",
+			password: "password123",
+		})
+		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({
+			firstName: "Juan",
+			middleName: "Santos",
+			lastName: "Dela Cruz Jr.",
 		})
 	})
 })

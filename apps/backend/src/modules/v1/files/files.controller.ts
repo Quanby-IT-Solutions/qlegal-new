@@ -60,7 +60,7 @@ export class FilesController {
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@TenantSubOrgFromInput("sub_org_id")
 	@UseGuards(TenancyGuard, RoleGuard)
-	@Roles("enp")
+	@Roles("enp", "sub_org_admin", "admin", "super_admin")
 	async upload(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
@@ -79,6 +79,9 @@ export class FilesController {
 		})
 		const subOrgId = String(req.query["sub_org_id"] ?? "")
 		const body = req.body as Record<string, unknown>
+		if (q.role !== "enp" && String(body["purpose"] ?? "") !== "org_logo") {
+			throw new BadRequestException("Only firm logos can be uploaded from this account")
+		}
 		return this.filesService.uploadMultipart({
 			subOrgId,
 			userId: q.userId,
@@ -231,6 +234,37 @@ export class FilesController {
 		})
 		return this.filesService.uploadLegalTemplateForEnp({
 			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("enterprise-intake-template-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("sub_org_admin")
+	async uploadEnterpriseIntakeTemplate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const subOrgId = q.subOrgIds[0]
+		if (!subOrgId) {
+			throw new BadRequestException("No sub-organization is assigned to this admin")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadIntakeTemplateForFirmAdmin({
+			userId: q.userId,
+			subOrgId,
 			file,
 		})
 	}

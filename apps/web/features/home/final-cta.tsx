@@ -7,9 +7,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 /**
  * Restated near the button so the last objection is answered at the point of decision.
@@ -22,7 +21,7 @@ export function FinalCTA({
 	homeHref = "/dashboard",
 }: {
 	isLoggedIn?: boolean
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 }) {
 	return (
 		<section className="relative overflow-hidden py-20 lg:py-28">
@@ -39,7 +38,7 @@ export function FinalCTA({
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
 						Protect your documents with Quanby Legal
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						Verify identity, notarize online, and start a trusted workflow in minutes.
 					</p>
 

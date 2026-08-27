@@ -17,7 +17,10 @@ import {
 	extractLegalNameFromLogs,
 	type LegalNameFromOcr,
 } from "../src/services/hyperverge/hyperverge-kyc-ocr"
-import type { HyperVergeLogsApiResponse } from "../src/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	isHypervergeTransactionNotFound,
+	type HyperVergeLogsApiResponse,
+} from "../src/services/hyperverge/hyperverge-kyc-logs.service"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
 config({ path: resolve(__dirname, "../.env") })
@@ -50,38 +53,52 @@ async function fetchKycLogs(transactionId: string): Promise<HyperVergeLogsApiRes
 			? "https://ind.idv.hyperverge.co"
 			: configured
 		: "https://ind.idv.hyperverge.co"
-	const primary = `${idvBase}/v1/link-kyc/results`
-	const fallback = "https://ind-state.idv.hyperverge.co/v1/link-kyc/results"
-
-	const body = {
-		transactionId,
-		sendUserDetails: "yes",
-		generateNewLinks: "yes",
-		bucketPathFlag: "yes",
-		sendFlag: "no",
-		includePreviousAttempts: "yes",
-	}
-
-	const post = (url: string) =>
+	const post = (url: string, body: unknown) =>
 		fetch(url, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", appId, appKey },
 			body: JSON.stringify(body),
 		})
 
-	let response: Response
-	try {
-		response = await post(primary)
-	} catch {
-		response = await post(fallback)
+	const read = async (primary: string, fallback: string, body: unknown) => {
+		let response: Response
+		try {
+			response = await post(primary, body)
+		} catch {
+			response = await post(fallback, body)
+		}
+		const text = await response.text()
+		return { ok: response.ok, status: response.status, text }
 	}
 
-	const text = await response.text()
-	if (!response.ok) {
-		if (response.status === 404) return { status: "failure", result: {} }
-		throw new Error(`HyperVerge Logs API error: ${response.status} - ${text.slice(0, 300)}`)
+	const linkKyc = await read(
+		`${idvBase}/v1/link-kyc/results`,
+		"https://ind-state.idv.hyperverge.co/v1/link-kyc/results",
+		{
+			transactionId,
+			sendUserDetails: "yes",
+			generateNewLinks: "yes",
+			bucketPathFlag: "yes",
+			sendFlag: "no",
+			includePreviousAttempts: "yes",
+		}
+	)
+	if (!isHypervergeTransactionNotFound(linkKyc.status, linkKyc.text)) {
+		if (!linkKyc.ok) {
+			throw new Error(`HyperVerge Logs API error: ${linkKyc.status} - ${linkKyc.text.slice(0, 300)}`)
+		}
+		return JSON.parse(linkKyc.text) as HyperVergeLogsApiResponse
 	}
-	return JSON.parse(text) as HyperVergeLogsApiResponse
+
+	const output = await read(
+		`${idvBase}/v1/output`,
+		"https://ind-state.idv.hyperverge.co/v1/output",
+		{ transactionId, sendDebugInfo: "yes" }
+	)
+	if (!output.ok) {
+		throw new Error(`HyperVerge Logs API error: ${output.status} - ${output.text.slice(0, 300)}`)
+	}
+	return JSON.parse(output.text) as HyperVergeLogsApiResponse
 }
 
 async function applyName(

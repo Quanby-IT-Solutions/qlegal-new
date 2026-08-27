@@ -1,16 +1,18 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import type {
-	InviteSessionGuestInput,
-	JoinTokenPayload,
-	LobbyCheckResult,
-	NotarialSession,
-	SessionChatMessage,
-	SessionGuestIntendedRole,
-	SessionStatus,
+import {
+	sessionUsesVideoMeeting,
+	type InviteSessionGuestInput,
+	type JoinTokenPayload,
+	type LobbyCheckResult,
+	type NotarialSession,
+	type SessionChatMessage,
+	type SessionGuestIntendedRole,
+	type SessionStatus,
+	type SignerAppearanceMode,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -44,6 +46,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -86,6 +89,7 @@ export class SessionsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt || apt.status !== "in_session") return
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
 
 		const [existing] = await db
 			.select({ id: sessionRooms.id })
@@ -178,6 +182,9 @@ export class SessionsService {
 		if (apt.status !== "in_session") {
 			return { kind: "wrong_status", status: apt.status }
 		}
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
+			return { kind: "wrong_status", status: apt.status }
+		}
 
 		/** Recover if status flipped to in_session but room insert failed/was skipped. */
 		let sessionRoom = room
@@ -207,6 +214,9 @@ export class SessionsService {
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
+			if (!isLegacyCommissionHearingAppointment) {
+				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId)
+			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
 				const profileKyc = await assertProfileKycVerified(ctx.userId, role)
 				if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
@@ -690,7 +700,8 @@ export class SessionsService {
 			room.id,
 			ctx!.userId,
 			input.recipientEmail,
-			input.intendedRole
+			input.intendedRole,
+			input.appearanceMode
 		)
 
 		if (input.sendEmail) {
@@ -701,6 +712,8 @@ export class SessionsService {
 				appointmentTitle: apt.title,
 				intendedRoleLabel: roleLabel,
 				joinMeetingUrl,
+				sessionMode: apt.sessionMode,
+				appearanceMode: input.appearanceMode,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -808,7 +821,12 @@ export class SessionsService {
 			.select({ room: sessionRooms, apt: appointments })
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
-			.where(or(eq(appointments.clientUserId, ctx.userId), eq(appointments.enpUserId, ctx.userId)))
+			.where(
+				and(
+					or(eq(appointments.clientUserId, ctx.userId), eq(appointments.enpUserId, ctx.userId)),
+					ne(appointments.sessionMode, "in_person")
+				)
+			)
 			.orderBy(desc(sessionRooms.createdAt))
 
 		return this.shapeMany(roomRows.map(r => ({ ...r.room, appointment: r.apt })))
@@ -951,7 +969,8 @@ export class SessionsService {
 		sessionRoomId: string,
 		invitedByUserId: string,
 		recipientEmail: string,
-		intendedRole?: SessionGuestIntendedRole
+		intendedRole?: SessionGuestIntendedRole,
+		appearanceMode?: SignerAppearanceMode
 	): Promise<void> {
 		const emailNorm = recipientEmail.trim().toLowerCase()
 		const [inviteeUser] = await db
@@ -963,6 +982,8 @@ export class SessionsService {
 		const inviteeUserId = inviteeUser?.id ?? null
 		const now = new Date()
 		const role = intendedRole === "principal" || intendedRole === "witness" ? intendedRole : null
+		const appearance =
+			appearanceMode === "in_person" || appearanceMode === "remote" ? appearanceMode : null
 
 		try {
 			await db
@@ -973,6 +994,7 @@ export class SessionsService {
 					inviteeUserId,
 					invitedByUserId,
 					intendedRole: role,
+					appearanceMode: appearance,
 					updatedAt: now,
 				})
 				.onConflictDoUpdate({
@@ -981,11 +1003,12 @@ export class SessionsService {
 						...(inviteeUserId ? { inviteeUserId } : {}),
 						invitedByUserId,
 						...(role ? { intendedRole: role } : {}),
+						...(appearance ? { appearanceMode: appearance } : {}),
 						updatedAt: now,
 					},
 				})
 		} catch {
-			// Fallback when `intended_role` column is not migrated yet.
+			// Fallback when `intended_role` / `appearance_mode` columns are not migrated yet.
 			await db
 				.insert(sessionRoomGuestInvites)
 				.values({

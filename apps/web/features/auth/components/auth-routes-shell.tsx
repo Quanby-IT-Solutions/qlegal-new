@@ -2,8 +2,9 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 
-import { authClient } from "@/services/better-auth/auth-client"
+import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
@@ -11,6 +12,7 @@ import {
 	readPostLoginRedirectFromQuery,
 	savePostLoginRedirect,
 } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 function PostLoginRedirectSync() {
 	const searchParams = useSearchParams()
@@ -37,7 +39,11 @@ export function AuthRoutesShell() {
 	const searchParams = useSearchParams()
 	const mode = pathname === "/register" ? "register" : "login"
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
-	const { data: session, isPending } = authClient.useSession()
+	const { data: session, isPending } = useQuery({
+		...sessionOptions,
+		staleTime: 0,
+		refetchOnMount: "always",
+	})
 	const redirectedRef = React.useRef(false)
 	const [initialSessionResolved, setInitialSessionResolved] = React.useState(false)
 	const [staleSessionIgnored, setStaleSessionIgnored] = React.useState(false)
@@ -51,16 +57,24 @@ export function AuthRoutesShell() {
 	React.useEffect(() => {
 		if (isPending || !session?.user || redirectedRef.current || staleSessionIgnored) return
 		redirectedRef.current = true
-		void ensureGuestAuthOrNavigate(router, postAuthRedirectPath, { documentReload: true })
-			.then(canSignIn => {
+		void (async () => {
+			try {
+				const canSignIn = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath, {
+					documentReload: true,
+				})
 				if (!canSignIn) return
+
+				// The session is definitively not usable, but the browser may still
+				// have stale HttpOnly cookies (e.g. after changing BETTER_AUTH_COOKIE_DOMAIN).
+				// Better Auth can reliably clear those via signOut().
+				await prepareFreshAuthSignIn()
+
 				redirectedRef.current = false
-				clearBetterAuthBrowserState()
 				setStaleSessionIgnored(true)
-			})
-			.catch(() => {
+			} catch {
 				redirectedRef.current = false
-			})
+			}
+		})()
 	}, [isPending, postAuthRedirectPath, router, session?.user, staleSessionIgnored])
 
 	// Only blank during the first session check — never on focus/refetch, or Alt-Tab

@@ -20,9 +20,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
-import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -52,9 +51,12 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
@@ -67,7 +69,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 
 interface AdminSidebarShellProps {
 	user: { name: string; email: string; image?: string | null }
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	role: SiteRole | null
 	children?: React.ReactNode
 }
@@ -78,16 +80,24 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
+	"/admin/secretaries": UserGroupIcon,
+	"/admin/branding": Settings01FreeIcons,
+	"/admin/clients": UserGroupIcon,
+	"/admin/intake": FileEditIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
+	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
+	"/admin/token-allocations": Chart01Icon,
+	"/admin/tokens": Chart01Icon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
 	"/admin/orders": FileEditIcon,
+	"/admin/enp-partner-applications": FileEditIcon,
 	"/admin/chatbot": Message01FreeIcons,
 	"/admin/cancellation-analytics": Chart01Icon,
 	"/admin/session-usage": Chart01Icon,
@@ -102,9 +112,14 @@ const adminNavGroups = [
 			"/admin/commission-applications",
 			"/admin/users",
 			"/admin/sub-orgs",
+			"/admin/secretaries",
+			"/admin/branding",
+			"/admin/clients",
+			"/admin/intake",
 			"/admin/tickets",
 			"/admin/sales-leads",
 			"/admin/orders",
+			"/admin/enp-partner-applications",
 			"/admin/chatbot",
 			"/admin/content-filter",
 			"/admin/settings",
@@ -112,13 +127,20 @@ const adminNavGroups = [
 	},
 	{
 		label: "Compliance",
-		hrefs: ["/admin/sc-sync-monitor", "/audit-trails", "/admin/compliance"],
+		hrefs: [
+			"/admin/sc-sync-monitor",
+			"/admin/identity-audit",
+			"/audit-trails",
+			"/admin/compliance",
+		],
 	},
 	{
 		label: "Reports",
 		hrefs: [
 			"/admin/payments",
 			"/admin/token-transactions",
+			"/admin/token-allocations",
+			"/admin/tokens",
 			"/admin/session-usage",
 			"/admin/cancellation-analytics",
 		],
@@ -269,7 +291,7 @@ function AdminAccountMenu({
 	role,
 }: {
 	user: { name: string; email: string; image?: string | null }
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	role: SiteRole | null
 }) {
 	const signOut = useSignOutMutation()
@@ -331,23 +353,17 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					"bg-background relative",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
+				style={firmThemeStyle(profile?.firmBranding)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<Link
-							href="/admin"
-							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
-								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-							)}
-						>
-							<LogoIcon size="sm" className="shrink-0" />
-							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-								<span className="truncate text-sm font-semibold tracking-tight">Quanby Legal</span>
-								<span className="text-primary truncate text-[11px] font-medium">Admin Portal</span>
-							</div>
-						</Link>
+						<SidebarBrandLink
+							href={"/admin" as Route}
+							portalLabel="Admin Portal"
+							brandName={profile?.firmBranding?.name}
+							logoUrl={profile?.firmBranding?.logoUrl}
+						/>
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
@@ -369,7 +385,9 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<span className="text-sm font-semibold md:hidden">
+								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+							</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />

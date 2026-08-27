@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -13,7 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -29,8 +30,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,
@@ -41,7 +44,7 @@ import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
 interface SidebarAccountMenuProps {
 	user: { name: string; email: string; image?: string | null }
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	role: Extract<SiteRole, "client" | "enp" | "attorney_enp">
 }
 
@@ -60,7 +63,8 @@ export function SidebarAccountMenu({
 	const signOut = useSignOutMutation()
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
-	const profileQ = useAuthProfileMeQuery(initialProfile)
+	const [kycGateOpen, setKycGateOpen] = React.useState(false)
+	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
@@ -70,11 +74,7 @@ export function SidebarAccountMenu({
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
-	const startEnpOnboarding = () => {
-		if (ENP_APPLY_TEMPORARILY_DISABLED) {
-			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
-			return
-		}
+	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -85,6 +85,18 @@ export function SidebarAccountMenu({
 						: "Could not start ENP setup. Try again."
 				toast.error(msg)
 			})
+	}, [bootstrap, enpSetupInProgress, router])
+
+	const startEnpOnboarding = () => {
+		if (ENP_APPLY_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
+		if (!enpSetupInProgress && profile && !isProfileKycVerified(profile.identityStatus)) {
+			setKycGateOpen(true)
+			return
+		}
+		continueEnpOnboarding()
 	}
 
 	const accountLinks = [
@@ -111,133 +123,145 @@ export function SidebarAccountMenu({
 	]
 
 	return (
-		<div className="flex shrink-0 items-center gap-2">
-			{isEnp ? (
-				<Badge
-					variant="outline"
-					className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
-				>
-					ENP Certified
-				</Badge>
-			) : (
-				<Tooltip>
-					<TooltipTrigger
+		<>
+			<div className="flex shrink-0 items-center gap-2">
+				{isEnp ? (
+					<Badge
+						variant="outline"
+						className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
+					>
+						ENP Certified
+					</Badge>
+				) : (
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<button
+									type="button"
+									id={tourAnchors.enpApplyBtn}
+									onClick={startEnpOnboarding}
+									disabled={ENP_APPLY_TEMPORARILY_DISABLED || bootstrap.isPending}
+									className={cn(
+										buttonVariants({ size: "sm" }),
+										"hidden h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
+									)}
+								/>
+							}
+						>
+							{bootstrap.isPending
+								? "Starting…"
+								: enpSetupInProgress
+									? "Continue ENP setup"
+									: "Apply as ENP"}
+						</TooltipTrigger>
+						<TooltipContent
+							side="bottom"
+							align="end"
+							className="max-w-64 flex-col items-start gap-1 p-3"
+						>
+							{ENP_APPLY_TEMPORARILY_DISABLED ? (
+								<>
+									<p className="font-semibold">Coming soon</p>
+									<p className="text-background/80 leading-relaxed">
+										{ENP_APPLY_COMING_SOON_MESSAGE}
+									</p>
+								</>
+							) : (
+								<>
+									<p className="font-semibold">Apply as ENP</p>
+									<p className="text-background/80 leading-relaxed">
+										Offer notarization, manage appointments, and registry listing after
+										certification.
+									</p>
+								</>
+							)}
+						</TooltipContent>
+					</Tooltip>
+				)}
+
+				<DropdownMenu>
+					<DropdownMenuTrigger
 						render={
-							<button
+							<Button
 								type="button"
-								id={tourAnchors.enpApplyBtn}
-								onClick={startEnpOnboarding}
-								disabled={ENP_APPLY_TEMPORARILY_DISABLED || bootstrap.isPending}
-								className={cn(
-									buttonVariants({ size: "sm" }),
-									"hidden h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
-								)}
+								variant="outline"
+								size="icon-lg"
+								className="rounded-full p-0"
+								aria-label="Open account menu"
 							/>
 						}
 					>
-						{bootstrap.isPending
-							? "Starting…"
-							: enpSetupInProgress
-								? "Continue ENP setup"
-								: "Apply as ENP"}
-					</TooltipTrigger>
-					<TooltipContent
-						side="bottom"
-						align="end"
-						className="max-w-64 flex-col items-start gap-1 p-3"
-					>
-						{ENP_APPLY_TEMPORARILY_DISABLED ? (
-							<>
-								<p className="font-semibold">Coming soon</p>
-								<p className="text-background/80 leading-relaxed">
-									{ENP_APPLY_COMING_SOON_MESSAGE}
-								</p>
-							</>
-						) : (
-							<>
-								<p className="font-semibold">Apply as ENP</p>
-								<p className="text-background/80 leading-relaxed">
-									Offer notarization, manage appointments, and registry listing after certification.
-								</p>
-							</>
-						)}
-					</TooltipContent>
-				</Tooltip>
-			)}
-
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={
-						<Button
-							type="button"
-							variant="outline"
-							size="icon-lg"
-							className="rounded-full p-0"
-							aria-label="Open account menu"
-						/>
-					}
-				>
-					<Avatar className="size-8">
-						{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
-						<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-xs font-semibold text-white">
-							{getInitials(accountName)}
-						</AvatarFallback>
-					</Avatar>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
-					<div className="px-2 py-2.5">
-						<div className="flex items-start gap-3">
-							<Avatar className="border-border size-11 border">
-								{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
-								<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-white">
-									{getInitials(accountName)}
-								</AvatarFallback>
-							</Avatar>
-							<div className="min-w-0 flex-1">
-								<p className="truncate text-sm font-semibold">{accountName}</p>
-								<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
-								<div className="mt-2 flex flex-wrap gap-1.5">
-									<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
-										{roleLabel(role)}
-									</Badge>
-									<Badge
-										variant={isKycVerified ? "secondary" : "outline"}
-										className={cn(
-											"text-[10px] font-semibold",
-											isKycVerified
-												? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-												: "text-muted-foreground"
-										)}
-									>
-										{isKycVerified ? "KYC verified" : "KYC not verified"}
-									</Badge>
+						<Avatar className="size-8">
+							{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
+							<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-xs font-semibold text-white">
+								{getInitials(accountName)}
+							</AvatarFallback>
+						</Avatar>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+						<div className="px-2 py-2.5">
+							<div className="flex items-start gap-3">
+								<Avatar className="border-border size-11 border">
+									{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
+									<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-white">
+										{getInitials(accountName)}
+									</AvatarFallback>
+								</Avatar>
+								<div className="min-w-0 flex-1">
+									<p className="truncate text-sm font-semibold">{accountName}</p>
+									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
+									<div className="mt-2 flex flex-wrap gap-1.5">
+										<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
+											{roleLabel(role)}
+										</Badge>
+										<Badge
+											variant={isKycVerified ? "secondary" : "outline"}
+											className={cn(
+												"text-[10px] font-semibold",
+												isKycVerified
+													? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+													: "text-muted-foreground"
+											)}
+										>
+											{isKycVerified ? "KYC verified" : "KYC not verified"}
+										</Badge>
+									</div>
 								</div>
 							</div>
 						</div>
-					</div>
-					<DropdownMenuSeparator />
-					{accountLinks.map(item => (
+						<DropdownMenuSeparator />
+						{accountLinks.map(item => (
+							<DropdownMenuItem
+								key={item.label}
+								className={accountMenuItemClass}
+								render={<Link href={item.href} className="gap-2" />}
+							>
+								<HugeiconsIcon icon={item.icon} className="size-4" strokeWidth={2} />
+								{item.label}
+							</DropdownMenuItem>
+						))}
+						<DropdownMenuSeparator />
 						<DropdownMenuItem
-							key={item.label}
-							className={accountMenuItemClass}
-							render={<Link href={item.href} className="gap-2" />}
+							variant="destructive"
+							className="gap-2"
+							onClick={() => signOut.mutate()}
+							disabled={signOut.isPending}
 						>
-							<HugeiconsIcon icon={item.icon} className="size-4" strokeWidth={2} />
-							{item.label}
+							<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
+							{signOut.isPending ? "Signing out..." : "Sign Out"}
 						</DropdownMenuItem>
-					))}
-					<DropdownMenuSeparator />
-					<DropdownMenuItem
-						variant="destructive"
-						className="gap-2"
-						onClick={() => signOut.mutate()}
-						disabled={signOut.isPending}
-					>
-						<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
-						{signOut.isPending ? "Signing out..." : "Sign Out"}
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</div>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			</div>
+			{profile && kycGateOpen ? (
+				<ProfileKycRequiredDialog
+					open={kycGateOpen}
+					onOpenChange={setKycGateOpen}
+					profile={profile}
+					context="applyEnp"
+					onVerified={continueEnpOnboarding}
+				/>
+			) : null}
+		</>
 	)
 }

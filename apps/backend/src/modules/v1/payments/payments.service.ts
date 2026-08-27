@@ -2,7 +2,13 @@ import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
 
-import { auditEvents, paymentIntents, paymentRefundRequests } from "@repo/db/schema"
+import {
+	appointments,
+	auditEvents,
+	enpProfiles,
+	paymentIntents,
+	paymentRefundRequests,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
@@ -195,8 +201,20 @@ export class PaymentsService {
 		return this.rowToDto(row)
 	}
 
-	async findAllForAdmin(): Promise<PaymentDto[]> {
-		const rows = await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
+	async findAllForAdmin(subOrgIds?: string[] | null): Promise<PaymentDto[]> {
+		if (subOrgIds && subOrgIds.length === 0) return []
+
+		const rows =
+			subOrgIds && subOrgIds.length > 0
+				? await db
+						.select({ intent: paymentIntents })
+						.from(paymentIntents)
+						.innerJoin(appointments, eq(paymentIntents.appointmentId, appointments.id))
+						.innerJoin(enpProfiles, eq(appointments.enpUserId, enpProfiles.userId))
+						.where(inArray(enpProfiles.subOrgId, subOrgIds))
+						.orderBy(desc(paymentIntents.createdAt))
+						.then(result => result.map(r => r.intent))
+				: await db.select().from(paymentIntents).orderBy(desc(paymentIntents.createdAt))
 		if (rows.length === 0) return []
 
 		const openRequests = await db

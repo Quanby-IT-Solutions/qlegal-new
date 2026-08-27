@@ -1,13 +1,23 @@
 import type { Metadata, Viewport } from "next"
-import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
+import { Geist, Geist_Mono, Inter } from "next/font/google"
 
+import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
 
 import "@/core/styles/globals.css"
+/** Separate entry — Turbopack can drop `@import` of theme CSS from globals after rebuilds. */
+import "@/core/styles/notarioph-theme.css"
+import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
-const figtree = Figtree({ subsets: ["latin"], variable: "--font-sans" })
+/** Brand typography: Inter as the primary sans font. */
+const inter = Inter({
+	variable: "--font-sans",
+	subsets: ["latin"],
+	weight: ["400", "500", "600", "700"],
+})
 
 const geistSans = Geist({
 	variable: "--font-geist-sans",
@@ -19,28 +29,21 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 })
 
-const poppins = Poppins({
-	variable: "--font-poppins",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
-})
-
-const montserrat = Montserrat({
-	variable: "--font-montserrat",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
-})
-
 export const metadata: Metadata = {
 	metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
 	title: {
-		default: "Quanby Legal",
-		template: "%s | Quanby Legal",
+		default: LANDING_BRAND.name,
+		template: `%s | ${LANDING_BRAND.name}`,
 	},
-	description: "Legal services platform — notarization, e-signatures, and document management.",
+	description:
+		"Quanby Legal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+	icons: {
+		icon: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
+		apple: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
+	},
 	openGraph: {
 		type: "website",
-		siteName: "Quanby Legal",
+		siteName: LANDING_BRAND.name,
 		locale: "en_PH",
 	},
 	twitter: {
@@ -51,7 +54,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0b0414" },
 	],
 }
 
@@ -61,11 +64,12 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={`${figtree.variable} scroll-smooth`} suppressHydrationWarning>
+		<html lang="en" className={`${inter.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
-				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
+				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning
 			>
+				<GoogleAnalytics measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID} />
 				<RootClientProviders>{children}</RootClientProviders>
 			</body>
 		</html>

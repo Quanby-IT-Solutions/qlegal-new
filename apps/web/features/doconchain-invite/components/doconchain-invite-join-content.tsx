@@ -89,8 +89,7 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 	const invite = resolveQ.data
 	const formDisabled = !invite || submitM.isPending
 
-	const registerHref = "/register?redirect=%2Fonboarding" as Route
-	const loginHref = "/login?redirect=%2Fonboarding" as Route
+	const loginHref = "/login?redirect=%2Fdashboard" as Route
 
 	return (
 		<div className="relative flex min-h-screen flex-col overflow-hidden">
@@ -140,9 +139,10 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 								</h1>
 								{invite ? (
 									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
-										Enter your details to join{" "}
-										<span className="text-foreground font-medium">{invite.name}</span> on Quanby
-										Legal.
+										Enter the email of an existing Quanby Legal Electronic Notary account to join{" "}
+										<span className="text-foreground font-medium">{invite.name}</span>. New emails
+										and client accounts cannot use this invite — ask a firm notary to invite a
+										client.
 									</p>
 								) : null}
 							</div>
@@ -162,31 +162,17 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 									<div className="space-y-2">
 										<p className="text-foreground text-sm font-medium">{doneMessage}</p>
 										<p className="text-muted-foreground text-sm leading-relaxed">
-											Next, create a Quanby Legal account (or sign in) with the same email to
-											continue ENP setup and notarization.
+											Sign in with this Electronic Notary account to continue with the firm.
 										</p>
 									</div>
 									<div className="flex flex-col gap-2.5">
 										<Link
-											href={registerHref}
+											href={loginHref}
 											className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
 										>
-											Create Quanby account
-										</Link>
-										<Link
-											href={loginHref}
-											className={cn(
-												buttonVariants({ variant: "outline", size: "lg" }),
-												"h-11 w-full text-base"
-											)}
-										>
-											Already have an account? Sign in
+											Sign in
 										</Link>
 									</div>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Sign in or register with the same email you used above so it matches your
-										DocOnChain membership.
-									</p>
 								</div>
 							) : (
 								<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>

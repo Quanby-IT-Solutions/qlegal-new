@@ -17,27 +17,27 @@ import {
 } from "./token-purchase"
 
 describe("token purchase validation", () => {
-	it("accepts amounts that are multiples of ₱30 within min–max", () => {
+	it("accepts amounts that are multiples of ₱50 within min–max", () => {
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MIN_PHP)).toBe(true)
-		expect(isValidTokenPurchaseAmountPhp(90)).toBe(true)
-		expect(isValidTokenPurchaseAmountPhp(300)).toBe(true)
+		expect(isValidTokenPurchaseAmountPhp(100)).toBe(true)
+		expect(isValidTokenPurchaseAmountPhp(500)).toBe(true)
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MAX_PHP)).toBe(true)
 	})
 
-	it("rejects amounts below min, above max, or not multiples of ₱30", () => {
+	it("rejects amounts below min, above max, or not multiples of ₱50", () => {
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MIN_PHP - 1)).toBe(false)
 		expect(isValidTokenPurchaseAmountPhp(1)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(100)).toBe(false)
+		expect(isValidTokenPurchaseAmountPhp(30)).toBe(false)
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MAX_PHP + 1)).toBe(false)
 		expect(isValidTokenPurchaseAmountPhp(0)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(-30)).toBe(false)
+		expect(isValidTokenPurchaseAmountPhp(-50)).toBe(false)
 	})
 
-	it("credits 1 token per ₱30 (floored)", () => {
-		expect(TOKEN_PHP_PER_TOKEN).toBe(30)
-		expect(tokensToCreditFromPurchaseAmount(30)).toBe(1)
-		expect(tokensToCreditFromPurchaseAmount(90)).toBe(3)
-		expect(tokensToCreditFromPurchaseAmount(100)).toBe(3)
+	it("credits 1 token per ₱50 (floored)", () => {
+		expect(TOKEN_PHP_PER_TOKEN).toBe(50)
+		expect(tokensToCreditFromPurchaseAmount(50)).toBe(1)
+		expect(tokensToCreditFromPurchaseAmount(150)).toBe(3)
+		expect(tokensToCreditFromPurchaseAmount(160)).toBe(3)
 		expect(tokensToCreditFromPurchaseAmount(0)).toBe(0)
 	})
 

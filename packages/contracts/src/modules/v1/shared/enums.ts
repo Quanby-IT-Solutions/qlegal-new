@@ -100,6 +100,7 @@ export const UserRoleEnum = z.enum([
 	"super_admin",
 	"sub_org_admin",
 	"secretary",
+	"warehouse",
 ])
 
 export type UserRole = z.infer<typeof UserRoleEnum>
@@ -129,4 +130,6 @@ export const HypervergeStatusEnum = z.enum([
 	"rejected",
 	"needs_review",
 	"expired",
+	"manually_approved",
+	"manually_declined",
 ])

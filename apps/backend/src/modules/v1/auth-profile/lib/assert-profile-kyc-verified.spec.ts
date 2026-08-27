@@ -2,6 +2,7 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import { assertProfileKycVerified } from "./assert-profile-kyc-verified"
+import { expireIdentityIfNeeded } from "./expire-enp-identity-if-needed"
 
 const mutableEnv = env as {
 	NODE_ENV: string
@@ -32,6 +33,12 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
+jest.mock("./expire-enp-identity-if-needed", () => ({
+	expireIdentityIfNeeded: jest.fn(async () => false),
+}))
+
+const mockExpireIdentityIfNeeded = expireIdentityIfNeeded as jest.Mock
+
 function mockSelectLimit(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const where = jest.fn().mockReturnValue({ limit })
@@ -42,6 +49,7 @@ function mockSelectLimit(rows: unknown[]) {
 describe("assertProfileKycVerified", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockExpireIdentityIfNeeded.mockResolvedValue(false)
 		mutableEnv.NODE_ENV = "test"
 		mutableEnv.SESSION_DEV_RELAX_IDENTITY = undefined
 		mutableEnv.SESSION_DEV_RELAX_CLIENT_HYPERVERGE = undefined
@@ -53,6 +61,7 @@ describe("assertProfileKycVerified", () => {
 
 		await expect(assertProfileKycVerified("user-1", "enp")).resolves.toEqual({ ok: true })
 		expect(db.select).not.toHaveBeenCalled()
+		expect(mockExpireIdentityIfNeeded).not.toHaveBeenCalled()
 	})
 
 	it("bypasses client checks when SESSION_DEV_RELAX_CLIENT_HYPERVERGE is enabled", async () => {
@@ -61,6 +70,7 @@ describe("assertProfileKycVerified", () => {
 
 		await expect(assertProfileKycVerified("user-1", "client")).resolves.toEqual({ ok: true })
 		expect(db.select).not.toHaveBeenCalled()
+		expect(mockExpireIdentityIfNeeded).not.toHaveBeenCalled()
 	})
 
 	it("does not bypass ENP checks for SESSION_DEV_RELAX_CLIENT_HYPERVERGE alone", async () => {
@@ -104,6 +114,21 @@ describe("assertProfileKycVerified", () => {
 			mockSelectLimit([{ identityStatus: "verified" }])
 
 			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({ ok: true })
+			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
+		})
+
+		it("rejects with first-signin copy after expiry flips stale verified to unverified", async () => {
+			mockExpireIdentityIfNeeded.mockResolvedValue(true)
+			mockSelectLimit([{ identityStatus: "unverified" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before starting this session.",
+			})
+			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
+			expect(mockExpireIdentityIfNeeded.mock.invocationCallOrder[0]).toBeLessThan(
+				(db.select as jest.Mock).mock.invocationCallOrder[0]
+			)
 		})
 	})
 
@@ -133,6 +158,17 @@ describe("assertProfileKycVerified", () => {
 				ok: false,
 				detail: "Complete identity verification on your Profile before booking an appointment.",
 			})
+		})
+
+		it("rejects booking with first-signin copy after expiry", async () => {
+			mockExpireIdentityIfNeeded.mockResolvedValue(true)
+			mockSelectLimit([{ identityStatus: "unverified" }])
+
+			await expect(assertProfileKycVerified("client-1", "client", "booking")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before booking an appointment.",
+			})
+			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("client-1")
 		})
 
 		it("returns ok when identityStatus is verified", async () => {

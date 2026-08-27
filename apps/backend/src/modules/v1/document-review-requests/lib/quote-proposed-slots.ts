@@ -1,5 +1,7 @@
-/** @deprecated Timeslot offers were removed; kept for older callers/tests. */
-export const QUOTE_PROPOSED_SLOT_COUNT = 0
+import { ORPCError } from "@orpc/server"
+
+/** Sub-org / firm quotes offer up to five ENP availability times. Marketplace quotes stay instant. */
+export const QUOTE_PROPOSED_SLOT_COUNT = 5
 
 export function normalizeQuoteProposedSlots(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return []
@@ -7,11 +9,41 @@ export function normalizeQuoteProposedSlots(raw: unknown): string[] {
 }
 
 /**
- * Quote timeslots are no longer collected. Accept empty input (and ignore any legacy
- * proposed times) so payment can create the meeting immediately.
+ * Persist offered meeting times for firm/sub-org quotes.
+ * Empty input keeps marketplace instant booking (meeting created on payment).
  */
-export function parseQuoteProposedSlotsForSend(_raw?: string[]): string[] {
-	return []
+export function parseQuoteProposedSlotsForSend(raw?: string[]): string[] {
+	const slots = [...new Set(normalizeQuoteProposedSlots(raw).map(slot => slot.trim()))]
+	if (slots.length === 0) return []
+	if (slots.length > QUOTE_PROPOSED_SLOT_COUNT) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: `Offer at most ${QUOTE_PROPOSED_SLOT_COUNT} available times`,
+		})
+	}
+
+	const now = Date.now()
+	for (const iso of slots) {
+		const time = Date.parse(iso)
+		if (Number.isNaN(time)) {
+			throw new ORPCError("BAD_REQUEST", { message: "Each offered time must be a valid timestamp" })
+		}
+		if (time <= now) {
+			throw new ORPCError("BAD_REQUEST", { message: "Offered times must be in the future" })
+		}
+	}
+
+	return slots
+}
+
+/** Firm / sub-org notarization quotes must offer exactly five ENP availability times. */
+export function requireFirmNotarizationQuoteSlots(raw?: string[]): string[] {
+	const slots = parseQuoteProposedSlotsForSend(raw)
+	if (slots.length !== QUOTE_PROPOSED_SLOT_COUNT) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: `Offer exactly ${QUOTE_PROPOSED_SLOT_COUNT} available times for firm notarization`,
+		})
+	}
+	return slots
 }
 
 /** Instant booking: meeting is ready as soon as the client pays / accepts. */
@@ -22,7 +54,7 @@ export function resolveInstantQuoteScheduledAt(row?: { quoteScheduledAt: Date | 
 
 /**
  * Placeholder `scheduled_at` for the quote-payment appointment before payment.
- * Uses "now" — the session becomes available immediately after payment confirms.
+ * Uses the first offered slot when present, otherwise "now".
  */
 export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 	quoteProposedSlots?: unknown
@@ -30,6 +62,12 @@ export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 	proposedSlots?: unknown
 }): Date {
 	const quoteScheduledAt = _row?.quoteScheduledAt
+	if (quoteScheduledAt) return quoteScheduledAt
+	const offered = normalizeQuoteProposedSlots(_row?.quoteProposedSlots)
+	if (offered[0]) {
+		const first = new Date(offered[0])
+		if (!Number.isNaN(first.getTime())) return first
+	}
 	return resolveInstantQuoteScheduledAt(
 		quoteScheduledAt !== null && quoteScheduledAt !== undefined ? { quoteScheduledAt } : undefined
 	)
@@ -37,8 +75,7 @@ export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 
 /**
  * Resolve the meeting time when accepting a quote.
- * Instant booking: prefer an already-locked schedule, otherwise use now.
- * `selectedSlot` is ignored (legacy clients may still send it).
+ * Offered slots require the client to pick one; otherwise booking stays instant.
  */
 export function resolveAcceptedQuoteSlot(
 	row: {
@@ -46,7 +83,20 @@ export function resolveAcceptedQuoteSlot(
 		quoteScheduledAt: Date | null
 		proposedSlots?: unknown
 	},
-	_selectedSlot?: string | null
+	selectedSlot?: string | null
 ): Date {
-	return resolveInstantQuoteScheduledAt(row)
+	if (row.quoteScheduledAt) return row.quoteScheduledAt
+
+	const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
+	if (offered.length === 0) {
+		return resolveInstantQuoteScheduledAt(row)
+	}
+
+	const selected = selectedSlot?.trim()
+	if (!selected || !offered.includes(selected)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Select one of the notary's offered meeting times",
+		})
+	}
+	return new Date(selected)
 }

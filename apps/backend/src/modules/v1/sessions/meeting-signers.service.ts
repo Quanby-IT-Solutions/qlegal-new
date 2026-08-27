@@ -3,15 +3,16 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	DocoChainSignLinkResult,
-	InitiateMeetingSigningResult,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	MarkMeetingDocumentPlotCompleteResult,
-	MarkSignedForCurrentUserResult,
-	MeetingDocumentPlotLinkResult,
-	MeetingSignerParticipant,
+import {
+	defaultSignerAppearance,
+	type DocoChainSignLinkResult,
+	type InitiateMeetingSigningResult,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type MarkMeetingDocumentPlotCompleteResult,
+	type MarkSignedForCurrentUserResult,
+	type MeetingDocumentPlotLinkResult,
+	type MeetingSignerParticipant,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -29,8 +30,13 @@ import {
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
+	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
+	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
 	DoconchainAdapterService,
+	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainSignerDeclined,
+	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import {
@@ -44,12 +50,10 @@ import {
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
+	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import {
-	assertDoconchainProjectReadyForSigning,
-	generateDoconchainSignLink,
-} from "@/services/doconchain/generate-sign-link"
+import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -77,10 +81,16 @@ import {
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import {
+	isPendingInviteSignerUserId,
+	pendingInviteSignerParticipants,
+	type GuestInviteForSignerList,
+} from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
 
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
+type SignerAppearanceMode = "in_person" | "remote"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
@@ -104,6 +114,8 @@ export class MeetingSignersService {
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
 	>()
+	/** In-memory DocOnChain decline flags for the current process (repopulated on each sync). */
+	private readonly dcDeclinedDocs = new Set<string>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
@@ -172,31 +184,27 @@ export class MeetingSignersService {
 				).map(g => g.userId)
 			: []
 
-		const invitedGuestIds = room?.id ? await this.resolveInvitedGuestUserIds(room.id) : []
+		const inviteRows = room?.id ? await this.loadGuestInviteRows(room.id) : []
+		const invitedGuestIds = await this.resolveInvitedGuestUserIdsFromRows(inviteRows)
 
 		const inviteRoleByUserId = new Map<string, "principal" | "witness">()
 		const inviteRoleByEmail = new Map<string, "principal" | "witness">()
-		if (room?.id) {
-			try {
-				const inviteRows = await db
-					.select({
-						inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
-						inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
-						intendedRole: sessionRoomGuestInvites.intendedRole,
-					})
-					.from(sessionRoomGuestInvites)
-					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
-				for (const row of inviteRows) {
-					const role =
-						row.intendedRole === "principal" || row.intendedRole === "witness"
-							? row.intendedRole
-							: null
-					if (!role) continue
-					inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
-					if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
-				}
-			} catch {
-				// `intended_role` may be missing until migration/db:push — participants still load.
+		const inviteAppearanceByUserId = new Map<string, SignerAppearanceMode>()
+		const inviteAppearanceByEmail = new Map<string, SignerAppearanceMode>()
+		for (const row of inviteRows) {
+			const role =
+				row.intendedRole === "principal" || row.intendedRole === "witness" ? row.intendedRole : null
+			if (role) {
+				inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
+				if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+			}
+			const appearance =
+				row.appearanceMode === "in_person" || row.appearanceMode === "remote"
+					? row.appearanceMode
+					: null
+			if (appearance) {
+				inviteAppearanceByEmail.set(row.inviteeEmail.trim().toLowerCase(), appearance)
+				if (row.inviteeUserId) inviteAppearanceByUserId.set(row.inviteeUserId, appearance)
 			}
 		}
 
@@ -215,14 +223,34 @@ export class MeetingSignersService {
 				inviteRoleByUserId.get(userId) ??
 				inviteRoleByEmail.get(email.trim().toLowerCase()) ??
 				(role === "client" ? ("principal" as const) : undefined)
+			const appearanceMode =
+				inviteAppearanceByUserId.get(userId) ??
+				inviteAppearanceByEmail.get(email.trim().toLowerCase()) ??
+				(apt.sessionMode === "hybrid"
+					? defaultSignerAppearance({
+							sessionMode: "hybrid",
+							isAppointmentClient: userId === apt.clientUserId,
+							isEnp: userId === apt.enpUserId,
+						})
+					: undefined)
 			out.push({
 				userId,
 				displayName: names.get(userId) ?? "Participant",
 				email,
 				role,
 				...(intendedSignerRole ? { intendedSignerRole } : {}),
+				...(appearanceMode ? { appearanceMode } : {}),
 			})
 		}
+
+		const existingEmailsLower = new Set(out.map(p => p.email.trim().toLowerCase()))
+		out.push(
+			...pendingInviteSignerParticipants({
+				existingEmailsLower,
+				invites: inviteRows,
+				sessionMode: apt.sessionMode,
+			})
+		)
 		return out
 	}
 
@@ -241,6 +269,7 @@ export class MeetingSignersService {
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
 				signingOrder: meetingSignatureRequests.signingOrder,
+				appearanceMode: meetingSignatureRequests.appearanceMode,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -256,6 +285,10 @@ export class MeetingSignersService {
 				userId: r.signerUserId,
 				role: r.signerRole as MeetingSignerRole,
 				signingOrder: r.signingOrder,
+				appearanceMode:
+					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+						? r.appearanceMode
+						: null,
 			})),
 		}
 	}
@@ -264,7 +297,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		signers: { userId: string; role: MeetingSignerRole }[],
+		signers: { userId: string; role: MeetingSignerRole; appearanceMode?: SignerAppearanceMode }[],
 		options?: { preservePlottedProject?: boolean }
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -301,10 +334,14 @@ export class MeetingSignersService {
 		const hadPlotted = Boolean(quicksignProject.plotCompletedAt)
 
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
-		const participantIds = new Set(participants.map(p => p.userId))
+		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
 		for (const s of signers) {
-			if (!participantIds.has(s.userId)) {
-				throw new ORPCError("BAD_REQUEST", { message: "All signers must be meeting participants" })
+			if (isPendingInviteSignerUserId(s.userId) || !participantIds.has(s.userId)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: isPendingInviteSignerUserId(s.userId)
+						? "That invitee must join (or have an account) before they can be assigned as a signer"
+						: "All signers must be meeting participants",
+				})
 			}
 		}
 
@@ -319,13 +356,24 @@ export class MeetingSignersService {
 
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
-			? [{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole }]
+			? [
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
+				]
 			: [
 					...nonEnp.map(s => ({
 						userId: s.userId,
 						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+						appearanceMode: s.appearanceMode,
 					})),
-					{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole },
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
 				]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
@@ -363,11 +411,23 @@ export class MeetingSignersService {
 			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
 			const preSignedPartyAlreadySigned =
 				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
+			const appearanceMode =
+				role === "notary"
+					? null
+					: s.appearanceMode === "in_person" || s.appearanceMode === "remote"
+						? s.appearanceMode
+						: apt.sessionMode === "hybrid"
+							? defaultSignerAppearance({
+									sessionMode: "hybrid",
+									isAppointmentClient: s.userId === apt.clientUserId,
+								})
+							: null
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
+				appearanceMode,
 				signingOrder: order,
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
@@ -492,7 +552,8 @@ export class MeetingSignersService {
 	async listMeetingDocumentSigners(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
-		documentId: string
+		documentId: string,
+		opts?: { awaitDoconchainSync?: boolean }
 	): Promise<ListMeetingDocumentSignersResult> {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
@@ -524,6 +585,7 @@ export class MeetingSignersService {
 					signingOrder: meetingSignatureRequests.signingOrder,
 					status: meetingSignatureRequests.status,
 					signedAt: meetingSignatureRequests.signedAt,
+					appearanceMode: meetingSignatureRequests.appearanceMode,
 				})
 				.from(meetingSignatureRequests)
 				.where(
@@ -534,47 +596,46 @@ export class MeetingSignersService {
 				)
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		const rows = await loadSignatureRows()
-
-		const hasUnsigned = rows.some(r => r.status !== "signed")
-		const sessionPollsDoconchain = apt.status === "in_session" || apt.status === "confirmed"
+		let rows = await loadSignatureRows()
+		const declineKey = `${apt.id}:${documentId}`
 
 		if (
+			opts?.awaitDoconchainSync &&
 			projectUuid &&
-			hasUnsigned &&
-			sessionPollsDoconchain &&
-			!this.isDcSignerSyncThrottled(apt.id, documentId)
+			(apt.status === "in_session" || apt.status === "confirmed") &&
+			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
-				this.markDcSignerSyncRan(apt.id, documentId)
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
-				// Return DB signer rows immediately; DocOnChain can be slow or time out (504).
-				void this.syncMeetingSignaturesFromDoconchain(
+				await this.syncMeetingSignaturesFromDoconchain(
 					apt.id,
 					documentId,
 					projectUuid,
 					enp.email,
 					apt.enpUserId
-				).then(async () => {
-					if (quicksignProjectId && !preSignedForSync) {
-						try {
-							await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
-						} catch (e) {
-							const msg = e instanceof Error ? e.message : String(e)
-							this.log.warn(
-								`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
-							)
-						}
+				)
+				if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
+					try {
+						await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.warn(
+							`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
+						)
 					}
-				})
+				}
+				rows = await loadSignatureRows()
+				qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
 			}
 		}
 
 		const userIds = rows.map(r => r.signerUserId)
-		const emails = await this.loadEmails(userIds)
-		const names = await this.loadDisplayNames(userIds)
+		const [emails, names] = await Promise.all([
+			this.loadEmails(userIds),
+			this.loadDisplayNames(userIds),
+		])
 
 		const qsSignerCount = qs
 			? (
@@ -607,18 +668,23 @@ export class MeetingSignersService {
 				role: r.signerRole as MeetingSignerRole,
 				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
 				status,
+				appearanceMode:
+					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+						? r.appearanceMode
+						: null,
 			}
 		})
 
 		const signedCount = signers.filter(s => s.status === "signed").length
 		const totalCount = signers.length
-		const completed = totalCount > 0 && signedCount === totalCount
+		const doconchainDeclined = this.dcDeclinedDocs.has(declineKey)
+		const completed = !doconchainDeclined && totalCount > 0 && signedCount === totalCount
 
 		// Do not resolve vault PDF URLs here — that blocks the meeting UI. View/Download use
 		// GET …/notarized-pdf on demand; background job copies the sealed file into our storage.
 		const notarizedDocumentUrl: string | null = null
 
-		if (completed && qs?.id) {
+		if (completed && qs?.id && !doconchainDeclined) {
 			const quicksignProjectId = qs.id
 			// REN meeting: all signers done in meeting_signature_requests — mark the linked
 			// DocOnChain project complete (not the standalone IEN QuickSign queue).
@@ -645,23 +711,7 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		if (qs?.id) {
-			await ensureReviewFileQuicksignLink(qs.id)
-		}
-		const isPreSignedForPdf = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: false
-		let notarizedPdfReady = false
-		if ((completed || isPreSignedForPdf) && qs?.id && sessionPollsDoconchain) {
-			try {
-				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(qs.id)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.debug(
-					`Meeting notarized PDF readiness probe skipped project=${qs.id}: ${msg.slice(0, 120)}`
-				)
-			}
-		}
+		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
 
 		return {
 			signers,
@@ -677,6 +727,7 @@ export class MeetingSignersService {
 			notarizedStoredInDb,
 			notarizedPdfReady,
 			documentPassword: qs?.documentPassword?.trim() || null,
+			doconchainDeclined,
 		}
 	}
 
@@ -755,8 +806,21 @@ export class MeetingSignersService {
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
-			const details = await this.dc.getProjectDetails({ token, projectUuid })
+			const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
 			if (!details?.signers.length) return false
+
+			const declineKey = `${appointmentId}:${documentFileId}`
+			if (isDoconchainEnvelopeDeclined(details)) {
+				this.dcDeclinedDocs.add(declineKey)
+				await this.revertMeetingSignaturesAfterDoconchainDecline({
+					appointmentId,
+					documentFileId,
+					qsId: qsRow?.id ?? null,
+					plotCompletedAt: qsRow?.plotCompletedAt ?? null,
+				})
+				return false
+			}
+			this.dcDeclinedDocs.delete(declineKey)
 
 			const [apt] = await db
 				.select({ confirmedAt: appointments.confirmedAt, createdAt: appointments.createdAt })
@@ -801,6 +865,7 @@ export class MeetingSignersService {
 				}
 
 				if (isPreSignedEnpDc && row.signerRole === "notary") {
+					if (isDoconchainSignerDeclined(dcSigner?.status)) continue
 					if (!qsRow?.plotCompletedAt || !sessionStartedAt) continue
 					const acceptedSignedAt = resolvePreSignedNotarySignedAt({
 						sessionStartedAt,
@@ -818,11 +883,11 @@ export class MeetingSignersService {
 					continue
 				}
 
-				if (!dcSigner?.signedAt) continue
+				if (!dcSigner || !isDoconchainSignerFinished(dcSigner)) continue
 
 				await db
 					.update(meetingSignatureRequests)
-					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+					.set({ status: "signed", signedAt: dcSigner.signedAt ?? now, updatedAt: now })
 					.where(eq(meetingSignatureRequests.id, row.id))
 				anyNewlySigned = true
 			}
@@ -856,6 +921,133 @@ export class MeetingSignersService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Meeting DC signer sync skipped: ${msg.slice(0, 160)}`)
 			return false
+		}
+	}
+
+	async revertMeetingSignaturesAfterDoconchainDecline(args: {
+		appointmentId: string
+		documentFileId: string
+		qsId: string | null
+		plotCompletedAt: Date | null
+	}): Promise<void> {
+		const now = new Date()
+		await db
+			.update(meetingSignatureRequests)
+			.set({ status: "pending", signedAt: null, updatedAt: now })
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentFileId)
+				)
+			)
+
+		if (args.qsId) {
+			const nextStatus = args.plotCompletedAt ? "pending_signatures" : "draft"
+			await db
+				.update(quicksignProjects)
+				.set({ status: nextStatus, completedAt: null, updatedAt: now })
+				.where(eq(quicksignProjects.id, args.qsId))
+			await db
+				.update(quicksignSigners)
+				.set({ signedAt: null, updatedAt: now })
+				.where(eq(quicksignSigners.projectId, args.qsId))
+			this.completedBackgroundJobsScheduled.delete(args.qsId)
+		}
+
+		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentFileId)
+		this.log.warn(
+			`DocOnChain envelope declined — reverted local signatures appointment=${args.appointmentId} document=${args.documentFileId}`
+		)
+	}
+
+	private async loadDoconchainDetailsForMeeting(enpEmail: string, projectUuid: string) {
+		const token = await this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
+		return this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
+	}
+
+	private async assertDoconchainEnvelopeNotDeclined(args: {
+		appointmentId: string
+		documentId: string
+		projectUuid: string
+		enpEmail: string
+		qsId: string | null
+		plotCompletedAt: Date | null
+	}): Promise<NonNullable<Awaited<ReturnType<DoconchainAdapterService["getProjectDetails"]>>>> {
+		const details = await this.loadDoconchainDetailsForMeeting(args.enpEmail, args.projectUuid)
+		if (!details) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Could not load this document from DocOnChain. Try again.",
+			})
+		}
+		const declineKey = `${args.appointmentId}:${args.documentId}`
+		if (isDoconchainEnvelopeDeclined(details)) {
+			this.dcDeclinedDocs.add(declineKey)
+			await this.revertMeetingSignaturesAfterDoconchainDecline({
+				appointmentId: args.appointmentId,
+				documentFileId: args.documentId,
+				qsId: args.qsId,
+				plotCompletedAt: args.plotCompletedAt,
+			})
+			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
+		}
+		this.dcDeclinedDocs.delete(declineKey)
+		return details
+	}
+
+	private async throwIfDoconchainEnvelopeDeclined(args: {
+		appointmentId: string
+		documentId: string
+		projectUuid: string
+		enpEmail: string
+		qsId: string | null
+		plotCompletedAt: Date | null
+	}): Promise<void> {
+		try {
+			const details = await this.loadDoconchainDetailsForMeeting(args.enpEmail, args.projectUuid)
+			if (!details) return
+			if (!isDoconchainEnvelopeDeclined(details)) {
+				this.dcDeclinedDocs.delete(`${args.appointmentId}:${args.documentId}`)
+				return
+			}
+			this.dcDeclinedDocs.add(`${args.appointmentId}:${args.documentId}`)
+			await this.revertMeetingSignaturesAfterDoconchainDecline({
+				appointmentId: args.appointmentId,
+				documentFileId: args.documentId,
+				qsId: args.qsId,
+				plotCompletedAt: args.plotCompletedAt,
+			})
+			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`DocOnChain decline check skipped: ${msg.slice(0, 160)}`)
+		}
+	}
+
+	private async assertDoconchainAllowsMarkSigned(args: {
+		appointmentId: string
+		documentId: string
+		projectUuid: string
+		enpEmail: string
+		signerEmail: string
+		qsId: string
+		plotCompletedAt: Date | null
+	}): Promise<void> {
+		const details = await this.assertDoconchainEnvelopeNotDeclined({
+			appointmentId: args.appointmentId,
+			documentId: args.documentId,
+			projectUuid: args.projectUuid,
+			enpEmail: args.enpEmail,
+			qsId: args.qsId,
+			plotCompletedAt: args.plotCompletedAt,
+		})
+		const emailNorm = args.signerEmail.trim().toLowerCase()
+		const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
+		if (!dcSigner || !isDoconchainSignerFinished(dcSigner)) {
+			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE })
 		}
 	}
 
@@ -1086,6 +1278,10 @@ export class MeetingSignersService {
 			apt.enpUserId
 		)
 
+		if (this.dcDeclinedDocs.has(`${apt.id}:${documentId}`)) {
+			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
+		}
+
 		const rows = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
@@ -1258,6 +1454,10 @@ export class MeetingSignersService {
 			apt.enpUserId
 		)
 
+		if (this.dcDeclinedDocs.has(`${apt.id}:${documentId}`)) {
+			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
+		}
+
 		const rows = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
@@ -1382,6 +1582,17 @@ export class MeetingSignersService {
 			})
 		}
 
+		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+			await this.throwIfDoconchainEnvelopeDeclined({
+				appointmentId: apt.id,
+				documentId,
+				projectUuid,
+				enpEmail: enp.email,
+				qsId: qs?.id ?? null,
+				plotCompletedAt: qs?.plotCompletedAt ?? null,
+			})
+		}
+
 		try {
 			if (usesDocusignForLiveSigning(qs?.signingMode)) {
 				const displayName =
@@ -1413,6 +1624,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
+				this.logMeetingSignLink({ projectUuid, signerEmail, link })
 				return { projectUuid, link, kind: "sign" }
 			}
 
@@ -1429,6 +1641,7 @@ export class MeetingSignersService {
 				signerEmail,
 				enpEmail: enp.email,
 			})
+			this.logMeetingSignLink({ projectUuid, signerEmail, link })
 			return { projectUuid, link, kind: "sign" }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -1486,6 +1699,17 @@ export class MeetingSignersService {
 			})
 		}
 
+		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+			await this.throwIfDoconchainEnvelopeDeclined({
+				appointmentId: apt.id,
+				documentId,
+				projectUuid,
+				enpEmail: enp.email,
+				qsId: qs?.id ?? null,
+				plotCompletedAt: qs?.plotCompletedAt ?? null,
+			})
+		}
+
 		try {
 			if (usesDocusignForLiveSigning(qs?.signingMode)) {
 				const displayName =
@@ -1517,6 +1741,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
+				this.logMeetingSignLink({ projectUuid, signerEmail: email, link: signLink })
 				return { signLink }
 			}
 
@@ -1533,6 +1758,7 @@ export class MeetingSignersService {
 				signerEmail: email,
 				enpEmail: enp.email,
 			})
+			this.logMeetingSignLink({ projectUuid, signerEmail: email, link: signLink })
 			return { signLink }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -1670,10 +1896,9 @@ export class MeetingSignersService {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
 
-			// Drop stale ENP tokens so the first tab open does not land on DC ?action=login.
-			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
-			// (Digital Certificate NONE / SAVE disabled) on the first open.
-			this.dc.clearTokenCacheForEmail(enp.email)
+			// Reuse the cached ENP token. Clearing it here mints a new DC login and
+			// invalidates the browser session from the previous plot → SESSION ENDED.
+			// generateDoconchainPlotLink remints only after 401.
 
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).
 			if (qs && !qs.plotCompletedAt && qs.id) {
@@ -1761,6 +1986,17 @@ export class MeetingSignersService {
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
+			if (qs?.id && !qs.plotCompletedAt && isDoconchainProjectAlreadySentError(msg)) {
+				await this.persistPlotCompleteAndNotify({
+					quicksignProjectId: qs.id,
+					appointmentId: apt.id,
+					documentId,
+				})
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Signature fields were already sent in DocOnChain. The document was marked ready for signing; refresh if the signer view does not update.",
+				})
+			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
 			})
@@ -1790,6 +2026,7 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
 		}
 		if (qs.plotCompletedAt) {
+			await this.emitMeetingSigningUpdated(apt.id, documentId)
 			return { ok: true, plotCompletedAt: qs.plotCompletedAt.toISOString() }
 		}
 		this.requireMeetingDoconchainProjectUuid(qs)
@@ -1854,16 +2091,12 @@ export class MeetingSignersService {
 					message: `Could not finalize DocuSign envelope after plotting: ${msg.slice(0, 240)}`,
 				})
 			}
-			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({
-					plotCompletedAt: now,
-					status: "pending_signatures",
-					updatedAt: now,
-				})
-				.where(eq(quicksignProjects.id, qs.id))
-			return { ok: true, plotCompletedAt: now.toISOString() }
+			const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+				quicksignProjectId: qs.id,
+				appointmentId: apt.id,
+				documentId,
+			})
+			return { ok: true, plotCompletedAt }
 		}
 
 		try {
@@ -1881,22 +2114,19 @@ export class MeetingSignersService {
 			})
 		}
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
-		try {
-			await assertDoconchainProjectReadyForSigning(this.dc, {
-				ownerEmail: enp.email,
-				projectUuid,
-			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 280) })
-		}
+		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+			quicksignProjectId: qs.id,
+			appointmentId: apt.id,
+			documentId,
+		})
+		return { ok: true, plotCompletedAt }
+	}
 
+	private async persistPlotCompleteAndNotify(args: {
+		quicksignProjectId: string
+		appointmentId: string
+		documentId: string
+	}): Promise<string> {
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
@@ -1905,9 +2135,9 @@ export class MeetingSignersService {
 				status: "pending_signatures",
 				updatedAt: now,
 			})
-			.where(eq(quicksignProjects.id, qs.id))
-
-		return { ok: true, plotCompletedAt: now.toISOString() }
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
+		return now.toISOString()
 	}
 
 	async markSignedForCurrentUser(
@@ -1941,12 +2171,36 @@ export class MeetingSignersService {
 		}
 
 		let signerStatus = row.status
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+
+		if (projectUuid && qs && !usesDocusignForLiveSigning(qs.signingMode)) {
+			const email = (await this.loadEmails([ctx.userId])).get(ctx.userId)?.trim().toLowerCase()
+			const enp = await this.loadEnpRow(apt.enpUserId)
+			if (!enp?.email) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "ENP profile email is required to verify DocOnChain signing",
+				})
+			}
+			if (!email) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Your account email is required to verify DocOnChain signing",
+				})
+			}
+			await this.assertDoconchainAllowsMarkSigned({
+				appointmentId: apt.id,
+				documentId,
+				projectUuid,
+				enpEmail: enp.email,
+				signerEmail: email,
+				qsId: qs.id,
+				plotCompletedAt: qs.plotCompletedAt,
+			})
+		}
+
 		if (signerStatus === "signed") {
 			return { ok: true }
 		}
-
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
 
 		if (projectUuid && qs && usesDocusignForLiveSigning(qs.signingMode)) {
 			try {
@@ -2136,6 +2390,36 @@ export class MeetingSignersService {
 		}
 	}
 
+	private logMeetingSignLink(args: {
+		projectUuid: string
+		signerEmail: string
+		link: string
+	}): void {
+		const sanitizedForLog = (() => {
+			try {
+				const u = new URL(args.link)
+				const hasApiTrue = u.searchParams.get("api") === "true"
+				const hasToken =
+					u.searchParams.has("token") ||
+					u.searchParams.has("api_token") ||
+					u.searchParams.has("apiToken")
+
+				// Never log token values.
+				u.searchParams.delete("token")
+				u.searchParams.delete("api_token")
+				u.searchParams.delete("apiToken")
+
+				return { url: u.toString(), hasApiTrue, hasToken }
+			} catch {
+				return { url: "(invalid url)", hasApiTrue: false, hasToken: false }
+			}
+		})()
+
+		this.log.log(
+			`DC sign link (meeting) project=${args.projectUuid} signer=${args.signerEmail} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
+		)
+	}
+
 	/** Applies to principal, witness, guest, and notary — signing order is enforced for everyone. */
 	private async assertMeetingSignerCanSignNow(args: {
 		appointmentId: string
@@ -2185,6 +2469,7 @@ export class MeetingSignersService {
 			projectUuid: args.projectUuid,
 			signerEmail: args.signerEmail,
 			projectOwnerEmail: args.enpEmail,
+			assertReady: true,
 		})
 	}
 
@@ -2658,15 +2943,51 @@ export class MeetingSignersService {
 		return row
 	}
 
-	private async resolveInvitedGuestUserIds(sessionRoomId: string): Promise<string[]> {
-		const inviteRows = await db
-			.select({
-				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
-				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
-			})
-			.from(sessionRoomGuestInvites)
-			.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+	private async loadGuestInviteRows(sessionRoomId: string): Promise<GuestInviteForSignerList[]> {
+		try {
+			return await db
+				.select({
+					id: sessionRoomGuestInvites.id,
+					inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+					inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+					intendedRole: sessionRoomGuestInvites.intendedRole,
+					appearanceMode: sessionRoomGuestInvites.appearanceMode,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+		} catch {
+			try {
+				const rows = await db
+					.select({
+						id: sessionRoomGuestInvites.id,
+						inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+						inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+						intendedRole: sessionRoomGuestInvites.intendedRole,
+					})
+					.from(sessionRoomGuestInvites)
+					.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+				return rows.map(row => ({ ...row, appearanceMode: null }))
+			} catch {
+				try {
+					const rows = await db
+						.select({
+							id: sessionRoomGuestInvites.id,
+							inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+							inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+						})
+						.from(sessionRoomGuestInvites)
+						.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+					return rows.map(row => ({ ...row, intendedRole: null, appearanceMode: null }))
+				} catch {
+					return []
+				}
+			}
+		}
+	}
 
+	private async resolveInvitedGuestUserIdsFromRows(
+		inviteRows: GuestInviteForSignerList[]
+	): Promise<string[]> {
 		const resolved: string[] = []
 		for (const row of inviteRows) {
 			if (row.inviteeUserId) {
@@ -2676,7 +2997,7 @@ export class MeetingSignersService {
 			const [user] = await db
 				.select({ id: users.id })
 				.from(users)
-				.where(sql`lower(${users.email}) = ${row.inviteeEmail}`)
+				.where(sql`lower(${users.email}) = ${row.inviteeEmail.trim().toLowerCase()}`)
 				.limit(1)
 			if (user) resolved.push(user.id)
 		}

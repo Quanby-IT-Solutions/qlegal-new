@@ -7,6 +7,7 @@ import type {
 	IenAttestationRole,
 	NotarialAttestationActType,
 	NotarialAttestationSigningMode,
+	SignerAppearanceMode,
 } from "@repo/contracts"
 
 import {
@@ -32,11 +33,15 @@ interface RenSessionAttestationPanelProps {
 	notarizationType: NotarialAttestationActType
 	sessionMode: Appointment["sessionMode"]
 	signingMode?: NotarialAttestationSigningMode
+	appearanceMode?: SignerAppearanceMode | null
 	className?: string
 	compact?: boolean
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
 	disabled?: boolean
+	/** Backend-resolved template text. When omitted, falls back to the shared system default. */
+	attestationText?: string
+	recordedAcknowledgmentText?: string
 }
 
 /** Loads checkbox state from sessionStorage so HyperVerge redirects keep the ack. */
@@ -76,21 +81,30 @@ export function RenSessionAttestationPanel({
 	notarizationType,
 	sessionMode,
 	signingMode = "live",
+	appearanceMode,
 	className,
 	compact = false,
 	acknowledged,
 	onAcknowledgedChange,
 	disabled = false,
+	attestationText,
+	recordedAcknowledgmentText,
 }: RenSessionAttestationPanelProps) {
 	if (!roleNeedsRenAttestation({ role, notarizationType })) return null
 
-	const attestationText = resolveRenAttestationText({
-		notarizationType,
-		sessionMode,
-		role,
-		signingMode,
-	})
-	if (!attestationText.trim()) return null
+	const resolvedText =
+		attestationText?.trim() ||
+		resolveRenAttestationText({
+			notarizationType,
+			sessionMode,
+			role,
+			signingMode,
+			appearanceMode,
+		})
+	if (!resolvedText.trim()) return null
+
+	const sessionLabel =
+		sessionMode === "hybrid" ? "hybrid" : sessionMode === "in_person" ? "in-person" : "remote"
 
 	return (
 		<Card className={cn("h-full", className)}>
@@ -98,9 +112,8 @@ export function RenSessionAttestationPanel({
 				<CardHeader>
 					<CardTitle className="text-base">Notarial acknowledgment</CardTitle>
 					<CardDescription>
-						Confirm the statement for this {sessionMode === "remote" ? "remote" : "hybrid"} session
-						before entering the meeting. The same acknowledgment is used when the notarial book
-						records DocOnChain signatures.
+						Confirm the statement for this {sessionLabel} session before entering the meeting. The
+						same acknowledgment is used when the notarial book records DocOnChain signatures.
 					</CardDescription>
 				</CardHeader>
 			) : null}
@@ -108,12 +121,15 @@ export function RenSessionAttestationPanel({
 				<IenAttestationPrompt
 					role={role}
 					notarizationType={notarizationType}
-					attestationText={attestationText}
+					attestationText={resolvedText}
+					recordedAcknowledgmentText={recordedAcknowledgmentText}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={disabled}
 					layout="stack"
 					compact={compact}
+					hideHeading
+					unframed
 				/>
 			</CardContent>
 		</Card>

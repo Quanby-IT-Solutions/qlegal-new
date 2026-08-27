@@ -24,8 +24,16 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.license,
 			title: "Account type",
 			content:
-				"Confirms your role on the platform. As an Electronic Notary Public (ENP) you get access to appointments, your notarial book, and document signing.",
+				"Your ENP badge confirms your account type. Hover it any time to see what this role unlocks on the platform.",
 			selector: `#${tourAnchors.profileAccountType}`,
+		},
+		{
+			...sectionStepOptions,
+			icon: tourIcon.creditCard,
+			title: "Available tokens",
+			content:
+				"This balance is used for identity checks, LiveKit session usage, and notarized documents. Use Buy Tokens when you need to top up.",
+			selector: `#${tourAnchors.profileTokens}`,
 		},
 		{
 			...sectionStepOptions,
@@ -146,6 +154,14 @@ export const enpProfileTour: Tour = {
 			content:
 				"The territorial jurisdiction where you are commissioned to perform notarial acts (e.g. a specific city or province).",
 			selector: `#${tourAnchors.profileNcCommission}`,
+		},
+		{
+			...sectionStepOptions,
+			icon: tourIcon.document,
+			title: "Attestation text",
+			content:
+				"Manage the checkbox statements shown during notarial signing. Use the session tabs and act cards to edit the exact statement for each scenario.",
+			selector: `#${tourAnchors.profileAttestationText}`,
 		},
 		{
 			...sectionStepOptions,

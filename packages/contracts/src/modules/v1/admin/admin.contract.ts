@@ -16,6 +16,8 @@ import {
 	AdminChatbotOcrExtractSchema,
 	AdminChatbotOcrUploadIdSchema,
 	AdminCreateChatbotKnowledgeItemSchema,
+	AdminCreateSecretaryInputSchema,
+	AdminCreateSecretaryResultSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -36,6 +38,9 @@ import {
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
+	AdminEnpPartnerApplicationIdSchema,
+	AdminEnpPartnerApplicationSchema,
+	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -43,6 +48,9 @@ import {
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListEnpPartnerApplicationsInputSchema,
+	AdminListEnpPartnerApplicationsResultSchema,
+	AdminListFirmClientInvitesSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
@@ -52,6 +60,8 @@ import {
 	AdminListTicketsResultSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
+	AdminListUsersInputSchema,
+	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
@@ -60,10 +70,12 @@ import {
 	AdminRefundRequestIdSchema,
 	AdminRegistryOversightEntrySchema,
 	AdminRejectRefundRequestSchema,
-	AdminReviewIdentitySchema,
+	AdminResendSubOrgAdminInviteResultSchema,
+	AdminResendSubOrgAdminInviteSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
+	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
@@ -73,6 +85,7 @@ import {
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
+	AdminUpdateEnpPartnerApplicationStatusSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
@@ -99,10 +112,40 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/users",
-			summary: "List all users (admin)",
+			summary: "List users in paginated batches (admin)",
 			tags: ["Admin"],
 		})
-		.output(z.array(AdminUserSchema)),
+		.input(AdminListUsersInputSchema)
+		.output(AdminListUsersResultSchema),
+
+	listSecretaries: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretaries",
+			summary: "List secretary accounts (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminSecretarySchema)),
+
+	createSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries",
+			summary: "Create a secretary account with temporary credentials (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateSecretaryInputSchema)
+		.output(AdminCreateSecretaryResultSchema),
+
+	deactivateSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/deactivate",
+			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
 
 	listTickets: oc
 		.route({
@@ -194,6 +237,36 @@ export const adminContract = {
 		.input(AdminUpdatePartnerOrderStatusSchema)
 		.output(AdminPartnerOrderSchema),
 
+	listEnpPartnerApplications: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications",
+			summary: "List ENP partner network applications (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListEnpPartnerApplicationsInputSchema)
+		.output(AdminListEnpPartnerApplicationsResultSchema),
+
+	getEnpPartnerApplication: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications/{id}",
+			summary: "Get ENP partner network application detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminEnpPartnerApplicationIdSchema)
+		.output(AdminEnpPartnerApplicationSchema),
+
+	updateEnpPartnerApplicationStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-partner-applications/status",
+			summary: "Update ENP partner network application status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateEnpPartnerApplicationStatusSchema)
+		.output(AdminEnpPartnerApplicationSchema),
+
 	updateUserRole: oc
 		.route({
 			method: "PUT",
@@ -218,20 +291,10 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/identity-audits",
-			summary: "List identity verification audits",
+			summary: "List identity verification records waiting on HyperVerge or already decided",
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
-
-	reviewIdentity: oc
-		.route({
-			method: "POST",
-			path: "/admin/identity-audits/review",
-			summary: "Review identity verification",
-			tags: ["Admin"],
-		})
-		.input(AdminReviewIdentitySchema)
-		.output(AdminIdentityAuditSchema),
 
 	scSyncStatus: oc
 		.route({
@@ -486,6 +549,16 @@ export const adminContract = {
 		.input(AdminDoconchainSubOrgInviteEnsureSchema)
 		.output(AdminDoconchainSubOrgInviteSchema),
 
+	resendSubOrgAdminInvite: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/admin-invite/resend",
+			summary: "Resend the set-password invite email for a sub-org admin",
+			tags: ["Admin"],
+		})
+		.input(AdminResendSubOrgAdminInviteSchema)
+		.output(AdminResendSubOrgAdminInviteResultSchema),
+
 	moveDoconchainOrgMember: oc
 		.route({
 			method: "POST",
@@ -546,6 +619,16 @@ export const adminContract = {
 		})
 		.input(AdminSubOrgUpdateSchema)
 		.output(SubOrgSchema),
+
+	listFirmClientInvites: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-clients/invites",
+			summary: "List firm client invites for a sub-organization",
+			tags: ["Admin"],
+		})
+		.input(AdminListFirmClientInvitesSchema)
+		.output(z.array(AdminFirmClientInviteSchema)),
 
 	softDeleteSubOrg: oc
 		.route({

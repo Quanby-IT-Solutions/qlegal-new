@@ -70,7 +70,10 @@ export const getSession = cache(async (): Promise<AuthSession | null> => {
 		return null
 	}
 	const outcome = await fetchSessionOutcome(cookieHeader)
-	return outcome.kind === "authenticated" ? outcome.session : null
+	if (outcome.kind === "authenticated") {
+		return outcome.session
+	}
+	return null
 })
 
 /**

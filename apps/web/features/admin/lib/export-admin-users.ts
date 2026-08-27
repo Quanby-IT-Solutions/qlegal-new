@@ -2,6 +2,10 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
+import { normalizePhilippineMobile } from "@/core/lib/phone-input"
+
+const EXPORT_EMPTY = "—"
+
 const ROLE_LABELS: Record<UserRole, string> = {
 	admin: "Admin",
 	super_admin: "Super Admin",
@@ -9,12 +13,14 @@ const ROLE_LABELS: Record<UserRole, string> = {
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
 	secretary: "Secretary",
+	warehouse: "Warehouse",
 }
 
 export type AdminUsersExportMeta = {
 	search: string
 	roleFilter: UserRole | "all"
 	datePresetLabel: string
+	certificateFilterLabel: string
 	showDeactivated: boolean
 }
 
@@ -35,20 +41,22 @@ type ExportRow = {
 function formatCreatedAt(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso.slice(0, 16)
-	return d.toLocaleString(undefined, {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "numeric",
-		minute: "2-digit",
-	})
+	const pad = (part: number) => String(part).padStart(2, "0")
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Normalize Philippine mobiles to E.164 for export; keep trimmed raw value when unknown. */
+export function formatExportPhone(phone: string | null | undefined): string {
+	const trimmed = phone?.trim()
+	if (!trimmed) return EXPORT_EMPTY
+	return normalizePhilippineMobile(trimmed) ?? trimmed
 }
 
 function toExportRows(users: AdminUser[]): ExportRow[] {
 	return users.map(user => ({
 		name: user.name,
 		email: user.email,
-		phone: user.phone?.trim() || "—",
+		phone: formatExportPhone(user.phone),
 		userId: user.id,
 		createdAt: formatCreatedAt(user.createdAt),
 		role: ROLE_LABELS[user.role] ?? user.role,
@@ -70,6 +78,32 @@ function escapeCsvField(value: string): string {
 	return value
 }
 
+/** Force Excel to treat phone cells as text (avoids dropped leading zeros and + stripping). */
+export function escapeCsvPhoneField(value: string): string {
+	if (value === EXPORT_EMPTY) return escapeCsvField(value)
+	return `"${`\t${value.replace(/"/g, '""')}`}"`
+}
+
+function toCsvRow(row: ExportRow): string {
+	const fields = [
+		row.name,
+		row.email,
+		row.phone,
+		row.userId,
+		row.createdAt,
+		row.role,
+		row.account,
+		row.identity,
+		row.auditAccess,
+		row.scStatus,
+		row.certificateId,
+	]
+
+	return fields
+		.map((field, index) => (index === 2 ? escapeCsvPhoneField(field) : escapeCsvField(field)))
+		.join(",")
+}
+
 function filenameStem(): string {
 	return `admin-users-export-${new Date().toISOString().slice(0, 10)}`
 }
@@ -87,6 +121,7 @@ function filterSummary(meta: AdminUsersExportMeta): string {
 	const parts = [
 		`Role: ${meta.roleFilter === "all" ? "All roles" : (ROLE_LABELS[meta.roleFilter] ?? meta.roleFilter)}`,
 		`Date: ${meta.datePresetLabel}`,
+		`Certificate: ${meta.certificateFilterLabel}`,
 		`Deactivated: ${meta.showDeactivated ? "included" : "hidden"}`,
 	]
 	const q = meta.search.trim()
@@ -116,23 +151,7 @@ export function downloadAdminUsersCsv(users: AdminUser[], meta: AdminUsersExport
 		`# Filters: ${filterSummary(meta)}`,
 		`# Rows: ${rows.length}`,
 		headers.join(","),
-		...rows.map(row =>
-			[
-				row.name,
-				row.email,
-				row.phone,
-				row.userId,
-				row.createdAt,
-				row.role,
-				row.account,
-				row.identity,
-				row.auditAccess,
-				row.scStatus,
-				row.certificateId,
-			]
-				.map(escapeCsvField)
-				.join(",")
-		),
+		...rows.map(toCsvRow),
 	]
 
 	const blob = new Blob([`\uFEFF${lines.join("\n")}`], {

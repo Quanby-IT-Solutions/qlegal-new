@@ -4,6 +4,8 @@ import "dotenv/config"
 
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, openSync } from "node:fs"
+import { request as httpRequest } from "node:http"
+import { request as httpsRequest } from "node:https"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -21,23 +23,50 @@ function isRunningUnderTurbo(): boolean {
 	return Object.keys(process.env).some(key => key.startsWith("TURBO_"))
 }
 
-async function canReachBackend(timeoutMs = 1_000): Promise<boolean> {
-	try {
-		const response = await fetch(healthUrl, {
-			headers: { accept: "application/json" },
-			signal: AbortSignal.timeout(timeoutMs),
-		})
-		return response.ok
-	} catch {
-		return false
-	}
+/**
+ * Uses `node:http` instead of `fetch` on purpose: undici keeps pooled sockets and worker
+ * handles alive after the response, which trips libuv's `UV_HANDLE_CLOSING` assertion on
+ * Windows when the script exits (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`).
+ * `agent: false` closes the socket immediately so the event loop drains on its own.
+ */
+function canReachBackend(timeoutMs = 1_000): Promise<boolean> {
+	return new Promise(resolveReachable => {
+		let settled = false
+		const finish = (reachable: boolean) => {
+			if (settled) return
+			settled = true
+			resolveReachable(reachable)
+		}
+
+		const url = new URL(healthUrl)
+		const sendRequest = url.protocol === "https:" ? httpsRequest : httpRequest
+		const req = sendRequest(
+			url,
+			{
+				method: "GET",
+				headers: { accept: "application/json" },
+				agent: false,
+				timeout: timeoutMs,
+			},
+			res => {
+				const ok = res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300
+				res.resume()
+				res.on("end", () => finish(ok))
+				res.on("error", () => finish(false))
+			}
+		)
+
+		req.on("timeout", () => req.destroy())
+		req.on("error", () => finish(false))
+		req.end()
+	})
 }
 
 async function waitForBackend(timeoutMs: number): Promise<boolean> {
 	const startedAt = Date.now()
 	while (Date.now() - startedAt < timeoutMs) {
 		if (await canReachBackend()) return true
-		await new Promise(resolve => setTimeout(resolve, 1_000))
+		await new Promise(resolveDelay => setTimeout(resolveDelay, 1_000))
 	}
 	return false
 }
@@ -52,7 +81,12 @@ function startBackend(): void {
 	const child = spawn(pnpmBin, ["run", "dev"], {
 		cwd: backendDir,
 		detached: true,
-		env: process.env,
+		env: {
+			...process.env,
+			NODE_OPTIONS: [process.env.NODE_OPTIONS, "--max-http-header-size=131072"]
+				.filter(Boolean)
+				.join(" "),
+		},
 		stdio: ["ignore", out, out],
 		windowsHide: true,
 		shell: isWindows,
@@ -61,33 +95,39 @@ function startBackend(): void {
 	console.log(`Started backend dev server for web proxy. Logs: ${logPath}`)
 }
 
-if (process.env.WEB_DEV_AUTOSTART_BACKEND === "false") {
-	if (!(await canReachBackend())) {
-		console.warn(
-			`Backend is not reachable at ${backendOrigin}. Start apps/backend before using proxied API routes.`
-		)
+/**
+ * Returns the exit code instead of calling `process.exit()`: a hard exit while sockets or
+ * tsx's loader threads are still closing aborts the process on Windows (exit 0xC0000409).
+ */
+async function main(): Promise<number> {
+	if (process.env.WEB_DEV_AUTOSTART_BACKEND === "false") {
+		if (!(await canReachBackend())) {
+			console.warn(
+				`Backend is not reachable at ${backendOrigin}. Start apps/backend before using proxied API routes.`
+			)
+		}
+		return 0
 	}
-	process.exit(0)
+
+	if (isRunningUnderTurbo()) return 0
+
+	if (await canReachBackend()) {
+		console.log(`Backend is reachable at ${backendOrigin}`)
+		return 0
+	}
+
+	console.log(`Backend is not reachable at ${backendOrigin}; starting apps/backend...`)
+	startBackend()
+
+	if (await waitForBackend(45_000)) {
+		console.log(`Backend is ready at ${backendOrigin}`)
+		return 0
+	}
+
+	console.error(
+		`Backend did not become reachable at ${backendOrigin}. Check apps/web/.cache/backend-dev.log, then rerun pnpm run dev.`
+	)
+	return 1
 }
 
-if (isRunningUnderTurbo()) {
-	process.exit(0)
-}
-
-if (await canReachBackend()) {
-	console.log(`Backend is reachable at ${backendOrigin}`)
-	process.exit(0)
-}
-
-console.log(`Backend is not reachable at ${backendOrigin}; starting apps/backend...`)
-startBackend()
-
-if (await waitForBackend(45_000)) {
-	console.log(`Backend is ready at ${backendOrigin}`)
-	process.exit(0)
-}
-
-console.error(
-	`Backend did not become reachable at ${backendOrigin}. Check apps/web/.cache/backend-dev.log, then rerun pnpm run dev.`
-)
-process.exit(1)
+process.exitCode = await main()

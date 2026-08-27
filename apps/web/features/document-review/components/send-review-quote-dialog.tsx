@@ -5,7 +5,16 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { type DocumentReviewRequest } from "@repo/contracts"
+import {
+	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
+	edstInclusiveFeePhp,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
+	sessionUsesVideoMeeting,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -22,6 +31,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
 import {
@@ -30,6 +40,11 @@ import {
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import {
+	emptyQuoteAvailabilitySlotValues,
+	parseRequiredQuoteAvailabilitySlots,
+	QuoteAvailabilitySlotsFields,
+} from "./quote-availability-slots-fields"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -44,6 +59,7 @@ interface QuoteLineDraft {
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
 	enpDocumentTypeId: string
+	edstCount: number
 }
 
 interface SendReviewQuoteDialogProps {
@@ -51,6 +67,8 @@ interface SendReviewQuoteDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void
+	/** Firm / sub-org notarization: collect 5 ENP availability times. */
+	requireAvailabilitySlots?: boolean
 }
 
 export function SendReviewQuoteDialog({
@@ -58,11 +76,13 @@ export function SendReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onSent,
+	requireAvailabilitySlots,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -74,6 +94,7 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
+	const requireSlots = requireAvailabilitySlots ?? request?.requiresQuoteAvailabilitySlots ?? false
 
 	React.useEffect(() => {
 		if (!open || !request) return
@@ -83,11 +104,13 @@ export function SendReviewQuoteDialog({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
 				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
-				feePhp: defaultType ? String(defaultType.pricePhp) : "",
+				feePhp: String(seedQuotedFeePhp(defaultType?.pricePhp ?? 0, EDST_COUNT_DEFAULT)),
 				enpDocumentTypeId: defaultType?.id ?? "",
+				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
 		setNotes("")
+		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -122,8 +145,8 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const feePhp = Number.parseInt(line.feePhp, 10)
-			if (!Number.isFinite(feePhp) || feePhp <= 0) {
+			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
+			if (feePhp <= 0) {
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
@@ -131,14 +154,25 @@ export function SendReviewQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				edstCount: line.edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
+		}
+
+		let quoteProposedSlots: string[] = []
+		if (requireSlots) {
+			try {
+				quoteProposedSlots = parseRequiredQuoteAvailabilitySlots(slotValues)
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "Enter five available times")
+				return
+			}
 		}
 
 		sendQuote.mutate(
 			{
 				id: request.id,
-				quoteProposedSlots: [],
+				quoteProposedSlots,
 				notes: notes.trim() || undefined,
 				lineItems,
 			},
@@ -160,7 +194,7 @@ export function SendReviewQuoteDialog({
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
-	const isRen = request?.sessionMode === "remote"
+	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 
 	const bookedTypes = docTypesQ.data ?? []
 
@@ -171,8 +205,12 @@ export function SendReviewQuoteDialog({
 					<DialogHeader className="space-y-2 pb-1 text-left">
 						<DialogTitle className="text-lg">Send quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
-							Validate the document and set per-document fees. When the client pays, the{" "}
-							{isRen ? "meeting" : "visit"} is created immediately — no timeslot selection.
+							Validate the document and set per-document fees.
+							{requireSlots
+								? " Offer five times the notary may be available; the client picks one when they accept."
+								: isVideoMeeting
+									? " When the client pays, the meeting is created immediately — no timeslot selection."
+									: " When the client pays, the visit is created immediately — no timeslot selection."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -260,7 +298,7 @@ export function SendReviewQuoteDialog({
 														<Input
 															id={`rq-fee-${line.fileObjectId}`}
 															type="number"
-															min={1}
+															min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
 															step={1}
 															className="w-full"
 															placeholder="e.g. 1500"
@@ -269,6 +307,11 @@ export function SendReviewQuoteDialog({
 																patchLine(line.fileObjectId, { feePhp: e.target.value })
 															}
 														/>
+														<p className="text-muted-foreground text-xs">
+															{edstInclusiveFeePhp(line.edstCount) > 0
+																? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
+																: "Set the notarial fee for this document."}
+														</p>
 													</div>
 													{bookedTypes.length > 0 && (
 														<div className="space-y-2 sm:col-span-2">
@@ -279,7 +322,13 @@ export function SendReviewQuoteDialog({
 																	const t = bookedTypes.find(bt => bt.id === v)
 																	patchLine(line.fileObjectId, {
 																		enpDocumentTypeId: v ?? "",
-																		...(t ? { feePhp: String(t.pricePhp) } : {}),
+																		...(t
+																			? {
+																					feePhp: String(
+																						seedQuotedFeePhp(t.pricePhp, line.edstCount)
+																					),
+																				}
+																			: {}),
 																	})
 																}}
 															>
@@ -298,11 +347,39 @@ export function SendReviewQuoteDialog({
 														</div>
 													)}
 												</div>
+												<EdstQuoteAttach
+													editable
+													count={line.edstCount}
+													documentType={
+														bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
+														line.label
+													}
+													onCountChange={edstCount =>
+														patchLine(line.fileObjectId, {
+															edstCount,
+															feePhp: String(
+																adjustQuotedFeePhpForEdstCount(
+																	parseQuotedFeePhp(line.feePhp),
+																	line.edstCount,
+																	edstCount
+																)
+															),
+														})
+													}
+												/>
 											</article>
 										)
 									})}
 								</div>
 							</section>
+
+							{requireSlots ? (
+								<QuoteAvailabilitySlotsFields
+									values={slotValues}
+									onChange={setSlotValues}
+									disabled={sendQuote.isPending}
+								/>
+							) : null}
 
 							<section className="space-y-2">
 								<Label htmlFor="rq-notes">Notes for client (optional)</Label>

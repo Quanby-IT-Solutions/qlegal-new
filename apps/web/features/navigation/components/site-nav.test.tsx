@@ -67,6 +67,10 @@ vi.mock("@/features/navigation/components/enp-document-upload-notifier", () => (
 	EnpDocumentUploadNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/enp-quote-paid-notifier", () => ({
+	EnpQuotePaidNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
@@ -144,6 +148,8 @@ vi.mock("@/features/realtime/components/site-realtime-client", () => ({
 }))
 
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -158,6 +164,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
 		ibpDate: null,
@@ -171,6 +179,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
+		tokenGrantFromSubOrg: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -193,7 +202,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 

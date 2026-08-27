@@ -24,6 +24,7 @@ import {
 	useNotaryDirectoryQuery,
 	type NotaryDirectoryEntry,
 } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { RenReviewRequestForm } from "@/features/document-review/components/ren-review-request-form"
 
 import { PROVINCES, type NotaryProfile } from "../lib/fixtures"
@@ -60,6 +61,8 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 export function NotaryDirectoryContent() {
 	const [province, setProvince] = React.useState(ANY_PROVINCE)
 	const [maxFee, setMaxFee] = React.useState(MAX_SLIDER_FEE)
+	const profileQ = useAuthProfileMeQuery()
+	const firmName = profileQ.data?.firmBranding?.name ?? null
 
 	const [profileNotary, setProfileNotary] = React.useState<NotaryProfile | null>(null)
 	const [profileOpen, setProfileOpen] = React.useState(false)
@@ -157,6 +160,7 @@ export function NotaryDirectoryContent() {
 					<>
 						<p className="text-muted-foreground text-sm">
 							{notaries.length} registered ENP{notaries.length !== 1 ? "s" : ""} found
+							{firmName ? ` at ${firmName}` : ""}
 						</p>
 
 						{notaries.length === 0 ? (
@@ -192,8 +196,8 @@ export function NotaryDirectoryContent() {
 					<DialogHeader>
 						<DialogTitle>Send document for review</DialogTitle>
 						<DialogDescription>
-							Choose remote (REN) or in-person (IEN) notarization, upload your document, and send it
-							to the notary for validation.
+							Choose remote (REN), in-person (IEN), or hybrid notarization, upload your document,
+							and send it to the notary for validation.
 						</DialogDescription>
 					</DialogHeader>
 					{bookingNotary && (

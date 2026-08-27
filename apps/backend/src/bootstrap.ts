@@ -43,6 +43,18 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				)
 			}
 		},
+		onPasswordResetEmail: async ({ user, url }) => {
+			try {
+				await email.sendTransactional(user.email, "password_reset", {
+					name: user.name,
+					resetUrl: url,
+				})
+			} catch (error) {
+				logger.error(
+					`Password reset email failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
 	})
 }
 

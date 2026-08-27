@@ -1,0 +1,70 @@
+import { ForbiddenException } from "@nestjs/common"
+import { Reflector } from "@nestjs/core"
+
+import { RoleGuard } from "@/shared/guards/role.guard"
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		insert: jest.fn().mockReturnValue({
+			values: jest.fn().mockResolvedValue(undefined),
+		}),
+	},
+}))
+
+jest.mock("@orpc/nest", () => ({
+	Implement: () => () => undefined,
+}))
+
+jest.mock("@orpc/server", () => ({
+	ORPCError: class ORPCError extends Error {
+		constructor(_code: string, options?: { message?: string }) {
+			super(options?.message)
+		}
+	},
+	implement: () => ({ handler: jest.fn() }),
+}))
+
+jest.mock("@/config/api-versions.config", () => ({
+	v1: {
+		secretary: {
+			assignedEnps: {},
+			overview: {},
+			appointments: {},
+			documentReviews: {},
+			quicksignProjects: {},
+			enbAccessRequests: {},
+			registryActs: {},
+			reports: {},
+		},
+	},
+}))
+
+const { SecretaryController } =
+	require("./secretary.controller") as typeof import("./secretary.controller")
+
+describe("SecretaryController security contract", () => {
+	it("rejects non-secretary session roles through RoleGuard", async () => {
+		const reflector = new Reflector()
+		const guard = new RoleGuard(reflector)
+		const handler = SecretaryController.prototype.overview
+		const context = {
+			getHandler: () => handler,
+			getClass: () => SecretaryController,
+			switchToHttp: () => ({
+				getRequest: () => ({
+					method: "GET",
+					url: "/api/v1/secretary/overview",
+					qlegalSessionContext: {
+						userId: "client-1",
+						sessionId: "session-1",
+						role: "client",
+						subOrgIds: [],
+						complianceAuditAccess: false,
+					},
+				}),
+			}),
+		}
+
+		await expect(guard.canActivate(context as never)).rejects.toThrow(ForbiddenException)
+	})
+})

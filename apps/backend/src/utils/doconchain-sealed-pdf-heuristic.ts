@@ -1,10 +1,12 @@
+import { pdfBufferLooksEncrypted } from "./decrypt-doconchain-pdf"
+
 /**
  * Heuristic: DocOnChain interim PDFs often still have blank SC template underscores
  * on the last page (Roll/PTR/IBP, Doc/Page/Book). Sealed copies replace those with
- * the electronic notarial block.
+ * the electronic notarial block and apply `document_password` (/Encrypt).
  *
- * Default is permissive (treat as usable) so View/Download keeps working; only flag
- * obvious pre-seal template PDFs when blank credential lines are readable in the file.
+ * Sign-only interim copies can be multi-page (signatures only) with neither seal text
+ * nor encryption — never treat page count alone as proof of sealing.
  */
 const MAX_SCAN_BYTES = 12 * 1024 * 1024
 
@@ -96,6 +98,18 @@ export function pdfLooksLikeDoconchainCertificateOfCompletion(pdf: Buffer): bool
 }
 
 /**
+ * Evidence that DocOnChain finished sealing: readable notarial block, or open-password
+ * encryption (seal text is often unreadable in encrypted streams).
+ * Multi-page signed bodies without either are still interim — do not use page count.
+ */
+export function pdfHasDoconchainSealedExportEvidence(pdf: Buffer): boolean {
+	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
+	if (pdfLooksLikeDoconchainCertificateOfCompletion(pdf)) return false
+	if (pdfHasDoconchainNotarialSeal(pdf)) return true
+	return pdfBufferLooksEncrypted(pdf)
+}
+
+/**
  * Whether bytes are safe to treat as the final notarized PDF.
  * When DocOnChain reports Document Completed, trust that signal if the PDF is not
  * clearly an interim template (seal text may live in compressed streams we cannot scan).
@@ -106,7 +120,7 @@ export function isAcceptableSealedNotarizedPdf(
 ): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return false
 	if (pdfLooksLikeDoconchainCertificateOfCompletion(pdf)) return false
-	if (pdfHasDoconchainNotarialSeal(pdf)) return true
+	if (pdfHasDoconchainSealedExportEvidence(pdf)) return true
 	if (pdfHasBlankNotarialTemplateLines(pdf)) return false
 	if (pdfHasQlegalFooterWithoutDoconchainSeal(pdf)) return trustDoconchainPublished
 	return trustDoconchainPublished
@@ -132,10 +146,16 @@ export function looksLikePdfMissingDoconchainNotarialSeal(
 	return true
 }
 
-/** Strict check for S3 archive — only reject obvious interim template PDFs (blank credential lines). */
+/**
+ * Strict check for S3 archive / View gates.
+ * Reject blank templates and sign-only copies that lack seal text and password encryption
+ * (multi-page signed PDFs without /Encrypt are a common DocOnChain pre-seal artifact).
+ */
 export function looksLikePdfStrictlyMissingDoconchainNotarialSeal(pdf: Buffer): boolean {
 	if (!pdf.length || pdf.subarray(0, 4).toString("ascii") !== "%PDF") return true
+	if (pdfHasDoconchainSealedExportEvidence(pdf)) return false
 	const sample = pdfBinarySample(pdf)
-	if (hasDoconchainNotarialSealBlock(sample)) return false
-	return hasBlankNotarialTemplateLines(sample)
+	if (hasBlankNotarialTemplateLines(sample)) return true
+	// No seal markers and no /Encrypt — treat as interim even when page count > 1.
+	return true
 }

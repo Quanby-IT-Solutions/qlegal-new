@@ -162,6 +162,13 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "sub_org_token_allocation") {
+			this.log.warn(
+				`Ignoring TLPE intent ${intent.id} with purpose sub_org_token_allocation; firm restock is offline bank transfer only`
+			)
+			return
+		}
+
 		if (intent.purpose !== "meeting_session") {
 			this.log.warn(`TLPE webhook for unsupported intent purpose ${intent.id} (${intent.purpose})`)
 			return

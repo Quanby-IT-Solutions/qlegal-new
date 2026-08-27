@@ -16,11 +16,10 @@ import {
 	FieldSeparator,
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
-import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
-import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
 import { useRegisterMutation } from "../api/register.hooks"
 import { RegisterSchema } from "../api/register.schema"
@@ -31,10 +30,12 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 
 	const form = useForm({
 		defaultValues: {
+			firstName: "",
+			middleName: "",
+			lastName: "",
+			suffix: "",
 			email: "",
 			password: "",
-			name: "",
-			phone: "",
 		},
 		validators: {
 			onSubmit: RegisterSchema,
@@ -68,30 +69,113 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 								</div>
 							)}
 
-							<form.Field
-								name="name"
-								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel htmlFor={field.name}>Name</FieldLabel>
-											<Input
-												id={field.name}
-												name={field.name}
-												type="text"
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={e => field.handleChange(e.target.value)}
-												aria-invalid={isInvalid}
-												placeholder="John Doe"
-												autoComplete="name"
-												disabled={isPending}
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									)
-								}}
-							/>
+							<div className="grid gap-4 sm:grid-cols-2">
+								<form.Field
+									name="firstName"
+									children={field => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field data-invalid={isInvalid}>
+												<FieldLabel htmlFor={field.name}>First name</FieldLabel>
+												<Input
+													id={field.name}
+													name={field.name}
+													type="text"
+													value={field.state.value || ""}
+													onBlur={field.handleBlur}
+													onChange={e => field.handleChange(e.target.value)}
+													aria-invalid={isInvalid}
+													placeholder="Juan"
+													autoComplete="given-name"
+													disabled={isPending}
+												/>
+												{isInvalid && <FieldError errors={field.state.meta.errors} />}
+											</Field>
+										)
+									}}
+								/>
+
+								<form.Field
+									name="lastName"
+									children={field => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field data-invalid={isInvalid}>
+												<FieldLabel htmlFor={field.name}>Last name</FieldLabel>
+												<Input
+													id={field.name}
+													name={field.name}
+													type="text"
+													value={field.state.value || ""}
+													onBlur={field.handleBlur}
+													onChange={e => field.handleChange(e.target.value)}
+													aria-invalid={isInvalid}
+													placeholder="Dela Cruz"
+													autoComplete="family-name"
+													disabled={isPending}
+												/>
+												{isInvalid && <FieldError errors={field.state.meta.errors} />}
+											</Field>
+										)
+									}}
+								/>
+
+								<form.Field
+									name="middleName"
+									children={field => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field data-invalid={isInvalid}>
+												<FieldLabel htmlFor={field.name}>
+													Middle name{" "}
+													<span className="text-muted-foreground font-normal">(optional)</span>
+												</FieldLabel>
+												<Input
+													id={field.name}
+													name={field.name}
+													type="text"
+													value={field.state.value || ""}
+													onBlur={field.handleBlur}
+													onChange={e => field.handleChange(e.target.value)}
+													aria-invalid={isInvalid}
+													placeholder="Santos"
+													autoComplete="additional-name"
+													disabled={isPending}
+												/>
+												{isInvalid && <FieldError errors={field.state.meta.errors} />}
+											</Field>
+										)
+									}}
+								/>
+
+								<form.Field
+									name="suffix"
+									children={field => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field data-invalid={isInvalid}>
+												<FieldLabel htmlFor={field.name}>
+													Suffix{" "}
+													<span className="text-muted-foreground font-normal">(optional)</span>
+												</FieldLabel>
+												<Input
+													id={field.name}
+													name={field.name}
+													type="text"
+													value={field.state.value || ""}
+													onBlur={field.handleBlur}
+													onChange={e => field.handleChange(e.target.value)}
+													aria-invalid={isInvalid}
+													placeholder="Jr., III"
+													autoComplete="honorific-suffix"
+													disabled={isPending}
+												/>
+												{isInvalid && <FieldError errors={field.state.meta.errors} />}
+											</Field>
+										)
+									}}
+								/>
+							</div>
 
 							<form.Field
 								name="email"
@@ -110,33 +194,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 												aria-invalid={isInvalid}
 												placeholder="m@example.com"
 												autoComplete="email"
-												required
-												disabled={isPending}
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									)
-								}}
-							/>
-
-							<form.Field
-								name="phone"
-								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel htmlFor={field.name}>Contact number</FieldLabel>
-											<Input
-												id={field.name}
-												name={field.name}
-												type="tel"
-												inputMode="tel"
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
-												aria-invalid={isInvalid}
-												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
-												autoComplete="tel"
 												required
 												disabled={isPending}
 											/>
@@ -168,6 +225,14 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 										</Field>
 									)
 								}}
+							/>
+
+							<SignupLegalConsent
+								idPrefix="register-form"
+								consented={hasConsented}
+								onConsentChange={setHasConsented}
+								disabled={isPending}
+								actionLabel="Create account"
 							/>
 
 							<Field>
@@ -210,11 +275,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 					</div>
 				</CardContent>
 			</Card>
-			<TermsPrivacyNote
-				consentRequired
-				consented={hasConsented}
-				onConsented={() => setHasConsented(true)}
-			/>
 		</div>
 	)
 }

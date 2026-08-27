@@ -18,8 +18,11 @@ import { EmailVerificationModule } from "./email-verification/email-verification
 import { EnbAccessModule } from "./enb-access/enb-access.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
+import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
+import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
@@ -34,13 +37,17 @@ import { PlatformModulesModule } from "./platform-modules/platform-modules.modul
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
+import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
+import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { WalletModule } from "./wallet/wallet.module"
+import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
 @Module({
 	imports: [
@@ -49,7 +56,9 @@ import { WalletModule } from "./wallet/wallet.module"
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		SecretaryModule,
 		PartnerOrdersModule,
+		EnpPartnerApplicationsModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,
@@ -72,6 +81,11 @@ import { WalletModule } from "./wallet/wallet.module"
 		ChatbotModule,
 		AdminModule,
 		DoconchainInviteModule,
+		SubOrgAdminInviteModule,
+		FirmClientInviteModule,
+		EnterpriseIntakeModule,
+		SubOrgTokensModule,
+		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

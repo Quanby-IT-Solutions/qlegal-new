@@ -1,7 +1,9 @@
 import {
 	BadRequestException,
 	Injectable,
+	Logger,
 	NotFoundException,
+	OnModuleInit,
 	UnauthorizedException,
 } from "@nestjs/common"
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
@@ -17,14 +19,18 @@ import {
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
+import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
@@ -47,30 +53,39 @@ function verifySignature(rawBody: Buffer, provided: string, secret: string): boo
 	return timingSafeEqual(a, b)
 }
 
-function extractStatusFromPayload(o: Record<string, unknown>): string {
-	const direct = o.status ?? o.applicationStatus
-	if (typeof direct === "string" && direct.length > 0) return direct
-	const result = o.result
-	if (result && typeof result === "object") {
-		const r = result as Record<string, unknown>
-		if (typeof r.status === "string") return r.status
-		if (typeof r.applicationStatus === "string") return r.applicationStatus
-	}
-	return ""
-}
-
 function extractTransactionId(o: Record<string, unknown>): string {
 	const id = o.transactionId ?? o.transaction_id ?? o.requestId ?? o.id
 	return typeof id === "string" ? id : ""
 }
 
 @Injectable()
-export class HypervergeWebhookService {
+export class HypervergeWebhookService implements OnModuleInit {
+	private readonly log = new Logger(HypervergeWebhookService.name)
+
 	constructor(
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly tokens: TokensService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly files: FilesService
 	) {}
+
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void syncKycArtifactsFromHyperverge(
+			{ kycLogs: this.hypervergeKycLogs, files: this.files },
+			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
+		)
+	}
+
+	onModuleInit(): void {
+		if (!env.HYPERVERGE_WEBHOOK_SECRET?.trim()) {
+			this.log.warn(
+				"HYPERVERGE_WEBHOOK_SECRET is unset; Results webhooks will be rejected. Dashboard approve/decline will rely on KYC reconcile until the secret and HyperVerge webhook URL are configured (POST /api/v1/onboarding/hyperverge/webhook)."
+			)
+		}
+	}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
 		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
@@ -100,7 +115,7 @@ export class HypervergeWebhookService {
 		if (!transactionId) {
 			throw new BadRequestException("Missing transaction id")
 		}
-		const hyperStatus = extractStatusFromPayload(o)
+		const hyperStatus = extractHypervergeApplicationStatus(o)
 		if (!hyperStatus) {
 			throw new BadRequestException("Missing status")
 		}
@@ -121,6 +136,15 @@ export class HypervergeWebhookService {
 		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
 
 		if (idempotentSkip) {
+			await applyStaleIdentityFromHypervergeOutcome({
+				userId: txn.userId,
+				txnId: txn.id,
+				hyperStatus,
+				workflowKind,
+				webhookReceivedAt: txn.webhookReceivedAt,
+				sdkCallbackAt: txn.sdkCallbackAt,
+				now,
+			})
 			if (dbStatus === "success" && workflowKind !== "liveness") {
 				await this.tokens.chargeKycToken({
 					userId: txn.userId,
@@ -128,6 +152,7 @@ export class HypervergeWebhookService {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+				this.scheduleKycArtifactSync(txn, transactionId)
 				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return
@@ -241,6 +266,7 @@ export class HypervergeWebhookService {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			this.scheduleKycArtifactSync(txn, transactionId)
 			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 	}

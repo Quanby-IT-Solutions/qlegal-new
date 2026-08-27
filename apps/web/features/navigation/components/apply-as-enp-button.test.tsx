@@ -8,6 +8,7 @@ import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-
 
 const push = vi.fn()
 const mutateAsync = vi.fn()
+const launchHyperverge = vi.fn()
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({
@@ -24,6 +25,21 @@ vi.mock("sonner", () => ({
 	},
 }))
 
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: launchHyperverge,
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+}))
+
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useBootstrapRoleMutation: () => ({
 		isPending: false,
@@ -32,6 +48,8 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 }))
 
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -46,6 +64,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
 		ibpDate: null,
@@ -59,6 +79,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
+		tokenGrantFromSubOrg: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -81,7 +102,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 
@@ -89,6 +111,7 @@ describe("ApplyAsEnpButton", () => {
 	beforeEach(() => {
 		push.mockReset()
 		mutateAsync.mockReset()
+		launchHyperverge.mockReset()
 	})
 
 	it("opens KYC dialog instead of bootstrapping when unverified", async () => {
@@ -100,10 +123,12 @@ describe("ApplyAsEnpButton", () => {
 		expect(mutateAsync).not.toHaveBeenCalled()
 		expect(push).not.toHaveBeenCalled()
 		expect(screen.getByRole("heading", { name: /identity verification required/i })).toBeTruthy()
-		expect(screen.getByRole("link", { name: /go to profile verification/i })).toHaveAttribute(
-			"href",
-			"/profile?focus=kyc#profile-kyc-verification"
-		)
+		expect(
+			screen.getByText(/we need to verify your identity before you can apply as an enp/i)
+		).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /verify identity/i }))
+
+		expect(launchHyperverge).toHaveBeenCalledTimes(1)
 	})
 
 	it("bootstraps ENP when KYC is verified", async () => {

@@ -25,10 +25,9 @@ import {
 	type CarouselApi,
 } from "@/core/components/ui/carousel"
 import { cn, getInitials } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
 	"Supreme Court–aligned workflows",
@@ -74,7 +73,7 @@ export function Hero({
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 }) {
 	const [carouselApi, setCarouselApi] = React.useState<CarouselApi>()
 	const [selectedSlide, setSelectedSlide] = React.useState(0)
@@ -134,7 +133,7 @@ export function Hero({
 							</Avatar>
 							<div className="min-w-0">
 								<p className="text-sm font-semibold">You&apos;re signed in</p>
-								<p className="text-muted-foreground text-xs sm:text-sm">
+								<p className="text-muted-foreground text-justify text-xs sm:text-sm">
 									Continue your notarization work from the dashboard.
 								</p>
 							</div>
@@ -180,10 +179,10 @@ export function Hero({
 						<span className="text-foreground">— Anywhere in the Philippines</span>
 					</h1>
 
-					<p className="text-muted-foreground mx-auto mt-6 max-w-full text-base leading-relaxed text-pretty sm:max-w-2xl sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Upload your document, verify your identity, and complete notarization in a secure
-						session with a commissioned Electronic Notary Public — anytime from the comfort of your
-						home.
+					<p className="text-muted-foreground mx-auto mt-6 max-w-full text-justify text-base leading-relaxed text-pretty sm:max-w-2xl sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
+						Need a document notarized? Upload your document, verify your identity, and complete your
+						notarization securely with a commissioned Electronic Notary Public anytime from the
+						comfort of your home.
 					</p>
 
 					<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">
@@ -197,7 +196,9 @@ export function Hero({
 										? "Go to admin"
 										: homeHref === "/secretary"
 											? "Go to secretary"
-											: "Go to dashboard"}
+											: homeHref === "/warehouse"
+												? "Go to warehouse"
+												: "Go to dashboard"}
 								</Link>
 								<a
 									href="#demo"
@@ -240,7 +241,7 @@ export function Hero({
 					</div>
 
 					{!isLoggedIn ? (
-						<p className="text-muted-foreground mt-3 text-sm">
+						<p className="text-primary mt-3 text-sm font-semibold tracking-wide sm:text-base">
 							Free Account · No Credit Card to Sign Up
 						</p>
 					) : null}

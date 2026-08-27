@@ -14,10 +14,11 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
-		/** LibreOffice binary for DOCX→PDF conversion of legal templates. */
-		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
+
+		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
+		METRICS_SCRAPE_TOKEN: z.string().optional(),
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
@@ -51,6 +52,22 @@ export const env = createEnv({
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		/** Bearer token required for /api/v1/internal/health detailed operational health. */
 		HEALTH_DETAIL_TOKEN: z.string().optional(),
+		/**
+		 * Operator bootstrap (ATH-1). Staging may set these; leave unset in true production.
+		 * Empty string is treated as unset.
+		 */
+		DEV_ADMIN_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_SUPER_ADMIN_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_WAREHOUSE_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
@@ -97,6 +114,7 @@ export const env = createEnv({
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
+		/** HMAC secret matching HyperVerge Cloud Results webhook. Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
@@ -285,7 +303,8 @@ export const env = createEnv({
 		DOCONCHAIN_VERBOSE_LOGS: z.enum(["true", "false"]).optional(),
 		/**
 		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
-		 * `POST …/api/v2/generate/token` with **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
+		 * `POST …/api/v2/generate/token` with the ENP's sub-org client key/secret when they belong to a
+		 * DocOnChain-linked firm, otherwise **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
 		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
@@ -484,7 +503,7 @@ export const env = createEnv({
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
 		 */
-		/** e.g. `https://qlearn-core.quanbyit.com/api/v1` */
+		/** e.g. `https://core.qlearns.com/api/v1` */
 		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
 		LMS_INTEGRATION_API_KEY: z.string().optional(),
 		/** Where the learner lands on QLearn after SSO (student course view). */
@@ -508,10 +527,34 @@ export const env = createEnv({
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
+
+		/**
+		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
+		 * Optional in dev; leave unset to show a contact-ops fallback in the UI.
+		 */
+		QUANBY_TOKEN_BANK_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NUMBER: z.string().optional(),
+		QUANBY_TOKEN_BANK_NOTES: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 })
+
+/** Bank transfer instructions for firm token restock (offline payment to Quanby). */
+export function quanbyTokenBankTransferInstructions(): {
+	bankName: string | null
+	accountName: string | null
+	accountNumber: string | null
+	notes: string | null
+} {
+	return {
+		bankName: env.QUANBY_TOKEN_BANK_NAME?.trim() || null,
+		accountName: env.QUANBY_TOKEN_BANK_ACCOUNT_NAME?.trim() || null,
+		accountNumber: env.QUANBY_TOKEN_BANK_ACCOUNT_NUMBER?.trim() || null,
+		notes: env.QUANBY_TOKEN_BANK_NOTES?.trim() || null,
+	}
+}
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
 export function publicAppUrl(): string {

@@ -49,6 +49,26 @@ function isLiveIenFromReview(options?: ResolveIenReviewWizardStepOptions): boole
 	return options?.liveIenFromReview === true || options?.multiDocReview === true
 }
 
+/** True when persisted wizard storage is an IEN document-review session (not standalone QuickSign). */
+export function persistedSessionIsIenFromReview(
+	persisted: PersistedQuicksignSession | null | undefined
+): boolean {
+	if (!persisted) return false
+	return persisted.ienFromReview === true || Boolean(persisted.reviewQueue)
+}
+
+/**
+ * Live/pre-signed IEN from review never uses Assign Signer / Select Types / Upload.
+ * Stale sessionStorage can still hold those steps from the old wizard.
+ */
+export function coerceIenReviewUiStep(step: WizardStep, signingMode: SigningMode): WizardStep {
+	if (signingMode === "pre_signed") return "plot_fields"
+	if (step === "assign_signer" || step === "select_types" || step === "upload") {
+		return "plot_fields"
+	}
+	return step
+}
+
 /** Authoritative step for IEN document-review flows — never upload/select_types. */
 export function resolveIenReviewWizardStep(
 	project: QuicksignProject,
@@ -82,15 +102,11 @@ function coalesceIenReviewWizardStep(
 	if (IEN_NON_WIZARD_STEPS.includes(prevStep) || IEN_NON_WIZARD_STEPS.includes(nextStep)) {
 		return canonical
 	}
+	if (prevStep === "assign_signer" || nextStep === "assign_signer") {
+		return coerceIenReviewUiStep(canonical, signingMode)
+	}
 	if (signingMode === "pre_signed" && prevStep === "plot_fields") {
 		return canonical
-	}
-	if (
-		isLiveIenFromReview(options) &&
-		signingMode !== "pre_signed" &&
-		prevStep === "assign_signer"
-	) {
-		return "plot_fields"
 	}
 	const coalesced = maxWizardStep(nextStep, prevStep)
 
@@ -271,9 +287,7 @@ export function isIenQuicksignSessionPending(): boolean {
 	if (typeof window === "undefined") return false
 	if (loadReviewQuicksignBootstrap()) return true
 	const persisted = loadPersistedQuicksignSession()
-	return Boolean(
-		persisted?.ienFromReview || persisted?.reviewQueue || persisted?.sessionMode === "in_person"
-	)
+	return persistedSessionIsIenFromReview(persisted)
 }
 
 export function quicksignWizardStepLabel(step: WizardStep): string {
@@ -320,7 +334,7 @@ export function deriveWizardStepFromProject(
 	if (project.appointmentId) return "create_meeting"
 
 	const ienFromReview = Boolean(
-		persisted?.projectId === project.id && (persisted.ienFromReview || persisted.reviewQueue)
+		persisted?.projectId === project.id && persistedSessionIsIenFromReview(persisted)
 	)
 	let step = stepFromProject(project, ienFromReview)
 	if (persisted?.projectId !== project.id) return step
@@ -389,10 +403,7 @@ export function buildQuickSignStateFromProject(
 	const ienFromReview =
 		options?.ienFromReview === true ||
 		Boolean(reviewQueue) ||
-		(samePersisted &&
-		(persisted.ienFromReview || persisted.reviewQueue || persisted.sessionMode === "in_person")
-			? true
-			: false)
+		(samePersisted && persistedSessionIsIenFromReview(persisted))
 
 	const signingMode = project.signingMode
 	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
@@ -526,6 +537,8 @@ export function pickResumableProject(
 	if (persisted?.projectId) {
 		const match = resumable.find(p => p.id === persisted.projectId)
 		if (match) return match
+		// Do not resume an unrelated draft when the stored session is IEN-from-review.
+		if (persistedSessionIsIenFromReview(persisted)) return null
 	}
 
 	return resumable[0] ?? null

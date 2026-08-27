@@ -11,6 +11,29 @@ export function extractPlotLink(data: unknown): string | null {
 	return null
 }
 
+/** True when a URL is the ENP plotter workspace, not a guest signer session. */
+export function isDoconchainPlotWorkspaceLink(link: string): boolean {
+	try {
+		const url = new URL(link.trim())
+		return (
+			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+			url.searchParams.get("rm") === "true"
+		)
+	} catch {
+		return false
+	}
+}
+
+/** Extract a meeting signing URL. Ignores plot payloads and plot-workspace URLs. */
+export function extractMeetingSignLink(data: unknown): string | null {
+	if (!data || typeof data !== "object") return null
+	const root = data as Record<string, unknown>
+	if (root.kind != null && root.kind !== "sign") return null
+	const link = extractDoconchainLink(data)
+	if (!link || isDoconchainPlotWorkspaceLink(link)) return null
+	return link
+}
+
 /** Extract signing URL from initiateSigning API payloads. */
 export function extractDoconchainLink(data: unknown): string | null {
 	if (!data || typeof data !== "object") return null

@@ -4,6 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 
 export type ProfileKycRole = "client" | "enp"
 
@@ -48,6 +49,8 @@ export async function assertProfileKycVerified(
 	) {
 		return { ok: true }
 	}
+
+	await expireIdentityIfNeeded(userId)
 
 	const detail = detailForContext(role, context)
 

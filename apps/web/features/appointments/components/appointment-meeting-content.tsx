@@ -20,12 +20,14 @@ import { toast } from "sonner"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	type Appointment,
 	type AppointmentAttachment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
+	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
@@ -75,6 +77,7 @@ import { useRecordAppointmentIenAttestationMutation } from "@/features/appointme
 import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
+	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -458,8 +461,6 @@ export function AppointmentMeetingContent({
 		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
-		refetchInterval:
-			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -482,6 +483,10 @@ export function AppointmentMeetingContent({
 		documentId: string
 		role: IenAttestationRole
 	} | null>(null)
+	const signAttestationSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId,
+		pendingSignAttestation?.documentId
+	)
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
 	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
@@ -534,8 +539,8 @@ export function AppointmentMeetingContent({
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
 				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
-				toast.warning("Could not join the realtime session room. Check the browser console.")
 			}
+			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
 		return () => {
 			leaveSessionRoom(roomId)
@@ -612,6 +617,7 @@ export function AppointmentMeetingContent({
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				role: "enp",
+				appearanceMode: apt.sessionMode === "hybrid" ? "in_person" : undefined,
 			}) ?? ""
 		)
 	}, [apt])
@@ -630,13 +636,29 @@ export function AppointmentMeetingContent({
 		const rows = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 		const attachment = rows.find(r => r.fileObjectId === pendingSignAttestation.documentId)
 		const signingMode = attachment?.signingMode === "pre_signed" ? "pre_signed" : "live"
+		const assigned = (signAttestationSignersQ.data as ListMeetingDocumentSignersResult | undefined)
+			?.signers
+		const assignedAppearance = currentUserId
+			? assigned?.find(s => s.userId === currentUserId)?.appearanceMode
+			: undefined
+		const appearanceMode =
+			assignedAppearance === "in_person" || assignedAppearance === "remote"
+				? assignedAppearance
+				: apt.sessionMode === "hybrid"
+					? defaultSignerAppearance({
+							sessionMode: "hybrid",
+							isAppointmentClient: Boolean(currentUserId && apt.clientId === currentUserId),
+							isEnp: Boolean(currentUserId && apt.enpId === currentUserId),
+						})
+					: undefined
 		return resolveRenAttestationText({
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role: pendingSignAttestation.role,
 			signingMode,
+			appearanceMode,
 		})
-	}, [apt, attachmentsQ.data, pendingSignAttestation])
+	}, [apt, attachmentsQ.data, currentUserId, pendingSignAttestation, signAttestationSignersQ.data])
 
 	const gatedDocumentSigning = React.useMemo(
 		() => ({
@@ -1628,7 +1650,13 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
+						onError={e => {
+							clearJoinPayload(appointmentId)
+							setPayload(null)
+							preparedRef.current = false
+							guestPreparedRef.current = false
+							setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))
+						}}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
@@ -1667,6 +1695,10 @@ export function AppointmentMeetingContent({
 								) : null}
 								<MeetingVideoStage
 									requireCamera={
+										!(
+											env.NODE_ENV === "development" &&
+											env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA === "true"
+										) &&
 										apt !== undefined &&
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
@@ -1765,12 +1797,6 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
-											requireScreenShare={
-												apt !== undefined &&
-												apt.kind !== "commission_hearing" &&
-												apt.sessionMode !== "in_person" &&
-												(apt.appointmentPurpose ?? "notarization") !== "consultation"
-											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (
@@ -1937,6 +1963,7 @@ export function AppointmentMeetingContent({
 					appointmentId={appointmentId}
 					open={inviteOpen}
 					onOpenChange={setInviteOpen}
+					sessionMode={apt?.sessionMode}
 				/>
 			) : null}
 

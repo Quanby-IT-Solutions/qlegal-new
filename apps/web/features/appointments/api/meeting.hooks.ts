@@ -14,7 +14,7 @@ import type {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { subscribeQlegalEvent, useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
@@ -72,8 +72,10 @@ export function useSendSessionChatMutation() {
 				id: input.sessionRoomId,
 				body: input.body,
 			}) as Promise<SessionChatMessage>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+		onSuccess: async (_message, input) => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listSessionChat.key({ input: { id: input.sessionRoomId } }),
+			})
 		},
 	})
 }
@@ -440,7 +442,7 @@ export function useMeetingSignerParticipantsQuery(meetingId: string | undefined)
 			input: { meetingId: meetingId ?? "__skip__" },
 		}),
 		enabled: Boolean(meetingId),
-		staleTime: 30 * 1000,
+		staleTime: 5 * 1000,
 	})
 }
 
@@ -465,6 +467,8 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
+	const socketConnected = useQlegalSocketConnected()
+
 	return useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
@@ -476,6 +480,7 @@ export function useListMeetingDocumentSignersQuery(
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
+			if (socketConnected) return false
 			if (!options?.pollWhileSigning) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
@@ -489,6 +494,7 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 10_000
+			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 			if (!data.completed) return 5_000
 			if (!data.notarizedPdfReady) return 15_000
 			return false
@@ -542,7 +548,11 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: {
-			signers: { userId: string; role: "notary" | "principal" | "witness" }[]
+			signers: {
+				userId: string
+				role: "notary" | "principal" | "witness"
+				appearanceMode?: "in_person" | "remote"
+			}[]
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.setMeetingDocumentSigners({
@@ -575,6 +585,8 @@ export function useMeetingEnbSigningStatusQuery(
 		refetchInterval?: number | false | ((query: Query) => number | false | undefined)
 	}
 ) {
+	const socketConnected = useQlegalSocketConnected()
+
 	return useQuery({
 		...api.session.getMeetingEnbSigningStatus.queryOptions({
 			input: { meetingId: meetingId ?? "__skip__" },
@@ -585,6 +597,7 @@ export function useMeetingEnbSigningStatusQuery(
 			options?.refetchInterval !== undefined
 				? options.refetchInterval
 				: query => {
+						if (socketConnected) return false
 						const data = query.state.data as MeetingEnbSigningStatus | undefined
 						if (data?.status === "active" && data.pendingCount > 0) return 5_000
 						return false
@@ -596,6 +609,8 @@ export function useMeetingEnbSignatureRequestsQuery(
 	meetingId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
+	const socketConnected = useQlegalSocketConnected()
+
 	return useQuery({
 		...api.session.listMeetingEnbSignatureRequests.queryOptions({
 			input: { meetingId: meetingId ?? "__skip__" },
@@ -603,6 +618,7 @@ export function useMeetingEnbSignatureRequestsQuery(
 		enabled: Boolean(meetingId) && options?.enabled !== false,
 		staleTime: 5 * 1000,
 		refetchInterval: query => {
+			if (socketConnected) return false
 			const data = query.state.data as MeetingEnbSignatureRequest[] | undefined
 			if (!data?.length) return false
 			if (data.some(r => r.status === "pending")) return 5_000

@@ -6,16 +6,16 @@ This runbook supports **Phase G — Cutover** for the Quanby Legal v2 → qlegal
 
 Execute end-to-end QA in **staging** (not localhost) for every in-scope flow. Track evidence (ticket IDs, screen recordings, API trace IDs) in the sign-off checklist.
 
-| Area | What to validate (headline) |
-| --- | --- |
-| Auth + onboarding | Google OAuth via Better Auth; Hyperverge KYC path and webhook completion |
-| Cert exam + retake | Exam attempt lifecycle; payment gateway webhook for retake; admin override if applicable |
-| Appointments | Directory / find-a-notary; invite link; inbox or notification surface |
-| Sessions + lobby | LiveKit room join; guest signer path with Hyperverge gate where required |
-| QuickSign | Four-step flow against **DOCONCHAIN staging** (sandbox): project, signers, plotting, meeting, vault, signed PDF |
-| Registry + SC sync | Commission check; consolidated submit; NRID/NRN persistence; PDF upload — **SC staging partner API** |
-| DM + Contract AI + admin | Direct messages; Contract AI proxy; admin dashboard (sidebar) critical paths |
-| Public cert verification | Public verification UI/API behaves per spec |
+| Area                     | What to validate (headline)                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Auth + onboarding        | Google OAuth via Better Auth; Hyperverge KYC path and webhook completion                                        |
+| Cert exam + retake       | Exam attempt lifecycle; payment gateway webhook for retake; admin override if applicable                        |
+| Appointments             | Directory / find-a-notary; invite link; inbox or notification surface                                           |
+| Sessions + lobby         | LiveKit room join; guest signer path with Hyperverge gate where required                                        |
+| QuickSign                | Four-step flow against **DOCONCHAIN staging** (sandbox): project, signers, plotting, meeting, vault, signed PDF |
+| Registry + SC sync       | Commission check; consolidated submit; NRID/NRN persistence; PDF upload — **SC staging partner API**            |
+| DM + Contract AI + admin | Direct messages; Contract AI proxy; admin dashboard (sidebar) critical paths                                    |
+| Public cert verification | Public verification UI/API behaves per spec                                                                     |
 
 Automated CI coverage: `.github/workflows/ci.yml` runs lint, typecheck, unit tests, and Playwright E2E for the web app when relevant paths change. **Staging manual / scripted QA remains authoritative** for integrations (Hyperverge, payments, LiveKit, DOCONCHAIN, SC).
 
@@ -49,6 +49,22 @@ Before sign-off, complete the **Security / privacy** section in `g2-launch-sign-
 - **Secrets**: no secrets in repo; GitHub Environments `staging` / `production` hold deployment secrets; rotation procedure documented with infra.
 - **CORS and cookies**: `CORS_ORIGINS`, `BETTER_AUTH_TRUSTED_ORIGINS`, and production cookie domain align with real web/API URLs only.
 - **Rate limits**: G1 knobs documented in `apps/backend/docs/g1-hardening-runbook.md` — staging load spot-check where abuse matters (uploads, Contract AI, SC sync).
+
+### 3.1 Edge hardening checks
+
+Run after deploying `docker/nginx/staging-edge.conf` to staging:
+
+```bash
+for path in /api/v1/metrics /api/v1/docs /api/v1/spec.json /api/v1/internal/status; do
+  curl -sS -o /dev/null -w "%{http_code} %{url_effective}\n" "https://stg-qlegal.quanbyai.com${path}"
+done
+
+for i in $(seq 1 40); do
+  curl -sS -o /dev/null -w "%{http_code}\n" "https://stg-qlegal.quanbyai.com/api/v1/auth/session"
+done | sort | uniq -c
+```
+
+Expected: denied paths return `404`, and the burst test includes `429` once the edge limit is exceeded.
 
 ## 4. On-call playbooks
 
@@ -91,7 +107,7 @@ Ensure GitHub Environment **`production`** (and staging) variables/secrets are p
 
 - Supreme Court registry: URL, API key, Cognito or auth material as required by partner.
 - DOCONCHAIN: staging vs prod URLs and keys per environment.
-- Hyperverge: app id/key, webhook secret, trusted redirect URLs.
+- Hyperverge: app id/key, webhook secret, trusted redirect URLs. See `docs/ops/hyperverge-results-webhook.md`.
 - LiveKit: URL, API key/secret.
 - Payment provider: keys and webhook signing secret.
 - OpenAI / xAI (Contract AI): keys on AI service and Nest proxy token alignment.

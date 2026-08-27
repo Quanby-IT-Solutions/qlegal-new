@@ -8,7 +8,10 @@ import type { IenAttestationRole } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
+import {
+	extractMeetingSignLink,
+	isDoconchainPlotWorkspaceLink,
+} from "@/features/appointments/lib/extract-doconchain-link"
 import {
 	closeDoconchainTab,
 	openDoconchainTab,
@@ -25,6 +28,10 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+
+function isDoconchainDeclinedMessage(message: string): boolean {
+	return /declined this document/i.test(message)
+}
 
 function popupReturnedFromDocusign(win: Window): boolean {
 	try {
@@ -113,19 +120,39 @@ export function useDocumentSigning(meetingId: string) {
 		})
 	}, [])
 
+	const clearLocalSigned = React.useCallback((documentId: string) => {
+		setLocalSignedDocumentIds(prev => {
+			if (!prev.has(documentId)) return prev
+			const next = new Set(prev)
+			next.delete(documentId)
+			return next
+		})
+	}, [])
+
 	const checkSigningProgressAfterReturn = React.useCallback(
-		async (documentId: string): Promise<boolean> => {
+		async (documentId: string): Promise<"signed" | "declined" | "pending"> => {
 			try {
 				const result = (await queryClient.fetchQuery(
 					api.session.listMeetingDocumentSigners.queryOptions({
-						input: { meetingId, documentId },
+						input: { meetingId, documentId, awaitDoconchainSync: true },
 					})
 				)) as
 					| {
 							completed?: boolean
+							doconchainDeclined?: boolean
 							signers?: Array<{ role?: string; status?: string }>
 					  }
 					| undefined
+
+				if (result?.doconchainDeclined) {
+					clearLocalSigned(documentId)
+					await refetchDocumentSigners(documentId)
+					toast.error(
+						"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated."
+					)
+					signPopupDocumentIdRef.current = null
+					return "declined"
+				}
 
 				const notarySigned = result?.signers?.some(
 					s => s.role === "notary" && s.status === "signed"
@@ -136,14 +163,14 @@ export function useDocumentSigning(meetingId: string) {
 					await refetchDocumentSigners(documentId)
 					toast.success("Notarial seal recorded.")
 					signPopupDocumentIdRef.current = null
-					return true
+					return "signed"
 				}
 			} catch {
 				// Fall through to manual confirm if sync fetch fails.
 			}
-			return false
+			return "pending"
 		},
-		[meetingId, queryClient, recordLocalSigned, refetchDocumentSigners]
+		[clearLocalSigned, meetingId, queryClient, recordLocalSigned, refetchDocumentSigners]
 	)
 
 	const finishSignAfterDocuSignReturn = React.useCallback(
@@ -164,7 +191,7 @@ export function useDocumentSigning(meetingId: string) {
 				toast.success("Your signature was recorded. The next signer can proceed.")
 			} catch {
 				const synced = await checkSigningProgressAfterReturn(documentId)
-				if (!synced) {
+				if (synced === "pending") {
 					setSignConfirmDocumentId(documentId)
 					signMarkTriggeredRef.current = false
 				}
@@ -201,13 +228,42 @@ export function useDocumentSigning(meetingId: string) {
 			signMarkTriggeredRef.current = true
 			clearSignWatchers()
 
-			const synced = await checkSigningProgressAfterReturn(documentId)
-			if (synced) return
+			const progress = await checkSigningProgressAfterReturn(documentId)
+			if (progress === "signed" || progress === "declined") return
+
+			try {
+				await (orpcClient as any).session.markSignedForCurrentUser({
+					meetingId,
+					documentId,
+				})
+				recordLocalSigned(documentId)
+				await refetchDocumentSigners(documentId)
+				toast.success("Your signature was recorded. The next signer can proceed.")
+				signPopupDocumentIdRef.current = null
+				return
+			} catch (e) {
+				const msg = getOrpcMutationErrorMessage(e, "")
+				if (isDoconchainDeclinedMessage(msg)) {
+					clearLocalSigned(documentId)
+					await refetchDocumentSigners(documentId)
+					toast.error(msg)
+					signPopupDocumentIdRef.current = null
+					return
+				}
+			}
 
 			setSignConfirmDocumentId(documentId)
 			signPopupDocumentIdRef.current = null
 		},
-		[checkSigningProgressAfterReturn, clearSignWatchers, finishSignAfterDocuSignReturn]
+		[
+			checkSigningProgressAfterReturn,
+			clearLocalSigned,
+			clearSignWatchers,
+			finishSignAfterDocuSignReturn,
+			meetingId,
+			recordLocalSigned,
+			refetchDocumentSigners,
+		]
 	)
 
 	React.useEffect(() => {
@@ -238,7 +294,7 @@ export function useDocumentSigning(meetingId: string) {
 					email,
 				})) as unknown
 
-				let link = extractDoconchainLink(data)
+				let link = extractMeetingSignLink(data)
 				if (!link) {
 					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
 						meetingId,
@@ -246,6 +302,13 @@ export function useDocumentSigning(meetingId: string) {
 						signerEmail: email,
 					})) as { signLink: string }
 					link = fallback.signLink
+				}
+
+				if (!link?.startsWith("http") || isDoconchainPlotWorkspaceLink(link)) {
+					toast.error(
+						"Could not open a signer link. Confirm plotting with Send, then try Sign Document again."
+					)
+					return
 				}
 
 				const signTab = openDoconchainTab(link)
@@ -328,7 +391,11 @@ export function useDocumentSigning(meetingId: string) {
 			toast.success("Your signature was recorded. The next signer can proceed.")
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "")
-			if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
+			if (isDoconchainDeclinedMessage(msg)) {
+				clearLocalSigned(documentId)
+				await refetchDocumentSigners(documentId)
+				toast.error(msg)
+			} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
 			}
 			signMarkTriggeredRef.current = false
@@ -336,7 +403,13 @@ export function useDocumentSigning(meetingId: string) {
 			setIsConfirmingSign(false)
 			setSignConfirmDocumentId(null)
 		}
-	}, [meetingId, recordLocalSigned, refetchDocumentSigners, signConfirmDocumentId])
+	}, [
+		clearLocalSigned,
+		meetingId,
+		recordLocalSigned,
+		refetchDocumentSigners,
+		signConfirmDocumentId,
+	])
 
 	const isSigningPending = Boolean(signingDocumentId)
 

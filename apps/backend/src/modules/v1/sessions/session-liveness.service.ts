@@ -32,6 +32,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
@@ -287,6 +288,7 @@ export class SessionLivenessService {
 
 	/** KYC face reference for workflow_liveness face-match (inputImage), when available. */
 	private async resolveReferenceInputImage(userId: string): Promise<string | null> {
+		await expireIdentityIfNeeded(userId)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db
 			.select()
@@ -418,6 +420,7 @@ export class SessionLivenessService {
 		if (trimmedGuest) callbackParams.set("guest", trimmedGuest)
 		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
 
+		await expireIdentityIfNeeded(userId)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db
 			.select()

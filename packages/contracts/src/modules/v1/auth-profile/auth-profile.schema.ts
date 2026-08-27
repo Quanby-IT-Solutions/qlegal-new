@@ -64,6 +64,8 @@ export const UserProfileSchema = z.object({
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
 	certificateId: z.string().nullable(),
 	subOrgId: z.string().nullable(),
+	/** Firm sub-organization name when this ENP belongs to a firm; null for independent ENPs. */
+	subOrgName: z.string().nullable().optional(),
 	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
@@ -96,6 +98,25 @@ export const UserProfileSchema = z.object({
 	 * When false, purchase UIs show Coming soon and create-purchase APIs reject.
 	 */
 	tokenPurchaseModuleEnabled: z.boolean(),
+	/**
+	 * True when this ENP belongs to a firm whose owner is a sub-org admin.
+	 * Those ENPs request tokens from the admin instead of buying at ₱50.
+	 */
+	tokenGrantFromSubOrg: z.boolean().default(false),
+	/**
+	 * White-label colors and logo when this user belongs to a firm (`kind = firm`).
+	 * Null for independent ENPs/clients and platform admins without a firm.
+	 */
+	firmBranding: z
+		.object({
+			subOrgId: z.string(),
+			name: z.string(),
+			primaryColor: z.string().nullable(),
+			accentColor: z.string().nullable(),
+			logoUrl: z.string().nullable(),
+		})
+		.nullable()
+		.default(null),
 	/**
 	 * Whether online session/booking payments are enabled platform-wide.
 	 * When false, payment UIs show Coming soon and payment create APIs reject.
@@ -136,6 +157,15 @@ export const UserProfileSchema = z.object({
 		.nullable(),
 	/** Government-issued ID expiration (`YYYY-MM-DD`); ENP and client (principal/witness) profiles. */
 	governmentIdExpiry: z.string().nullable(),
+	/** Human-readable ID type from HyperVerge (e.g. Philippine National ID). */
+	governmentIdType: z.string().nullable(),
+	/**
+	 * How expiry applies for the verified ID:
+	 * - dated: OCR produced an expiration date
+	 * - none: ID type does not carry an expiration
+	 * - unknown: OCR did not yield an expiration for an ID that usually has one
+	 */
+	governmentIdExpiryKind: z.enum(["dated", "none", "unknown"]).nullable(),
 	/** Proactive government ID expiry warnings and notarial-act blocking; null when no expiry on file. */
 	governmentIdValidation: z
 		.object({
@@ -264,7 +294,39 @@ export const HypervergeTransactionSchema = z.object({
 	...TimestampFields,
 })
 
+/**
+ * Read-only shell payload for authenticated layouts. No invite claiming, SC sync, or other writes.
+ */
+export const SessionBootstrapSchema = z.object({
+	id: z.string(),
+	email: z.string().email(),
+	name: z.string(),
+	role: UserRoleEnum,
+	avatarUrl: z.string().nullable(),
+	termsAcceptedAt: z.string().nullable(),
+	hasEnpProfile: z.boolean(),
+	onboardingStep: OnboardingStepEnum,
+	identityStatus: IdentityStatusEnum,
+	complianceAuditAccess: z.boolean(),
+	commissionApplicationsModuleEnabled: z.boolean(),
+	notarizeModuleEnabled: z.boolean(),
+	appointmentsModuleEnabled: z.boolean(),
+	tokenPurchaseModuleEnabled: z.boolean(),
+	paymentsModuleEnabled: z.boolean(),
+	firmBranding: z
+		.object({
+			subOrgId: z.string(),
+			name: z.string(),
+			primaryColor: z.string().nullable(),
+			accentColor: z.string().nullable(),
+			logoUrl: z.string().nullable(),
+		})
+		.nullable()
+		.default(null),
+})
+
 export type UserProfile = z.infer<typeof UserProfileSchema>
+export type SessionBootstrap = z.infer<typeof SessionBootstrapSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>
