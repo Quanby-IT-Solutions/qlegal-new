@@ -16,6 +16,10 @@ import {
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
+	isDoconchainTokenUpstreamOutage,
+	shouldRetryDoconchainGenerateTokenWithJson,
+} from "./doconchain-generate-token-retry.js"
+import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
@@ -162,6 +166,8 @@ function parseJwtExpMs(token: string): number | null {
  * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
  */
 const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+/** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
+const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -242,6 +248,13 @@ export class DoconchainAdapterService {
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
+	/** Fail-fast after DocOnChain/Cloudflare 5xx so concurrent callers do not each wait for another 504. */
+	private readonly tokenOutageUntil = new Map<string, number>()
+	/** Coalesce concurrent /generate/token mints for the same email+client. */
+	private readonly tokenMintInflight = new Map<
+		string,
+		Promise<{ token: string } | { failure: string }>
+	>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -365,6 +378,9 @@ export class DoconchainAdapterService {
 		for (const key of this.tokenRateLimitUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenRateLimitUntil.delete(key)
 		}
+		for (const key of this.tokenOutageUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
+		}
 		if (removed > 0) {
 			this.log.warn(
 				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
@@ -435,6 +451,10 @@ export class DoconchainAdapterService {
 		}
 
 		if (!res.ok) {
+			// Do not double-fetch on 5xx/504 — Cloudflare gateway timeouts already take ~15–30s each.
+			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
+				return { ok: false, status: res.status, raw, json }
+			}
 			res = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -488,8 +508,36 @@ export class DoconchainAdapterService {
 		clientSecret: string
 	): Promise<{ token: string } | { failure: string }> {
 		const cacheKey = this.tokenCacheKey(email, clientKey)
+		const inflight = this.tokenMintInflight.get(cacheKey)
+		if (inflight) return inflight
+
+		const work = this.mintAndCacheTokenForEmailUncoalesced(email, baseUrl, clientKey, clientSecret)
+		this.tokenMintInflight.set(cacheKey, work)
+		try {
+			return await work
+		} finally {
+			if (this.tokenMintInflight.get(cacheKey) === work) {
+				this.tokenMintInflight.delete(cacheKey)
+			}
+		}
+	}
+
+	private async mintAndCacheTokenForEmailUncoalesced(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string
+	): Promise<{ token: string } | { failure: string }> {
+		const cacheKey = this.tokenCacheKey(email, clientKey)
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
 		const now = Date.now()
+		const outageUntil = this.tokenOutageUntil.get(cacheKey) ?? 0
+		if (now < outageUntil) {
+			const waitSec = Math.ceil((outageUntil - now) / 1000)
+			return {
+				failure: `${email}: DocOnChain /generate/token recently timed out or returned 5xx; retry in ~${waitSec}s`,
+			}
+		}
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
@@ -516,6 +564,7 @@ export class DoconchainAdapterService {
 				const expMs = jwtExp ?? Date.now() + DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
+				this.tokenOutageUntil.delete(cacheKey)
 
 				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
@@ -550,6 +599,13 @@ export class DoconchainAdapterService {
 				return {
 					failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
 				}
+			}
+
+			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
+				this.tokenOutageUntil.set(cacheKey, Date.now() + DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS)
+				this.log.warn(
+					`DC token upstream outage for ${email} status=${result.status}; cooldown ${DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS / 1000}s (no remint loop)`
+				)
 			}
 
 			return {
@@ -638,6 +694,10 @@ export class DoconchainAdapterService {
 			}
 			lastTokenFailure = minted.failure
 			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
+			// Same DocOnChain outage — do not cascade org-email fallback into another 504 wait.
+			if (isDoconchainTokenUpstreamOutage(0, minted.failure) || /\b5\d\d\b/.test(minted.failure)) {
+				break
+			}
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -915,6 +975,53 @@ export class DoconchainAdapterService {
 		}
 		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
 		return { memberId, alreadyMember }
+	}
+
+	/**
+	 * `GET /api/v2/organization/members` — true when email is on the configured parent org roster.
+	 * Returns `"unknown"` when DocOnChain is not configured or the roster lookup fails.
+	 */
+	async isEmailMemberOfConfiguredParentOrganization(
+		email: string
+	): Promise<boolean | "unknown"> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!organizationId || !this.isConfigured()) return "unknown"
+		const normalized = email.trim().toLowerCase()
+		if (!normalized) return "unknown"
+
+		try {
+			return await this.withParentOrgAuthRetry(async token => {
+				const searched = await this.searchOrganizationMemberRowByEmail(token, normalized)
+				if (searched) {
+					const mapped = this.mapOrganizationMemberRow(searched)
+					if (
+						mapped.organizationId &&
+						!this.sameDoconchainOrgId(mapped.organizationId, organizationId)
+					) {
+						return false
+					}
+					return true
+				}
+				const rows = await this.fetchOrganizationMemberRowsWithToken(token)
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+				if (!match) return false
+				const mapped = this.mapOrganizationMemberRow(match)
+				if (
+					mapped.organizationId &&
+					!this.sameDoconchainOrgId(mapped.organizationId, organizationId)
+				) {
+					return false
+				}
+				return true
+			})
+		} catch (err) {
+			this.log.warn(
+				`DC parent membership check failed for ${normalized}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return "unknown"
+		}
 	}
 
 	/**

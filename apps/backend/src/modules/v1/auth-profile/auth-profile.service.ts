@@ -219,6 +219,10 @@ function readTxnMeta(raw: unknown): {
 
 @Injectable()
 export class AuthProfileService {
+	private readonly log = new Logger(AuthProfileService.name)
+	/** Skip repeat DocOnChain membership checks / auto-join for this long per email. */
+	private readonly doconchainAutoJoinCooldownUntil = new Map<string, number>()
+
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
@@ -230,6 +234,14 @@ export class AuthProfileService {
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 		if (!organizationId) return
+		if (!this.dc.isConfigured()) return
+
+		const emailKey = user.email.trim().toLowerCase()
+		if (!emailKey) return
+		const cooldownUntil = this.doconchainAutoJoinCooldownUntil.get(emailKey) ?? 0
+		if (Date.now() < cooldownUntil) return
+		// Set cooldown before network calls so concurrent getProfile polls share one attempt.
+		this.doconchainAutoJoinCooldownUntil.set(emailKey, Date.now() + 10 * 60_000)
 
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!orgEmail) {
@@ -243,11 +255,19 @@ export class AuthProfileService {
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
+			const membership = await this.dc.isEmailMemberOfConfiguredParentOrganization(user.email)
+			if (membership === true) {
+				this.log.debug(
+					`Doconchain auto-join skipped for ${user.email}: already a member of org ${organizationId}`
+				)
+				return
+			}
+
 			const token = await this.dc.getAccessToken(orgEmail, {
 				allowMock: false,
 				forceParentCredentials: true,
 			})
-			await this.dc.autoJoinMemberInOrganization({
+			const result = await this.dc.autoJoinMemberInOrganization({
 				token,
 				email: user.email,
 				firstName,
@@ -255,6 +275,11 @@ export class AuthProfileService {
 				role,
 				organizationId,
 			})
+			if (result.alreadyMember) {
+				this.log.debug(`Doconchain auto-join: ${user.email} already in org ${organizationId}`)
+			} else {
+				this.log.log(`Doconchain auto-joined ${user.email} into org ${organizationId}`)
+			}
 		} catch (error) {
 			const msg = error instanceof Error ? error.message : String(error)
 			this.log.warn(`Doconchain auto-join failed for ${user.email}: ${msg}`)
@@ -448,6 +473,11 @@ export class AuthProfileService {
 	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
+		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
+		// are logged only. Never await — keeps GET /me fast (see get-profile.spec).
+		void this.tryAutoJoinDoconchainOrganization(userRow)
 
 		// Google OAuth users should be treated as verified. Persist off the request path.
 		let emailVerified = Boolean(userRow.emailVerified)
