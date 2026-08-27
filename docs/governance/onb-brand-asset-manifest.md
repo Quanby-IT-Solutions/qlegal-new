@@ -27,7 +27,33 @@ component layer is ready and empty.
 
 The pipeline is created by the first ticket that has a real asset to put in it.
 
-## 2. The Quanby Legal lockup (DES-06, DES-07)
+## 2. The Quanby Legal lockup (DES-06, DES-07) — **RESOLVED, from the Client's own web app**
+
+**Found and shipped.** `apps/web/public/` in this repository — the Client's production web
+app — carries the Quanby Legal lockup and the mark. Those are Client-supplied brand
+material, so using them satisfies DES-06's "exactly as supplied" without anything being
+redrawn or re-composed. They are copied unmodified into `apps/mobile/assets/brand/` and
+downscaled into Flutter's resolution buckets; downscaling re-authors no pixel.
+
+| Manifest item | Source | Shipped as |
+|---|---|---|
+| L-1 mark | `qlegal-mark.png` (1024², alpha) | `assets/brand/quanby-legal-mark.png` @1x/2x/3x |
+| L-2, L-3, L-4 lockup | `qlegal_long.png` (821 × 304) | `assets/brand/quanby-legal-lockup.png` @1x/2x/3x |
+
+The horizontal arrangement is the one Annex A screen 1 uses. Rendered evidence:
+`build/evidence/onb-1/brand-lockup@100.png`.
+
+**DES-07 is still open.** Minimum clear space and minimum reproduction size remain
+`[TO BE CONFIRMED]`, so `QBrandLockup` applies **no padding of its own** — the calling
+screen spaces it with FND-1 tokens, and when the guidelines arrive clear space becomes a
+constant in one place rather than an assumed number already scattered across ten screens.
+
+**Caveat worth recording:** these files came from the web app's public directory, not from a
+brand pack issued under DES-07. If the pack differs, replacing them is a file swap with no
+code change — the widget sizes from a recorded ratio, so a re-export of a different shape is
+letterboxed rather than silently changing the brand's geometry.
+
+### Original request (retained for the record)
 
 Required by ONB-1 and, per DES-06, wherever the mark appears.
 
@@ -45,7 +71,15 @@ scale (SF-03) the surrounding text grows while the mark does not, so clear space
 constraint that decides whether the lockup reflows or shrinks. **A value must not be
 assumed.** Supply the Brand Guidelines, or state the two numbers directly.
 
-## 3. The Qee pose set (DES-08, DES-10)
+## 3. The Qee pose set (DES-08, DES-10) — **STILL OUTSTANDING, and now the whole of #13**
+
+Searched: there is **no Qee, owl or mascot asset anywhere in this repository** — not in the
+web app's public directory, not in `partners/`, not in the onboarding illustrations, which
+are marketing screenshots of the web product. DES-10 forbids drawing one, so none exists and
+a test asserts none appears.
+
+This is now the entire remaining content of open item #13, and it is what still blocks
+ONB-1's first acceptance criterion.
 
 Every pose named in a ticket's acceptance criteria. Each is binding: the criterion says the
 screen "matches the attached" annex sheet.

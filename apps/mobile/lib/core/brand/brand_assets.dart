@@ -1,0 +1,115 @@
+import 'package:flutter/widgets.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+
+/// The Client's brand assets, as shipped (DES-06, DES-07, DES-10).
+///
+/// **Sourced, not drawn.** DES-06 requires the Quanby Legal logo "MUST be used exactly as
+/// supplied, together with the QUANBY LEGAL wordmark", and DES-10 forbids redrawing. These
+/// files are copied unmodified from `apps/web/public/` — the Client's own production web
+/// app — and downscaled into Flutter's resolution buckets. Downscaling is not redrawing:
+/// no pixel is re-authored, no colour is changed, nothing is re-composed.
+///
+/// **What is still missing is Qee.** The mascot appears in eight distinct poses across
+/// Annex A and Annex A-2 and exists nowhere in this repository. DES-10 forbids drawing
+/// one, so no stand-in is provided and `QGuidanceSlot` continues to render correctly with
+/// none. See `onb-brand-asset-manifest.md` and open item #13.
+class BrandAssets {
+  const BrandAssets._();
+
+  /// The horizontal lockup: mark, "QUANBY SOLUTIONS, INC." and the "QUANBY LEGAL"
+  /// wordmark. This is the arrangement Annex A screen 1 uses.
+  static const String lockup = 'assets/brand/quanby-legal-lockup.png';
+
+  /// The circular mark alone, for places too narrow for the full lockup.
+  static const String mark = 'assets/brand/quanby-legal-mark.png';
+
+  /// The lockup's intrinsic aspect ratio, from the supplied file (821 × 304).
+  ///
+  /// Named so callers size by height and let width follow. A caller that sets both would
+  /// be free to distort the mark, which DES-06 prohibits as surely as recolouring does.
+  static const double lockupAspectRatio = 821 / 304;
+
+  /// The mark is square (1024 × 1024).
+  static const double markAspectRatio = 1;
+}
+
+/// Renders the Quanby Legal lockup (DES-06).
+///
+/// **There is no tint, opacity or blend parameter, and that is the design.** DES-06 says
+/// the mark is used "exactly as supplied … no recolouring or effects". A widget that
+/// accepted a colour would make breaking that requirement a matter of passing an argument;
+/// this one makes it impossible without editing this file, which is visible in review.
+///
+/// **DES-07's clear space is not invented here.** Minimum clear space and minimum
+/// reproduction size "MUST follow the Brand Guidelines supplied by the Client", and the
+/// TOR marks that `[TO BE CONFIRMED]`. So this widget applies **no padding of its own** —
+/// the calling screen spaces it with FND-1 tokens, and when the guidelines arrive the
+/// clear space becomes a constant in one place rather than a value already scattered
+/// across ten screens under an assumed number.
+class QBrandLockup extends StatelessWidget {
+  const QBrandLockup({
+    super.key,
+    required this.height,
+    required this.semantics,
+    this.variant = BrandLockupVariant.full,
+  }) : assert(height > 0, 'A lockup with no height is not a lockup.');
+
+  /// The rendered height. Width follows from the supplied file's own proportions.
+  final double height;
+
+  /// DES-11 via FND-3: every image is classified, and an unclassified one does not
+  /// compile. The lockup is usually informative on a welcome screen — it is how the user
+  /// learns whose app this is — and decorative once the app bar already names it.
+  final QImageSemantics semantics;
+
+  final BrandLockupVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    // FND-3's own API rather than a second classification mechanism here: `wrap` is what
+    // every other image in the app goes through, so the lockup is announced by the same
+    // rules as everything else.
+    return semantics.wrap(_image());
+  }
+
+  /// Both dimensions are computed from [height] and the file's own recorded ratio.
+  ///
+  /// Deliberately not `BoxFit.fitHeight` against the decoded image. Two reasons, and the
+  /// second is the one that matters: a layout that depends on the image having decoded
+  /// reflows the moment it does, so the first frame of the welcome screen would jump —
+  /// and the proportions would then be whatever the file happens to be rather than what
+  /// the Client supplied. Sizing from the constant means a re-exported asset of the wrong
+  /// shape is letterboxed rather than silently changing the brand's geometry (DES-06).
+  Widget _image() {
+    final String asset = switch (variant) {
+      BrandLockupVariant.full => BrandAssets.lockup,
+      BrandLockupVariant.markOnly => BrandAssets.mark,
+    };
+    final double ratio = switch (variant) {
+      BrandLockupVariant.full => BrandAssets.lockupAspectRatio,
+      BrandLockupVariant.markOnly => BrandAssets.markAspectRatio,
+    };
+
+    return SizedBox(
+      height: height,
+      width: height * ratio,
+      child: Image.asset(
+        asset,
+        fit: BoxFit.contain,
+        // Excluded from Flutter's own semantics because this widget has already
+        // classified it above; leaving both on produces two nodes for one image.
+        excludeFromSemantics: true,
+      ),
+    );
+  }
+}
+
+/// Which of the supplied files to render.
+enum BrandLockupVariant {
+  /// Mark + "QUANBY SOLUTIONS, INC." + "QUANBY LEGAL" — the Annex A arrangement.
+  full,
+
+  /// The circular mark alone.
+  markOnly,
+}

@@ -1,0 +1,192 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
+/// DES-06, DES-07, DES-10, DES-11 — the supplied mark, used as supplied.
+void main() {
+  group('ONB1-T01 — the assets ship, at every density', () {
+    test('every declared asset exists in all three buckets', () {
+      for (final String asset in <String>[
+        BrandAssets.lockup,
+        BrandAssets.mark,
+      ]) {
+        final String name = asset.split('/').last;
+        for (final String bucket in <String>['', '2.0x/', '3.0x/']) {
+          final File file = File('assets/brand/$bucket$name');
+          expect(
+            file.existsSync(),
+            isTrue,
+            reason:
+                '$bucket$name is missing — a device at that density gets a blur',
+          );
+          expect(file.lengthSync(), greaterThan(0));
+        }
+      }
+    });
+
+    test('the pack stays small enough not to matter to PERF-06', () {
+      final int bytes = Directory('assets/brand')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .fold(0, (int sum, File f) => sum + f.lengthSync());
+      expect(
+        bytes,
+        lessThan(1024 * 1024),
+        reason:
+            'PERF-06 bounds the download; the brand pack must not be the reason',
+      );
+    });
+
+    test('no Qee asset has been invented (DES-10, open item #13)', () {
+      final List<String> mascotish = Directory('assets')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((File f) => f.path.toLowerCase())
+          .where(
+            (String p) =>
+                p.contains('qee') || p.contains('owl') || p.contains('mascot'),
+          )
+          .toList();
+
+      expect(
+        mascotish,
+        isEmpty,
+        reason:
+            'DES-10 forbids redrawing or re-posing Qee. No stand-in is drawn while open '
+            'item #13 is unanswered; this test is what keeps that true.',
+      );
+    });
+  });
+
+  group('ONB1-T02 — used exactly as supplied (DES-06)', () {
+    testWidgets('the lockup renders and keeps the supplied proportions', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(
+          height: 80,
+          semantics: QImageSemantics.informative('Quanby Legal'),
+        ),
+      );
+
+      final Size size = tester.getSize(find.byType(QBrandLockup));
+      expect(size.height, 80);
+      expect(
+        size.width / size.height,
+        closeTo(BrandAssets.lockupAspectRatio, 0.01),
+        reason:
+            'a caller that could set both dimensions could distort the mark',
+      );
+    });
+
+    testWidgets('nothing recolours it — there is no parameter that could', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(height: 64, semantics: QImageSemantics.decorative()),
+      );
+
+      final Image image = tester.widget<Image>(find.byType(Image));
+      expect(image.color, isNull, reason: 'DES-06: no recolouring');
+      expect(image.colorBlendMode, isNull, reason: 'DES-06: no effects');
+      expect(image.opacity, isNull);
+    });
+
+    testWidgets('a zero height is refused', (WidgetTester tester) async {
+      expect(
+        () => QBrandLockup(
+          height: 0,
+          semantics: const QImageSemantics.decorative(),
+        ),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+
+    testWidgets('the mark-only variant renders the mark, not the lockup', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(
+          height: 48,
+          semantics: QImageSemantics.decorative(),
+          variant: BrandLockupVariant.markOnly,
+        ),
+      );
+
+      final Image image = tester.widget<Image>(find.byType(Image));
+      expect((image.image as AssetImage).assetName, BrandAssets.mark);
+    });
+  });
+
+  group('ONB1-T03 — classified for the accessibility layer (DES-11)', () {
+    testWidgets('informative carries its description', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(
+          height: 64,
+          semantics: QImageSemantics.informative('Quanby Legal'),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Quanby Legal'), findsOneWidget);
+    });
+
+    testWidgets('decorative is hidden entirely', (WidgetTester tester) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(height: 64, semantics: QImageSemantics.decorative()),
+      );
+
+      expect(find.bySemanticsLabel('Quanby Legal'), findsNothing);
+    });
+  });
+
+  group('ONB1-T04 — DES-07 is not invented', () {
+    testWidgets('the widget adds no clear space of its own', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const QBrandLockup(height: 60, semantics: QImageSemantics.decorative()),
+      );
+
+      // Minimum clear space and minimum reproduction size are [TO BE CONFIRMED] in the
+      // TOR itself. Padding invented here would be an assumed brand value already
+      // scattered across every screen by the time the guidelines arrive. Scoped to the
+      // widget's own subtree — the harness wraps what it pumps in padding of its own.
+      expect(
+        find.descendant(
+          of: find.byType(QBrandLockup),
+          matching: find.byType(Padding),
+        ),
+        findsNothing,
+      );
+      expect(tester.getSize(find.byType(QBrandLockup)).height, 60);
+    });
+  });
+
+  group('ONB1-T05 — it survives every scale', () {
+    testWidgets('through the FND-2 harness', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'onb-1/brand-lockup',
+        builder: (BuildContext context) => const QBrandLockup(
+          height: 72,
+          semantics: QImageSemantics.informative('Quanby Legal'),
+        ),
+      );
+    });
+  });
+}

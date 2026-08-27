@@ -798,16 +798,26 @@ AUTH-1 this ticket is not waiting on a design decision. It is waiting on three o
 |---|---|---|
 | 1 | **Dependency FND-6** | Not implemented — blocked by `WN-016` |
 | 2 | **Dependency AUTH-1** | Not implemented — blocked by `WN-021`. Two of ONB-1's five criteria depend on it directly: the returning-user session bypass (FR-GEN-07) and the subordinate sign-in entry, which has nowhere to lead |
-| 3 | **DES-07 is `[TO BE CONFIRMED]`** | ONB-1 **owns** DES-06..09. DES-07 — minimum clear space and minimum reproduction size for the logo — is marked `[TO BE CONFIRMED — Client to supply]` in the TOR itself, and open item #13 (the brand asset pack, incl. the Qee set) is open |
+| 3 | **DES-07 is `[TO BE CONFIRMED]`, and Qee does not exist** | ONB-1 **owns** DES-06..09. **Update 2026-08-27:** DES-06 is now satisfied — the lockup and mark were found in `apps/web/public/`, the Client's own production web app, and ship unmodified at three densities. What remains of gate 3 is DES-07's clear space and minimum reproduction size, still `[TO BE CONFIRMED]`, and **Qee, which exists nowhere in the repository** |
 
 Gate 3 is the one that would stop this ticket even if FND-6 and AUTH-1 were finished, and it
 is worth being precise about why. ONB-1's first acceptance criterion is that the screen
 "matches the attached Annex A screen: Quanby Legal logo + wordmark … Qee waving". Those two
 assets occupy roughly the upper two-thirds of the sheet. Neither exists in the repository,
 DES-06 requires the mark "exactly as supplied", and DES-10 forbids redrawing or re-posing
-Qee. **There is nothing to build the top of this screen out of**, and drawing a stand-in
-would both breach DES-10 and make the Definition of Done's "Design Conformance side-by-side
-at 100%/200%" a comparison against something invented.
+Qee. **Update 2026-08-27 — half of this is now resolved.** The Quanby Legal lockup and mark were
+found in `apps/web/public/` and are Client-supplied brand material, so using them satisfies
+DES-06 without anything being redrawn. They ship in `apps/mobile/assets/brand/` at three
+densities, rendered by `QBrandLockup` — which exposes no tint, opacity or blend parameter,
+making "no recolouring or effects" impossible to breach by passing an argument rather than
+merely prohibited.
+
+**Qee remains, and it is now the whole blocker.** There is no owl, mascot or Qee asset
+anywhere in this repository; the web app's onboarding images are marketing screenshots of
+the web product. DES-10 forbids drawing one, a test asserts none has appeared, and AC 1
+names "Qee waving" as binding content. **There is still nothing to build that part of the
+screen out of**, and a stand-in would make the Definition of Done's "Design Conformance
+side-by-side at 100%/200%" a comparison against something invented.
 
 DES-07 compounds it. Clear space and minimum reproduction size are the two numbers that
 decide how the lockup behaves when the surrounding text grows — at 200% font scale (SF-03)
@@ -851,8 +861,9 @@ conversation, and doing them together saves a second round.
 
 **Recommendation.** Three actions, none of which the Developer can take:
 
-1. **Answer `onb-brand-asset-manifest.md` §6** — the asset pack, the DES-07 numbers, the
-   format preference, and the per-asset accessibility classification.
+1. **Answer `onb-brand-asset-manifest.md` §6** — now narrowed to **the eight Qee poses**,
+   **the two DES-07 numbers**, and the per-asset accessibility classification. The lockup
+   is no longer needed.
 2. **Decide where the sign-in entry sits on Annex A screen 1**, alongside approving
    `mock_signin.png` — the two are one conversation.
 3. **Unblock AUTH-1** per `WN-021` — the long pole is the bearer-token contract.

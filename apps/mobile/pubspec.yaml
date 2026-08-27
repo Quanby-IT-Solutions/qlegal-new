@@ -88,3 +88,11 @@ flutter:
   # No `.env` asset: bundling it would ship its contents inside the binary, where they are
   # trivially extractable. Configuration is injected at build time instead (TS-08) —
   # see config/README.md and lib/core/config/app_config.dart.
+
+  # ONB-1 / DES-06: the Quanby Legal lockup, exactly as the Client supplies it. Sourced
+  # from `apps/web/public/` — the Client's own production web app — rather than redrawn.
+  # Resolution-aware buckets so the mark stays crisp at 3x without shipping a 1024px
+  # image to every device (PERF-06). **Qee is absent**: open item #13 is unanswered and
+  # DES-10 forbids drawing one.
+  assets:
+    - assets/brand/

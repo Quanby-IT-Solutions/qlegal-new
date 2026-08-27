@@ -101,6 +101,7 @@ class SnapshotHarness {
     try {
       final Map<double, double> heights = <double, double>{};
       final Map<double, int> targetCounts = <double, int>{};
+      bool rendersText = false;
 
       for (final double scale in <double>[
         ...scales,
@@ -125,9 +126,10 @@ class SnapshotHarness {
         );
         heights[scale] = rendered.height;
         targetCounts[scale] = rendered.tapTargets;
+        rendersText = rendersText || rendered.hasText;
       }
 
-      _assertGrowsWithScale(heights, name);
+      _assertGrowsWithScale(heights, name, rendersText: rendersText);
       _assertNoControlDisappears(targetCounts, name);
 
       if (checkAccessibility) {
@@ -253,7 +255,11 @@ class SnapshotHarness {
     if (capture) {
       await captureEvidence(tester, key, captureName);
     }
-    return _Rendered(height: contentHeight, tapTargets: tapTargets);
+    return _Rendered(
+      height: contentHeight,
+      tapTargets: tapTargets,
+      hasText: _rendersAnyText(tester),
+    );
   }
 
   /// How tall the content actually is, which is not the same as how tall the box is.
@@ -304,16 +310,47 @@ class SnapshotHarness {
     }
   }
 
+  /// Whether anything in the current tree actually rendered text.
+  ///
+  /// `RenderParagraph` is what `Text` and `RichText` both become, so this is the honest
+  /// question — "is there a glyph on screen?" — rather than a search for widget types
+  /// that may or may not have produced any.
+  static bool _rendersAnyText(WidgetTester tester) {
+    bool found = false;
+    void visit(RenderObject node) {
+      if (found) return;
+      if (node is RenderParagraph &&
+          node.text.toPlainText().trim().isNotEmpty) {
+        found = true;
+        return;
+      }
+      node.visitChildren(visit);
+    }
+
+    final RenderObject? root = tester.binding.rootElement?.renderObject;
+    if (root != null) visit(root);
+    return found;
+  }
+
   /// DES-20 — no fixed-height text containers, measured rather than linted.
   ///
   /// Content that renders at the same height at 100% and 200% is content whose height
   /// does not come from its text. That is either a fixed-height container or clipped
   /// text, and both are defects.
   ///
-  /// Compared against the *contractual* scales only. A tree with no text at all — a
-  /// divider, a spacer — would fail this, which is why the harness is documented as a
-  /// screen-level tool: every screen has text.
-  static void _assertGrowsWithScale(Map<double, double> heights, String name) {
+  /// **Skipped when the tree renders no text**, which is not a loophole but the
+  /// requirement read correctly: DES-20 is about text containers, and a brand mark or a
+  /// divider that grew with the user's font preference would be a defect of its own — at
+  /// 200% a scaling logo steals the room the copy needs. This was previously documented
+  /// as a caveat ("the harness is a screen-level tool"), which put the burden on every
+  /// future caller of an image-only component to know to disable the check. Detecting it
+  /// is the same rule with nobody to remember it.
+  static void _assertGrowsWithScale(
+    Map<double, double> heights,
+    String name, {
+    required bool rendersText,
+  }) {
+    if (!rendersText) return;
     final List<double> scales = heights.keys.toList()..sort();
     for (int i = 1; i < scales.length; i++) {
       final double smaller = heights[scales[i - 1]]!;
@@ -384,8 +421,16 @@ Future<void> _checkOsAccessibilitySettings(
 
 /// What one render of a screen tells the harness.
 class _Rendered {
-  const _Rendered({required this.height, required this.tapTargets});
+  const _Rendered({
+    required this.height,
+    required this.tapTargets,
+    required this.hasText,
+  });
 
   final double height;
   final int tapTargets;
+
+  /// Whether the tree rendered any text at all. Decides whether the DES-20 growth
+  /// assertion applies — see [SnapshotHarness._assertGrowsWithScale].
+  final bool hasText;
 }
