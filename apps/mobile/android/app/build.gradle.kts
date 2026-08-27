@@ -24,7 +24,11 @@ android {
         applicationId = "com.example.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // TS-02: Android 8.0 (API 26) is the contractual minimum. Set explicitly rather than
+        // inheriting flutter.minSdkVersion, which resolves to 24 and would silently claim support
+        // for a platform version outside the approved device matrix (TS-03).
+        // See docs/governance/decisions/TS-02-platform-targets.md — asserted by `pnpm gov:check`.
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

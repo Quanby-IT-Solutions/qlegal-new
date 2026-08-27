@@ -39,6 +39,9 @@
 		"load-test:backend": "node packages/db/scripts/load-test-environment.mjs backend",
 		"load-test:down": "node packages/db/scripts/load-test-environment.mjs down",
 		"typecheck": "turbo run typecheck",
+		"gov:check": "node scripts/governance/check-governance.mjs",
+		"gov:rtm": "node scripts/governance/build-rtm.mjs",
+		"gov:test": "node --test \"scripts/governance/**/*.test.mjs\"",
 		"prepare": "husky"
 	},
 	"devDependencies": {
