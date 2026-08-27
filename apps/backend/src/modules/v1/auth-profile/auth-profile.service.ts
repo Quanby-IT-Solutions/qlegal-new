@@ -59,6 +59,7 @@ import {
 	loadFirmBranding,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
+import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -553,7 +554,7 @@ export class AuthProfileService {
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
-				governmentIdType: enpRow.governmentIdType ?? null,
+				governmentIdType: formatGovernmentIdTypeLabel(enpRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: enpRow.governmentIdExpiryKind ?? "unknown",
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
@@ -627,7 +628,7 @@ export class AuthProfileService {
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
-				governmentIdType: clientRow.governmentIdType ?? null,
+				governmentIdType: formatGovernmentIdTypeLabel(clientRow.governmentIdType) ?? null,
 				governmentIdExpiryKind: clientRow.governmentIdExpiryKind ?? "unknown",
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),

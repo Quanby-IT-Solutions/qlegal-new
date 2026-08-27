@@ -67,12 +67,12 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 		expect(result).toEqual({
 			saved: true,
 			expiryYmd: "2031-06-01",
-			typeLabel: "Driver's License",
+			typeLabel: "LTO Driver's License",
 			expiryKind: "dated",
 		})
 		expect(mockUpdateSet).toHaveBeenCalledWith(
 			expect.objectContaining({
-				governmentIdType: "Driver's License",
+				governmentIdType: "LTO Driver's License",
 				governmentIdExpiryKind: "dated",
 				governmentIdValidUntil: new Date("2031-06-01T12:00:00.000Z"),
 			})
@@ -131,7 +131,7 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 
 		const result = await syncGovernmentIdExpiryFromKyc(kycLogs as never, "u1", "txn-3")
 		expect(result.expiryKind).toBe("unknown")
-		expect(result.typeLabel).toBe("Driver's License")
+		expect(result.typeLabel).toBe("LTO Driver's License")
 		expect(mockUpdateSet).toHaveBeenCalledWith(
 			expect.objectContaining({
 				governmentIdExpiryKind: "unknown",
