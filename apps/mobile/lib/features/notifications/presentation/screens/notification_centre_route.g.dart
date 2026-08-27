@@ -362,7 +362,7 @@ final class PushRegistrationProvider
   PushRegistration create() => PushRegistration();
 }
 
-String _$pushRegistrationHash() => r'0cd401fdd0032584c4d49817108c9e88257eca25';
+String _$pushRegistrationHash() => r'79455e27b2753e92f59fa084e081900084b742a6';
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///

@@ -2519,5 +2519,119 @@
   "@notUnavailableTitle": { "description": "NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong." },
 
   "notUnavailableBody": "Sending notifications isn't switched on yet. Keep an eye on your documents list — everything shows up there too.",
-  "@notUnavailableBody": { "description": "NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing." }
+  "@notUnavailableBody": { "description": "NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing." },
+
+  "delCompletedTitle": "You're all set! 🎉",
+  "@delCompletedTitle": { "description": "DEL-1 — Annex A-2 screen 9, verbatim including the emoji, which is part of the approved design." },
+
+  "delCompletedBody": "Your document has been successfully notarized.",
+  "@delCompletedBody": { "description": "DEL-1 / FR-DEL-01 — verbatim from Annex A-2 screen 9." },
+
+  "delViewDocument": "View document",
+  "@delViewDocument": { "description": "DEL-1 — the primary action, verbatim from Annex A-2 screen 9." },
+
+  "delDownload": "Download",
+  "@delDownload": { "description": "DEL-1 / FR-DEL-03 — verbatim from Annex A-2 screen 9." },
+
+  "delShare": "Share",
+  "@delShare": { "description": "DEL-1 / FR-DEL-03 — verbatim from Annex A-2 screen 9. Opens the OS share sheet." },
+
+  "delBackToHome": "Back to Home",
+  "@delBackToHome": { "description": "DEL-1 — verbatim from Annex A-2 screen 9." },
+
+  "delDocumentTitle": "Your notarized document",
+  "@delDocumentTitle": { "description": "DEL-1 / FR-DEL-02 — the document view heading. Developer-authored pending the Copy Deck." },
+
+  "delDetailsHeading": "Notarial details",
+  "@delDetailsHeading": { "description": "DEL-1 / FR-DEL-02 — the section holding what was notarized, by whom and when." },
+
+  "delDetailNotary": "Notarized by",
+  "@delDetailNotary": { "description": "DEL-1 / FR-DEL-02 — the Electronic Notary Public who performed the act." },
+
+  "delDetailDate": "Date notarized",
+  "@delDetailDate": { "description": "DEL-1 / FR-DEL-02 — when the act was performed, in Manila time." },
+
+  "delDetailActNumber": "Act number",
+  "@delDetailActNumber": { "description": "DEL-1 / FR-DEL-02 — the registry act number the server returns." },
+
+  "delRegisterHeading": "Notarial register entry",
+  "@delRegisterHeading": { "description": "DEL-1 / FR-DEL-02 — the Doc./Page/Book/Series block the notarial seal carries. Named as the register entry because that is what a Philippine notary calls it." },
+
+  "delRegisterDoc": "Doc. No.",
+  "@delRegisterDoc": { "description": "DEL-1 — notarial register field, abbreviated exactly as it appears on the seal." },
+
+  "delRegisterPage": "Page No.",
+  "@delRegisterPage": { "description": "DEL-1 — notarial register field." },
+
+  "delRegisterBook": "Book No.",
+  "@delRegisterBook": { "description": "DEL-1 — notarial register field." },
+
+  "delRegisterSeries": "Series of",
+  "@delRegisterSeries": { "description": "DEL-1 — notarial register field, e.g. 'Series of 2026'." },
+
+  "delVerificationHeading": "Proof this is real",
+  "@delVerificationHeading": { "description": "DEL-1 / FR-DEL-04 — the verification section. Named for what the user wants from it rather than 'Verification reference', which is a phrase about our system." },
+
+  "delVerificationReference": "Verification code",
+  "@delVerificationReference": { "description": "DEL-1 / FR-DEL-04 — the copyable reference." },
+
+  "delVerificationExplainer": "Anyone can enter this code on the QLegal website to confirm this document was notarized — without opening the document itself.",
+  "@delVerificationExplainer": { "description": "DEL-1 / FR-DEL-04 — the required one-line 'what this proves'. Says what it proves AND what it does not disclose, because the second is what makes it safe to share." },
+
+  "delCopyReference": "Copy code",
+  "@delCopyReference": { "description": "DEL-1 / FR-DEL-04 — copies the verification code to the clipboard." },
+
+  "delCopiedConfirmation": "Code copied.",
+  "@delCopiedConfirmation": { "description": "DEL-1 / SF-25 — the confirmation that the copy happened. A silent copy leaves the user tapping twice." },
+
+  "delCheckNow": "Check it now",
+  "@delCheckNow": { "description": "DEL-1 / FR-DEL-04 — verifies the code against the registry from inside the app." },
+
+  "delVerifiedTitle": "Confirmed notarized",
+  "@delVerifiedTitle": { "description": "DEL-1 / FR-DEL-04 — the verified outcome." },
+
+  "delVerifiedBody": "The registry confirms this document was notarized by {notary} on {date}.",
+  "@delVerifiedBody": {
+    "description": "DEL-1 / FR-DEL-04 — states exactly what was confirmed, naming the notary and date rather than a bare tick.",
+    "placeholders": { "notary": { "type": "String", "example": "Atty. Reyes" }, "date": { "type": "String", "example": "Aug 26, 2026" } }
+  },
+
+  "delNotVerifiedTitle": "This does not match the registry",
+  "@delNotVerifiedTitle": { "description": "DEL-1 / FR-DEL-04 — the genuine negative. Says what was found, not that the user did something wrong." },
+
+  "delNotVerifiedBody": "The registry has no record matching this code, or the document has changed since it was notarized. Contact us before relying on it.",
+  "@delNotVerifiedBody": { "description": "DEL-1 / FR-DEL-04, SF-26 — names both explanations, because the app cannot tell them apart, and gives the one safe next step." },
+
+  "delUncheckedTitle": "We couldn't check just now",
+  "@delUncheckedTitle": { "description": "DEL-1 / FR-DEL-04 — the could-not-check outcome. **Not** the same as not verified: telling someone their notarized deed failed verification when the truth is the registry was unreachable is a serious harm. See WN-054." },
+
+  "delUncheckedBody": "This doesn't mean anything is wrong with your document — the verification service didn't answer. Try again in a moment.",
+  "@delUncheckedBody": { "description": "DEL-1 — says explicitly that the document is not implicated, because that is the conclusion a worried user would otherwise draw." },
+
+  "delOfflineNotice": "You're offline. You can still read this document; checking the code needs a connection.",
+  "@delOfflineNotice": { "description": "DEL-1 / NFR-OFF-04 — separates what still works offline from what does not, rather than one blanket 'no connection' message." },
+
+  "delDownloadedAt": "Saved to this phone on {date}",
+  "@delDownloadedAt": {
+    "description": "DEL-1 / NFR-OFF-04 — tells the user the copy is local, so they know it will open without a connection.",
+    "placeholders": { "date": { "type": "String", "example": "Aug 26, 2026 · 10:30 AM" } }
+  },
+
+  "delDownloadUnavailableTitle": "We can't save it to your phone yet",
+  "@delDownloadUnavailableTitle": { "description": "DEL-1 / R-01 — the download needs an authenticated file stream, which no native client can hold today. Says the app cannot." },
+
+  "delDownloadUnavailableBody": "Downloading isn't switched on yet. Your document stays here and we'll email you a copy.",
+  "@delDownloadUnavailableBody": { "description": "DEL-1 / SF-26 — names the route the user still has. Email delivery is the server's, and FR-DEL-01 already requires it." },
+
+  "delShareUnavailableTitle": "We can't open the share sheet yet",
+  "@delShareUnavailableTitle": { "description": "DEL-1 — sharing needs a downloaded file; without the download there is nothing to share." },
+
+  "delShareUnavailableBody": "Sharing needs a saved copy of the document, and saving isn't switched on yet. You can copy the verification code and send that instead.",
+  "@delShareUnavailableBody": { "description": "DEL-1 / SF-26 — offers the thing that does work, which is the code, not the file." },
+
+  "delSignedPending": "Signed documents arrive here too",
+  "@delSignedPending": { "description": "DEL-1 — SGN-1 is blocked on Annex E open item #24, so the signing branch of this shared surface is named rather than guessed at. See WN-055." },
+
+  "delSignedPendingBody": "When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.",
+  "@delSignedPendingBody": { "description": "DEL-1 — states the dependency plainly rather than drawing a signing view on an unmade decision." }
 }

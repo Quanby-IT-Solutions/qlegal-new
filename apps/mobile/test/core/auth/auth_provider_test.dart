@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -34,6 +35,8 @@ void main() {
         // NOT-1's notification drawer joined the purge — stored messages and the push
         // device token; same vault, its own drawer.
         notificationStorageProvider.overrideWithValue(vault),
+        // DEL-1's delivered documents joined the purge; same vault, its own drawer.
+        deliveryStorageProvider.overrideWithValue(vault),
       ],
     );
     addTearDown(container.dispose);

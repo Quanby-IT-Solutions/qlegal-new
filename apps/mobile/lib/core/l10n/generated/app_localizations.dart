@@ -3785,6 +3785,222 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.'**
   String get notUnavailableBody;
+
+  /// DEL-1 — Annex A-2 screen 9, verbatim including the emoji, which is part of the approved design.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all set! 🎉'**
+  String get delCompletedTitle;
+
+  /// DEL-1 / FR-DEL-01 — verbatim from Annex A-2 screen 9.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document has been successfully notarized.'**
+  String get delCompletedBody;
+
+  /// DEL-1 — the primary action, verbatim from Annex A-2 screen 9.
+  ///
+  /// In en, this message translates to:
+  /// **'View document'**
+  String get delViewDocument;
+
+  /// DEL-1 / FR-DEL-03 — verbatim from Annex A-2 screen 9.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get delDownload;
+
+  /// DEL-1 / FR-DEL-03 — verbatim from Annex A-2 screen 9. Opens the OS share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get delShare;
+
+  /// DEL-1 — verbatim from Annex A-2 screen 9.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to Home'**
+  String get delBackToHome;
+
+  /// DEL-1 / FR-DEL-02 — the document view heading. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarized document'**
+  String get delDocumentTitle;
+
+  /// DEL-1 / FR-DEL-02 — the section holding what was notarized, by whom and when.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial details'**
+  String get delDetailsHeading;
+
+  /// DEL-1 / FR-DEL-02 — the Electronic Notary Public who performed the act.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized by'**
+  String get delDetailNotary;
+
+  /// DEL-1 / FR-DEL-02 — when the act was performed, in Manila time.
+  ///
+  /// In en, this message translates to:
+  /// **'Date notarized'**
+  String get delDetailDate;
+
+  /// DEL-1 / FR-DEL-02 — the registry act number the server returns.
+  ///
+  /// In en, this message translates to:
+  /// **'Act number'**
+  String get delDetailActNumber;
+
+  /// DEL-1 / FR-DEL-02 — the Doc./Page/Book/Series block the notarial seal carries. Named as the register entry because that is what a Philippine notary calls it.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial register entry'**
+  String get delRegisterHeading;
+
+  /// DEL-1 — notarial register field, abbreviated exactly as it appears on the seal.
+  ///
+  /// In en, this message translates to:
+  /// **'Doc. No.'**
+  String get delRegisterDoc;
+
+  /// DEL-1 — notarial register field.
+  ///
+  /// In en, this message translates to:
+  /// **'Page No.'**
+  String get delRegisterPage;
+
+  /// DEL-1 — notarial register field.
+  ///
+  /// In en, this message translates to:
+  /// **'Book No.'**
+  String get delRegisterBook;
+
+  /// DEL-1 — notarial register field, e.g. 'Series of 2026'.
+  ///
+  /// In en, this message translates to:
+  /// **'Series of'**
+  String get delRegisterSeries;
+
+  /// DEL-1 / FR-DEL-04 — the verification section. Named for what the user wants from it rather than 'Verification reference', which is a phrase about our system.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof this is real'**
+  String get delVerificationHeading;
+
+  /// DEL-1 / FR-DEL-04 — the copyable reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get delVerificationReference;
+
+  /// DEL-1 / FR-DEL-04 — the required one-line 'what this proves'. Says what it proves AND what it does not disclose, because the second is what makes it safe to share.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone can enter this code on the QLegal website to confirm this document was notarized — without opening the document itself.'**
+  String get delVerificationExplainer;
+
+  /// DEL-1 / FR-DEL-04 — copies the verification code to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get delCopyReference;
+
+  /// DEL-1 / SF-25 — the confirmation that the copy happened. A silent copy leaves the user tapping twice.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied.'**
+  String get delCopiedConfirmation;
+
+  /// DEL-1 / FR-DEL-04 — verifies the code against the registry from inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Check it now'**
+  String get delCheckNow;
+
+  /// DEL-1 / FR-DEL-04 — the verified outcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed notarized'**
+  String get delVerifiedTitle;
+
+  /// DEL-1 / FR-DEL-04 — states exactly what was confirmed, naming the notary and date rather than a bare tick.
+  ///
+  /// In en, this message translates to:
+  /// **'The registry confirms this document was notarized by {notary} on {date}.'**
+  String delVerifiedBody(String notary, String date);
+
+  /// DEL-1 / FR-DEL-04 — the genuine negative. Says what was found, not that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'This does not match the registry'**
+  String get delNotVerifiedTitle;
+
+  /// DEL-1 / FR-DEL-04, SF-26 — names both explanations, because the app cannot tell them apart, and gives the one safe next step.
+  ///
+  /// In en, this message translates to:
+  /// **'The registry has no record matching this code, or the document has changed since it was notarized. Contact us before relying on it.'**
+  String get delNotVerifiedBody;
+
+  /// DEL-1 / FR-DEL-04 — the could-not-check outcome. **Not** the same as not verified: telling someone their notarized deed failed verification when the truth is the registry was unreachable is a serious harm. See WN-054.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check just now'**
+  String get delUncheckedTitle;
+
+  /// DEL-1 — says explicitly that the document is not implicated, because that is the conclusion a worried user would otherwise draw.
+  ///
+  /// In en, this message translates to:
+  /// **'This doesn\'t mean anything is wrong with your document — the verification service didn\'t answer. Try again in a moment.'**
+  String get delUncheckedBody;
+
+  /// DEL-1 / NFR-OFF-04 — separates what still works offline from what does not, rather than one blanket 'no connection' message.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. You can still read this document; checking the code needs a connection.'**
+  String get delOfflineNotice;
+
+  /// DEL-1 / NFR-OFF-04 — tells the user the copy is local, so they know it will open without a connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to this phone on {date}'**
+  String delDownloadedAt(String date);
+
+  /// DEL-1 / R-01 — the download needs an authenticated file stream, which no native client can hold today. Says the app cannot.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t save it to your phone yet'**
+  String get delDownloadUnavailableTitle;
+
+  /// DEL-1 / SF-26 — names the route the user still has. Email delivery is the server's, and FR-DEL-01 already requires it.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading isn\'t switched on yet. Your document stays here and we\'ll email you a copy.'**
+  String get delDownloadUnavailableBody;
+
+  /// DEL-1 — sharing needs a downloaded file; without the download there is nothing to share.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open the share sheet yet'**
+  String get delShareUnavailableTitle;
+
+  /// DEL-1 / SF-26 — offers the thing that does work, which is the code, not the file.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing needs a saved copy of the document, and saving isn\'t switched on yet. You can copy the verification code and send that instead.'**
+  String get delShareUnavailableBody;
+
+  /// DEL-1 — SGN-1 is blocked on Annex E open item #24, so the signing branch of this shared surface is named rather than guessed at. See WN-055.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed documents arrive here too'**
+  String get delSignedPending;
+
+  /// DEL-1 — states the dependency plainly rather than drawing a signing view on an unmade decision.
+  ///
+  /// In en, this message translates to:
+  /// **'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.'**
+  String get delSignedPendingBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

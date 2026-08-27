@@ -2443,3 +2443,105 @@ last. Separating the namespaces costs one table and removes the failure mode ent
 
 `pnpm gov:test` should join the pre-commit chain so this class of drift fails at the
 keystroke rather than at a review. Noted for OPS-1, which owns the maintenance tooling.
+
+---
+
+## WN-054 — DEL-1: `isValid: false` means two different things, and one of them is harmless
+
+**Raised:** 2026-08-28 · **Ticket:** DEL-1 · **Refs:** FR-DEL-04, INT-07, SF-26, R-03
+
+`POST /verify/document` returns `isValid: false` for **both** of these:
+
+* the registry has no record matching the code, or the file has changed since it was sealed
+* DocOnChain could not be reached, our service token expired, or the request was malformed
+
+The first is a verdict on the user's document. The second is a verdict on us. A client that
+reads `isValid` alone tells a person whose notarized deed is perfectly good that it **failed
+verification**, because a third party was down — and that person has no way to tell we got it
+wrong. On this screen, of all screens, that is not a cosmetic defect.
+
+**So the mapping keys off `verificationStatus`, never `isValid`,** and collapses the seven
+statuses the backend can emit into three outcomes a person can act on:
+
+| Server status | Outcome shown | Why |
+|---|---|---|
+| `verified` | **Confirmed notarized** | the registry confirms the act |
+| `not_found`, `not_verified`, `failed` | **Does not match the registry** | the registry has a view and it is negative |
+| `unavailable`, `invalid_request`, `unauthorized` | **We couldn't check just now** | ours, not theirs — `unauthorized` is *our* DocOnChain credential |
+| anything unrecognised | **We couldn't check just now** | a vocabulary gap in the client is not evidence about a document |
+
+The statuses were transcribed from `doconchain-adapter.service.ts`, not guessed. The
+unrecognised-status default is the load-bearing one: a client that has not been updated must
+never conclude "your document is not real" from a word it has not seen before.
+
+The copy for the third outcome says out loud that the document is not implicated — *"This
+doesn't mean anything is wrong with your document"* — because that is precisely the
+conclusion a worried person draws from silence.
+
+### `POST /verify/document` is genuinely reachable — `R-01` does not block it
+
+The controller carries `@AllowAnonymous()` and the contract declares `security: []`. No
+session cookie is involved, so this is the **second real client in the app**, after AUTH-3's
+password reset — and the one that matters most here, because FR-DEL-04's whole promise is
+that the reference *can be checked*. A refusing seam would have made the promise unkeepable.
+
+Two consequences worth stating: the route is **rate-limited per IP** (429 with a retry
+window), so every transport failure — including throttling — maps to *could not check*, never
+to a negative verdict; and a user who taps twice in quick succession must not be told their
+deed is fraudulent because they were impatient.
+
+### What is still blocked
+
+Downloading the sealed PDF **is** `R-01`: `notarizedFileObjectId` streams from an
+authenticated route. The downloader refuses rather than writing a placeholder — a zero-byte
+"notarized document" on a phone is worse than none, because it is the one someone would take
+to a bank. Sharing needs a downloaded file, so it follows. The **verification code copies
+today**, which is what makes the screen useful in the meantime, and the copy names email
+delivery — which FR-DEL-01 already requires of the server — as the route that remains.
+
+**`documentPassword` is deliberately absent from the model.** The server holds it; it opens
+the sealed PDF itself and is not the verification code. A field that could carry it onto a
+shareable surface is a field that eventually will.
+
+---
+
+## WN-055 — DEL-1: the signing branch of a shared surface, named rather than drawn
+
+**Raised:** 2026-08-28 · **Ticket:** DEL-1 · **Refs:** FR-SGN-01, Annex E open item #24, R-05
+
+DEL-1's Dependencies line names SGN-1, because "signed-document delivery shares this
+surface". SGN-1 is BLOCKED on open item #24 — whether intent (b) is a distinct e-signature
+service or a Module D wizard variant — and FR-SGN-01 forbids assuming either.
+
+The shared surface is built. The signing branch of it is **named and not drawn**: an optional
+notice states that signed documents will arrive on this screen and that what it shows depends
+on the service chosen. A test asserts the copy promises nothing beyond that.
+
+This is the same treatment as `WN-047`'s holding screen and for the same reason: the honest
+artefact of a blocked decision is a visible placeholder that says what is missing, not a
+guessed implementation that has to be found and removed later.
+
+---
+
+## WN-056 — NAV-1's registry cannot say "inside a tab, but not its root"
+
+**Raised:** 2026-08-28 · **Ticket:** DEL-1 · **Refs:** FR-NAV-02, FR-NAV-07, FR-NOT-03
+
+The notarized-document view reads like a Documents screen: the user reaches it from the
+document list, returns to the list from it, and NOT-1 deep-links to it. It should plausibly
+show the Documents tab as selected.
+
+The registry cannot express that. `destination` means *"this route is that tab's landing
+route"* — NAV-1 asserts exactly one route per destination, and a second claimant fails that
+test — and `QAppShell` draws **no bar at all** for an in-shell route whose destination is
+null (`if (current == null) return child`). So the two available answers are "be the tab root"
+(false) or "claim the shell and render without one" (a claim contradicted by what draws).
+
+DEL-1 takes the third: the view is **full-screen with its own back control**, like payment,
+signing and the notarial session. FND-4's support affordance still reaches it — `SupportScope`
+sits above the Navigator, which is how every other full-screen route is covered.
+
+**Recorded because SET-1 and SUP-1 will want the same thing.** If two more screens need it,
+the fix is a `NavDestination? selects` field distinct from `destination`, plus a shell that
+draws the bar for a selects-only route. That is a NAV-1 change and not DEL-1's to make
+unilaterally — one screen is a workaround, three is a missing concept.

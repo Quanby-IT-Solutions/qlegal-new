@@ -294,6 +294,33 @@ class RouteRegistry {
       helpTopic: 'documents',
       destination: NavDestination.documents,
     ),
+    // DEL-1 — the delivery surface. Full-screen: completion is the end of a flow, and a
+    // bottom bar under "You're all set!" invites the user to walk away from the document
+    // they just waited for.
+    AppRoute(
+      name: 'deliveryCompleted',
+      path: AppRoutes.deliveryCompleted,
+      gate: RouteGate.verified,
+      helpTopic: 'delivery',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'notarizedDocument',
+      path: AppRoutes.notarizedDocument,
+      gate: RouteGate.verified,
+      helpTopic: 'delivery',
+      // **Full-screen, though it reads like a Documents screen.** This is the first route
+      // that wanted to sit *inside* a tab without being that tab's root, and the registry
+      // has no way to say so: `destination` means "this is the tab's landing route" —
+      // NAV-1 asserts exactly one per destination — and `QAppShell` draws no bar at all
+      // for an in-shell route whose destination is null. Claiming the shell would
+      // therefore be a claim contradicted by what renders. So it is full-screen with its
+      // own back control, like payment, signing and the session, and FND-4's support
+      // affordance still reaches it from `SupportScope` above the Navigator. Recorded in
+      // `WN-056` rather than worked around silently — SET-1 and SUP-1 will want the same
+      // thing.
+      isFullScreen: true,
+    ),
     AppRoute(
       name: 'notifications',
       path: AppRoutes.notifications,

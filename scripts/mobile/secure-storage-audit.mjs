@@ -63,6 +63,11 @@ export const VAULT_DOORS = [
 	// push device token, which is a credential for receiving this user's notifications
 	// (SEC-05). The sign-out purge retires the token and clears the drawer.
 	"lib/features/notifications/presentation/screens/notification_centre_route.dart",
+	// DEL-1 — the delivery drawer (`delivery_`). A notarized document's metadata names the
+	// act, the parties and the notary, and the drawer records where the downloaded sealed
+	// PDF lives (SEC-05, FR-DEL-05). The sign-out purge deletes the files as well as the
+	// records.
+	"lib/features/delivery/presentation/screens/delivery_route.dart",
 ]
 
 /** Words that make a persisted key session material. */

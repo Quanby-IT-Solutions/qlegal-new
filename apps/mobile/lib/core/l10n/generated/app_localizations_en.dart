@@ -2168,6 +2168,127 @@ class AppL10nEn extends AppL10n {
   @override
   String get notUnavailableBody =>
       'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.';
+
+  @override
+  String get delCompletedTitle => 'You\'re all set! 🎉';
+
+  @override
+  String get delCompletedBody =>
+      'Your document has been successfully notarized.';
+
+  @override
+  String get delViewDocument => 'View document';
+
+  @override
+  String get delDownload => 'Download';
+
+  @override
+  String get delShare => 'Share';
+
+  @override
+  String get delBackToHome => 'Back to Home';
+
+  @override
+  String get delDocumentTitle => 'Your notarized document';
+
+  @override
+  String get delDetailsHeading => 'Notarial details';
+
+  @override
+  String get delDetailNotary => 'Notarized by';
+
+  @override
+  String get delDetailDate => 'Date notarized';
+
+  @override
+  String get delDetailActNumber => 'Act number';
+
+  @override
+  String get delRegisterHeading => 'Notarial register entry';
+
+  @override
+  String get delRegisterDoc => 'Doc. No.';
+
+  @override
+  String get delRegisterPage => 'Page No.';
+
+  @override
+  String get delRegisterBook => 'Book No.';
+
+  @override
+  String get delRegisterSeries => 'Series of';
+
+  @override
+  String get delVerificationHeading => 'Proof this is real';
+
+  @override
+  String get delVerificationReference => 'Verification code';
+
+  @override
+  String get delVerificationExplainer =>
+      'Anyone can enter this code on the QLegal website to confirm this document was notarized — without opening the document itself.';
+
+  @override
+  String get delCopyReference => 'Copy code';
+
+  @override
+  String get delCopiedConfirmation => 'Code copied.';
+
+  @override
+  String get delCheckNow => 'Check it now';
+
+  @override
+  String get delVerifiedTitle => 'Confirmed notarized';
+
+  @override
+  String delVerifiedBody(String notary, String date) {
+    return 'The registry confirms this document was notarized by $notary on $date.';
+  }
+
+  @override
+  String get delNotVerifiedTitle => 'This does not match the registry';
+
+  @override
+  String get delNotVerifiedBody =>
+      'The registry has no record matching this code, or the document has changed since it was notarized. Contact us before relying on it.';
+
+  @override
+  String get delUncheckedTitle => 'We couldn\'t check just now';
+
+  @override
+  String get delUncheckedBody =>
+      'This doesn\'t mean anything is wrong with your document — the verification service didn\'t answer. Try again in a moment.';
+
+  @override
+  String get delOfflineNotice =>
+      'You\'re offline. You can still read this document; checking the code needs a connection.';
+
+  @override
+  String delDownloadedAt(String date) {
+    return 'Saved to this phone on $date';
+  }
+
+  @override
+  String get delDownloadUnavailableTitle =>
+      'We can\'t save it to your phone yet';
+
+  @override
+  String get delDownloadUnavailableBody =>
+      'Downloading isn\'t switched on yet. Your document stays here and we\'ll email you a copy.';
+
+  @override
+  String get delShareUnavailableTitle => 'We can\'t open the share sheet yet';
+
+  @override
+  String get delShareUnavailableBody =>
+      'Sharing needs a saved copy of the document, and saving isn\'t switched on yet. You can copy the verification code and send that instead.';
+
+  @override
+  String get delSignedPending => 'Signed documents arrive here too';
+
+  @override
+  String get delSignedPendingBody =>
+      'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.';
 }
 
 /// The translations for English (`en_XA`).
@@ -4410,4 +4531,128 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notUnavailableBody =>
       '«Šéñðîñğ ñôţîfîçáţîôñš îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ķéép áñ éÿé ôñ ÿôûř ðôçûméñţš ļîšţ — évéřÿţĥîñğ šĥôŵš ûp ţĥéřé ţôô. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get delCompletedTitle => '«Ÿôû\'řé áļļ šéţ! 🎉 ng ang mga»';
+
+  @override
+  String get delCompletedBody =>
+      '«Ÿôûř ðôçûméñţ ĥáš bééñ šûççéššfûļļÿ ñôţářîžéð. ng ang mga sa ay at»';
+
+  @override
+  String get delViewDocument => '«Vîéŵ ðôçûméñţ ng ang»';
+
+  @override
+  String get delDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get delShare => '«Šĥářé ng»';
+
+  @override
+  String get delBackToHome => '«Báçķ ţô Ĥômé ng ang»';
+
+  @override
+  String get delDocumentTitle => '«Ÿôûř ñôţářîžéð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get delDetailsHeading => '«Ñôţářîáļ ðéţáîļš ng ang»';
+
+  @override
+  String get delDetailNotary => '«Ñôţářîžéð bÿ ng ang»';
+
+  @override
+  String get delDetailDate => '«Ðáţé ñôţářîžéð ng ang»';
+
+  @override
+  String get delDetailActNumber => '«Áçţ ñûmbéř ng ang»';
+
+  @override
+  String get delRegisterHeading => '«Ñôţářîáļ řéğîšţéř éñţřÿ ng ang mga»';
+
+  @override
+  String get delRegisterDoc => '«Ðôç. Ñô. ng ang»';
+
+  @override
+  String get delRegisterPage => '«Páğé Ñô. ng ang»';
+
+  @override
+  String get delRegisterBook => '«Bôôķ Ñô. ng ang»';
+
+  @override
+  String get delRegisterSeries => '«Šéřîéš ôf ng ang»';
+
+  @override
+  String get delVerificationHeading => '«Přôôf ţĥîš îš řéáļ ng ang mga»';
+
+  @override
+  String get delVerificationReference => '«Véřîfîçáţîôñ çôðé ng ang»';
+
+  @override
+  String get delVerificationExplainer =>
+      '«Áñÿôñé çáñ éñţéř ţĥîš çôðé ôñ ţĥé QĻéğáļ ŵébšîţé ţô çôñfîřm ţĥîš ðôçûméñţ ŵáš ñôţářîžéð — ŵîţĥôûţ ôpéñîñğ ţĥé ðôçûméñţ îţšéļf. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get delCopyReference => '«Çôpÿ çôðé ng ang»';
+
+  @override
+  String get delCopiedConfirmation => '«Çôðé çôpîéð. ng ang»';
+
+  @override
+  String get delCheckNow => '«Çĥéçķ îţ ñôŵ ng ang»';
+
+  @override
+  String get delVerifiedTitle => '«Çôñfîřméð ñôţářîžéð ng ang mga»';
+
+  @override
+  String delVerifiedBody(String notary, String date) {
+    return '«Ţĥé řéğîšţřÿ çôñfîřmš ţĥîš ðôçûméñţ ŵáš ñôţářîžéð bÿ $notary ôñ $date. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get delNotVerifiedTitle =>
+      '«Ţĥîš ðôéš ñôţ máţçĥ ţĥé řéğîšţřÿ ng ang mga sa»';
+
+  @override
+  String get delNotVerifiedBody =>
+      '«Ţĥé řéğîšţřÿ ĥáš ñô řéçôřð máţçĥîñğ ţĥîš çôðé, ôř ţĥé ðôçûméñţ ĥáš çĥáñğéð šîñçé îţ ŵáš ñôţářîžéð. Çôñţáçţ ûš béfôřé řéļÿîñğ ôñ îţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get delUncheckedTitle => '«Ŵé çôûļðñ\'ţ çĥéçķ ĵûšţ ñôŵ ng ang mga»';
+
+  @override
+  String get delUncheckedBody =>
+      '«Ţĥîš ðôéšñ\'ţ méáñ áñÿţĥîñğ îš ŵřôñğ ŵîţĥ ÿôûř ðôçûméñţ — ţĥé véřîfîçáţîôñ šéřvîçé ðîðñ\'ţ áñšŵéř. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get delOfflineNotice =>
+      '«Ÿôû\'řé ôffļîñé. Ÿôû çáñ šţîļļ řéáð ţĥîš ðôçûméñţ; çĥéçķîñğ ţĥé çôðé ñééðš á çôññéçţîôñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String delDownloadedAt(String date) {
+    return '«Šávéð ţô ţĥîš pĥôñé ôñ $date ng ang mga»';
+  }
+
+  @override
+  String get delDownloadUnavailableTitle =>
+      '«Ŵé çáñ\'ţ šávé îţ ţô ÿôûř pĥôñé ÿéţ ng ang mga sa»';
+
+  @override
+  String get delDownloadUnavailableBody =>
+      '«Ðôŵñļôáðîñğ îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ÿôûř ðôçûméñţ šţáÿš ĥéřé áñð ŵé\'ļļ émáîļ ÿôû á çôpÿ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get delShareUnavailableTitle =>
+      '«Ŵé çáñ\'ţ ôpéñ ţĥé šĥářé šĥééţ ÿéţ ng ang mga sa»';
+
+  @override
+  String get delShareUnavailableBody =>
+      '«Šĥářîñğ ñééðš á šávéð çôpÿ ôf ţĥé ðôçûméñţ, áñð šávîñğ îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ÿôû çáñ çôpÿ ţĥé véřîfîçáţîôñ çôðé áñð šéñð ţĥáţ îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get delSignedPending =>
+      '«Šîğñéð ðôçûméñţš ářřîvé ĥéřé ţôô ng ang mga sa»';
+
+  @override
+  String get delSignedPendingBody =>
+      '«Ŵĥéñ šîğñîñğ îš áváîļábļé, á šîğñéð ðôçûméñţ ŵîļļ áppéář ôñ ţĥîš šçřééñ îñ ţĥé šámé ŵáÿ. Ŵĥáţ îţ šĥôŵš ŵîļļ ðépéñð ôñ ţĥé šéřvîçé çĥôšéñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 }

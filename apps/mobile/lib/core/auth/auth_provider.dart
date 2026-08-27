@@ -11,6 +11,7 @@ import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -61,6 +62,12 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // sign-out means the next user of a shared handset receives the last one's
     // notifications, and the stored messages name their documents.
     () => ref.read(pushRegistrationProvider.notifier).deregister(),
+    // DEL-1's delivered documents and, critically, the downloaded **files** (SEC-05,
+    // FR-DEL-05). A notarized deed left on a shared handset after sign-out is the
+    // single most sensitive artefact this app produces; the store deletes the files as
+    // well as their records, because a purge that clears an index and leaves the PDFs
+    // is a purge in name only.
+    () => ref.read(deliveryStoreProvider).clear(),
   ],
 );
 

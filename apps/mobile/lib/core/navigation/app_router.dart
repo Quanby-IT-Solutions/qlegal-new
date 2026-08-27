@@ -8,6 +8,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:mobile/features/delivery/domain/notarized_document.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -103,6 +105,13 @@ class AppRoutes {
 
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
+
+  /// DEL-1 — Annex A-2 screen 9, the completion screen.
+  static const deliveryCompleted = '/document/completed';
+
+  /// DEL-1 — the notarized document with its notarial details and verification reference.
+  /// Also NOT-1's deep-link target for "your document is ready".
+  static const notarizedDocument = '/document/notarized';
 
   /// AUTH-3 — the "Can't get in?" chooser (FR-AU-07).
   static const recovery = '/login/recovery';
@@ -380,6 +389,27 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestPayment,
         name: AppRoutes.requestPayment,
         builder: (context, state) => const PaymentRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.deliveryCompleted,
+        name: AppRoutes.deliveryCompleted,
+        builder: (context, state) => CompletionRoute(
+          onViewDocument: () => context.go(AppRoutes.notarizedDocument),
+          onBackToHome: () => context.go(AppRoutes.home),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.notarizedDocument,
+        name: AppRoutes.notarizedDocument,
+        // `extra` when the user came from the completion screen; resolved from the
+        // delivered list when a notification deep-linked here across a cold start, where
+        // no object can travel with the route (FR-NOT-03).
+        builder: (context, state) => NotarizedDocumentLanding(
+          document: state.extra is NotarizedDocument
+              ? state.extra! as NotarizedDocument
+              : null,
+          onBack: () => context.go(AppRoutes.documents),
+        ),
       ),
       GoRoute(
         path: AppRoutes.identityIntro,
