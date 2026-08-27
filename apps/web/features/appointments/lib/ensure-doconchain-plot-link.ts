@@ -99,6 +99,23 @@ function normalizeDoconchainPlotLink(link: string): string {
 	return url.toString()
 }
 
+/**
+ * Prefer path-session ENTERPRISE_API URLs (no query tokens). Token sessions often rewrite into
+ * the Create Project shell even when `user_type` was present on the first navigation.
+ */
+function preferEnterpriseApiPlotOpenUrl(link: string): string {
+	const url = new URL(normalizeDoconchainPlotLink(link))
+	const isEnterpriseApi =
+		url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+		url.searchParams.get("api") === "true"
+	if (isEnterpriseApi && plotLinkHasPathSession(url)) {
+		url.searchParams.delete("token")
+		url.searchParams.delete("api_token")
+		url.searchParams.delete("apiToken")
+	}
+	return url.toString()
+}
+
 function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
 	// Backend must expand short links — opening them lands on the signer shell without ENTERPRISE_API.
 	if (isDoconchainShortPlotLink(link)) return false
@@ -142,7 +159,7 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 		)
 	}
 
-	const normalized = normalizeDoconchainPlotLink(trimmed)
+	const normalized = preferEnterpriseApiPlotOpenUrl(trimmed)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized)) {
 		throw new Error(
 			"DocOnChain plot link is missing API workspace parameters. Try Plot Signature Fields again."
