@@ -81,29 +81,3 @@ class UnavailableEmailVerifier implements EmailVerifier {
   @override
   Future<EmailVerificationStatus> status() async => _unavailable();
 }
-
-/// What the code looks like, from the server.
-///
-/// `generateOtp()` is `String(randomInt(0, 1_000_000)).padStart(6, "0")` — six digits,
-/// leading zeros kept. The leading zero matters: trimming it, or storing the code as an
-/// `int`, turns `004821` into `4821` and the server rejects it.
-class VerificationCode {
-  const VerificationCode._();
-
-  static const int length = 6;
-
-  /// The server's own TTL: `OTP_TTL_MS = 5 * 60_000`.
-  static const Duration life = Duration(minutes: 5);
-
-  /// SF-22's ceiling on the resend countdown.
-  ///
-  /// **The server does not honour this today** — it sets `resendAvailableAt = expiresAt`,
-  /// so a resend is refused for the full five minutes. The client counts down from the
-  /// server's value rather than this one, because showing 60 seconds and then failing
-  /// with 429 is worse than showing the truth. Recorded in `WN-029`.
-  static const Duration maxResendCountdown = Duration(seconds: 60);
-
-  static final RegExp shape = RegExp(r'^\d{6}$');
-
-  static bool isWellFormed(String value) => shape.hasMatch(value.trim());
-}

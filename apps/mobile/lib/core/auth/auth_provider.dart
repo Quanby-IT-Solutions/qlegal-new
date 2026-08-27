@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
+import 'package:mobile/core/auth/mfa_client.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
@@ -49,6 +50,14 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     () => ref.read(onboardingProgressStoreProvider).clearAll(),
   ],
 );
+
+/// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
+///
+/// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
+/// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
+/// wiring this is one class rather than a negotiation.
+@Riverpod(keepAlive: true)
+MfaClient mfaClient(Ref ref) => const UnavailableMfaClient();
 
 /// The single session notifier every guarded route reads (D-02).
 @Riverpod(keepAlive: true)

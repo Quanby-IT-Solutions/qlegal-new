@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -68,6 +69,12 @@ class AppRoutes {
 
   /// The value of `outcome` that selects the pending-review state.
   static const pendingReviewOutcome = 'pending';
+
+  /// AUTH-2 — the OTP challenge. Its own route rather than a dialog over sign-in: AC 1
+  /// requires the screen to be single-purpose, and a modal keeps the form behind it in the
+  /// semantics tree for a screen reader to wander back into.
+  static const mfaOtp = '/login/verify';
+
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -146,7 +153,11 @@ GoRouter appRouter(Ref ref) {
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
-      final isOnAuthRoute = isOnLogin || isOnRegister;
+      // AUTH-2: the OTP challenge is part of signing in, so it sits with login and
+      // register. Treating it as a guarded route would redirect the user away from the
+      // screen that is trying to authenticate them.
+      final isOnMfa = state.matchedLocation == AppRoutes.mfaOtp;
+      final isOnAuthRoute = isOnLogin || isOnRegister || isOnMfa;
 
       // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees
       // onboarding again. Read from AUTH-1's session layer rather than from the template
@@ -286,6 +297,12 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.onboarding,
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.mfaOtp,
+        name: AppRoutes.mfaOtp,
+        builder: (context, state) =>
+            OtpRoute(email: state.uri.queryParameters['email']),
       ),
       GoRoute(
         path: AppRoutes.login,

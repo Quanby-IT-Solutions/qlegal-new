@@ -1500,3 +1500,66 @@ of the item.
 
 **MASVS-RESILIENCE is therefore unassessed** in the M2 pass, and says so rather than
 claiming a pass. Every other category passes with no High or Critical finding open.
+
+---
+
+## WN-038 — AUTH-2's "backend gap" is not a gap; the real gaps are two smaller ones
+
+**Raised:** AUTH-2 · **Status:** recorded; two backend changes proposed · **Severity:** S3
+**References:** FR-AU-02, FR-AU-03, SF-19, SF-22; `packages/contracts/…/email-mfa/`
+
+AUTH-2's technical note says *"Mobile MFA is a listed backend gap — same coordination rule
+as AUTH-1."* **It is not.** `packages/contracts/src/modules/v1/email-mfa/` publishes five
+routes and `apps/backend/src/modules/v1/email-mfa/email-mfa.service.ts` implements all of
+them:
+
+| Route | Purpose |
+|---|---|
+| `GET /email/mfa/status` | `{ enabled, mfaVerified, expiresAt, resendAvailableAt }` |
+| `POST /email/mfa/request` | Issues a code for this session |
+| `POST /email/mfa/verify` | `{ otp: /^\d{6}$/ }` → `{ ok: true }` |
+| `GET` / `POST /email/mfa/preference` | The Settings → Security toggle (SET-1) |
+
+So `MfaClient` is a **transcription** rather than a proposal — every method, argument and
+outcome is taken from the contract, and wiring it is one class. The only thing standing in
+the way is the same cookie-authentication problem `R-01` has recorded since AUTH-1, which
+is not specific to MFA.
+
+**Two real gaps surfaced instead, both small:**
+
+**1. The resend window is five times the permitted wait — the second service with this
+bug.** `email-mfa.service.ts` sets `resendAvailableAt = expiresAt`, with
+`OTP_TTL_MS = 5 * 60_000`. SF-22 caps a resend countdown at 60 seconds. This is the
+identical line, with the identical consequence, that `WN-029` recorded in
+`email-verification` — which makes it a shared pattern rather than an oversight in one
+service, and strengthens the case for the one-line fix in both:
+`resendAvailableAt = nowPlus(60_000)`.
+
+The client counts down from the server's value, not from SF-22's, because showing 60
+seconds and then failing with `429` is worse than showing the truth: the user would tap a
+button that had just told them it was ready.
+
+**2. The four verification failures are indistinguishable except by their English.** The
+verify path throws `BAD_REQUEST` with `"No active OTP found."`, `"OTP has expired."`,
+`"OTP must be 6 digits."` and `"Invalid OTP code."` — four different situations, one status
+code, no machine-readable reason.
+
+The client must tell them apart: SF-19 requires *what happened → why → what to do*, and
+"something went wrong" satisfies none of those. So the messages are transcribed as the
+specification and matched on substrings, which is **fragile by construction** — a backend
+copy edit silently changes client behaviour. `MfaFailure.unrecognised` exists for that day
+and resolves to `wrongCode`, the only advice that is safe if any of the other three is what
+actually happened: telling someone their code expired when it did not sends them to resend
+and re-enter for no reason.
+
+**Requested:** a stable `code` field alongside the message on these four errors.
+
+**Also delivered here, unprompted:** `OneTimeCode` now holds the six-digit shape, the
+five-minute life and the resend ceiling for **both** flows. ONB-6 and AUTH-2 draw codes
+from the same backend table (`emailVerificationOtps`, distinguished only by `purpose`), and
+two copies of those constants would drift the day the server changed one — showing up as a
+code rejected for being the wrong length.
+
+**Design status:** `mock_otp.png` is a *Proposed* design that "extends the approved
+language", not an Annex A sheet, so every string on this screen is Developer-authored
+pending the Copy Deck and the layout awaits DSG-1 approval under DES-02.

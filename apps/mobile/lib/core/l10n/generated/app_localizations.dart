@@ -1601,6 +1601,96 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Completed'**
   String get onbStepCompleted;
+
+  /// AUTH-2 — the OTP screen heading, verbatim from mock_otp.png. Proposed design pending DSG-1 approval (DES-02).
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your code'**
+  String get mfaTitle;
+
+  /// AUTH-2 AC 1 — names the exact address the code went to, so a user who mistyped it can see that rather than wait. Verbatim from mock_otp.png.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to {email}.'**
+  String mfaSentTo(String email);
+
+  /// AUTH-2 — used when the address is not known to the client. Never invents one: showing the wrong address is worse than not showing one.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to your email address.'**
+  String get mfaSentToUnknown;
+
+  /// AUTH-2 — the accessible name of the whole code entry, read once rather than six times (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get mfaCodeFieldLabel;
+
+  /// AUTH-2 AC 1 — the resend countdown, verbatim from mock_otp.png. Counted from the server's own resendAvailableAt, not from SF-22's 60-second ceiling: the server refuses for five minutes and a shorter countdown would offer a button that fails. See WN-038.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn\'t get it? Resend in {countdown}'**
+  String mfaResendIn(String countdown);
+
+  /// AUTH-2 AC 1 — the resend action once the countdown has elapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn\'t get it? Send a new code'**
+  String get mfaResendNow;
+
+  /// AUTH-2 — announced to a screen reader after a resend, because a countdown restarting is a silent change (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'A new code is on its way.'**
+  String get mfaResendAnnouncement;
+
+  /// AUTH-2 AC 4 / SF-23 — verbatim from mock_otp.png. States the five-minute floor on the screen where a senior user is most likely to feel rushed.
+  ///
+  /// In en, this message translates to:
+  /// **'Take your time — this code won\'t expire for 5 minutes.'**
+  String get mfaReassurance;
+
+  /// AUTH-2 AC 3 — SF-19's what happened → why → what to do, and never blames: no 'you entered', no 'incorrect'. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That code doesn\'t match. Check the six digits in your email and enter them again.'**
+  String get mfaErrorWrongCode;
+
+  /// AUTH-2 AC 3 — recoverable by resending, and says so rather than leaving the user to work it out. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That code has expired. Codes last 5 minutes — send a new one and we\'ll email it straight away.'**
+  String get mfaErrorExpired;
+
+  /// AUTH-2 AC 3 — the server's 'No active OTP found.' in plain language. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We don\'t have a code waiting for you. Send a new one to continue.'**
+  String get mfaErrorNoChallenge;
+
+  /// AUTH-2 AC 3 — checked on the device before submitting, so a short code is a hint rather than a round trip that comes back as a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter all 6 digits.'**
+  String get mfaCodeIncomplete;
+
+  /// AUTH-2 — the busy state of the primary action (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your code'**
+  String get mfaSubmitting;
+
+  /// AUTH-2 — shown when the MFA transport is missing (R-01). Says the app cannot do it, never that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t check your code yet'**
+  String get mfaUnavailableTitle;
+
+  /// AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
+  String get mfaUnavailableBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

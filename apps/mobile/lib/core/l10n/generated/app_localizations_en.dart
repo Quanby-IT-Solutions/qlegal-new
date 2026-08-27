@@ -862,6 +862,61 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepCompleted => 'Completed';
+
+  @override
+  String get mfaTitle => 'Enter your code';
+
+  @override
+  String mfaSentTo(String email) {
+    return 'We sent a 6-digit code to $email.';
+  }
+
+  @override
+  String get mfaSentToUnknown =>
+      'We sent a 6-digit code to your email address.';
+
+  @override
+  String get mfaCodeFieldLabel => '6-digit code';
+
+  @override
+  String mfaResendIn(String countdown) {
+    return 'Didn\'t get it? Resend in $countdown';
+  }
+
+  @override
+  String get mfaResendNow => 'Didn\'t get it? Send a new code';
+
+  @override
+  String get mfaResendAnnouncement => 'A new code is on its way.';
+
+  @override
+  String get mfaReassurance =>
+      'Take your time — this code won\'t expire for 5 minutes.';
+
+  @override
+  String get mfaErrorWrongCode =>
+      'That code doesn\'t match. Check the six digits in your email and enter them again.';
+
+  @override
+  String get mfaErrorExpired =>
+      'That code has expired. Codes last 5 minutes — send a new one and we\'ll email it straight away.';
+
+  @override
+  String get mfaErrorNoChallenge =>
+      'We don\'t have a code waiting for you. Send a new one to continue.';
+
+  @override
+  String get mfaCodeIncomplete => 'Please enter all 6 digits.';
+
+  @override
+  String get mfaSubmitting => 'Checking your code';
+
+  @override
+  String get mfaUnavailableTitle => 'We can\'t check your code yet';
+
+  @override
+  String get mfaUnavailableBody =>
+      'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
 }
 
 /// The translations for English (`en_XA`).
@@ -1762,4 +1817,60 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get mfaTitle => '«Éñţéř ÿôûř çôðé ng ang»';
+
+  @override
+  String mfaSentTo(String email) {
+    return '«Ŵé šéñţ á 6-ðîğîţ çôðé ţô $email. ng ang mga»';
+  }
+
+  @override
+  String get mfaSentToUnknown =>
+      '«Ŵé šéñţ á 6-ðîğîţ çôðé ţô ÿôûř émáîļ áððřéšš. ng ang mga sa ay at»';
+
+  @override
+  String get mfaCodeFieldLabel => '«6-ðîğîţ çôðé ng ang»';
+
+  @override
+  String mfaResendIn(String countdown) {
+    return '«Ðîðñ\'ţ ğéţ îţ? Řéšéñð îñ $countdown ng ang mga»';
+  }
+
+  @override
+  String get mfaResendNow => '«Ðîðñ\'ţ ğéţ îţ? Šéñð á ñéŵ çôðé ng ang mga sa»';
+
+  @override
+  String get mfaResendAnnouncement => '«Á ñéŵ çôðé îš ôñ îţš ŵáÿ. ng ang mga»';
+
+  @override
+  String get mfaReassurance =>
+      '«Ţáķé ÿôûř ţîmé — ţĥîš çôðé ŵôñ\'ţ éxpîřé fôř 5 mîñûţéš. ng ang mga sa ay at ito»';
+
+  @override
+  String get mfaErrorWrongCode =>
+      '«Ţĥáţ çôðé ðôéšñ\'ţ máţçĥ. Çĥéçķ ţĥé šîx ðîğîţš îñ ÿôûř émáîļ áñð éñţéř ţĥém áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get mfaErrorExpired =>
+      '«Ţĥáţ çôðé ĥáš éxpîřéð. Çôðéš ļášţ 5 mîñûţéš — šéñð á ñéŵ ôñé áñð ŵé\'ļļ émáîļ îţ šţřáîğĥţ áŵáÿ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get mfaErrorNoChallenge =>
+      '«Ŵé ðôñ\'ţ ĥávé á çôðé ŵáîţîñğ fôř ÿôû. Šéñð á ñéŵ ôñé ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get mfaCodeIncomplete => '«Pļéášé éñţéř áļļ 6 ðîğîţš. ng ang mga»';
+
+  @override
+  String get mfaSubmitting => '«Çĥéçķîñğ ÿôûř çôðé ng ang mga»';
+
+  @override
+  String get mfaUnavailableTitle =>
+      '«Ŵé çáñ\'ţ çĥéçķ ÿôûř çôðé ÿéţ ng ang mga sa»';
+
+  @override
+  String get mfaUnavailableBody =>
+      '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 }

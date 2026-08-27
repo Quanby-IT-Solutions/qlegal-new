@@ -217,7 +217,65 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'7eee7e733f85464199dbccad06a7ec38554e10d4';
+String _$signOutPurgeHash() => r'34c7ca3f608ac90507e75fc7a3fffbad7cd4870e';
+
+/// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
+///
+/// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
+/// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
+/// wiring this is one class rather than a negotiation.
+
+@ProviderFor(mfaClient)
+const mfaClientProvider = MfaClientProvider._();
+
+/// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
+///
+/// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
+/// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
+/// wiring this is one class rather than a negotiation.
+
+final class MfaClientProvider
+    extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
+    with $Provider<MfaClient> {
+  /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
+  ///
+  /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
+  /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
+  /// wiring this is one class rather than a negotiation.
+  const MfaClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mfaClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mfaClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<MfaClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  MfaClient create(Ref ref) {
+    return mfaClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MfaClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MfaClient>(value),
+    );
+  }
+}
+
+String _$mfaClientHash() => r'5546c98f96d5ede8c85f5b6caa9a3f9478e1a08c';
 
 /// The single session notifier every guarded route reads (D-02).
 

@@ -1301,5 +1301,56 @@
   },
 
   "onbStepCompleted": "Completed",
-  "@onbStepCompleted": { "description": "ONB-10 — the step name in the onboarding progress indicator, verbatim from Annex A screen 10 (\"10 Completed\")." }
+  "@onbStepCompleted": { "description": "ONB-10 — the step name in the onboarding progress indicator, verbatim from Annex A screen 10 (\"10 Completed\")." },
+
+  "mfaTitle": "Enter your code",
+  "@mfaTitle": { "description": "AUTH-2 — the OTP screen heading, verbatim from mock_otp.png. Proposed design pending DSG-1 approval (DES-02)." },
+
+  "mfaSentTo": "We sent a 6-digit code to {email}.",
+  "@mfaSentTo": {
+    "description": "AUTH-2 AC 1 — names the exact address the code went to, so a user who mistyped it can see that rather than wait. Verbatim from mock_otp.png.",
+    "placeholders": { "email": { "type": "String", "example": "sean@example.com" } }
+  },
+
+  "mfaSentToUnknown": "We sent a 6-digit code to your email address.",
+  "@mfaSentToUnknown": { "description": "AUTH-2 — used when the address is not known to the client. Never invents one: showing the wrong address is worse than not showing one." },
+
+  "mfaCodeFieldLabel": "6-digit code",
+  "@mfaCodeFieldLabel": { "description": "AUTH-2 — the accessible name of the whole code entry, read once rather than six times (SF-30)." },
+
+  "mfaResendIn": "Didn't get it? Resend in {countdown}",
+  "@mfaResendIn": {
+    "description": "AUTH-2 AC 1 — the resend countdown, verbatim from mock_otp.png. Counted from the server's own resendAvailableAt, not from SF-22's 60-second ceiling: the server refuses for five minutes and a shorter countdown would offer a button that fails. See WN-038.",
+    "placeholders": { "countdown": { "type": "String", "example": "0:42" } }
+  },
+
+  "mfaResendNow": "Didn't get it? Send a new code",
+  "@mfaResendNow": { "description": "AUTH-2 AC 1 — the resend action once the countdown has elapsed." },
+
+  "mfaResendAnnouncement": "A new code is on its way.",
+  "@mfaResendAnnouncement": { "description": "AUTH-2 — announced to a screen reader after a resend, because a countdown restarting is a silent change (SF-30)." },
+
+  "mfaReassurance": "Take your time — this code won't expire for 5 minutes.",
+  "@mfaReassurance": { "description": "AUTH-2 AC 4 / SF-23 — verbatim from mock_otp.png. States the five-minute floor on the screen where a senior user is most likely to feel rushed." },
+
+  "mfaErrorWrongCode": "That code doesn't match. Check the six digits in your email and enter them again.",
+  "@mfaErrorWrongCode": { "description": "AUTH-2 AC 3 — SF-19's what happened → why → what to do, and never blames: no 'you entered', no 'incorrect'. Developer-authored pending the Copy Deck." },
+
+  "mfaErrorExpired": "That code has expired. Codes last 5 minutes — send a new one and we'll email it straight away.",
+  "@mfaErrorExpired": { "description": "AUTH-2 AC 3 — recoverable by resending, and says so rather than leaving the user to work it out. Developer-authored pending the Copy Deck." },
+
+  "mfaErrorNoChallenge": "We don't have a code waiting for you. Send a new one to continue.",
+  "@mfaErrorNoChallenge": { "description": "AUTH-2 AC 3 — the server's 'No active OTP found.' in plain language. Developer-authored pending the Copy Deck." },
+
+  "mfaCodeIncomplete": "Please enter all 6 digits.",
+  "@mfaCodeIncomplete": { "description": "AUTH-2 AC 3 — checked on the device before submitting, so a short code is a hint rather than a round trip that comes back as a failure." },
+
+  "mfaSubmitting": "Checking your code",
+  "@mfaSubmitting": { "description": "AUTH-2 — the busy state of the primary action (FR-GEN-09)." },
+
+  "mfaUnavailableTitle": "We can't check your code yet",
+  "@mfaUnavailableTitle": { "description": "AUTH-2 — shown when the MFA transport is missing (R-01). Says the app cannot do it, never that the user did something wrong." },
+
+  "mfaUnavailableBody": "Signing in on this app isn't finished yet, so we can't send or check codes here. Get help and we'll sort it out with you.",
+  "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." }
 }
