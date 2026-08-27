@@ -1,0 +1,173 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Three plainly-labelled routes on one screen (DOC-1, FR-DOC-01, FR-DOC-03).
+///
+/// **The limits are stated here, before anything is chosen** — AC 3 says "BEFORE any
+/// upload attempt", and the earliest honest moment is before the picker opens. A user who
+/// spends two minutes finding a file only to be told it is the wrong kind has been failed
+/// by the screen, not by the file.
+class AddDocumentScreen extends StatelessWidget {
+  const AddDocumentScreen({
+    super.key,
+    required this.onChoose,
+    required this.onBack,
+    this.constraints = const UploadConstraints.undecided(),
+    this.rejection,
+  });
+
+  final void Function(DocumentSource source) onChoose;
+  final VoidCallback onBack;
+  final UploadConstraints constraints;
+
+  /// Set when the last choice was refused (FR-DOC-03). Shown in place, above the routes,
+  /// so the next attempt is made with the reason still on screen.
+  final UploadRejection? rejection;
+
+  static String titleFor(AppL10n l10n, DocumentSource source) =>
+      switch (source) {
+        DocumentSource.photos => l10n.docSourcePhotosTitle,
+        DocumentSource.deviceFile => l10n.docSourceFileTitle,
+        DocumentSource.cloud => l10n.docSourceCloudTitle,
+      };
+
+  static String subtitleFor(AppL10n l10n, DocumentSource source) =>
+      switch (source) {
+        DocumentSource.photos => l10n.docSourcePhotosSubtitle,
+        DocumentSource.deviceFile => l10n.docSourceFileSubtitle,
+        DocumentSource.cloud => l10n.docSourceCloudSubtitle,
+      };
+
+  static IconData iconFor(DocumentSource source) => switch (source) {
+    DocumentSource.photos => Icons.photo_camera_outlined,
+    DocumentSource.deviceFile => Icons.insert_drive_file_outlined,
+    DocumentSource.cloud => Icons.cloud_outlined,
+  };
+
+  /// The limits notice. Names a size only when one is configured (open item #8).
+  static String limitsFor(AppL10n l10n, UploadConstraints constraints) =>
+      constraints.maxBytes == null
+      ? l10n.docLimitsTypesOnly
+      : l10n.docLimitsWithSize(PhFormats.fileSize(constraints.maxBytes!));
+
+  static String? rejectionMessage(
+    AppL10n l10n,
+    UploadRejection? rejection,
+    UploadConstraints constraints,
+  ) => switch (rejection) {
+    null => null,
+    UploadRejection.unsupportedType => l10n.docRejectUnsupported,
+    UploadRejection.empty => l10n.docRejectEmpty,
+    UploadRejection.tooLarge =>
+      constraints.maxBytes == null
+          // Unreachable while no limit is set — the check cannot fire — but mapped so a
+          // future caller with its own limit still gets a sentence rather than silence.
+          ? l10n.docRejectUnsupported
+          : l10n.docRejectTooLarge(PhFormats.fileSize(constraints.maxBytes!)),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String? refusal = rejectionMessage(l10n, rejection, constraints);
+
+    return QAnalyticsStep(
+      flow: 'documents',
+      step: 'add_document',
+      index: 1,
+      count: 2,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: <Widget>[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.sm),
+                child: QBackControl(label: l10n.commonBack, onPressed: onBack),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: AppLayout.pagePadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.docAddTitle,
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      l10n.docAddIntro,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    if (refusal != null) ...<Widget>[
+                      Semantics(
+                        liveRegion: true,
+                        child: QCard(
+                          tone: QCardTone.tinted,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Icon(
+                                Icons.error_outline,
+                                color: theme.colorScheme.error,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  refusal,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    for (final DocumentSource source in DocumentSource.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: QOptionTile(
+                          title: titleFor(l10n, source),
+                          description: subtitleFor(l10n, source),
+                          icon: iconFor(source),
+                          semanticLabel:
+                              '${titleFor(l10n, source)}. '
+                              '${subtitleFor(l10n, source)}',
+                          onTap: () => onChoose(source),
+                        ),
+                      ),
+
+                    const SizedBox(height: AppSpacing.md),
+                    QCard(
+                      tone: QCardTone.tinted,
+                      child: Text(
+                        limitsFor(l10n, constraints),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

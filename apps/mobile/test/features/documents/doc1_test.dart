@@ -1,0 +1,813 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/data/upload_manager.dart';
+import 'package:mobile/features/documents/domain/capture_session.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_task.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
+import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
+/// DOC-1 — FR-DOC-01..04, NFR-OFF-02, SF-10, SF-14.
+void main() {
+  late RecordingAnalyticsSink sink;
+  late AnalyticsService analytics;
+
+  setUp(() {
+    sink = RecordingAnalyticsSink();
+    analytics = AnalyticsService(
+      sink: sink,
+      consent: AnalyticsConsent.unknown,
+      releaseTag: const ReleaseTag(
+        version: '1.0.0',
+        build: '1',
+        environment: 'test',
+      ),
+    );
+  });
+
+  Widget wrap(Widget child) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: analytics,
+      child: Scaffold(body: child),
+    ),
+  );
+
+  group('DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01)', () {
+    testWidgets('all three, plainly labelled, together', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {})),
+      );
+      await tester.pump();
+
+      expect(find.text('Take photos of paper pages'), findsOneWidget);
+      expect(find.text('Choose a file on this phone'), findsOneWidget);
+      expect(find.text('From Google Drive or iCloud'), findsOneWidget);
+      expect(
+        DocumentSource.values,
+        hasLength(3),
+        reason:
+            'the binding sheet draws one route, "Tap to choose a file"; the criterion '
+            'requires three, and one route is not a choice (WN-042)',
+      );
+    });
+
+    testWidgets('photographing pages is offered first', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {})),
+      );
+      await tester.pump();
+
+      final double photos = tester
+          .getTopLeft(find.text('Take photos of paper pages'))
+          .dy;
+      final double file = tester
+          .getTopLeft(find.text('Choose a file on this phone'))
+          .dy;
+      expect(
+        photos,
+        lessThan(file),
+        reason:
+            'the user story is "a user with a paper document", and the order of a list is '
+            'a recommendation whether or not it is meant as one',
+      );
+    });
+
+    testWidgets('each route is choosable', (WidgetTester tester) async {
+      final List<DocumentSource> chosen = <DocumentSource>[];
+      await tester.pumpWidget(
+        wrap(AddDocumentScreen(onChoose: chosen.add, onBack: () {})),
+      );
+      await tester.pump();
+
+      for (final String label in <String>[
+        'Take photos of paper pages',
+        'Choose a file on this phone',
+        'From Google Drive or iCloud',
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pump();
+      }
+      expect(chosen, DocumentSource.values);
+    });
+  });
+
+  group('DOC1-T02 — limits are stated before any upload (AC 3, FR-DOC-03)', () {
+    testWidgets('the types are named on arrival, with no invented size', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {})),
+      );
+      await tester.pump();
+
+      expect(
+        find.textContaining('a PDF, a Word document, or photos'),
+        findsOneWidget,
+        reason: 'stated before the picker opens — the earliest honest moment',
+      );
+      for (final String guess in <String>[
+        '25 MB',
+        '10 MB',
+        'MB',
+        'megabytes',
+      ]) {
+        expect(
+          find.textContaining(guess),
+          findsNothing,
+          reason:
+              '$guess: a stated limit is a promise about what will work, and the value is '
+              'Annex E open item #8 (WN-042)',
+        );
+      }
+    });
+
+    testWidgets('a configured size is stated', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        wrap(
+          AddDocumentScreen(
+            onChoose: (DocumentSource _) {},
+            onBack: () {},
+            constraints: const UploadConstraints(maxBytes: 25 * 1000 * 1000),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.textContaining('up to 25'), findsOneWidget);
+    });
+
+    test('the accepted types are the server\'s own list', () {
+      const UploadConstraints constraints = UploadConstraints.undecided();
+      for (final String accepted in <String>[
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'image/jpeg',
+        'image/png',
+        'image/heic',
+      ]) {
+        expect(
+          constraints.reject(mimeType: accepted, sizeBytes: 1024),
+          isNull,
+          reason: accepted,
+        );
+      }
+      for (final String refused in <String>[
+        'text/plain',
+        'application/zip',
+        'video/mp4',
+        'application/msword',
+      ]) {
+        expect(
+          constraints.reject(mimeType: refused, sizeBytes: 1024),
+          UploadRejection.unsupportedType,
+          reason:
+              '$refused: transcribed from assertMimeAllowedForBucket for qlegal-documents '
+              '— the old .doc format is genuinely not accepted',
+        );
+      }
+    });
+
+    test('an empty file is its own reason, not a size problem', () {
+      const UploadConstraints constraints = UploadConstraints(maxBytes: 1024);
+      expect(
+        constraints.reject(mimeType: 'application/pdf', sizeBytes: 0),
+        UploadRejection.empty,
+      );
+      expect(
+        constraints.reject(mimeType: 'application/zip', sizeBytes: 0),
+        UploadRejection.empty,
+        reason:
+            'a 0-byte scan is not helped by being told which types are allowed — the '
+            'actionable half is that the file is empty',
+      );
+      expect(
+        constraints.reject(mimeType: 'application/pdf', sizeBytes: 2048),
+        UploadRejection.tooLarge,
+      );
+    });
+
+    test('with no limit set, nothing is ever rejected for size', () {
+      const UploadConstraints constraints = UploadConstraints.undecided();
+      expect(constraints.statesALimit, isFalse);
+      expect(
+        constraints.reject(
+          mimeType: 'application/pdf',
+          sizeBytes: 5 * 1024 * 1024 * 1024,
+        ),
+        isNull,
+        reason:
+            'the server still enforces its own ceiling; inventing a client one would be '
+            'the Developer setting a product limit',
+      );
+    });
+
+    testWidgets('a refusal names what will work, and stays on screen', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(
+          AddDocumentScreen(
+            onChoose: (DocumentSource _) {},
+            onBack: () {},
+            rejection: UploadRejection.unsupportedType,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.textContaining('Try a PDF, a Word document, or a photo instead'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Take photos of paper pages'),
+        findsOneWidget,
+        reason: 'the next attempt is made with the reason still visible',
+      );
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    });
+  });
+
+  group('DOC1-T03 — multi-page capture (AC 2, FR-DOC-02, SF-14)', () {
+    CaptureSession threePages() => CaptureSession(<CapturedPage>[
+      const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
+      const CapturedPage(id: 'b', path: '/tmp/b.jpg'),
+      const CapturedPage(id: 'c', path: '/tmp/c.jpg'),
+    ]);
+
+    test('pages count, and the count is what the screen shows', () {
+      expect(const CaptureSession.empty().pageCount, 0);
+      expect(threePages().pageCount, 3);
+      expect(threePages().positionOf('b'), 2);
+    });
+
+    test('a retake keeps the page in place', () {
+      final CaptureSession after = threePages().retake(
+        'b',
+        const CapturedPage(id: 'b', path: '/tmp/b2.jpg'),
+      );
+      expect(after.pages.map((CapturedPage p) => p.id), <String>[
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(after.pages[1].path, '/tmp/b2.jpg');
+      expect(
+        after.positionOf('b'),
+        2,
+        reason:
+            'retaking page 2 of a deed and having it reappear at the end reorders a legal '
+            'document, and the user has to notice',
+      );
+    });
+
+    test('reordering is single-step and never wraps', () {
+      final CaptureSession moved = threePages().moveDown('a');
+      expect(moved.pages.map((CapturedPage p) => p.id), <String>[
+        'b',
+        'a',
+        'c',
+      ]);
+
+      expect(
+        threePages().moveUp('a').pages.map((CapturedPage p) => p.id),
+        <String>['a', 'b', 'c'],
+        reason:
+            'moving the first page up does nothing, rather than sending it to the back',
+      );
+      expect(
+        threePages().moveDown('c').pages.map((CapturedPage p) => p.id),
+        <String>['a', 'b', 'c'],
+      );
+      expect(threePages().canMoveUp('a'), isFalse);
+      expect(threePages().canMoveDown('c'), isFalse);
+    });
+
+    test('an unknown page id changes nothing', () {
+      final CaptureSession before = threePages();
+      expect(before.moveUp('zzz').pages, before.pages);
+      expect(before.remove('zzz').pages, before.pages);
+    });
+
+    test('the session is immutable, so nothing downstream can empty it', () {
+      final CaptureSession before = threePages();
+      final CaptureSession after = before.remove('b');
+      expect(
+        before.pageCount,
+        3,
+        reason:
+            'AC 4: a multi-page capture is never restarted, and the way to guarantee that '
+            'is that the upload layer cannot reach in',
+      );
+      expect(after.pageCount, 2);
+      expect(() => before.pages.clear(), throwsUnsupportedError);
+    });
+
+    testWidgets('the screen shows the count and per-page controls', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(
+          CapturePagesScreen(
+            session: threePages(),
+            onAddPage: () {},
+            onRetake: (String _) {},
+            onRemove: (String _) {},
+            onMoveUp: (String _) {},
+            onMoveDown: (String _) {},
+            onDone: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('3 pages'), findsOneWidget);
+      expect(find.text('Page 1 of 3'), findsOneWidget);
+      expect(find.text('Retake'), findsNWidgets(3));
+      expect(find.text('Move earlier'), findsNWidgets(3));
+      expect(find.text('Move later'), findsNWidgets(3));
+    });
+
+    testWidgets('reordering has a tap equivalent, never a drag alone (SF-14)', (
+      WidgetTester tester,
+    ) async {
+      final List<String> movedDown = <String>[];
+      await tester.pumpWidget(
+        wrap(
+          CapturePagesScreen(
+            session: threePages(),
+            onAddPage: () {},
+            onRetake: (String _) {},
+            onRemove: (String _) {},
+            onMoveUp: (String _) {},
+            onMoveDown: movedDown.add,
+            onDone: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byType(ReorderableListView),
+        findsNothing,
+        reason:
+            'drag-to-reorder is the one interaction a user with a tremor or a screen '
+            'reader cannot complete (SF-14)',
+      );
+
+      await tester.tap(find.text('Move later').first);
+      await tester.pump();
+      expect(movedDown, <String>['a']);
+    });
+
+    testWidgets('each control names the page it acts on', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        wrap(
+          CapturePagesScreen(
+            session: threePages(),
+            onAddPage: () {},
+            onRetake: (String _) {},
+            onRemove: (String _) {},
+            onMoveUp: (String _) {},
+            onMoveDown: (String _) {},
+            onDone: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      try {
+        expect(find.bySemanticsLabel('Retake, Page 2 of 3'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Move earlier, Page 1 of 3'),
+          findsOneWidget,
+          reason:
+              '"Retake" heard three times in a list is one repeated word; named, it is '
+              'three distinguishable actions',
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('no pages is guided, not blank (FR-GEN-09)', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(
+          CapturePagesScreen(
+            session: const CaptureSession.empty(),
+            onAddPage: () {},
+            onRetake: (String _) {},
+            onRemove: (String _) {},
+            onMoveUp: (String _) {},
+            onMoveDown: (String _) {},
+            onDone: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('No pages yet'), findsOneWidget);
+      expect(
+        find.textContaining('Take a photo of the first page'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('with no camera provider, no shutter is drawn', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(
+          CapturePagesScreen(
+            session: const CaptureSession.empty(),
+            isCameraAvailable: false,
+            onAddPage: () {},
+            onRetake: (String _) {},
+            onRemove: (String _) {},
+            onMoveUp: (String _) {},
+            onMoveDown: (String _) {},
+            onDone: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.text("The camera isn't switched on in the app yet"),
+        findsWidgets,
+      );
+      final FilledButton primary = tester.widget<FilledButton>(
+        find.byType(FilledButton).first,
+      );
+      expect(
+        primary.onPressed,
+        isNull,
+        reason:
+            'ONB-8: a button that cannot take a photo has the user conclude the app is '
+            'broken rather than unfinished',
+      );
+    });
+  });
+
+  group('DOC1-T04 — uploads resume, and a capture is never restarted (AC 4)', () {
+    test('progress is real, and never NaN', () {
+      const UploadTask task = UploadTask(
+        id: '1',
+        displayName: 'Deed.pdf',
+        totalBytes: 1000,
+        sentBytes: 250,
+      );
+      expect(task.progress, 0.25);
+      expect(
+        const UploadTask(id: '2', displayName: 'x', totalBytes: 0).progress,
+        0,
+        reason: 'a zero total must not produce a broken bar',
+      );
+    });
+
+    test('an offline pause never offers a retry; a real failure does', () {
+      const UploadTask waiting = UploadTask(
+        id: '1',
+        displayName: 'x',
+        totalBytes: 10,
+        state: UploadState.waitingForConnection,
+      );
+      expect(
+        waiting.offersRetry,
+        isFalse,
+        reason:
+            'a retry button during an outage is a button that fails when tapped, and the '
+            'queue resumes on its own',
+      );
+      expect(
+        const UploadTask(
+          id: '1',
+          displayName: 'x',
+          totalBytes: 10,
+          state: UploadState.failed,
+        ).offersRetry,
+        isTrue,
+      );
+    });
+
+    test('the task holds a page count, never the pages themselves', () {
+      const UploadTask task = UploadTask(
+        id: '1',
+        displayName: 'Deed',
+        totalBytes: 10,
+        capturePageCount: 12,
+      );
+      expect(task.capturePageCount, 12);
+      // There is no API here that could touch a CaptureSession — asserted by the type,
+      // which is the point: AC 4 holds because the upload layer has no reference to clear.
+      expect(task.copyWith(state: UploadState.failed).capturePageCount, 12);
+    });
+
+    test('the shipped uploader refuses, and admits it cannot resume', () async {
+      const DocumentUploader uploader = UnavailableDocumentUploader();
+      expect(
+        uploader.supportsResume,
+        isFalse,
+        reason:
+            'POST /files/for-open-upload is a single multipart form — there is nowhere to '
+            'resume from (WN-042)',
+      );
+      expect(
+        uploader.send(
+          '/tmp/a.pdf',
+          mimeType: 'application/pdf',
+          onProgress: (int _, int _) {},
+        ),
+        throwsA(anything),
+      );
+    });
+
+    test('background transfer is absent and says so', () async {
+      const BackgroundTransfer transfer = UnavailableBackgroundTransfer();
+      expect(transfer.isAvailable, isFalse);
+      expect(
+        transfer.enqueue('/tmp/a.pdf', mimeType: 'application/pdf'),
+        throwsA(anything),
+        reason:
+            'a Dart-side "background" upload is one iOS stops seconds after the user '
+            'switches apps — which is the scenario FR-DOC-04 was written for',
+      );
+    });
+  });
+
+  group('DOC1-T05 — airplane mode: the queue waits, then carries on (DoD)', () {
+    late _FakeProbe probe;
+    late ConnectivityMonitor monitor;
+
+    setUp(() {
+      probe = _FakeProbe();
+      monitor = ConnectivityMonitor(probe: probe);
+    });
+
+    tearDown(() => monitor.dispose());
+
+    test('losing the connection pauses rather than failing', () async {
+      final _ScriptedUploader uploader = _ScriptedUploader(
+        outcomes: <_Outcome>[_Outcome.fail],
+      );
+      final UploadManager manager = UploadManager(
+        uploader: uploader,
+        connectivity: monitor,
+      );
+      addTearDown(manager.dispose);
+
+      probe.reachable = false;
+      await monitor.check();
+
+      await manager.enqueue(
+        const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+        path: '/tmp/deed.pdf',
+        mimeType: 'application/pdf',
+      );
+
+      final UploadTask task = manager.taskOf('1')!;
+      expect(
+        task.state,
+        UploadState.waitingForConnection,
+        reason: 'NFR-OFF-02: nothing is wrong, so nothing is shown as an error',
+      );
+      expect(task.offersRetry, isFalse);
+    });
+
+    test('the connection returning restarts the queue with no tap', () async {
+      final _ScriptedUploader uploader = _ScriptedUploader(
+        outcomes: <_Outcome>[_Outcome.fail, _Outcome.succeed],
+      );
+      final UploadManager manager = UploadManager(
+        uploader: uploader,
+        connectivity: monitor,
+      );
+      addTearDown(manager.dispose);
+
+      probe.reachable = false;
+      await monitor.check();
+      await manager.enqueue(
+        const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+        path: '/tmp/deed.pdf',
+        mimeType: 'application/pdf',
+      );
+      expect(manager.taskOf('1')!.state, UploadState.waitingForConnection);
+
+      // Airplane mode off.
+      probe.reachable = true;
+      await monitor.check();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(manager.taskOf('1')!.state, UploadState.completed);
+      expect(
+        uploader.calls,
+        2,
+        reason: 'it picked itself up — the user did not have to notice',
+      );
+    });
+
+    test(
+      'a real failure stops after the attempt budget and offers one tap',
+      () async {
+        final _ScriptedUploader uploader = _ScriptedUploader(
+          outcomes: List<_Outcome>.filled(5, _Outcome.fail),
+        );
+        final UploadManager manager = UploadManager(
+          uploader: uploader,
+          connectivity: monitor,
+          maxAttempts: 3,
+        );
+        addTearDown(manager.dispose);
+
+        await manager.enqueue(
+          const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+          path: '/tmp/deed.pdf',
+          mimeType: 'application/pdf',
+        );
+
+        expect(manager.taskOf('1')!.state, UploadState.failed);
+        expect(manager.taskOf('1')!.offersRetry, isTrue);
+        expect(
+          uploader.calls,
+          3,
+          reason:
+              'an unbounded retry against a file the server will never accept burns the '
+              "user's data in the background for nothing",
+        );
+      },
+    );
+
+    test('the one tap works, and gives the user a fresh budget', () async {
+      final _ScriptedUploader uploader = _ScriptedUploader(
+        outcomes: <_Outcome>[
+          _Outcome.fail,
+          _Outcome.fail,
+          _Outcome.fail,
+          _Outcome.succeed,
+        ],
+      );
+      final UploadManager manager = UploadManager(
+        uploader: uploader,
+        connectivity: monitor,
+        maxAttempts: 3,
+      );
+      addTearDown(manager.dispose);
+
+      await manager.enqueue(
+        const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+        path: '/tmp/deed.pdf',
+        mimeType: 'application/pdf',
+      );
+      expect(manager.taskOf('1')!.state, UploadState.failed);
+
+      await manager.retry('1');
+      expect(manager.taskOf('1')!.state, UploadState.completed);
+    });
+
+    test('progress restarts visibly when the endpoint cannot resume', () async {
+      final _ScriptedUploader uploader = _ScriptedUploader(
+        outcomes: <_Outcome>[_Outcome.failMidway, _Outcome.succeed],
+      );
+      final UploadManager manager = UploadManager(
+        uploader: uploader,
+        connectivity: monitor,
+        maxAttempts: 3,
+      );
+      addTearDown(manager.dispose);
+
+      final List<int> seen = <int>[];
+      manager.changes.listen((List<UploadTask> tasks) {
+        final UploadTask? task = tasks.isEmpty ? null : tasks.first;
+        if (task != null) seen.add(task.sentBytes);
+      });
+
+      await manager.enqueue(
+        const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+        path: '/tmp/deed.pdf',
+        mimeType: 'application/pdf',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(manager.taskOf('1')!.state, UploadState.completed);
+      expect(
+        seen,
+        contains(0),
+        reason:
+            'a bar that appears to continue from where it stopped, while the bytes start '
+            'again, is how a user concludes the upload is stuck (WN-042)',
+      );
+    });
+  });
+
+  group('DOC1-T06 — every scale, and the pseudo-locale', () {
+    testWidgets('the add screen at 100 / 150 / 200 %', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'doc-1/add-document',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) =>
+            AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {}),
+      );
+    });
+
+    testWidgets('the capture screen too', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'doc-1/capture-pages',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => CapturePagesScreen(
+          session: CaptureSession(<CapturedPage>[
+            const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
+            const CapturedPage(id: 'b', path: '/tmp/b.jpg'),
+          ]),
+          onAddPage: () {},
+          onRetake: (String _) {},
+          onRemove: (String _) {},
+          onMoveUp: (String _) {},
+          onMoveDown: (String _) {},
+          onDone: () {},
+          onBack: () {},
+        ),
+      );
+    });
+
+    testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await SnapshotHarness.verifyPseudoLocalised(
+        tester,
+        name: 'doc-1/add-document-pseudo',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) =>
+            AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {}),
+      );
+    });
+  });
+}
+
+enum _Outcome { succeed, fail, failMidway }
+
+class _ScriptedUploader implements DocumentUploader {
+  _ScriptedUploader({required this.outcomes});
+
+  final List<_Outcome> outcomes;
+  int calls = 0;
+
+  @override
+  bool get supportsResume => false;
+
+  @override
+  Future<String> send(
+    String path, {
+    required String mimeType,
+    required void Function(int sent, int total) onProgress,
+    int offsetBytes = 0,
+  }) async {
+    final _Outcome outcome = outcomes[calls.clamp(0, outcomes.length - 1)];
+    calls++;
+    switch (outcome) {
+      case _Outcome.succeed:
+        onProgress(100, 100);
+        return 'file-$calls';
+      case _Outcome.failMidway:
+        onProgress(60, 100);
+        throw StateError('connection lost');
+      case _Outcome.fail:
+        throw StateError('nope');
+    }
+  }
+}
+
+class _FakeProbe implements ConnectivityProbe {
+  bool reachable = true;
+
+  @override
+  Future<bool> isReachable() async => reachable;
+}

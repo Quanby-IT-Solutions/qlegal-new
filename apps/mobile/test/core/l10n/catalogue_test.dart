@@ -105,17 +105,87 @@ void main() {
     });
 
     test('placeholders survive expansion', () {
+      // **Arguments must survive; sub-message bodies must not.** `{email}` is structure
+      // and has to come through untouched. `{No pages yet}` is the *body* of a plural
+      // branch — display text, which the whole point of the pseudo-locale is to accent
+      // and lengthen. The first version of this check matched any `{...}` and so demanded
+      // that plural bodies stay in English, which DOC-1's first plural exposed.
       for (final MapEntry<String, String> entry in english.entries) {
-        for (final RegExpMatch match in RegExp(
-          r'\{[^{}]*\}',
-        ).allMatches(entry.value)) {
+        for (final String argument in _argumentsIn(entry.value)) {
           expect(
             pseudo[entry.key],
-            contains(match.group(0)),
-            reason: '${entry.key} lost ${match.group(0)}',
+            contains(argument),
+            reason: '${entry.key} lost $argument',
           );
         }
       }
     });
   });
+}
+
+/// The ICU **arguments** in [message] — the parts that must survive verbatim.
+///
+/// A simple placeholder contributes `{name}`. A plural or select contributes its header,
+/// `{name, plural,`, because the selectors and keywords after it are structure too while
+/// the bodies between them are not.
+List<String> _argumentsIn(String message) {
+  final List<String> found = <String>[];
+  int i = 0;
+  while (i < message.length) {
+    if (message[i] != '{') {
+      i++;
+      continue;
+    }
+    final int end = _matchingBrace(message, i);
+    if (end < 0) break;
+
+    final String inner = message.substring(i + 1, end);
+    final RegExpMatch? complex = RegExp(
+      r'^\s*(\w+)\s*,\s*(plural|select|selectordinal)\s*,',
+    ).firstMatch(inner);
+    if (complex != null) {
+      found.add('{${complex.group(1)}, ${complex.group(2)},');
+      // Each `{...}` after the header is a **branch body**, not an argument: its contents
+      // are display text and may themselves hold arguments — `other{{count} pages}`. So
+      // recurse into the body's *contents*, never into the body as a whole.
+      found.addAll(
+        _argumentsInBranches(inner.substring(complex.group(0)!.length)),
+      );
+    } else if (!inner.contains('{')) {
+      found.add('{$inner}');
+    }
+    // Past the whole argument. Without this the scan walks into the branch bodies and
+    // treats `=0{No pages yet}` as a placeholder that must survive in English.
+    i = end + 1;
+  }
+  return found;
+}
+
+/// The arguments inside a plural's or select's branch bodies.
+List<String> _argumentsInBranches(String branches) {
+  final List<String> found = <String>[];
+  int i = 0;
+  while (i < branches.length) {
+    if (branches[i] != '{') {
+      i++;
+      continue;
+    }
+    final int end = _matchingBrace(branches, i);
+    if (end < 0) break;
+    found.addAll(_argumentsIn(branches.substring(i + 1, end)));
+    i = end + 1;
+  }
+  return found;
+}
+
+int _matchingBrace(String message, int open) {
+  int depth = 0;
+  for (int i = open; i < message.length; i++) {
+    if (message[i] == '{') depth++;
+    if (message[i] == '}') {
+      depth--;
+      if (depth == 0) return i;
+    }
+  }
+  return -1;
 }

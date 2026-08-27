@@ -1,0 +1,180 @@
+import 'dart:async';
+
+import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/domain/upload_task.dart';
+
+/// Runs the upload queue (FR-DOC-04, NFR-OFF-02).
+///
+/// **The connection is watched, not polled.** FND-6's monitor already reports status
+/// reactively and PERF-08 bounds battery; a timer asking "are we online yet?" every few
+/// seconds is how that budget is spent. When the monitor says the connection is back, the
+/// queue picks itself up.
+///
+/// **An offline pause is not a failure.** `waitingForConnection` is its own state and is
+/// never rendered as an error: nothing is wrong, nothing needs the user, and showing a red
+/// message with a retry button teaches them the app needs poking when it does not.
+class UploadManager {
+  UploadManager({
+    required DocumentUploader uploader,
+    required ConnectivityMonitor connectivity,
+    this.maxAttempts = 3,
+  }) : _uploader = uploader,
+       _connectivity = connectivity {
+    // FND-6's monitor is a `ChangeNotifier`, so this listens rather than polls — the
+    // reactive-first rule PERF-08 is written against.
+    _connectivity.addListener(_onConnectivityChanged);
+  }
+
+  final DocumentUploader _uploader;
+  final ConnectivityMonitor _connectivity;
+
+  /// After this many tries the task stops retrying itself and waits for the user.
+  ///
+  /// **Bounded on purpose.** An unbounded retry against a file the server will never
+  /// accept is a background loop burning the user's data for nothing, and SF-29 says the
+  /// third failure is when help should be offered rather than another attempt.
+  final int maxAttempts;
+
+  final Map<String, UploadTask> _tasks = <String, UploadTask>{};
+  final StreamController<List<UploadTask>> _changes =
+      StreamController<List<UploadTask>>.broadcast();
+  bool _draining = false;
+
+  /// The queue, in the order it was added.
+  List<UploadTask> get tasks => List<UploadTask>.unmodifiable(_tasks.values);
+
+  Stream<List<UploadTask>> get changes => _changes.stream;
+
+  UploadTask? taskOf(String id) => _tasks[id];
+
+  Future<void> dispose() async {
+    _connectivity.removeListener(_onConnectivityChanged);
+    await _changes.close();
+  }
+
+  /// Adds a document and starts working through the queue.
+  Future<void> enqueue(
+    UploadTask task, {
+    required String path,
+    required String mimeType,
+  }) async {
+    _tasks[task.id] = task;
+    _paths[task.id] = (path, mimeType);
+    _emit();
+    await _drain();
+  }
+
+  final Map<String, (String path, String mimeType)> _paths =
+      <String, (String, String)>{};
+
+  /// The user's one tap after a failure (AC 4).
+  Future<void> retry(String id) async {
+    final UploadTask? task = _tasks[id];
+    if (task == null || !task.offersRetry) return;
+    // Attempts reset, because this is the user's decision rather than the queue's own
+    // persistence: someone who has fixed their wifi and tapped Try again should get three
+    // more goes, not be told they have run out.
+    _tasks[id] = task.copyWith(
+      state: UploadState.queued,
+      attempts: 0,
+      sentBytes: _uploader.supportsResume ? task.sentBytes : 0,
+    );
+    _emit();
+    await _drain();
+  }
+
+  void _onConnectivityChanged() {
+    if (_connectivity.isOffline) return;
+    bool woke = false;
+    for (final UploadTask task in _tasks.values.toList()) {
+      if (task.state == UploadState.waitingForConnection) {
+        _tasks[task.id] = task.copyWith(state: UploadState.queued);
+        woke = true;
+      }
+    }
+    if (woke) {
+      _emit();
+      _unawaited(_drain());
+    }
+  }
+
+  Future<void> _drain() async {
+    // One at a time. Parallel uploads on a weak connection make every one of them slower
+    // and all of them likelier to time out — and the user watching three bars crawl cannot
+    // tell whether anything is working.
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (true) {
+        final UploadTask? next = _nextQueued();
+        if (next == null) return;
+        await _send(next);
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  UploadTask? _nextQueued() {
+    for (final UploadTask task in _tasks.values) {
+      if (task.state == UploadState.queued) return task;
+    }
+    return null;
+  }
+
+  Future<void> _send(UploadTask task) async {
+    final (String path, String mimeType)? source = _paths[task.id];
+    if (source == null) return;
+
+    _tasks[task.id] = task.copyWith(
+      state: UploadState.uploading,
+      attempts: task.attempts + 1,
+      // Without a resumable endpoint the byte count restarts, and the UI must show that
+      // rather than a bar that appears to continue from where it stopped. A progress bar
+      // that lies about restarting is how a user concludes the upload is stuck.
+      sentBytes: _uploader.supportsResume ? task.sentBytes : 0,
+    );
+    _emit();
+
+    try {
+      final String remoteId = await _uploader.send(
+        source.$1,
+        mimeType: source.$2,
+        offsetBytes: _uploader.supportsResume ? task.sentBytes : 0,
+        onProgress: (int sent, int total) {
+          final UploadTask? current = _tasks[task.id];
+          if (current == null) return;
+          _tasks[task.id] = current.copyWith(sentBytes: sent);
+          _emit();
+        },
+      );
+      _tasks[task.id] = _tasks[task.id]!.copyWith(
+        state: UploadState.completed,
+        remoteId: remoteId,
+        sentBytes: task.totalBytes,
+      );
+    } on Object {
+      final UploadTask current = _tasks[task.id]!;
+      final bool offline = _connectivity.isOffline;
+      _tasks[task.id] = current.copyWith(
+        // Offline is a pause. Anything else, once the attempts are used up, is a failure
+        // the user is asked about — and until then the queue tries again itself.
+        state: offline
+            ? UploadState.waitingForConnection
+            : current.attempts >= maxAttempts
+            ? UploadState.failed
+            : UploadState.queued,
+      );
+    }
+    _emit();
+  }
+
+  void _emit() {
+    if (!_changes.isClosed) _changes.add(tasks);
+  }
+}
+
+/// Private so it cannot shadow `dart:async`'s through a barrel export — the same trap
+/// OBS-1 hit.
+void _unawaited(Future<void> future) {}

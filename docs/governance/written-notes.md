@@ -1704,3 +1704,88 @@ someone had walked the app by hand, ONB-11 correctly resumed to screen 4 and the
 failed for the right reason at the wrong time. It now supplies its own empty vault. A test
 whose name is "a first launch" must not depend on who last opened the app on the machine
 running CI.
+
+---
+
+## WN-042 — DOC-1: the annex shows one route where the criterion needs three, and the upload endpoint cannot resume
+
+**Raised:** DOC-1 · **Status:** built; two Client decisions and one backend change outstanding
+**Severity:** S2 · **References:** FR-DOC-01..04, NFR-OFF-02; Annex E open item #8; Annex A-2 screen 3
+
+### 1. One route drawn, three required
+
+`inapp_03-upload.png` (Annex A-2, binding) draws a single affordance: a dashed box reading
+*"Tap to choose a file / or drag and drop here"*. FR-DOC-01 and the ticket's own problem
+statement require **three** — photo, device file, cloud picker — "large, plainly labelled
+options on one screen". The proposed `mock_doc_add.png` draws exactly those three.
+
+**Built to the criterion.** This is the same shape as `WN-030`: the criterion is specific
+and testable, the annex frame is one drawing, and here the criterion is also the one that
+serves the user the ticket describes — *"a user with a paper document"*, for whom "choose a
+file" is not an option at all. Photographing pages is listed **first**, because the order of
+a list is a recommendation whether or not it is meant as one.
+
+Two smaller notes on the same sheet, for DSG-1: *"or drag and drop here"* is desktop
+language — there is no drag source on a handset — and the heading says "Upload", which is
+what the app does rather than what the user does. The screen is titled "Add your document".
+
+### 2. The size limit is a mock number, and the server has none
+
+The proposed screen says *"Files up to 25 MB"*. **That value does not exist anywhere else.**
+`files.controller.ts` applies one `multerOptions` to every upload route, with
+`limits: { fileSize: SESSION_RECORDING_MAX_BYTES }` — **4 GB**, the ceiling for
+20-minute session recordings. Four gigabytes is not a product limit for a client
+photographing a deed on Philippine mobile data; it is the absence of one.
+
+Annex E open item **#8** owns the client-facing values, so `UploadConstraints` states a
+size **only when one is configured** and the screen otherwise names the types alone. A test
+asserts "25 MB" never appears. A stated limit is a promise about what will work.
+
+**The types are not a guess** — `assertMimeAllowedForBucket` for `qlegal-documents` accepts
+PDF, DOCX and any `image/*`, which is exactly the mock's "PDF, Word, or images". Worth
+noting for the Copy Deck: the *old* `.doc` format is **not** accepted, and "Word" will be
+read as including it.
+
+**Recommended to the backend:** give the client-document route its own limit rather than
+inheriting the session-recording one.
+
+### 3. `POST /files/for-open-upload` cannot resume — FR-DOC-04's central requirement
+
+The route is a single multipart form. FR-DOC-04 requires an interrupted upload to "resume
+or offer one-tap retry"; a multipart POST has nowhere to resume *from* — a dropped
+connection means sending every byte again. Resuming needs a chunked endpoint or a presigned
+URL against storage that supports ranged writes. Neither exists.
+
+**Built honestly rather than around it.** `DocumentUploader.supportsResume` is `false`, the
+manager restarts whole uploads, and the screen **says so**: *"If the connection drops we'll
+start this file again from the beginning."* A progress bar that appears to continue while
+the bytes start over is how a user concludes the upload is stuck — and on a metered
+connection it is also their data.
+
+The half the criterion cares about most is delivered in full: **a multi-page capture is
+never restarted.** `CaptureSession` is immutable and `UploadTask` holds only a page *count*,
+so the upload layer has no reference it could clear. AC 4 holds by construction rather than
+by discipline.
+
+**Also missing: platform background transfer.** The technical note asks for it;
+`BackgroundTransfer` is a seam that refuses. A Dart-side "background" upload is one iOS
+stops within seconds of the user switching apps — it would pass every test and fail exactly
+in the scenario the requirement was written for.
+
+### 4. Three defects in the shared tooling, found by building this
+
+* **The pseudo-localiser could not handle ICU plurals.** `splitOnPlaceholders` matched a
+  flat `{name}` only, while its own comment claimed it handled "the plural/select syntax
+  around them". DOC-1's first plural produced `ICU Lexing Error: Unexpected character`,
+  because the accenting reached the `plural,` keyword and the `=0` selectors. It is now
+  ICU-aware: headers and selectors are structure, branch bodies are text.
+* **The catalogue's placeholder-survival test demanded that plural bodies stay in English.**
+  It matched any `{...}`, so `{No pages yet}` counted as a placeholder that must survive
+  verbatim — which would have made every plural in the product untranslatable.
+* **The a11y lint could not see past a nested call.** Its image rule matched
+  `\(([^;]*?)\)`, stopping at the first `)` — for `Image.file(File(path), …)` that is the
+  one closing `File(path)`, so a correctly classified image was reported as unclassified
+  **with no way to satisfy the rule**. It now walks to the matching paren.
+
+Each was invisible until the first feature happened to use the construct. All three are
+fixed with regression tests.

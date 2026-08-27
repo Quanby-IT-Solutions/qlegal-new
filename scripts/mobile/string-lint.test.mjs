@@ -11,6 +11,7 @@ import { test } from "node:test"
 
 import {
 	buildPseudoArb,
+	icuRuns,
 	EXPANSION,
 	pseudoLocalise,
 	splitOnPlaceholders,
@@ -638,4 +639,77 @@ test("NFR-LOC-01 — a bare escape sequence is not copy", () => {
 test("NFR-LOC-01 — real copy beside an escape or interpolation is still caught", () => {
 	assert.equal(isDisplayText("${count} documents ready"), true)
 	assert.equal(isDisplayText("Hello\\n\\nthere"), true)
+})
+
+
+// SF-16 — ICU plural and select survive pseudo-localisation.
+	// DOC-1's first plural produced `ICU Lexing Error: Unexpected character`, because the
+	// accenting reached the `plural,` keyword and the `=0` selectors. The splitter's own
+	// comment had claimed it handled "the plural/select syntax around them".
+test("SF-16 — keeps the header, the selectors and the nested argument intact", () => {
+		const out = pseudoLocalise(
+			"{count, plural, =0{No pages yet} =1{1 page} other{{count} pages}}"
+		)
+		assert.match(out, /\{count, plural, /, "the header is structure, not display text")
+		assert.match(out, /=0\{/, "selectors are structure")
+		assert.match(out, /other\{\{count\} /, "a nested argument inside a body survives")
+		assert.doesNotMatch(out, /pļûřáļ/, "the keyword must never be accented")
+	})
+
+test("SF-16 — still accents and expands the words inside each body", () => {
+		const out = pseudoLocalise("{n, plural, one{page} other{pages}}")
+		assert.match(out, /páğé/)
+		assert.ok(out.length > "{n, plural, one{page} other{pages}}".length)
+	})
+
+test("SF-16 — a flat placeholder is unchanged, as before", () => {
+		assert.match(pseudoLocalise("Step {current} of {total}"), /\{current\} .*\{total\}/)
+	})
+
+test("SF-16 — classifies runs as text or structure", () => {
+		const runs = icuRuns("Hi {name}, you have {n, plural, other{{n} items}}")
+		const structure = runs.filter(([isText]) => !isText).map(([, run]) => run)
+		assert.ok(structure.includes("{name}"))
+		assert.ok(structure.some(run => run.startsWith("{n, plural,")))
+	})
+
+test("SF-16 — an unbalanced brace is copied rather than guessed at", () => {
+		// A malformed catalogue entry is a bug to find, not one to hide by mangling.
+		assert.ok(pseudoLocalise("Broken {oops").includes("{oops"))
+	})
+
+test("SF-30 — a nested call in an image's arguments does not hide its classification", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	// The rule used a non-greedy paren match and stopped at the `)` closing `File(path)`,
+	// so a correctly classified image was reported as unclassified with no way to satisfy
+	// the rule. DOC-1 found it.
+	assert.deepEqual(
+		scan([
+			{
+				path: "lib/x.dart",
+				source:
+					"Image.file(File(path), fit: BoxFit.cover, excludeFromSemantics: true)",
+			},
+		]).filter(v => v.code === "unclassified-image"),
+		[]
+	)
+})
+
+test("SF-30 — an unclassified image is still caught, nesting or not", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	const found = scan([
+		{ path: "lib/x.dart", source: "Image.file(File(path), fit: BoxFit.cover)" },
+	]).filter(v => v.code === "unclassified-image")
+	assert.equal(found.length, 1)
+})
+
+test("SF-30 — argumentsOf walks to the matching paren", async () => {
+	const { argumentsOf } = await import("./a11y-lint.mjs")
+
+	assert.equal(argumentsOf("f(a, g(b), c)", 1), "a, g(b), c")
+	// Unbalanced input returns the remainder rather than throwing: a malformed file is a
+	// compile error to find, and over-reporting here fails safe.
+	assert.equal(argumentsOf("f(a, g(b)", 1), "a, g(b)")
 })

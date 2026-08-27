@@ -84,6 +84,102 @@ export function splitOnPlaceholders(message) {
 	return message.split(/(\{[^{}]*\})/g)
 }
 
+/** ICU selectors that introduce a sub-message body rather than an argument. */
+const SELECTOR = /(?:=\d+|zero|one|two|few|many|other)\s*$/
+
+/**
+ * Splits a message into `{text, structure}` runs, ICU-aware.
+ *
+ * `splitOnPlaceholders` above handles a flat `{name}` and nothing else — its own comment
+ * claimed it handled "the plural/select syntax around them", and it did not: DOC-1's first
+ * plural produced `ICU Lexing Error: Unexpected character` because the accenting reached
+ * the `plural,` keyword and the `=0` selectors.
+ *
+ * The distinction ICU actually draws: a `{` **immediately preceded by a selector** opens a
+ * sub-message *body*, whose contents are display text and may nest further arguments. Any
+ * other `{` opens an *argument*, whose contents are structural — a name, a type, and for
+ * plural/select the selectors themselves.
+ *
+ * Returns a flat list of `[isText, run]` so the caller can transform text and copy
+ * structure verbatim, without needing to understand the nesting.
+ */
+export function icuRuns(message) {
+	const runs = []
+	let text = ""
+
+	const flushText = () => {
+		if (text !== "") runs.push([true, text])
+		text = ""
+	}
+
+	let index = 0
+	while (index < message.length) {
+		const character = message[index]
+
+		if (character !== "{") {
+			text += character
+			index += 1
+			continue
+		}
+
+		// A body opens when the text just written ends with a selector — `other{`, `=1{`.
+		// The selector itself is structure, so it moves out of the text run.
+		const selector = SELECTOR.exec(text)
+		if (selector) {
+			const structural = text.slice(selector.index)
+			text = text.slice(0, selector.index)
+			flushText()
+			runs.push([false, `${structural}{`])
+			index += 1
+			continue
+		}
+
+		// Otherwise this is an argument. Copy it whole, but recurse into it: a plural's
+		// bodies live inside it and *are* display text.
+		const end = matchingBrace(message, index)
+		if (end === -1) {
+			// Unbalanced. The remainder is copied **verbatim, as structure** rather than
+			// guessed at: a malformed message is a catalogue bug, and accenting it would
+			// hide which one by making the broken part look like ordinary pseudo text.
+			flushText()
+			runs.push([false, message.slice(index)])
+			break
+		}
+		const inner = message.slice(index + 1, end)
+		flushText()
+		const header = /^\s*\w+\s*,\s*(?:plural|select|selectordinal)\s*,/.exec(inner)
+		if (header) {
+			// The header names the argument and its type. Structure, not display text —
+			// accenting `plural` is what produced the lexing error this replaced.
+			runs.push([false, `{${header[0]}`])
+			runs.push(...icuRuns(inner.slice(header[0].length)))
+			runs.push([false, "}"])
+		} else {
+			runs.push([false, message.slice(index, end + 1)])
+		}
+		index = end + 1
+	}
+
+	flushText()
+
+	// A closing brace that belonged to a body opened above arrives here as text.
+	return runs.map(([isText, run]) =>
+		isText && run.trim() === "}" ? [false, run] : [isText, run]
+	)
+}
+
+function matchingBrace(message, open) {
+	let depth = 0
+	for (let i = open; i < message.length; i += 1) {
+		if (message[i] === "{") depth += 1
+		else if (message[i] === "}") {
+			depth -= 1
+			if (depth === 0) return i
+		}
+	}
+	return -1
+}
+
 export function accent(text) {
 	return [...text].map(character => ACCENTS[character] ?? character).join("")
 }
@@ -108,17 +204,19 @@ export function expand(text, target) {
 
 /** Transforms one message: accent, expand to +40%, bracket. Placeholders survive. */
 export function pseudoLocalise(message) {
-	const parts = splitOnPlaceholders(message)
-	const textRuns = parts.filter((_, index) => index % 2 === 0)
-	const displayLength = textRuns.join("").length
+	const runs = icuRuns(message)
+	const displayLength = runs
+		.filter(([isText]) => isText)
+		.map(([, run]) => run)
+		.join("").length
 
 	// A message that is nothing but a placeholder — `supportCallNumber` is `{number}` —
 	// has no display text to lengthen or accent, so it is returned as it is. Bracketing
 	// it would put brackets into the rendered phone number.
 	if (displayLength === 0) return message
 
-	const accented = parts
-		.map((part, index) => (index % 2 === 0 ? accent(part) : part))
+	const accented = runs
+		.map(([isText, run]) => (isText ? accent(run) : run))
 		.join("")
 
 	// Padding is appended at the end rather than woven into the first text run, so a

@@ -1520,5 +1520,119 @@
   "@statusCompleted": { "description": "NAV-1 — document status, verbatim from Annex A-2 screen 1." },
 
   "statusWaitingForNotary": "Waiting for notary",
-  "@statusWaitingForNotary": { "description": "NAV-1 — the plain-language sub-line under an in-progress document, verbatim from Annex A-2 screen 1. Says what is happening rather than naming a state machine." }
+  "@statusWaitingForNotary": { "description": "NAV-1 — the plain-language sub-line under an in-progress document, verbatim from Annex A-2 screen 1. Says what is happening rather than naming a state machine." },
+
+  "docAddTitle": "Add your document",
+  "@docAddTitle": { "description": "DOC-1 / FR-DOC-01 — the add-document heading. Annex A-2 screen 3 says \"Upload your document\"; \"Add\" is used because photographing pages is not uploading a file and the screen offers all three routes. Submitted with WN-042." },
+
+  "docAddIntro": "Choose whichever is easiest.",
+  "@docAddIntro": { "description": "DOC-1 — puts the choice with the user rather than ranking the routes. Developer-authored pending the Copy Deck." },
+
+  "docSourcePhotosTitle": "Take photos of paper pages",
+  "@docSourcePhotosTitle": { "description": "DOC-1 / FR-DOC-01 — route 1 of three, plainly labelled." },
+
+  "docSourcePhotosSubtitle": "We'll guide you page by page",
+  "@docSourcePhotosSubtitle": { "description": "DOC-1 — says the multi-page capture is guided, so a user with a ten-page deed knows before starting." },
+
+  "docSourceFileTitle": "Choose a file on this phone",
+  "@docSourceFileTitle": { "description": "DOC-1 / FR-DOC-01 — route 2 of three." },
+
+  "docSourceFileSubtitle": "PDF, Word, or images",
+  "@docSourceFileSubtitle": { "description": "DOC-1 / FR-DOC-03 — the accepted types, transcribed from the server's own allow-list for the qlegal-documents bucket rather than guessed." },
+
+  "docSourceCloudTitle": "From Google Drive or iCloud",
+  "@docSourceCloudTitle": { "description": "DOC-1 / FR-DOC-01 — route 3 of three." },
+
+  "docSourceCloudSubtitle": "Pick from your cloud files",
+  "@docSourceCloudSubtitle": { "description": "DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise." },
+
+  "docLimitsTypesOnly": "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.",
+  "@docLimitsTypesOnly": { "description": "DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042." },
+
+  "docLimitsWithSize": "You can add a PDF, a Word document, or photos, up to {limit}. We'll check every file for safety before your notary sees it.",
+  "@docLimitsWithSize": {
+    "description": "DOC-1 / FR-DOC-03 — used once open item #8 supplies a size.",
+    "placeholders": { "limit": { "type": "String", "example": "25 MB" } }
+  },
+
+  "docRejectUnsupported": "We can't use that kind of file. Try a PDF, a Word document, or a photo instead.",
+  "@docRejectUnsupported": { "description": "DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck." },
+
+  "docRejectTooLarge": "That file is bigger than {limit}. Try photographing the pages instead — we'll keep them small for you.",
+  "@docRejectTooLarge": {
+    "description": "DOC-1 / FR-DOC-03 — offers the route that solves it rather than telling the user to find a smaller file they do not have.",
+    "placeholders": { "limit": { "type": "String", "example": "25 MB" } }
+  },
+
+  "docRejectEmpty": "That file seems to be empty. Open it to check it saved properly, then try again.",
+  "@docRejectEmpty": { "description": "DOC-1 / FR-DOC-03 — its own message: a 0-byte scan is not a size problem, and telling the user to find a smaller file sends them to fix the wrong thing." },
+
+  "docCaptureTitle": "Photograph your pages",
+  "@docCaptureTitle": { "description": "DOC-1 / FR-DOC-02 — the multi-page capture screen. Developer-authored pending the Copy Deck." },
+
+  "docCapturePageCount": "{count, plural, =0{No pages yet} =1{1 page} other{{count} pages}}",
+  "@docCapturePageCount": {
+    "description": "DOC-1 / FR-DOC-02 — the on-screen page count the criterion requires.",
+    "placeholders": { "count": { "type": "num", "format": "compact" } }
+  },
+
+  "docCaptureAddPage": "Take a photo",
+  "@docCaptureAddPage": { "description": "DOC-1 / FR-DOC-02 — adds the next page." },
+
+  "docCaptureRetake": "Retake",
+  "@docCaptureRetake": { "description": "DOC-1 / FR-DOC-02 — per-page retake. The page keeps its position, so retaking page 3 of a deed does not reorder the document." },
+
+  "docCaptureRemove": "Remove",
+  "@docCaptureRemove": { "description": "DOC-1 / FR-DOC-02 — removes one page." },
+
+  "docCaptureMoveUp": "Move earlier",
+  "@docCaptureMoveUp": { "description": "DOC-1 / FR-DOC-02 / SF-14 — reordering by tap. Named for what it does to the document rather than for the direction it moves on screen." },
+
+  "docCaptureMoveDown": "Move later",
+  "@docCaptureMoveDown": { "description": "DOC-1 / FR-DOC-02 / SF-14 — the simple-tap equivalent of a drag, which a user with a tremor cannot complete." },
+
+  "docCapturePageLabel": "Page {position} of {total}",
+  "@docCapturePageLabel": {
+    "description": "DOC-1 / FR-DOC-02 — each page announces its place, so a screen-reader user reordering pages can hear where they are.",
+    "placeholders": { "position": { "type": "num" }, "total": { "type": "num" } }
+  },
+
+  "docCaptureEmpty": "No pages yet. Take a photo of the first page and we'll go from there.",
+  "@docCaptureEmpty": { "description": "DOC-1 / FR-GEN-09 — never a blank screen. Developer-authored pending the Copy Deck." },
+
+  "docCaptureDone": "Use these pages",
+  "@docCaptureDone": { "description": "DOC-1 — finishes the capture." },
+
+  "docCaptureUnavailable": "The camera isn't switched on in the app yet",
+  "@docCaptureUnavailable": { "description": "DOC-1 — the capture provider is held with ONB-8's (INT-03, R-04). Says what is true rather than drawing a shutter that does nothing." },
+
+  "docUploadQueuedLabel": "Waiting to send",
+  "@docUploadQueuedLabel": { "description": "DOC-1 / FR-DOC-04 — queue state in words, not a spinner alone (SF-07)." },
+
+  "docUploadSendingLabel": "Sending — {percent}%",
+  "@docUploadSendingLabel": {
+    "description": "DOC-1 / FR-DOC-04 — real progress, not an indeterminate bar.",
+    "placeholders": { "percent": { "type": "num" } }
+  },
+
+  "docUploadWaitingLabel": "Paused — we'll carry on when you're back online",
+  "@docUploadWaitingLabel": { "description": "DOC-1 / FR-DOC-04 / NFR-OFF-02 — an offline pause is NOT an error. It says the app will handle it, so the user does not go looking for a button." },
+
+  "docUploadFailedLabel": "That didn't send",
+  "@docUploadFailedLabel": { "description": "DOC-1 / FR-DOC-04 — a genuine failure, paired with the one-tap retry the criterion requires." },
+
+  "docUploadRetry": "Try again",
+  "@docUploadRetry": { "description": "DOC-1 / FR-DOC-04 — the one tap. Offered only for a real failure, never during an offline pause." },
+
+  "docUploadCompletedLabel": "Sent",
+  "@docUploadCompletedLabel": { "description": "DOC-1 / FR-DOC-04 — done." },
+
+  "docUploadRestartsWarning": "If the connection drops we'll start this file again from the beginning — we can't pick up part-way yet.",
+  "@docUploadRestartsWarning": { "description": "DOC-1 / FR-DOC-04 — shown while the upload route cannot resume. Saying so beats a progress bar that appears to continue and does not: the user watching it restart would otherwise think it was stuck. Removed when a resumable endpoint lands. See WN-042." },
+
+  "docUploadPagesKept": "{count, plural, =1{Your page is saved and won't need retaking.} other{Your {count} pages are saved and won't need retaking.}}",
+  "@docUploadPagesKept": {
+    "description": "DOC-1 / FR-DOC-04 AC 4 — a multi-page capture is never restarted, and the user is told so at the moment they would fear otherwise.",
+    "placeholders": { "count": { "type": "num" } }
+  }
 }

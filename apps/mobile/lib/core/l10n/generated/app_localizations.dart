@@ -1973,6 +1973,198 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Waiting for notary'**
   String get statusWaitingForNotary;
+
+  /// DOC-1 / FR-DOC-01 — the add-document heading. Annex A-2 screen 3 says "Upload your document"; "Add" is used because photographing pages is not uploading a file and the screen offers all three routes. Submitted with WN-042.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your document'**
+  String get docAddTitle;
+
+  /// DOC-1 — puts the choice with the user rather than ranking the routes. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whichever is easiest.'**
+  String get docAddIntro;
+
+  /// DOC-1 / FR-DOC-01 — route 1 of three, plainly labelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photos of paper pages'**
+  String get docSourcePhotosTitle;
+
+  /// DOC-1 — says the multi-page capture is guided, so a user with a ten-page deed knows before starting.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll guide you page by page'**
+  String get docSourcePhotosSubtitle;
+
+  /// DOC-1 / FR-DOC-01 — route 2 of three.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file on this phone'**
+  String get docSourceFileTitle;
+
+  /// DOC-1 / FR-DOC-03 — the accepted types, transcribed from the server's own allow-list for the qlegal-documents bucket rather than guessed.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, Word, or images'**
+  String get docSourceFileSubtitle;
+
+  /// DOC-1 / FR-DOC-01 — route 3 of three.
+  ///
+  /// In en, this message translates to:
+  /// **'From Google Drive or iCloud'**
+  String get docSourceCloudTitle;
+
+  /// DOC-1 — the OS picker surfaces whichever providers the user has; the label names the two they will recognise.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick from your cloud files'**
+  String get docSourceCloudSubtitle;
+
+  /// DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042.
+  ///
+  /// In en, this message translates to:
+  /// **'You can add a PDF, a Word document, or photos. We\'ll check every file for safety before your notary sees it.'**
+  String get docLimitsTypesOnly;
+
+  /// DOC-1 / FR-DOC-03 — used once open item #8 supplies a size.
+  ///
+  /// In en, this message translates to:
+  /// **'You can add a PDF, a Word document, or photos, up to {limit}. We\'ll check every file for safety before your notary sees it.'**
+  String docLimitsWithSize(String limit);
+
+  /// DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.'**
+  String get docRejectUnsupported;
+
+  /// DOC-1 / FR-DOC-03 — offers the route that solves it rather than telling the user to find a smaller file they do not have.
+  ///
+  /// In en, this message translates to:
+  /// **'That file is bigger than {limit}. Try photographing the pages instead — we\'ll keep them small for you.'**
+  String docRejectTooLarge(String limit);
+
+  /// DOC-1 / FR-DOC-03 — its own message: a 0-byte scan is not a size problem, and telling the user to find a smaller file sends them to fix the wrong thing.
+  ///
+  /// In en, this message translates to:
+  /// **'That file seems to be empty. Open it to check it saved properly, then try again.'**
+  String get docRejectEmpty;
+
+  /// DOC-1 / FR-DOC-02 — the multi-page capture screen. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Photograph your pages'**
+  String get docCaptureTitle;
+
+  /// DOC-1 / FR-DOC-02 — the on-screen page count the criterion requires.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No pages yet} =1{1 page} other{{count} pages}}'**
+  String docCapturePageCount(num count);
+
+  /// DOC-1 / FR-DOC-02 — adds the next page.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get docCaptureAddPage;
+
+  /// DOC-1 / FR-DOC-02 — per-page retake. The page keeps its position, so retaking page 3 of a deed does not reorder the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake'**
+  String get docCaptureRetake;
+
+  /// DOC-1 / FR-DOC-02 — removes one page.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get docCaptureRemove;
+
+  /// DOC-1 / FR-DOC-02 / SF-14 — reordering by tap. Named for what it does to the document rather than for the direction it moves on screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Move earlier'**
+  String get docCaptureMoveUp;
+
+  /// DOC-1 / FR-DOC-02 / SF-14 — the simple-tap equivalent of a drag, which a user with a tremor cannot complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Move later'**
+  String get docCaptureMoveDown;
+
+  /// DOC-1 / FR-DOC-02 — each page announces its place, so a screen-reader user reordering pages can hear where they are.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {position} of {total}'**
+  String docCapturePageLabel(num position, num total);
+
+  /// DOC-1 / FR-GEN-09 — never a blank screen. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'No pages yet. Take a photo of the first page and we\'ll go from there.'**
+  String get docCaptureEmpty;
+
+  /// DOC-1 — finishes the capture.
+  ///
+  /// In en, this message translates to:
+  /// **'Use these pages'**
+  String get docCaptureDone;
+
+  /// DOC-1 — the capture provider is held with ONB-8's (INT-03, R-04). Says what is true rather than drawing a shutter that does nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera isn\'t switched on in the app yet'**
+  String get docCaptureUnavailable;
+
+  /// DOC-1 / FR-DOC-04 — queue state in words, not a spinner alone (SF-07).
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to send'**
+  String get docUploadQueuedLabel;
+
+  /// DOC-1 / FR-DOC-04 — real progress, not an indeterminate bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending — {percent}%'**
+  String docUploadSendingLabel(num percent);
+
+  /// DOC-1 / FR-DOC-04 / NFR-OFF-02 — an offline pause is NOT an error. It says the app will handle it, so the user does not go looking for a button.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused — we\'ll carry on when you\'re back online'**
+  String get docUploadWaitingLabel;
+
+  /// DOC-1 / FR-DOC-04 — a genuine failure, paired with the one-tap retry the criterion requires.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t send'**
+  String get docUploadFailedLabel;
+
+  /// DOC-1 / FR-DOC-04 — the one tap. Offered only for a real failure, never during an offline pause.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get docUploadRetry;
+
+  /// DOC-1 / FR-DOC-04 — done.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get docUploadCompletedLabel;
+
+  /// DOC-1 / FR-DOC-04 — shown while the upload route cannot resume. Saying so beats a progress bar that appears to continue and does not: the user watching it restart would otherwise think it was stuck. Removed when a resumable endpoint lands. See WN-042.
+  ///
+  /// In en, this message translates to:
+  /// **'If the connection drops we\'ll start this file again from the beginning — we can\'t pick up part-way yet.'**
+  String get docUploadRestartsWarning;
+
+  /// DOC-1 / FR-DOC-04 AC 4 — a multi-page capture is never restarted, and the user is told so at the moment they would fear otherwise.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Your page is saved and won\'t need retaking.} other{Your {count} pages are saved and won\'t need retaking.}}'**
+  String docUploadPagesKept(num count);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -1079,6 +1079,139 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get statusWaitingForNotary => 'Waiting for notary';
+
+  @override
+  String get docAddTitle => 'Add your document';
+
+  @override
+  String get docAddIntro => 'Choose whichever is easiest.';
+
+  @override
+  String get docSourcePhotosTitle => 'Take photos of paper pages';
+
+  @override
+  String get docSourcePhotosSubtitle => 'We\'ll guide you page by page';
+
+  @override
+  String get docSourceFileTitle => 'Choose a file on this phone';
+
+  @override
+  String get docSourceFileSubtitle => 'PDF, Word, or images';
+
+  @override
+  String get docSourceCloudTitle => 'From Google Drive or iCloud';
+
+  @override
+  String get docSourceCloudSubtitle => 'Pick from your cloud files';
+
+  @override
+  String get docLimitsTypesOnly =>
+      'You can add a PDF, a Word document, or photos. We\'ll check every file for safety before your notary sees it.';
+
+  @override
+  String docLimitsWithSize(String limit) {
+    return 'You can add a PDF, a Word document, or photos, up to $limit. We\'ll check every file for safety before your notary sees it.';
+  }
+
+  @override
+  String get docRejectUnsupported =>
+      'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.';
+
+  @override
+  String docRejectTooLarge(String limit) {
+    return 'That file is bigger than $limit. Try photographing the pages instead — we\'ll keep them small for you.';
+  }
+
+  @override
+  String get docRejectEmpty =>
+      'That file seems to be empty. Open it to check it saved properly, then try again.';
+
+  @override
+  String get docCaptureTitle => 'Photograph your pages';
+
+  @override
+  String docCapturePageCount(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString pages',
+      one: '1 page',
+      zero: 'No pages yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get docCaptureAddPage => 'Take a photo';
+
+  @override
+  String get docCaptureRetake => 'Retake';
+
+  @override
+  String get docCaptureRemove => 'Remove';
+
+  @override
+  String get docCaptureMoveUp => 'Move earlier';
+
+  @override
+  String get docCaptureMoveDown => 'Move later';
+
+  @override
+  String docCapturePageLabel(num position, num total) {
+    return 'Page $position of $total';
+  }
+
+  @override
+  String get docCaptureEmpty =>
+      'No pages yet. Take a photo of the first page and we\'ll go from there.';
+
+  @override
+  String get docCaptureDone => 'Use these pages';
+
+  @override
+  String get docCaptureUnavailable =>
+      'The camera isn\'t switched on in the app yet';
+
+  @override
+  String get docUploadQueuedLabel => 'Waiting to send';
+
+  @override
+  String docUploadSendingLabel(num percent) {
+    return 'Sending — $percent%';
+  }
+
+  @override
+  String get docUploadWaitingLabel =>
+      'Paused — we\'ll carry on when you\'re back online';
+
+  @override
+  String get docUploadFailedLabel => 'That didn\'t send';
+
+  @override
+  String get docUploadRetry => 'Try again';
+
+  @override
+  String get docUploadCompletedLabel => 'Sent';
+
+  @override
+  String get docUploadRestartsWarning =>
+      'If the connection drops we\'ll start this file again from the beginning — we can\'t pick up part-way yet.';
+
+  @override
+  String docUploadPagesKept(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Your $count pages are saved and won\'t need retaking.',
+      one: 'Your page is saved and won\'t need retaking.',
+    );
+    return '$_temp0';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -2201,4 +2334,139 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get statusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';
+
+  @override
+  String get docAddTitle => '«Áðð ÿôûř ðôçûméñţ ng ang»';
+
+  @override
+  String get docAddIntro => '«Çĥôôšé ŵĥîçĥévéř îš éášîéšţ. ng ang mga sa»';
+
+  @override
+  String get docSourcePhotosTitle => '«Ţáķé pĥôţôš ôf pápéř páğéš ng ang mga»';
+
+  @override
+  String get docSourcePhotosSubtitle =>
+      '«Ŵé\'ļļ ğûîðé ÿôû páğé bÿ páğé ng ang mga sa»';
+
+  @override
+  String get docSourceFileTitle => '«Çĥôôšé á fîļé ôñ ţĥîš pĥôñé ng ang mga»';
+
+  @override
+  String get docSourceFileSubtitle => '«PÐF, Ŵôřð, ôř îmáğéš ng ang mga»';
+
+  @override
+  String get docSourceCloudTitle => '«Fřôm Ğôôğļé Ðřîvé ôř îÇļôûð ng ang mga»';
+
+  @override
+  String get docSourceCloudSubtitle =>
+      '«Pîçķ fřôm ÿôûř çļôûð fîļéš ng ang mga»';
+
+  @override
+  String get docLimitsTypesOnly =>
+      '«Ÿôû çáñ áðð á PÐF, á Ŵôřð ðôçûméñţ, ôř pĥôţôš. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String docLimitsWithSize(String limit) {
+    return '«Ÿôû çáñ áðð á PÐF, á Ŵôřð ðôçûméñţ, ôř pĥôţôš, ûp ţô $limit. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+  }
+
+  @override
+  String get docRejectUnsupported =>
+      '«Ŵé çáñ\'ţ ûšé ţĥáţ ķîñð ôf fîļé. Ţřÿ á PÐF, á Ŵôřð ðôçûméñţ, ôř á pĥôţô îñšţéáð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String docRejectTooLarge(String limit) {
+    return '«Ţĥáţ fîļé îš bîğğéř ţĥáñ $limit. Ţřÿ pĥôţôğřápĥîñğ ţĥé páğéš îñšţéáð — ŵé\'ļļ ķéép ţĥém šmáļļ fôř ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get docRejectEmpty =>
+      '«Ţĥáţ fîļé šéémš ţô bé émpţÿ. Ôpéñ îţ ţô çĥéçķ îţ šávéð přôpéřļÿ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get docCaptureTitle => '«Pĥôţôğřápĥ ÿôûř páğéš ng ang mga»';
+
+  @override
+  String docCapturePageCount(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString páğéš',
+      one: '1 páğé',
+      zero: 'Ñô páğéš ÿéţ',
+    );
+    return '«$_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String get docCaptureAddPage => '«Ţáķé á pĥôţô ng ang»';
+
+  @override
+  String get docCaptureRetake => '«Řéţáķé ng»';
+
+  @override
+  String get docCaptureRemove => '«Řémôvé ng»';
+
+  @override
+  String get docCaptureMoveUp => '«Môvé éářļîéř ng ang»';
+
+  @override
+  String get docCaptureMoveDown => '«Môvé ļáţéř ng ang»';
+
+  @override
+  String docCapturePageLabel(num position, num total) {
+    return '«Páğé $position ôf $total ng ang»';
+  }
+
+  @override
+  String get docCaptureEmpty =>
+      '«Ñô páğéš ÿéţ. Ţáķé á pĥôţô ôf ţĥé fîřšţ páğé áñð ŵé\'ļļ ğô fřôm ţĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docCaptureDone => '«Ûšé ţĥéšé páğéš ng ang»';
+
+  @override
+  String get docCaptureUnavailable =>
+      '«Ţĥé çáméřá îšñ\'ţ šŵîţçĥéð ôñ îñ ţĥé ápp ÿéţ ng ang mga sa ay at»';
+
+  @override
+  String get docUploadQueuedLabel => '«Ŵáîţîñğ ţô šéñð ng ang»';
+
+  @override
+  String docUploadSendingLabel(num percent) {
+    return '«Šéñðîñğ — $percent% ng ang»';
+  }
+
+  @override
+  String get docUploadWaitingLabel =>
+      '«Páûšéð — ŵé\'ļļ çářřÿ ôñ ŵĥéñ ÿôû\'řé báçķ ôñļîñé ng ang mga sa ay at»';
+
+  @override
+  String get docUploadFailedLabel => '«Ţĥáţ ðîðñ\'ţ šéñð ng ang»';
+
+  @override
+  String get docUploadRetry => '«Ţřÿ áğáîñ ng ang»';
+
+  @override
+  String get docUploadCompletedLabel => '«Šéñţ ng»';
+
+  @override
+  String get docUploadRestartsWarning =>
+      '«Îf ţĥé çôññéçţîôñ ðřôpš ŵé\'ļļ šţářţ ţĥîš fîļé áğáîñ fřôm ţĥé béğîññîñğ — ŵé çáñ\'ţ pîçķ ûp pářţ-ŵáÿ ÿéţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String docUploadPagesKept(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ÿôûř $count páğéš ářé šávéð áñð ŵôñ\'ţ ñééð řéţáķîñğ.',
+      one: 'Ÿôûř páğé îš šávéð áñð ŵôñ\'ţ ñééð řéţáķîñğ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga»';
+  }
 }

@@ -65,10 +65,18 @@ const EXEMPT_DIRS = ["lib/core/a11y/"]
 export const RULES = [
 	{
 		code: "unclassified-image",
-		// An `Image` constructor call, captured with its arguments up to the closing paren.
-		pattern: /\bImage(?:\.asset|\.network|\.file|\.memory)?\(([^;]*?)\)/g,
-		allow: match =>
-			/semanticLabel\s*:/.test(match[1]) || /excludeFromSemantics\s*:/.test(match[1]),
+		// An `Image` constructor call. The **whole** argument list is needed, so the
+		// opening paren is matched here and `argumentsOf` walks to its partner.
+		//
+		// A non-greedy `\(([^;]*?)\)` was used first and stopped at the first `)` it saw,
+		// which for `Image.file(File(path), excludeFromSemantics: true)` is the one closing
+		// `File(path)` — so a correctly classified image was reported as unclassified and
+		// there was no way to satisfy the rule. DOC-1 found it.
+		pattern: /\bImage(?:\.asset|\.network|\.file|\.memory)?\(/g,
+		allow: (match, code) => {
+			const args = argumentsOf(code, match.index + match[0].length - 1)
+			return /semanticLabel\s*:/.test(args) || /excludeFromSemantics\s*:/.test(args)
+		},
 		message:
 			"image is neither described nor marked decorative — classify it (DES-11, SF-30)",
 	},
@@ -118,6 +126,25 @@ export function collectDartFiles() {
 	return collectAllDartFiles({ excludeDirs: EXEMPT_DIRS })
 }
 
+/**
+ * The text between the paren at `open` and its partner.
+ *
+ * Nested calls, lists and lambdas all balance, so counting is enough — a Dart argument
+ * list cannot contain an unbalanced paren outside a string, and a paren inside a string
+ * would only ever make this *over*-report, which fails safe.
+ */
+export function argumentsOf(code, open) {
+	let depth = 0
+	for (let i = open; i < code.length; i += 1) {
+		if (code[i] === "(") depth += 1
+		else if (code[i] === ")") {
+			depth -= 1
+			if (depth === 0) return code.slice(open + 1, i)
+		}
+	}
+	return code.slice(open + 1)
+}
+
 export function scan(files) {
 	const violations = []
 	for (const { path, source } of files) {
@@ -127,7 +154,7 @@ export function scan(files) {
 			rule.pattern.lastIndex = 0
 			let match
 			while ((match = rule.pattern.exec(code)) !== null) {
-				if (rule.allow?.(match)) continue
+				if (rule.allow?.(match, code)) continue
 				violations.push({
 					file: path,
 					line: code.slice(0, match.index).split("\n").length,
