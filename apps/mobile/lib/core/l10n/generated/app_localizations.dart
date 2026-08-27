@@ -360,7 +360,7 @@ abstract class AppL10n {
   /// **'Legally compliant'**
   String get onbConsentAssuranceCompliant;
 
-  /// Annex A screen 8 — screen title.
+  /// Annex A screen 8 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
   /// **'Take a photo of your ID'**
@@ -1313,6 +1313,138 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Identity intro'**
   String get onbStepIdentityIntro;
+
+  /// Annex A screen 8 — the line beneath the heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Place your ID inside the frame.'**
+  String get onbIdCaptureIntro;
+
+  /// ONB-8 AC 4 — each side is its own one-task screen with its own guidance. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Now the back of your ID'**
+  String get onbIdCaptureBackTitle;
+
+  /// Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure all corners are visible'**
+  String get onbIdTipCorners;
+
+  /// Annex A screen 8 — approved checkmark tip 2, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid glare and shadows'**
+  String get onbIdTipGlare;
+
+  /// Annex A screen 8 — approved checkmark tip 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure text is readable'**
+  String get onbIdTipReadable;
+
+  /// ONB-8 — SF-30: names the tip list so a screen reader introduces three tips rather than reading three loose phrases. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Tips for a good photo'**
+  String get onbIdTipsLabel;
+
+  /// ONB-8 — the capture control's accessible name. Annex A draws it as a large unlabelled shutter; the label is what a screen reader announces (SF-30). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get onbIdTakePhoto;
+
+  /// ONB-8 AC 6 — the clearly-labelled gallery-select secondary action. Annex A draws an unlabelled icon; DES-27 pairs every icon with a label. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from gallery'**
+  String get onbIdChooseFromGallery;
+
+  /// ONB-8 AC 3 — the review step. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Does this look right?'**
+  String get onbIdReviewTitle;
+
+  /// ONB-8 AC 3 — equally discoverable with 'Use this photo'. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake'**
+  String get onbIdRetake;
+
+  /// ONB-8 AC 3 — equally discoverable with 'Retake'. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this photo'**
+  String get onbIdUsePhoto;
+
+  /// ONB-8 AC 5 — the approved plain pattern, quoted verbatim from the ticket. One corrective instruction, never a list.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo was a bit blurry. Let\'s take it again — hold the phone steady and tap the button once.'**
+  String get onbIdRejectBlurry;
+
+  /// ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s a reflection across your ID. Let\'s take it again — tilt the card slightly away from the light.'**
+  String get onbIdRejectGlare;
+
+  /// ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'A corner was outside the frame. Let\'s take it again — move the phone back a little so the whole card fits.'**
+  String get onbIdRejectCorners;
+
+  /// ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'It was too dark to read. Let\'s take it again — move somewhere brighter.'**
+  String get onbIdRejectTooDark;
+
+  /// ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That doesn\'t look like a government ID. Let\'s try again with one from the accepted list.'**
+  String get onbIdRejectWrongDocument;
+
+  /// ONB-8 AC 5 — used when the provider declines without saying why, which is every rejection today (R-22). One instruction, like every other rejection: naming two things to change when the cause is unknown makes the user diagnose it themselves, and inventing 'blurry' when the cause was glare sends them to fix the wrong thing.
+  ///
+  /// In en, this message translates to:
+  /// **'That one didn\'t come through. Let\'s take it again in good light.'**
+  String get onbIdRejectUnclear;
+
+  /// ONB-8 — the provider asked for a human review. Neither pass nor fail, so it says so. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re checking your ID'**
+  String get onbIdNeedsReviewTitle;
+
+  /// ONB-8 — releases the user rather than parking them on a screen (SF-26). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone from our team is taking a look. We\'ll let you know as soon as it\'s done — you don\'t need to wait here.'**
+  String get onbIdNeedsReviewBody;
+
+  /// ONB-8 — shown when the KYC provider is not configured on this build (INT-03, R-04). States the situation without blaming the user or pretending. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open the ID check yet'**
+  String get onbIdUnavailableTitle;
+
+  /// ONB-8 — SF-26: the forward path is the support affordance already on screen. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This part of verification isn\'t ready on this version of the app. Our team can tell you what to do next.'**
+  String get onbIdUnavailableBody;
+
+  /// ONB-8 — the step name in the onboarding progress indicator, verbatim from Annex A screen 8 ("8 ID verification").
+  ///
+  /// In en, this message translates to:
+  /// **'ID verification'**
+  String get onbStepIdVerification;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

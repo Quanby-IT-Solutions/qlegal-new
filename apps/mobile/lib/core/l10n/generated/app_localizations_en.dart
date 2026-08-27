@@ -693,6 +693,80 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepIdentityIntro => 'Identity intro';
+
+  @override
+  String get onbIdCaptureIntro => 'Place your ID inside the frame.';
+
+  @override
+  String get onbIdCaptureBackTitle => 'Now the back of your ID';
+
+  @override
+  String get onbIdTipCorners => 'Make sure all corners are visible';
+
+  @override
+  String get onbIdTipGlare => 'Avoid glare and shadows';
+
+  @override
+  String get onbIdTipReadable => 'Make sure text is readable';
+
+  @override
+  String get onbIdTipsLabel => 'Tips for a good photo';
+
+  @override
+  String get onbIdTakePhoto => 'Take photo';
+
+  @override
+  String get onbIdChooseFromGallery => 'Choose from gallery';
+
+  @override
+  String get onbIdReviewTitle => 'Does this look right?';
+
+  @override
+  String get onbIdRetake => 'Retake';
+
+  @override
+  String get onbIdUsePhoto => 'Use this photo';
+
+  @override
+  String get onbIdRejectBlurry =>
+      'The photo was a bit blurry. Let\'s take it again — hold the phone steady and tap the button once.';
+
+  @override
+  String get onbIdRejectGlare =>
+      'There\'s a reflection across your ID. Let\'s take it again — tilt the card slightly away from the light.';
+
+  @override
+  String get onbIdRejectCorners =>
+      'A corner was outside the frame. Let\'s take it again — move the phone back a little so the whole card fits.';
+
+  @override
+  String get onbIdRejectTooDark =>
+      'It was too dark to read. Let\'s take it again — move somewhere brighter.';
+
+  @override
+  String get onbIdRejectWrongDocument =>
+      'That doesn\'t look like a government ID. Let\'s try again with one from the accepted list.';
+
+  @override
+  String get onbIdRejectUnclear =>
+      'That one didn\'t come through. Let\'s take it again in good light.';
+
+  @override
+  String get onbIdNeedsReviewTitle => 'We\'re checking your ID';
+
+  @override
+  String get onbIdNeedsReviewBody =>
+      'Someone from our team is taking a look. We\'ll let you know as soon as it\'s done — you don\'t need to wait here.';
+
+  @override
+  String get onbIdUnavailableTitle => 'We can\'t open the ID check yet';
+
+  @override
+  String get onbIdUnavailableBody =>
+      'This part of verification isn\'t ready on this version of the app. Our team can tell you what to do next.';
+
+  @override
+  String get onbStepIdVerification => 'ID verification';
 }
 
 /// The translations for English (`en_XA`).
@@ -1418,4 +1492,81 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepIdentityIntro => '«Îðéñţîţÿ îñţřô ng ang»';
+
+  @override
+  String get onbIdCaptureIntro =>
+      '«Pļáçé ÿôûř ÎÐ îñšîðé ţĥé fřámé. ng ang mga sa»';
+
+  @override
+  String get onbIdCaptureBackTitle => '«Ñôŵ ţĥé báçķ ôf ÿôûř ÎÐ ng ang mga»';
+
+  @override
+  String get onbIdTipCorners =>
+      '«Máķé šûřé áļļ çôřñéřš ářé vîšîbļé ng ang mga sa»';
+
+  @override
+  String get onbIdTipGlare => '«Ávôîð ğļářé áñð šĥáðôŵš ng ang mga»';
+
+  @override
+  String get onbIdTipReadable => '«Máķé šûřé ţéxţ îš řéáðábļé ng ang mga»';
+
+  @override
+  String get onbIdTipsLabel => '«Ţîpš fôř á ğôôð pĥôţô ng ang mga»';
+
+  @override
+  String get onbIdTakePhoto => '«Ţáķé pĥôţô ng ang»';
+
+  @override
+  String get onbIdChooseFromGallery => '«Çĥôôšé fřôm ğáļļéřÿ ng ang mga»';
+
+  @override
+  String get onbIdReviewTitle => '«Ðôéš ţĥîš ļôôķ řîğĥţ? ng ang mga»';
+
+  @override
+  String get onbIdRetake => '«Řéţáķé ng»';
+
+  @override
+  String get onbIdUsePhoto => '«Ûšé ţĥîš pĥôţô ng ang»';
+
+  @override
+  String get onbIdRejectBlurry =>
+      '«Ţĥé pĥôţô ŵáš á bîţ bļûřřÿ. Ļéţ\'š ţáķé îţ áğáîñ — ĥôļð ţĥé pĥôñé šţéáðÿ áñð ţáp ţĥé bûţţôñ ôñçé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get onbIdRejectGlare =>
+      '«Ţĥéřé\'š á řéfļéçţîôñ áçřôšš ÿôûř ÎÐ. Ļéţ\'š ţáķé îţ áğáîñ — ţîļţ ţĥé çářð šļîğĥţļÿ áŵáÿ fřôm ţĥé ļîğĥţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get onbIdRejectCorners =>
+      '«Á çôřñéř ŵáš ôûţšîðé ţĥé fřámé. Ļéţ\'š ţáķé îţ áğáîñ — môvé ţĥé pĥôñé báçķ á ļîţţļé šô ţĥé ŵĥôļé çářð fîţš. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get onbIdRejectTooDark =>
+      '«Îţ ŵáš ţôô ðářķ ţô řéáð. Ļéţ\'š ţáķé îţ áğáîñ — môvé šôméŵĥéřé břîğĥţéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbIdRejectWrongDocument =>
+      '«Ţĥáţ ðôéšñ\'ţ ļôôķ ļîķé á ğôvéřñméñţ ÎÐ. Ļéţ\'š ţřÿ áğáîñ ŵîţĥ ôñé fřôm ţĥé áççépţéð ļîšţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbIdRejectUnclear =>
+      '«Ţĥáţ ôñé ðîðñ\'ţ çômé ţĥřôûğĥ. Ļéţ\'š ţáķé îţ áğáîñ îñ ğôôð ļîğĥţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbIdNeedsReviewTitle => '«Ŵé\'řé çĥéçķîñğ ÿôûř ÎÐ ng ang mga»';
+
+  @override
+  String get onbIdNeedsReviewBody =>
+      '«Šôméôñé fřôm ôûř ţéám îš ţáķîñğ á ļôôķ. Ŵé\'ļļ ļéţ ÿôû ķñôŵ áš šôôñ áš îţ\'š ðôñé — ÿôû ðôñ\'ţ ñééð ţô ŵáîţ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbIdUnavailableTitle =>
+      '«Ŵé çáñ\'ţ ôpéñ ţĥé ÎÐ çĥéçķ ÿéţ ng ang mga sa»';
+
+  @override
+  String get onbIdUnavailableBody =>
+      '«Ţĥîš pářţ ôf véřîfîçáţîôñ îšñ\'ţ řéáðÿ ôñ ţĥîš véřšîôñ ôf ţĥé ápp. Ôûř ţéám çáñ ţéļļ ÿôû ŵĥáţ ţô ðô ñéxţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get onbStepIdVerification => '«ÎÐ véřîfîçáţîôñ ng ang»';
 }

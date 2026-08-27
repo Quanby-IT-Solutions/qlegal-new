@@ -1094,4 +1094,120 @@
   "@onbStepIdentityIntro": {
     "description": "ONB-7 — the step name in the onboarding progress indicator, verbatim from Annex A screen 7 (\"7 Identity intro\")."
   }
+,
+
+  "onbIdCaptureTitle": "Take a photo of your ID",
+  "@onbIdCaptureTitle": {
+    "description": "Annex A screen 8 — heading, verbatim (DES-33)."
+  },
+
+  "onbIdCaptureIntro": "Place your ID inside the frame.",
+  "@onbIdCaptureIntro": {
+    "description": "Annex A screen 8 — the line beneath the heading, verbatim."
+  },
+
+  "onbIdCaptureBackTitle": "Now the back of your ID",
+  "@onbIdCaptureBackTitle": {
+    "description": "ONB-8 AC 4 — each side is its own one-task screen with its own guidance. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdTipCorners": "Make sure all corners are visible",
+  "@onbIdTipCorners": {
+    "description": "Annex A screen 8 — approved checkmark tip 1, verbatim. AC 1 requires these exactly."
+  },
+
+  "onbIdTipGlare": "Avoid glare and shadows",
+  "@onbIdTipGlare": {
+    "description": "Annex A screen 8 — approved checkmark tip 2, verbatim."
+  },
+
+  "onbIdTipReadable": "Make sure text is readable",
+  "@onbIdTipReadable": {
+    "description": "Annex A screen 8 — approved checkmark tip 3, verbatim."
+  },
+
+  "onbIdTipsLabel": "Tips for a good photo",
+  "@onbIdTipsLabel": {
+    "description": "ONB-8 — SF-30: names the tip list so a screen reader introduces three tips rather than reading three loose phrases. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdTakePhoto": "Take photo",
+  "@onbIdTakePhoto": {
+    "description": "ONB-8 — the capture control's accessible name. Annex A draws it as a large unlabelled shutter; the label is what a screen reader announces (SF-30). Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdChooseFromGallery": "Choose from gallery",
+  "@onbIdChooseFromGallery": {
+    "description": "ONB-8 AC 6 — the clearly-labelled gallery-select secondary action. Annex A draws an unlabelled icon; DES-27 pairs every icon with a label. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdReviewTitle": "Does this look right?",
+  "@onbIdReviewTitle": {
+    "description": "ONB-8 AC 3 — the review step. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRetake": "Retake",
+  "@onbIdRetake": {
+    "description": "ONB-8 AC 3 — equally discoverable with 'Use this photo'. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdUsePhoto": "Use this photo",
+  "@onbIdUsePhoto": {
+    "description": "ONB-8 AC 3 — equally discoverable with 'Retake'. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRejectBlurry": "The photo was a bit blurry. Let's take it again — hold the phone steady and tap the button once.",
+  "@onbIdRejectBlurry": {
+    "description": "ONB-8 AC 5 — the approved plain pattern, quoted verbatim from the ticket. One corrective instruction, never a list."
+  },
+
+  "onbIdRejectGlare": "There's a reflection across your ID. Let's take it again — tilt the card slightly away from the light.",
+  "@onbIdRejectGlare": {
+    "description": "ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRejectCorners": "A corner was outside the frame. Let's take it again — move the phone back a little so the whole card fits.",
+  "@onbIdRejectCorners": {
+    "description": "ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRejectTooDark": "It was too dark to read. Let's take it again — move somewhere brighter.",
+  "@onbIdRejectTooDark": {
+    "description": "ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRejectWrongDocument": "That doesn't look like a government ID. Let's try again with one from the accepted list.",
+  "@onbIdRejectWrongDocument": {
+    "description": "ONB-8 AC 5 — one corrective instruction. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdRejectUnclear": "That one didn't come through. Let's take it again in good light.",
+  "@onbIdRejectUnclear": {
+    "description": "ONB-8 AC 5 — used when the provider declines without saying why, which is every rejection today (R-22). One instruction, like every other rejection: naming two things to change when the cause is unknown makes the user diagnose it themselves, and inventing 'blurry' when the cause was glare sends them to fix the wrong thing."
+  },
+
+  "onbIdNeedsReviewTitle": "We're checking your ID",
+  "@onbIdNeedsReviewTitle": {
+    "description": "ONB-8 — the provider asked for a human review. Neither pass nor fail, so it says so. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdNeedsReviewBody": "Someone from our team is taking a look. We'll let you know as soon as it's done — you don't need to wait here.",
+  "@onbIdNeedsReviewBody": {
+    "description": "ONB-8 — releases the user rather than parking them on a screen (SF-26). Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdUnavailableTitle": "We can't open the ID check yet",
+  "@onbIdUnavailableTitle": {
+    "description": "ONB-8 — shown when the KYC provider is not configured on this build (INT-03, R-04). States the situation without blaming the user or pretending. Developer-authored pending the Copy Deck."
+  },
+
+  "onbIdUnavailableBody": "This part of verification isn't ready on this version of the app. Our team can tell you what to do next.",
+  "@onbIdUnavailableBody": {
+    "description": "ONB-8 — SF-26: the forward path is the support affordance already on screen. Developer-authored pending the Copy Deck."
+  },
+
+  "onbStepIdVerification": "ID verification",
+  "@onbStepIdVerification": {
+    "description": "ONB-8 — the step name in the onboarding progress indicator, verbatim from Annex A screen 8 (\"8 ID verification\")."
+  }
 }

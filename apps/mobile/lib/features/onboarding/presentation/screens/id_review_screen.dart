@@ -1,0 +1,71 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// The review step (FR-ON-08 AC 3).
+///
+/// **"Equally discoverable" is the requirement, and it decides the layout.** Retake and
+/// Use this photo are the same size, the same shape and stacked one above the other, not a
+/// primary button with a text link beside it. A user who is unsure whether the photo is
+/// good enough must not be nudged toward keeping it by the buttons alone — the nudge is
+/// what produces a rejected capture two screens later, and by then the shot they could
+/// have retaken is gone.
+///
+/// Retake is first, because the question above it is "does this look right?" and the
+/// answer that costs nothing should be the nearest.
+class IdReviewScreen extends StatelessWidget {
+  const IdReviewScreen({
+    super.key,
+    required this.preview,
+    required this.onRetake,
+    required this.onUse,
+  });
+
+  /// The captured image, supplied by whoever took it. ONB-8 does not own the camera, so
+  /// it does not own the bytes either.
+  final Widget preview;
+
+  final VoidCallback onRetake;
+  final VoidCallback onUse;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'onboarding',
+      step: 'id_review',
+      index: 8,
+      count: 10,
+      child: Scaffold(
+        body: SafeArea(
+          child: QFormLayout(
+            // Same variant, same width, same weight — neither is the "real" button.
+            primaryAction: QButton.secondary(
+              label: l10n.onbIdRetake,
+              onPressed: onRetake,
+              icon: Icons.refresh,
+              analyticsAction: 'retake_id_photo',
+            ),
+            secondaryAction: QButton.secondary(
+              label: l10n.onbIdUsePhoto,
+              onPressed: onUse,
+              icon: Icons.check,
+              analyticsAction: 'use_id_photo',
+            ),
+            children: <Widget>[
+              Text(l10n.onbIdReviewTitle, style: theme.textTheme.headlineSmall),
+              const SizedBox(height: AppSpacing.lg),
+              QCard(tone: QCardTone.surface, child: preview),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
