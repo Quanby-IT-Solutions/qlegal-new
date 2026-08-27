@@ -20,6 +20,11 @@ dependencies:
 
   # Networking
   dio: ^5.7.0
+
+  # HRD-1 / SEC-01: SHA-256 of the certificate SPKI for TLS pinning. Already present
+  # transitively; declared because a direct import must not depend on someone else's
+  # dependency staying where it is.
+  crypto: ^3.0.7
   dio_cookie_manager: ^3.1.1
   cookie_jar: ^4.0.8
   path_provider: ^2.1.5

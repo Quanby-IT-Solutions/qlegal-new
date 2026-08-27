@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -45,7 +46,19 @@ Future<void> main() async {
   final connectivity = ConnectivityMonitor(
     probe: DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host),
   );
-  final dio = await createDio(storage, connectivity: connectivity);
+  // HRD-1 / SEC-01. `PinnedCertificates.none()` while open item #21 is unanswered — the
+  // pins are Client certificate material and a guessed one fails every request closed on
+  // the first release, uncorrectably without a store update.
+  final dio = await createDio(
+    storage,
+    connectivity: connectivity,
+    pinning: PinnedCertificates(
+      AppConfig.apiCertificatePins.isEmpty
+          ? const <String>{}
+          : PinnedCertificates.parse(AppConfig.apiCertificatePins),
+      expectedHost: Uri.parse(AppConfig.apiBaseUrl).host,
+    ),
+  );
 
   // OBS-1. The container is built before `runApp` so crash reporting is installed before
   // the first frame — an error during the first build is exactly the error worth having,

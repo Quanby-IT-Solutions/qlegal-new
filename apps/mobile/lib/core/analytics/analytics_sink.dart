@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/analytics/analytics_record.dart';
 
 /// Where screened records go. **The vendor abstraction AC-5 requires.**
@@ -50,13 +51,16 @@ class DebugAnalyticsSink implements AnalyticsSink {
   @override
   Future<void> record(AnalyticsRecord record) async {
     if (!kDebugMode) return;
-    debugPrint('[analytics] ${record.toWire()}');
+    // Through HRD-1's redactor (SEC-03). OBS-1's payloads are PII-free by construction
+    // and a gate enforces it — this is the second lock, for the day a field is added to a
+    // payload and the gate is updated in the same commit.
+    QDiagnostics.debugPrint('[analytics] ${record.toWire()}');
   }
 
   @override
   Future<void> recordCrash(CrashReport report) async {
     if (!kDebugMode) return;
-    debugPrint('[crash] ${report.toWire()}');
+    QDiagnostics.debugPrint('[crash] ${report.toWire()}');
   }
 }
 

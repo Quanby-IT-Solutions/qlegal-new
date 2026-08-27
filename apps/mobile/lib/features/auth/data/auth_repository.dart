@@ -1,7 +1,6 @@
-import 'dart:developer' as developer;
-
 import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/auth/data/models/session_model.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -28,7 +27,10 @@ class AuthRepository {
     if (data is String && data.isNotEmpty) {
       // Dio didn't auto-decode — shouldn't happen with default settings
       // but guard against it.
-      developer.log(
+      // HRD-1 / SEC-03: the body is logged through the redactor. It was logged raw, and
+      // an auth response body carries the user's email and the session material — the two
+      // things SEC-03 names first.
+      QDiagnostics.log(
         'Auth response was a String, not decoded JSON: $data',
         name: 'AuthRepository',
       );
@@ -51,10 +53,11 @@ class AuthRepository {
       data: {'email': email, 'password': password},
     );
 
-    developer.log(
-      'signIn status=${response.statusCode} '
-      'type=${response.data.runtimeType} '
-      'data=${response.data}',
+    // HRD-1 / SEC-03. The response body was logged in full — for signIn that is the
+    // user's email and their session token, in a log readable by tooling they did not
+    // install.
+    QDiagnostics.log(
+      'signIn status=${response.statusCode} type=${response.data.runtimeType}',
       name: 'AuthRepository',
     );
 
@@ -80,10 +83,11 @@ class AuthRepository {
       data: {'email': email, 'password': password, 'name': name},
     );
 
-    developer.log(
-      'signUp status=${response.statusCode} '
-      'type=${response.data.runtimeType} '
-      'data=${response.data}',
+    // HRD-1 / SEC-03. The response body was logged in full — for signUp that is the
+    // user's email and their session token, in a log readable by tooling they did not
+    // install.
+    QDiagnostics.log(
+      'signUp status=${response.statusCode} type=${response.data.runtimeType}',
       name: 'AuthRepository',
     );
 
@@ -114,10 +118,10 @@ class AuthRepository {
     try {
       final response = await _dio.get(ApiConstants.getSession);
 
-      developer.log(
-        'getSession status=${response.statusCode} '
-        'type=${response.data.runtimeType} '
-        'data=${response.data}',
+      // HRD-1 / SEC-03. The response body was logged in full — for getSession that is the
+      // signed-in user's email and their session token in the device log.
+      QDiagnostics.log(
+        'getSession status=${response.statusCode} type=${response.data.runtimeType}',
         name: 'AuthRepository',
       );
 

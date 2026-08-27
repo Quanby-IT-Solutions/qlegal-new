@@ -12,11 +12,25 @@
     <!-- Awesome Notifications: re-schedule after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+      HRD-1 / SEC-01: `android:usesCleartextTraffic="true"` was set app-wide. It is gone;
+      the network security config denies cleartext to every destination, with the emulator
+      loopback permitted in debug builds only (src/debug/res/xml/).
+
+      HRD-1 / SEC-04: OS backup copies the whole data directory off the device.
+      `allowBackup` is off for API 30 and below; `dataExtractionRules` covers API 31+,
+      where cloud backup and device transfer are separate opt-outs — and the transfer one
+      is the half that gets forgotten, so a new handset set up from an old one would
+      otherwise arrive holding the previous owner's onboarding state.
+    -->
     <application
         android:label="mobile"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

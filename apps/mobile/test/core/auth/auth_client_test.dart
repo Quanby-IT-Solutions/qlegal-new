@@ -13,7 +13,7 @@ void main() {
       () async {
         final List<Future<Object?> Function()> calls =
             <Future<Object?> Function()>[
-              () => shipped.issue(email: 'a@b.ph', password: 'x'),
+              () => shipped.issue(email: 'a@b.example', password: 'x'),
               () => shipped.refresh('token'),
               () => shipped.revoke('token'),
               () => shipped.exchangeEmailVerification('token'),
@@ -48,7 +48,7 @@ void main() {
         // There is no code path through UnavailableAuthClient that produces a Session.
         // Asserted by exhausting them: each throws before returning.
         await expectLater(
-          shipped.issue(email: 'a@b.ph', password: 'x'),
+          shipped.issue(email: 'a@b.example', password: 'x'),
           throwsA(isA<QFailure>()),
         );
       },

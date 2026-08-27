@@ -2,6 +2,41 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!--
+	  HRD-1 / SEC-01 — App Transport Security, stated rather than inherited.
+
+	  ATS already defaults to TLS 1.2 and no arbitrary loads, so this changes nothing
+	  today. It is written down because the default is what a plugin's own plist merge, or
+	  a future "just for testing" edit, silently relaxes — and a relaxation nobody declared
+	  is one nobody reviews. `NSAllowsLocalNetworking` is the one exception: it permits the
+	  loopback backend a developer runs, and is scoped to local addresses by iOS itself
+	  rather than by a domain list we would have to keep correct.
+
+	  Pinning is enforced in Dart (lib/core/security/certificate_pinning.dart) rather than
+	  through NSPinnedDomains, so one pin set and one rotation procedure serve both
+	  platforms. See docs/security/hrd-1-tls-pinning.md.
+	-->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>qlegal.ph</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionMinimumTLSVersion</key>
+				<string>TLSv1.2</string>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

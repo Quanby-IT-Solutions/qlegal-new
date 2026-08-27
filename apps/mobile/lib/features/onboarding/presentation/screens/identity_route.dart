@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
@@ -45,11 +46,16 @@ class IdCaptureRoute extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final IdCaptureSdk sdk = ref.watch(idCaptureSdkProvider);
-    return IdCaptureScreen(
-      side: IdCaptureSide.front,
-      onCapture: () {},
-      onBack: () => context.go(AppRoutes.identityIntro),
-      isProviderAvailable: sdk.isAvailable,
+    // HRD-1 / SEC-06: a screenshot here is a photograph of a government ID in the camera
+    // roll, backed up to iCloud and readable by every app with photo access.
+    return QProtectedSurface(
+      surfaceId: 'id_capture',
+      child: IdCaptureScreen(
+        side: IdCaptureSide.front,
+        onCapture: () {},
+        onBack: () => context.go(AppRoutes.identityIntro),
+        isProviderAvailable: sdk.isAvailable,
+      ),
     );
   }
 }
@@ -59,12 +65,17 @@ class LivenessRoute extends ConsumerWidget {
   const LivenessRoute({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => LivenessScreen(
-    onStart: () {},
-    onRequestAssistance: () {},
-    onBack: () => context.go(AppRoutes.idCapture),
-    // FND-3's service, never `HapticFeedback` directly (SF-32): a user who turned
-    // feedback off must not be buzzed anyway.
-    feedback: ref.watch(feedbackServiceProvider),
+  Widget build(BuildContext context, WidgetRef ref) => QProtectedSurface(
+    // HRD-1 / SEC-06: biometric capture in progress. A recording of the check is a replay
+    // attack against the check.
+    surfaceId: 'liveness',
+    child: LivenessScreen(
+      onStart: () {},
+      onRequestAssistance: () {},
+      onBack: () => context.go(AppRoutes.idCapture),
+      // FND-3's service, never `HapticFeedback` directly (SF-32): a user who turned
+      // feedback off must not be buzzed anyway.
+      feedback: ref.watch(feedbackServiceProvider),
+    ),
   );
 }

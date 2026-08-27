@@ -1416,3 +1416,87 @@ side is done. What is missing is the consent policy, the channel, and the copy.
 
 **Decision requested (open item #17):** whether reminders are in scope for M2 at all, and if
 so under which consent basis and channel.
+
+---
+
+## WN-036 — Four security defects were sitting in the codebase, three of them since the template
+
+**Raised:** HRD-1 · **Status:** closed by HRD-1; recorded because the *pattern* matters
+**Severity:** S2 · **References:** SEC-01, SEC-03, SEC-04; SEC-13
+
+SEC-13 requires a MASVS assessment at M2 "when the app first handles identity data — not
+only at M5". This is the note that argues it was right, because looking found four things
+that eleven tickets and fifteen gate runs had not:
+
+| | Finding | Age |
+|---|---|---|
+| **F-01** | Session cookies persisted as plaintext files in a backed-up directory | Template |
+| **F-02** | `android:usesCleartextTraffic="true"`, app-wide | Template |
+| **F-03** | OS backup enabled — the whole data directory eligible for cloud backup and device transfer | Template default |
+| **F-04** | `AuthRepository` logged sign-in, sign-up and get-session **response bodies in full** — the user's email address and session material in the device log | Template |
+
+F-01 was found at AUTH-1 and closed there (`R-17`). The other three were found by this
+ticket. All four are now closed and all four are gated, so none can return silently.
+
+**The common cause is not carelessness — it is that none of them are visible in a diff.**
+Every one lived in a file nobody had a reason to open: a manifest attribute, an absent
+attribute whose default is unsafe, and a log line that reads as diagnostics. A code review
+catches these on a good day and misses them on a bad one, which is why each fix ships with
+an assertion rather than a comment.
+
+**What this changes going forward:** `hardening-gate.mjs` runs in `verify` and fails on the
+return of any of them, plus any interpolated `print`/`debugPrint`/`log` outside the
+redacting facade. The rule is mechanical on purpose: a rule that depends on judgement holds
+until someone is in a hurry, and the log line that leaks is always added while chasing a
+bug.
+
+**One finding was not fixed and is Client-owned.** ONB-5's approved copy shows
+`juan@email.com` as the example address; `email.com` is a live third-party mailbox, so the
+error message points a confused user at somebody else's mail service. The string is quoted
+verbatim from the ticket's approved pattern, so it is not changed unilaterally.
+**Decision requested:** replace with `juan@example.com` (RFC 2606 reserved, reads
+identically) or confirm the current wording. Logged as MASVS finding **F-10**.
+
+---
+
+## WN-037 — HRD-1 delivered against two unanswered open items, and what was held
+
+**Raised:** HRD-1 · **Status:** partially held · **Severity:** S2
+**References:** SEC-05, SEC-11, SEC-13; Annex E open items #14, #15; new open item #21
+
+HRD-1's technical notes say open items **#14** (local retention limit) and **#15**
+(root/jailbreak policy) "MUST be confirmed before this ticket starts". Neither is answered.
+Both remain Client-owned and neither has moved since issuance.
+
+**Five of the seven criteria do not depend on either**, and holding the whole ticket would
+have left the app un-hardened at M2 — which is the one thing SEC-13 is written to prevent,
+and which turned out to be hiding three live defects (`WN-036`). So the ticket is delivered
+with the two gated criteria held, explicitly:
+
+**Held — AC 5, root/jailbreak policy (#15).** The decision table (`DeviceIntegrityPolicy`)
+and the probe seam are built; nothing detects anything. This is deliberate beyond the usual
+"do not guess": a detector is only worth having once its verdict has a consequence, and
+shipping detection first would mean recording a fact about a person's device for no
+declared purpose — which under RA 10173 is collection without a basis. The three options
+are not equivalent and the trade-off is the Client's: `block` excludes users who rooted a
+phone years ago for unrelated reasons, and every false positive is somebody who cannot
+notarize a document and cannot find out why; `warn` is ignored by exactly the user who is
+attacking us; `allowWithLogging` keeps the evidence and none of the protection.
+
+**Held — half of AC 2, the retention limit (#14).** `RetentionPolicy` is built and
+unparameterised, and `RetentionPolicy.undecided()` expires nothing. The rest of SEC-05
+holds unconditionally: everything is in app-private encrypted storage and sign-out purges
+it. The residual exposure is a user who never signs out — which is exactly the question #14
+asks. A number invented here would be the Developer setting the Client's data-retention
+policy.
+
+**New: open item #21 — TLS certificate pins.** Not previously tracked. `PinnedCertificates`
+is implemented and tested, enforces a **two-pin minimum** — a build with one pin refuses to
+start — and the rotation procedure is written (`docs/security/hrd-1-tls-pinning.md`). No
+pins ship, because a pin is the SHA-256 of the SPKI of a certificate only the Client holds,
+and a guessed one fails every request closed on first launch, uncorrectably without a store
+release. Four questions are listed at the end of that document; answering them is the whole
+of the item.
+
+**MASVS-RESILIENCE is therefore unassessed** in the M2 pass, and says so rather than
+claiming a pass. Every other category passes with no High or Critical finding open.

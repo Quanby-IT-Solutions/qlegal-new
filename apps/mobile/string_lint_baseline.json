@@ -9,7 +9,7 @@
 		"here. A component that defaults a display string is what LOC-1 exists to prevent."
 	],
 	"entries": {
-		"lib/features/auth/presentation/screens/login_screen.dart": 10,
+		"lib/features/auth/presentation/screens/login_screen.dart": 9,
 		"lib/features/auth/presentation/screens/register_screen.dart": 13,
 		"lib/features/home/presentation/screens/home_screen.dart": 6,
 		"lib/features/home/presentation/widgets/dashboard_tab.dart": 11,

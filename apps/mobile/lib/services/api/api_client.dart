@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:dio/io.dart';
+import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -18,10 +22,13 @@ part 'api_client.g.dart';
 ///   which is what actually carries the session across launches (SEC-02).
 /// - Attaches FND-6's [ShellInterceptor], so nothing above this function ever sees a
 ///   protocol-level error (FR-GEN-05).
+/// - Applies HRD-1's certificate pinning at the adapter, when pins are configured
+///   (SEC-01). Unconfigured is the shipped state — see [PinnedCertificates].
 Future<Dio> createDio(
   SecureStorageService storage, {
   required ConnectivityMonitor connectivity,
   NetworkPolicy policy = const NetworkPolicy(),
+  PinnedCertificates? pinning,
 }) async {
   // Better Auth performs CSRF validation on POST requests by checking
   // the Origin header against its trustedOrigins list. Native mobile
@@ -73,6 +80,34 @@ Future<Dio> createDio(
       },
     ),
   );
+
+  // HRD-1 / SEC-01 — pinning, applied at the adapter rather than as an interceptor.
+  //
+  // An interceptor runs after the handshake has already completed, by which point a
+  // man-in-the-middle has the request. The certificate callback is the only place the
+  // decision happens before anything is sent.
+  final PinnedCertificates pinned = pinning ?? PinnedCertificates.none();
+  if (!pinned.isValid) {
+    // Refuses to start rather than running unpinned. A build configured with a single pin
+    // is one key rotation away from an outage only a store release can end, and silently
+    // downgrading to no pinning would hide exactly that.
+    throw StateError(
+      'SEC-01: a pin set needs a backup pin — see docs/security/hrd-1-tls-pinning.md',
+    );
+  }
+  if (pinned.isEnforcing) {
+    final IOHttpClientAdapter adapter = IOHttpClientAdapter();
+    adapter.createHttpClient = () => HttpClient()
+      ..badCertificateCallback = (X509Certificate cert, String host, int port) {
+        // Reached only when the platform has already **rejected** the chain. Returning
+        // false keeps that rejection: pinning adds a constraint, it never removes one.
+        return false;
+      };
+    adapter.validateCertificate =
+        (X509Certificate? cert, String host, int port) =>
+            cert != null && pinned.accepts(cert, host);
+    dio.httpClientAdapter = adapter;
+  }
 
   // FND-6 last, so it sees the final outcome of every other interceptor. Everything it
   // rejects is a typed QFailure: above this line the app deals in statuses and provider
