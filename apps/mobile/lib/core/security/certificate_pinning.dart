@@ -14,7 +14,7 @@ import 'package:crypto/crypto.dart';
 /// Client can produce; a guessed one fails every request closed on first launch and cannot
 /// be corrected without a store release. So [PinnedCertificates.none] is an explicit,
 /// named state — [isEnforcing] is false and says so — rather than an empty list that reads
-/// like a configuration mistake. Annex E open item #21 requests them.
+/// like a configuration mistake. Developer-raised open item DEV-01 requests them.
 class PinnedCertificates {
   const PinnedCertificates(this.pins, {this.expectedHost});
 

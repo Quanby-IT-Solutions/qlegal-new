@@ -1462,7 +1462,7 @@ identically) or confirm the current wording. Logged as MASVS finding **F-10**.
 ## WN-037 — HRD-1 delivered against two unanswered open items, and what was held
 
 **Raised:** HRD-1 · **Status:** partially held · **Severity:** S2
-**References:** SEC-05, SEC-11, SEC-13; Annex E open items #14, #15; new open item #21
+**References:** SEC-05, SEC-11, SEC-13; Annex E open items #14, #15; new Developer-raised item DEV-01
 
 HRD-1's technical notes say open items **#14** (local retention limit) and **#15**
 (root/jailbreak policy) "MUST be confirmed before this ticket starts". Neither is answered.
@@ -1490,7 +1490,7 @@ it. The residual exposure is a user who never signs out — which is exactly the
 asks. A number invented here would be the Developer setting the Client's data-retention
 policy.
 
-**New: open item #21 — TLS certificate pins.** Not previously tracked. `PinnedCertificates`
+**New: open item DEV-01 — TLS certificate pins.** Not previously tracked. `PinnedCertificates`
 is implemented and tested, enforces a **two-pin minimum** — a build with one pin refuses to
 start — and the rotation procedure is written (`docs/security/hrd-1-tls-pinning.md`). No
 pins ship, because a pin is the SHA-256 of the SPKI of a certificate only the Client holds,
@@ -2417,3 +2417,29 @@ direction — adding a channel, never removing one:
 The heading and "Mark all as read" share a row. At 200% font scale that row overflowed by
 29 pixels — the button was unconstrained beside an `Expanded` heading. Fixed by making the
 action `Flexible` so its label wraps (SF-03).
+
+---
+
+## WN-053 — A Developer-raised item took an Annex E number, and overwrote one
+
+**Raised:** 2026-08-28 · **Ticket:** NOT-1 (correcting HRD-1) · **Refs:** Annex E, D-20
+
+HRD-1 logged the TLS-certificate-pins question in `open-items.md` as **#21**. Annex E already
+has a #21 — *Evaluation criteria weights*. The register then held twenty-six rows with two
+different items claiming the same number, and `TC-GOV-1-07` (which asserts exactly the
+twenty-five Annex E items) had been failing ever since. It was not caught earlier because
+`pnpm gov:test` is not part of the mobile `verify` chain.
+
+**Corrected here:** Annex E's twenty-five numbers are the Client's. Items the Developer raises
+during build now live in their own `## Developer-raised items` table with `DEV-` numbers, and
+every reference to "open item #21" across the security docs, the risk register, the RTM,
+`main.dart`, `app_config.dart` and `certificate_pinning.dart` now reads `DEV-01`. NOT-1's own
+push-configuration item is logged as `DEV-02` rather than being appended as a twenty-sixth
+Annex E row.
+
+**The general lesson, which is why this is written down rather than quietly fixed:** a
+register whose numbering is shared between two owners will be renumbered by whoever writes
+last. Separating the namespaces costs one table and removes the failure mode entirely.
+
+`pnpm gov:test` should join the pre-commit chain so this class of drift fails at the
+keystroke rather than at a review. Noted for OPS-1, which owns the maintenance tooling.

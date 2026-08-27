@@ -49,7 +49,21 @@ unowned, or has no needed-by date.
 | 23 | Post-warranty support and transition-assistance allowances | 12.4, 12.5 | M7 | Client — Project Owner | CLO-1 | Open | — | — |
 | 24 | **Signing-service determination** — is FR-ON-03 intent (b) a distinct non-notarial e-signature service, or a variant of the Module D request wizard? | FR-SGN-01 | **M1** | Client — Project Owner | **DSG-1 signing designs → SGN-1 (hard block)** | **Open — hard blocker** | FR-SGN-01 states the Developer MUST NOT assume either. Designs cannot be produced at all, so the block is upstream of build. Tracked as risk **R-05**. | — |
 | 25 | Do pending-invitation items get a distinct navigation destination, or appear only in the document list? | FR-INV-04, FR-NAV-02 | M1 | Client — Project Owner | NAV-1 nav bar, INV-1 | Open | Affects the Annex A-2 nav bar contents, which are otherwise binding — resolve before FND-1 codes the nav bar or accept a rework. **Neither was needed:** `QNavBar` takes its destinations as data, so a fifth is a list change and not a component rework (demonstrated by test). The *design* question stands and is now due before **NAV-1**, not FND-1 — see `WN-010`, and `WN-012` for the 200%-scale interaction. | — |
-| 21 | TLS certificate pins for the Client's API domains, and who owns rotation | SEC-01 | M2 | Client — Technical Focal Person (infrastructure) | HRD-1, HRD-2 | Open | **Raised by HRD-1 2026-08-28; not previously tracked.** `PinnedCertificates` is implemented and tested and enforces a **two-pin minimum** — a build configured with one pin refuses to start, because the backup pin is the only escape from a compromised key that does not require every user to install an update first. No pins ship: a pin is the SHA-256 of the SPKI of a certificate only the Client holds, and a guessed one fails every request closed on first launch, uncorrectably without a store release. Four questions — current pin, backup pin, whether staging is pinned (recommended: no), and the rotation owner and notice period — are listed at the end of `docs/security/hrd-1-tls-pinning.md`. Logged as MASVS finding **F-05**. | — |
+
+---
+
+## Developer-raised items
+
+Annex E numbers twenty-five items and they are the Client's. Items the Developer raises during
+build get their own `DEV-` numbers here, because a Developer-raised item that takes an Annex E
+number silently overwrites one of the twenty-five — which is exactly what happened at HRD-1,
+where the TLS-pins item was logged as `#21` and collided with *Evaluation criteria weights*.
+Corrected at NOT-1; every reference now reads `DEV-01`.
+
+| # | Item | TOR § | Needed by | Owner | Blocks | Status | Recommendation / notes | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| DEV-01 | TLS certificate pins for the Client's API domains, and who owns rotation | SEC-01 | M2 | Client — Technical Focal Person (infrastructure) | HRD-1, HRD-2 | Open | **Raised by HRD-1 2026-08-28.** `PinnedCertificates` is implemented and tested and enforces a **two-pin minimum** — a build configured with one pin refuses to start, because the backup pin is the only escape from a compromised key that does not require every user to install an update first. No pins ship: a pin is the SHA-256 of the SPKI of a certificate only the Client holds, and a guessed one fails every request closed on first launch, uncorrectably without a store release. Four questions — current pin, backup pin, whether staging is pinned (recommended: no), and the rotation owner and notice period — are listed at the end of `docs/security/hrd-1-tls-pinning.md`. Logged as MASVS finding **F-05**. | — |
+| DEV-02 | **FCM / APNs configuration and a sending backend** — `FCM_*`/`APNS_*` credentials plus a sender honouring the data-only payload contract | 3.5, INT-08 | **Now due** | Client — Technical Focal Person (infrastructure) | **NOT-1 (AC-F-05), DEL-1** | **Open — now due** | Raised by NOT-1 2026-08-28. Re-verified rather than assumed: no `fcm`/`apns`/`firebase`/`device_token` anywhere in `apps/backend/src`, `packages/contracts/src` or `packages/db/src/schema.ts`. Everything not needing the transport is delivered and tested; `UnavailablePushRegistrar` refuses rather than returning a fake token. Two constraints are load-bearing and specified in `docs/integrations/not-1-push-contract.md`: messages MUST be **data-only** (a `notification` block is rendered by the OS before the app sees it, making FR-NOT-06's lock-screen redaction impossible), and the deep-link field carries a NAV-1 registry route **name**, never a URL. Tracked as risk **R-03**; see `WN-051`. | `docs/integrations/not-1-push-contract.md` |
 
 ---
 
@@ -64,6 +78,6 @@ needed-by date passes or a ticket in the current wave depends on it, whichever c
 | #19 (timeline) | Needed at issuance — **escalate at M0 kick-off.** Raised as `WN-001`. |
 | #24 (signing determination) | Needed by M1, blocks a Wave-2 ticket and its Wave-1 designs — **escalate at M0 kick-off** to protect DSG-1's lead time. Raised as `WN-002`. |
 | #2 (focal person) | Needed at issuance; without it no Standard DoD item 1 can be satisfied — **escalate at M0 kick-off.** Raised as `WN-001`. |
-| **FCM/APNs configuration** (`R-03`, not an Annex E number) | **Now due.** NOT-1 was reached in the build sequence on 2026-08-28 and everything not needing the transport is delivered; what remains is Client-supplied configuration plus a sender honouring `docs/integrations/not-1-push-contract.md`. AC-F-05's on-device three-state recording cannot be produced until then, so NOT-1 is PARTIAL and DEL-1 inherits the same ceiling. Raised as `WN-051`. |
+| **DEV-02** (FCM/APNs configuration) | **Now due.** NOT-1 was reached in the build sequence on 2026-08-28 and everything not needing the transport is delivered; what remains is Client-supplied configuration plus a sender honouring `docs/integrations/not-1-push-contract.md`. AC-F-05's on-device three-state recording cannot be produced until then, so NOT-1 is PARTIAL and DEL-1 inherits the same ceiling. Raised as `WN-051`. |
 
 All other items are within their needed-by window and are reviewed weekly.

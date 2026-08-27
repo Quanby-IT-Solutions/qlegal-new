@@ -34,7 +34,7 @@ class AppConfig {
 
   /// TLS pins for the Client's API domain, comma-separated (`sha256/…`) — SEC-01.
   ///
-  /// **Empty until Annex E open item #21 is confirmed.** A pin is the SHA-256 of the SPKI
+  /// **Empty until Developer-raised open item DEV-01 is confirmed.** A pin is the SHA-256 of the SPKI
   /// of a certificate the Client controls; there is nothing to put here and a guessed
   /// value fails every request closed on the first release, uncorrectably without a store
   /// update. See `docs/security/hrd-1-tls-pinning.md` for the rotation procedure and the

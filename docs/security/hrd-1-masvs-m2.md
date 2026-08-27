@@ -58,7 +58,7 @@ no Developer action available; both are scheduled for closure before production 
 | Control | Verdict | Evidence |
 |---|---|---|
 | NETWORK-1 — encrypted network traffic | **Pass** | Cleartext denied on both platforms; system trust anchors only in release, so a proxy CA on a rooted handset does not silently succeed. **F-02 closed here.** |
-| NETWORK-2 — TLS settings verified / pinning | **Partial — Client input required** | `PinnedCertificates` is implemented, tested, and enforces a two-pin minimum. No pins issued: open item #21. **F-05.** |
+| NETWORK-2 — TLS settings verified / pinning | **Partial — Client input required** | `PinnedCertificates` is implemented, tested, and enforces a two-pin minimum. No pins issued: open item DEV-01. **F-05.** |
 
 ### MASVS-PLATFORM
 
@@ -99,7 +99,7 @@ no Developer action available; both are scheduled for closure before production 
 | **F-02** | **High** | `android:usesCleartextTraffic="true"` permitted plaintext HTTP app-wide, from the project template onward. | Developer | **Closed** at HRD-1. Removed; network security config denies cleartext for every destination; debug variant scoped to loopback. Gated. |
 | **F-03** | **High** | OS backup was enabled (`allowBackup` defaults true), so the entire data directory — including shared preferences — was eligible for cloud backup and device transfer. | Developer | **Closed** at HRD-1. `allowBackup=false` plus rules for both API generations. Gated. |
 | **F-04** | **High** | `AuthRepository` logged sign-in, sign-up and get-session **response bodies in full** — the user's email address and session material, in a device log readable by tooling the user did not install. Breached SEC-03. | Developer | **Closed** at HRD-1. Bodies removed from the log line; everything now routes through `QDiagnostics`, which redacts by value shape and writes nothing in release. Gated: an interpolated `print`/`log` fails the build. |
-| **F-05** | Medium | No certificate pins are configured, so transport security rests on the platform trust store alone. | **Client** (open item #21) | Open. Implementation, tests and rotation runbook are delivered; the ticket is two pin values. Scheduled before production per SEC-13. |
+| **F-05** | Medium | No certificate pins are configured, so transport security rests on the platform trust store alone. | **Client** (open item DEV-01) | Open. Implementation, tests and rotation runbook are delivered; the ticket is two pin values. Scheduled before production per SEC-13. |
 | **F-06** | Medium | No local retention limit is defined for cached documents and identity artefacts (SEC-05). | **Client** (open item #14) | Open. Mechanism built and unparameterised. Sign-out purges unconditionally meanwhile, so the exposure is limited to a user who never signs out. |
 | **F-07** | Medium | Endpoint authentication cannot be assessed: the native client has no authenticated transport (INT-02). | **Client** (`R-01`) | Open. Re-assess at HRD-2. |
 | **F-09** | Medium | Root/jailbreak policy undecided (SEC-11, open item #15), so MASVS-RESILIENCE is unassessed. | **Client** (open item #15) | Open. Decision table and probe seam built; nothing detects until a policy exists, because logging a security signal nobody has decided how to act on is collection without a declared purpose under RA 10173. |
@@ -117,5 +117,5 @@ since the project template.
 2. MASVS-RESILIENCE, once open item #15 is answered.
 3. Everything touching the KYC provider — MASVS-STORAGE and MASVS-PRIVACY against a real
    capture path, which does not exist today (`R-04`).
-4. Pinning in a live build, once open item #21 is answered.
+4. Pinning in a live build, once open item DEV-01 is answered.
 5. SBOM automation per release, and closure of F-05, F-06, F-09, F-10.

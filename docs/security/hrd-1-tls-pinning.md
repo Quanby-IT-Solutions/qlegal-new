@@ -1,6 +1,6 @@
 # HRD-1 — TLS configuration and certificate-pin rotation procedure (SEC-01)
 
-**Status:** transport hardened at M2; **pins not yet issued — Annex E open item #21**
+**Status:** transport hardened at M2; **pins not yet issued — Developer-raised open item DEV-01**
 **Owner:** Developer Tech Lead ↔ Client infrastructure
 
 ## What is enforced today
@@ -85,7 +85,7 @@ Set `expiration` on the Android `<pin-set>` when pins are issued. An expired pin
 being enforced rather than blocking traffic — the safe failure mode for a build that
 outlived its rotation schedule.
 
-## Open item #21 — what is needed from the Client
+## open item DEV-01 — what is needed from the Client
 
 1. The SPKI pin of the current `qlegal.ph` certificate.
 2. The SPKI pin of a **backup** key, held offline.

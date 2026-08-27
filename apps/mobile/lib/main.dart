@@ -46,7 +46,7 @@ Future<void> main() async {
   final connectivity = ConnectivityMonitor(
     probe: DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host),
   );
-  // HRD-1 / SEC-01. `PinnedCertificates.none()` while open item #21 is unanswered — the
+  // HRD-1 / SEC-01. `PinnedCertificates.none()` while open item DEV-01 is unanswered — the
   // pins are Client certificate material and a guessed one fails every request closed on
   // the first release, uncorrectably without a store update.
   final dio = await createDio(
