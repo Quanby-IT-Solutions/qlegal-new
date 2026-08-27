@@ -12,6 +12,7 @@ export 'package:mobile/shared/widgets/q_back_control.dart';
 export 'package:mobile/shared/widgets/q_button.dart';
 export 'package:mobile/shared/widgets/q_card.dart';
 export 'package:mobile/shared/widgets/q_checkmark_list.dart';
+export 'package:mobile/shared/widgets/q_step_list.dart';
 export 'package:mobile/shared/widgets/q_confirmation_dialog.dart';
 export 'package:mobile/shared/widgets/q_form_layout.dart';
 export 'package:mobile/shared/widgets/q_guidance_slot.dart';

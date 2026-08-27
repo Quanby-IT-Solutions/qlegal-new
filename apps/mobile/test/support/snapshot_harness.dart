@@ -99,6 +99,12 @@ class SnapshotHarness {
     // that uses the harness — including the ones that pass.
     final SemanticsHandle semantics = tester.ensureSemantics();
     try {
+      // Before anything is measured: the evidence fonts change text metrics, so every
+      // scale must be rendered under the same ones. The family is applied to the theme
+      // rather than merely registered — see `evidenceFontFamily`.
+      final String? resolvedFamily =
+          fontFamily ?? await ensureEvidenceFonts(tester);
+
       final Map<double, double> heights = <double, double>{};
       final Map<double, int> targetCounts = <double, int>{};
       bool rendersText = false;
@@ -116,7 +122,7 @@ class SnapshotHarness {
           scale: scale,
           locale: locale,
           surfaceSize: surfaceSize,
-          fontFamily: fontFamily,
+          fontFamily: resolvedFamily,
           label: '$name at $percent%',
           // Beyond the contract the guard rail is about layout integrity, not evidence.
           capture: capture && isContractual,
@@ -138,7 +144,7 @@ class SnapshotHarness {
           builder: builder,
           locale: locale,
           surfaceSize: surfaceSize,
-          fontFamily: fontFamily,
+          fontFamily: resolvedFamily,
           name: name,
           chrome: chrome,
         );

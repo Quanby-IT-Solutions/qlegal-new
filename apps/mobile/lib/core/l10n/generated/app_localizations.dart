@@ -156,7 +156,7 @@ abstract class AppL10n {
   /// **'Let\'s get started'**
   String get onbWelcomeAction;
 
-  /// Annex A screen 2 — screen title.
+  /// Annex A screen 2 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
   /// **'Here\'s how QLegal works'**
@@ -875,6 +875,78 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Welcome'**
   String get onbStepWelcome;
+
+  /// Annex A screen 2 — the expectation-setting line beneath the heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarize your documents online in just a few simple steps.'**
+  String get onbHowItWorksIntro;
+
+  /// Annex A screen 2 — step 1 verb. Split from its object so the annex's emphasis on the action survives translation; the two are announced as one sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload'**
+  String get onbHowStepUploadTitle;
+
+  /// Annex A screen 2 — step 1 object, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'your document'**
+  String get onbHowStepUploadDetail;
+
+  /// Annex A screen 2 — step 2 verb, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get onbHowStepVerifyTitle;
+
+  /// Annex A screen 2 — step 2 object, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'your identity'**
+  String get onbHowStepVerifyDetail;
+
+  /// Annex A screen 2 — step 3 verb, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet with'**
+  String get onbHowStepNotaryTitle;
+
+  /// Annex A screen 2 — step 3 object, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'a notary'**
+  String get onbHowStepNotaryDetail;
+
+  /// Annex A screen 2 — step 4 verb, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive your'**
+  String get onbHowStepReceiveTitle;
+
+  /// Annex A screen 2 — step 4 object, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'notarized document'**
+  String get onbHowStepReceiveDetail;
+
+  /// ONB-2 — SF-30: names the step list for the screen reader so four sentences arrive as a list rather than as loose prose. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'How notarizing works, in four steps'**
+  String get onbHowItWorksStepsLabel;
+
+  /// Annex A screens 2 onward — the primary action, verbatim. Shared across onboarding screens that simply advance.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onbContinueAction;
+
+  /// ONB-2 — the step name in the onboarding progress indicator, verbatim from Annex A screen 2 ("2 How it works").
+  ///
+  /// In en, this message translates to:
+  /// **'How it works'**
+  String get onbStepHowItWorks;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

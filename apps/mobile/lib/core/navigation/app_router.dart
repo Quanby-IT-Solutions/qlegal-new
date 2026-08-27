@@ -10,6 +10,7 @@ import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
 import 'package:mobile/features/home/presentation/screens/home_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 part 'app_router.g.dart';
@@ -22,6 +23,9 @@ class AppRoutes {
 
   /// ONB-1 — Annex A screen 1. The first screen a user without a session sees.
   static const welcome = '/onboarding/welcome';
+
+  /// ONB-2 — Annex A screen 2.
+  static const howItWorks = '/onboarding/how-it-works';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -60,7 +64,9 @@ GoRouter appRouter(Ref ref) {
       final authState = ref.read(authStateProvider);
       final isAuthenticated = !authState.isLoading && authState.value != null;
       final hasSession = ref.read(hasValidSessionProvider);
-      final isOnWelcome = state.matchedLocation == AppRoutes.welcome;
+      final isOnWelcome =
+          state.matchedLocation == AppRoutes.welcome ||
+          state.matchedLocation == AppRoutes.howItWorks;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -97,13 +103,23 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.welcome,
         name: AppRoutes.welcome,
         builder: (context, state) => WelcomeScreen(
-          onGetStarted: () => context.go(AppRoutes.onboarding),
+          onGetStarted: () => context.go(AppRoutes.howItWorks),
           // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
           onSignIn: () => context.go(AppRoutes.login),
           // AC 4 scopes the entry to a *returning* user. Someone who has never opened the
           // app has no account to sign in to, and offering one is a question they cannot
           // answer — so it appears only once onboarding has been seen before.
           showSignIn: ref.read(hasCompletedOnboardingProvider),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.howItWorks,
+        name: AppRoutes.howItWorks,
+        builder: (context, state) => HowItWorksScreen(
+          onContinue: () => context.go(AppRoutes.onboarding),
+          // SF-21: back returns to screen 1 with nothing lost — this screen collects no
+          // input, so "nothing lost" is a property of the screen rather than of a guard.
+          onBack: () => context.go(AppRoutes.welcome),
         ),
       ),
       GoRoute(

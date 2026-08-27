@@ -448,6 +448,43 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepWelcome => 'Welcome';
+
+  @override
+  String get onbHowItWorksIntro =>
+      'Notarize your documents online in just a few simple steps.';
+
+  @override
+  String get onbHowStepUploadTitle => 'Upload';
+
+  @override
+  String get onbHowStepUploadDetail => 'your document';
+
+  @override
+  String get onbHowStepVerifyTitle => 'Verify';
+
+  @override
+  String get onbHowStepVerifyDetail => 'your identity';
+
+  @override
+  String get onbHowStepNotaryTitle => 'Meet with';
+
+  @override
+  String get onbHowStepNotaryDetail => 'a notary';
+
+  @override
+  String get onbHowStepReceiveTitle => 'Receive your';
+
+  @override
+  String get onbHowStepReceiveDetail => 'notarized document';
+
+  @override
+  String get onbHowItWorksStepsLabel => 'How notarizing works, in four steps';
+
+  @override
+  String get onbContinueAction => 'Continue';
+
+  @override
+  String get onbStepHowItWorks => 'How it works';
 }
 
 /// The translations for English (`en_XA`).
@@ -918,4 +955,42 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepWelcome => '«Ŵéļçômé ng»';
+
+  @override
+  String get onbHowItWorksIntro =>
+      '«Ñôţářîžé ÿôûř ðôçûméñţš ôñļîñé îñ ĵûšţ á féŵ šîmpļé šţépš. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbHowStepUploadTitle => '«Ûpļôáð ng»';
+
+  @override
+  String get onbHowStepUploadDetail => '«ÿôûř ðôçûméñţ ng ang»';
+
+  @override
+  String get onbHowStepVerifyTitle => '«Véřîfÿ ng»';
+
+  @override
+  String get onbHowStepVerifyDetail => '«ÿôûř îðéñţîţÿ ng ang»';
+
+  @override
+  String get onbHowStepNotaryTitle => '«Mééţ ŵîţĥ ng ang»';
+
+  @override
+  String get onbHowStepNotaryDetail => '«á ñôţářÿ ng ang»';
+
+  @override
+  String get onbHowStepReceiveTitle => '«Řéçéîvé ÿôûř ng ang»';
+
+  @override
+  String get onbHowStepReceiveDetail => '«ñôţářîžéð ðôçûméñţ ng ang mga»';
+
+  @override
+  String get onbHowItWorksStepsLabel =>
+      '«Ĥôŵ ñôţářîžîñğ ŵôřķš, îñ fôûř šţépš ng ang mga sa»';
+
+  @override
+  String get onbContinueAction => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get onbStepHowItWorks => '«Ĥôŵ îţ ŵôřķš ng ang»';
 }

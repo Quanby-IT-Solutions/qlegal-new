@@ -130,5 +130,17 @@
   "shellOfflineIndicatorSemantics": "«Ÿôû ářé ôffļîñé. Ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay»",
   "onbWelcomeSignInPrompt": "«Áļřéáðÿ ĥávé áñ áççôûñţ? ng ang mga»",
   "onbWelcomeSignInAction": "«Šîğñ îñ ng»",
-  "onbStepWelcome": "«Ŵéļçômé ng»"
+  "onbStepWelcome": "«Ŵéļçômé ng»",
+  "onbHowItWorksIntro": "«Ñôţářîžé ÿôûř ðôçûméñţš ôñļîñé îñ ĵûšţ á féŵ šîmpļé šţépš. ng ang mga sa ay at ito»",
+  "onbHowStepUploadTitle": "«Ûpļôáð ng»",
+  "onbHowStepUploadDetail": "«ÿôûř ðôçûméñţ ng ang»",
+  "onbHowStepVerifyTitle": "«Véřîfÿ ng»",
+  "onbHowStepVerifyDetail": "«ÿôûř îðéñţîţÿ ng ang»",
+  "onbHowStepNotaryTitle": "«Mééţ ŵîţĥ ng ang»",
+  "onbHowStepNotaryDetail": "«á ñôţářÿ ng ang»",
+  "onbHowStepReceiveTitle": "«Řéçéîvé ÿôûř ng ang»",
+  "onbHowStepReceiveDetail": "«ñôţářîžéð ðôçûméñţ ng ang mga»",
+  "onbHowItWorksStepsLabel": "«Ĥôŵ ñôţářîžîñğ ŵôřķš, îñ fôûř šţépš ng ang mga sa»",
+  "onbContinueAction": "«Çôñţîñûé ng ang»",
+  "onbStepHowItWorks": "«Ĥôŵ îţ ŵôřķš ng ang»"
 }

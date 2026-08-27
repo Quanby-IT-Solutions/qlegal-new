@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,10 +31,16 @@ Future<bool> loadEvidenceFonts() async {
   if (root == null) return false;
 
   final Map<String, List<String>> families = <String, List<String>>{
+    // The full weight range, not three faces. FND-1's `labelLarge` is w600 and the SDK
+    // ships no SemiBold, so with a sparse set the engine had nothing to match and every
+    // button label in the evidence pack rendered as filled boxes — the one element a
+    // reviewer checks first on an action-led screen.
     'Roboto': <String>[
+      'Roboto-Light.ttf',
       'Roboto-Regular.ttf',
       'Roboto-Medium.ttf',
       'Roboto-Bold.ttf',
+      'Roboto-Black.ttf',
     ],
     // Without this the evidence shows every icon as a filled box, which hides exactly
     // the DES-27 pairing (icon + label) a reviewer is checking.
@@ -78,12 +85,63 @@ String? _flutterRoot() {
 /// test's fake async never pumps it — awaiting `toByteData` outside `runAsync` hangs the
 /// test rather than failing it. Everything that touches the encoder therefore runs inside
 /// [WidgetTester.runAsync].
+/// Whether [loadEvidenceFonts] has run in this test process.
+///
+/// Loading is per-process and idempotent; the flag stops every capture re-reading four
+/// font files from disk.
+bool _fontsLoaded = false;
+
+/// The family the evidence fonts registered under, or `null` if loading failed.
+///
+/// The harness applies it to the theme. Registering a font is not enough on its own: a
+/// `TextStyle` with a null family resolves through the ambient default, which covers most
+/// text and **not** the button labels, whose style comes from the button theme. That is
+/// why the pack rendered every heading correctly and every call to action as boxes.
+String? evidenceFontFamily;
+
+/// Loads the evidence fonts once, then renders a frame so they take effect.
+///
+/// **This was written and never called.** For eight tickets the pack was captured in the
+/// placeholder font — every glyph a filled box — which is fine for the FR-GEN-11
+/// measurement, and useless for the Design Conformance side-by-side that ONB-1 and ONB-2
+/// name in their Definition of Done. A reviewer cannot compare boxes to Annex A.
+///
+/// Font loading is real file I/O, so it runs inside [WidgetTester.runAsync] for the same
+/// reason the PNG encoder does.
+///
+/// **Called before the first measurement, not before the first capture.** Loading it
+/// lazily meant scale 1.0 was measured in the placeholder font and scale 1.5 in Roboto —
+/// different metrics for the same tree, which made the DES-20 growth check compare two
+/// incomparable numbers and fail on surfaces that were fine.
+Future<String?> ensureEvidenceFonts(WidgetTester tester) async {
+  if (_fontsLoaded) return evidenceFontFamily;
+  _fontsLoaded = true;
+  final bool loaded = await tester.runAsync(loadEvidenceFonts) ?? false;
+  evidenceFontFamily = loaded ? 'Roboto' : null;
+  return evidenceFontFamily;
+}
+
 Future<void> captureEvidence(
   WidgetTester tester,
   Key key,
   String name, {
   double pixelRatio = 2.0,
 }) async {
+  // Assets resolve through the bundle asynchronously, and a widget test's fake clock
+  // never gets there on its own. Without this the brand lockup was simply absent from
+  // the welcome screen's evidence — the one element a conformance review looks at first.
+  await tester.runAsync(() async {
+    for (final Element element in find.byType(Image).evaluate()) {
+      final Image image = element.widget as Image;
+      await precacheImage(image.image, element);
+    }
+  });
+  // Two bounded pumps, never `pumpAndSettle`: the gallery and the shell both render
+  // indefinite progress indicators, and settling on an animation that never ends times
+  // the test out rather than failing it.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 16));
+
   final RenderRepaintBoundary boundary =
       tester.renderObject(find.byKey(key)) as RenderRepaintBoundary;
 
