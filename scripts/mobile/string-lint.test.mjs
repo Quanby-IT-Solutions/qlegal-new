@@ -1010,3 +1010,44 @@ test("QA-5 — the test plan refuses a citation that names no test", async () =>
 		if (c.state !== "automated") assert.ok(c.gap, `${c.id} must state what is owed`)
 	}
 })
+
+test("REL-2 — the privacy declaration fails when it drifts from the code", async () => {
+	const { CATEGORIES, findStaleDrawers, renderDeclaration } = await import(
+		"./privacy-declaration.mjs"
+	)
+
+	// A published declaration that does not match the app is a false statement to a
+	// regulator, not a stale document — so a renamed drawer must fail the build.
+	const stale = findStaleDrawers(
+		[{ id: "x", label: "Ghost data", drawer: "ghost_", linked: true }],
+		"static const String prefix = 'documents_';"
+	)
+	assert.equal(stale.length, 1)
+	assert.equal(stale[0].drawer, "ghost_")
+
+	// …and pass when the drawer is really declared, wherever in the library it lives. The
+	// first draft searched only the vault doors and fired on correct code, because a door is
+	// the route that constructs a store while the prefix belongs to the store class.
+	assert.deepEqual(
+		findStaleDrawers(
+			[{ id: "x", label: "Real", drawer: "notifications_", linked: true }],
+			"static const String prefix = 'notifications_';"
+		),
+		[]
+	)
+
+	// The real declaration matches the real code.
+	assert.deepEqual(findStaleDrawers(), [])
+
+	// Identity documents are the one category that must never be declared as stored.
+	const id = CATEGORIES.find(c => c.id === "government_id")
+	assert.ok(id.deletion.includes("Never stored on the device"))
+	assert.equal(id.drawer, null)
+
+	// Analytics must be declared unlinked — OBS-1's whole design is that no event carries a
+	// name, an email or a document title.
+	assert.equal(CATEGORIES.find(c => c.id === "analytics").linked, false)
+
+	const doc = renderDeclaration()
+	assert.ok(doc.includes("No location, no contacts, no advertising identifier"))
+})

@@ -17,7 +17,7 @@ Client credential or a person, it says so and names the blocker.
 | **GOV-1** | **Done** | Committed `a968b714` and `541d511f`. D-01, D-02, TS decisions, risk register and the RTM are in `docs/governance/`; `pnpm gov:check` enforces them (794 assertions). |
 | **DSG-1** | **Blocked — Client** | Design workstream. Held on Annex E #24 (signing determination, `R-05`) for the signing screens, and on Client approval for every proposed (non-annex) screen. Four proposed designs have been built against and their divergences recorded — see below. |
 | **REL-1** | **Done** | Committed `34ee6d61` and `ee95e98f`. CI (`mobile-ci.yml`, `mobile-release.yml`), signed builds, environments, the D-15 runbook and the ratcheting quality gates. Signing verified with a throwaway key; the Client's key is `R-15`. |
-| **REL-2** | **Blocked — Client** | Store assets, privacy declarations and submission. Needs the Apple and Google accounts (access item **A-13**, `R-15`) and the application ID (`WN-006`). The privacy declaration's *content* is derivable from the storage audit and is the one part that could be drafted now. |
+| **REL-2** | **Partial — declaration delivered, submission blocked** | `scripts/mobile/privacy-declaration.mjs` — the D-16 store privacy declaration, **generated from the code** and failing the build when a declared data drawer no longer exists. Store assets and submission still need the Apple and Google accounts (access item **A-13**, `R-15`) and the application ID (`WN-006`). |
 | **OBS-2** | **Blocked — Client** | OBS-1 built the funnel, the consent gate and the dictionary; OBS-2 wires a **vendor** over it. No vendor is selected, and `AnalyticsSink` refuses rather than no-ops so the gap is visible. Production alerting and the OBJ-03 dashboard live in the vendor. |
 | **HRD-2** | **Partial** | Per-release SBOM automation is **done** — `gate:sbom` runs in `verify` and in CI, emitting CycloneDX (175 components). The **second MASVS pass** is a release-time activity against a built artefact; HRD-1's first pass is at `docs/security/hrd-1-masvs-m2.md` with finding **F-05** open (TLS pins, `DEV-01`). |
 | **QA-1** | **Delivered here** | `scripts/mobile/conformance-pack.mjs` — D-11 pack pairing all **23 approved annex screens** with three-scale evidence, run as a gate. Found and fixed one real gap: Annex A-2 screen 8 had no evidence capture. |
@@ -98,6 +98,31 @@ citing something adjacent.
 `pnpm --filter @repo/mobile verify` is the regression suite: every gate holds a ratcheting
 baseline that can only tighten, so a regression fails at the commit that causes it rather
 than at a QA pass weeks later.
+
+## REL-2 — a privacy declaration generated from the code
+
+`build/evidence/rel-2/store-privacy-declaration.md`, regenerated every run.
+
+Apple's Privacy Nutrition Label and Google Play's Data Safety form ask the same five
+questions about every category of data an app touches. All five are answerable from this
+repository, so the declaration is generated rather than filled in from memory — a form
+completed by hand at submission describes what someone remembered six months earlier.
+
+**Nine categories, seven linked to identity.** Identity documents are the one category
+declared as *never stored on the device*: ONB-8 and ONB-9 hand the capture to the KYC
+provider and delete the temporary camera file. Analytics is declared **unlinked**, which
+OBS-1's design makes true rather than aspirational — no event carries a name, an email or a
+document title, and the analytics gate fails on any network path out of that layer.
+
+A declared drawer that no longer exists in the source **fails the build**. A published
+declaration that does not match the app is a false statement to a regulator, not a stale
+document. The check's first draft searched only the declared vault doors and immediately
+fired on correct code — a door is the route that *constructs* a store, while the prefix
+belongs to the store class it constructs — so it now searches the library. A gate that fails
+on correct code is a gate whose threshold gets widened until it holds nothing.
+
+It cannot describe what the **backend** does after the data arrives: server-side retention,
+onward sharing and sub-processors are the Client's to state, and Annex E #14 is still open.
 
 ## What would close the blocked ones
 
