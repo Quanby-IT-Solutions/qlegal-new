@@ -24,7 +24,7 @@ Client credential or a person, it says so and names the blocker.
 | **QA-2** | **Delivered here (report), blocked (device pass)** | `scripts/mobile/accessibility-report.mjs` — D-12 report over AC-A-01..13: **7 automated, 3 partial, 3 owed**. Added `textContrastGuideline` to the snapshot harness, closing AC-A-02, which nothing had been measuring. |
 | **QA-3** | **Blocked — people** | ≥ 8 unassisted participants aged 60+. Recruitment is Client-owned (Sec. 10.1); compensation policy is Annex E #18. Gates M6 (`R-09`, `R-10`). |
 | **QA-4** | **Blocked — devices** | Section 5.3 performance targets on the device matrix, which is Annex E **#4** and overdue at M0 (`R-08`). No performance number in this repository is measured on a real handset. |
-| **QA-5** | **Partial** | Integration journeys exist (`primary_journey_test`, `intent_routing_test`) and 1318 tests pass. **AC-F-03's maintenance and forced-update drill** is now buildable — OPS-1 shipped a real maintenance client — but needs staging plus both platforms. The D-09 plan document is owed. |
+| **QA-5** | **Delivered here (plan), blocked (drills)** | `scripts/mobile/functional-test-plan.mjs` — the D-09 plan over AC-F-01..08: **3 automated, 3 partial, 2 owed**. Every citation is **checked to exist**, so a renamed test fails the build rather than passing review. AC-F-03's maintenance and forced-update drill is now *runnable* — OPS-1 shipped a real maintenance client — but needs staging and both platforms. |
 | **CLO-1** | **Not started — end of engagement** | Handover, knowledge transfer, final RTM and IP transfer. The RTM is generated and current on every run, which is the substantive input; the rest is a closeout activity with nothing to build. |
 
 ## QA-1 — what the pack established, and what it did not
@@ -75,6 +75,29 @@ render; AC-A-07 grades help content but not the wider Copy Deck, which is DSG-1'
 
 The RTM's AC-A rows are now generated from this same source, so the report and the matrix
 cannot disagree.
+
+## QA-5 — a plan whose citations are checked
+
+`build/evidence/qa-5/functional-test-plan.md`, regenerated every run.
+
+A test plan is a list of claims, and it is written once and read at acceptance — which is
+the worst possible time to discover that a cited test was renamed or never written. So every
+citation is grepped against the test tree and a miss **fails the build**. It caught two on
+its first run, one of them in the generator itself: the corpus walk collected only `.dart`
+files, so every citation of a gate self-test looked broken.
+
+It deliberately does **not** judge whether a cited test is a *good* test for its criterion.
+That is a reviewer's job, and a script pretending to do it would give the reviewer a reason
+to skip.
+
+**Two criteria are owed and say so on every run.** AC-F-05 needs a push transport that does
+not exist (`R-03`, `DEV-02`); AC-F-07 needs the device matrix (Annex E #4, `R-08`) and has
+**no implementation and none possible here** — its RTM row says exactly that rather than
+citing something adjacent.
+
+`pnpm --filter @repo/mobile verify` is the regression suite: every gate holds a ratcheting
+baseline that can only tighten, so a regression fails at the commit that causes it rather
+than at a QA pass weeks later.
 
 ## What would close the blocked ones
 

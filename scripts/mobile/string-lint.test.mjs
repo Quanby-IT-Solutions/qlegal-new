@@ -972,3 +972,41 @@ test("QA-2 — the accessibility report covers all thirteen criteria and hides n
 	assert.ok(report.includes("**Owed**"))
 	assert.ok(report.includes("AC-A-05"))
 })
+
+test("QA-5 — the test plan refuses a citation that names no test", async () => {
+	const { findBrokenCitations, counts, CRITERIA } = await import(
+		"./functional-test-plan.mjs"
+	)
+
+	// The check that makes a plan more than a list of claims: a cited test that was renamed,
+	// or never written, is a plan that passes review and proves nothing.
+	const broken = findBrokenCitations(
+		[{ id: "AC-F-99", cites: ["a test nobody ever wrote"], state: "automated" }],
+		"some other test source"
+	)
+	assert.deepEqual(broken, [{ id: "AC-F-99", cite: "a test nobody ever wrote" }])
+
+	// …and accepts one that does.
+	assert.deepEqual(
+		findBrokenCitations(
+			[{ id: "AC-F-99", cites: ["a real test name"], state: "automated" }],
+			"test('a real test name', () {})"
+		),
+		[]
+	)
+
+	// AC-F-01..08, with every real citation resolving against the real corpus.
+	assert.equal(CRITERIA.length, 8)
+	assert.deepEqual(findBrokenCitations(), [])
+
+	const { automated, partial, owed, total } = counts()
+	assert.equal(automated + partial + owed, total)
+	// Two need a transport or a handset and must never show as covered.
+	assert.deepEqual(
+		CRITERIA.filter(c => c.state === "owed").map(c => c.id),
+		["AC-F-05", "AC-F-07"]
+	)
+	for (const c of CRITERIA) {
+		if (c.state !== "automated") assert.ok(c.gap, `${c.id} must state what is owed`)
+	}
+})
