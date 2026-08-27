@@ -767,6 +767,74 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepIdVerification => 'ID verification';
+
+  @override
+  String get onbLivenessIntro =>
+      'Look at the camera and follow the instructions.';
+
+  @override
+  String get onbLivenessStepCentre => 'Look straight at the camera.';
+
+  @override
+  String get onbLivenessStepTurnRight =>
+      'Great! Now turn your head slightly to the right.';
+
+  @override
+  String get onbLivenessStepTurnLeft =>
+      'Nearly done. Now turn your head slightly to the left.';
+
+  @override
+  String onbLivenessProgress(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String get onbLivenessReadyTitle => 'Get comfortable';
+
+  @override
+  String get onbLivenessReadyBody =>
+      'Hold your phone at eye level. We\'ll start in a moment — there\'s no rush.';
+
+  @override
+  String onbLivenessCountdown(int seconds) {
+    return 'Starting in $seconds';
+  }
+
+  @override
+  String get onbLivenessStart => 'I\'m ready';
+
+  @override
+  String get onbLivenessFailFaceNotFound =>
+      'We lost sight of your face. Let\'s try again — hold the phone at eye level.';
+
+  @override
+  String get onbLivenessFailTooFast =>
+      'That was a little quick for us. Let\'s try again — move slowly.';
+
+  @override
+  String get onbLivenessFailTooDark =>
+      'It was too dark to see clearly. Let\'s try again somewhere brighter.';
+
+  @override
+  String get onbLivenessFailUnclear =>
+      'That check didn\'t complete. Let\'s try again in good light.';
+
+  @override
+  String get onbLivenessAssistedTitle => 'We can do this with you instead';
+
+  @override
+  String get onbLivenessAssistedBody =>
+      'If this check is difficult, a member of our team can verify you directly. It takes a few minutes and works the same way.';
+
+  @override
+  String get onbLivenessAssistedAction => 'Verify with our team instead';
+
+  @override
+  String get onbLivenessAssistedRequested =>
+      'We\'ve asked our team to help. They\'ll be in touch shortly, and you don\'t need to wait here.';
+
+  @override
+  String get onbStepLiveness => 'Liveness check';
 }
 
 /// The translations for English (`en_XA`).
@@ -1569,4 +1637,75 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepIdVerification => '«ÎÐ véřîfîçáţîôñ ng ang»';
+
+  @override
+  String get onbLivenessIntro =>
+      '«Ļôôķ áţ ţĥé çáméřá áñð fôļļôŵ ţĥé îñšţřûçţîôñš. ng ang mga sa ay at»';
+
+  @override
+  String get onbLivenessStepCentre =>
+      '«Ļôôķ šţřáîğĥţ áţ ţĥé çáméřá. ng ang mga sa»';
+
+  @override
+  String get onbLivenessStepTurnRight =>
+      '«Ğřéáţ! Ñôŵ ţûřñ ÿôûř ĥéáð šļîğĥţļÿ ţô ţĥé řîğĥţ. ng ang mga sa ay at»';
+
+  @override
+  String get onbLivenessStepTurnLeft =>
+      '«Ñéářļÿ ðôñé. Ñôŵ ţûřñ ÿôûř ĥéáð šļîğĥţļÿ ţô ţĥé ļéfţ. ng ang mga sa ay at ito»';
+
+  @override
+  String onbLivenessProgress(int current, int total) {
+    return '«Šţép $current ôf $total ng ang»';
+  }
+
+  @override
+  String get onbLivenessReadyTitle => '«Ğéţ çômfôřţábļé ng ang»';
+
+  @override
+  String get onbLivenessReadyBody =>
+      '«Ĥôļð ÿôûř pĥôñé áţ éÿé ļévéļ. Ŵé\'ļļ šţářţ îñ á môméñţ — ţĥéřé\'š ñô řûšĥ. ng ang mga sa ay at ito para»';
+
+  @override
+  String onbLivenessCountdown(int seconds) {
+    return '«Šţářţîñğ îñ $seconds ng ang»';
+  }
+
+  @override
+  String get onbLivenessStart => '«Î\'m řéáðÿ ng ang»';
+
+  @override
+  String get onbLivenessFailFaceNotFound =>
+      '«Ŵé ļôšţ šîğĥţ ôf ÿôûř fáçé. Ļéţ\'š ţřÿ áğáîñ — ĥôļð ţĥé pĥôñé áţ éÿé ļévéļ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbLivenessFailTooFast =>
+      '«Ţĥáţ ŵáš á ļîţţļé qûîçķ fôř ûš. Ļéţ\'š ţřÿ áğáîñ — môvé šļôŵļÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbLivenessFailTooDark =>
+      '«Îţ ŵáš ţôô ðářķ ţô šéé çļéářļÿ. Ļéţ\'š ţřÿ áğáîñ šôméŵĥéřé břîğĥţéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbLivenessFailUnclear =>
+      '«Ţĥáţ çĥéçķ ðîðñ\'ţ çômpļéţé. Ļéţ\'š ţřÿ áğáîñ îñ ğôôð ļîğĥţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbLivenessAssistedTitle =>
+      '«Ŵé çáñ ðô ţĥîš ŵîţĥ ÿôû îñšţéáð ng ang mga sa»';
+
+  @override
+  String get onbLivenessAssistedBody =>
+      '«Îf ţĥîš çĥéçķ îš ðîffîçûļţ, á mémbéř ôf ôûř ţéám çáñ véřîfÿ ÿôû ðîřéçţļÿ. Îţ ţáķéš á féŵ mîñûţéš áñð ŵôřķš ţĥé šámé ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get onbLivenessAssistedAction =>
+      '«Véřîfÿ ŵîţĥ ôûř ţéám îñšţéáð ng ang mga sa»';
+
+  @override
+  String get onbLivenessAssistedRequested =>
+      '«Ŵé\'vé ášķéð ôûř ţéám ţô ĥéļp. Ţĥéÿ\'ļļ bé îñ ţôûçĥ šĥôřţļÿ, áñð ÿôû ðôñ\'ţ ñééð ţô ŵáîţ ĥéřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get onbStepLiveness => '«Ļîvéñéšš çĥéçķ ng ang»';
 }

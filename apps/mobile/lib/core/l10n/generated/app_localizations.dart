@@ -390,7 +390,7 @@ abstract class AppL10n {
   /// **'Make sure text is readable'**
   String get onbIdCaptureTipReadable;
 
-  /// Annex A screen 9 — screen title.
+  /// Annex A screen 9 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
   /// **'One last quick check'**
@@ -1445,6 +1445,114 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'ID verification'**
   String get onbStepIdVerification;
+
+  /// Annex A screen 9 — the line beneath the heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Look at the camera and follow the instructions.'**
+  String get onbLivenessIntro;
+
+  /// ONB-9 — the first instruction. One at a time (SF-18), spoken as well as shown (SF-32). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Look straight at the camera.'**
+  String get onbLivenessStepCentre;
+
+  /// Annex A screen 9 — the instruction shown on the sheet, verbatim. Says what the user should do, not what the camera is looking for.
+  ///
+  /// In en, this message translates to:
+  /// **'Great! Now turn your head slightly to the right.'**
+  String get onbLivenessStepTurnRight;
+
+  /// ONB-9 — the third instruction, in the annex's own voice. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearly done. Now turn your head slightly to the left.'**
+  String get onbLivenessStepTurnLeft;
+
+  /// ONB-9 — SF-20/SF-30: the progress dots stated in words, because a row of dots tells a screen-reader user nothing. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onbLivenessProgress(int current, int total);
+
+  /// ONB-9 AC 3 — the unhurried readiness cue before capture starts. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Get comfortable'**
+  String get onbLivenessReadyTitle;
+
+  /// ONB-9 AC 3 — says the check is about to begin and removes the hurry, because a cue that only counts down adds pressure rather than removing surprise. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold your phone at eye level. We\'ll start in a moment — there\'s no rush.'**
+  String get onbLivenessReadyBody;
+
+  /// ONB-9 AC 3 — the countdown, announced as well as drawn. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting in {seconds}'**
+  String onbLivenessCountdown(int seconds);
+
+  /// ONB-9 AC 3 — the user starts the check rather than it starting at them. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'m ready'**
+  String get onbLivenessStart;
+
+  /// ONB-9 AC 5 — plain reason, one instruction, no blame (SF-19). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We lost sight of your face. Let\'s try again — hold the phone at eye level.'**
+  String get onbLivenessFailFaceNotFound;
+
+  /// ONB-9 AC 5 — one instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That was a little quick for us. Let\'s try again — move slowly.'**
+  String get onbLivenessFailTooFast;
+
+  /// ONB-9 AC 5 — one instruction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'It was too dark to see clearly. Let\'s try again somewhere brighter.'**
+  String get onbLivenessFailTooDark;
+
+  /// ONB-9 AC 5 — used when the provider declines without saying why, which is every failure today (R-22). One instruction, and never names a cause it does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'That check didn\'t complete. Let\'s try again in good light.'**
+  String get onbLivenessFailUnclear;
+
+  /// ONB-9 AC 6 / SF-35 — the assisted alternative, framed as an equal route rather than a concession: a user who cannot complete an automated check has not failed at anything. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We can do this with you instead'**
+  String get onbLivenessAssistedTitle;
+
+  /// ONB-9 AC 6 — states that the alternative is equivalent, not lesser. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'If this check is difficult, a member of our team can verify you directly. It takes a few minutes and works the same way.'**
+  String get onbLivenessAssistedBody;
+
+  /// ONB-9 AC 6 / SF-35 — the one-tap route to support-completed verification. Present from the start, not only after a failure. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify with our team instead'**
+  String get onbLivenessAssistedAction;
+
+  /// ONB-9 AC 6 — releases the user rather than parking them on a screen (SF-26). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve asked our team to help. They\'ll be in touch shortly, and you don\'t need to wait here.'**
+  String get onbLivenessAssistedRequested;
+
+  /// ONB-9 — the step name in the onboarding progress indicator, verbatim from Annex A screen 9 ("9 Liveness check").
+  ///
+  /// In en, this message translates to:
+  /// **'Liveness check'**
+  String get onbStepLiveness;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
