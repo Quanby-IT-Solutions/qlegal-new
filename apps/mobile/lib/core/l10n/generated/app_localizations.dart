@@ -2165,6 +2165,168 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{count, plural, =1{Your page is saved and won\'t need retaking.} other{Your {count} pages are saved and won\'t need retaking.}}'**
   String docUploadPagesKept(num count);
+
+  /// DOC-2 — the list heading, verbatim from Annex A-2 screen 10.
+  ///
+  /// In en, this message translates to:
+  /// **'My Documents'**
+  String get docListTitle;
+
+  /// DOC-2 — the search field, verbatim from Annex A-2 screen 10.
+  ///
+  /// In en, this message translates to:
+  /// **'Search documents'**
+  String get docListSearchHint;
+
+  /// DOC-2 — section heading, verbatim from Annex A-2 screen 10.
+  ///
+  /// In en, this message translates to:
+  /// **'In Progress'**
+  String get docListSectionInProgress;
+
+  /// DOC-2 — section heading, verbatim from Annex A-2 screen 10.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get docListSectionCompleted;
+
+  /// DOC-2 — the document's reference, verbatim from Annex A-2 screen 10. Shown because it is what a support agent will ask for.
+  ///
+  /// In en, this message translates to:
+  /// **'Ref No. {reference}'**
+  String docListReference(String reference);
+
+  /// DOC-2 / FR-DOC-05 — a file that has not cleared scanning. Reassuring, never an error, and the safe fallback for any state this build does not recognise. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Being checked'**
+  String get docStatusBeingChecked;
+
+  /// DOC-2 / FR-DOC-05 — says why the wait exists and that it is short, so the user does not read a pause as a problem.
+  ///
+  /// In en, this message translates to:
+  /// **'We check every file for safety. This usually takes a moment.'**
+  String get docStatusBeingCheckedDetail;
+
+  /// DOC-2 — a scan-rejected file. Non-alarming by construction: 'infected' is a word that frightens someone who does not know what it means, and a malformed scan is not the user's fault. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs another copy'**
+  String get docStatusNeedsAnotherCopy;
+
+  /// DOC-2 — the approved non-alarming explanation, paired with one-tap support. Names the fix first.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.'**
+  String get docStatusNeedsAnotherCopyDetail;
+
+  /// DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending, quote_sent, confirmed and in_session: the user needs one word for waiting, not four.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for notary'**
+  String get docStatusWaitingForNotary;
+
+  /// DOC-2 — verbatim from Annex A-2's tracking screen. Releases the user from watching the list.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll notify you once a notary is ready.'**
+  String get docStatusWaitingForNotaryDetail;
+
+  /// DOC-2 / FR-DOC-06 — named in the user story. Covers pending_signatures and partially_signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to sign'**
+  String get docStatusReadyToSign;
+
+  /// DOC-2 / FR-DOC-06 — the pending-invitation status, verbatim from the criterion.
+  ///
+  /// In en, this message translates to:
+  /// **'You are invited to sign'**
+  String get docStatusInvitedToSign;
+
+  /// DOC-2 / FR-DOC-06 — named in the user story.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized'**
+  String get docStatusNotarized;
+
+  /// DOC-2 — an expired document. Says what it means for the user rather than naming the state; 'Expired' reads as a reprimand for having been slow.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer available'**
+  String get docStatusExpired;
+
+  /// DOC-2 — a withdrawn document.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get docStatusCancelled;
+
+  /// DOC-2 / FR-DOC-05 — why a row cannot be opened. A row that simply does nothing when tapped is how a user concludes the app is broken.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll be able to open this once the check finishes.'**
+  String get docListNotActionable;
+
+  /// DOC-2 — the one-tap support on a refused or unrecognised row.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help with this'**
+  String get docListGetHelp;
+
+  /// DOC-2 / FR-DOC-09 / NFR-OFF-04 — the staleness indication. Names when, because 'may not be current' without a time leaves the user unable to judge how much to trust it.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. This list was last updated {when} and may not be current.'**
+  String docListOfflineNotice(String when);
+
+  /// DOC-2 / FR-DOC-09 — used when the cache has no timestamp. Never invents one.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re offline. This list may not be current.'**
+  String get docListOfflineNoticeUnknown;
+
+  /// DOC-2 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'No documents yet'**
+  String get docListEmptyTitle;
+
+  /// DOC-2 — says what will fill the space, and what the list is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a document and it will appear here, with its progress in plain words.'**
+  String get docListEmptyBody;
+
+  /// DOC-2 — the no-results state, which is not the same as having no documents. Names what to try rather than only reporting failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matched \"{query}\". Try part of the name or the reference number.'**
+  String docListNoMatches(String query);
+
+  /// DOC-2 — staleness, under a minute.
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get docListRelativeJustNow;
+
+  /// DOC-2 — staleness in minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute ago} other{{count} minutes ago}}'**
+  String docListRelativeMinutes(num count);
+
+  /// DOC-2 — staleness in hours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour ago} other{{count} hours ago}}'**
+  String docListRelativeHours(num count);
+
+  /// DOC-2 — staleness in days. Past a day the exact hour stops mattering and 'yesterday' is what a person would say.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{yesterday} other{{count} days ago}}'**
+  String docListRelativeDays(num count);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

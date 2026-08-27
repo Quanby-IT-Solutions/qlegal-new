@@ -1634,5 +1634,104 @@
   "@docUploadPagesKept": {
     "description": "DOC-1 / FR-DOC-04 AC 4 — a multi-page capture is never restarted, and the user is told so at the moment they would fear otherwise.",
     "placeholders": { "count": { "type": "num" } }
+  },
+
+  "docListTitle": "My Documents",
+  "@docListTitle": { "description": "DOC-2 — the list heading, verbatim from Annex A-2 screen 10." },
+
+  "docListSearchHint": "Search documents",
+  "@docListSearchHint": { "description": "DOC-2 — the search field, verbatim from Annex A-2 screen 10." },
+
+  "docListSectionInProgress": "In Progress",
+  "@docListSectionInProgress": { "description": "DOC-2 — section heading, verbatim from Annex A-2 screen 10." },
+
+  "docListSectionCompleted": "Completed",
+  "@docListSectionCompleted": { "description": "DOC-2 — section heading, verbatim from Annex A-2 screen 10." },
+
+  "docListReference": "Ref No. {reference}",
+  "@docListReference": {
+    "description": "DOC-2 — the document's reference, verbatim from Annex A-2 screen 10. Shown because it is what a support agent will ask for.",
+    "placeholders": { "reference": { "type": "String", "example": "QL-2026-0826-001" } }
+  },
+
+  "docStatusBeingChecked": "Being checked",
+  "@docStatusBeingChecked": { "description": "DOC-2 / FR-DOC-05 — a file that has not cleared scanning. Reassuring, never an error, and the safe fallback for any state this build does not recognise. Developer-authored pending the Copy Deck." },
+
+  "docStatusBeingCheckedDetail": "We check every file for safety. This usually takes a moment.",
+  "@docStatusBeingCheckedDetail": { "description": "DOC-2 / FR-DOC-05 — says why the wait exists and that it is short, so the user does not read a pause as a problem." },
+
+  "docStatusNeedsAnotherCopy": "Needs another copy",
+  "@docStatusNeedsAnotherCopy": { "description": "DOC-2 — a scan-rejected file. Non-alarming by construction: 'infected' is a word that frightens someone who does not know what it means, and a malformed scan is not the user's fault. Developer-authored pending the Copy Deck." },
+
+  "docStatusNeedsAnotherCopyDetail": "We couldn't open this file safely. Adding it again usually fixes it — or we can help.",
+  "@docStatusNeedsAnotherCopyDetail": { "description": "DOC-2 — the approved non-alarming explanation, paired with one-tap support. Names the fix first." },
+
+  "docStatusWaitingForNotary": "Waiting for notary",
+  "@docStatusWaitingForNotary": { "description": "DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending, quote_sent, confirmed and in_session: the user needs one word for waiting, not four." },
+
+  "docStatusWaitingForNotaryDetail": "We'll notify you once a notary is ready.",
+  "@docStatusWaitingForNotaryDetail": { "description": "DOC-2 — verbatim from Annex A-2's tracking screen. Releases the user from watching the list." },
+
+  "docStatusReadyToSign": "Ready to sign",
+  "@docStatusReadyToSign": { "description": "DOC-2 / FR-DOC-06 — named in the user story. Covers pending_signatures and partially_signed." },
+
+  "docStatusInvitedToSign": "You are invited to sign",
+  "@docStatusInvitedToSign": { "description": "DOC-2 / FR-DOC-06 — the pending-invitation status, verbatim from the criterion." },
+
+  "docStatusNotarized": "Notarized",
+  "@docStatusNotarized": { "description": "DOC-2 / FR-DOC-06 — named in the user story." },
+
+  "docStatusExpired": "No longer available",
+  "@docStatusExpired": { "description": "DOC-2 — an expired document. Says what it means for the user rather than naming the state; 'Expired' reads as a reprimand for having been slow." },
+
+  "docStatusCancelled": "Cancelled",
+  "@docStatusCancelled": { "description": "DOC-2 — a withdrawn document." },
+
+  "docListNotActionable": "You'll be able to open this once the check finishes.",
+  "@docListNotActionable": { "description": "DOC-2 / FR-DOC-05 — why a row cannot be opened. A row that simply does nothing when tapped is how a user concludes the app is broken." },
+
+  "docListGetHelp": "Get help with this",
+  "@docListGetHelp": { "description": "DOC-2 — the one-tap support on a refused or unrecognised row." },
+
+  "docListOfflineNotice": "You're offline. This list was last updated {when} and may not be current.",
+  "@docListOfflineNotice": {
+    "description": "DOC-2 / FR-DOC-09 / NFR-OFF-04 — the staleness indication. Names when, because 'may not be current' without a time leaves the user unable to judge how much to trust it.",
+    "placeholders": { "when": { "type": "String", "example": "2 hours ago" } }
+  },
+
+  "docListOfflineNoticeUnknown": "You're offline. This list may not be current.",
+  "@docListOfflineNoticeUnknown": { "description": "DOC-2 / FR-DOC-09 — used when the cache has no timestamp. Never invents one." },
+
+  "docListEmptyTitle": "No documents yet",
+  "@docListEmptyTitle": { "description": "DOC-2 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck." },
+
+  "docListEmptyBody": "Add a document and it will appear here, with its progress in plain words.",
+  "@docListEmptyBody": { "description": "DOC-2 — says what will fill the space, and what the list is for." },
+
+  "docListNoMatches": "Nothing matched \"{query}\". Try part of the name or the reference number.",
+  "@docListNoMatches": {
+    "description": "DOC-2 — the no-results state, which is not the same as having no documents. Names what to try rather than only reporting failure.",
+    "placeholders": { "query": { "type": "String", "example": "affidavit" } }
+  },
+
+  "docListRelativeJustNow": "just now",
+  "@docListRelativeJustNow": { "description": "DOC-2 — staleness, under a minute." },
+
+  "docListRelativeMinutes": "{count, plural, =1{1 minute ago} other{{count} minutes ago}}",
+  "@docListRelativeMinutes": {
+    "description": "DOC-2 — staleness in minutes.",
+    "placeholders": { "count": { "type": "num" } }
+  },
+
+  "docListRelativeHours": "{count, plural, =1{1 hour ago} other{{count} hours ago}}",
+  "@docListRelativeHours": {
+    "description": "DOC-2 — staleness in hours.",
+    "placeholders": { "count": { "type": "num" } }
+  },
+
+  "docListRelativeDays": "{count, plural, =1{yesterday} other{{count} days ago}}",
+  "@docListRelativeDays": {
+    "description": "DOC-2 — staleness in days. Past a day the exact hour stops mattering and 'yesterday' is what a person would say.",
+    "placeholders": { "count": { "type": "num" } }
   }
 }

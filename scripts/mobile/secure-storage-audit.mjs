@@ -52,6 +52,11 @@ export const VAULT_DOORS = [
 	// `draft_` key: the invitation reference is a capability to somebody else's document
 	// and the furthest step reveals where a named person stopped verifying (SEC-02, D-02).
 	"lib/features/onboarding/presentation/providers/resume_provider.dart",
+	// DOC-2 — the cached document list. Its own drawer (`documents_`). Titles and
+	// reference numbers name what a person is selling and to whom, which SEC-05 puts in
+	// app-private encrypted storage; on a shared handset the next user must not read the
+	// last one's documents, so the sign-out purge clears it.
+	"lib/features/documents/presentation/screens/document_list_route.dart",
 	"lib/services/storage/secure_storage_service.dart",
 ]
 

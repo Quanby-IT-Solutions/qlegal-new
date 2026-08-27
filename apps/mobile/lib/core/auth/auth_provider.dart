@@ -11,6 +11,7 @@ import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -50,6 +51,10 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // next person a route back into a half-finished verification, and the invitation
     // reference is a capability to somebody else's document (SEC-05, FR-AU-05).
     () => ref.read(onboardingProgressStoreProvider).clearAll(),
+    // DOC-2's cached list. Titles and reference numbers name what a person is selling and
+    // to whom, so it goes with the account (SEC-05, FR-AU-05) — and on a shared handset
+    // the next user must not read the last one's documents.
+    () => ref.read(documentListCacheProvider).clearAll(),
   ],
 );
 

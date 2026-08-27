@@ -15,6 +15,7 @@ import 'package:mobile/features/onboarding/presentation/screens/choose_option_sc
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
@@ -363,10 +364,8 @@ GoRouter appRouter(Ref ref) {
           GoRoute(
             path: AppRoutes.documents,
             name: AppRoutes.documents,
-            builder: (context, state) => TabPlaceholder(
-              title: context.l10n.navDocuments,
-              body: context.l10n.homeEmptyDocumentsBody,
-            ),
+            builder: (context, state) =>
+                DocumentListRoute(onGetHelp: () => context.go(AppRoutes.help)),
           ),
           GoRoute(
             path: AppRoutes.notifications,

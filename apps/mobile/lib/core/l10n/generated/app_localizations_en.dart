@@ -1212,6 +1212,123 @@ class AppL10nEn extends AppL10n {
     );
     return '$_temp0';
   }
+
+  @override
+  String get docListTitle => 'My Documents';
+
+  @override
+  String get docListSearchHint => 'Search documents';
+
+  @override
+  String get docListSectionInProgress => 'In Progress';
+
+  @override
+  String get docListSectionCompleted => 'Completed';
+
+  @override
+  String docListReference(String reference) {
+    return 'Ref No. $reference';
+  }
+
+  @override
+  String get docStatusBeingChecked => 'Being checked';
+
+  @override
+  String get docStatusBeingCheckedDetail =>
+      'We check every file for safety. This usually takes a moment.';
+
+  @override
+  String get docStatusNeedsAnotherCopy => 'Needs another copy';
+
+  @override
+  String get docStatusNeedsAnotherCopyDetail =>
+      'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.';
+
+  @override
+  String get docStatusWaitingForNotary => 'Waiting for notary';
+
+  @override
+  String get docStatusWaitingForNotaryDetail =>
+      'We\'ll notify you once a notary is ready.';
+
+  @override
+  String get docStatusReadyToSign => 'Ready to sign';
+
+  @override
+  String get docStatusInvitedToSign => 'You are invited to sign';
+
+  @override
+  String get docStatusNotarized => 'Notarized';
+
+  @override
+  String get docStatusExpired => 'No longer available';
+
+  @override
+  String get docStatusCancelled => 'Cancelled';
+
+  @override
+  String get docListNotActionable =>
+      'You\'ll be able to open this once the check finishes.';
+
+  @override
+  String get docListGetHelp => 'Get help with this';
+
+  @override
+  String docListOfflineNotice(String when) {
+    return 'You\'re offline. This list was last updated $when and may not be current.';
+  }
+
+  @override
+  String get docListOfflineNoticeUnknown =>
+      'You\'re offline. This list may not be current.';
+
+  @override
+  String get docListEmptyTitle => 'No documents yet';
+
+  @override
+  String get docListEmptyBody =>
+      'Add a document and it will appear here, with its progress in plain words.';
+
+  @override
+  String docListNoMatches(String query) {
+    return 'Nothing matched \"$query\". Try part of the name or the reference number.';
+  }
+
+  @override
+  String get docListRelativeJustNow => 'just now';
+
+  @override
+  String docListRelativeMinutes(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes ago',
+      one: '1 minute ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String docListRelativeHours(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hours ago',
+      one: '1 hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String docListRelativeDays(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days ago',
+      one: 'yesterday',
+    );
+    return '$_temp0';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -2468,5 +2585,122 @@ class AppL10nEnXa extends AppL10nEn {
       one: 'Ÿôûř páğé îš šávéð áñð ŵôñ\'ţ ñééð řéţáķîñğ.',
     );
     return '«$_temp0 ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get docListTitle => '«Mÿ Ðôçûméñţš ng ang»';
+
+  @override
+  String get docListSearchHint => '«Šéářçĥ ðôçûméñţš ng ang»';
+
+  @override
+  String get docListSectionInProgress => '«Îñ Přôğřéšš ng ang»';
+
+  @override
+  String get docListSectionCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String docListReference(String reference) {
+    return '«Řéf Ñô. $reference ng ang»';
+  }
+
+  @override
+  String get docStatusBeingChecked => '«Béîñğ çĥéçķéð ng ang»';
+
+  @override
+  String get docStatusBeingCheckedDetail =>
+      '«Ŵé çĥéçķ évéřÿ fîļé fôř šáféţÿ. Ţĥîš ûšûáļļÿ ţáķéš á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get docStatusNeedsAnotherCopy => '«Ñééðš áñôţĥéř çôpÿ ng ang mga»';
+
+  @override
+  String get docStatusNeedsAnotherCopyDetail =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get docStatusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';
+
+  @override
+  String get docStatusWaitingForNotaryDetail =>
+      '«Ŵé\'ļļ ñôţîfÿ ÿôû ôñçé á ñôţářÿ îš řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get docStatusReadyToSign => '«Řéáðÿ ţô šîğñ ng ang»';
+
+  @override
+  String get docStatusInvitedToSign => '«Ÿôû ářé îñvîţéð ţô šîğñ ng ang mga»';
+
+  @override
+  String get docStatusNotarized => '«Ñôţářîžéð ng ang»';
+
+  @override
+  String get docStatusExpired => '«Ñô ļôñğéř áváîļábļé ng ang mga»';
+
+  @override
+  String get docStatusCancelled => '«Çáñçéļļéð ng ang»';
+
+  @override
+  String get docListNotActionable =>
+      '«Ÿôû\'ļļ bé ábļé ţô ôpéñ ţĥîš ôñçé ţĥé çĥéçķ fîñîšĥéš. ng ang mga sa ay at ito»';
+
+  @override
+  String get docListGetHelp => '«Ğéţ ĥéļp ŵîţĥ ţĥîš ng ang mga»';
+
+  @override
+  String docListOfflineNotice(String when) {
+    return '«Ÿôû\'řé ôffļîñé. Ţĥîš ļîšţ ŵáš ļášţ ûpðáţéð $when áñð máÿ ñôţ bé çûřřéñţ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get docListOfflineNoticeUnknown =>
+      '«Ÿôû\'řé ôffļîñé. Ţĥîš ļîšţ máÿ ñôţ bé çûřřéñţ. ng ang mga sa ay at»';
+
+  @override
+  String get docListEmptyTitle => '«Ñô ðôçûméñţš ÿéţ ng ang»';
+
+  @override
+  String get docListEmptyBody =>
+      '«Áðð á ðôçûméñţ áñð îţ ŵîļļ áppéář ĥéřé, ŵîţĥ îţš přôğřéšš îñ pļáîñ ŵôřðš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String docListNoMatches(String query) {
+    return '«Ñôţĥîñğ máţçĥéð \"$query\". Ţřÿ pářţ ôf ţĥé ñámé ôř ţĥé řéféřéñçé ñûmbéř. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get docListRelativeJustNow => '«ĵûšţ ñôŵ ng ang»';
+
+  @override
+  String docListRelativeMinutes(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count mîñûţéš áğô',
+      one: '1 mîñûţé áğô',
+    );
+    return '«$_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String docListRelativeHours(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ĥôûřš áğô',
+      one: '1 ĥôûř áğô',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String docListRelativeDays(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ðáÿš áğô',
+      one: 'ÿéšţéřðáÿ',
+    );
+    return '«$_temp0 ng ang mga»';
   }
 }

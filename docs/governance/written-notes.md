@@ -1789,3 +1789,65 @@ in the scenario the requirement was written for.
 
 Each was invisible until the first feature happened to use the construct. All three are
 fixed with regression tests.
+
+---
+
+## WN-043 — DOC-2: the status vocabulary is three server enums wide, and the list must not use a chip
+
+**Raised:** DOC-2 · **Status:** delivered; copy pending the Copy Deck · **Severity:** S3
+**References:** FR-DOC-05, FR-DOC-06, FR-DOC-09; SF-07, NFR-OFF-04; Annex A-2 screen 10
+
+### The mapping is wider than the ticket implies
+
+The technical note says "map **every** backend state explicitly". There is not one backend
+vocabulary but **three**, and a document's plain status is a function of all of them:
+
+| Source | Values | Where |
+|---|---|---|
+| `virus_scan_status` | `pending`, `clean`, `infected`, `error`, `skipped` | `packages/db/src/schema.ts` |
+| `QuicksignStatusEnum` | `draft`, `pending_signatures`, `partially_signed`, `completed`, `expired`, `cancelled` | `shared/enums.ts` |
+| `AppointmentStatusEnum` | `pending`, `quote_sent`, `confirmed`, `in_session`, `ended`, `declined`, `cancelled` | `shared/enums.ts` |
+
+Eighteen values collapse to **eight** the user sees. That reduction is the ticket: the
+server needs four words for "we are working on it" because its workflow branches on them;
+someone waiting for a notary needs one.
+
+**Two mapping decisions worth confirming.**
+`skipped` counts as **cleared** — the server skips scanning where it has decided it need
+not run, and treating that as "still being checked" would strand those documents in a state
+nothing moves them out of. `error` maps to the **safe fallback with support**, not to
+"being checked": a scanner that failed has told us nothing about the file, and unlike
+`pending` it will not clear on its own, so a user left watching it would wait forever.
+
+**Scanning wins over everything.** A document can be `pending_signatures` while its file is
+still `pending` scan; showing "Ready to sign" there would invite a tap on a file that might
+yet be withdrawn.
+
+### The list does not use a status chip, and the annex is why
+
+Annex A-2 screen 10 draws each row as title, `Ref No. …`, then the status **as its own
+line** — the coloured chip belongs to the home screen (screen 1), which DOC-2 does not own.
+Built the annex's way, and the pseudo-locale proved it was also the right call: a chip
+competing with the title for one row's width overflowed at 100% once the words got longer,
+which for a Filipino translation they will. SF-07 still holds — the status is words *and*
+the row's leading icon, and every status has a distinct icon so the tint is never the only
+signal.
+
+### Copy the Client owns
+
+Every status string is Developer-authored pending the Copy Deck. Two are worth
+looking at specifically:
+
+* **"Needs another copy"** for a scan rejection. The criterion asks for an "approved
+  non-alarming explanation"; `infected` is a word that frightens someone who has no idea
+  what it means, and a malformed scan is not their fault. A test asserts *virus*, *infected*,
+  *malware*, *threat* and *dangerous* never reach the screen.
+* **"No longer available"** for `expired`. "Expired" reads as a reprimand for having been
+  slow.
+
+### One robustness fix, found by the harness
+
+The search field required an ambient `Scaffold`. In the app the screen sits inside
+`QAppShell`, so it worked — and it failed the moment the evidence harness mounted the
+screen directly. A screen that renders only when someone else supplies the ancestor breaks
+on its first reuse; it now provides its own transparent `Material`.

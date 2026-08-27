@@ -1,0 +1,240 @@
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/q_status_badge.dart';
+
+/// The server's virus-scan verdict — `file_objects.virus_scan_status`.
+///
+/// Five values, transcribed from `packages/db/src/schema.ts`. All five are mapped; the
+/// ticket's technical note requires **every** backend state to be handled explicitly.
+enum ScanStatus {
+  pending('pending'),
+  clean('clean'),
+  infected('infected'),
+  error('error'),
+  skipped('skipped');
+
+  const ScanStatus(this.wireName);
+
+  final String wireName;
+
+  static ScanStatus? fromWire(String? value) {
+    for (final ScanStatus status in values) {
+      if (status.wireName == value) return status;
+    }
+    return null;
+  }
+
+  /// Whether the file has cleared and may be acted on (FR-DOC-05).
+  ///
+  /// **`skipped` counts as cleared.** The server skips scanning where it has decided it
+  /// need not run; treating that as "still being checked" would strand those documents in
+  /// a state nothing ever moves them out of.
+  bool get hasCleared => this == ScanStatus.clean || this == ScanStatus.skipped;
+}
+
+/// The document's own lifecycle — `QuicksignStatusEnum`.
+enum DocumentLifecycle {
+  draft('draft'),
+  pendingSignatures('pending_signatures'),
+  partiallySigned('partially_signed'),
+  completed('completed'),
+  expired('expired'),
+  cancelled('cancelled');
+
+  const DocumentLifecycle(this.wireName);
+
+  final String wireName;
+
+  static DocumentLifecycle? fromWire(String? value) {
+    for (final DocumentLifecycle status in values) {
+      if (status.wireName == value) return status;
+    }
+    return null;
+  }
+}
+
+/// Where the notarisation has got to — `AppointmentStatusEnum`.
+enum NotarisationStage {
+  pending('pending'),
+  quoteSent('quote_sent'),
+  confirmed('confirmed'),
+  inSession('in_session'),
+  ended('ended'),
+  declined('declined'),
+  cancelled('cancelled');
+
+  const NotarisationStage(this.wireName);
+
+  final String wireName;
+
+  static NotarisationStage? fromWire(String? value) {
+    for (final NotarisationStage stage in values) {
+      if (stage.wireName == value) return stage;
+    }
+    return null;
+  }
+}
+
+/// What the **user** is told (FR-DOC-05, FR-DOC-06).
+///
+/// A small, closed set of things a person can act on — deliberately far smaller than the
+/// three server vocabularies it is derived from. The server distinguishes `pending` from
+/// `quote_sent` because its own workflow needs to; a user waiting for a notary does not
+/// need two words for waiting.
+enum PlainStatus {
+  /// The file has not cleared scanning yet (FR-DOC-05).
+  ///
+  /// **Never an error, and never actionable.** The criterion is explicit on both counts,
+  /// and they are the same requirement seen from two sides: a row that offers a tap while
+  /// the file might still be withdrawn is a row that will take something away.
+  beingChecked,
+
+  /// Scanning refused the file.
+  ///
+  /// Its own status rather than a failure state, because the copy has to be
+  /// non-alarming — a user whose scanner produced a malformed PDF has not done anything
+  /// wrong, and `infected` is a word that will frighten someone who has no idea what it
+  /// means.
+  needsAnotherCopy,
+
+  /// Cleared, and waiting on us.
+  waitingForNotary,
+
+  /// Ready for the user to do something.
+  readyToSign,
+
+  /// Someone else asked them to sign (FR-DOC-06, INV-1).
+  invitedToSign,
+
+  /// Finished.
+  notarized,
+
+  /// The document's window closed.
+  expired,
+
+  /// Withdrawn.
+  cancelled,
+
+  /// Nothing here recognises the state the server sent.
+  ///
+  /// **Falls back to "being checked" with support**, exactly as the technical note
+  /// requires. A state this build has never seen is far likelier to be a new one the
+  /// backend added than a problem the user caused, and "being checked" is the only answer
+  /// that is true either way.
+  unknown;
+
+  String labelOf(AppL10n l10n) => switch (this) {
+    PlainStatus.beingChecked ||
+    PlainStatus.unknown => l10n.docStatusBeingChecked,
+    PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
+    PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
+    PlainStatus.readyToSign => l10n.docStatusReadyToSign,
+    PlainStatus.invitedToSign => l10n.docStatusInvitedToSign,
+    PlainStatus.notarized => l10n.docStatusNotarized,
+    PlainStatus.expired => l10n.docStatusExpired,
+    PlainStatus.cancelled => l10n.docStatusCancelled,
+  };
+
+  /// The reassuring second line, where one helps.
+  String? detailOf(AppL10n l10n) => switch (this) {
+    PlainStatus.beingChecked ||
+    PlainStatus.unknown => l10n.docStatusBeingCheckedDetail,
+    PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
+    PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotaryDetail,
+    _ => null,
+  };
+
+  /// The tone of the badge — paired with words and an icon, never carrying meaning alone
+  /// (SF-07).
+  QStatusTone get tone => switch (this) {
+    PlainStatus.beingChecked || PlainStatus.unknown => QStatusTone.inProgress,
+    PlainStatus.needsAnotherCopy => QStatusTone.warning,
+    PlainStatus.waitingForNotary ||
+    PlainStatus.readyToSign ||
+    PlainStatus.invitedToSign => QStatusTone.inProgress,
+    PlainStatus.notarized => QStatusTone.success,
+    PlainStatus.expired || PlainStatus.cancelled => QStatusTone.neutral,
+  };
+
+  /// Whether the row can be opened (FR-DOC-05).
+  bool get isActionable => switch (this) {
+    PlainStatus.beingChecked || PlainStatus.unknown => false,
+    _ => true,
+  };
+
+  /// Whether the row offers one-tap support.
+  ///
+  /// Offered for a refused file — the criterion says so — and for an unrecognised state,
+  /// because a user looking at a status the app itself does not understand is exactly the
+  /// person who needs a human.
+  bool get offersSupport =>
+      this == PlainStatus.needsAnotherCopy || this == PlainStatus.unknown;
+
+  /// Whether this counts as finished, for the list's two sections.
+  bool get isFinished =>
+      this == PlainStatus.notarized ||
+      this == PlainStatus.expired ||
+      this == PlainStatus.cancelled;
+}
+
+/// Maps the server's three vocabularies onto one the user can read (FR-DOC-05, FR-DOC-06).
+///
+/// **Scanning wins over everything.** A document can be `pending_signatures` while its file
+/// is still `pending` scan, and showing "Ready to sign" for a file that might yet be
+/// withdrawn would invite a tap that leads nowhere. The order below is the rule.
+class DocumentStatusMapper {
+  const DocumentStatusMapper._();
+
+  static PlainStatus map({
+    required String? scanStatus,
+    required String? lifecycle,
+    String? notarisationStage,
+    bool isInvitation = false,
+  }) {
+    final ScanStatus? scan = ScanStatus.fromWire(scanStatus);
+
+    // An unrecognised scan value is not "cleared". Assuming the best about a value we do
+    // not understand is how an unscanned file reaches a notary.
+    if (scan == null) return PlainStatus.unknown;
+    if (scan == ScanStatus.pending) return PlainStatus.beingChecked;
+    if (scan == ScanStatus.infected) return PlainStatus.needsAnotherCopy;
+    if (scan == ScanStatus.error) {
+      // A scanner that failed has told us nothing about the file, so the honest status is
+      // the same as not having scanned it yet — with support attached, because unlike
+      // `pending` this one will not clear on its own.
+      return PlainStatus.unknown;
+    }
+
+    // Cleared. Now the document's own state.
+    if (isInvitation) return PlainStatus.invitedToSign;
+
+    final DocumentLifecycle? state = DocumentLifecycle.fromWire(lifecycle);
+    return switch (state) {
+      DocumentLifecycle.completed => PlainStatus.notarized,
+      DocumentLifecycle.expired => PlainStatus.expired,
+      DocumentLifecycle.cancelled => PlainStatus.cancelled,
+      DocumentLifecycle.pendingSignatures ||
+      DocumentLifecycle.partiallySigned => PlainStatus.readyToSign,
+      DocumentLifecycle.draft => _fromStage(notarisationStage),
+      null => PlainStatus.unknown,
+    };
+  }
+
+  /// A draft document's status comes from where its notarisation has got to.
+  static PlainStatus _fromStage(String? stage) {
+    final NotarisationStage? parsed = NotarisationStage.fromWire(stage);
+    return switch (parsed) {
+      // The server needs three words for "we are working on it"; the user needs one.
+      NotarisationStage.pending ||
+      NotarisationStage.quoteSent ||
+      NotarisationStage.confirmed => PlainStatus.waitingForNotary,
+      NotarisationStage.inSession => PlainStatus.waitingForNotary,
+      NotarisationStage.ended => PlainStatus.notarized,
+      NotarisationStage.declined ||
+      NotarisationStage.cancelled => PlainStatus.cancelled,
+      // A cleared draft with no notarisation yet is simply waiting — the user uploaded it
+      // and has not asked for anything, which is not an error and not unknown.
+      null =>
+        stage == null ? PlainStatus.waitingForNotary : PlainStatus.unknown,
+    };
+  }
+}
