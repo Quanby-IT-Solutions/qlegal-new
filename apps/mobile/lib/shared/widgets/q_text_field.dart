@@ -28,6 +28,8 @@ class QTextField extends StatelessWidget {
     this.onSubmitted,
     this.focusNode,
     this.maxLines = 1,
+    this.textCapitalization = TextCapitalization.none,
+    this.autocorrect = true,
   }) : assert(
          label != '',
          'SF-30: every field carries a visible, persistent label. A placeholder is not a label.',
@@ -36,6 +38,20 @@ class QTextField extends StatelessWidget {
          enabled || disabledReason != null,
          'SF-08: a disabled field must explain why it is unavailable and what to do.',
        );
+
+  /// How the keyboard capitalises. `words` for names, `none` for email and codes.
+  ///
+  /// Added by ONB-4, whose second criterion names it: a name field that starts lowercase
+  /// makes every user fix the first letter themselves, and a code field that capitalises
+  /// makes them fix it the other way.
+  final TextCapitalization textCapitalization;
+
+  /// Whether the platform may autocorrect.
+  ///
+  /// **Off for names, and this is not a nicety.** Autocorrect rewrites surnames it does
+  /// not recognise, which in practice means every surname that is not English — and the
+  /// name entered here goes on a notarial record.
+  final bool autocorrect;
 
   /// The persistent field label, from the LOC-1 catalogue. Never a placeholder standing
   /// in for a label — a placeholder disappears the moment the user types.
@@ -93,6 +109,8 @@ class QTextField extends StatelessWidget {
           enabled: enabled,
           obscureText: obscureText,
           keyboardType: keyboardType,
+          textCapitalization: textCapitalization,
+          autocorrect: autocorrect,
           textInputAction: textInputAction,
           inputFormatters: inputFormatters,
           autofillHints: autofillHints,

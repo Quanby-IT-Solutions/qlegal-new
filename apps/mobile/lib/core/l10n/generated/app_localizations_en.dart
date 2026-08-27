@@ -507,6 +507,47 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepChooseOption => 'Choose an option';
+
+  @override
+  String get onbYourNameTitle => 'What\'s your name?';
+
+  @override
+  String get onbYourNameIntro => 'Let\'s start with the basics.';
+
+  @override
+  String get onbFirstNameLabel => 'First name';
+
+  @override
+  String get onbFirstNameHint => 'Enter your first name';
+
+  @override
+  String get onbLastNameLabel => 'Last name';
+
+  @override
+  String get onbLastNameHint => 'Enter your last name';
+
+  @override
+  String get onbNameLegalNote =>
+      'Use the name exactly as it appears on your government-issued ID. It will appear on your notarial record.';
+
+  @override
+  String get onbNameErrorEmptyFirst =>
+      'Please enter your first name. We need it to match your ID later.';
+
+  @override
+  String get onbNameErrorEmptyLast =>
+      'Please enter your last name. We need it to match your ID later.';
+
+  @override
+  String get onbNameErrorCharacters =>
+      'Names can use letters, spaces, hyphens and apostrophes. Please remove anything else.';
+
+  @override
+  String get onbNameErrorTooLong =>
+      'That name is longer than we can store. Please shorten it.';
+
+  @override
+  String get onbStepYourName => 'Your name';
 }
 
 /// The translations for English (`en_XA`).
@@ -1038,4 +1079,46 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepChooseOption => '«Çĥôôšé áñ ôpţîôñ ng ang»';
+
+  @override
+  String get onbYourNameTitle => '«Ŵĥáţ\'š ÿôûř ñámé? ng ang»';
+
+  @override
+  String get onbYourNameIntro =>
+      '«Ļéţ\'š šţářţ ŵîţĥ ţĥé bášîçš. ng ang mga sa»';
+
+  @override
+  String get onbFirstNameLabel => '«Fîřšţ ñámé ng ang»';
+
+  @override
+  String get onbFirstNameHint => '«Éñţéř ÿôûř fîřšţ ñámé ng ang mga»';
+
+  @override
+  String get onbLastNameLabel => '«Ļášţ ñámé ng ang»';
+
+  @override
+  String get onbLastNameHint => '«Éñţéř ÿôûř ļášţ ñámé ng ang mga»';
+
+  @override
+  String get onbNameLegalNote =>
+      '«Ûšé ţĥé ñámé éxáçţļÿ áš îţ áppéářš ôñ ÿôûř ğôvéřñméñţ-îššûéð ÎÐ. Îţ ŵîļļ áppéář ôñ ÿôûř ñôţářîáļ řéçôřð. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get onbNameErrorEmptyFirst =>
+      '«Pļéášé éñţéř ÿôûř fîřšţ ñámé. Ŵé ñééð îţ ţô máţçĥ ÿôûř ÎÐ ļáţéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbNameErrorEmptyLast =>
+      '«Pļéášé éñţéř ÿôûř ļášţ ñámé. Ŵé ñééð îţ ţô máţçĥ ÿôûř ÎÐ ļáţéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbNameErrorCharacters =>
+      '«Ñáméš çáñ ûšé ļéţţéřš, špáçéš, ĥÿpĥéñš áñð ápôšţřôpĥéš. Pļéášé řémôvé áñÿţĥîñğ éļšé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbNameErrorTooLong =>
+      '«Ţĥáţ ñámé îš ļôñğéř ţĥáñ ŵé çáñ šţôřé. Pļéášé šĥôřţéñ îţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbStepYourName => '«Ÿôûř ñámé ng ang»';
 }

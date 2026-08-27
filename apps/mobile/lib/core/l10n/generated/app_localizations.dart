@@ -983,6 +983,78 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Choose an option'**
   String get onbStepChooseOption;
+
+  /// Annex A screen 4 — heading, verbatim (DES-33).
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s your name?'**
+  String get onbYourNameTitle;
+
+  /// Annex A screen 4 — the line beneath the heading, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s start with the basics.'**
+  String get onbYourNameIntro;
+
+  /// Annex A screen 4 — field label, verbatim. A visible, persistent label; the placeholder below is not a substitute (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get onbFirstNameLabel;
+
+  /// Annex A screen 4 — field placeholder, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your first name'**
+  String get onbFirstNameHint;
+
+  /// Annex A screen 4 — field label, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get onbLastNameLabel;
+
+  /// Annex A screen 4 — field placeholder, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your last name'**
+  String get onbLastNameHint;
+
+  /// ONB-4 AC 5 — states plainly why the name must match the ID. Annex A screen 4 does not draw this element although the criterion requires it (WN-028). Copy is Developer-authored pending the Copy Deck; it describes a consequence of the notarial process rather than making a legal assertion, so DES-32 is not engaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the name exactly as it appears on your government-issued ID. It will appear on your notarial record.'**
+  String get onbNameLegalNote;
+
+  /// ONB-4 — SF-19 pattern: what happened, why, what to do. Never blaming language. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your first name. We need it to match your ID later.'**
+  String get onbNameErrorEmptyFirst;
+
+  /// ONB-4 — as above, for the last-name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your last name. We need it to match your ID later.'**
+  String get onbNameErrorEmptyLast;
+
+  /// ONB-4 — mirrors the server rule in words the user can act on, rather than naming a pattern. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Names can use letters, spaces, hyphens and apostrophes. Please remove anything else.'**
+  String get onbNameErrorCharacters;
+
+  /// ONB-4 — the server's 255-character ceiling, stated as an action. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That name is longer than we can store. Please shorten it.'**
+  String get onbNameErrorTooLong;
+
+  /// ONB-4 — the step name in the onboarding progress indicator, verbatim from Annex A screen 4 ("4 Your name").
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get onbStepYourName;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -1113,3 +1113,40 @@ looks like in practice: the Developer chose bottom-right, and bottom-right is wh
 approved design puts its primary button. **DSG-1's answer should state where the affordance
 sits on a screen with a pinned action**, because reserving a gutter is a workaround for a
 placement nobody has approved.
+
+---
+
+## WN-028 — Annex A omits elements its own acceptance criteria require
+
+**Raised by:** ONB-1, ONB-4 · **TOR:** DES-01, DES-33, DES-36 · **Screens:** `01-welcome.png`, `04-your-name.png`
+
+**The pattern.** Twice now a binding Annex A sheet has not drawn an element that the same
+screen's acceptance criteria require. This is not a copy question and not a defect in
+either document; it is the two being written for different purposes, and it will recur.
+
+| Screen | Required by its own criterion | Drawn on the sheet |
+|---|---|---|
+| 1 — Welcome | AC 4: "a visually subordinate sign-in entry with a full-size touch target" | **No** |
+| 4 — Enter name | AC 5: a note stating the name must match the government ID and will appear on the notarial record | **No** |
+
+**Why it needs recording rather than just building.** DES-01 makes Annex A binding and
+DES-36 makes divergence from a binding reference an **S2 by definition**. A reviewer
+holding screen 4 beside the build will see a guidance card that is not on the sheet. That
+is a conformance finding unless it is recorded as an approved addition — and the criterion
+that required it is the argument for approving it.
+
+**What was built.** In both cases the criterion was followed and the element composed from
+FND-1's approved vocabulary — a tertiary control beneath the primary on screen 1, a tinted
+`QGuidanceSlot` beneath the fields on screen 4. Nothing new was invented visually.
+
+**On ONB-4's copy specifically.** The note is Developer-authored pending the Copy Deck. It
+describes a *consequence of the notarial process* — that the name goes on the record and
+should therefore match the ID — rather than making a legal assertion about the user's
+rights or the Client's obligations, so **DES-32 is not engaged**. If the Client reads it
+otherwise, it is a catalogue string and changing it is not a code change.
+
+**Recommendation.** Confirm both as approved additions, and — the more useful ask — have
+DSG-1 state where they sit, since "somewhere sensible" is what the Developer had to choose
+in the absence of a drawing. The same question is already open for the support affordance
+(`WN-017`) and its collision with pinned actions (`WN-027`); answering all three together
+would settle the pattern rather than the instances.

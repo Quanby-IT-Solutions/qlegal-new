@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 part 'app_router.g.dart';
@@ -32,6 +33,9 @@ class AppRoutes {
 
   /// ONB-3 — Annex A screen 3.
   static const chooseOption = '/onboarding/choose-option';
+
+  /// ONB-4 — Annex A screen 4.
+  static const yourName = '/onboarding/your-name';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -73,7 +77,8 @@ GoRouter appRouter(Ref ref) {
       final isOnWelcome =
           state.matchedLocation == AppRoutes.welcome ||
           state.matchedLocation == AppRoutes.howItWorks ||
-          state.matchedLocation == AppRoutes.chooseOption;
+          state.matchedLocation == AppRoutes.chooseOption ||
+          state.matchedLocation == AppRoutes.yourName;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -139,11 +144,16 @@ GoRouter appRouter(Ref ref) {
               await ref
                   .read(onboardingIntentControllerProvider.notifier)
                   .choose(intent);
-              if (context.mounted) context.go(AppRoutes.onboarding);
+              if (context.mounted) context.go(AppRoutes.yourName);
             },
             onBack: () => context.go(AppRoutes.howItWorks),
           ),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.yourName,
+        name: AppRoutes.yourName,
+        builder: (context, state) => const YourNameRoute(),
       ),
       GoRoute(
         path: AppRoutes.onboarding,

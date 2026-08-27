@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/onboarding/domain/name_validation.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
+/// ONB-4 — FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19, Annex A screen 4.
+void main() {
+  late RecordingAnalyticsSink sink;
+  late AnalyticsService analytics;
+
+  setUp(() {
+    sink = RecordingAnalyticsSink();
+    analytics = AnalyticsService(
+      sink: sink,
+      consent: AnalyticsConsent.unknown,
+      releaseTag: const ReleaseTag(
+        version: '1.0.0',
+        build: '1',
+        environment: 'test',
+      ),
+    );
+  });
+
+  Widget screen({
+    void Function(String, String)? onContinue,
+    void Function(String, String)? onChanged,
+    String first = '',
+    String last = '',
+  }) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: analytics,
+      child: YourNameScreen(
+        onContinue: onContinue ?? (String _, String _) {},
+        onBack: () {},
+        onChanged: onChanged,
+        initialFirstName: first,
+        initialLastName: last,
+      ),
+    ),
+  );
+
+  group('ONB4-T01 — the name rules mirror the published contract', () {
+    test('real Philippine names are accepted', () {
+      // The rule the server publishes is `^[\p{L}\s'.-]+$` in
+      // packages/contracts/src/modules/v1/auth-profile/auth-profile.schema.ts.
+      // An ASCII-only client rule is a defect that shows up only for the people it
+      // excludes.
+      for (final String name in <String>[
+        'Juan',
+        'Dela Cruz',
+        "O'Brien",
+        'Peña',
+        'Ñuñez',
+        'Dela Cruz-Reyes',
+        'Jose Ma.',
+      ]) {
+        expect(NameValidator.validate(name), isNull, reason: name);
+      }
+    });
+
+    test('what the server would refuse, the client refuses the same way', () {
+      expect(
+        NameValidator.validate('Juan123'),
+        NameProblem.disallowedCharacters,
+      );
+      expect(
+        NameValidator.validate('<script>'),
+        NameProblem.disallowedCharacters,
+      );
+      expect(
+        NameValidator.validate('juan@example.ph'),
+        NameProblem.disallowedCharacters,
+      );
+      expect(
+        NameValidator.validate('a' * (NameValidator.maxLength + 1)),
+        NameProblem.tooLong,
+      );
+    });
+
+    test('whitespace-only is empty, not "disallowed"', () {
+      expect(NameValidator.validate(''), NameProblem.empty);
+      expect(
+        NameValidator.validate('   '),
+        NameProblem.empty,
+        reason:
+            'telling someone their space bar contains illegal characters helps nobody',
+      );
+    });
+
+    test('the ceiling is the server\'s, exactly', () {
+      expect(NameValidator.maxLength, 255);
+      expect(NameValidator.validate('a' * 255), isNull);
+    });
+  });
+
+  group('ONB4-T02 — the screen matches Annex A (AC 1)', () {
+    testWidgets('two labelled single-column fields, verbatim', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      expect(find.text("What's your name?"), findsOneWidget);
+      expect(find.text("Let's start with the basics."), findsOneWidget);
+      expect(find.text('First name'), findsOneWidget);
+      expect(find.text('Enter your first name'), findsOneWidget);
+      expect(find.text('Last name'), findsOneWidget);
+      expect(find.text('Enter your last name'), findsOneWidget);
+      expect(find.byType(QTextField), findsNWidgets(2));
+    });
+
+    testWidgets('no middle name or suffix — explicitly out of scope', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      expect(find.textContaining('Middle'), findsNothing);
+      expect(find.textContaining('Suffix'), findsNothing);
+    });
+
+    testWidgets('the keyboard is configured for names (AC 2)', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      for (final QTextField field in tester.widgetList<QTextField>(
+        find.byType(QTextField),
+      )) {
+        expect(field.keyboardType, TextInputType.name);
+        expect(field.textCapitalization, TextCapitalization.words);
+        expect(
+          field.autocorrect,
+          isFalse,
+          reason:
+              'autocorrect rewrites surnames it does not recognise, and this one goes on '
+              'a notarial record',
+        );
+      }
+    });
+  });
+
+  group('ONB4-T03 — validated on submit, never per keystroke (AC 3)', () {
+    testWidgets('typing rubbish shows nothing until Continue is pressed', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'Juan123');
+      await tester.pump();
+
+      expect(
+        find.textContaining('Names can use letters'),
+        findsNothing,
+        reason:
+            'a field that turns red while someone is still typing their own name tells '
+            'them they are wrong before they have finished being right',
+      );
+    });
+
+    testWidgets('empty submit shows a plain-language error beneath the field', (
+      WidgetTester tester,
+    ) async {
+      bool advanced = false;
+      await tester.pumpWidget(
+        screen(onContinue: (String _, String _) => advanced = true),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(advanced, isFalse);
+      expect(
+        find.textContaining('Please enter your first name'),
+        findsOneWidget,
+      );
+      // SF-19: what happened → why → what to do, and never blaming language.
+      expect(find.textContaining('invalid'), findsNothing);
+      expect(find.textContaining('failed'), findsNothing);
+    });
+
+    testWidgets('the error carries an icon, not colour alone (SF-06, SF-07)', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byIcon(Icons.error_outline),
+        findsWidgets,
+        reason:
+            'colour alone fails SF-07 outright, and fails anyone reading in greyscale or '
+            'with a colour-vision difference',
+      );
+    });
+
+    testWidgets(
+      'disallowed characters are named in words the user can act on',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(screen());
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField).first, 'Juan123');
+        await tester.enterText(find.byType(TextField).last, 'Dela Cruz');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('letters, spaces, hyphens'), findsOneWidget);
+        // The pattern itself is never shown — a regex is not plain language.
+        expect(find.textContaining(r'\p{L}'), findsNothing);
+      },
+    );
+
+    testWidgets('valid input advances, trimmed', (WidgetTester tester) async {
+      String? gotFirst;
+      String? gotLast;
+      await tester.pumpWidget(
+        screen(
+          onContinue: (String f, String l) {
+            gotFirst = f;
+            gotLast = l;
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, '  Juan  ');
+      await tester.enterText(find.byType(TextField).last, 'Dela Cruz');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(gotFirst, 'Juan');
+      expect(gotLast, 'Dela Cruz');
+    });
+  });
+
+  group('ONB4-T04 — entered values persist (FR-ON-RES-02)', () {
+    testWidgets('restored values are shown', (WidgetTester tester) async {
+      await tester.pumpWidget(screen(first: 'Juan', last: 'Dela Cruz'));
+      await tester.pump();
+
+      expect(find.text('Juan'), findsOneWidget);
+      expect(find.text('Dela Cruz'), findsOneWidget);
+    });
+
+    testWidgets('every edit is reported, not only on leaving', (
+      WidgetTester tester,
+    ) async {
+      final List<String> saves = <String>[];
+      await tester.pumpWidget(
+        screen(onChanged: (String f, String l) => saves.add('$f|$l')),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'Juan');
+      await tester.pump();
+
+      expect(
+        saves.last,
+        'Juan|',
+        reason:
+            'a draft saved only on a deliberate exit survives exactly the case where it '
+            'was not needed — the app can be backgrounded and killed',
+      );
+    });
+  });
+
+  group(
+    'ONB4-T05 — the legal note is stated before proof is asked for (AC 5)',
+    () {
+      testWidgets('it names the ID and the notarial record', (
+        WidgetTester tester,
+      ) async {
+        await tester.pumpWidget(screen());
+        await tester.pump();
+
+        expect(find.textContaining('government-issued ID'), findsOneWidget);
+        expect(find.textContaining('notarial record'), findsOneWidget);
+      });
+    },
+  );
+
+  group('ONB4-T06 — the funnel records step 4, and every scale holds', () {
+    testWidgets('mounting reports step 4', (WidgetTester tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final Map<String, Object> viewed = sink.payloads.firstWhere(
+        (Map<String, Object> p) => p['event'] == 'step_viewed',
+      );
+      expect(viewed, containsPair('step', 'your_name'));
+      expect(viewed, containsPair('step_index', 4));
+    });
+
+    testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'onb-4/your-name',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) =>
+            YourNameScreen(onContinue: (String _, String _) {}, onBack: () {}),
+      );
+    });
+
+    testWidgets('and with values restored, which is the taller layout', (
+      WidgetTester tester,
+    ) async {
+      // Named for what it shows. The harness renders; it cannot tap, so it cannot reach
+      // the submitted state — an evidence file called "-error" that shows no error is
+      // worse than no file. The error state's own scale behaviour belongs to
+      // `QTextField`, which FND-1 already puts through this harness with `errorText` set.
+      await SnapshotHarness.verify(
+        tester,
+        name: 'onb-4/your-name-prefilled',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => YourNameScreen(
+          onContinue: (String _, String _) {},
+          onBack: () {},
+          initialFirstName: 'Juan123',
+        ),
+      );
+    });
+
+    testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await SnapshotHarness.verifyPseudoLocalised(
+        tester,
+        name: 'onb-4/your-name-pseudo',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) =>
+            YourNameScreen(onContinue: (String _, String _) {}, onBack: () {}),
+      );
+    });
+  });
+}

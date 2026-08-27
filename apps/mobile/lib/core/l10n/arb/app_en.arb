@@ -797,4 +797,65 @@
   "@onbStepChooseOption": {
     "description": "ONB-3 — the step name in the onboarding progress indicator, verbatim from Annex A screen 3 (\"3 Choose an option\")."
   }
+,
+
+  "onbYourNameTitle": "What's your name?",
+  "@onbYourNameTitle": {
+    "description": "Annex A screen 4 — heading, verbatim (DES-33)."
+  },
+
+  "onbYourNameIntro": "Let's start with the basics.",
+  "@onbYourNameIntro": {
+    "description": "Annex A screen 4 — the line beneath the heading, verbatim."
+  },
+
+  "onbFirstNameLabel": "First name",
+  "@onbFirstNameLabel": {
+    "description": "Annex A screen 4 — field label, verbatim. A visible, persistent label; the placeholder below is not a substitute (SF-30)."
+  },
+
+  "onbFirstNameHint": "Enter your first name",
+  "@onbFirstNameHint": {
+    "description": "Annex A screen 4 — field placeholder, verbatim."
+  },
+
+  "onbLastNameLabel": "Last name",
+  "@onbLastNameLabel": {
+    "description": "Annex A screen 4 — field label, verbatim."
+  },
+
+  "onbLastNameHint": "Enter your last name",
+  "@onbLastNameHint": {
+    "description": "Annex A screen 4 — field placeholder, verbatim."
+  },
+
+  "onbNameLegalNote": "Use the name exactly as it appears on your government-issued ID. It will appear on your notarial record.",
+  "@onbNameLegalNote": {
+    "description": "ONB-4 AC 5 — states plainly why the name must match the ID. Annex A screen 4 does not draw this element although the criterion requires it (WN-028). Copy is Developer-authored pending the Copy Deck; it describes a consequence of the notarial process rather than making a legal assertion, so DES-32 is not engaged."
+  },
+
+  "onbNameErrorEmptyFirst": "Please enter your first name. We need it to match your ID later.",
+  "@onbNameErrorEmptyFirst": {
+    "description": "ONB-4 — SF-19 pattern: what happened, why, what to do. Never blaming language. Developer-authored pending the Copy Deck."
+  },
+
+  "onbNameErrorEmptyLast": "Please enter your last name. We need it to match your ID later.",
+  "@onbNameErrorEmptyLast": {
+    "description": "ONB-4 — as above, for the last-name field."
+  },
+
+  "onbNameErrorCharacters": "Names can use letters, spaces, hyphens and apostrophes. Please remove anything else.",
+  "@onbNameErrorCharacters": {
+    "description": "ONB-4 — mirrors the server rule in words the user can act on, rather than naming a pattern. Developer-authored pending the Copy Deck."
+  },
+
+  "onbNameErrorTooLong": "That name is longer than we can store. Please shorten it.",
+  "@onbNameErrorTooLong": {
+    "description": "ONB-4 — the server's 255-character ceiling, stated as an action. Developer-authored pending the Copy Deck."
+  },
+
+  "onbStepYourName": "Your name",
+  "@onbStepYourName": {
+    "description": "ONB-4 — the step name in the onboarding progress indicator, verbatim from Annex A screen 4 (\"4 Your name\")."
+  }
 }

@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/onboarding/domain/name_validation.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Annex A screen 4 — Enter name (FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19).
+///
+/// The first screen that collects anything, so it is the first that can lose something.
+/// Three obligations follow from that and none of them is optional:
+///
+/// * **Validate on submit, never per keystroke** (technical note, AC 3). A field that
+///   turns red while someone is still typing their own name is telling them they are
+///   wrong before they have finished being right.
+/// * **Errors are icon *and* text** (SF-06, SF-07) — `QTextField` carries that, so the
+///   screen supplies words and not a colour.
+/// * **Entered values persist across back** (FR-ON-RES-02), through FND-6's `DraftStore`.
+///
+/// The name rules are mirrored from the published `/api/v1` contract rather than invented
+/// — see [NameValidator], and the reason it matters.
+class YourNameScreen extends StatefulWidget {
+  const YourNameScreen({
+    super.key,
+    required this.onContinue,
+    required this.onBack,
+    this.initialFirstName = '',
+    this.initialLastName = '',
+    this.onChanged,
+  });
+
+  /// Called with the validated names.
+  final void Function(String firstName, String lastName) onContinue;
+
+  final VoidCallback onBack;
+
+  /// Restored from the draft store (FR-ON-RES-02).
+  final String initialFirstName;
+  final String initialLastName;
+
+  /// Reports every edit so the caller can persist it. Called on change rather than on
+  /// leave: "back" is not the only way off a screen — the app can be killed.
+  final void Function(String firstName, String lastName)? onChanged;
+
+  /// Where Annex A puts Qee writing. Reserved and empty until open item #13 (`WN-025`).
+  static const double mascotHeight = 190;
+
+  @override
+  State<YourNameScreen> createState() => _YourNameScreenState();
+}
+
+class _YourNameScreenState extends State<YourNameScreen> {
+  late final TextEditingController _first = TextEditingController(
+    text: widget.initialFirstName,
+  );
+  late final TextEditingController _last = TextEditingController(
+    text: widget.initialLastName,
+  );
+  final FocusNode _firstFocus = FocusNode();
+  final FocusNode _lastFocus = FocusNode();
+
+  NameProblem? _firstProblem;
+  NameProblem? _lastProblem;
+
+  /// Nothing is shown as wrong until the user has said they are finished (AC 3).
+  bool _submitted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _first.addListener(_report);
+    _last.addListener(_report);
+  }
+
+  void _report() => widget.onChanged?.call(_first.text, _last.text);
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _last.dispose();
+    _firstFocus.dispose();
+    _lastFocus.dispose();
+    super.dispose();
+  }
+
+  String? _messageFor(NameProblem? problem, {required bool isFirst}) {
+    if (!_submitted || problem == null) return null;
+    final AppL10n l10n = context.l10n;
+    return switch (problem) {
+      NameProblem.empty =>
+        isFirst ? l10n.onbNameErrorEmptyFirst : l10n.onbNameErrorEmptyLast,
+      NameProblem.disallowedCharacters => l10n.onbNameErrorCharacters,
+      NameProblem.tooLong => l10n.onbNameErrorTooLong,
+    };
+  }
+
+  void _submit() {
+    final NameProblem? first = NameValidator.validate(_first.text);
+    final NameProblem? last = NameValidator.validate(_last.text);
+
+    setState(() {
+      _submitted = true;
+      _firstProblem = first;
+      _lastProblem = last;
+    });
+
+    if (first != null) {
+      // Focus follows the first problem, so a screen-reader user is taken to the field
+      // the message is about rather than told that something, somewhere, is wrong.
+      _firstFocus.requestFocus();
+      QSemantics.announce(context, _messageFor(first, isFirst: true)!);
+      return;
+    }
+    if (last != null) {
+      _lastFocus.requestFocus();
+      QSemantics.announce(context, _messageFor(last, isFirst: false)!);
+      return;
+    }
+
+    widget.onContinue(_first.text.trim(), _last.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'onboarding',
+      step: 'your_name',
+      index: 4,
+      count: 10,
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: QStepProgressBar(
+                  currentStep: 4,
+                  totalSteps: 10,
+                  stepLabel: l10n.onbStepYourName,
+                  showStepLabel: false,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: QFormLayout(
+                  primaryAction: QButton.primary(
+                    label: l10n.onbContinueAction,
+                    onPressed: _submit,
+                    icon: Icons.arrow_forward,
+                    analyticsAction: 'continue_from_your_name',
+                  ),
+                  children: <Widget>[
+                    Text(
+                      l10n.onbYourNameTitle,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      l10n.onbYourNameIntro,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const Center(
+                      child: QMascotSlot(
+                        pose: QeePose.writing,
+                        height: YourNameScreen.mascotHeight,
+                        semantics: QImageSemantics.decorative(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Single column (DES-22, SF-12). Names are not a two-column form.
+                    QTextField(
+                      label: l10n.onbFirstNameLabel,
+                      hintText: l10n.onbFirstNameHint,
+                      controller: _first,
+                      focusNode: _firstFocus,
+                      errorText: _messageFor(_firstProblem, isFirst: true),
+                      keyboardType: TextInputType.name,
+                      textCapitalization: TextCapitalization.words,
+                      // Autocorrect rewrites surnames it does not recognise, and this one
+                      // goes on a notarial record (AC 2).
+                      autocorrect: false,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const <String>[AutofillHints.givenName],
+                      onSubmitted: (_) => _lastFocus.requestFocus(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QTextField(
+                      label: l10n.onbLastNameLabel,
+                      hintText: l10n.onbLastNameHint,
+                      controller: _last,
+                      focusNode: _lastFocus,
+                      errorText: _messageFor(_lastProblem, isFirst: false),
+                      keyboardType: TextInputType.name,
+                      textCapitalization: TextCapitalization.words,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const <String>[AutofillHints.familyName],
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // AC 5 — said before the user is asked to prove it, not after.
+                    QGuidanceSlot(
+                      message: l10n.onbNameLegalNote,
+                      tone: QCardTone.tinted,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
