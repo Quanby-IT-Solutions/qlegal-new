@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -93,6 +93,20 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
+function parseCalendarDateParam(value: string | null): Date | undefined {
+	if (!value) return undefined
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+	if (!match) return undefined
+	const year = Number(match[1])
+	const month = Number(match[2])
+	const day = Number(match[3])
+	const date = new Date(year, month - 1, day)
+	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+		return undefined
+	}
+	return date
+}
+
 export type { AppointmentRowModel }
 
 function AppointmentStatusMobileFilter({
@@ -159,6 +173,7 @@ function AppointmentStatusMobileFilter({
 
 export function AppointmentsContent() {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -187,6 +202,10 @@ export function AppointmentsContent() {
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
+	const requestedCalendarDate = React.useMemo(
+		() => parseCalendarDateParam(searchParams.get("date")),
+		[searchParams]
+	)
 
 	const clientRenderLayout: ClientAppointmentsLayout =
 		isMobile && layout === "grid" ? "list" : layout
@@ -398,6 +417,7 @@ export function AppointmentsContent() {
 				) : clientRenderLayout === "calendar" ? (
 					<ClientAppointmentsCalendar
 						appointments={appointments}
+						initialSelectedDate={requestedCalendarDate}
 						kycVerified={kycVerified}
 						layout={clientRenderLayout}
 						onLayoutChange={handleLayoutChange}
@@ -501,6 +521,7 @@ export function AppointmentsContent() {
 					) : enpRenderLayout === "calendar" ? (
 						<EnpAppointmentsCalendar
 							appointments={appointments}
+							initialSelectedDate={requestedCalendarDate}
 							layout={enpRenderLayout}
 							onLayoutChange={handleEnpLayoutChange}
 							onConfirm={handleConfirm}

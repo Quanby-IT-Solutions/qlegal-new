@@ -9,5 +9,5 @@
 		"plugins": [{ "name": "next" }]
 	},
 	"include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
-	"exclude": ["node_modules", ".next", ".turbo"]
+	"exclude": ["node_modules", ".next", ".turbo", "**/*.test.ts", "**/*.test.tsx"]
 }

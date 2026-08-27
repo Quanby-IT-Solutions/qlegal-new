@@ -40,12 +40,9 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
 import {
-	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
-	finalizeDoconchainPlotLinkForClient,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
-	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import {
@@ -1698,8 +1695,6 @@ export class QuicksignService {
 				projectOwnerEmail: enp.email,
 			})
 
-		const looksLikeSignLink = isDoconchainPlotLinkRecreateWorthyError
-
 		try {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
@@ -1745,14 +1740,11 @@ export class QuicksignService {
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
 				try {
 					await ensurePlotSignersOnProject(activeUuid)
-					plotLink = finalizeDoconchainPlotLinkForClient(await mintPlotLink(activeUuid), enp.email)
-					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
-						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
-					}
+					plotLink = await mintPlotLink(activeUuid)
 					break
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
-					if (!looksLikeSignLink(firstMsg)) throw firstErr
+					if (!isDoconchainPlotLinkRecreateWorthyError(firstMsg)) throw firstErr
 					if (attempt >= maxPlotAttempts - 1) throw firstErr
 
 					this.log.warn(
