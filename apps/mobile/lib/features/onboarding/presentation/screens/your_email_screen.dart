@@ -1,0 +1,275 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/email_validation.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Annex A screen 5 — Enter email (FR-ON-05, SF-19).
+///
+/// Email is the account anchor, so this screen has one job beyond collecting it: **a
+/// duplicate address must be a door, not a wall.** AC 3 is explicit — "routed to sign-in
+/// with the address pre-filled … never a bare error" — which is why an existing account is
+/// modelled as an *outcome* rather than a failure. Putting it on the error surface would
+/// make the commonest reason a returning user gets stuck look like something they did
+/// wrong.
+class YourEmailScreen extends StatefulWidget {
+  const YourEmailScreen({
+    super.key,
+    required this.onSubmit,
+    required this.onBack,
+    required this.onAdvance,
+    required this.onSignInWith,
+    this.initialEmail = '',
+    this.onChanged,
+  });
+
+  /// Submits the address. ONB-5 owns the outcome; the transport is AUTH-1's.
+  final Future<EmailSubmission> Function(String email) onSubmit;
+
+  final VoidCallback onBack;
+
+  /// A new address was accepted and verification triggered — go to ONB-6.
+  final VoidCallback onAdvance;
+
+  /// The address already has an account — go to sign-in, pre-filled.
+  final ValueChanged<String> onSignInWith;
+
+  final String initialEmail;
+  final void Function(String email)? onChanged;
+
+  /// Where Annex A puts Qee with an envelope. Reserved and empty until #13 (`WN-025`).
+  static const double mascotHeight = 190;
+
+  @override
+  State<YourEmailScreen> createState() => _YourEmailScreenState();
+}
+
+class _YourEmailScreenState extends State<YourEmailScreen> {
+  late final TextEditingController _email = TextEditingController(
+    text: widget.initialEmail,
+  );
+  final FocusNode _focus = FocusNode();
+
+  EmailProblem? _problem;
+  QFailure? _failure;
+  String? _duplicateOf;
+  bool _submitted = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _email.addListener(() => widget.onChanged?.call(_email.text));
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  String? get _message {
+    if (!_submitted || _problem == null) return null;
+    return switch (_problem!) {
+      EmailProblem.empty => context.l10n.onbEmailErrorEmpty,
+      EmailProblem.incomplete => context.l10n.onbEmailErrorIncomplete,
+    };
+  }
+
+  Future<void> _submit() async {
+    final EmailProblem? problem = EmailValidator.validate(_email.text);
+    setState(() {
+      _submitted = true;
+      _problem = problem;
+      _failure = null;
+      _duplicateOf = null;
+    });
+
+    if (problem != null) {
+      _focus.requestFocus();
+      QSemantics.announce(context, _message!);
+      return;
+    }
+
+    setState(() => _busy = true);
+    final EmailSubmission result = await widget.onSubmit(
+      EmailValidator.normalise(_email.text),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+
+    switch (result) {
+      case EmailAccepted():
+        widget.onAdvance();
+      case EmailAlreadyRegistered(:final String email):
+        // Not an error state. The screen changes shape to offer the other door.
+        setState(() => _duplicateOf = email);
+        QSemantics.announce(
+          context,
+          context.l10n.onbEmailAlreadyRegisteredBody,
+        );
+      case EmailSubmissionFailed(:final QFailure failure):
+        setState(() => _failure = failure);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String? duplicate = _duplicateOf;
+
+    return QAnalyticsStep(
+      flow: 'onboarding',
+      step: 'your_email',
+      index: 5,
+      count: 10,
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: QStepProgressBar(
+                  currentStep: 5,
+                  totalSteps: 10,
+                  stepLabel: l10n.onbStepYourEmail,
+                  showStepLabel: false,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.sm),
+                  child: QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: QFormLayout(
+                  primaryAction: QButton.primary(
+                    label: l10n.onbContinueAction,
+                    onPressed: _busy ? null : _submit,
+                    icon: Icons.arrow_forward,
+                    isLoading: _busy,
+                    loadingLabel: l10n.shellLoadingLabel,
+                    disabledReason: _busy ? l10n.shellLoadingBody : null,
+                    analyticsAction: 'continue_from_your_email',
+                  ),
+                  children: <Widget>[
+                    Text(
+                      l10n.onbYourEmailTitle,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      l10n.onbYourEmailIntro,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const Center(
+                      child: QMascotSlot(
+                        pose: QeePose.envelope,
+                        height: YourEmailScreen.mascotHeight,
+                        semantics: QImageSemantics.decorative(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    QTextField(
+                      label: l10n.onbEmailLabel,
+                      hintText: l10n.onbEmailHint,
+                      controller: _email,
+                      focusNode: _focus,
+                      errorText: _message,
+                      keyboardType: TextInputType.emailAddress,
+                      // An address is not a sentence: capitalising it and correcting it
+                      // are both ways of changing something the user typed correctly.
+                      textCapitalization: TextCapitalization.none,
+                      autocorrect: false,
+                      autofillHints: const <String>[AutofillHints.email],
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                    ),
+
+                    if (duplicate != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      _AlreadyRegistered(
+                        email: duplicate,
+                        onSignIn: () => widget.onSignInWith(duplicate),
+                      ),
+                    ],
+
+                    if (_failure != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      QErrorView(failure: _failure!, onRetry: _submit),
+                    ],
+
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The other door (AC 3). Deliberately not an error surface.
+class _AlreadyRegistered extends StatelessWidget {
+  const _AlreadyRegistered({required this.email, required this.onSignIn});
+
+  final String email;
+  final VoidCallback onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      explicitChildNodes: true,
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              l10n.onbEmailAlreadyRegisteredTitle,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.onbEmailAlreadyRegisteredBody,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            QButton.primary(
+              label: l10n.onbEmailSignInInstead,
+              onPressed: onSignIn,
+              analyticsAction: 'sign_in_after_duplicate_email',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

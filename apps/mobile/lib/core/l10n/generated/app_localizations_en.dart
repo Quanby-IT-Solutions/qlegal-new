@@ -548,6 +548,34 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepYourName => 'Your name';
+
+  @override
+  String get onbYourEmailTitle => 'What\'s your email?';
+
+  @override
+  String get onbYourEmailIntro =>
+      'We\'ll use your email to secure your account and send important updates.';
+
+  @override
+  String get onbEmailErrorEmpty =>
+      'Please enter your email address. We\'ll send your verification message there.';
+
+  @override
+  String get onbEmailErrorIncomplete =>
+      'That email address doesn\'t look complete. It should look like juan@email.com.';
+
+  @override
+  String get onbEmailAlreadyRegisteredTitle => 'You already have an account';
+
+  @override
+  String get onbEmailAlreadyRegisteredBody =>
+      'This email is already registered. Sign in instead and we\'ll pick up where you left off.';
+
+  @override
+  String get onbEmailSignInInstead => 'Sign in instead';
+
+  @override
+  String get onbStepYourEmail => 'Your email';
 }
 
 /// The translations for English (`en_XA`).
@@ -1121,4 +1149,33 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepYourName => '«Ÿôûř ñámé ng ang»';
+
+  @override
+  String get onbYourEmailTitle => '«Ŵĥáţ\'š ÿôûř émáîļ? ng ang mga»';
+
+  @override
+  String get onbYourEmailIntro =>
+      '«Ŵé\'ļļ ûšé ÿôûř émáîļ ţô šéçûřé ÿôûř áççôûñţ áñð šéñð împôřţáñţ ûpðáţéš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbEmailErrorEmpty =>
+      '«Pļéášé éñţéř ÿôûř émáîļ áððřéšš. Ŵé\'ļļ šéñð ÿôûř véřîfîçáţîôñ méššáğé ţĥéřé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbEmailErrorIncomplete =>
+      '«Ţĥáţ émáîļ áððřéšš ðôéšñ\'ţ ļôôķ çômpļéţé. Îţ šĥôûļð ļôôķ ļîķé ĵûáñ@émáîļ.çôm. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbEmailAlreadyRegisteredTitle =>
+      '«Ÿôû áļřéáðÿ ĥávé áñ áççôûñţ ng ang mga»';
+
+  @override
+  String get onbEmailAlreadyRegisteredBody =>
+      '«Ţĥîš émáîļ îš áļřéáðÿ řéğîšţéřéð. Šîğñ îñ îñšţéáð áñð ŵé\'ļļ pîçķ ûp ŵĥéřé ÿôû ļéfţ ôff. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbEmailSignInInstead => '«Šîğñ îñ îñšţéáð ng ang»';
+
+  @override
+  String get onbStepYourEmail => '«Ÿôûř émáîļ ng ang»';
 }

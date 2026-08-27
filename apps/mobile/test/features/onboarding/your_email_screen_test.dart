@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/email_validation.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
+/// ONB-5 — FR-ON-05, SF-19, Annex A screen 5.
+void main() {
+  late RecordingAnalyticsSink sink;
+  late AnalyticsService analytics;
+
+  setUp(() {
+    sink = RecordingAnalyticsSink();
+    analytics = AnalyticsService(
+      sink: sink,
+      consent: AnalyticsConsent.unknown,
+      releaseTag: const ReleaseTag(
+        version: '1.0.0',
+        build: '1',
+        environment: 'test',
+      ),
+    );
+  });
+
+  Widget screen({
+    Future<EmailSubmission> Function(String)? onSubmit,
+    VoidCallback? onAdvance,
+    ValueChanged<String>? onSignInWith,
+    String initial = '',
+  }) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: AnalyticsScope(
+      service: analytics,
+      child: YourEmailScreen(
+        initialEmail: initial,
+        onSubmit:
+            onSubmit ?? (String _) async => const EmailSubmission.accepted(),
+        onAdvance: onAdvance ?? () {},
+        onSignInWith: onSignInWith ?? (String _) {},
+        onBack: () {},
+      ),
+    ),
+  );
+
+  group(
+    'ONB5-T01 — validation is permissive, because the server is authoritative',
+    () {
+      test('addresses people actually have are accepted', () {
+        for (final String email in <String>[
+          'juan@example.ph',
+          'juan.dela.cruz@example.com.ph',
+          'juan+notary@example.ph',
+          "o'brien@example.ie",
+          'juan_123@sub.domain.example',
+        ]) {
+          expect(
+            EmailValidator.validate(email),
+            isNull,
+            reason:
+                '$email is valid; a client rule stricter than the server rejects accounts '
+                'that would have worked',
+          );
+        }
+      });
+
+      test('only what is plainly incomplete is refused', () {
+        expect(EmailValidator.validate(''), EmailProblem.empty);
+        expect(EmailValidator.validate('   '), EmailProblem.empty);
+        expect(EmailValidator.validate('juan'), EmailProblem.incomplete);
+        expect(EmailValidator.validate('juan@'), EmailProblem.incomplete);
+        expect(
+          EmailValidator.validate('juan@example'),
+          EmailProblem.incomplete,
+        );
+        expect(EmailValidator.validate('@example.ph'), EmailProblem.incomplete);
+        expect(
+          EmailValidator.validate('a b@example.ph'),
+          EmailProblem.incomplete,
+        );
+      });
+
+      test('normalising makes the account anchor stable', () {
+        expect(
+          EmailValidator.normalise('  Juan@Example.PH '),
+          'juan@example.ph',
+        );
+        // Treating Juan@ and juan@ as two people is how duplicate accounts get made —
+        // which is the outcome AC 3 exists to prevent.
+        expect(
+          EmailValidator.normalise('JUAN@EXAMPLE.PH'),
+          EmailValidator.normalise('juan@example.ph'),
+        );
+      });
+    },
+  );
+
+  group('ONB5-T02 — the duplicate signal is the backend\'s own', () {
+    test('Better Auth\'s code and message are both recognised', () {
+      // apps/web/features/landing/lib/operator-landing-auth.ts detects it the same way,
+      // so the two clients agree about what a duplicate looks like.
+      expect(
+        DuplicateAccountSignal.matches(errorCode: DuplicateAccountSignal.code),
+        isTrue,
+      );
+      expect(
+        DuplicateAccountSignal.matches(errorCode: 'USER_ALREADY_EXISTS'),
+        isTrue,
+      );
+      expect(
+        DuplicateAccountSignal.matches(
+          message: 'A user with this email already exists',
+        ),
+        isTrue,
+      );
+    });
+
+    test('unrelated failures are not mistaken for duplicates', () {
+      expect(
+        DuplicateAccountSignal.matches(errorCode: 'INVALID_EMAIL'),
+        isFalse,
+      );
+      expect(
+        DuplicateAccountSignal.matches(message: 'Network unreachable'),
+        isFalse,
+      );
+      expect(DuplicateAccountSignal.matches(), isFalse);
+    });
+  });
+
+  group('ONB5-T03 — the screen matches Annex A (AC 1)', () {
+    testWidgets('one field, and copy that says why', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      expect(find.text("What's your email?"), findsOneWidget);
+      expect(
+        find.text(
+          "We'll use your email to secure your account and send important updates.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Email address'), findsOneWidget);
+      expect(find.byType(QTextField), findsOneWidget);
+    });
+
+    testWidgets('the keyboard is configured for an address', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final QTextField field = tester.widget<QTextField>(
+        find.byType(QTextField),
+      );
+      expect(field.keyboardType, TextInputType.emailAddress);
+      expect(field.textCapitalization, TextCapitalization.none);
+      expect(
+        field.autocorrect,
+        isFalse,
+        reason:
+            'an address is not a sentence; capitalising and correcting it both change '
+            'something the user typed correctly',
+      );
+    });
+  });
+
+  group('ONB5-T04 — a malformed address teaches (AC 2)', () {
+    testWidgets('the approved plain pattern, by example', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'juan');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          "That email address doesn't look complete. It should look like juan@email.com.",
+        ),
+        findsOneWidget,
+      );
+      // Teaches rather than scolds (SF-19).
+      expect(find.textContaining('invalid'), findsNothing);
+      expect(find.textContaining('Error'), findsNothing);
+    });
+
+    testWidgets('nothing is shown while the user is still typing', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'ju');
+      await tester.pump();
+
+      expect(find.textContaining("doesn't look complete"), findsNothing);
+    });
+
+    testWidgets('a malformed address never reaches the backend', (
+      WidgetTester tester,
+    ) async {
+      final List<String> submitted = <String>[];
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email) async {
+            submitted.add(email);
+            return const EmailSubmission.accepted();
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'juan@');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(submitted, isEmpty);
+    });
+  });
+
+  group('ONB5-T05 — a duplicate is a door, not a wall (AC 3)', () {
+    testWidgets('it offers sign-in and carries the address', (
+      WidgetTester tester,
+    ) async {
+      String? signInWith;
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email) async =>
+              EmailSubmission.alreadyRegistered(email),
+          onSignInWith: (String email) => signInWith = email,
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'Juan@Example.PH');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You already have an account'), findsOneWidget);
+      expect(find.text('Sign in instead'), findsOneWidget);
+
+      // Never a bare error: the error surface is not used for this.
+      expect(find.byType(QErrorView), findsNothing);
+
+      // The card lands below the mascot slot, so it can be off-screen at this size.
+      await tester.ensureVisible(find.text('Sign in instead'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign in instead'));
+      await tester.pump();
+      expect(
+        signInWith,
+        'juan@example.ph',
+        reason:
+            'normalised, and carried — retyping what you just typed to be told you had '
+            'typed it before is the part that makes a duplicate feel like a telling-off',
+      );
+    });
+
+    testWidgets('it does not advance to ONB-6', (WidgetTester tester) async {
+      bool advanced = false;
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email) async =>
+              EmailSubmission.alreadyRegistered(email),
+          onAdvance: () => advanced = true,
+        ),
+      );
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(advanced, isFalse);
+    });
+  });
+
+  group('ONB5-T06 — a valid new address advances (AC 4)', () {
+    testWidgets('accepted → ONB-6, with the address normalised', (
+      WidgetTester tester,
+    ) async {
+      final List<String> submitted = <String>[];
+      bool advanced = false;
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email) async {
+            submitted.add(email);
+            return const EmailSubmission.accepted();
+          },
+          onAdvance: () => advanced = true,
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '  Juan@Example.ph ');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(submitted, <String>['juan@example.ph']);
+      expect(advanced, isTrue);
+    });
+
+    testWidgets(
+      'a real failure uses the shared error surface, with a way back',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          screen(
+            onSubmit: (String _) async =>
+                EmailSubmission.failed(FailureMapper.of(FailureKind.server)),
+          ),
+        );
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField), 'juan@example.ph');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(QErrorView), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+        // And it is distinguishable from the duplicate path.
+        expect(find.text('You already have an account'), findsNothing);
+      },
+    );
+
+    test('the shipped registrar refuses rather than pretending', () async {
+      const EmailRegistrar shipped = UnavailableEmailRegistrar();
+      final EmailSubmission result = await shipped.submit('juan@example.ph');
+      expect(result, isA<EmailSubmissionFailed>());
+    });
+  });
+
+  group('ONB5-T07 — the funnel records step 5, and every scale holds', () {
+    testWidgets('mounting reports step 5', (WidgetTester tester) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final Map<String, Object> viewed = sink.payloads.firstWhere(
+        (Map<String, Object> p) => p['event'] == 'step_viewed',
+      );
+      expect(viewed, containsPair('step', 'your_email'));
+      expect(viewed, containsPair('step_index', 5));
+    });
+
+    testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'onb-5/your-email',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => YourEmailScreen(
+          onSubmit: (String _) async => const EmailSubmission.accepted(),
+          onAdvance: () {},
+          onSignInWith: (String _) {},
+          onBack: () {},
+        ),
+      );
+    });
+
+    testWidgets('and at +40% message length', (WidgetTester tester) async {
+      await SnapshotHarness.verifyPseudoLocalised(
+        tester,
+        name: 'onb-5/your-email-pseudo',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => YourEmailScreen(
+          onSubmit: (String _) async => const EmailSubmission.accepted(),
+          onAdvance: () {},
+          onSignInWith: (String _) {},
+          onBack: () {},
+        ),
+      );
+    });
+  });
+}

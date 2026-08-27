@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/presentation/screens/onboarding_scree
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
@@ -36,6 +37,9 @@ class AppRoutes {
 
   /// ONB-4 — Annex A screen 4.
   static const yourName = '/onboarding/your-name';
+
+  /// ONB-5 — Annex A screen 5.
+  static const yourEmail = '/onboarding/your-email';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
@@ -78,7 +82,8 @@ GoRouter appRouter(Ref ref) {
           state.matchedLocation == AppRoutes.welcome ||
           state.matchedLocation == AppRoutes.howItWorks ||
           state.matchedLocation == AppRoutes.chooseOption ||
-          state.matchedLocation == AppRoutes.yourName;
+          state.matchedLocation == AppRoutes.yourName ||
+          state.matchedLocation == AppRoutes.yourEmail;
       final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
       final isOnLogin = state.matchedLocation == AppRoutes.login;
       final isOnRegister = state.matchedLocation == AppRoutes.register;
@@ -154,6 +159,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.yourName,
         name: AppRoutes.yourName,
         builder: (context, state) => const YourNameRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.yourEmail,
+        name: AppRoutes.yourEmail,
+        builder: (context, state) => const YourEmailRoute(),
       ),
       GoRoute(
         path: AppRoutes.onboarding,

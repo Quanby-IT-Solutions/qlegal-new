@@ -1150,3 +1150,51 @@ DSG-1 state where they sit, since "somewhere sensible" is what the Developer had
 in the absence of a drawing. The same question is already open for the support affordance
 (`WN-017`) and its collision with pinned actions (`WN-027`); answering all three together
 would settle the pattern rather than the instances.
+
+---
+
+## WN-029 — Email verification is OTP in the backend and a link in Annex A
+
+**Raised by:** ONB-5 · **TOR:** FR-ON-05, FR-ON-06 · **Screens:** `06-verify-email.png` · **Affects:** ONB-6, AUTH-3
+**Found while grounding ONB-5 against `apps/backend`.**
+
+**The conflict.** ONB-6's title is *"Screen 6: Email verification (**link**)"*, Annex A
+screen 6 is drawn with "Open Email" and "Resend email", and open item #7 asks for the
+**link validity period**. All three assume a click-a-link flow.
+
+The implemented backend does not do that. `apps/backend/src/modules/v1/email-verification/`
+exposes `requestOtp` and `verifyOtp`, its HTTP controller takes `{ otp }` on
+`POST /api/v1/email/verification/verify`, and the service sends a transactional email
+templated `email_verification_otp`. It is a **one-time code**, not a link.
+
+**Why this is worth raising now rather than at ONB-6.** The two flows are not
+interchangeable from the user's side, and the differences land squarely on the cohort the
+Design Specification is written for:
+
+* A **link** flow leaves the app. The user goes to their mail client, taps, and is returned
+  by a deep link — which means ONB-6 needs deep-link handling, and a user whose mail app
+  opens the link in a browser instead can get stranded.
+* A **code** flow keeps the user in the app. They read six digits and type them — which
+  needs a code-entry field, paste support, and a resend cooling-off, none of which Annex A
+  screen 6 draws.
+
+Building the annex as drawn against the backend as implemented is not possible: there is no
+link to send.
+
+**Also relevant:** the verification endpoints authenticate by cookie and derive the user
+from `@Session()`. With no session they return **HTTP 200 with a falsy body** rather than
+401 — already recorded in `auth-1-client-interface.md` §1, and it means ONB-6 cannot tell
+"not signed in" from "wrong code" until that is fixed.
+
+**Recommendation.** Three questions, for the Client, before ONB-6 is scheduled:
+
+1. **Which flow ships — link or code?** The backend does code today. Changing the backend
+   is work; changing the screen is a DSG-1 revision to a *binding* Annex A sheet, which is
+   the heavier of the two.
+2. If **code**, `06-verify-email.png` needs revising and open item **#7** should be re-asked
+   as *code* validity and resend cooling-off rather than link validity.
+3. If **link**, the backend needs a link-issuing and link-consuming path, and ONB-6 needs
+   deep-link handling — which is a materially larger ticket than the one currently written.
+
+ONB-5 is unaffected either way: it collects the address and triggers verification, and both
+flows begin the same way.

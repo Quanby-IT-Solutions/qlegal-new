@@ -160,5 +160,13 @@
   "onbNameErrorEmptyLast": "«Pļéášé éñţéř ÿôûř ļášţ ñámé. Ŵé ñééð îţ ţô máţçĥ ÿôûř ÎÐ ļáţéř. ng ang mga sa ay at ito para»",
   "onbNameErrorCharacters": "«Ñáméš çáñ ûšé ļéţţéřš, špáçéš, ĥÿpĥéñš áñð ápôšţřôpĥéš. Pļéášé řémôvé áñÿţĥîñğ éļšé. ng ang mga sa ay at ito para ng ang»",
   "onbNameErrorTooLong": "«Ţĥáţ ñámé îš ļôñğéř ţĥáñ ŵé çáñ šţôřé. Pļéášé šĥôřţéñ îţ. ng ang mga sa ay at ito»",
-  "onbStepYourName": "«Ÿôûř ñámé ng ang»"
+  "onbStepYourName": "«Ÿôûř ñámé ng ang»",
+  "onbYourEmailTitle": "«Ŵĥáţ'š ÿôûř émáîļ? ng ang mga»",
+  "onbYourEmailIntro": "«Ŵé'ļļ ûšé ÿôûř émáîļ ţô šéçûřé ÿôûř áççôûñţ áñð šéñð împôřţáñţ ûpðáţéš. ng ang mga sa ay at ito para»",
+  "onbEmailErrorEmpty": "«Pļéášé éñţéř ÿôûř émáîļ áððřéšš. Ŵé'ļļ šéñð ÿôûř véřîfîçáţîôñ méššáğé ţĥéřé. ng ang mga sa ay at ito para ng»",
+  "onbEmailErrorIncomplete": "«Ţĥáţ émáîļ áððřéšš ðôéšñ'ţ ļôôķ çômpļéţé. Îţ šĥôûļð ļôôķ ļîķé ĵûáñ@émáîļ.çôm. ng ang mga sa ay at ito para ng»",
+  "onbEmailAlreadyRegisteredTitle": "«Ÿôû áļřéáðÿ ĥávé áñ áççôûñţ ng ang mga»",
+  "onbEmailAlreadyRegisteredBody": "«Ţĥîš émáîļ îš áļřéáðÿ řéğîšţéřéð. Šîğñ îñ îñšţéáð áñð ŵé'ļļ pîçķ ûp ŵĥéřé ÿôû ļéfţ ôff. ng ang mga sa ay at ito para ng ang»",
+  "onbEmailSignInInstead": "«Šîğñ îñ îñšţéáð ng ang»",
+  "onbStepYourEmail": "«Ÿôûř émáîļ ng ang»"
 }

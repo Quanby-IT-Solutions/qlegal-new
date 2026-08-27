@@ -42,10 +42,22 @@ function listFiles(root, directory = root) {
  * NFR-REL-04's per-screen widget-test obligation. Resolves to "nothing required" until ONB-1..11
  * land, then arms itself: every onboarding screen must have a matching widget test.
  */
+/** Generated Dart: `*.g.dart`, `*.freezed.dart`. Never a screen, never testable directly. */
+export function isGenerated(file) {
+	return /\.(g|freezed)\.dart$/.test(file)
+}
+
 export function evaluateOnboardingScreens(config, files) {
 	const gate = config.onboardingScreenGate
 	const screens = files.filter(
-		file => matchesAny(file, [gate.screenGlob]) && !gate.ignoreScreens.includes(file)
+		file =>
+			matchesAny(file, [gate.screenGlob]) &&
+			// Generated sources are not screens. `*.g.dart` sits beside the file it was
+			// generated from and matches the same glob, so without this the gate demands a
+			// widget test for a Riverpod provider file — found at ONB-5, whose route is the
+			// first onboarding screen with generated code beside it.
+			!isGenerated(file) &&
+			!gate.ignoreScreens.includes(file)
 	)
 	const tests = files.filter(file => matchesAny(file, [gate.testGlob]))
 
@@ -72,6 +84,7 @@ export function evaluateIntegrationTest(config, files) {
 	const journeyExists = files.some(
 		file =>
 			matchesAny(file, [config.onboardingScreenGate.screenGlob]) &&
+			!isGenerated(file) &&
 			!config.onboardingScreenGate.ignoreScreens.includes(file)
 	)
 	const tests = files.filter(file => matchesAny(file, [gate.testGlob]))

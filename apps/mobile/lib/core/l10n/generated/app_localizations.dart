@@ -276,13 +276,13 @@ abstract class AppL10n {
   /// **'We\'ll use your email to secure your account and send important updates.'**
   String get onbEmailSubtitle;
 
-  /// Annex A screen 5 — field label.
+  /// Annex A screen 5 — field label, verbatim.
   ///
   /// In en, this message translates to:
   /// **'Email address'**
   String get onbEmailLabel;
 
-  /// Annex A screen 5 — field placeholder.
+  /// Annex A screen 5 — field placeholder, verbatim.
   ///
   /// In en, this message translates to:
   /// **'Enter your email address'**
@@ -1055,6 +1055,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your name'**
   String get onbStepYourName;
+
+  /// Annex A screen 5 — heading, verbatim (DES-33).
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s your email?'**
+  String get onbYourEmailTitle;
+
+  /// Annex A screen 5 — verbatim. AC 1 requires copy explaining that the email secures the account and delivers updates; the annex already says exactly that.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll use your email to secure your account and send important updates.'**
+  String get onbYourEmailIntro;
+
+  /// ONB-5 — SF-19: what happened, why, what to do. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your email address. We\'ll send your verification message there.'**
+  String get onbEmailErrorEmpty;
+
+  /// ONB-5 AC 2 — the approved plain pattern, quoted verbatim from the ticket. Teaches by example rather than naming a format.
+  ///
+  /// In en, this message translates to:
+  /// **'That email address doesn\'t look complete. It should look like juan@email.com.'**
+  String get onbEmailErrorIncomplete;
+
+  /// ONB-5 AC 3 — a duplicate address is a path, never a bare error. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You already have an account'**
+  String get onbEmailAlreadyRegisteredTitle;
+
+  /// ONB-5 AC 3 — explains the outcome and names the way forward. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This email is already registered. Sign in instead and we\'ll pick up where you left off.'**
+  String get onbEmailAlreadyRegisteredBody;
+
+  /// ONB-5 AC 3 — the action, which carries the address so the user does not retype what they just typed. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in instead'**
+  String get onbEmailSignInInstead;
+
+  /// ONB-5 — the step name in the onboarding progress indicator, verbatim from Annex A screen 5 ("5 Your email").
+  ///
+  /// In en, this message translates to:
+  /// **'Your email'**
+  String get onbStepYourEmail;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

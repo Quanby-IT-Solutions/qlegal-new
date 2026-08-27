@@ -66,7 +66,7 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
         );
       },
       onContinue: (String first, String last) =>
-          context.go(AppRoutes.onboarding),
+          context.go(AppRoutes.yourEmail),
       onBack: () => context.go(AppRoutes.chooseOption),
     );
   }

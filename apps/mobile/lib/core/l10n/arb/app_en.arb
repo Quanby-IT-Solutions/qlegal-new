@@ -858,4 +858,55 @@
   "@onbStepYourName": {
     "description": "ONB-4 — the step name in the onboarding progress indicator, verbatim from Annex A screen 4 (\"4 Your name\")."
   }
+,
+
+  "onbYourEmailTitle": "What's your email?",
+  "@onbYourEmailTitle": {
+    "description": "Annex A screen 5 — heading, verbatim (DES-33)."
+  },
+
+  "onbYourEmailIntro": "We'll use your email to secure your account and send important updates.",
+  "@onbYourEmailIntro": {
+    "description": "Annex A screen 5 — verbatim. AC 1 requires copy explaining that the email secures the account and delivers updates; the annex already says exactly that."
+  },
+
+  "onbEmailLabel": "Email address",
+  "@onbEmailLabel": {
+    "description": "Annex A screen 5 — field label, verbatim."
+  },
+
+  "onbEmailHint": "Enter your email address",
+  "@onbEmailHint": {
+    "description": "Annex A screen 5 — field placeholder, verbatim."
+  },
+
+  "onbEmailErrorEmpty": "Please enter your email address. We'll send your verification message there.",
+  "@onbEmailErrorEmpty": {
+    "description": "ONB-5 — SF-19: what happened, why, what to do. Developer-authored pending the Copy Deck."
+  },
+
+  "onbEmailErrorIncomplete": "That email address doesn't look complete. It should look like juan@email.com.",
+  "@onbEmailErrorIncomplete": {
+    "description": "ONB-5 AC 2 — the approved plain pattern, quoted verbatim from the ticket. Teaches by example rather than naming a format."
+  },
+
+  "onbEmailAlreadyRegisteredTitle": "You already have an account",
+  "@onbEmailAlreadyRegisteredTitle": {
+    "description": "ONB-5 AC 3 — a duplicate address is a path, never a bare error. Developer-authored pending the Copy Deck."
+  },
+
+  "onbEmailAlreadyRegisteredBody": "This email is already registered. Sign in instead and we'll pick up where you left off.",
+  "@onbEmailAlreadyRegisteredBody": {
+    "description": "ONB-5 AC 3 — explains the outcome and names the way forward. Developer-authored pending the Copy Deck."
+  },
+
+  "onbEmailSignInInstead": "Sign in instead",
+  "@onbEmailSignInInstead": {
+    "description": "ONB-5 AC 3 — the action, which carries the address so the user does not retype what they just typed. Developer-authored pending the Copy Deck."
+  },
+
+  "onbStepYourEmail": "Your email",
+  "@onbStepYourEmail": {
+    "description": "ONB-5 — the step name in the onboarding progress indicator, verbatim from Annex A screen 5 (\"5 Your email\")."
+  }
 }
