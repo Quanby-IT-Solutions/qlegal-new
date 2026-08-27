@@ -2150,5 +2150,68 @@
   "@signHoldingNotarize": { "description": "SGN-1 / SF-26 — a forward path. Offered rather than assumed: signing and notarizing are different things, and FR-SGN-01 exists because the product must not treat one as a variant of the other." },
 
   "signHoldingHelp": "Talk to us about signing",
-  "@signHoldingHelp": { "description": "SGN-1 / SF-26 — the second forward path, to FND-4 support, for a user whose need is genuinely signing." }
+  "@signHoldingHelp": { "description": "SGN-1 / SF-26 — the second forward path, to FND-4 support, for a user whose need is genuinely signing." },
+
+  "invOpeningTitle": "Opening your invitation",
+  "@invOpeningTitle": { "description": "INV-1 / FR-INV-01 — while the token is being resolved. Named for what is happening rather than 'Loading' (FR-GEN-09)." },
+
+  "invInvalidTitle": "We couldn't open that invitation",
+  "@invInvalidTitle": { "description": "INV-1 / FR-INV-05 — an unrecognised link. Says the app could not, never that the user did something wrong. Developer-authored pending the Copy Deck." },
+
+  "invInvalidBody": "The link may have been copied incompletely. Try opening it again from the email, or we can look it up for you.",
+  "@invInvalidBody": { "description": "INV-1 / FR-INV-05 — names the commonest cause and gives two ways forward (SF-26)." },
+
+  "invExpiredTitle": "That invitation has expired",
+  "@invExpiredTitle": { "description": "INV-1 / FR-INV-05 — an expired link. Developer-authored pending the Copy Deck." },
+
+  "invExpiredBody": "Invitations don't last forever. Ask the person who sent it to send a new one — it only takes them a moment.",
+  "@invExpiredBody": { "description": "INV-1 / FR-INV-05 — the fix is someone else's action, so it says whose and how small it is." },
+
+  "invCompletedTitle": "You've already signed this",
+  "@invCompletedTitle": { "description": "INV-1 / FR-INV-05 — an already-completed invitation. Reassuring: the user has done what was asked. Developer-authored pending the Copy Deck." },
+
+  "invCompletedBody": "Nothing more is needed from you. You'll find the document in your list.",
+  "@invCompletedBody": { "description": "INV-1 / FR-INV-05 — 'nothing more is needed' is what the user actually wants to know." },
+
+  "invRevokedTitle": "That invitation was withdrawn",
+  "@invRevokedTitle": { "description": "INV-1 / FR-INV-05 — a revoked invitation. Passive, because who withdrew it and why is not ours to say. Developer-authored pending the Copy Deck." },
+
+  "invRevokedBody": "The person who sent it has cancelled it. If you were expecting to sign something, they'll know why.",
+  "@invRevokedBody": { "description": "INV-1 / FR-INV-05 — points at the person who can explain rather than guessing at a reason." },
+
+  "invMismatchTitle": "This invitation is for a different email",
+  "@invMismatchTitle": { "description": "INV-1 / FR-INV-06 — the account mismatch. States the fact, no blame. Developer-authored pending the Copy Deck." },
+
+  "invMismatchBody": "It was sent to {invited}, and you're signed in as {current}. Sign out and sign in with {invited} to continue, or ask for a new invitation to this address.",
+  "@invMismatchBody": {
+    "description": "INV-1 / FR-INV-06 — names BOTH addresses, because the user usually cannot remember which account they are in. Two resolution paths, so neither is a dead end (SF-26).",
+    "placeholders": { "invited": { "type": "String", "example": "maria@example.com" }, "current": { "type": "String", "example": "juan@example.com" } }
+  },
+
+  "invMismatchSwitch": "Sign in as {invited}",
+  "@invMismatchSwitch": {
+    "description": "INV-1 / FR-INV-06 — the first resolution path, naming the address so the user knows which to use.",
+    "placeholders": { "invited": { "type": "String", "example": "maria@example.com" } }
+  },
+
+  "invUnavailableTitle": "We can't open invitations yet",
+  "@invUnavailableTitle": { "description": "INV-1 / INT-07 — no invitation-resolution contract exists. Says the app cannot, never that the link is bad — the user's link may be perfectly good. See WN-048." },
+
+  "invUnavailableBody": "Opening invitations from a link isn't finished in the app yet. Get in touch and we'll find the document for you.",
+  "@invUnavailableBody": { "description": "INV-1 / SF-26 — a human is the forward path while the contract is missing." },
+
+  "invPendingTitle": "Someone asked you to sign",
+  "@invPendingTitle": { "description": "INV-1 / FR-INV-04 — the pending invitation as surfaced on Home and in the list." },
+
+  "invPendingBody": "{sender} sent you {document} to sign.",
+  "@invPendingBody": {
+    "description": "INV-1 / FR-INV-04 — names who and what, because 'you have a pending invitation' tells the user neither.",
+    "placeholders": { "sender": { "type": "String", "example": "Maria Santos" }, "document": { "type": "String", "example": "Deed of Sale" } }
+  },
+
+  "invOpenAction": "Open the document",
+  "@invOpenAction": { "description": "INV-1 / FR-INV-04 — resolves in one step to the pending item." },
+
+  "invGetHelp": "Get help with this invitation",
+  "@invGetHelp": { "description": "INV-1 / FR-INV-05 — one-tap human help on every error screen." }
 }

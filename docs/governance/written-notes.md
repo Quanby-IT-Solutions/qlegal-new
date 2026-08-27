@@ -2116,3 +2116,78 @@ reduce this**, and no amount of it should be attempted.
 
 **The applied determination, recorded against FR-SGN-01 as the Definition of Done
 requires: none. Open item #24 is unanswered as at 2026-08-28.**
+
+---
+
+## WN-048 — INV-1: two invite contracts exist and neither is a signer invitation
+
+**Raised:** INV-1 · **Status:** PARTIAL — the journey is built, the resolution is not
+**Severity:** S2 · **References:** FR-INV-01..06; FR-ON-RES-05; INT-07; open items #21, #25
+
+### The contract the technical note asked us to confirm early is not there
+
+*"Confirm the /api/v1 invitation-resolution contract early (INT-07)."* Confirmed — two
+routes look like it and neither is:
+
+| Published route | What it actually resolves |
+|---|---|
+| `GET /doconchain-invite/{token}` | A **sub-organisation onboarding** invite. Public. Returns the org's name and photo. |
+| `POST /appointments/booking-invite/resolve` | An **ENP booking** link — resolves a notary's token to *that notary*, so a client can book them. Returns the ENP's name and city. |
+
+Neither answers *"you have been invited to sign **this document**"*, which is what
+FR-INV-01..06 need and what REQ-1's FR-REQ-03 promises the recipient when the owner adds
+them as a signer.
+
+The nearest existing thing is `GET /appointments/pending-ien-quicksign`, which lists pending
+signatures **for the authenticated user** — the signed-in half of FR-INV-04. It is keyed to
+the session rather than to a token, so it cannot serve someone opening a link before they
+have an account, which is the entire journey the ticket describes.
+
+`InvitationClient` is therefore a **proposal rather than a transcription** — the first such
+in this build. Its shape is what the criteria require, written down so INT-07 has something
+concrete to confirm or correct.
+
+### FR-INV-06's comparison belongs on the server, and AUTH-1 is why
+
+The criterion asks the app to detect an invitation addressed to a different email than the
+signed-in account. **The client cannot do this**, by an earlier deliberate decision:
+AUTH-1's `Session` holds no email address, only an opaque `accountReference`, so support can
+identify an account without the user reciting their address and so OBS-1 never sees one.
+
+Comparing would mean undoing that. The resolver knows both — it authenticates the caller and
+reads the invitation — so it returns `emailMismatch`, and the client renders it. The invited
+address comes back with that outcome purely so the screen can name it; a test asserts an
+unknown address **never** mismatches, because a signed-out invitee has nothing to compare and
+treating that as a mismatch would divert every first-time invitee.
+
+### Deep links: the same association files ONB-6 is waiting on
+
+AC 1 and AC 2 need `apple-app-site-association` and `assetlinks.json`, held at `WN-029`
+pending Annex E question 1 — and AC 2's *deferred* case needs a deferred-deep-link service
+beyond them. The parser is built and tested against both the universal-link and custom-scheme
+shapes, because a link that works only in the ideal case fails for the user with the unusual
+mail client, who is exactly this flow's user. When the files land it is configuration, not code.
+
+**The end-to-end test the DoD names** — fresh device → email link → install → onboard → land
+on the invited document — cannot be written until then. Its two middle steps are the platform
+association and a resolution endpoint; neither exists.
+
+### What was built, and it is the substance of the ticket
+
+* **The invitation is captured before anything else** — before resolution, before onboarding,
+  before the user has an account. ONB-11 built the persistence (encrypted vault, surviving
+  termination and reinstall); what was missing was the thing that *puts one there*. Captured
+  first and resolved second, deliberately: if resolution fails, the invitation must still
+  survive, because storing on success would lose exactly the invitations that most need keeping.
+* **Intent (c) is pre-set** at the same moment (FR-INV-03). The user told us by opening the
+  link; asking again at screen 3 is the app forgetting.
+* **All six outcomes**, each with its own words, icon and way onward. "Already signed" is
+  reassuring rather than an error — the user did what was asked. An invalid link blames the
+  link, naming the truncated paste that causes almost all of them.
+* **The route is open, not session-gated.** A gate would redirect the one user it exists for.
+
+### Open item #25 is still open, and still costs nothing
+
+*Whether invitations get their own navigation destination.* NAV-1's `QNavBar` takes its
+destinations as data, so the answer changes a list rather than a component — the arrangement
+`WN-010` set up. Pending invitations surface today through DOC-2's "You are invited to sign".

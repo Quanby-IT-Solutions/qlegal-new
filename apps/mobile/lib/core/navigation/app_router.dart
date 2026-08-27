@@ -19,6 +19,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
@@ -79,6 +80,13 @@ class AppRoutes {
   /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
   /// which ONB-3 reserved and ONB-10 has been routing to.
   static const requestWizard = '/request/new';
+
+  /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
+  /// universal link maps to a route without a query string a mail client might strip.
+  static const invitation = '/invitation';
+
+  /// INV-1 — the resolved form, with the token.
+  static const invitationWithToken = '/invitation/:token';
 
   /// SGN-1 — onboarding intent (b). Matches `IntentDestination.signRoute`, which ONB-3
   /// reserved so the mapping could be proven before the flow existed.
@@ -197,8 +205,17 @@ GoRouter appRouter(Ref ref) {
       final isOnRecovery =
           state.matchedLocation == AppRoutes.recovery ||
           state.matchedLocation == AppRoutes.recoveryEmail;
+      // INV-1 / FR-INV-03: an invitee may have no account at all — that is the journey.
+      // Guarding this route would redirect the very user it exists to serve.
+      final isOnInvitation = state.matchedLocation.startsWith(
+        AppRoutes.invitation,
+      );
       final isOnAuthRoute =
-          isOnLogin || isOnRegister || isOnMfa || isOnRecovery;
+          isOnLogin ||
+          isOnRegister ||
+          isOnMfa ||
+          isOnRecovery ||
+          isOnInvitation;
 
       // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees
       // onboarding again. Read from AUTH-1's session layer rather than from the template
@@ -317,6 +334,19 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
         builder: (context, state) => const RequestWizardRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.invitationWithToken,
+        name: AppRoutes.invitationWithToken,
+        builder: (context, state) =>
+            InvitationRoute(token: state.pathParameters['token'] ?? ''),
+      ),
+      GoRoute(
+        path: AppRoutes.invitation,
+        name: AppRoutes.invitation,
+        // No token: the user reached the invitation entry without one — usually a
+        // truncated link. Resolved as invalid rather than left blank.
+        builder: (context, state) => const InvitationRoute(token: ''),
       ),
       GoRoute(
         path: AppRoutes.signing,

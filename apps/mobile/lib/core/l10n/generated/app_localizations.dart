@@ -3089,6 +3089,114 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Talk to us about signing'**
   String get signHoldingHelp;
+
+  /// INV-1 / FR-INV-01 — while the token is being resolved. Named for what is happening rather than 'Loading' (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your invitation'**
+  String get invOpeningTitle;
+
+  /// INV-1 / FR-INV-05 — an unrecognised link. Says the app could not, never that the user did something wrong. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open that invitation'**
+  String get invInvalidTitle;
+
+  /// INV-1 / FR-INV-05 — names the commonest cause and gives two ways forward (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'The link may have been copied incompletely. Try opening it again from the email, or we can look it up for you.'**
+  String get invInvalidBody;
+
+  /// INV-1 / FR-INV-05 — an expired link. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That invitation has expired'**
+  String get invExpiredTitle;
+
+  /// INV-1 / FR-INV-05 — the fix is someone else's action, so it says whose and how small it is.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations don\'t last forever. Ask the person who sent it to send a new one — it only takes them a moment.'**
+  String get invExpiredBody;
+
+  /// INV-1 / FR-INV-05 — an already-completed invitation. Reassuring: the user has done what was asked. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve already signed this'**
+  String get invCompletedTitle;
+
+  /// INV-1 / FR-INV-05 — 'nothing more is needed' is what the user actually wants to know.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing more is needed from you. You\'ll find the document in your list.'**
+  String get invCompletedBody;
+
+  /// INV-1 / FR-INV-05 — a revoked invitation. Passive, because who withdrew it and why is not ours to say. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That invitation was withdrawn'**
+  String get invRevokedTitle;
+
+  /// INV-1 / FR-INV-05 — points at the person who can explain rather than guessing at a reason.
+  ///
+  /// In en, this message translates to:
+  /// **'The person who sent it has cancelled it. If you were expecting to sign something, they\'ll know why.'**
+  String get invRevokedBody;
+
+  /// INV-1 / FR-INV-06 — the account mismatch. States the fact, no blame. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'This invitation is for a different email'**
+  String get invMismatchTitle;
+
+  /// INV-1 / FR-INV-06 — names BOTH addresses, because the user usually cannot remember which account they are in. Two resolution paths, so neither is a dead end (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'It was sent to {invited}, and you\'re signed in as {current}. Sign out and sign in with {invited} to continue, or ask for a new invitation to this address.'**
+  String invMismatchBody(String invited, String current);
+
+  /// INV-1 / FR-INV-06 — the first resolution path, naming the address so the user knows which to use.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in as {invited}'**
+  String invMismatchSwitch(String invited);
+
+  /// INV-1 / INT-07 — no invitation-resolution contract exists. Says the app cannot, never that the link is bad — the user's link may be perfectly good. See WN-048.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open invitations yet'**
+  String get invUnavailableTitle;
+
+  /// INV-1 / SF-26 — a human is the forward path while the contract is missing.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening invitations from a link isn\'t finished in the app yet. Get in touch and we\'ll find the document for you.'**
+  String get invUnavailableBody;
+
+  /// INV-1 / FR-INV-04 — the pending invitation as surfaced on Home and in the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone asked you to sign'**
+  String get invPendingTitle;
+
+  /// INV-1 / FR-INV-04 — names who and what, because 'you have a pending invitation' tells the user neither.
+  ///
+  /// In en, this message translates to:
+  /// **'{sender} sent you {document} to sign.'**
+  String invPendingBody(String sender, String document);
+
+  /// INV-1 / FR-INV-04 — resolves in one step to the pending item.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the document'**
+  String get invOpenAction;
+
+  /// INV-1 / FR-INV-05 — one-tap human help on every error screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help with this invitation'**
+  String get invGetHelp;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

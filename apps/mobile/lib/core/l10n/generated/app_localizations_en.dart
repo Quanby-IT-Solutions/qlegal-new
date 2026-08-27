@@ -1772,6 +1772,71 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get signHoldingHelp => 'Talk to us about signing';
+
+  @override
+  String get invOpeningTitle => 'Opening your invitation';
+
+  @override
+  String get invInvalidTitle => 'We couldn\'t open that invitation';
+
+  @override
+  String get invInvalidBody =>
+      'The link may have been copied incompletely. Try opening it again from the email, or we can look it up for you.';
+
+  @override
+  String get invExpiredTitle => 'That invitation has expired';
+
+  @override
+  String get invExpiredBody =>
+      'Invitations don\'t last forever. Ask the person who sent it to send a new one — it only takes them a moment.';
+
+  @override
+  String get invCompletedTitle => 'You\'ve already signed this';
+
+  @override
+  String get invCompletedBody =>
+      'Nothing more is needed from you. You\'ll find the document in your list.';
+
+  @override
+  String get invRevokedTitle => 'That invitation was withdrawn';
+
+  @override
+  String get invRevokedBody =>
+      'The person who sent it has cancelled it. If you were expecting to sign something, they\'ll know why.';
+
+  @override
+  String get invMismatchTitle => 'This invitation is for a different email';
+
+  @override
+  String invMismatchBody(String invited, String current) {
+    return 'It was sent to $invited, and you\'re signed in as $current. Sign out and sign in with $invited to continue, or ask for a new invitation to this address.';
+  }
+
+  @override
+  String invMismatchSwitch(String invited) {
+    return 'Sign in as $invited';
+  }
+
+  @override
+  String get invUnavailableTitle => 'We can\'t open invitations yet';
+
+  @override
+  String get invUnavailableBody =>
+      'Opening invitations from a link isn\'t finished in the app yet. Get in touch and we\'ll find the document for you.';
+
+  @override
+  String get invPendingTitle => 'Someone asked you to sign';
+
+  @override
+  String invPendingBody(String sender, String document) {
+    return '$sender sent you $document to sign.';
+  }
+
+  @override
+  String get invOpenAction => 'Open the document';
+
+  @override
+  String get invGetHelp => 'Get help with this invitation';
 }
 
 /// The translations for English (`en_XA`).
@@ -3604,4 +3669,72 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get signHoldingHelp => '«Ţáļķ ţô ûš ábôûţ šîğñîñğ ng ang mga»';
+
+  @override
+  String get invOpeningTitle => '«Ôpéñîñğ ÿôûř îñvîţáţîôñ ng ang mga»';
+
+  @override
+  String get invInvalidTitle =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ îñvîţáţîôñ ng ang mga sa»';
+
+  @override
+  String get invInvalidBody =>
+      '«Ţĥé ļîñķ máÿ ĥávé bééñ çôpîéð îñçômpļéţéļÿ. Ţřÿ ôpéñîñğ îţ áğáîñ fřôm ţĥé émáîļ, ôř ŵé çáñ ļôôķ îţ ûp fôř ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get invExpiredTitle => '«Ţĥáţ îñvîţáţîôñ ĥáš éxpîřéð ng ang mga»';
+
+  @override
+  String get invExpiredBody =>
+      '«Îñvîţáţîôñš ðôñ\'ţ ļášţ fôřévéř. Ášķ ţĥé péřšôñ ŵĥô šéñţ îţ ţô šéñð á ñéŵ ôñé — îţ ôñļÿ ţáķéš ţĥém á môméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get invCompletedTitle => '«Ÿôû\'vé áļřéáðÿ šîğñéð ţĥîš ng ang mga»';
+
+  @override
+  String get invCompletedBody =>
+      '«Ñôţĥîñğ môřé îš ñééðéð fřôm ÿôû. Ÿôû\'ļļ fîñð ţĥé ðôçûméñţ îñ ÿôûř ļîšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get invRevokedTitle => '«Ţĥáţ îñvîţáţîôñ ŵáš ŵîţĥðřáŵñ ng ang mga sa»';
+
+  @override
+  String get invRevokedBody =>
+      '«Ţĥé péřšôñ ŵĥô šéñţ îţ ĥáš çáñçéļļéð îţ. Îf ÿôû ŵéřé éxpéçţîñğ ţô šîğñ šôméţĥîñğ, ţĥéÿ\'ļļ ķñôŵ ŵĥÿ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get invMismatchTitle =>
+      '«Ţĥîš îñvîţáţîôñ îš fôř á ðîfféřéñţ émáîļ ng ang mga sa ay»';
+
+  @override
+  String invMismatchBody(String invited, String current) {
+    return '«Îţ ŵáš šéñţ ţô $invited, áñð ÿôû\'řé šîğñéð îñ áš $current. Šîğñ ôûţ áñð šîğñ îñ ŵîţĥ $invited ţô çôñţîñûé, ôř ášķ fôř á ñéŵ îñvîţáţîôñ ţô ţĥîš áððřéšš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String invMismatchSwitch(String invited) {
+    return '«Šîğñ îñ áš $invited ng ang»';
+  }
+
+  @override
+  String get invUnavailableTitle =>
+      '«Ŵé çáñ\'ţ ôpéñ îñvîţáţîôñš ÿéţ ng ang mga sa»';
+
+  @override
+  String get invUnavailableBody =>
+      '«Ôpéñîñğ îñvîţáţîôñš fřôm á ļîñķ îšñ\'ţ fîñîšĥéð îñ ţĥé ápp ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ fîñð ţĥé ðôçûméñţ fôř ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get invPendingTitle => '«Šôméôñé ášķéð ÿôû ţô šîğñ ng ang mga»';
+
+  @override
+  String invPendingBody(String sender, String document) {
+    return '«$sender šéñţ ÿôû $document ţô šîğñ. ng ang mga»';
+  }
+
+  @override
+  String get invOpenAction => '«Ôpéñ ţĥé ðôçûméñţ ng ang»';
+
+  @override
+  String get invGetHelp => '«Ğéţ ĥéļp ŵîţĥ ţĥîš îñvîţáţîôñ ng ang mga sa»';
 }

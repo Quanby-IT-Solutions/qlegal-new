@@ -233,6 +233,24 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'invitation',
+      path: AppRoutes.invitationWithToken,
+      // **Open.** FR-INV-03 is explicit that an unauthenticated invitee opens the link and
+      // is then onboarded — a session gate here would redirect the one user this route is
+      // for.
+      gate: RouteGate.open,
+      helpTopic: 'invitations',
+      isFullScreen: true,
+    ),
+    AppRoute(
+      name: 'invitation_entry',
+      path: AppRoutes.invitation,
+      gate: RouteGate.open,
+      helpTopic: 'invitations',
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'signing',
       path: AppRoutes.signing,
       gate: RouteGate.session,
