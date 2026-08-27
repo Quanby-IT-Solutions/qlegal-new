@@ -289,6 +289,11 @@ export async function generateDoconchainPlotLink(
 		throw new Error("ENP email is required to mint DocOnChain plot links")
 	}
 
+	/**
+	 * Official Generate Edit Draft flow — return DocOnChain's link **as-is**.
+	 * Do not expand, inject, or strip query params; opening `link.doconchain.com/…`
+	 * in the browser is what works in the DocOnChain API portal.
+	 */
 	const mintPlotLink = async (): Promise<string> => {
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
@@ -298,7 +303,11 @@ export async function generateDoconchainPlotLink(
 			token,
 			projectUuid: args.projectUuid,
 		})
-		return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
+		const link = raw.trim()
+		if (!/^https?:\/\//i.test(link)) {
+			throw new Error(`DocOnChain plot link is not a URL: ${link.slice(0, 120)}`)
+		}
+		return link
 	}
 
 	let lastError: unknown

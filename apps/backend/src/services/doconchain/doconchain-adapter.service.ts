@@ -1939,9 +1939,8 @@ export class DoconchainAdapterService {
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
 	 * Uses the ENP (project owner) bearer token.
 	 *
-	 * Prefer returning the raw API URL. When DocOnChain returns `link.doconchain.com/…`, callers
-	 * must {@link expandDoconchainShortPlotLinkOnce} and open the **expanded** URL (never the short
-	 * link after a server resolve — that burns the one-time redirect).
+	 * Returns `message.link` from DocOnChain as-is (often `https://link.doconchain.com/…`).
+	 * Callers should open that URL in the browser without expand/rewrite.
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -1956,9 +1955,8 @@ export class DoconchainAdapterService {
 		const res = await fetch(url, {
 			method: "POST",
 			headers: {
-				"Authorization": `Bearer ${args.token}`,
-				"Accept": "application/json",
-				"Content-Type": "application/json",
+				Authorization: `Bearer ${args.token}`,
+				Accept: "application/json",
 			},
 		})
 		const raw = await res.text()
