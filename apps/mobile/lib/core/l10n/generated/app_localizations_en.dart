@@ -1950,6 +1950,148 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidLobbyUnavailableBody =>
       'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.';
+
+  @override
+  String get vidSessionTitle => 'Notary Session';
+
+  @override
+  String get vidSessionSecure => 'Secure';
+
+  @override
+  String vidSessionElapsed(String duration) {
+    return 'In session for $duration';
+  }
+
+  @override
+  String get vidControlMute => 'Mute';
+
+  @override
+  String get vidControlUnmute => 'Unmute';
+
+  @override
+  String get vidControlCamera => 'Camera';
+
+  @override
+  String get vidControlCameraOff => 'Camera off';
+
+  @override
+  String get vidControlSpeaker => 'Speaker';
+
+  @override
+  String get vidControlHelp => 'Help';
+
+  @override
+  String get vidControlEnd => 'End';
+
+  @override
+  String get vidLeaveTitle => 'Leave this session?';
+
+  @override
+  String get vidLeaveConsequence =>
+      'The notarization isn\'t finished. If you leave now you\'ll need to rejoin or book again.';
+
+  @override
+  String get vidLeaveConfirm => 'Leave the session';
+
+  @override
+  String get vidLeaveStay => 'Stay in the session';
+
+  @override
+  String get vidReconnectingTitle => 'Reconnecting…';
+
+  @override
+  String get vidReconnectingBody =>
+      'Your connection dropped. We\'re getting you back in — stay on this screen. Your appointment is safe.';
+
+  @override
+  String vidReconnectingAttempt(num attempt, num total) {
+    return 'Attempt $attempt of $total';
+  }
+
+  @override
+  String get vidNotaryDroppedTitle => 'Your notary\'s connection dropped';
+
+  @override
+  String get vidNotaryDroppedBody =>
+      'This happens sometimes. They\'re rejoining — please wait here. Your appointment is safe.';
+
+  @override
+  String get vidReconnectFailedTitle => 'We couldn\'t get you back in';
+
+  @override
+  String get vidReconnectFailedBody =>
+      'Your appointment hasn\'t been lost. Rejoin when you\'re ready, or we can help you rebook.';
+
+  @override
+  String get vidRejoin => 'Rejoin the session';
+
+  @override
+  String get vidRecordingTitle => 'This session will be recorded';
+
+  @override
+  String get vidRecordingBody =>
+      'The Rules on Electronic Notarization require the notary to record the session and keep it. The recording belongs to the notary, not to you or to us.';
+
+  @override
+  String get vidRecordingAcknowledge =>
+      'I understand this session will be recorded';
+
+  @override
+  String get vidBatteryLowTitle => 'Your battery is getting low';
+
+  @override
+  String get vidBatteryLowBody =>
+      'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.';
+
+  @override
+  String get vidSignTitle => 'Review & Sign';
+
+  @override
+  String get vidSignAdd => 'Add my signature';
+
+  @override
+  String get vidSignLater => 'I\'ll sign later';
+
+  @override
+  String get vidSignClear => 'Clear and start again';
+
+  @override
+  String get vidSignConfirm => 'Use this signature';
+
+  @override
+  String get vidSignEmptyReason =>
+      'Draw your signature above, then we\'ll save it.';
+
+  @override
+  String get vidSignInstruction =>
+      'Sign inside the box with your finger. Take your time — you can clear it and start again as often as you like.';
+
+  @override
+  String get vidSignSemantics => 'Signature area. Draw with your finger.';
+
+  @override
+  String get vidSignTapAlternative =>
+      'If drawing is difficult, ask the notary and they\'ll help you another way.';
+
+  @override
+  String get vidEndedTitle => 'Your session is finished';
+
+  @override
+  String get vidEndedBody =>
+      'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.';
+
+  @override
+  String vidEndedWhen(String window) {
+    return 'This usually takes $window.';
+  }
+
+  @override
+  String get vidSessionUnavailableTitle =>
+      'We can\'t run the session in the app yet';
+
+  @override
+  String get vidSessionUnavailableBody =>
+      'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.';
 }
 
 /// The translations for English (`en_XA`).
@@ -3969,4 +4111,150 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyUnavailableBody =>
       '«Ĵôîñîñğ á šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé ÿôûř šéššîôñ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';
+
+  @override
+  String get vidSessionSecure => '«Šéçûřé ng»';
+
+  @override
+  String vidSessionElapsed(String duration) {
+    return '«Îñ šéššîôñ fôř $duration ng ang»';
+  }
+
+  @override
+  String get vidControlMute => '«Mûţé ng»';
+
+  @override
+  String get vidControlUnmute => '«Ûñmûţé ng»';
+
+  @override
+  String get vidControlCamera => '«Çáméřá ng»';
+
+  @override
+  String get vidControlCameraOff => '«Çáméřá ôff ng ang»';
+
+  @override
+  String get vidControlSpeaker => '«Špéáķéř ng»';
+
+  @override
+  String get vidControlHelp => '«Ĥéļp ng»';
+
+  @override
+  String get vidControlEnd => '«Éñð ng»';
+
+  @override
+  String get vidLeaveTitle => '«Ļéávé ţĥîš šéššîôñ? ng ang mga»';
+
+  @override
+  String get vidLeaveConsequence =>
+      '«Ţĥé ñôţářîžáţîôñ îšñ\'ţ fîñîšĥéð. Îf ÿôû ļéávé ñôŵ ÿôû\'ļļ ñééð ţô řéĵôîñ ôř bôôķ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidLeaveConfirm => '«Ļéávé ţĥé šéššîôñ ng ang»';
+
+  @override
+  String get vidLeaveStay => '«Šţáÿ îñ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get vidReconnectingTitle => '«Řéçôññéçţîñğ… ng ang»';
+
+  @override
+  String get vidReconnectingBody =>
+      '«Ÿôûř çôññéçţîôñ ðřôppéð. Ŵé\'řé ğéţţîñğ ÿôû báçķ îñ — šţáÿ ôñ ţĥîš šçřééñ. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String vidReconnectingAttempt(num attempt, num total) {
+    return '«Áţţémpţ $attempt ôf $total ng ang»';
+  }
+
+  @override
+  String get vidNotaryDroppedTitle =>
+      '«Ÿôûř ñôţářÿ\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
+
+  @override
+  String get vidNotaryDroppedBody =>
+      '«Ţĥîš ĥáppéñš šôméţîméš. Ţĥéÿ\'řé řéĵôîñîñğ — pļéášé ŵáîţ ĥéřé. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidReconnectFailedTitle =>
+      '«Ŵé çôûļðñ\'ţ ğéţ ÿôû báçķ îñ ng ang mga»';
+
+  @override
+  String get vidReconnectFailedBody =>
+      '«Ÿôûř áppôîñţméñţ ĥášñ\'ţ bééñ ļôšţ. Řéĵôîñ ŵĥéñ ÿôû\'řé řéáðÿ, ôř ŵé çáñ ĥéļp ÿôû řébôôķ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidRejoin => '«Řéĵôîñ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get vidRecordingTitle =>
+      '«Ţĥîš šéššîôñ ŵîļļ bé řéçôřðéð ng ang mga sa»';
+
+  @override
+  String get vidRecordingBody =>
+      '«Ţĥé Řûļéš ôñ Éļéçţřôñîç Ñôţářîžáţîôñ řéqûîřé ţĥé ñôţářÿ ţô řéçôřð ţĥé šéššîôñ áñð ķéép îţ. Ţĥé řéçôřðîñğ béļôñğš ţô ţĥé ñôţářÿ, ñôţ ţô ÿôû ôř ţô ûš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidRecordingAcknowledge =>
+      '«Î ûñðéřšţáñð ţĥîš šéššîôñ ŵîļļ bé řéçôřðéð ng ang mga sa ay»';
+
+  @override
+  String get vidBatteryLowTitle => '«Ÿôûř báţţéřÿ îš ğéţţîñğ ļôŵ ng ang mga»';
+
+  @override
+  String get vidBatteryLowBody =>
+      '«Pļûğ îñ îf ÿôû çáñ. Îf ÿôûř pĥôñé ðîéš ÿôû çáñ řéĵôîñ — ţĥé áppôîñţméñţ ŵôñ\'ţ bé ļôšţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';
+
+  @override
+  String get vidSignAdd => '«Áðð mÿ šîğñáţûřé ng ang»';
+
+  @override
+  String get vidSignLater => '«Î\'ļļ šîğñ ļáţéř ng ang»';
+
+  @override
+  String get vidSignClear => '«Çļéář áñð šţářţ áğáîñ ng ang mga»';
+
+  @override
+  String get vidSignConfirm => '«Ûšé ţĥîš šîğñáţûřé ng ang mga»';
+
+  @override
+  String get vidSignEmptyReason =>
+      '«Ðřáŵ ÿôûř šîğñáţûřé ábôvé, ţĥéñ ŵé\'ļļ šávé îţ. ng ang mga sa ay at»';
+
+  @override
+  String get vidSignInstruction =>
+      '«Šîğñ îñšîðé ţĥé bôx ŵîţĥ ÿôûř fîñğéř. Ţáķé ÿôûř ţîmé — ÿôû çáñ çļéář îţ áñð šţářţ áğáîñ áš ôfţéñ áš ÿôû ļîķé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidSignSemantics =>
+      '«Šîğñáţûřé ářéá. Ðřáŵ ŵîţĥ ÿôûř fîñğéř. ng ang mga sa ay»';
+
+  @override
+  String get vidSignTapAlternative =>
+      '«Îf ðřáŵîñğ îš ðîffîçûļţ, ášķ ţĥé ñôţářÿ áñð ţĥéÿ\'ļļ ĥéļp ÿôû áñôţĥéř ŵáÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidEndedBody =>
+      '«Ţĥé ñôţářÿ îš çômpļéţîñğ ÿôûř ðôçûméñţ ñôŵ. Ŵé\'ļļ ñôţîfÿ ÿôû ţĥé môméñţ îţ\'š řéáðÿ, áñð ÿôû\'ļļ fîñð îţ îñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String vidEndedWhen(String window) {
+    return '«Ţĥîš ûšûáļļÿ ţáķéš $window. ng ang mga»';
+  }
+
+  @override
+  String get vidSessionUnavailableTitle =>
+      '«Ŵé çáñ\'ţ řûñ ţĥé šéššîôñ îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
+
+  @override
+  String get vidSessionUnavailableBody =>
+      '«Ĵôîñîñğ á ļîvé šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé îţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga»';
 }

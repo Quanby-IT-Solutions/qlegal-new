@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/session/data/session_runtime.dart';
+import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
+
+part 'notarial_session_route.g.dart';
+
+/// Keeps the screen awake for the session (FR-VID-08).
+@Riverpod(keepAlive: true)
+WakeLock wakeLock(Ref ref) => const UnavailableWakeLock();
+
+/// Records the SEC-08 acknowledgement of the recording disclosure.
+@Riverpod(keepAlive: true)
+RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
+    const UnavailableRecordingDisclosureRecorder();
+
+/// The realtime session channel (INT-05).
+@Riverpod(keepAlive: true)
+SessionEvents sessionEvents(Ref ref) => const UnavailableSessionEvents();
+
+/// VID-2's route — the live session (FR-VID-04..10).
+class NotarialSessionRoute extends ConsumerStatefulWidget {
+  const NotarialSessionRoute({super.key, this.roomName, this.notaryName});
+
+  final String? roomName;
+  final String? notaryName;
+
+  @override
+  ConsumerState<NotarialSessionRoute> createState() =>
+      _NotarialSessionRouteState();
+}
+
+class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
+  NotarialSessionState _state = const NotarialSessionState();
+  bool _available = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    // Acquired before anything else and released in `dispose`, so the pairing survives
+    // every path out of this screen — including the ones that throw.
+    await ref.read(wakeLockProvider).acquire();
+
+    final String? room = widget.roomName;
+    if (room == null) return;
+    try {
+      await ref.read(sessionEventsProvider).connect(room);
+    } on Object {
+      // INT-04/INT-05 are not wired. The screen says so and offers a human rather than
+      // showing a live session that is not live.
+      if (mounted) setState(() => _available = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    // Not awaited: `dispose` cannot be async, and a lock left held is worse than one
+    // released a frame late.
+    ref.read(wakeLockProvider).release();
+    ref.read(sessionEventsProvider).disconnect();
+    super.dispose();
+  }
+
+  void _toggle(SessionControl control) => setState(
+    () => _state = switch (control) {
+      SessionControl.microphone => _state.copyWith(
+        isMicrophoneOn: !_state.isMicrophoneOn,
+      ),
+      SessionControl.camera => _state.copyWith(isCameraOn: !_state.isCameraOn),
+      SessionControl.speaker => _state.copyWith(
+        isSpeakerOn: !_state.isSpeakerOn,
+      ),
+      // Neither of these toggles anything; they are handled by the screen's own
+      // callbacks, and reaching here would be a bug rather than a state change.
+      SessionControl.help || SessionControl.leave => _state,
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: NotarialSessionScreen(
+      state: _state,
+      notaryName: widget.notaryName ?? '',
+      isAvailable: _available,
+      onToggle: _toggle,
+      onHelp: () => context.go(AppRoutes.help),
+      onLeave: () => context.go(AppRoutes.home),
+      onRejoin: () => context.go(AppRoutes.sessionLobby),
+      onDone: () => context.go(AppRoutes.documents),
+    ),
+  );
+}

@@ -1,0 +1,168 @@
+import 'package:mobile/core/l10n/l10n.dart';
+
+/// The essential control set (VID-2, FR-VID-04, SF-07, SF-10).
+///
+/// **Five, and the list is closed.** The criterion says controls are "limited to" these,
+/// which makes the enum the enforcement: a sixth control cannot be added without editing a
+/// list that says why it is closed. Annex A-2 screen 7 draws four — mic, camera, chat, end
+/// — where "Chat" is FND-4's support channel and so *is* [help]; [speaker] is required by
+/// the criterion and is the one the sheet does not draw (`WN-050`).
+enum SessionControl {
+  microphone,
+  camera,
+  speaker,
+  help,
+  leave;
+
+  /// The label, which **changes with the state** so it always says what the tap will do
+  /// rather than what is currently true. A button reading "Mute" while you are already
+  /// muted is how someone ends up talking to nobody.
+  String labelOf(AppL10n l10n, {required bool isActive}) => switch (this) {
+    SessionControl.microphone =>
+      isActive ? l10n.vidControlMute : l10n.vidControlUnmute,
+    SessionControl.camera =>
+      isActive ? l10n.vidControlCamera : l10n.vidControlCameraOff,
+    SessionControl.speaker => l10n.vidControlSpeaker,
+    SessionControl.help => l10n.vidControlHelp,
+    SessionControl.leave => l10n.vidControlEnd,
+  };
+
+  /// Whether leaving needs SF-24's confirmation. Only one control does, and it is the one
+  /// that ends a legal proceeding mid-act.
+  bool get isDestructive => this == SessionControl.leave;
+}
+
+/// Where the connection stands (VID-2, FR-VID-07).
+///
+/// **Whose connection dropped is part of the state.** The Definition of Done requires the
+/// disconnect drill in *both* directions, and the two need different words: a user told
+/// "reconnecting" when it was the notary who dropped will start restarting their router.
+enum ConnectionPhase {
+  /// Live.
+  connected,
+
+  /// The user's own connection went; the app is retrying.
+  reconnectingSelf,
+
+  /// The notary dropped. The user should do nothing, and is told so.
+  waitingForNotary,
+
+  /// Automatic attempts are exhausted. The appointment is **not** lost.
+  reconnectFailed,
+
+  /// The session finished normally.
+  ended,
+}
+
+/// The live session's state (VID-2).
+class NotarialSessionState {
+  const NotarialSessionState({
+    this.phase = ConnectionPhase.connected,
+    this.isMicrophoneOn = true,
+    this.isCameraOn = true,
+    this.isSpeakerOn = true,
+    this.elapsed = Duration.zero,
+    this.reconnectAttempt = 0,
+    this.isBatteryLow = false,
+    this.hasAcknowledgedRecording = false,
+  });
+
+  final ConnectionPhase phase;
+  final bool isMicrophoneOn;
+  final bool isCameraOn;
+  final bool isSpeakerOn;
+  final Duration elapsed;
+  final int reconnectAttempt;
+  final bool isBatteryLow;
+
+  /// FR-VID-09 / SEC-08 — recorded **before** joining, never inferred from joining.
+  final bool hasAcknowledgedRecording;
+
+  /// How many times the app retries before handing the decision back to the user.
+  ///
+  /// Three, and bounded on purpose: an unbounded reconnect leaves someone watching a
+  /// spinner through the appointment they were waiting for, and FR-VID-07's recovery path
+  /// only exists if the app eventually stops trying.
+  static const int maxReconnectAttempts = 3;
+
+  bool get isLive => phase == ConnectionPhase.connected;
+
+  bool get isInterrupted =>
+      phase == ConnectionPhase.reconnectingSelf ||
+      phase == ConnectionPhase.waitingForNotary;
+
+  /// **The appointment is never lost.** Every interrupted or failed phase still offers a
+  /// way back, which is what FR-VID-07 means by "the approved recovery path".
+  bool get isRejoinable => phase != ConnectionPhase.ended;
+
+  bool isControlActive(SessionControl control) => switch (control) {
+    SessionControl.microphone => isMicrophoneOn,
+    SessionControl.camera => isCameraOn,
+    SessionControl.speaker => isSpeakerOn,
+    SessionControl.help || SessionControl.leave => true,
+  };
+
+  /// Whether the device should be kept awake (FR-VID-08).
+  ///
+  /// **While interrupted too, not only while live.** A screen that sleeps during a
+  /// reconnect is a session the user does not come back to — the phone locks, the app
+  /// backgrounds, and the retry they were told to wait for never lands.
+  bool get needsWakeLock => phase != ConnectionPhase.ended;
+
+  /// The elapsed time in words, for the screen reader. Annex A-2 draws `00:08:24`; eight
+  /// digits announced one by one is noise.
+  String spokenElapsedOf(AppL10n l10n) {
+    final int minutes = elapsed.inMinutes;
+    return l10n.vidSessionElapsed(
+      minutes < 1 ? '${elapsed.inSeconds} seconds' : '$minutes minutes',
+    );
+  }
+
+  /// `00:08:24`, as the sheet draws it.
+  static String formatElapsed(Duration elapsed) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(elapsed.inHours)}:${two(elapsed.inMinutes % 60)}:'
+        '${two(elapsed.inSeconds % 60)}';
+  }
+
+  NotarialSessionState copyWith({
+    ConnectionPhase? phase,
+    bool? isMicrophoneOn,
+    bool? isCameraOn,
+    bool? isSpeakerOn,
+    Duration? elapsed,
+    int? reconnectAttempt,
+    bool? isBatteryLow,
+    bool? hasAcknowledgedRecording,
+  }) => NotarialSessionState(
+    phase: phase ?? this.phase,
+    isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
+    isCameraOn: isCameraOn ?? this.isCameraOn,
+    isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    elapsed: elapsed ?? this.elapsed,
+    reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
+    isBatteryLow: isBatteryLow ?? this.isBatteryLow,
+    hasAcknowledgedRecording:
+        hasAcknowledgedRecording ?? this.hasAcknowledgedRecording,
+  );
+
+  /// The user's own connection dropped.
+  NotarialSessionState selfDisconnected() =>
+      copyWith(phase: ConnectionPhase.reconnectingSelf, reconnectAttempt: 1);
+
+  /// The notary's connection dropped. **No attempt counter**: the app is not retrying
+  /// anything, and showing "attempt 1 of 3" would suggest it was.
+  NotarialSessionState notaryDisconnected() =>
+      copyWith(phase: ConnectionPhase.waitingForNotary, reconnectAttempt: 0);
+
+  /// One more automatic attempt, or the recovery path if they are used up.
+  NotarialSessionState nextReconnectAttempt() =>
+      reconnectAttempt >= maxReconnectAttempts
+      ? copyWith(phase: ConnectionPhase.reconnectFailed)
+      : copyWith(reconnectAttempt: reconnectAttempt + 1);
+
+  NotarialSessionState reconnected() =>
+      copyWith(phase: ConnectionPhase.connected, reconnectAttempt: 0);
+
+  NotarialSessionState ended() => copyWith(phase: ConnectionPhase.ended);
+}

@@ -2262,3 +2262,78 @@ That is one dependency and a provider override, not a redesign.
 which is AC 3, exactly, and is built verbatim. AC 1, 2, 4 and 5 are readiness work the sheet
 does not draw, placed **above** the join action so the user meets it before committing rather
 than after.
+
+---
+
+## WN-050 — VID-2: the annex draws four controls where the criterion permits five
+
+**Raised:** VID-2 · **Status:** PARTIAL — the session is built, the providers are not
+**Severity:** S2 · **References:** FR-VID-04..10; SEC-06, SEC-08; SF-07, SF-18; TS-04;
+INT-04, INT-05
+
+### The control set
+
+FR-VID-04 says controls are **"limited to mic / camera / speaker / leave / help"** — five,
+and the phrasing makes it a closed list. Annex A-2 screen 7 draws **four**: Mute, Camera,
+Chat, End.
+
+Two of the differences reconcile and one does not:
+
+* **"Chat" is "help".** FND-4's support channel *is* chat, and SF-27 requires it on every
+  screen. The annex's label and the criterion's word describe the same control.
+* **"End" is "leave".** Same control, the sheet's word.
+* **"Speaker" is absent from the sheet.** The criterion requires it, and it is the one a
+  senior user in a noisy room needs most — a call they can see but not hear is a call they
+  will leave.
+
+Built to the criterion's five, with the annex's labels where it supplies them. The enum is
+the enforcement: "limited to" means a sixth control cannot appear without editing a list
+whose comment says why it is closed.
+
+**For DSG-1:** confirm that Chat is the support affordance, and confirm the speaker control.
+
+### The label is part of the target, and was not at first
+
+Each control was an `IconButton` with a label beneath it. The icon was tappable; **the label
+was not** — so a user who aimed at the word got nothing, on the screen where a mis-tap ends
+a legal proceeding. A test caught it. The whole block is now one target, and the five share
+the width so a longer translation wraps instead of pushing its neighbour off the screen.
+
+### The two directions of a disconnect need different words
+
+FR-VID-07 and the DoD both insist on both directions, and the reason is concrete: a user
+told "reconnecting" when it was the **notary** who dropped will start restarting their
+router, and may leave the session to do it. So whose connection dropped is part of the
+state, the notary's case shows no attempt counter (nothing is being retried on this side),
+and every interrupted phase stays rejoinable.
+
+"Your appointment is safe" appears in both. It is the sentence that stops the user closing
+the app — which is what actually loses a session that would otherwise have recovered.
+
+### One seam refuses and its neighbour does not, deliberately
+
+`RecordingDisclosureRecorder` **refuses**; `WakeLock` **silently does nothing**. The
+difference is the consequence of the gap:
+
+* A missing wake lock degrades a session — the screen dims. Taking down a notarial act over
+  it would be the cure being worse than the disease.
+* A consent that was never recorded looks identical to one that was. If it cannot be
+  stored, the app must not proceed as though it had been (SEC-08).
+
+### Outstanding
+
+* **INT-04** — no `livekit_client`: no video, no self-view, no audio. The layout takes the
+  video as a widget, so wiring the SDK changes one parameter.
+* **INT-05** — no Socket.IO `/events` client. `SessionEvents` refuses rather than polling:
+  polling would show a notary who left two minutes ago, which in a legal proceeding is worse
+  than showing nothing.
+* **The document-ready window** (FR-VID-10) — Client-owned, like ONB-10's review window and
+  REQ-1's on-demand wait. Omitted entirely until supplied; a test names the words a guess
+  would use and asserts them absent.
+* **The recording disclosure wording** — Developer-authored. The exact regulatory text is
+  DES-32's and belongs to the Client; what is written says who keeps the recording and who
+  owns it, because that is what a person actually wants to know.
+
+**TS-04 is satisfied** against GOV-1's proposed decision — the session is exempt from the
+portrait lock, and a test renders it at a landscape surface and asserts all five controls
+survive with no overflow.

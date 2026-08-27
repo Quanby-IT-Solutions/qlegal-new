@@ -251,6 +251,13 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'session_live',
+      path: AppRoutes.sessionLive,
+      gate: RouteGate.session,
+      helpTopic: 'video_session',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'session_lobby',
       path: AppRoutes.sessionLobby,
       gate: RouteGate.session,

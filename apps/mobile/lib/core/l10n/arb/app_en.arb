@@ -2315,5 +2315,137 @@
   "@vidLobbyUnavailableTitle": { "description": "VID-1 / INT-04 — the video provider is not wired. Says the app cannot, never that the user's equipment is at fault." },
 
   "vidLobbyUnavailableBody": "Joining a session from the app isn't finished yet. Get in touch and we'll arrange your session with you.",
-  "@vidLobbyUnavailableBody": { "description": "VID-1 / SF-26 — a human is the forward path while INT-04 is unwired." }
+  "@vidLobbyUnavailableBody": { "description": "VID-1 / SF-26 — a human is the forward path while INT-04 is unwired." },
+
+  "vidSessionTitle": "Notary Session",
+  "@vidSessionTitle": { "description": "VID-2 — the session header, verbatim from Annex A-2 screen 7." },
+
+  "vidSessionSecure": "Secure",
+  "@vidSessionSecure": { "description": "VID-2 — the security indicator, verbatim from Annex A-2 screen 7." },
+
+  "vidSessionElapsed": "In session for {duration}",
+  "@vidSessionElapsed": {
+    "description": "VID-2 — the elapsed timer's accessible form. Annex A-2 draws 00:08:24; a screen reader announcing eight digits is noise, so the label says it in words.",
+    "placeholders": { "duration": { "type": "String", "example": "8 minutes" } }
+  },
+
+  "vidControlMute": "Mute",
+  "@vidControlMute": { "description": "VID-2 / FR-VID-04 / SF-07 — control label, verbatim from Annex A-2 screen 7. Text, never an icon alone." },
+
+  "vidControlUnmute": "Unmute",
+  "@vidControlUnmute": { "description": "VID-2 — the label changes with the state, so it always says what the tap will do rather than what is currently true." },
+
+  "vidControlCamera": "Camera",
+  "@vidControlCamera": { "description": "VID-2 / FR-VID-04 — control label, verbatim from Annex A-2 screen 7." },
+
+  "vidControlCameraOff": "Camera off",
+  "@vidControlCameraOff": { "description": "VID-2 — the state, so a user who cannot see the preview still knows." },
+
+  "vidControlSpeaker": "Speaker",
+  "@vidControlSpeaker": { "description": "VID-2 / FR-VID-04 — control label. Required by the criterion; Annex A-2 screen 7 does not draw it. See WN-050." },
+
+  "vidControlHelp": "Help",
+  "@vidControlHelp": { "description": "VID-2 / FR-VID-04 / SF-27 — control label. The criterion's 'help'; Annex A-2 draws 'Chat', which is FND-4's support channel. See WN-050." },
+
+  "vidControlEnd": "End",
+  "@vidControlEnd": { "description": "VID-2 / FR-VID-04 — control label, verbatim from Annex A-2 screen 7." },
+
+  "vidLeaveTitle": "Leave this session?",
+  "@vidLeaveTitle": { "description": "VID-2 / SF-24 — leaving a notarial session mid-act is destructive, so it is confirmed like one." },
+
+  "vidLeaveConsequence": "The notarization isn't finished. If you leave now you'll need to rejoin or book again.",
+  "@vidLeaveConsequence": { "description": "VID-2 / SF-24 — names the specific consequence. Developer-authored pending the Copy Deck." },
+
+  "vidLeaveConfirm": "Leave the session",
+  "@vidLeaveConfirm": { "description": "VID-2 / SF-24 — the destructive verb, never OK." },
+
+  "vidLeaveStay": "Stay in the session",
+  "@vidLeaveStay": { "description": "VID-2 / SF-24 — the safe option, presented first." },
+
+  "vidReconnectingTitle": "Reconnecting…",
+  "@vidReconnectingTitle": { "description": "VID-2 / FR-VID-07 — a disconnection told plainly while the app fixes it." },
+
+  "vidReconnectingBody": "Your connection dropped. We're getting you back in — stay on this screen. Your appointment is safe.",
+  "@vidReconnectingBody": { "description": "VID-2 / FR-VID-07 — 'your appointment is safe' is the sentence that stops the user closing the app, which is what actually loses the session." },
+
+  "vidReconnectingAttempt": "Attempt {attempt} of {total}",
+  "@vidReconnectingAttempt": {
+    "description": "VID-2 / FR-VID-07 — progress through the automatic attempts, so waiting has a visible end.",
+    "placeholders": { "attempt": { "type": "num" }, "total": { "type": "num" } }
+  },
+
+  "vidNotaryDroppedTitle": "Your notary's connection dropped",
+  "@vidNotaryDroppedTitle": { "description": "VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own." },
+
+  "vidNotaryDroppedBody": "This happens sometimes. They're rejoining — please wait here. Your appointment is safe.",
+  "@vidNotaryDroppedBody": { "description": "VID-2 / FR-VID-07 — 'this happens sometimes' removes the alarm; the rest tells the user to do nothing, which is correct." },
+
+  "vidReconnectFailedTitle": "We couldn't get you back in",
+  "@vidReconnectFailedTitle": { "description": "VID-2 / FR-VID-07 — automatic attempts exhausted." },
+
+  "vidReconnectFailedBody": "Your appointment hasn't been lost. Rejoin when you're ready, or we can help you rebook.",
+  "@vidReconnectFailedBody": { "description": "VID-2 / FR-VID-07 — the approved recovery path: the appointment is never lost without one." },
+
+  "vidRejoin": "Rejoin the session",
+  "@vidRejoin": { "description": "VID-2 / FR-VID-07 — the rejoin action." },
+
+  "vidRecordingTitle": "This session will be recorded",
+  "@vidRecordingTitle": { "description": "VID-2 / FR-VID-09 / SEC-08 — the recording disclosure, shown BEFORE joining." },
+
+  "vidRecordingBody": "The Rules on Electronic Notarization require the notary to record the session and keep it. The recording belongs to the notary, not to you or to us.",
+  "@vidRecordingBody": { "description": "VID-2 / FR-VID-09 — says who keeps it and who owns it, because that is what a person actually wants to know. Developer-authored: the exact regulatory wording is DES-32's and belongs to the Client. See WN-050." },
+
+  "vidRecordingAcknowledge": "I understand this session will be recorded",
+  "@vidRecordingAcknowledge": { "description": "VID-2 / SEC-08 — affirmative acknowledgement, never inferred from joining. The same rule ONB-7 applies to identity consent." },
+
+  "vidBatteryLowTitle": "Your battery is getting low",
+  "@vidBatteryLowTitle": { "description": "VID-2 / FR-VID-08 — the in-session battery warning." },
+
+  "vidBatteryLowBody": "Plug in if you can. If your phone dies you can rejoin — the appointment won't be lost.",
+  "@vidBatteryLowBody": { "description": "VID-2 / FR-VID-08 — pairs the warning with the reassurance, so it prompts action rather than panic." },
+
+  "vidSignTitle": "Review & Sign",
+  "@vidSignTitle": { "description": "VID-2 — verbatim from Annex A-2 screen 8." },
+
+  "vidSignAdd": "Add my signature",
+  "@vidSignAdd": { "description": "VID-2 / FR-VID-06 — verbatim from Annex A-2 screen 8." },
+
+  "vidSignLater": "I'll sign later",
+  "@vidSignLater": { "description": "VID-2 — verbatim from Annex A-2 screen 8. Retrying without penalty starts here: declining now costs nothing." },
+
+  "vidSignClear": "Clear and start again",
+  "@vidSignClear": { "description": "VID-2 / FR-VID-06 — clearable and retryable without penalty. Named for what it does, so nobody fears losing the document." },
+
+  "vidSignConfirm": "Use this signature",
+  "@vidSignConfirm": { "description": "VID-2 / FR-VID-06 — confirms before final submission." },
+
+  "vidSignEmptyReason": "Draw your signature above, then we'll save it.",
+  "@vidSignEmptyReason": { "description": "VID-2 / SF-08 — why the confirm control is unavailable." },
+
+  "vidSignInstruction": "Sign inside the box with your finger. Take your time — you can clear it and start again as often as you like.",
+  "@vidSignInstruction": { "description": "VID-2 / FR-VID-06 / SF-18 — one instruction, and the second sentence is what makes retrying feel free." },
+
+  "vidSignSemantics": "Signature area. Draw with your finger.",
+  "@vidSignSemantics": { "description": "VID-2 / SF-30 — the signature pad's accessible name." },
+
+  "vidSignTapAlternative": "If drawing is difficult, ask the notary and they'll help you another way.",
+  "@vidSignTapAlternative": { "description": "VID-2 / SF-14 / SF-35 — a drawn signature has no tap equivalent, so the alternative is a person. Offered from the start, not after a failure." },
+
+  "vidEndedTitle": "Your session is finished",
+  "@vidEndedTitle": { "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires." },
+
+  "vidEndedBody": "The notary is completing your document now. We'll notify you the moment it's ready, and you'll find it in your documents.",
+  "@vidEndedBody": { "description": "VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck." },
+
+  "vidEndedWhen": "This usually takes {window}.",
+  "@vidEndedWhen": {
+    "description": "VID-2 / FR-VID-10 — when the document arrives. Client-owned like ONB-10's review window and REQ-1's on-demand wait: omitted entirely until supplied.",
+    "placeholders": { "window": { "type": "String", "example": "an hour" } }
+  },
+
+  "vidSessionUnavailableTitle": "We can't run the session in the app yet",
+  "@vidSessionUnavailableTitle": { "description": "VID-2 / INT-04, INT-05 — the media and realtime providers are not wired. Says the app cannot." },
+
+  "vidSessionUnavailableBody": "Joining a live session from the app isn't finished yet. Get in touch and we'll arrange it with you.",
+  "@vidSessionUnavailableBody": { "description": "VID-2 / SF-26 — a human is the forward path." }
 }

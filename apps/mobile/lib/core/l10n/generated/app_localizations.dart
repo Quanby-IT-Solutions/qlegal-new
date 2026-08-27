@@ -3401,6 +3401,252 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.'**
   String get vidLobbyUnavailableBody;
+
+  /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary Session'**
+  String get vidSessionTitle;
+
+  /// VID-2 — the security indicator, verbatim from Annex A-2 screen 7.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure'**
+  String get vidSessionSecure;
+
+  /// VID-2 — the elapsed timer's accessible form. Annex A-2 draws 00:08:24; a screen reader announcing eight digits is noise, so the label says it in words.
+  ///
+  /// In en, this message translates to:
+  /// **'In session for {duration}'**
+  String vidSessionElapsed(String duration);
+
+  /// VID-2 / FR-VID-04 / SF-07 — control label, verbatim from Annex A-2 screen 7. Text, never an icon alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get vidControlMute;
+
+  /// VID-2 — the label changes with the state, so it always says what the tap will do rather than what is currently true.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get vidControlUnmute;
+
+  /// VID-2 / FR-VID-04 — control label, verbatim from Annex A-2 screen 7.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get vidControlCamera;
+
+  /// VID-2 — the state, so a user who cannot see the preview still knows.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera off'**
+  String get vidControlCameraOff;
+
+  /// VID-2 / FR-VID-04 — control label. Required by the criterion; Annex A-2 screen 7 does not draw it. See WN-050.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker'**
+  String get vidControlSpeaker;
+
+  /// VID-2 / FR-VID-04 / SF-27 — control label. The criterion's 'help'; Annex A-2 draws 'Chat', which is FND-4's support channel. See WN-050.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get vidControlHelp;
+
+  /// VID-2 / FR-VID-04 — control label, verbatim from Annex A-2 screen 7.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get vidControlEnd;
+
+  /// VID-2 / SF-24 — leaving a notarial session mid-act is destructive, so it is confirmed like one.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this session?'**
+  String get vidLeaveTitle;
+
+  /// VID-2 / SF-24 — names the specific consequence. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The notarization isn\'t finished. If you leave now you\'ll need to rejoin or book again.'**
+  String get vidLeaveConsequence;
+
+  /// VID-2 / SF-24 — the destructive verb, never OK.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the session'**
+  String get vidLeaveConfirm;
+
+  /// VID-2 / SF-24 — the safe option, presented first.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay in the session'**
+  String get vidLeaveStay;
+
+  /// VID-2 / FR-VID-07 — a disconnection told plainly while the app fixes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get vidReconnectingTitle;
+
+  /// VID-2 / FR-VID-07 — 'your appointment is safe' is the sentence that stops the user closing the app, which is what actually loses the session.
+  ///
+  /// In en, this message translates to:
+  /// **'Your connection dropped. We\'re getting you back in — stay on this screen. Your appointment is safe.'**
+  String get vidReconnectingBody;
+
+  /// VID-2 / FR-VID-07 — progress through the automatic attempts, so waiting has a visible end.
+  ///
+  /// In en, this message translates to:
+  /// **'Attempt {attempt} of {total}'**
+  String vidReconnectingAttempt(num attempt, num total);
+
+  /// VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s connection dropped'**
+  String get vidNotaryDroppedTitle;
+
+  /// VID-2 / FR-VID-07 — 'this happens sometimes' removes the alarm; the rest tells the user to do nothing, which is correct.
+  ///
+  /// In en, this message translates to:
+  /// **'This happens sometimes. They\'re rejoining — please wait here. Your appointment is safe.'**
+  String get vidNotaryDroppedBody;
+
+  /// VID-2 / FR-VID-07 — automatic attempts exhausted.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t get you back in'**
+  String get vidReconnectFailedTitle;
+
+  /// VID-2 / FR-VID-07 — the approved recovery path: the appointment is never lost without one.
+  ///
+  /// In en, this message translates to:
+  /// **'Your appointment hasn\'t been lost. Rejoin when you\'re ready, or we can help you rebook.'**
+  String get vidReconnectFailedBody;
+
+  /// VID-2 / FR-VID-07 — the rejoin action.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejoin the session'**
+  String get vidRejoin;
+
+  /// VID-2 / FR-VID-09 / SEC-08 — the recording disclosure, shown BEFORE joining.
+  ///
+  /// In en, this message translates to:
+  /// **'This session will be recorded'**
+  String get vidRecordingTitle;
+
+  /// VID-2 / FR-VID-09 — says who keeps it and who owns it, because that is what a person actually wants to know. Developer-authored: the exact regulatory wording is DES-32's and belongs to the Client. See WN-050.
+  ///
+  /// In en, this message translates to:
+  /// **'The Rules on Electronic Notarization require the notary to record the session and keep it. The recording belongs to the notary, not to you or to us.'**
+  String get vidRecordingBody;
+
+  /// VID-2 / SEC-08 — affirmative acknowledgement, never inferred from joining. The same rule ONB-7 applies to identity consent.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand this session will be recorded'**
+  String get vidRecordingAcknowledge;
+
+  /// VID-2 / FR-VID-08 — the in-session battery warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Your battery is getting low'**
+  String get vidBatteryLowTitle;
+
+  /// VID-2 / FR-VID-08 — pairs the warning with the reassurance, so it prompts action rather than panic.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.'**
+  String get vidBatteryLowBody;
+
+  /// VID-2 — verbatim from Annex A-2 screen 8.
+  ///
+  /// In en, this message translates to:
+  /// **'Review & Sign'**
+  String get vidSignTitle;
+
+  /// VID-2 / FR-VID-06 — verbatim from Annex A-2 screen 8.
+  ///
+  /// In en, this message translates to:
+  /// **'Add my signature'**
+  String get vidSignAdd;
+
+  /// VID-2 — verbatim from Annex A-2 screen 8. Retrying without penalty starts here: declining now costs nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ll sign later'**
+  String get vidSignLater;
+
+  /// VID-2 / FR-VID-06 — clearable and retryable without penalty. Named for what it does, so nobody fears losing the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear and start again'**
+  String get vidSignClear;
+
+  /// VID-2 / FR-VID-06 — confirms before final submission.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this signature'**
+  String get vidSignConfirm;
+
+  /// VID-2 / SF-08 — why the confirm control is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature above, then we\'ll save it.'**
+  String get vidSignEmptyReason;
+
+  /// VID-2 / FR-VID-06 / SF-18 — one instruction, and the second sentence is what makes retrying feel free.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign inside the box with your finger. Take your time — you can clear it and start again as often as you like.'**
+  String get vidSignInstruction;
+
+  /// VID-2 / SF-30 — the signature pad's accessible name.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature area. Draw with your finger.'**
+  String get vidSignSemantics;
+
+  /// VID-2 / SF-14 / SF-35 — a drawn signature has no tap equivalent, so the alternative is a person. Offered from the start, not after a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'If drawing is difficult, ask the notary and they\'ll help you another way.'**
+  String get vidSignTapAlternative;
+
+  /// VID-2 / FR-VID-10 — the definite outcome the criterion requires.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session is finished'**
+  String get vidEndedTitle;
+
+  /// VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.'**
+  String get vidEndedBody;
+
+  /// VID-2 / FR-VID-10 — when the document arrives. Client-owned like ONB-10's review window and REQ-1's on-demand wait: omitted entirely until supplied.
+  ///
+  /// In en, this message translates to:
+  /// **'This usually takes {window}.'**
+  String vidEndedWhen(String window);
+
+  /// VID-2 / INT-04, INT-05 — the media and realtime providers are not wired. Says the app cannot.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t run the session in the app yet'**
+  String get vidSessionUnavailableTitle;
+
+  /// VID-2 / SF-26 — a human is the forward path.
+  ///
+  /// In en, this message translates to:
+  /// **'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.'**
+  String get vidSessionUnavailableBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

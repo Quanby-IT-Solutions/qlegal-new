@@ -21,6 +21,7 @@ import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
@@ -84,6 +85,9 @@ class AppRoutes {
 
   /// VID-1 — the pre-join lobby for a notarial session.
   static const sessionLobby = '/session/lobby';
+
+  /// VID-2 — the live notarial session.
+  static const sessionLive = '/session/live';
 
   /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
   /// universal link maps to a route without a query string a mail client might strip.
@@ -338,6 +342,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
         builder: (context, state) => const RequestWizardRoute(),
+      ),
+      GoRoute(
+        path: AppRoutes.sessionLive,
+        name: AppRoutes.sessionLive,
+        builder: (context, state) => const NotarialSessionRoute(),
       ),
       GoRoute(
         path: AppRoutes.sessionLobby,

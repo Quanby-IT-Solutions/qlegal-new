@@ -1,0 +1,479 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/q_protected_surface.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Annex A-2 screen 7 — the live notarial session (VID-2, FR-VID-04, FR-VID-07..10).
+///
+/// **Wrapped in HRD-1's screen-capture protection.** SEC-06 names the session, and the
+/// matrix already lists `notarial_session` with its rationale: the session *is* the
+/// notarial act, and the Rules on Electronic Notarization make the notary the custodian of
+/// its recording — not the parties.
+class NotarialSessionScreen extends StatelessWidget {
+  const NotarialSessionScreen({
+    super.key,
+    required this.state,
+    required this.notaryName,
+    required this.onToggle,
+    required this.onHelp,
+    required this.onLeave,
+    required this.onRejoin,
+    required this.onDone,
+    this.isAvailable = true,
+    this.documentReadyWindow,
+    this.video,
+    this.selfView,
+  });
+
+  final NotarialSessionState state;
+  final String notaryName;
+
+  final void Function(SessionControl control) onToggle;
+  final VoidCallback onHelp;
+
+  /// Called **after** SF-24's confirmation, never instead of it.
+  final VoidCallback onLeave;
+
+  final VoidCallback onRejoin;
+  final VoidCallback onDone;
+
+  /// Whether the media and realtime providers are wired (INT-04, INT-05).
+  final bool isAvailable;
+
+  /// Client-owned, like ONB-10's review window. Omitted while unknown (`WN-050`).
+  final String? documentReadyWindow;
+
+  /// The remote and local video, supplied by the provider. `null` until INT-04 lands —
+  /// the layout is the same either way, so wiring the SDK changes one widget.
+  final Widget? video;
+  final Widget? selfView;
+
+  String get _stepName => switch (state.phase) {
+    ConnectionPhase.connected => 'session_live',
+    ConnectionPhase.reconnectingSelf => 'session_reconnecting',
+    ConnectionPhase.waitingForNotary => 'session_notary_dropped',
+    ConnectionPhase.reconnectFailed => 'session_reconnect_failed',
+    ConnectionPhase.ended => 'session_ended',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    return QAnalyticsStep(
+      flow: 'session',
+      step: _stepName,
+      index: 1,
+      count: 1,
+      child: QProtectedSurface(
+        surfaceId: 'notarial_session',
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: !isAvailable
+                ? _unavailable(context, l10n)
+                : state.phase == ConnectionPhase.ended
+                ? _ended(context, l10n)
+                : _live(context, l10n),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _unavailable(BuildContext context, AppL10n l10n) => QFormLayout(
+    primaryAction: QButton.primary(
+      label: l10n.docListGetHelp,
+      onPressed: onHelp,
+      analyticsAction: 'session_unavailable_help',
+    ),
+    children: <Widget>[
+      Text(
+        l10n.vidSessionUnavailableTitle,
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.vidSessionUnavailableBody,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+    ],
+  );
+
+  /// FR-VID-10 — a definite outcome that says what happens next and when.
+  Widget _ended(BuildContext context, AppL10n l10n) => QFormLayout(
+    primaryAction: QButton.primary(
+      label: l10n.commonContinue,
+      onPressed: onDone,
+      analyticsAction: 'session_ended_continue',
+    ),
+    children: <Widget>[
+      Text(
+        l10n.vidEndedTitle,
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(l10n.vidEndedBody, style: Theme.of(context).textTheme.bodyLarge),
+      if (documentReadyWindow != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          l10n.vidEndedWhen(documentReadyWindow!),
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+      ],
+    ],
+  );
+
+  Widget _live(BuildContext context, AppL10n l10n) {
+    final ThemeData theme = Theme.of(context);
+
+    return Column(
+      children: <Widget>[
+        _Header(state: state),
+        Expanded(
+          child: Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: video ?? _VideoPlaceholder(notaryName: notaryName),
+              ),
+              if (selfView != null)
+                Positioned(
+                  right: AppSpacing.md,
+                  bottom: AppSpacing.md,
+                  child: SizedBox(
+                    // The picture-in-picture self-view, sized from the FND-1 scale rather
+                    // than from a number: three icon-widths across and four tall, which is
+                    // roughly a portrait head-and-shoulders.
+                    width: AppSizing.iconLg * 3,
+                    height: AppSizing.iconLg * 4,
+                    child: selfView,
+                  ),
+                ),
+              // FR-VID-07 — the interruption covers the video, because a frozen frame
+              // behind a banner reads as the session still running.
+              if (state.isInterrupted ||
+                  state.phase == ConnectionPhase.reconnectFailed)
+                Positioned.fill(
+                  child: _Interruption(state: state, onRejoin: onRejoin),
+                ),
+            ],
+          ),
+        ),
+        // FR-VID-08 — the battery warning, paired with the reassurance so it prompts
+        // action rather than panic.
+        if (state.isBatteryLow)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: QCard(
+              tone: QCardTone.tinted,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.vidBatteryLowTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    l10n.vidBatteryLowBody,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        _Controls(
+          state: state,
+          onToggle: onToggle,
+          onHelp: onHelp,
+          onLeave: onLeave,
+        ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.state});
+
+  final NotarialSessionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(l10n.vidSessionTitle, style: theme.textTheme.titleMedium),
+                // The digits are for the eye; the label is for the ear. Eight digits
+                // announced one at a time is noise (SF-30).
+                Semantics(
+                  label: state.spokenElapsedOf(l10n),
+                  excludeSemantics: true,
+                  child: Text(
+                    NotarialSessionState.formatElapsed(state.elapsed),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Words as well as the dot — a coloured indicator alone says nothing (SF-07).
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.lock_outline,
+                size: AppSizing.iconSm,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Text(l10n.vidSessionSecure, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VideoPlaceholder extends StatelessWidget {
+  const _VideoPlaceholder({required this.notaryName});
+
+  final String notaryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return ColoredBox(
+      color: theme.colorScheme.surfaceContainerHighest,
+      child: Center(child: Text(notaryName, style: theme.textTheme.titleLarge)),
+    );
+  }
+}
+
+/// FR-VID-07 — the interruption, in the words the direction calls for.
+class _Interruption extends StatelessWidget {
+  const _Interruption({required this.state, required this.onRejoin});
+
+  final NotarialSessionState state;
+  final VoidCallback onRejoin;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    final (String title, String body) = switch (state.phase) {
+      ConnectionPhase.reconnectingSelf => (
+        l10n.vidReconnectingTitle,
+        l10n.vidReconnectingBody,
+      ),
+      // Named as the notary's, so the user does not start restarting their own router.
+      ConnectionPhase.waitingForNotary => (
+        l10n.vidNotaryDroppedTitle,
+        l10n.vidNotaryDroppedBody,
+      ),
+      _ => (l10n.vidReconnectFailedTitle, l10n.vidReconnectFailedBody),
+    };
+
+    return ColoredBox(
+      color: theme.colorScheme.surface,
+      child: SingleChildScrollView(
+        // Scrolls (SF-03). At 150% with a longer translation the message, the counter and
+        // the rejoin action are together taller than the space between the header and
+        // the controls — and the rejoin action is the one thing that must stay reachable.
+        padding: AppLayout.pagePadding,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Semantics(
+              liveRegion: true,
+              label: '$title. $body',
+              excludeSemantics: true,
+              child: Column(
+                children: <Widget>[
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ],
+              ),
+            ),
+            // The attempt counter appears only while the app is actually retrying —
+            // showing "attempt 1 of 3" when the notary dropped would suggest the app was
+            // doing something it is not.
+            if (state.phase == ConnectionPhase.reconnectingSelf) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                l10n.vidReconnectingAttempt(
+                  state.reconnectAttempt,
+                  NotarialSessionState.maxReconnectAttempts,
+                ),
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const CircularProgressIndicator(),
+            ],
+            if (state.phase == ConnectionPhase.reconnectFailed) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              QButton.primary(
+                label: l10n.vidRejoin,
+                onPressed: onRejoin,
+                analyticsAction: 'session_rejoin',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// FR-VID-04 — five controls, text-labelled, SF-10 sized.
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.state,
+    required this.onToggle,
+    required this.onHelp,
+    required this.onLeave,
+  });
+
+  final NotarialSessionState state;
+  final void Function(SessionControl) onToggle;
+  final VoidCallback onHelp;
+  final VoidCallback onLeave;
+
+  static IconData iconFor(SessionControl control, {required bool isActive}) =>
+      switch (control) {
+        SessionControl.microphone => isActive ? Icons.mic : Icons.mic_off,
+        SessionControl.camera => isActive ? Icons.videocam : Icons.videocam_off,
+        SessionControl.speaker => isActive ? Icons.volume_up : Icons.volume_off,
+        SessionControl.help => Icons.chat_bubble_outline,
+        SessionControl.leave => Icons.call_end,
+      };
+
+  Future<void> _leave(BuildContext context) async {
+    final AppL10n l10n = context.l10n;
+    // SF-24 — leaving mid-act is destructive, so FND-1's component confirms it. Not a
+    // hand-rolled dialog: the component is what enforces the safe-option-first ordering
+    // and refuses a generic verb.
+    final bool confirmed = await QConfirmationDialog.show(
+      context,
+      title: l10n.vidLeaveTitle,
+      consequence: l10n.vidLeaveConsequence,
+      confirmLabel: l10n.vidLeaveConfirm,
+      cancelLabel: l10n.vidLeaveStay,
+    );
+    if (confirmed) onLeave();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.md,
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final SessionControl control in SessionControl.values)
+            // `Expanded`, so the five share the width evenly and a long label wraps
+            // rather than pushing its neighbour off the screen — which is what happened
+            // at +40% message length before this.
+            Expanded(
+              child: _ControlButton(
+                control: control,
+                isActive: state.isControlActive(control),
+                label: control.labelOf(
+                  l10n,
+                  isActive: state.isControlActive(control),
+                ),
+                onPressed: switch (control) {
+                  SessionControl.help => onHelp,
+                  SessionControl.leave => () => _leave(context),
+                  _ => () => onToggle(control),
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
+    required this.control,
+    required this.isActive,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final SessionControl control;
+  final bool isActive;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    // **The label is part of the target, not decoration beside it.** SF-10 asks for large
+    // targets, and a control whose icon is tappable while its own label is not is one the
+    // user taps and nothing happens — on the screen where a mis-tap ends a legal
+    // proceeding.
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: AppRadius.mdAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  _Controls.iconFor(control, isActive: isActive),
+                  color: control.isDestructive ? theme.colorScheme.error : null,
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                // **The label, always.** FR-VID-04 and SF-07 both prohibit icons alone.
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
