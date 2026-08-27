@@ -590,5 +590,35 @@ void main() {
         ),
       );
     });
+
+    // Annex A-2 screen 8. Its evidence was missing until QA-1's conformance pack paired
+    // the approved screens against what the snapshot tests actually wrote — the screen was
+    // built and tested for behaviour, and never captured. That is the gap the pack exists
+    // to find.
+    testWidgets('the review-and-sign screen at 100 / 150 / 200 %', (
+      WidgetTester tester,
+    ) async {
+      final QSignatureController controller = QSignatureController();
+      addTearDown(controller.dispose);
+
+      await SnapshotHarness.verify(
+        tester,
+        name: 'vid-2/review-and-sign',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => ReviewAndSignScreen(
+          controller: controller,
+          documentTitle: 'Affidavit of Loss',
+          pageNumber: 1,
+          pageCount: 4,
+          tapAlternative: QTapEquivalent(
+            label: 'Ask the notary for help',
+            onTap: () {},
+          ),
+          onSigned: (QSignature _) {},
+          onSignLater: () {},
+          onBack: () {},
+        ),
+      );
+    });
   });
 }

@@ -893,3 +893,82 @@ test("OPS-1 — a comment inside the builder does not hide the mounted wrapper",
 		false
 	)
 })
+
+test("QA-1 — the conformance pack pairs an approved screen with its evidence", async () => {
+	const { renderPack, audit } = await import("./conformance-pack.mjs")
+
+	// A tiny wave, against fixtures that do not exist on disk: the point is that a missing
+	// pairing is *reported*, not that the real pack happens to be complete today.
+	const waves = [
+		{
+			name: "Fixture",
+			rows: [{ screen: "nope.png", ticket: "ghost", evidence: "absent", title: "Ghost" }],
+		},
+	]
+	const result = audit(waves, {
+		screensDir: "/nonexistent/screens",
+		evidenceDir: "/nonexistent/evidence",
+	})
+	assert.deepEqual(result.missingApproved, ["nope.png"])
+	assert.equal(result.missingEvidence.length, 1)
+	assert.deepEqual(result.missingEvidence[0].absent, ["100", "150", "200"])
+
+	// And the rendered pack marks it, rather than omitting the row and looking complete.
+	const pack = renderPack(waves, {
+		screensDir: "/nonexistent/screens",
+		evidenceDir: "/nonexistent/evidence",
+	})
+	assert.ok(pack.includes("**MISSING**"))
+	assert.ok(pack.includes("Ghost"))
+})
+
+test("QA-1 — every approved annex screen has a row in the mapping", async () => {
+	const { ANNEX_A, ANNEX_A2 } = await import("./conformance-pack.mjs")
+
+	// The mapping is declared rather than inferred, so the risk it carries is a screen
+	// silently left out. Annex A binds ten onboarding screens plus help and the security
+	// notice; Annex A-2 binds eleven in-app screens.
+	assert.equal(ANNEX_A.length, 12)
+	assert.equal(ANNEX_A2.length, 11)
+
+	// No screen paired twice, and no evidence name reused across tickets by accident.
+	const screens = [...ANNEX_A, ...ANNEX_A2].map(r => r.screen)
+	assert.equal(new Set(screens).size, screens.length)
+	const pairs = [...ANNEX_A, ...ANNEX_A2].map(r => `${r.ticket}/${r.evidence}`)
+	assert.equal(new Set(pairs).size, pairs.length)
+})
+
+test("QA-2 — the accessibility report covers all thirteen criteria and hides nothing", async () => {
+	const { CRITERIA, counts, renderReport } = await import("./accessibility-report.mjs")
+
+	// AC-A-01..13. A criterion silently dropped is the failure mode a declared mapping
+	// carries, so the count is asserted rather than trusted.
+	assert.equal(CRITERIA.length, 13)
+	const ids = CRITERIA.map(c => c.id)
+	assert.deepEqual(
+		ids,
+		Array.from({ length: 13 }, (_, i) => `AC-A-${String(i + 1).padStart(2, "0")}`)
+	)
+
+	// Three need a person, a device or the Client. Showing them green would be a claim that
+	// a VoiceOver walkthrough happened when none did.
+	const { automated, partial, owed, total } = counts()
+	assert.equal(automated + partial + owed, total)
+	assert.deepEqual(
+		CRITERIA.filter(c => c.state === "owed").map(c => c.id),
+		["AC-A-05", "AC-A-06", "AC-A-11"]
+	)
+
+	// Anything not fully automated must say what is still missing — a "partial" with no
+	// stated gap reads as a pass.
+	for (const c of CRITERIA) {
+		if (c.state !== "automated") {
+			assert.ok(c.gap, `${c.id} is ${c.state} and must state what is owed`)
+		}
+		assert.ok(c.evidence && c.evidence.length > 40, `${c.id} needs real evidence text`)
+	}
+
+	const report = renderReport()
+	assert.ok(report.includes("**Owed**"))
+	assert.ok(report.includes("AC-A-05"))
+})

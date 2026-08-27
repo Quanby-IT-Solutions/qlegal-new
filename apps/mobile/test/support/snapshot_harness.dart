@@ -244,6 +244,10 @@ class SnapshotHarness {
         tester,
         meetsGuideline(minimumNeighbourSpacingGuideline),
       );
+      // AC-A-02 / SF-06 — WCAG 2.1 AA contrast, checked on the same render as everything
+      // else. QA-2 added it: the harness asserted five guidelines and not this one, so
+      // "100% of screens pass contrast" was a claim nothing measured.
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
     }
 
     final Size size = tester.getSize(find.byKey(key));

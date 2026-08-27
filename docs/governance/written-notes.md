@@ -2823,3 +2823,67 @@ Separately, an OPS-1 test found a **real defect shared with NOT-1**: both parser
 have taken the whole value down — for NOT-1 that meant silently reverting a user's
 notification preferences. Both now use `whereType<String>()`, and both have a test feeding
 the parser an int.
+
+---
+
+## WN-065 — QA-1 and QA-2: the pack found a missing screen, the report found an unmeasured claim
+
+**Raised:** 2026-08-28 · **Tickets:** QA-1, QA-2 · **Refs:** DES-01, DES-03, D-11, D-12, AC-A-01..13
+
+TICKETS.md §6 says the twelve delivery-process tickets' full text "lives in the engagement
+backlog", which is not in this repository. Two of them are nonetheless unambiguous from their
+one-line definitions and their D-numbers, and both were deliverable from artefacts that
+already existed. `docs/governance/appendix-delivery-tickets-status.md` assesses all twelve.
+
+### QA-1 found a screen that was built and never captured
+
+The D-11 pack pairs all 23 approved Annex A / A-2 screens with the three-scale evidence their
+owning ticket wrote. On its first run it failed: **Annex A-2 screen 8, Review and sign, had
+no evidence at any scale.** The screen exists, is wired and is tested for behaviour — VID-2
+drives its signature pad and its "sign later" path — and no snapshot test ever captured it.
+Nothing else would have noticed: the ticket passed, the evidence gate counts images without
+knowing which screens are owed one, and the annex sat in a folder.
+
+That is the whole argument for making the pack a **gate** rather than a document. A pack
+generated on demand is generated once, at the end, when the gap it would have found is
+expensive.
+
+The mapping from annex file to evidence file is **declared, not inferred**. Nothing in
+`inapp_09-completed.png` or `del-1/completed@100.png` says they are the same screen. Inferring
+it would pair the wrong images and show a reviewer a match that was never checked — worse
+than no pack, because it manufactures confidence.
+
+And the pack states its own limit: it establishes that a screen was built, rendered and
+captured at three scales. It does **not** establish visual equivalence, because no image
+comparison is performed and seven screens diverge from their annex deliberately.
+
+### QA-2 closed a criterion by measuring it
+
+`SnapshotHarness` asserted five accessibility guidelines: labelled tap targets, focus order,
+Android and iOS target sizes, and neighbour spacing. It did **not** assert
+`textContrastGuideline`. So AC-A-02 — *"100% of screens pass WCAG 2.1 AA contrast; the
+contrast report shows no failures"* — was a claim nothing in the build measured.
+
+Added, and **every existing screen passed on the first run.** The FND-1 palette was already
+conformant. What was missing was the measurement, and an unmeasured claim is the one that
+fails at audit rather than in development.
+
+### What the report refuses to say
+
+Three of thirteen criteria need a person, a handset or the Client, and the generator prints
+them on **every run** so "the accessibility report is green" can never be said without the
+exceptions being said too:
+
+* **AC-A-05** — no automated check establishes that a screen reader's *narration* makes sense
+  end to end, only that the tree is labelled and ordered.
+* **AC-A-06** — bold text and high contrast are OS settings a widget test cannot set.
+* **AC-A-11** — acceptance is the Client's, and submission needs open item #2's focal person.
+
+Three more are marked **partial** with the gap stated: AC-A-01 does not render the 125 % and
+175 % text-size steps separately; AC-A-03 has a per-screen argument that colour is never the
+only channel rather than a greyscale render; AC-A-07 grades help content but not the wider
+Copy Deck.
+
+Showing any of those green would be a claim that a VoiceOver walkthrough happened when none
+did. The RTM's AC-A rows are now generated from the same source as the report, so the matrix
+and the report cannot drift apart.
