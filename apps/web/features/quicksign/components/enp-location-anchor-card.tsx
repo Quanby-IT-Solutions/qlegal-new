@@ -25,13 +25,10 @@ import {
 	useEnpAnchorStatusQuery,
 } from "@/features/appointments/api/session-presence.hooks"
 import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
-import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
-
-const ANCHOR_CAPTURE_GEO_OPTIONS: PositionOptions = {
-	enableHighAccuracy: true,
-	timeout: 30_000,
-	maximumAge: 0,
-}
+import {
+	LobbyLocationBlocker,
+	type VerifiedLobbyLocation,
+} from "@/features/sessions/components/lobby-location-blocker"
 
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
@@ -50,9 +47,11 @@ export function EnpLocationAnchorCard({
 }: EnpLocationAnchorCardProps) {
 	const [livenessVerified, setLivenessVerified] = React.useState(false)
 	const [locationVerified, setLocationVerified] = React.useState(false)
+	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
 	const [captureError, setCaptureError] = React.useState<string | null>(null)
 	const [capturing, setCapturing] = React.useState(false)
-	const captureAttemptedRef = React.useRef(false)
+	/** Prevents auto-capture from re-firing when mutation/query objects change identity. */
+	const autoCaptureStartedRef = React.useRef(false)
 
 	const anchorStatus = useEnpAnchorStatusQuery(appointmentId, {
 		enabled: enabled && Boolean(appointmentId),
@@ -69,67 +68,59 @@ export function EnpLocationAnchorCard({
 	const capture = React.useCallback(
 		(forceRetry = false) => {
 			if (!appointmentId || !enabled) return
-			if (captureAttemptedRef.current && !forceRetry) return
-			captureAttemptedRef.current = true
+			if (capturing) return
+			if (forceRetry) {
+				autoCaptureStartedRef.current = false
+			}
 			setCaptureError(null)
 			setCapturing(true)
 
-			if (!navigator.geolocation) {
-				setCaptureError("Geolocation is not available in this browser.")
+			if (!verifiedLocation) {
+				setCaptureError("Confirm anchor location before recording the signing location.")
 				setCapturing(false)
-				captureAttemptedRef.current = false
 				return
 			}
 
-			navigator.geolocation.getCurrentPosition(
-					position => {
-						void (async () => {
-							try {
-								const captureMutate = captureAnchor.mutateAsync as unknown as (vars: {
-									appointmentId: string
-									latitude: number
-									longitude: number
-									accuracyMeters?: number
-								}) => Promise<PresenceAnchorStatusResult & { captured?: boolean }>
-								await captureMutate({
-									appointmentId,
-									latitude: position.coords.latitude,
-									longitude: position.coords.longitude,
-								accuracyMeters: position.coords.accuracy,
-							})
-							await anchorStatus.refetch()
-						} catch (error) {
-							setCaptureError(
-								getOrpcMutationErrorMessage(
-									error,
-									"Could not set signing location. Please retry."
-								)
-							)
-							captureAttemptedRef.current = false
-						} finally {
-							setCapturing(false)
-						}
-					})()
-				},
-				error => {
-					setCaptureError(
-						error.code === 1
-							? "Location permission was denied. Enable location access for this site and retry."
-							: "Could not read your GPS location. Move to an open area and retry."
+			void (async () => {
+				try {
+					const captureMutate = captureAnchor.mutateAsync as unknown as (vars: {
+						appointmentId: string
+						latitude: number
+						longitude: number
+						accuracyMeters?: number
+					}) => Promise<PresenceAnchorStatusResult & { captured?: boolean }>
+					await captureMutate({
+						appointmentId,
+						latitude: verifiedLocation.latitude,
+						longitude: verifiedLocation.longitude,
+						accuracyMeters: verifiedLocation.accuracyMeters,
+					})
+					await anchorStatus.refetch()
+				} catch (error) {
+					const message = getOrpcMutationErrorMessage(
+						error,
+						"Could not set signing location. Please retry."
 					)
+					setCaptureError(
+						message.includes("Verify your location")
+							? `${message} Complete “Confirm anchor location” above first (location verification must succeed before we can save the anchor).`
+							: message
+					)
+				} finally {
 					setCapturing(false)
-					captureAttemptedRef.current = false
-				},
-				ANCHOR_CAPTURE_GEO_OPTIONS
-			)
+				}
+			})()
 		},
-		[anchorStatus, appointmentId, captureAnchor, enabled]
+		[anchorStatus, appointmentId, captureAnchor, capturing, enabled, verifiedLocation]
 	)
 
 	React.useEffect(() => {
-		if (!enabled || !appointmentId || !locationVerified || ready) return
+		if (!enabled || !appointmentId || !locationVerified || !verifiedLocation || ready) return
+		if (autoCaptureStartedRef.current) return
+		autoCaptureStartedRef.current = true
 		capture()
-	}, [appointmentId, capture, enabled, locationVerified, ready])
+		// Only auto-capture once when location verification flips true — not on every mutation/query update.
+	}, [appointmentId, capture, enabled, locationVerified, ready, verifiedLocation])
 
 	if (!enabled || !appointmentId) return null
 
@@ -141,11 +132,11 @@ export function EnpLocationAnchorCard({
 						<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
 					</div>
 					<div className="min-w-0 space-y-1">
-							<CardTitle className="text-base">Set signing location</CardTitle>
-							<CardDescription>
-								Capture your verified location before sending signing links. Clients must be within{" "}
-								{anchorData?.radiusMeters ?? 50}m of this point when they sign.
-							</CardDescription>
+						<CardTitle className="text-base">Set signing location</CardTitle>
+						<CardDescription>
+							Capture your verified location before sending signing links. Clients must be within{" "}
+							{anchorData?.radiusMeters ?? 50}m of this point when they sign.
+						</CardDescription>
 					</div>
 				</div>
 			</CardHeader>
@@ -162,7 +153,11 @@ export function EnpLocationAnchorCard({
 							returnPath={returnPath}
 							onVerifiedChange={setLivenessVerified}
 							compact
-							className="h-full bg-background"
+							title="Anchor identity check"
+							compactDescription="Quick selfie check before saving the ENP signing anchor."
+							description="Complete a quick selfie liveness check before saving the ENP signing anchor for this session."
+							verifiedMessage="Confirm anchor location next."
+							className="bg-background h-full"
 						/>
 						<LobbyLocationBlocker
 							appointmentId={appointmentId}
@@ -170,7 +165,14 @@ export function EnpLocationAnchorCard({
 							livenessVerified={livenessVerified}
 							onVerifiedChange={setLocationVerified}
 							compact
-							className="h-full bg-background"
+							title="Confirm anchor location"
+							compactDescription="After liveness, we check VPN/proxy and GPS before saving this ENP anchor."
+							description="After identity liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
+							awaitingLivenessMessage="Complete anchor identity check first. Location access will be requested after that step succeeds."
+							permissionPromptMessage="Allow location access so we can save this ENP anchor."
+							geolocationTimeoutMs={60_000}
+							onVerifiedLocationChange={setVerifiedLocation}
+							className="bg-background h-full"
 						/>
 					</div>
 				)}
