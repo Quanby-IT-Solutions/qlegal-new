@@ -6,7 +6,10 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/features/ops/data/remote_config_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/ops/data/maintenance_windows.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/maintenance_notice_banner.dart';
 import 'package:mobile/features/ops/presentation/screens/forced_update_screen.dart';
 import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -140,9 +143,44 @@ class _OperationalGateState extends ConsumerState<OperationalGate> {
       );
     }
 
-    return widget.child;
+    // WIR-3 — the advance notice, **after** the two screens that stop the user. A banner
+    // underneath a maintenance screen is noise: they are already stopped, and telling them
+    // when it starts is answering a question they no longer have.
+    final MaintenanceWindow? window = HttpMaintenanceWindows.nextOf(
+      ref.watch(maintenanceWindowsControllerProvider).value ??
+          const <MaintenanceWindow>[],
+      DateTime.now(),
+    );
+    if (window == null) return widget.child;
+
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: AppLayout.pagePadding,
+          child: MaintenanceNoticeBanner(window: window, now: DateTime.now()),
+        ),
+        Expanded(child: widget.child),
+      ],
+    );
   }
 }
+
+/// The upcoming maintenance windows (WIR-3).
+///
+/// Its own provider rather than a field on `OperationalState`: the kill-switch and the
+/// flags answer "may I do this right now?", and this answers "when should I not start
+/// something?". Merging them would make a notice fetch able to fail a config fetch.
+@Riverpod(keepAlive: true)
+class MaintenanceWindowsController extends _$MaintenanceWindowsController {
+  @override
+  Future<List<MaintenanceWindow>> build() =>
+      ref.read(maintenanceWindowsProvider).upcoming();
+}
+
+/// The notices transport. Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+MaintenanceWindows maintenanceWindows(Ref ref) =>
+    HttpMaintenanceWindows(ref.watch(dioProvider));
 
 /// Opens this app's store listing. Returns false when the platform declined.
 typedef StoreOpener = Future<bool> Function();

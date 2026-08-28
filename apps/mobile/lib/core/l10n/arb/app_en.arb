@@ -2152,6 +2152,12 @@
   "notSupportReplyTitle": "Support replied",
   "@notSupportReplyTitle": { "description": "WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks." },
 
+  "opsPlannedTitle": "Planned maintenance",
+  "@opsPlannedTitle": { "description": "WIR-3 / FR-GEN-10 — the advance-notice banner heading." },
+
+  "opsPlannedWindow": "The app will be unavailable from {start} to {end}.",
+  "@opsPlannedWindow": { "description": "WIR-3 — the window in Manila time, 12-hour (NFR-LOC-02). Stating both ends lets the user plan around it.", "placeholders": { "start": { "type": "String" }, "end": { "type": "String" } } },
+
   "payHandoffTitle": "You're going to our payment page",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 

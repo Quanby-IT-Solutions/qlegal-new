@@ -1784,6 +1784,14 @@ class AppL10nEn extends AppL10n {
   String get notSupportReplyTitle => 'Support replied';
 
   @override
+  String get opsPlannedTitle => 'Planned maintenance';
+
+  @override
+  String opsPlannedWindow(String start, String end) {
+    return 'The app will be unavailable from $start to $end.';
+  }
+
+  @override
   String get payHandoffTitle => 'You\'re going to our payment page';
 
   @override
@@ -4736,6 +4744,14 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get notSupportReplyTitle => '«Šûppôřţ řépļîéð ng ang»';
+
+  @override
+  String get opsPlannedTitle => '«Pļáññéð máîñţéñáñçé ng ang mga»';
+
+  @override
+  String opsPlannedWindow(String start, String end) {
+    return '«Ţĥé ápp ŵîļļ bé ûñáváîļábļé fřôm $start ţô $end. ng ang mga sa ay»';
+  }
 
   @override
   String get payHandoffTitle =>

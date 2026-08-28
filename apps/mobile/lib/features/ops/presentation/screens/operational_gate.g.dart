@@ -341,6 +341,141 @@ final class IsFeatureEnabledFamily extends $Family
   String toString() => r'isFeatureEnabledProvider';
 }
 
+/// The upcoming maintenance windows (WIR-3).
+///
+/// Its own provider rather than a field on `OperationalState`: the kill-switch and the
+/// flags answer "may I do this right now?", and this answers "when should I not start
+/// something?". Merging them would make a notice fetch able to fail a config fetch.
+
+@ProviderFor(MaintenanceWindowsController)
+const maintenanceWindowsControllerProvider =
+    MaintenanceWindowsControllerProvider._();
+
+/// The upcoming maintenance windows (WIR-3).
+///
+/// Its own provider rather than a field on `OperationalState`: the kill-switch and the
+/// flags answer "may I do this right now?", and this answers "when should I not start
+/// something?". Merging them would make a notice fetch able to fail a config fetch.
+final class MaintenanceWindowsControllerProvider
+    extends
+        $AsyncNotifierProvider<
+          MaintenanceWindowsController,
+          List<MaintenanceWindow>
+        > {
+  /// The upcoming maintenance windows (WIR-3).
+  ///
+  /// Its own provider rather than a field on `OperationalState`: the kill-switch and the
+  /// flags answer "may I do this right now?", and this answers "when should I not start
+  /// something?". Merging them would make a notice fetch able to fail a config fetch.
+  const MaintenanceWindowsControllerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'maintenanceWindowsControllerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$maintenanceWindowsControllerHash();
+
+  @$internal
+  @override
+  MaintenanceWindowsController create() => MaintenanceWindowsController();
+}
+
+String _$maintenanceWindowsControllerHash() =>
+    r'29c621d8573c33be1ff9ce3d528056eb9dab8fbb';
+
+/// The upcoming maintenance windows (WIR-3).
+///
+/// Its own provider rather than a field on `OperationalState`: the kill-switch and the
+/// flags answer "may I do this right now?", and this answers "when should I not start
+/// something?". Merging them would make a notice fetch able to fail a config fetch.
+
+abstract class _$MaintenanceWindowsController
+    extends $AsyncNotifier<List<MaintenanceWindow>> {
+  FutureOr<List<MaintenanceWindow>> build();
+  @$mustCallSuper
+  @override
+  void runBuild() {
+    final created = build();
+    final ref =
+        this.ref
+            as $Ref<
+              AsyncValue<List<MaintenanceWindow>>,
+              List<MaintenanceWindow>
+            >;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<
+                AsyncValue<List<MaintenanceWindow>>,
+                List<MaintenanceWindow>
+              >,
+              AsyncValue<List<MaintenanceWindow>>,
+              Object?,
+              Object?
+            >;
+    element.handleValue(ref, created);
+  }
+}
+
+/// The notices transport. Reachable because of BEN-1.
+
+@ProviderFor(maintenanceWindows)
+const maintenanceWindowsProvider = MaintenanceWindowsProvider._();
+
+/// The notices transport. Reachable because of BEN-1.
+
+final class MaintenanceWindowsProvider
+    extends
+        $FunctionalProvider<
+          MaintenanceWindows,
+          MaintenanceWindows,
+          MaintenanceWindows
+        >
+    with $Provider<MaintenanceWindows> {
+  /// The notices transport. Reachable because of BEN-1.
+  const MaintenanceWindowsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'maintenanceWindowsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$maintenanceWindowsHash();
+
+  @$internal
+  @override
+  $ProviderElement<MaintenanceWindows> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  MaintenanceWindows create(Ref ref) {
+    return maintenanceWindows(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MaintenanceWindows value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MaintenanceWindows>(value),
+    );
+  }
+}
+
+String _$maintenanceWindowsHash() =>
+    r'e38a2aa0be469dbf5252c891a37b433453f47f51';
+
 /// The shipped opener: reports that it could not open.
 ///
 /// No store URL exists to open — the application ID is unfixed while access item A-13 is

@@ -50,7 +50,7 @@ capability it does not have.
 | Decision records | `docs/governance/decisions/` — 5 records |
 | Build and release runbook (D-15) | `docs/deployment/D-15-mobile-build-release-runbook.md` |
 | Security | `docs/security/` — MASVS pass, TLS pinning, screenshot matrix |
-| Generated evidence | `apps/mobile/build/evidence/` — 46 directories, rebuilt every run |
+| Generated evidence | `apps/mobile/build/evidence/` — 47 directories, rebuilt every run |
 | Appendix ticket status | `docs/governance/appendix-delivery-tickets-status.md` |
 
 ## The verify chain

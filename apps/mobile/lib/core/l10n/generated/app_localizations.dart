@@ -3102,6 +3102,18 @@ abstract class AppL10n {
   /// **'Support replied'**
   String get notSupportReplyTitle;
 
+  /// WIR-3 / FR-GEN-10 — the advance-notice banner heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Planned maintenance'**
+  String get opsPlannedTitle;
+
+  /// WIR-3 — the window in Manila time, 12-hour (NFR-LOC-02). Stating both ends lets the user plan around it.
+  ///
+  /// In en, this message translates to:
+  /// **'The app will be unavailable from {start} to {end}.'**
+  String opsPlannedWindow(String start, String end);
+
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:
