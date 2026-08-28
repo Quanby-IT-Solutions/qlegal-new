@@ -15,6 +15,8 @@ import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario
 import { AdminService } from "./admin.service"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
+const ACCOUNTING_OPERATOR_ROLES = ["super_admin", "accounting"] as const
+const SALES_OPERATOR_ROLES = ["super_admin", "sales"] as const
 
 @Controller()
 @UseGuards(QlegalSessionGuard, RoleGuard)
@@ -124,7 +126,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("super_admin", "sales")
 	@Implement(v1.admin.listSalesLeads)
 	async listSalesLeads() {
 		return implement(v1.admin.listSalesLeads).handler(async ({ input }) => {
@@ -132,7 +134,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("super_admin", "sales")
 	@Implement(v1.admin.getSalesLead)
 	async getSalesLead() {
 		return implement(v1.admin.getSalesLead).handler(async ({ input }) => {
@@ -140,7 +142,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("super_admin", "sales")
 	@Implement(v1.admin.updateSalesLeadStatus)
 	async updateSalesLeadStatus(@Session() session: UserSession) {
 		return implement(v1.admin.updateSalesLeadStatus).handler(async ({ input }) => {
@@ -150,7 +152,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.listPartnerOrders)
 	async listPartnerOrders() {
 		return implement(v1.admin.listPartnerOrders).handler(async ({ input }) => {
@@ -158,7 +160,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.getPartnerOrder)
 	async getPartnerOrder() {
 		return implement(v1.admin.getPartnerOrder).handler(async ({ input }) => {
@@ -166,7 +168,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.updatePartnerOrderStatus)
 	async updatePartnerOrderStatus(@Session() session: UserSession) {
 		return implement(v1.admin.updatePartnerOrderStatus).handler(async ({ input }) => {
@@ -176,7 +178,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.listEnpPartnerApplications)
 	async listEnpPartnerApplications() {
 		return implement(v1.admin.listEnpPartnerApplications).handler(async ({ input }) => {
@@ -184,7 +186,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.getEnpPartnerApplication)
 	async getEnpPartnerApplication() {
 		return implement(v1.admin.getEnpPartnerApplication).handler(async ({ input }) => {
@@ -192,7 +194,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...SALES_OPERATOR_ROLES)
 	@Implement(v1.admin.updateEnpPartnerApplicationStatus)
 	async updateEnpPartnerApplicationStatus(@Session() session: UserSession) {
 		return implement(v1.admin.updateEnpPartnerApplicationStatus).handler(async ({ input }) => {
@@ -327,7 +329,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.listPayments)
 	async listPayments(@Req() req: Request) {
 		return implement(v1.admin.listPayments).handler(async () => {
@@ -335,7 +337,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
 	@Implement(v1.admin.listTokenTransactions)
 	async listTokenTransactions() {
 		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
@@ -343,6 +345,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.markPaymentPaid)
 	async markPaymentPaid(@Session() session: UserSession) {
 		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {
@@ -352,6 +355,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.listRefundRequests)
 	async listRefundRequests() {
 		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
@@ -359,6 +363,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.approveRefundRequest)
 	async approveRefundRequest(@Session() session: UserSession) {
 		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
@@ -368,6 +373,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.rejectRefundRequest)
 	async rejectRefundRequest(@Session() session: UserSession) {
 		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
@@ -377,6 +383,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.refundPayment)
 	async refundPayment(@Session() session: UserSession) {
 		return implement(v1.admin.refundPayment).handler(async ({ input }) => {

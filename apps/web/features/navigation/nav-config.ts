@@ -227,6 +227,17 @@ export const secretaryNavItems: NavItem[] = [
 
 export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
 
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+]
+
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Sessions", href: "/appointments" as Route },

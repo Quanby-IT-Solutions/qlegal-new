@@ -120,6 +120,10 @@ export async function navigateAfterAuth(
 			nextPath = "/secretary"
 		} else if (me.role === "warehouse") {
 			nextPath = "/warehouse"
+		} else if (me.role === "accounting") {
+			nextPath = "/accounting"
+		} else if (me.role === "sales") {
+			nextPath = "/sales"
 		} else if (shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"
 		}

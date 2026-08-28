@@ -4,7 +4,7 @@ import { effectiveAppRole, qlegalRoleFromProfiles } from "./effective-app-role"
 
 type EnpRow = typeof enpProfiles.$inferSelect
 type ClientRow = typeof clientProfiles.$inferSelect
-type PlatformRole = "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse"
+type PlatformRole = "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" | "accounting" | "sales"
 
 function createEnp(overrides?: Partial<EnpRow>): EnpRow {
 	return {
@@ -112,6 +112,8 @@ describe("effectiveAppRole", () => {
 		["sub_org_admin", "sub_org_admin"],
 		["secretary", "secretary"],
 		["warehouse", "warehouse"],
+		["accounting", "accounting"],
+		["sales", "sales"],
 	] as const)("returns platform role %s over profiles", (platformRole, expected) => {
 		expect(effectiveAppRole(platformRole, createEnp(), createClient())).toBe(expected)
 	})
@@ -167,6 +169,8 @@ describe("qlegalRoleFromProfiles", () => {
 		["sub_org_admin", "sub_org_admin"],
 		["secretary", "secretary"],
 		["warehouse", "warehouse"],
+		["accounting", "accounting"],
+		["sales", "sales"],
 	] as const)("maps platform role %s", (platformRole: PlatformRole, expected) => {
 		expect(qlegalRoleFromProfiles(platformRole, undefined, undefined)).toBe(expected)
 	})

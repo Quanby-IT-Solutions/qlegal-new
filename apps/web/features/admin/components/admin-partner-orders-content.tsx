@@ -62,7 +62,7 @@ function servicesLabel(order: AdminPartnerOrder): string {
 	return parts.length > 0 ? parts.join(" · ") : "—"
 }
 
-export function AdminPartnerOrdersContent() {
+export function AdminPartnerOrdersContent({ ordersBasePath = "/admin/orders" }: { ordersBasePath?: string }) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
@@ -186,7 +186,7 @@ export function AdminPartnerOrdersContent() {
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() => router.push(`/admin/orders/${order.id}`)}
+												onClick={() => router.push(`${ordersBasePath}/${order.id}`)}
 											>
 												View
 											</Button>

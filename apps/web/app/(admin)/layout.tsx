@@ -58,6 +58,12 @@ export default async function AdminLayout({
 		if (profile?.role === "warehouse") {
 			redirect("/warehouse")
 		}
+		if (profile?.role === "accounting") {
+			redirect("/accounting")
+		}
+		if (profile?.role === "sales") {
+			redirect("/sales")
+		}
 		return <AdminForbidden />
 	}
 
