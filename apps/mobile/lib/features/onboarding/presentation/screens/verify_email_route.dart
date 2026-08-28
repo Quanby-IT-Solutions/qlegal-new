@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
+import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
@@ -15,7 +17,10 @@ part 'verify_email_route.g.dart';
 
 /// The verification transport. Refuses until AUTH-1's lands (`R-01`).
 @Riverpod(keepAlive: true)
-EmailVerifier emailVerifier(Ref ref) => const UnavailableEmailVerifier();
+EmailVerifier emailVerifier(Ref ref) =>
+    // WIR-8 — reachable because of BEN-1. Verification issues the first session, which is
+    // why AUTH-1 precedes ONB-6 in the build order.
+    HttpEmailVerifier(ref.watch(dioProvider));
 
 /// Opens the device's mail app.
 ///
