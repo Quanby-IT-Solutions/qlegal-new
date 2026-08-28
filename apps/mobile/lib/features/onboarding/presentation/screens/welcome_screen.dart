@@ -37,8 +37,14 @@ class WelcomeScreen extends StatelessWidget {
   /// The subordinate sign-in entry (AC 4). AUTH-1 owns what happens next.
   final VoidCallback onSignIn;
 
-  /// AC 4 scopes the entry to "a returning user without a session". A first-time user has
-  /// no account to sign in to, and offering one is a question they cannot answer.
+  /// Whether to offer the subordinate sign-in entry (AC 4).
+  ///
+  /// **Shipped as `true` for everyone.** AC 4 scopes the entry to "a returning user without
+  /// a session", but that is not a thing the app can know on a fresh install: the
+  /// onboarding flag is a local preference, so a reinstall reads false for someone who has
+  /// had an account for a year. The parameter is kept so the *screen* can still be rendered
+  /// without the control — a snapshot, a future variant — but the route no longer decides
+  /// it from a flag that cannot answer the question (`WN-082`).
   final bool showSignIn;
 
   /// Where Annex A puts Qee: roughly a third of the sheet, between the tagline and the

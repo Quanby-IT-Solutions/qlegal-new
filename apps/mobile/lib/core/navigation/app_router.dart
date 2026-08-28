@@ -318,10 +318,21 @@ GoRouter appRouter(Ref ref) {
           onGetStarted: () => context.go(AppRoutes.howItWorks),
           // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
           onSignIn: () => context.go(AppRoutes.login),
-          // AC 4 scopes the entry to a *returning* user. Someone who has never opened the
-          // app has no account to sign in to, and offering one is a question they cannot
-          // answer — so it appears only once onboarding has been seen before.
-          showSignIn: ref.read(hasCompletedOnboardingProvider),
+          // **Always shown, and the condition it replaced was unsatisfiable.**
+          //
+          // AC 4 scopes this entry to "a returning user without a session", and it was
+          // gated on `hasCompletedOnboardingProvider` to express that. But on a fresh
+          // install the app **cannot tell** a returning user from a new one — the flag is
+          // a local preference, so a reinstall or a new handset reads false for someone
+          // who has had an account for a year. Worse, the flag being true is exactly the
+          // state in which rule 2 above redirects Welcome to `/login` before this builder
+          // runs, so the control appeared only where it could never be seen and was hidden
+          // wherever the user was actually stuck (`WN-082`).
+          //
+          // The costs are not symmetric. A first-time user ignores a subordinate link; a
+          // returning user without one walks five screens or — as ONB-1's own AC 4 note
+          // warns — "makes a second account".
+          showSignIn: true,
         ),
       ),
       GoRoute(

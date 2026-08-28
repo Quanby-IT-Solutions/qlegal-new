@@ -3591,3 +3591,45 @@ association needs no token — which matters on a build that never obtained one.
 
 **Ask:** `FCM_*` and `APNS_*` credentials, plus a decision on the sending service. Until
 then `R-24` stands: the app cannot reach a user who is not looking at it.
+
+---
+
+## WN-082 — ONB-1: the sign-in entry was gated on a condition that could never hold
+
+**Raised:** 2026-08-28 · **Ticket:** ONB-1 (defect found post-delivery) · **Refs:** FR-GEN-07, ONB-1 AC 4, `WN-022`
+
+ONB-1 AC 4 requires "a visually subordinate sign-in entry for a returning user without a
+session" on Annex A screen 1. The control was built, styled, localised, given a full touch
+target and covered by tests. **It could never appear.**
+
+The route passed `showSignIn: ref.read(hasCompletedOnboardingProvider)`, and the router's
+own redirect makes that flag's two values mutually exclusive with the screen rendering:
+
+* **Flag true** — rule 2 sends every onboarding route, Welcome included, to `/login` before
+  the builder runs. The control would be shown on a screen nobody reaches.
+* **Flag false** — rule 1 keeps the user on Welcome, and the control is hidden. This is the
+  state a returning user is actually in on a **fresh install**: the flag is a local
+  preference, so a reinstall or a new handset reads false for someone who has had an
+  account for a year.
+
+So the entry appeared only where it could not be seen, and was hidden wherever someone was
+stuck. The condition AC 4 states — *is this a returning user?* — is **not knowable** at that
+point in the flow, which is why no expression of it could have worked.
+
+`welcome_screen_test.dart` injects `showSignIn` directly, so the screen's behaviour was
+fully proven while the wiring that decides it was never exercised. This is the same shape as
+`WN-074`: a component wired correctly, into a path that never runs.
+
+**Fixed** by passing `true` unconditionally. The costs are not symmetric — a first-time user
+ignores a subordinate link, whereas a returning user without one walks five screens to
+onboarding screen 5, types the address they already registered with, and is offered "Sign in
+instead" there (ONB-5 AC 3, which does work). ONB-1's own AC 4 note names the alternative
+outcome: they "make a second account".
+
+The parameter is kept on the screen so a snapshot or a future variant can still render
+without the control; what changed is that the route no longer decides it from a flag that
+cannot answer the question. Annex A screen 1 does not draw this control at all — that
+conflict is already `WN-022`, and this note sits inside it rather than opening a new one.
+
+**Tested through the route**, not the screen (`ONB1-T09`, `ONB1-T10`), so the wiring cannot
+go dead again quietly.
