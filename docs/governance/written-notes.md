@@ -3927,3 +3927,39 @@ rather than split.
 
 The crop is opt-in. Screens that pass no width are unchanged, and a test asserts a
 whole-body render stays taller than wide.
+
+---
+
+## WN-087 — PERF-06: the brand-pack budget had no basis in the requirement
+
+**Raised:** 2026-08-29 · **Ticket:** ONB-5 · **Refs:** PERF-06, DES-10, `WN-084`, `WN-085`
+
+`qee-envelope` arrived — the fourth pose, and the fourth delivery to meet a budget I had
+raised the previous time. That is a ratchet, not a budget, so this time the figure was
+checked against the requirement instead of against history.
+
+**PERF-06 says: "Application binary size — ≤ [TO BE CONFIRMED — recommended 80 MB download
+size per platform]".** The 1 MB brand-pack figure appears nowhere in it. It was invented
+when the pack was two PNGs, and holding it cost real quality: `qee-thinking` was cut to
+340px frames at 8.3 fps purely to protect a number nobody had asked for.
+
+The sub-budget is now **6 MB — 7.5% of the recommended envelope** — which holds all nine
+poses at the current encode. It should stop moving per delivery.
+
+**The real guard moved to where it bites.** A 6 MB total would not notice one careless
+export, so each pose now has its own **700 KB** ceiling: a pose bundled as delivered — 2.4 MB
+of full-resolution video frames — fails it, names itself, and points at the optimiser. That
+is the mistake actually worth catching, and it is caught closer to its cause.
+
+Two things this does **not** change:
+
+* **The vector-export ask stands** (`WN-084`). Six poses in, the pack is still 38 raster
+  frames per pose, upscaled on every screen they appear on. Vector would be sharper and an
+  order of magnitude smaller; the budget change buys room, not resolution.
+* **Nothing was silently absorbed.** The earlier guard existed to force this conversation
+  and it did: three deliveries, three notes, and the figure finally set from the
+  requirement rather than from what happened to fit.
+
+There is now headroom to restore the poses to a sharper encode — they sit at 400px against
+screens that draw them at up to 900px on a 3× display. That is the Client's call, not a
+change to make silently while their attention is elsewhere.

@@ -82,7 +82,17 @@ enum QeePose {
   ),
 
   /// ONB-5 — "Qee with envelope".
-  envelope('envelope'),
+  envelope(
+    'envelope',
+    geometry: PoseGeometry(
+      fillWidth: 0.6650,
+      fillHeight: 0.7284,
+      bodyOffsetX: 0.0075,
+      reachX: 0.3375,
+      topOffsetY: 0.1368,
+      frameAspect: 400 / 497,
+    ),
+  ),
 
   /// ONB-6 — the sent-state illustration.
   sent('sent'),
@@ -163,6 +173,7 @@ class QMascotSlot extends StatefulWidget {
     QeePose.waving,
     QeePose.thinking,
     QeePose.writing,
+    QeePose.envelope,
   };
 
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);

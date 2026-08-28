@@ -177,6 +177,38 @@ void main() {
   });
 
   group('MASCOT-T05 — the delivered file is a Lottie the renderer can read', () {
+    test('every delivered pose decodes and holds its last frame', () async {
+      // Per pose, not just the first: a corrupted or truncated export renders nothing at
+      // runtime and passes every widget test here, and the end-frame defect (`WN-084`)
+      // is invisible until the animation has run once.
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        final LottieComposition composition = await LottieComposition.fromBytes(
+          File(pose.assetPath).readAsBytesSync(),
+        );
+        expect(
+          composition.duration.inMilliseconds,
+          greaterThan(0),
+          reason: pose.name,
+        );
+
+        final Map<String, Object?> doc =
+            jsonDecode(File(pose.assetPath).readAsStringSync())
+                as Map<String, Object?>;
+        final num end = doc['op']! as num;
+        final List<Object?> layers = doc['layers']! as List<Object?>;
+        bool live(Object? layer, num at) {
+          final Map<String, Object?> l = layer! as Map<String, Object?>;
+          return ((l['ip'] ?? 0) as num) <= at && at < ((l['op'] ?? 0) as num);
+        }
+
+        expect(
+          layers.where((Object? l) => live(l, end)),
+          isNotEmpty,
+          reason: '${pose.name} draws nothing at its held final frame',
+        );
+      }
+    });
+
     test('it parses, and its timing is what the slot expects', () async {
       // The widget tests build a tree; none of them proves the *asset* decodes. A
       // corrupted or truncated export would render nothing at runtime and pass every
