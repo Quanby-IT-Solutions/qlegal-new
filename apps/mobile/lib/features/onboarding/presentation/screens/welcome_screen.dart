@@ -51,11 +51,11 @@ class WelcomeScreen extends StatelessWidget {
   /// guidance card. Reserved now, filled when the pack lands.
   /// How tall Qee stands on screen 1.
   ///
-  /// From Annex A: the owl spans 78.8% of the screen's width there. The delivered frames
-  /// put him at 50.2% of their width and 95.9% of their height, so a character that wide
-  /// is this tall — the slot scales the frame until he fills it and clips the empty
-  /// margins (`WN-084`).
-  static const double mascotHeight = 326;
+  /// From Annex A: the owl spans 78.8% of the screen's width there. Across all 38 frames
+  /// he occupies 58.3% of the frame width and 97.0% of its height, so a character that
+  /// wide stands this tall — the slot scales the frame until he fills it and clips the
+  /// empty margins either side (`WN-084`).
+  static const double mascotHeight = 287;
 
   /// The lockup's rendered height on this screen.
   ///

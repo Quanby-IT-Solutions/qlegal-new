@@ -3722,6 +3722,16 @@ rather than hundreds, would be sharp at every density instead of soft at 3×, an
 decode as paths rather than as 38 raster frames on the first screen a user ever sees. Until
 then this pose is provisional, and the remaining eight should not be delivered this way.
 
+**The wing was being clipped, by us.** The fill fractions were first measured from a
+single frame, and the wave *moves*: across all 38 frames the character occupies **58.3%**
+of the frame width, not the 50.2% one frame suggests, and his centre sits **4.6% left** of
+the frame's. Sized and centred on one frame, the raised hand met the clip boundary and was
+cut off — which read on device as a container sitting over his arm. The fractions now come
+from the union of every frame, the frame is translated so *he* is centred rather than it,
+and the slot is **not square**: he is wider than he is tall once the wave is included, so a
+square box at his height clips the hand. A 3% bleed keeps the wave off the boundary, since
+the alpha scan steps two pixels at a time and the scaled edge is antialiased.
+
 **The frame is 16:9; Qee is not.** Measured from the alpha channel, the character occupies
 **50.2%** of the frame's width and **95.9%** of its height — the export carries wide empty
 margins either side. Fitting the *frame* to the slot therefore drew him at half the width

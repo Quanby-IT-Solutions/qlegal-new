@@ -95,11 +95,19 @@ void main() {
             'Annex A screen 1 draws Qee at 78.8% of the screen width; measured from the '
             'reference, not estimated',
       );
-      // And the slot itself stays the square the other eight screens reserve, so the
-      // overflow is a paint concern and never a layout one.
+      // **The slot is not square, and must not be.** Measured across all 38 frames the
+      // character is wider than he is tall, because the wing swings out during the wave.
+      // A square box at his height clipped the raised hand, which is exactly what one
+      // was doing (`WN-084`).
+      final Size box = tester.getSize(find.byType(QMascotSlot));
+      expect(box.height, WelcomeScreen.mascotHeight);
+      expect(box.width, greaterThan(box.height));
+
+      // And he clears the clip on both sides rather than sitting flush against it.
       expect(
-        tester.getSize(find.byType(QMascotSlot)).width,
-        WelcomeScreen.mascotHeight,
+        (box.width - qeeWidth) / 2,
+        greaterThan(2),
+        reason: 'the wave must not land on the clip boundary',
       );
     });
 
