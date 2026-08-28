@@ -1,5 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/onboarding/data/completion_source.dart';
+import 'package:mobile/features/onboarding/data/http_progress_source.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/services/storage/onboarding_storage_service.dart';
 
@@ -37,7 +39,9 @@ class OnboardingState extends _$OnboardingState {
 /// client can authenticate; see [OnboardingProgressSource] for why nothing is written.
 @Riverpod(keepAlive: true)
 OnboardingProgressSource onboardingProgressSource(Ref ref) =>
-    const UnavailableOnboardingProgressSource();
+    // WIR-9 — the server's copy of progress, so resume works on a second device
+    // (FR-ON-RES-01). The local record stays authoritative for the *furthest* step.
+    HttpOnboardingProgressSource(ref.watch(dioProvider));
 
 /// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
 /// (`R-04`); the capture screen draws no shutter while it does.
