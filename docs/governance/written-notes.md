@@ -3783,18 +3783,25 @@ primary action stays pinned and still clears FND-4's floating affordance, and it
 scrolls **inside** the sheet, which is what keeps 200% text on screen instead of pushing the
 button off it.
 
-**Tapping him plays the greeting again**, at the Client's request. Playback moved from the
-widget's own `animate`/`repeat` flags to an `AnimationController`, because an animation left
-to run itself can never be restarted. Two consequences worth recording:
+**It loops, and the tap was removed.** The Client found tapping-to-replay an unsmooth
+interaction and asked for a continuous loop instead, which also returns Qee to being purely
+decorative: with no control there is nothing to name, so nothing is announced.
 
-* **Reduce Motion removes the replay rather than honouring it.** A setting that asks for
-  stillness is not a preference to be overridden by a tap the user may not have meant, so
-  under it no gesture is wired and no control is announced.
-* **It is announced as a labelled button.** The first attempt hid the gesture from the
-  semantics tree on the grounds that Qee is decorative (DES-11) — and the SF-30 gate was
-  right to reject it. Hiding it made a small delight sighted-only. The *image* stays
-  decorative; the *replay* is a separate affordance with its own name, so a screen-reader
-  user gets the same thing everyone else does.
+The loop is a **ping-pong, not a hard restart**. The delivered asset is a converted video
+whose first and last frames differ, so returning to the beginning jumps visibly every three
+seconds — the reason it originally played once. Running it forwards and then backwards
+returns through the same frames, so the motion is continuous; for a wave, the reverse reads
+as the arm coming down rather than as the animation running backwards.
+
+**Reduce Motion still wins**, and now reactively: the setting can be turned on while the
+screen is open, so the loop is started and stopped from `didChangeDependencies` rather than
+once at load. Under it the controller holds frame 0 — Qee is still there, just still.
+
+An earlier attempt at the tap is worth keeping on record, because the gate caught a real
+mistake: the gesture was first hidden from the semantics tree on the grounds that Qee is
+decorative, which made the delight sighted-only. SF-30 rejected it, and the fix was to
+announce it as a labelled button rather than to loosen the rule. The tap is gone now, but
+the principle stands for the next interactive flourish.
 
 The Client also cut the reassurance line ("You don't need to be tech-savvy…"), leaving the
 greeting and one sentence of guidance. The sheet came down with it — and moved from a

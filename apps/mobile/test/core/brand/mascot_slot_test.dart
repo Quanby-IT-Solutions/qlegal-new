@@ -247,94 +247,25 @@ void main() {
     });
   });
 
-  group('MASCOT-T07 — tapping him plays the greeting again', () {
-    testWidgets('the whole slot answers a tap, not just his outline', (
+  group('MASCOT-T07 — the greeting loops, and nothing is tappable', () {
+    testWidgets('it runs continuously rather than once', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(slot(QeePose.waving));
       await tester.pump();
 
-      final GestureDetector tap = tester.widget<GestureDetector>(
-        find.descendant(
-          of: find.byType(QMascotSlot),
-          matching: find.byType(GestureDetector),
-        ),
-      );
-      expect(tap.onTap, isNotNull);
-      // Opaque, so the transparent margins around the wave answer too — a user aiming at
-      // the owl should not have to hit his outline.
-      expect(tap.behavior, HitTestBehavior.opaque);
-    });
-
-    testWidgets('the gesture adds no unnamed node of its own', (
-      WidgetTester tester,
-    ) async {
-      // The gesture itself adds no second node — the labelled `Semantics` above it is
-      // the control, so assistive tech sees one button rather than an unnamed region
-      // inside a named one.
-      await tester.pumpWidget(slot(QeePose.waving));
-      await tester.pump();
-
-      final GestureDetector tap = tester.widget<GestureDetector>(
-        find.descendant(
-          of: find.byType(QMascotSlot),
-          matching: find.byType(GestureDetector),
-        ),
-      );
-      expect(tap.excludeFromSemantics, isTrue);
-    });
-
-    testWidgets('Reduce Motion removes the replay rather than honouring it', (
-      WidgetTester tester,
-    ) async {
-      // A setting that asks for stillness is not a preference to be overridden by a tap
-      // the user may not have meant (SF-09, WCAG 2.3.3).
-      await tester.pumpWidget(slot(QeePose.waving, reduceMotion: true));
-      await tester.pump();
-
-      final GestureDetector tap = tester.widget<GestureDetector>(
-        find.descendant(
-          of: find.byType(QMascotSlot),
-          matching: find.byType(GestureDetector),
-        ),
-      );
-      expect(tap.onTap, isNull);
-      // And nothing is announced either, so a screen-reader user is not offered a
-      // control that would do nothing.
-      expect(tester.getSemantics(find.byType(QMascotSlot)).label, isEmpty);
-    });
-
-    testWidgets('playback is controller-driven, which is what allows a replay', (
-      WidgetTester tester,
-    ) async {
-      // Without a controller the animation plays itself once and can never be restarted.
-      // Handing one in is the whole mechanism; `forward(from: 0)` on tap is the rest.
-      await tester.pumpWidget(slot(QeePose.waving));
-      await tester.pump();
-
+      // Controller-driven, which is what allows a loop at all: left to itself the
+      // animation plays once and stops.
       expect(
         tester.widget<LottieBuilder>(find.byType(LottieBuilder)).controller,
         isNotNull,
       );
     });
 
-    testWidgets('tapping is safe before the greeting has loaded', (
-      WidgetTester tester,
-    ) async {
-      // A first-launch tap easily beats the composition, and driving a controller with no
-      // duration throws rather than quietly doing nothing.
+    testWidgets('there is no tap target on him', (WidgetTester tester) async {
+      // The replay was removed at the Client's request — tapping to restart was not a
+      // smooth interaction, and a loop makes it unnecessary.
       await tester.pumpWidget(slot(QeePose.waving));
-      await tester.pump();
-
-      await tester.tap(find.byType(QMascotSlot));
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('an undelivered pose offers no tap at all', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(slot(QeePose.celebration));
       await tester.pump();
 
       expect(
@@ -345,6 +276,18 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets('and he announces nothing, being decorative again', (
+      WidgetTester tester,
+    ) async {
+      // With no control there is nothing to name: DES-11 classifies the image as
+      // decorative, and "Qee waving" on the first screen is noise between the heading and
+      // the one action that matters.
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      expect(tester.getSemantics(find.byType(QMascotSlot)).label, isEmpty);
+    });
   });
 
   group('MASCOT-T04 — DES-11: what a screen reader is told', () {
@@ -354,12 +297,10 @@ void main() {
       await tester.pumpWidget(slot(QeePose.waving));
       await tester.pump();
 
-      // The *image* is never announced — "Qee waving" would be noise between the heading
-      // and the one action that matters. What is announced is the replay control, by
-      // name, so the delight is not sighted-only (SF-30, DES-11).
+      // Announcing "Qee waving" on the first screen is noise between the heading and the
+      // one action that matters.
       final SemanticsNode root = tester.getSemantics(find.byType(QMascotSlot));
-      expect(root.label, "Play Qee's greeting again");
-      expect(root.flagsCollection.isButton, isTrue);
+      expect(root.label, isEmpty);
     });
 
     test('the head-turn pose is informative, and stays that way', () {

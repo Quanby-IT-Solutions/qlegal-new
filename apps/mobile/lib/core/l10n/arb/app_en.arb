@@ -2158,9 +2158,6 @@
   "opsPlannedWindow": "The app will be unavailable from {start} to {end}.",
   "@opsPlannedWindow": { "description": "WIR-3 — the window in Manila time, 12-hour (NFR-LOC-02). Stating both ends lets the user plan around it.", "placeholders": { "start": { "type": "String" }, "end": { "type": "String" } } },
 
-  "brandMascotReplay": "Play Qee's greeting again",
-  "@brandMascotReplay": { "description": "DES-11 / SF-30 — the label for tapping Qee to replay his animation. Announced as a button: hiding the tap would make the delight sighted-only, and an unlabelled tap target is what SF-30 forbids." },
-
   "payHandoffTitle": "You're going to our payment page",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 

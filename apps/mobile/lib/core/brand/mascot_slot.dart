@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
-import 'package:mobile/core/l10n/l10n.dart';
 
 /// Which Qee pose a screen needs (DES-08, DES-10).
 ///
@@ -152,16 +151,32 @@ class _QMascotSlotState extends State<QMascotSlot>
     super.dispose();
   }
 
-  /// Plays the greeting again.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduce Motion can be turned on while the screen is open, and the loop has to stop
+    // when it is. `MediaQuery` is inherited, so this is the hook that hears about it.
+    _syncMotion();
+  }
+
+  /// Starts or stops the loop to match the OS setting.
   ///
-  /// **Offered only when motion is allowed.** Replaying is a small delight, and a setting
-  /// that asks for stillness is not a preference to be overridden by a tap the user may
-  /// not have meant (SF-09, WCAG 2.3.3).
-  void _replay() {
-    // The duration arrives with the composition. A tap before it loads has nothing to
-    // play, and driving a controller with no duration throws rather than doing nothing.
+  /// **Ping-pong, not a hard loop.** The delivered asset is a converted video whose first
+  /// and last frames differ, so restarting from the beginning jumps visibly every three
+  /// seconds. Running it forwards and then backwards returns through the same frames, so
+  /// the wave is continuous — and for a wave, the reverse reads as the arm coming down
+  /// rather than as the animation running backwards (`WN-084`).
+  void _syncMotion() {
     if (_controller.duration == null) return;
-    _controller.forward(from: 0);
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      // Held on the first frame: Qee is still *there*, just still (SF-09, WCAG 2.3.3).
+      _controller
+        ..stop()
+        ..value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -179,12 +194,8 @@ class _QMascotSlotState extends State<QMascotSlot>
       );
     }
 
-    // SF-09 / WCAG 2.3.3 — "Reduce Motion" is an accessibility setting, not a preference
-    // to weigh against brand. A perpetually moving character is a real problem for a
-    // vestibular-sensitive user, so when the OS asks for stillness the first frame is
-    // held: Qee is still *there*, just not moving.
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
-
+    // Whether anything moves is decided in [_syncMotion], which honours SF-09's Reduce
+    // Motion setting and re-checks it whenever the OS changes it.
     final double frameHeight = height / QMascotSlot.frameFillHeight;
     final double frameWidth = frameHeight * QMascotSlot.frameAspect;
     // Never wider than the room available: on a narrow screen the wave gives way at the
@@ -192,7 +203,7 @@ class _QMascotSlotState extends State<QMascotSlot>
     final double wanted =
         height * QMascotSlot.characterAspect * QMascotSlot.characterBleed;
 
-    final Widget art = widget.semantics.wrap(
+    return widget.semantics.wrap(
       LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) => SizedBox(
           height: height,
@@ -201,57 +212,37 @@ class _QMascotSlotState extends State<QMascotSlot>
           width: constraints.hasBoundedWidth
               ? (wanted < constraints.maxWidth ? wanted : constraints.maxWidth)
               : wanted,
-          // Tapping him plays the greeting again.
-          //
-          // **Not announced as a control**, and deliberately so: Qee is decorative
-          // (DES-11), and telling a screen-reader user about a button whose only effect
-          // is to replay decoration is noise between the heading and the one action that
-          // matters. `excludeFromSemantics` keeps the gesture out of the tree entirely
-          // rather than exposing an unlabelled tap target, which SF-30 would rightly
-          // reject.
-          child: GestureDetector(
-            onTap: reduceMotion ? null : _replay,
-            excludeFromSemantics: true,
-            // Opaque so the whole slot answers, including the transparent margins around
-            // the wave — a user aiming at the owl should not have to hit his outline.
-            behavior: HitTestBehavior.opaque,
-            child: ExcludeSemantics(
-              // **Sized to the character, not to the canvas around it.**
-              //
-              // The frame is 16:9 with wide empty margins, so it is scaled until *he* fills
-              // the slot and the margins overflow, then clipped. Fitting the frame instead
-              // draws him at half the width the slot implies.
-              child: ClipRect(
-                child: OverflowBox(
-                  maxWidth: double.infinity,
-                  maxHeight: double.infinity,
-                  child: Transform.translate(
-                    // Re-centres him inside the clip. Without this the frame is centred and
-                    // he is not, so the raised hand meets the left edge first.
-                    offset: Offset(-QMascotSlot.bodyOffsetX * frameWidth, 0),
-                    child: SizedBox(
-                      height: frameHeight,
-                      width: frameWidth,
-                      child: Lottie.asset(
-                        pose.assetPath,
-                        fit: BoxFit.fill,
-                        // **Driven by a controller, so a tap can play it again.** Left to
-                        // itself the animation runs once and can never be restarted.
-                        controller: _controller,
-                        onLoaded: (LottieComposition composition) {
-                          _controller.duration = composition.duration;
-                          // Plays once on arrival. The delivered asset's first and last
-                          // frames differ, so looping would jump visibly every three
-                          // seconds — and a decorative animation should not run for as
-                          // long as the first screen a user ever sees is open.
-                          if (!reduceMotion) _controller.forward(from: 0);
-                        },
-                        // A pose that cannot be decoded must not take the screen down with
-                        // it. The slot falls back to holding the space.
-                        errorBuilder:
-                            (BuildContext _, Object _, StackTrace? _) =>
-                                const SizedBox.shrink(),
-                      ),
+          child: ExcludeSemantics(
+            // **Sized to the character, not to the canvas around it.**
+            //
+            // The frame is 16:9 with wide empty margins, so it is scaled until *he* fills
+            // the slot and the margins overflow, then clipped. Fitting the frame instead
+            // draws him at half the width the slot implies.
+            child: ClipRect(
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: Transform.translate(
+                  // Re-centres him inside the clip. Without this the frame is centred and
+                  // he is not, so the raised hand meets the left edge first.
+                  offset: Offset(-QMascotSlot.bodyOffsetX * frameWidth, 0),
+                  child: SizedBox(
+                    height: frameHeight,
+                    width: frameWidth,
+                    child: Lottie.asset(
+                      pose.assetPath,
+                      fit: BoxFit.fill,
+                      // **Driven by a controller, so a tap can play it again.** Left to
+                      // itself the animation runs once and can never be restarted.
+                      controller: _controller,
+                      onLoaded: (LottieComposition composition) {
+                        _controller.duration = composition.duration;
+                        _syncMotion();
+                      },
+                      // A pose that cannot be decoded must not take the screen down with
+                      // it. The slot falls back to holding the space.
+                      errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
+                          const SizedBox.shrink(),
                     ),
                   ),
                 ),
@@ -260,21 +251,6 @@ class _QMascotSlotState extends State<QMascotSlot>
           ),
         ),
       ),
-    );
-
-    // Under Reduce Motion there is nothing to offer, so no control is announced either.
-    if (reduceMotion) return art;
-
-    // **A real, labelled button — not a hidden gesture.**
-    //
-    // The image stays decorative (DES-11); the *replay* is a separate affordance and gets
-    // its own name. Leaving it unlabelled would have made a small delight sighted-only,
-    // and an unlabelled tap target is precisely what SF-30 forbids.
-    return Semantics(
-      button: true,
-      label: context.l10n.brandMascotReplay,
-      onTap: _replay,
-      child: art,
     );
   }
 }

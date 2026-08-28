@@ -1792,9 +1792,6 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get brandMascotReplay => 'Play Qee\'s greeting again';
-
-  @override
   String get payHandoffTitle => 'You\'re going to our payment page';
 
   @override
@@ -4755,9 +4752,6 @@ class AppL10nEnXa extends AppL10nEn {
   String opsPlannedWindow(String start, String end) {
     return '«Ţĥé ápp ŵîļļ bé ûñáváîļábļé fřôm $start ţô $end. ng ang mga sa ay»';
   }
-
-  @override
-  String get brandMascotReplay => '«Pļáÿ Qéé\'š ğřééţîñğ áğáîñ ng ang mga»';
 
   @override
   String get payHandoffTitle =>
