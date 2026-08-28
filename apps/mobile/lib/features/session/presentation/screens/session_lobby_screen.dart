@@ -316,7 +316,18 @@ class _CheckRow extends StatelessWidget {
               Icon(iconFor(result.state)),
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: Text(name, style: theme.textTheme.titleMedium)),
-              Text(state, style: theme.textTheme.bodyMedium),
+              const SizedBox(width: AppSpacing.xs),
+              // Flexible, not a bare Text: the state word is the longest thing on this
+              // row in several languages, and an unbounded one pushes the name off the
+              // right edge rather than wrapping. WIR-16's fifth check — the longest label
+              // paired with the longest state — is what found it.
+              Flexible(
+                child: Text(
+                  state,
+                  style: theme.textTheme.bodyMedium,
+                  textAlign: TextAlign.end,
+                ),
+              ),
             ],
           ),
           if (fix != null) ...<Widget>[

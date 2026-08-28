@@ -2116,6 +2116,15 @@
   "reqCancelReason": "Cancelled by the client from the app",
   "@reqCancelReason": { "description": "WIR-14 — the reason sent to the server. Required by the API; never shown to the user." },
 
+  "vidCheckLocation": "Where you are",
+  "@vidCheckLocation": { "description": "WIR-16 / FR-VID-01 — the jurisdiction check in the lobby list. Not \"GPS\": the user cares where they are, not how we found out." },
+
+  "vidFixOutsideJurisdiction": "A notary here can only act while you are in the Philippines. Ask us and we will tell you what your options are.",
+  "@vidFixOutsideJurisdiction": { "description": "WIR-16 — states the rule and names a way forward rather than just refusing (SF-26)." },
+
+  "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
+  "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
+
   "payHandoffTitle": "You're going to our payment page",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 

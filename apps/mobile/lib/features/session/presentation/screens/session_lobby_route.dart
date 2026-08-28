@@ -5,6 +5,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
@@ -20,10 +22,18 @@ MediaDeviceProbe mediaDeviceProbe(Ref ref) =>
 @Riverpod(keepAlive: true)
 BatteryProbe batteryProbe(Ref ref) => const UnavailableBatteryProbe();
 
-/// The LiveKit handshake. Refuses until INT-04's SDK and `R-01`'s transport exist.
+/// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
+///
+/// **One object for both**, because the ordering is a property of the pair: it will not
+/// mint a token for an appointment whose lobby check it has not seen pass. Two providers
+/// would let a caller hold the token half alone and skip the checks (`POST
+/// /sessions/join-token` — *"after lobby checks"*).
+///
+/// The LiveKit SDK is still INT-04's: a token can now be minted, and there is still nothing
+/// in the app to join a room with.
 @Riverpod(keepAlive: true)
-SessionJoinClient sessionJoinClient(Ref ref) =>
-    const UnavailableSessionJoinClient();
+HttpSessionJoinClient sessionJoinClient(Ref ref) =>
+    HttpSessionJoinClient(ref.watch(dioProvider));
 
 /// VID-1's route — the lobby (FR-VID-01..03).
 class SessionLobbyRoute extends ConsumerStatefulWidget {
@@ -39,6 +49,9 @@ class SessionLobbyRoute extends ConsumerStatefulWidget {
 class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
   SessionReadiness _readiness = const SessionReadiness();
   bool _available = true;
+
+  /// The server's answer, null until the check has run.
+  LobbyDecision? _decision;
 
   @override
   void initState() {
@@ -61,12 +74,22 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
     );
 
     final MediaDeviceProbe media = ref.read(mediaDeviceProbeProvider);
+    final String? id = widget.appointmentId;
     final List<CheckResult> results = await Future.wait(<Future<CheckResult>>[
       media.camera(),
       media.microphone(),
       ConnectionCheck(ref.read(connectivityMonitorProvider)).measure(),
       ref.read(batteryProbeProvider).level(),
+      // WIR-16 — the server-side jurisdiction check, run **with** the device checks and
+      // **before** any token is asked for. A check that cannot run reports unknown, which
+      // neither passes nor blocks.
+      _location(id),
     ]);
+
+    // The gate is asked separately from the readiness list because it is a different
+    // question: the list says whether the equipment will work, the gate says whether this
+    // user may join this session at all.
+    if (id != null) await _checkGate(id);
 
     if (!mounted) return;
     setState(
@@ -78,9 +101,53 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
     );
   }
 
+  /// Reads the location verification already on file.
+  ///
+  /// **Never prompts for GPS here.** `/sessions/location/lobby-status` exists precisely so
+  /// the lobby can be restored without re-asking, and a permission prompt fired while the
+  /// user is waiting for a notary is the wrong moment for it.
+  Future<CheckResult> _location(String? appointmentId) async {
+    if (appointmentId == null) {
+      return const CheckResult.unknown(ReadinessCheck.location);
+    }
+    try {
+      final LocationOutcome outcome = await ref
+          .read(sessionJoinClientProvider)
+          .locationStatus(appointmentId);
+      return outcome.asCheckResult();
+    } on Object {
+      // A check that could not run is unknown, never a pass and never a block.
+      return const CheckResult.unknown(ReadinessCheck.location);
+    }
+  }
+
+  Future<void> _checkGate(String appointmentId) async {
+    try {
+      final LobbyDecision decision = await ref
+          .read(sessionJoinClientProvider)
+          .lobbyCheck(appointmentId);
+      if (mounted) setState(() => _decision = decision);
+    } on Object {
+      // The gate could not be asked. The lobby stays open and the join attempt will
+      // report honestly — refusing here would strand a user whose session is fine.
+      if (mounted) setState(() => _decision = null);
+    }
+  }
+
   Future<void> _join() async {
     final String? id = widget.appointmentId;
     if (id == null) return;
+
+    // WIR-16 — the server has already answered, so a closed gate is not asked again. The
+    // screen's unavailable branch offers a human, which is the right destination for
+    // "the session has ended" and "this is not yours" alike: both are things only a
+    // person can sort out, and neither is a retry.
+    final LobbyDecision? decision = _decision;
+    if (decision != null && !decision.gate.isAdmitted) {
+      setState(() => _available = false);
+      return;
+    }
+
     try {
       await ref.read(sessionJoinClientProvider).issueJoinToken(id);
       // VID-2 owns the session itself.

@@ -5,13 +5,19 @@ enum ReadinessCheck {
   camera,
   microphone,
   connection,
-  battery;
+  battery,
+
+  /// WIR-16 — where the user is. A notarial act has a jurisdiction, so this is not a
+  /// technical nicety the user may skip past; it is checked server-side and stated in
+  /// plain language.
+  location;
 
   String labelOf(AppL10n l10n) => switch (this) {
     ReadinessCheck.camera => l10n.vidCheckCamera,
     ReadinessCheck.microphone => l10n.vidCheckMicrophone,
     ReadinessCheck.connection => l10n.vidCheckConnection,
     ReadinessCheck.battery => l10n.vidCheckBattery,
+    ReadinessCheck.location => l10n.vidCheckLocation,
   };
 }
 
@@ -44,6 +50,12 @@ enum CheckFailure {
 
   /// Enough to start, not enough to finish.
   batteryLow,
+
+  /// WIR-16 — the user is not in a place a Philippine notarial act may be performed.
+  outsideJurisdiction,
+
+  /// WIR-16 — a VPN or proxy is in the way, so the location we can see is not the user's.
+  behindVpn,
 }
 
 /// One check's outcome.
@@ -95,6 +107,8 @@ class CheckResult {
       CheckFailure.connectionWeak => l10n.vidFixConnectionWeak,
       CheckFailure.offline => l10n.vidFixConnectionOffline,
       CheckFailure.batteryLow => l10n.vidFixBatteryLow,
+      CheckFailure.outsideJurisdiction => l10n.vidFixOutsideJurisdiction,
+      CheckFailure.behindVpn => l10n.vidFixBehindVpn,
     },
     _ => null,
   };

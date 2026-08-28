@@ -1,0 +1,281 @@
+import 'package:dio/dio.dart';
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+
+/// Why the server will or will not let this user into the lobby.
+///
+/// Transcribed from `LobbyCheckResultSchema`, a discriminated union of ten kinds. They are
+/// kept **separate rather than collapsed to a boolean**: "you are not signed in", "the
+/// session has ended" and "we need to verify who you are" lead somewhere different, and a
+/// single "cannot join" would send all three users to the same dead end.
+enum LobbyGate {
+  admitted,
+  notSignedIn,
+  notFound,
+  notYours,
+  wrongStatus,
+  ended,
+  identityRequired,
+  guestNeedsGoogle,
+  inviteInvalid,
+  inviteExpired,
+
+  /// A kind this build does not know. **Not admitted** — an unrecognised gate is not an
+  /// open one.
+  unrecognised;
+
+  bool get isAdmitted => this == LobbyGate.admitted;
+
+  static LobbyGate fromWire(String? kind) => switch (kind) {
+    'ok' => LobbyGate.admitted,
+    'unauthenticated' => LobbyGate.notSignedIn,
+    'not_found' => LobbyGate.notFound,
+    'forbidden' => LobbyGate.notYours,
+    'wrong_status' => LobbyGate.wrongStatus,
+    'session_ended' => LobbyGate.ended,
+    'identity_required' => LobbyGate.identityRequired,
+    'guest_requires_google' => LobbyGate.guestNeedsGoogle,
+    'guest_invite_invalid' => LobbyGate.inviteInvalid,
+    'guest_invite_expired' => LobbyGate.inviteExpired,
+    _ => LobbyGate.unrecognised,
+  };
+}
+
+/// The server's answer to "may I go in, and to what?".
+class LobbyDecision {
+  const LobbyDecision({
+    required this.gate,
+    this.roomName,
+    this.displayName,
+    this.appointmentTitle,
+    this.enpName,
+    this.participantRole,
+  });
+
+  final LobbyGate gate;
+  final String? roomName;
+  final String? displayName;
+
+  /// What the session is about, and who is running it — so the lobby names the meeting
+  /// rather than showing an id the user has never seen.
+  final String? appointmentTitle;
+  final String? enpName;
+
+  final String? participantRole;
+
+  static LobbyDecision fromJson(Map<String, Object?> json) {
+    final LobbyGate gate = LobbyGate.fromWire(json['kind'] as String?);
+    if (!gate.isAdmitted) return LobbyDecision(gate: gate);
+    return LobbyDecision(
+      gate: gate,
+      roomName: json['livekitRoomName'] as String?,
+      displayName: json['displayName'] as String?,
+      appointmentTitle: json['appointmentTitle'] as String?,
+      enpName: json['enpName'] as String?,
+      participantRole: json['participantRole'] as String?,
+    );
+  }
+}
+
+/// Where the user is, as it bears on a notarial act.
+///
+/// A notarial act has a jurisdiction, so this is not a technical check the user can ignore
+/// — which is why [LocationVerdict] distinguishes *outside the country* from *we could not
+/// tell*. The first is a reason the session cannot proceed; the second is not.
+enum LocationVerdict {
+  /// In the Philippines, or at an embassy that counts as being in it.
+  allowed,
+
+  /// Outside, and not at an embassy.
+  outside,
+
+  /// A VPN or proxy was detected, so the location we can see is not where the user is.
+  behindVpn,
+
+  /// The check could not run, or ran and could not tell. **Never a pass and never a
+  /// block** — a user whose location is fine must not be stranded by a check that failed
+  /// to answer, and a user outside the country must not be admitted because it did.
+  unknown;
+
+  bool get isAllowed => this == LocationVerdict.allowed;
+  bool get isKnown => this != LocationVerdict.unknown;
+}
+
+/// One location check's result.
+class LocationOutcome {
+  const LocationOutcome({required this.verdict, this.reason});
+
+  final LocationVerdict verdict;
+
+  /// The server's own reason word, for branching and support — never for display
+  /// (FR-GEN-05).
+  final String? reason;
+
+  /// Maps `LocationReasonEnum` to something the lobby can act on.
+  ///
+  /// **Every "we could not tell" reason maps to [LocationVerdict.unknown]**, including
+  /// `permission_denied` and `timeout`: the app does not know where the user is, which is
+  /// different from knowing they are somewhere disallowed.
+  static LocationOutcome fromJson(Map<String, Object?> json) {
+    final Object? reason = json['reason'];
+    final String? word = reason is String ? reason : null;
+    final LocationVerdict verdict = switch (word) {
+      'in_philippines' ||
+      'near_embassy' ||
+      'enp_at_embassy_abroad' => LocationVerdict.allowed,
+      'outside_philippines' => LocationVerdict.outside,
+      'vpn_detected' => LocationVerdict.behindVpn,
+      'location_unknown' ||
+      'vpn_check_unavailable' ||
+      'geolocation_error' ||
+      'permission_denied' ||
+      'unavailable' ||
+      'timeout' ||
+      'gps_accuracy_low' ||
+      'google_maps_api_error' ||
+      'server_error' => LocationVerdict.unknown,
+      // A reason this build has never seen. `allowed` is still honoured when the server
+      // says so, because that field is the decision; anything else is unknown rather than
+      // a refusal invented here.
+      _ =>
+        json['allowed'] == true
+            ? LocationVerdict.allowed
+            : LocationVerdict.unknown,
+    };
+    return LocationOutcome(verdict: verdict, reason: word);
+  }
+
+  /// The check as the lobby's readiness list shows it.
+  ///
+  /// Unknown renders as unknown, which VID-1 already draws and already refuses to treat as
+  /// a pass.
+  CheckResult asCheckResult() => switch (verdict) {
+    LocationVerdict.allowed => const CheckResult.passed(
+      ReadinessCheck.location,
+    ),
+    LocationVerdict.outside => const CheckResult(
+      check: ReadinessCheck.location,
+      state: CheckState.failed,
+      failure: CheckFailure.outsideJurisdiction,
+    ),
+    LocationVerdict.behindVpn => const CheckResult(
+      check: ReadinessCheck.location,
+      state: CheckState.failed,
+      failure: CheckFailure.behindVpn,
+    ),
+    LocationVerdict.unknown => const CheckResult.unknown(
+      ReadinessCheck.location,
+    ),
+  };
+}
+
+/// The server-side half of the lobby (WIR-16, FR-VID-01..03).
+abstract interface class SessionLobbyClient {
+  /// Asks whether this user may join this appointment.
+  Future<LobbyDecision> lobbyCheck(String appointmentId);
+
+  /// The location verification already on file, without re-prompting for GPS.
+  Future<LocationOutcome> locationStatus(String appointmentId);
+}
+
+/// The shipped implementation (WIR-16). Reachable because of BEN-1.
+///
+/// **The ordering is enforced here, not remembered by a caller.** `POST /sessions/join-token`
+/// summarises itself as minting a token *"after lobby checks"*, and a client that could
+/// request one without having run them would make that sequence a convention rather than a
+/// rule. [issueJoinToken] refuses for an appointment this client has not admitted.
+class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
+  HttpSessionJoinClient(this._dio);
+
+  final Dio _dio;
+
+  /// Appointments whose lobby check came back `ok`, this run.
+  final Set<String> _admitted = <String>{};
+
+  static String get lobbyCheckEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/lobby-check';
+  static String get locationStatusEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/location/lobby-status';
+  static String get joinTokenEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/join-token';
+
+  bool hasAdmitted(String appointmentId) => _admitted.contains(appointmentId);
+
+  @override
+  Future<LobbyDecision> lobbyCheck(String appointmentId) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      lobbyCheckEndpoint,
+      data: <String, Object?>{'appointmentId': appointmentId},
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    final LobbyDecision decision = LobbyDecision.fromJson(body);
+    // Admission is granted and withdrawn by the same call, so a check that later comes
+    // back `session_ended` closes the door it once opened.
+    if (decision.gate.isAdmitted) {
+      _admitted.add(appointmentId);
+    } else {
+      _admitted.remove(appointmentId);
+    }
+    return decision;
+  }
+
+  @override
+  Future<LocationOutcome> locationStatus(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      locationStatusEndpoint,
+      queryParameters: <String, Object?>{'appointmentId': appointmentId},
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      // Unknown, not an exception: a status endpoint that answered oddly has not told us
+      // the user is somewhere disallowed.
+      return const LocationOutcome(verdict: LocationVerdict.unknown);
+    }
+    // `verified: false` means nothing is on file yet — which is unknown, not a refusal.
+    final Object? result = body['result'];
+    if (body['verified'] != true || result is! Map<String, Object?>) {
+      return const LocationOutcome(verdict: LocationVerdict.unknown);
+    }
+    return LocationOutcome.fromJson(result);
+  }
+
+  @override
+  Future<JoinTicket> issueJoinToken(String appointmentId) async {
+    if (!_admitted.contains(appointmentId)) {
+      // Not a network failure — a sequencing one. Asking for a capability before the
+      // checks that authorise it is the ordering FR-VID-03 exists to enforce.
+      throw FailureMapper.of(FailureKind.forbidden);
+    }
+    final Response<Object?> response = await _dio.post<Object?>(
+      joinTokenEndpoint,
+      data: <String, Object?>{'appointmentId': appointmentId},
+    );
+    final Object? body = response.data;
+    final JoinTicket? ticket = body is Map<String, Object?>
+        ? JoinTicket.fromJson(body)
+        : null;
+    // A token that cannot be read is not a session the app may pretend to have joined.
+    if (ticket == null) throw FailureMapper.of(FailureKind.server);
+    return ticket;
+  }
+}
+
+/// Used where the server-side lobby must not be asked. Refuses.
+class UnavailableSessionLobbyClient implements SessionLobbyClient {
+  const UnavailableSessionLobbyClient();
+
+  @override
+  Future<LobbyDecision> lobbyCheck(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<LocationOutcome> locationStatus(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+}

@@ -3030,6 +3030,24 @@ abstract class AppL10n {
   /// **'Cancelled by the client from the app'**
   String get reqCancelReason;
 
+  /// WIR-16 / FR-VID-01 — the jurisdiction check in the lobby list. Not "GPS": the user cares where they are, not how we found out.
+  ///
+  /// In en, this message translates to:
+  /// **'Where you are'**
+  String get vidCheckLocation;
+
+  /// WIR-16 — states the rule and names a way forward rather than just refusing (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'A notary here can only act while you are in the Philippines. Ask us and we will tell you what your options are.'**
+  String get vidFixOutsideJurisdiction;
+
+  /// WIR-16 — says why it matters, so it does not read as an arbitrary rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
+  String get vidFixBehindVpn;
+
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:

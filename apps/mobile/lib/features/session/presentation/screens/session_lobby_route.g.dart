@@ -103,22 +103,46 @@ final class BatteryProbeProvider
 
 String _$batteryProbeHash() => r'e6730d5e875f1362d6ca0e8f1665f74393c730f9';
 
-/// The LiveKit handshake. Refuses until INT-04's SDK and `R-01`'s transport exist.
+/// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
+///
+/// **One object for both**, because the ordering is a property of the pair: it will not
+/// mint a token for an appointment whose lobby check it has not seen pass. Two providers
+/// would let a caller hold the token half alone and skip the checks (`POST
+/// /sessions/join-token` — *"after lobby checks"*).
+///
+/// The LiveKit SDK is still INT-04's: a token can now be minted, and there is still nothing
+/// in the app to join a room with.
 
 @ProviderFor(sessionJoinClient)
 const sessionJoinClientProvider = SessionJoinClientProvider._();
 
-/// The LiveKit handshake. Refuses until INT-04's SDK and `R-01`'s transport exist.
+/// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
+///
+/// **One object for both**, because the ordering is a property of the pair: it will not
+/// mint a token for an appointment whose lobby check it has not seen pass. Two providers
+/// would let a caller hold the token half alone and skip the checks (`POST
+/// /sessions/join-token` — *"after lobby checks"*).
+///
+/// The LiveKit SDK is still INT-04's: a token can now be minted, and there is still nothing
+/// in the app to join a room with.
 
 final class SessionJoinClientProvider
     extends
         $FunctionalProvider<
-          SessionJoinClient,
-          SessionJoinClient,
-          SessionJoinClient
+          HttpSessionJoinClient,
+          HttpSessionJoinClient,
+          HttpSessionJoinClient
         >
-    with $Provider<SessionJoinClient> {
-  /// The LiveKit handshake. Refuses until INT-04's SDK and `R-01`'s transport exist.
+    with $Provider<HttpSessionJoinClient> {
+  /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
+  ///
+  /// **One object for both**, because the ordering is a property of the pair: it will not
+  /// mint a token for an appointment whose lobby check it has not seen pass. Two providers
+  /// would let a caller hold the token half alone and skip the checks (`POST
+  /// /sessions/join-token` — *"after lobby checks"*).
+  ///
+  /// The LiveKit SDK is still INT-04's: a token can now be minted, and there is still nothing
+  /// in the app to join a room with.
   const SessionJoinClientProvider._()
     : super(
         from: null,
@@ -135,22 +159,22 @@ final class SessionJoinClientProvider
 
   @$internal
   @override
-  $ProviderElement<SessionJoinClient> $createElement(
+  $ProviderElement<HttpSessionJoinClient> $createElement(
     $ProviderPointer pointer,
   ) => $ProviderElement(pointer);
 
   @override
-  SessionJoinClient create(Ref ref) {
+  HttpSessionJoinClient create(Ref ref) {
     return sessionJoinClient(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(SessionJoinClient value) {
+  Override overrideWithValue(HttpSessionJoinClient value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<SessionJoinClient>(value),
+      providerOverride: $SyncValueProvider<HttpSessionJoinClient>(value),
     );
   }
 }
 
-String _$sessionJoinClientHash() => r'0483f6ecd18f3a25c4808be5a84bab614f545db2';
+String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';

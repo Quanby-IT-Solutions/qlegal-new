@@ -1743,6 +1743,17 @@ class AppL10nEn extends AppL10n {
   String get reqCancelReason => 'Cancelled by the client from the app';
 
   @override
+  String get vidCheckLocation => 'Where you are';
+
+  @override
+  String get vidFixOutsideJurisdiction =>
+      'A notary here can only act while you are in the Philippines. Ask us and we will tell you what your options are.';
+
+  @override
+  String get vidFixBehindVpn =>
+      'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
+
+  @override
   String get payHandoffTitle => 'You\'re going to our payment page';
 
   @override
@@ -4654,6 +4665,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqCancelReason =>
       '«Çáñçéļļéð bÿ ţĥé çļîéñţ fřôm ţĥé ápp ng ang mga sa ay»';
+
+  @override
+  String get vidCheckLocation => '«Ŵĥéřé ÿôû ářé ng ang»';
+
+  @override
+  String get vidFixOutsideJurisdiction =>
+      '«Á ñôţářÿ ĥéřé çáñ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš. Ášķ ûš áñð ŵé ŵîļļ ţéļļ ÿôû ŵĥáţ ÿôûř ôpţîôñš ářé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidFixBehindVpn =>
+      '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get payHandoffTitle =>
