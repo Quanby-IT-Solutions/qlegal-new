@@ -11,7 +11,7 @@ import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
-import 'package:mobile/features/documents/data/http_document_uploader.dart';
+import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
@@ -31,10 +31,15 @@ SecureKeyValueStore documentCacheStorage(Ref ref) =>
 DocumentSource documentSource(Ref ref) =>
     HttpDocumentSource(ref.watch(dioProvider));
 
-/// The upload transport (WIR-12). Reachable because of BEN-1.
+/// The upload transport (WIR-12, then BEN-5).
+///
+/// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
+/// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
+/// added the chunked route set, so an interrupted upload continues from what the server
+/// actually holds rather than starting again.
 @Riverpod(keepAlive: true)
 DocumentUploader documentUploader(Ref ref) =>
-    HttpDocumentUploader(ref.watch(dioProvider));
+    ResumableDocumentUploader(ref.watch(dioProvider));
 
 /// DOC-1's upload manager, finally constructed.
 ///

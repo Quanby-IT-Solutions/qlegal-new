@@ -1210,6 +1210,49 @@ export const maintenanceWindows = createTable(
 )
 
 /**
+ * Resumable upload sessions (BEN-5, FR-DOC-03, NFR-OFF-02).
+ *
+ * `POST /files/for-open-upload` is a single multipart POST with no ranged variant, so a
+ * part-sent upload cannot be continued and a large document on a slow connection starts
+ * again from zero. This is the state a resumed upload needs: where the fragment lives, and
+ * how much of it has arrived.
+ *
+ * `receivedBytes` is the **server's** count, never the client's claim. A client that could
+ * assert its own offset could assert one past a gap, and the assembled file would be
+ * quietly wrong — which for a notarised instrument is the worst possible kind of wrong.
+ */
+export const uploadSessions = createTable(
+	"upload_sessions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		filename: t.text("filename").notNull(),
+		mime: t.text("mime").notNull(),
+		/** What the client says it will send. Checked against the assembled size at completion. */
+		totalBytes: t.bigint("total_bytes", { mode: "number" }).notNull(),
+		receivedBytes: t.bigint("received_bytes", { mode: "number" }).notNull().default(0),
+		/** The fragment on local disk, in the same temp directory multer already uses. */
+		tempPath: t.text("temp_path").notNull(),
+		/** Set once the fragment has become a `file_objects` row. */
+		completedFileObjectId: t.text("completed_file_object_id"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("upload_sessions_user_idx").on(t.userId),
+		// Abandoned fragments are found by age. A part-sent document nobody finished is
+		// still the user's data sitting on a disk.
+		index("upload_sessions_updated_idx").on(t.updatedAt),
+	]
+)
+
+/**
  * Per-purpose consent records (BEN-3, SEC-08, SEC-12, RA 10173).
  *
  * **One row per purpose, not one flag per user.** `users.termsAcceptedAt` is a single
@@ -3969,6 +4012,7 @@ export const relations = defineRelations(
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -5083,6 +5127,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		pushDeviceTokens,
 		consentRecords,
 		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,

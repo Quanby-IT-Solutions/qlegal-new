@@ -113,12 +113,22 @@ final class DocumentSourceProvider
 
 String _$documentSourceHash() => r'd5ddd23c6540e3b533fefe5f7f3961f4df5ceda7';
 
-/// The upload transport (WIR-12). Reachable because of BEN-1.
+/// The upload transport (WIR-12, then BEN-5).
+///
+/// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
+/// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
+/// added the chunked route set, so an interrupted upload continues from what the server
+/// actually holds rather than starting again.
 
 @ProviderFor(documentUploader)
 const documentUploaderProvider = DocumentUploaderProvider._();
 
-/// The upload transport (WIR-12). Reachable because of BEN-1.
+/// The upload transport (WIR-12, then BEN-5).
+///
+/// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
+/// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
+/// added the chunked route set, so an interrupted upload continues from what the server
+/// actually holds rather than starting again.
 
 final class DocumentUploaderProvider
     extends
@@ -128,7 +138,12 @@ final class DocumentUploaderProvider
           DocumentUploader
         >
     with $Provider<DocumentUploader> {
-  /// The upload transport (WIR-12). Reachable because of BEN-1.
+  /// The upload transport (WIR-12, then BEN-5).
+  ///
+  /// **Resumable now.** WIR-12 wired the single-shot route because that was the only one
+  /// there was, and DOC-1's manager passed an offset that was ignored (`WN-042`). BEN-5
+  /// added the chunked route set, so an interrupted upload continues from what the server
+  /// actually holds rather than starting again.
   const DocumentUploaderProvider._()
     : super(
         from: null,
@@ -162,7 +177,7 @@ final class DocumentUploaderProvider
   }
 }
 
-String _$documentUploaderHash() => r'4df952aeb9e80f32eda14e1a2ea7c855d2d6a4bb';
+String _$documentUploaderHash() => r'617cd59a7f0821ba7a70583433e73f6bdbd96722';
 
 /// DOC-1's upload manager, finally constructed.
 ///

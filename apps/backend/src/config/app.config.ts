@@ -15,6 +15,16 @@ const logger = new Logger("AppConfig")
 const OCR_EXTRACT_ROUTE = "/api/v1/admin/chatbot/ocr/extract"
 
 /**
+ * BEN-5 — resumable upload chunks arrive as raw bytes, not JSON.
+ *
+ * `PATCH /api/v1/files/uploads/{id}` carries a slice of a document. The JSON parser would
+ * reject it, and `express.raw` on the whole app would break every other route, so the raw
+ * parser is scoped to exactly this shape of path — the same way the OCR route scopes its
+ * larger JSON limit.
+ */
+const CHUNK_UPLOAD_PATTERN = /^\/api\/v1\/files\/uploads\/[^/]+$/
+
+/**
  * Configure body parser middleware for non-auth routes
  * Note: bodyParser is disabled in bootstrap.ts to allow Better Auth to handle its own body parsing.
  * We need to manually add JSON parsing for all other routes.
@@ -39,7 +49,14 @@ function configureBodyParser(app: INestApplication): void {
 	// route instead of raising the limit globally via app.use().
 	const defaultJsonParser = buildJsonParser("1mb")
 	const ocrJsonParser = buildJsonParser("12mb")
+	// BEN-5. A chunk is bounded well below the 4 GB whole-file ceiling: the point of
+	// chunking is that no single request has to succeed in one go on a bad connection.
+	const chunkParser = express.raw({ type: () => true, limit: "16mb" })
 	httpAdapter.use((req: Request, res: Response, next: NextFunction) => {
+		if (req.method === "PATCH" && CHUNK_UPLOAD_PATTERN.test(req.path)) {
+			chunkParser(req, res, next)
+			return
+		}
 		const parser = req.path === OCR_EXTRACT_ROUTE ? ocrJsonParser : defaultJsonParser
 		parser(req, res, next)
 	})
