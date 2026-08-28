@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
@@ -342,6 +344,57 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+  });
+
+  group('ONB3-T09 — Qee is a close-up here, not a whole-body render', () {
+    testWidgets('he is cropped at the chest and drawn wide', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final Size box = tester.getSize(find.byType(QMascotSlot));
+      // Annex A screen 3 shows him 73% of the screen wide. A whole-body render cannot be
+      // wider than tall (his own aspect is 0.83), so the slot scales him by **width** and
+      // shows only the band beneath his crown (`WN-086`).
+      expect(
+        ChooseOptionScreen.mascotWidth / kSmallestSupportedScreen.width,
+        closeTo(0.73, 0.03),
+      );
+      expect(
+        box.width / box.height,
+        greaterThan(1),
+        reason: 'a close-up is wider than tall; a whole-body render never is',
+      );
+      expect(box.height, ChooseOptionScreen.mascotHeight);
+    });
+
+    testWidgets('and the whole-body screens are unaffected', (
+      WidgetTester tester,
+    ) async {
+      // The crop is opt-in: screens that pass no width still fit all of him.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: const QMascotSlot(
+                pose: QeePose.writing,
+                height: 190,
+                semantics: QImageSemantics.decorative(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final Size box = tester.getSize(find.byType(QMascotSlot));
+      expect(box.height, 190);
+      expect(box.width / box.height, lessThan(1.2));
     });
   });
 }

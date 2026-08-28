@@ -19,6 +19,7 @@ class PoseGeometry {
     required this.fillHeight,
     required this.bodyOffsetX,
     required this.reachX,
+    required this.topOffsetY,
     required this.frameAspect,
   });
 
@@ -34,6 +35,12 @@ class PoseGeometry {
   /// How far the animation reaches from that body centre, as a fraction of frame width.
   /// A box narrower than twice this clips the movement at its widest moment.
   final double reachX;
+
+  /// Where the character's crown sits, as a fraction of frame height.
+  ///
+  /// What a head-and-shoulders crop anchors to. Annex A screen 3 shows Qee cropped at the
+  /// chest — 73% of the screen wide but only 22% tall — rather than whole.
+  final double topOffsetY;
 
   /// The frames' own aspect ratio.
   final double frameAspect;
@@ -56,6 +63,7 @@ enum QeePose {
       fillHeight: 0.9778,
       bodyOffsetX: 0.0275,
       reachX: 0.3625,
+      topOffsetY: 0.0178,
       frameAspect: 400 / 225,
     ),
   ),
@@ -68,6 +76,7 @@ enum QeePose {
       fillHeight: 0.7243,
       bodyOffsetX: 0.0200,
       reachX: 0.3750,
+      topOffsetY: 0.1288,
       frameAspect: 400 / 497,
     ),
   ),
@@ -96,6 +105,7 @@ enum QeePose {
       fillHeight: 0.7606,
       bodyOffsetX: 0.0375,
       reachX: 0.4275,
+      topOffsetY: 0.1046,
       frameAspect: 400 / 497,
     ),
   ),
@@ -136,7 +146,12 @@ class QMascotSlot extends StatefulWidget {
     required this.pose,
     required this.height,
     required this.semantics,
-  }) : assert(height > 0, 'A reserved slot with no height reserves nothing.');
+    this.closeUpWidth,
+  }) : assert(height > 0, 'A reserved slot with no height reserves nothing.'),
+       assert(
+         closeUpWidth == null || closeUpWidth > 0,
+         'A close-up needs a width to scale the character to.',
+       );
 
   /// The poses whose artwork is in the bundle (open item #13).
   ///
@@ -159,6 +174,14 @@ class QMascotSlot extends StatefulWidget {
 
   /// DES-11 via FND-3. Most poses are decorative; [QeePose.headTurn] is not.
   final QImageSemantics semantics;
+
+  /// Draw him head-and-shoulders rather than whole.
+  ///
+  /// **The character is scaled to this width and anchored at the crown**, so [height]
+  /// becomes the *visible* band and everything below it is clipped. Annex A screen 3 asks
+  /// for exactly that: its owl is 73% of the screen wide and only 22% tall — an aspect of
+  /// 1.02, wider than tall, which a whole-body render (0.83) cannot be at any size.
+  final double? closeUpWidth;
 
   /// A little room either side of the character.
   ///
@@ -237,12 +260,25 @@ class _QMascotSlotState extends State<QMascotSlot>
     // Whether anything moves is decided in [_syncMotion], which honours SF-09's Reduce
     // Motion setting and re-checks it whenever the OS changes it.
     final PoseGeometry geometry = pose.geometry!;
-    final double frameHeight = height / geometry.fillHeight;
-    final double frameWidth = frameHeight * geometry.frameAspect;
+    final double? closeUp = widget.closeUpWidth;
+
+    // A close-up scales the character by **width** and shows only the band [height] tall
+    // beneath his crown; the whole-body mode scales by height so all of him fits.
+    final double frameWidth = closeUp != null
+        ? closeUp / geometry.fillWidth
+        : height / geometry.fillHeight * geometry.frameAspect;
+    final double frameHeight = frameWidth / geometry.frameAspect;
     // Never wider than the room available: on a narrow screen the wave gives way at the
     // edges rather than the layout breaking.
-    final double wanted =
-        height * geometry.characterAspect * QMascotSlot.characterBleed;
+    final double wanted = closeUp != null
+        ? closeUp * QMascotSlot.characterBleed
+        : height * geometry.characterAspect * QMascotSlot.characterBleed;
+
+    // Whole-body centres him in the box. A close-up instead pins his crown to the top of
+    // it, so the crop is head-and-shoulders rather than a slice through the middle.
+    final double offsetY = closeUp == null
+        ? 0
+        : (frameHeight - height) / 2 - geometry.topOffsetY * frameHeight;
 
     return widget.semantics.wrap(
       LayoutBuilder(
@@ -266,7 +302,7 @@ class _QMascotSlotState extends State<QMascotSlot>
                 child: Transform.translate(
                   // Re-centres him inside the clip. Without this the frame is centred and
                   // he is not, so the raised hand meets the left edge first.
-                  offset: Offset(-geometry.bodyOffsetX * frameWidth, 0),
+                  offset: Offset(-geometry.bodyOffsetX * frameWidth, offsetY),
                   child: SizedBox(
                     height: frameHeight,
                     width: frameWidth,

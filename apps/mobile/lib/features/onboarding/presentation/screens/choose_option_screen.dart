@@ -38,7 +38,15 @@ class ChooseOptionScreen extends StatelessWidget {
 
   /// Where Annex A puts Qee on this screen — considering the options, with a question
   /// mark. Reserved and empty until open item #13 (`WN-025`).
-  static const double mascotHeight = 200;
+  /// The visible band of Qee on this screen.
+  ///
+  /// Annex A screen 3 crops him at the chest: 73% of the screen wide and 22% of its
+  /// height, an aspect of 1.02 that a whole-body render cannot reach. [mascotWidth] scales
+  /// him; this is how much of him shows.
+  static const double mascotHeight = 185;
+
+  /// How wide he is drawn — 73% of the narrowest supported screen, as Annex A has him.
+  static const double mascotWidth = 274;
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +120,7 @@ class ChooseOptionScreen extends StatelessWidget {
                         child: QMascotSlot(
                           pose: QeePose.thinking,
                           height: mascotHeight,
+                          closeUpWidth: mascotWidth,
                           semantics: QImageSemantics.decorative(),
                         ),
                       ),

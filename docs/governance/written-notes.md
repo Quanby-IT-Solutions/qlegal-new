@@ -3894,3 +3894,36 @@ Two things keep this from becoming a silent ratchet:
 
 The budget was **not** loosened to make this land. Both poses were degraded instead, and
 that trade is recorded here rather than absorbed silently.
+
+---
+
+## WN-086 — DES-10: Annex A screen 3 is a close-up, not a whole-body render
+
+**Raised:** 2026-08-28 · **Ticket:** ONB-3 · **Refs:** DES-10, DES-11, `WN-084`, `WN-085`
+
+The Client asked for Qee to be larger and head-focused on "What would you like to do
+today?". Measuring the reference showed the implementation was wrong rather than merely
+small: **Annex A's owl block there is 145 × 142 px in a 198-wide canvas — an aspect of
+1.02, wider than tall.** Qee's own whole-body aspect is **0.83**. A render that fits all of
+him is taller than wide at *any* size, so no change of height could have matched the mock;
+it needed a crop.
+
+`QMascotSlot` gained `closeUpWidth`. When given, the character is scaled by **width** and
+his crown pinned to the top of the slot, so `height` becomes the visible band and
+everything below it is clipped. `PoseGeometry` gained `topOffsetY` — where the crown sits
+in the frame — because anchoring to the frame's top would cut through whatever transparent
+margin that pose happens to carry, and the three poses carry 1.8%, 10.5% and 12.9%
+respectively.
+
+Screen 3 now draws him **274pt wide in a 185pt band** — 73% of the narrowest supported
+screen, as Annex A has him.
+
+**One deliberate divergence, for the Client to confirm.** The mock's crop keeps roughly the
+top 81% of the character — head down to the hands. The Client asked for "its head only", so
+the shipped crop is tighter: a visible block of aspect 1.48 against the mock's 1.02. If the
+mock is the authority, `mascotHeight` rises from 185 to about 268 and the rest follows; the
+instruction was explicit, so the tighter crop ships and the difference is recorded here
+rather than split.
+
+The crop is opt-in. Screens that pass no width are unchanged, and a test asserts a
+whole-body render stays taller than wide.

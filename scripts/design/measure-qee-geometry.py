@@ -13,6 +13,9 @@ Two properties matter and neither can be read from a single frame:
   * the **resting body** centre, taken from the last frame, because centring the union
     pushes the character aside whenever a limb extends on one side only.
 
+`topOffsetY` is where the character's crown sits in the frame, which is what a head-and-
+shoulders crop anchors to — Annex A screen 3 shows Qee cropped at the chest, not whole.
+
 Usage:  measure-qee-geometry.py apps/mobile/assets/brand/qee/qee-waving.json
 """
 
@@ -75,6 +78,7 @@ def main() -> int:
     print(f"  fillHeight: {(union[3] - union[2]) / height:.4f},")
     print(f"  bodyOffsetX: {(body_centre - width / 2) / width:+.4f},")
     print(f"  reachX: {max(body_centre - union[0], union[1] - body_centre) / width:.4f},")
+    print(f"  topOffsetY: {union[2] / height:.4f},")
     print(f"  frameAspect: {width} / {height},")
     print("),")
     return 0
