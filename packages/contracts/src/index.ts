@@ -309,6 +309,7 @@ export type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncItem,
 	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,

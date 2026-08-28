@@ -10,6 +10,7 @@ import type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -472,11 +473,25 @@ export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	})
 }
 
+type AdminDoconchainParentOrgSyncInput = {
+	emails?: string[]
+	syncAllNonDeleted?: boolean
+	limit?: number
+}
+
 export function useSyncAdminDoconchainParentOrgMembersMutation() {
-	return useMutation(
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-		(api as any).admin.syncDoconchainParentOrgMembers.mutationOptions()
-	)
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainParentOrgSyncInput) =>
+			(
+				orpcClient as {
+					admin: {
+						syncDoconchainParentOrgMembers: (
+							input: AdminDoconchainParentOrgSyncInput
+						) => Promise<AdminDoconchainParentOrgSyncResult>
+					}
+				}
+			).admin.syncDoconchainParentOrgMembers(input),
+	})
 }
 
 export function useAdminDoconchainSubOrgsQuery(enabled = true) {
