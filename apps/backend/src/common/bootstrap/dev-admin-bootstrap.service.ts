@@ -8,10 +8,10 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import {
-	DEV_ADMIN_EMAIL,
-	DEV_ADMIN_NAME,
 	DEV_ACCOUNTING_EMAIL,
 	DEV_ACCOUNTING_NAME,
+	DEV_ADMIN_EMAIL,
+	DEV_ADMIN_NAME,
 	DEV_SALES_EMAIL,
 	DEV_SALES_NAME,
 	DEV_SUPER_ADMIN_EMAIL,

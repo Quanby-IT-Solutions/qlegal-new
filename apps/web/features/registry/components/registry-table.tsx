@@ -165,9 +165,7 @@ export function RegistryTable({
 										key={act.id}
 										aria-disabled={storageExpired || undefined}
 										title={
-											storageExpired
-												? "Storage expired — upgrade to restore access"
-												: undefined
+											storageExpired ? "Storage expired — upgrade to restore access" : undefined
 										}
 										className={cn(
 											storageExpired

@@ -4,9 +4,6 @@ export function isSalesOperator(role: string | null | undefined): boolean {
 
 export function isAccountingOperator(role: string | null | undefined): boolean {
 	return (
-		role === "accounting" ||
-		role === "super_admin" ||
-		role === "admin" ||
-		role === "sub_org_admin"
+		role === "accounting" || role === "super_admin" || role === "admin" || role === "sub_org_admin"
 	)
 }

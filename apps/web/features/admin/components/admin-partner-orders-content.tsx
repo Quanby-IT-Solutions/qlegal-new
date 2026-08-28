@@ -62,7 +62,11 @@ function servicesLabel(order: AdminPartnerOrder): string {
 	return parts.length > 0 ? parts.join(" · ") : "—"
 }
 
-export function AdminPartnerOrdersContent({ ordersBasePath = "/admin/orders" }: { ordersBasePath?: string }) {
+export function AdminPartnerOrdersContent({
+	ordersBasePath = "/admin/orders",
+}: {
+	ordersBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")

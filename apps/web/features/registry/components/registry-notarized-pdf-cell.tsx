@@ -13,7 +13,10 @@ import {
 import { env } from "@/env"
 
 import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
-import { RegistryStorageStatusBadge, RegistryUpgradeStorageButton } from "./registry-storage-controls"
+import {
+	RegistryStorageStatusBadge,
+	RegistryUpgradeStorageButton,
+} from "./registry-storage-controls"
 
 interface RegistryNotarizedPdfCellProps {
 	act: RegistryAct

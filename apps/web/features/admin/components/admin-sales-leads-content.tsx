@@ -71,7 +71,11 @@ function statusBadgeVariant(
 	}
 }
 
-export function AdminSalesLeadsContent({ leadsBasePath = "/admin/sales-leads" }: { leadsBasePath?: string }) {
+export function AdminSalesLeadsContent({
+	leadsBasePath = "/admin/sales-leads",
+}: {
+	leadsBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")

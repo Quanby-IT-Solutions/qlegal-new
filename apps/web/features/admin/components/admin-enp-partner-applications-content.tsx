@@ -180,9 +180,7 @@ export function AdminEnpPartnerApplicationsContent({
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() =>
-													router.push(`${applicationsBasePath}/${application.id}`)
-												}
+												onClick={() => router.push(`${applicationsBasePath}/${application.id}`)}
 											>
 												View
 											</Button>

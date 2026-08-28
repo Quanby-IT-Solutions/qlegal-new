@@ -4,7 +4,15 @@ import { effectiveAppRole, qlegalRoleFromProfiles } from "./effective-app-role"
 
 type EnpRow = typeof enpProfiles.$inferSelect
 type ClientRow = typeof clientProfiles.$inferSelect
-type PlatformRole = "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" | "accounting" | "sales"
+type PlatformRole =
+	| "none"
+	| "admin"
+	| "super_admin"
+	| "sub_org_admin"
+	| "secretary"
+	| "warehouse"
+	| "accounting"
+	| "sales"
 
 function createEnp(overrides?: Partial<EnpRow>): EnpRow {
 	return {

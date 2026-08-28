@@ -12,6 +12,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
@@ -60,7 +61,6 @@ import {
 	loadFirmBranding,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
