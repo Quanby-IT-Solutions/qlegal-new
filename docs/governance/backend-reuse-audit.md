@@ -37,11 +37,12 @@ same one-line registration, because both funnel through the same call.
 This is `R-01` — the risk carried since AUTH-1 as the single largest blocker. It is a
 configuration change, not an engineering project.
 
-> **Verify before scheduling.** `node_modules` is not installed in this checkout, so the
-> plugin export could not be inspected directly. `better-auth` is pinned at **1.4.12** in
-> `pnpm-workspace.yaml`; confirm `bearer` is exported from `better-auth/plugins` at that
-> version, and confirm how the token is returned on sign-in (the plugin conventionally
-> surfaces it in a `set-auth-token` response header).
+> **Verified 2026-08-28.** The package was installed and inspected. `better-auth@1.4.12`
+> exports `bearer` from `better-auth/plugins`; its own documentation string is *"Converts
+> bearer token to session cookie"*, which is exactly the mechanism described above, and the
+> token is returned to the client in the **`set-auth-token`** response header. `BearerOptions`
+> has a single field, `requireSignature`, defaulting to `false` — a choice to make
+> deliberately rather than inherit.
 
 ---
 

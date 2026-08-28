@@ -91,14 +91,19 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 **User story:** As the mobile app, I want to authenticate with a token I can store in the device keychain, so that I can use the API the web app already uses.
 **Acceptance criteria:**
 - *Given* the auth config, *when* `bearer()` is registered, *then* every existing authenticated route accepts `Authorization: Bearer <token>` **with no controller, guard or contract change**.
-- *Given* a successful sign-in, *when* the response is returned, *then* the session token is available to a native client (conventionally the `set-auth-token` header) and is documented.
+- *Given* a successful sign-in, *when* the response is returned, *then* the session token is available to a native client in the **`set-auth-token`** response header, and the header is documented for the mobile team.
+- *Given* `BearerOptions.requireSignature`, *when* configured, *then* the choice is **deliberate and recorded** — it defaults to `false`, and a default inherited without a decision is a security posture nobody chose.
 - *Given* a Socket.IO handshake carrying the same header, *when* `/events` resolves the session, *then* the connection authenticates — the gateway uses the same `getSession` call.
 - *Given* an expired or revoked token, *when* any route is called, *then* a **machine-readable** 401 is returned, distinguishable from the MFA 403 (`WN-038`).
 - *Given* a token refresh, *when* performed, *then* rotation and reuse detection behave as specified in `docs/governance/auth-1-client-interface.md` §2.
 - *Given* cookie-based web clients, *when* the plugin is added, *then* **nothing about their behaviour changes** — a regression test on an existing web flow proves it.
 **In scope:** Plugin registration; token issue, refresh, revoke; the documented response shape; a regression test for cookie clients.
 **Out of scope:** Any per-route change. If a route needs editing, that is a finding — report it, do not absorb it.
-**Technical notes:** `better-auth` is pinned at **1.4.12** in `pnpm-workspace.yaml`. **Confirm `bearer` is exported from `better-auth/plugins` at that version before scheduling** — `node_modules` was not installed when the audit was written, so the export was inferred from the documented API and not observed. The client-side contract this must satisfy already exists and was submitted at AUTH-1: `docs/governance/auth-1-client-interface.md`.
+**Technical notes:** **Verified against the installed package on 2026-08-28**, not inferred. `better-auth@1.4.12` exports `bearer` from `better-auth/plugins` as `(options?: BearerOptions) => { id: "bearer", ... }`. Its own documentation string is *"Converts bearer token to session cookie"* — it reads `Authorization: Bearer <token>` and converts it internally, which is precisely why `getSession` then resolves it with no other change. The token reaches the client in the **`set-auth-token`** response header (confirmed in the plugin source).
+
+`BearerOptions` has one field: `requireSignature`, **default `false`**. Decide it deliberately rather than inheriting it — with `false` the raw session token is accepted as presented. Whichever is chosen, record the reason.
+
+The client-side contract this must satisfy already exists and was submitted at AUTH-1: `docs/governance/auth-1-client-interface.md`.
 **Definition of done:** Standard + a signed-in mobile build calling three previously unreachable routes, and a passing web-client regression test.
 **Dependencies:** None.
 **Screen reference:** — (no UI)
