@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
@@ -19,9 +21,14 @@ WakeLock wakeLock(Ref ref) => const UnavailableWakeLock();
 RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
     const UnavailableRecordingDisclosureRecorder();
 
-/// The realtime session channel (INT-05).
+/// The realtime session channel (INT-05). WIR-18 replaces this.
 @Riverpod(keepAlive: true)
 SessionEvents sessionEvents(Ref ref) => const UnavailableSessionEvents();
+
+/// The session's server side (WIR-17). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+SessionRuntime sessionRuntime(Ref ref) =>
+    HttpSessionRuntime(ref.watch(dioProvider));
 
 /// VID-2's route — the live session (FR-VID-04..10).
 class NotarialSessionRoute extends ConsumerStatefulWidget {
@@ -52,12 +59,38 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
 
     final String? room = widget.roomName;
     if (room == null) return;
+
+    // WIR-17 — the server's own view, read **once** on entry. Deliberately not polled: a
+    // poll would show a notary who left two minutes ago, which in a legal proceeding is
+    // worse than showing nothing. Live changes are WIR-18's.
+    await _readState();
+
     try {
       await ref.read(sessionEventsProvider).connect(room);
     } on Object {
-      // INT-04/INT-05 are not wired. The screen says so and offers a human rather than
-      // showing a live session that is not live.
+      // INT-05's socket is not wired yet. The screen says so and offers a human rather
+      // than showing a live session that is not live.
       if (mounted) setState(() => _available = false);
+    }
+  }
+
+  /// Reflects the server's status, including the notary having ended the session.
+  Future<void> _readState() async {
+    final String? room = widget.roomName;
+    if (room == null) return;
+    try {
+      final RemoteSessionState remote = await ref
+          .read(sessionRuntimeProvider)
+          .state(room);
+      if (!mounted) return;
+      // An ended session is ended for the user too. Leaving the screen live because the
+      // socket has not said otherwise is the ambiguity FR-VID-04 exists to remove.
+      if (remote.status.isOver) {
+        setState(() => _state = _state.copyWith(phase: ConnectionPhase.ended));
+      }
+    } on Object {
+      // The status could not be read. The screen keeps what it has rather than declaring
+      // an outcome it does not know.
     }
   }
 

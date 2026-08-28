@@ -34,11 +34,47 @@ class UnavailableWakeLock implements WakeLock {
 /// identity verification is — so it is recorded the same way rather than as a boolean
 /// somebody once set.
 abstract interface class RecordingDisclosureRecorder {
-  Future<void> record({
+  /// Stores the acknowledgement and returns proof that it was stored.
+  ///
+  /// **A value, not `void`.** WIR-17 makes the receipt the only key that starts recording,
+  /// so an acknowledgement that was shown but never stored cannot be passed off as one
+  /// that was. A boolean set by the screen would be exactly that mistake.
+  Future<DisclosureReceipt> record({
     required String appointmentId,
     required DateTime acknowledgedAt,
     required String noticeVersion,
   });
+}
+
+/// Proof that a recording disclosure was acknowledged **and stored** (SEC-08).
+///
+/// Constructible only from this library, so nothing outside it can manufacture one — which
+/// is what makes "recorded before recording proceeds" a property of the types rather than
+/// of a caller's discipline.
+class DisclosureReceipt {
+  const DisclosureReceipt._({
+    required this.appointmentId,
+    required this.acknowledgedAt,
+    required this.noticeVersion,
+  });
+
+  /// For an implementation that has genuinely stored the acknowledgement.
+  factory DisclosureReceipt.stored({
+    required String appointmentId,
+    required DateTime acknowledgedAt,
+    required String noticeVersion,
+  }) => DisclosureReceipt._(
+    appointmentId: appointmentId,
+    acknowledgedAt: acknowledgedAt,
+    noticeVersion: noticeVersion,
+  );
+
+  final String appointmentId;
+  final DateTime acknowledgedAt;
+
+  /// Which wording was agreed to. A consent to a notice nobody can identify is not
+  /// auditable, which is the whole point of recording it (SEC-08).
+  final String noticeVersion;
 }
 
 /// The shipped implementation: refuses.
@@ -52,7 +88,7 @@ class UnavailableRecordingDisclosureRecorder
   const UnavailableRecordingDisclosureRecorder();
 
   @override
-  Future<void> record({
+  Future<DisclosureReceipt> record({
     required String appointmentId,
     required DateTime acknowledgedAt,
     required String noticeVersion,

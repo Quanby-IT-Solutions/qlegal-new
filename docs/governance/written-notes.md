@@ -3513,3 +3513,43 @@ The preview's wording matters as much as its numbers. The fee is **deferred to t
 quote**, not charged now, and an already-made payment returns as wallet credit rather than
 to the card. "You will be charged ₱75" and "you will be refunded" are both wrong in the way
 a user plans around, so neither sentence is used.
+
+---
+
+## WN-080 — WIR-17: the recording acknowledgement has nowhere to be stored
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-17 · **Refs:** FR-VID-09, SEC-08
+
+SEC-08 requires the recording disclosure to be **acknowledged and recorded** — purpose,
+timestamp, notice version — before recording proceeds, and WIR-17's second criterion adds
+that if it cannot be recorded, the app must not proceed as though it had been.
+
+There is no consent module in the backend. `packages/contracts/src/modules/v1` has no
+`consent` directory and no route that stores an acknowledgement of anything;
+`/appointments/{id}/ien-attestation` is the nearest, and it records a signer acknowledging
+a **notarial statement** before DocOnChain signing, which is a different consent about a
+different thing.
+
+Rather than record the acknowledgement locally and call the requirement met — a consent
+that exists only on the device it was given on is not auditable, which is the whole point
+of recording it — WIR-17 makes the gap unbypassable:
+
+`RecordingDisclosureRecorder.record` now returns a `DisclosureReceipt` instead of `void`,
+and `SessionRuntime.startRecording` takes one. `DisclosureReceipt` has a private
+constructor, so nothing outside `session_runtime.dart` can manufacture one. The shipped
+recorder refuses, so **recording cannot be started from the app at all** — which is
+precisely what the criterion asks for, expressed as a type rather than as a caller's
+discipline. The usual way this requirement fails is a boolean set by the screen that showed
+the notice rather than by the store that kept it, and that mistake is now unrepresentable.
+
+**Ask:** a route that stores a consent record — subject, purpose, notice version, timestamp
+— reusable by ONB-7's identity consent and BEN-3's consent history (`WN-058`) as well.
+
+Two related findings, recorded while the routes were being read:
+
+* `POST /sessions/{id}/meeting/{pause,resume}` are guarded by `assertEnpActiveSessionRoom`
+  — **ENP only**. They are not wired into the client app, and should not be: a control that
+  always returns forbidden is worse than an absent one.
+* `POST /sessions/{id}/recording/stop` is documented as *"Deprecated mid-session stop —
+  recording finalizes only when the ENP ends the session"*. It is not wired either. VID-2's
+  screen has no stop control, which turns out to match the backend exactly.
