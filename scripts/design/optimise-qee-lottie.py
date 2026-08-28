@@ -29,6 +29,9 @@ import pathlib
 import subprocess
 import tempfile
 
+#: Where extracted frames live, relative to the bundled `.json`.
+IMAGE_DIR = "images"
+
 
 def resample(data: bytes, width: int, quality: int, tmp: pathlib.Path) -> bytes:
     src, png, out = tmp / "in.webp", tmp / "mid.png", tmp / "out.webp"
@@ -82,23 +85,56 @@ def main() -> int:
     if doc.get("layers"):
         doc["layers"][-1]["op"] = doc["op"] + 1
 
+    # **Frames are written as files, not embedded.**
+    #
+    # `lottie` 3.5.1 has no base64 handling anywhere in the package: it resolves every
+    # image as `dirname(asset)` + the asset's `u` + its `p`, i.e. a real file in the
+    # bundle. A `data:image/...;base64,...` payload is therefore never decoded and every
+    # frame draws nothing — which is exactly how a 2.4 MB animation rendered as an empty
+    # slot. Extracting them also drops base64's 33% inflation.
+    images = args.target.parent / IMAGE_DIR
+    images.mkdir(parents=True, exist_ok=True)
+    for stale in images.glob("*.webp"):
+        stale.unlink()
+
+    source_w = doc.get("w", 1920)
+    source_h = doc.get("h", 1080)
+    out_w = args.width
+    out_h = round(source_h * args.width / source_w)
+
     with tempfile.TemporaryDirectory() as raw:
         tmp = pathlib.Path(raw)
         for asset in assets:
             payload = asset.get("p", "")
             if not payload.startswith("data:image/"):
                 continue
-            header, encoded = payload.split(",", 1)
-            shrunk = resample(base64.b64decode(encoded), args.width, args.quality, tmp)
-            asset["p"] = f"{header},{base64.b64encode(shrunk).decode()}"
-            # `w`/`h` are left as delivered on purpose: the renderer scales the bitmap to
-            # them, so geometry is identical and only the sampled detail changes.
+            shrunk = resample(base64.b64decode(payload.split(",", 1)[1]), args.width, args.quality, tmp)
+            name = f"{asset['id']}.webp"
+            (images / name).write_bytes(shrunk)
+            asset["e"] = 0
+            asset["u"] = f"{IMAGE_DIR}/"
+            asset["p"] = name
+            # **Declared size must match the file on disk.**
+            #
+            # Leaving these at the delivered 1920x1080 while shipping 480x270 files gives
+            # the renderer two contradictory answers about how big a frame is, and
+            # lottie-flutter draws nothing at all rather than scaling. The composition is
+            # rescaled to match below, so every layer transform — all of which are
+            # identity here — still resolves exactly as delivered.
+            asset["w"], asset["h"] = out_w, out_h
+
+    # The whole composition shrinks with its frames, so nothing inside it has to change.
+    if assets:
+        doc["w"], doc["h"] = out_w, out_h
 
     args.target.write_text(json.dumps(doc, separators=(",", ":")))
-    before, after = args.source.stat().st_size, args.target.stat().st_size
+    before = args.source.stat().st_size
+    frames = sum(f.stat().st_size for f in images.glob("*.webp"))
+    after = args.target.stat().st_size + frames
     print(
         f"{args.source.name}: {before/1024/1024:.2f} MB -> {after/1024/1024:.2f} MB "
-        f"({after/before*100:.0f}%), {len(assets)} frames at {doc.get('fr')} fps"
+        f"({after/before*100:.0f}%) = {args.target.stat().st_size/1024:.0f} KB json + "
+        f"{frames/1024:.0f} KB in {len(assets)} frames at {doc.get('fr')} fps"
     )
     return 0
 

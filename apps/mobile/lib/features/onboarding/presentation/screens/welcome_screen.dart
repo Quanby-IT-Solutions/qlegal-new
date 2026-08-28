@@ -148,10 +148,17 @@ class WelcomeScreen extends StatelessWidget {
                 width: double.infinity,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
+                    // `colorScheme.surface` is the **page** — lavender. White is
+                    // `surfaceContainerLowest`, which is what `QCard` paints for
+                    // `QCardTone.surface`; using `surface` here painted lavender on
+                    // lavender and the sheet simply vanished.
+                    color: theme.colorScheme.surfaceContainerLowest,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(AppRadius.xl),
                     ),
+                    // Lifted off the page the same way every other card is, so the sheet
+                    // reads as sitting over Qee rather than as a change of background.
+                    boxShadow: AppShadow.card(theme.colorScheme.shadow),
                   ),
                   // The sheet keeps `QFormLayout`, so the primary action stays pinned and
                   // still clears FND-4's floating support affordance — the guarantee

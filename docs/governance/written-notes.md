@@ -3735,7 +3735,29 @@ broke eight screens that place the mascot inside a horizontal flex.
 Both fractions and the resulting geometry are asserted, so a future export with different
 margins fails loudly rather than quietly shrinking Qee again.
 
-**It went blank after three seconds, and the delivered file is why.** The converter emits
+**It rendered nothing at all, for two reasons, and neither was the wiring.**
+
+*First:* `lottie` 3.5.1 contains **no base64 handling anywhere in the package**. It resolves
+every image as `dirname(asset)` + the asset's `u` + its `p` — a real file in the bundle. The
+delivered frames are `"e": 1` data URIs, which are therefore never decoded, and every layer
+draws nothing. The frames are now extracted to `assets/brand/qee/images/` as files and the
+JSON rewritten to reference them, which also drops base64's 33% inflation: **0.36 MB**
+against the delivered 2.44 MB.
+
+*Second:* the declared asset dimensions must match the extracted files. Leaving `w`/`h` at
+the delivered 1920×1080 while shipping 480×270 frames gives the renderer two contradictory
+answers about how big a frame is, and lottie-flutter draws **nothing** rather than scaling.
+The optimiser now rescales the composition and its assets together, so the layer transforms
+— all identity here — still resolve exactly as delivered.
+
+Both were found by bisecting on a simulator: substituting a plain `Image.asset` of one
+extracted frame rendered Qee correctly and at the right size, which proved the geometry, the
+bundling and WebP decoding were all fine and isolated the fault to the Lottie path.
+`flutter_test` cannot verify this — awaiting `AssetImage` resolution inside `testWidgets`
+deadlocks, so any rasterising check hangs rather than failing. The screenshot came from
+`xcrun simctl` against a real build.
+
+**It also went blank after three seconds, and the delivered file is why.** The converter emits
 one layer per frame, each live for exactly `[N, N+1)`, and nothing covers the composition's
 own end frame — so a player parked there draws nothing. With `repeat: false` that is exactly
 where the playhead stops. The **source has the same defect**; the resampling did not

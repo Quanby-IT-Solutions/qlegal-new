@@ -66,12 +66,34 @@ void main() {
           .map((QeePose pose) => pose.assetPath)
           .toSet();
 
+      // Every Qee *animation* is a pose the Client delivered, at exactly the path its
+      // pose declares. A stand-in, a re-pose or a stray export still fails this.
       expect(
-        mascotish.toSet(),
+        mascotish.where((String p) => p.endsWith('.json')).toSet(),
         delivered,
         reason:
             'DES-10 forbids redrawing or re-posing Qee. Only poses the Client has '
             'delivered may exist, and only at the path their pose declares (WN-084).',
+      );
+
+      // Everything else must be a frame extracted from one of those animations —
+      // `lottie` resolves images as real files, so a delivered pose brings a folder of
+      // them with it (`WN-084`). Nothing may sit outside such a folder.
+      final Set<String> frameFolders = delivered
+          .map(
+            (String json) =>
+                '${json.substring(0, json.lastIndexOf('/'))}/images/',
+          )
+          .toSet();
+      final Iterable<String> strays = mascotish
+          .where((String p) => !p.endsWith('.json'))
+          .where((String p) => !frameFolders.any(p.startsWith));
+
+      expect(
+        strays,
+        isEmpty,
+        reason:
+            'a Qee file outside a delivered pose\'s frame folder is an invented one',
       );
     });
   });

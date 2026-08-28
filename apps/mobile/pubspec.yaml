@@ -119,3 +119,6 @@ flutter:
     # WIR/DES — Qee poses as Lottie JSON. Flutter asset directories are not recursive,
     # so the subdirectory needs its own entry or the file is silently not bundled.
     - assets/brand/qee/
+    # The extracted frames. lottie 3.5.1 resolves images as real files relative to the
+    # .json, so they must be declared as well as the JSON that references them.
+    - assets/brand/qee/images/
