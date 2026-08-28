@@ -54,6 +54,29 @@ const PRESENCE_CAPTURE_GEO_OPTIONS: PositionOptions = {
 	maximumAge: 120_000,
 }
 
+function presenceBlockedCopy(
+	presence: PresenceStatusResult | undefined,
+	role: IenAttestationRole
+): string | null {
+	if (!presence?.blockedReason) return null
+	if (presence.blockedReason === "too_far") {
+		const distance = presence.distanceMeters
+			? `${presence.distanceMeters}m`
+			: `more than ${presence.radiusMeters}m`
+		return `You are ${distance} from the ENP signing location. Move within ${presence.radiusMeters}m and retry.`
+	}
+	if (presence.blockedReason === "counterpart_absent" && role !== "enp") {
+		return "The ENP has not set the signing location yet."
+	}
+	if (presence.blockedReason === "counterpart_stale" && role !== "enp") {
+		return "The ENP signing location has expired. Ask the ENP to capture it again."
+	}
+	if (presence.blockedReason === "self_stale") {
+		return "Your location check expired. Retry presence capture."
+	}
+	return null
+}
+
 export function IenPresenceGate({
 	appointmentId,
 	role,
@@ -77,6 +100,7 @@ export function IenPresenceGate({
 		enabled: livenessVerified,
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
+	const blockedCopy = presenceBlockedCopy(presence, role)
 
 	const acknowledgmentOk = !attestation || attestation.alreadyRecorded || attestation.acknowledged
 
@@ -270,6 +294,12 @@ export function IenPresenceGate({
 							Retry presence capture
 						</button>
 					</div>
+				) : null}
+
+				{blockedCopy ? (
+					<p className="text-muted-foreground text-sm" role="status">
+						{blockedCopy}
+					</p>
 				) : null}
 
 				{onBack ? (

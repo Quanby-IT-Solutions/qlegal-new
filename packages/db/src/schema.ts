@@ -2179,6 +2179,42 @@ export const sessionPresenceCaptures = createTable(
 	]
 )
 
+export const sessionPresenceAnchors = createTable(
+	"session_presence_anchors",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		latitude: t.doublePrecision("latitude").notNull(),
+		longitude: t.doublePrecision("longitude").notNull(),
+		accuracyMeters: t.doublePrecision("accuracy_meters"),
+		locationVerified: t.boolean("location_verified").notNull().default(false),
+		livenessPassed: t.boolean("liveness_passed").notNull().default(false),
+		status: t
+			.text("status")
+			.notNull()
+			.default("active")
+			.$type<"active" | "stale" | "replaced">(),
+		capturedAt: t.timestamp("captured_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_presence_anchor_appointment_uq").on(t.appointmentId),
+		index("session_presence_anchor_enp_idx").on(t.enpUserId),
+		index("session_presence_anchor_captured_at_idx").on(t.capturedAt),
+	]
+)
+
 // ============================================================================
 // QUICKSIGN + DOCONCHAIN (E6)
 // ============================================================================
@@ -3862,6 +3898,7 @@ export const relations = defineRelations(
 		appointments,
 		livenessValidations,
 		sessionPresenceCaptures,
+		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,
@@ -4973,6 +5010,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		appointments,
 		livenessValidations,
 		sessionPresenceCaptures,
+		sessionPresenceAnchors,
 		appointmentDocuments,
 		documentReviewRequests,
 		documentReviewRequestFiles,

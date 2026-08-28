@@ -196,7 +196,12 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CapturePresenceAnchorInput,
 	CapturePresenceInput,
+	PresenceAnchorBlockedReason,
+	PresenceAnchorCaptureResult,
+	PresenceAnchorStatusInput,
+	PresenceAnchorStatusResult,
 	PresenceBlockedReason,
 	PresenceCaptureResult,
 	PresenceStatusInput,

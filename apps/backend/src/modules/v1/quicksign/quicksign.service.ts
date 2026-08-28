@@ -66,6 +66,7 @@ import {
 	publicAppUrl,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
+import { hasFreshEnpPresenceAnchor } from "@/modules/v1/sessions/session-presence.service"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -2803,6 +2804,7 @@ export class QuicksignService {
 		const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
 
 		if (witnessInviteTargets.length > 0 && !row.witnessSigningInvitesSentAt) {
+			await this.assertFreshEnpPresenceAnchor(appointmentId)
 			const claimedAt = await this.claimInviteSentFlag(row.id, "witnessSigningInvitesSentAt")
 			if (claimedAt) {
 				row.witnessSigningInvitesSentAt = claimedAt
@@ -3661,6 +3663,7 @@ export class QuicksignService {
 		)
 
 		if (!isPreSigned) {
+			await this.assertFreshEnpPresenceAnchor(sharedAppointmentId)
 			const primarySigner = this.getPrincipalSigner(signers)
 			if (!primarySigner) {
 				throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
@@ -4154,5 +4157,13 @@ export class QuicksignService {
 				message: `Finalize failed: ${msg.slice(0, 240)}`,
 			})
 		}
+	}
+
+	private async assertFreshEnpPresenceAnchor(appointmentId: string): Promise<void> {
+		if (await hasFreshEnpPresenceAnchor(appointmentId)) return
+		throwQuicksign(
+			"INVALID_STATE",
+			"Set the ENP signing location before sending IEN signing links."
+		)
 	}
 }

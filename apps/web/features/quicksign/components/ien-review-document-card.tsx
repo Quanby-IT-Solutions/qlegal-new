@@ -51,6 +51,7 @@ import type {
 	SignerPayload,
 	WitnessPayload,
 } from "../lib/fixtures"
+import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import {
 	normalizedWitnessPayloads,
@@ -143,6 +144,7 @@ export function IenReviewDocumentCard({
 	onDocumentCompleteChange,
 }: IenReviewDocumentCardProps) {
 	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
+	const [enpAnchorReady, setEnpAnchorReady] = React.useState(false)
 	const [witnesses, setWitnesses] = React.useState<WitnessPayload[]>([])
 	const [witnessesDirty, setWitnessesDirty] = React.useState(false)
 	const [witnessesExpanded, setWitnessesExpanded] = React.useState(false)
@@ -171,6 +173,12 @@ export function IenReviewDocumentCard({
 
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
+	const anchorReturnPath = React.useMemo(() => {
+		if (!appointmentId) return "/quicksign"
+		const params = new URLSearchParams({ role: "enp" })
+		if (documentFileId) params.set("documentFileId", documentFileId)
+		return `/appointments/${appointmentId}/ien-sign?${params.toString()}`
+	}, [appointmentId, documentFileId])
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
@@ -549,7 +557,12 @@ export function IenReviewDocumentCard({
 			toast.error("Save witnesses for this document before sending signing links.")
 			return
 		}
-		if (linksSent) return
+		if (linksSent) {
+			if (!isPreSigned && appointmentId && !enpAnchorReady) {
+				toast.error("Set the ENP signing location before sharing signing links.")
+			}
+			return
+		}
 
 		try {
 			const result = (await finalizeMeeting.mutateAsync({
@@ -697,6 +710,15 @@ export function IenReviewDocumentCard({
 
 	return (
 		<>
+			{!isPreSigned && appointmentId ? (
+				<EnpLocationAnchorCard
+					appointmentId={appointmentId}
+					returnPath={anchorReturnPath}
+					enabled
+					onReady={setEnpAnchorReady}
+					className="mb-3"
+				/>
+			) : null}
 			<div
 				className={cn(
 					"space-y-3 rounded-lg border p-3",

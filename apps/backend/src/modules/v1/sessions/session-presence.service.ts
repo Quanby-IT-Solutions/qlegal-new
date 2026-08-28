@@ -4,7 +4,11 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
 import type {
+	CapturePresenceAnchorInput,
 	CapturePresenceInput,
+	PresenceAnchorBlockedReason,
+	PresenceAnchorCaptureResult,
+	PresenceAnchorStatusResult,
 	PresenceBlockedReason,
 	PresenceCaptureResult,
 	PresenceStatusResult,
@@ -14,6 +18,7 @@ import {
 	auditEvents,
 	livenessValidations,
 	meetingSignatureRequests,
+	sessionPresenceAnchors,
 	sessionPresenceCaptures,
 } from "@repo/db/schema"
 
@@ -27,6 +32,7 @@ import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
 
 const SESSION_PRESENCE_AUDIT_EVENT = "session_presence_verify"
+const SESSION_PRESENCE_ANCHOR_AUDIT_EVENT = "session_presence_anchor_capture"
 
 type PresenceRole = "enp" | "client"
 
@@ -135,6 +141,32 @@ function selfBlockedReason(self: SelfState): PresenceBlockedReason {
 	return "self_not_captured"
 }
 
+function anchorBlockedReason(anchor: {
+	captured: boolean
+	fresh: boolean
+	livenessPassed: boolean
+	locationVerified: boolean
+}): PresenceAnchorBlockedReason | null {
+	if (!anchor.captured) return "anchor_missing"
+	if (!anchor.livenessPassed) return "enp_liveness_missing"
+	if (!anchor.locationVerified) return "enp_location_missing"
+	if (!anchor.fresh) return "anchor_stale"
+	return null
+}
+
+function assertEnpForAppointment(userId: string, apt: AppointmentParties): void {
+	if (userId !== apt.enpUserId) {
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the assigned ENP can capture the signing location anchor.",
+		})
+	}
+	if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "ENP location anchor applies only to in-person QuickSign IEN sessions.",
+		})
+	}
+}
+
 /**
  * Pure read of the mutual presence gate state for a user + appointment. Trusts the
  * `locationVerified`/`livenessPassed` snapshot booleans (verified server-side at capture)
@@ -215,7 +247,37 @@ export async function evaluatePresenceGate(
 	let gateOpen: boolean
 	let blockedReason: PresenceBlockedReason | null = null
 
-	if (!counterpartRequired) {
+	if (sequentialIenQuicksign && role !== "enp") {
+		const [anchor] = await db
+			.select()
+			.from(sessionPresenceAnchors)
+			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
+			.limit(1)
+
+		const anchorFresh = isFresh(anchor?.capturedAt, ttlMs)
+		if (myRow && anchor) {
+			distanceMeters = Math.round(
+				calculateDistanceKm(myRow.latitude, myRow.longitude, anchor.latitude, anchor.longitude) *
+					1000
+			)
+			withinRadius = devRelaxProximity ? true : distanceMeters <= radiusMeters
+		}
+
+		const signerReady = self.locationVerified && self.livenessPassed && self.fresh
+		gateOpen =
+			signerReady &&
+			Boolean(anchor?.locationVerified && anchor.livenessPassed) &&
+			anchorFresh &&
+			withinRadius === true
+
+		if (!gateOpen) {
+			if (!signerReady) blockedReason = selfBlockedReason(self)
+			else if (!anchor) blockedReason = "counterpart_absent"
+			else if (!anchorFresh) blockedReason = "counterpart_stale"
+			else if (withinRadius === false) blockedReason = "too_far"
+			else blockedReason = "counterpart_absent"
+		}
+	} else if (!counterpartRequired) {
 		gateOpen = selfReady
 		if (!gateOpen) blockedReason = selfBlockedReason(self)
 	} else {
@@ -277,9 +339,125 @@ export async function hasCapturedInPersonPresence(
 	return Boolean(row?.livenessPassed && row?.locationVerified)
 }
 
+export async function hasFreshEnpPresenceAnchor(appointmentId: string): Promise<boolean> {
+	const [anchor] = await db
+		.select({
+			capturedAt: sessionPresenceAnchors.capturedAt,
+			livenessPassed: sessionPresenceAnchors.livenessPassed,
+			locationVerified: sessionPresenceAnchors.locationVerified,
+		})
+		.from(sessionPresenceAnchors)
+		.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
+		.limit(1)
+
+	return Boolean(
+		anchor?.locationVerified && anchor.livenessPassed && isFresh(anchor.capturedAt, presenceTtlMs())
+	)
+}
+
 @Injectable()
 export class SessionPresenceService {
 	private readonly log = new Logger(SessionPresenceService.name)
+
+	async captureEnpAnchor(
+		ctx: QlegalSessionContext | null,
+		input: CapturePresenceAnchorInput
+	): Promise<PresenceAnchorCaptureResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const apt = await loadAppointmentParties(input.appointmentId)
+		assertEnpForAppointment(ctx.userId, apt)
+		const maxAccuracy = env.SESSION_GPS_MAX_ACCURACY_M
+
+		if (input.accuracyMeters !== undefined && input.accuracyMeters > maxAccuracy) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `GPS accuracy is ${input.accuracyMeters.toFixed(1)}m, above the ${maxAccuracy}m threshold. Move to an open area and retry.`,
+			})
+		}
+
+		if (!(await hasLivenessPass(ctx.userId, input.appointmentId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete the liveness check before capturing the ENP location anchor.",
+			})
+		}
+
+		if ((await getRecentAllowedLocationAudit(ctx.userId, input.appointmentId)) === null) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Verify your location before capturing the ENP location anchor.",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.insert(sessionPresenceAnchors)
+			.values({
+				id: randomUUID(),
+				appointmentId: input.appointmentId,
+				enpUserId: ctx.userId,
+				latitude: input.latitude,
+				longitude: input.longitude,
+				accuracyMeters: input.accuracyMeters ?? null,
+				locationVerified: true,
+				livenessPassed: true,
+				status: "active",
+				capturedAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [sessionPresenceAnchors.appointmentId],
+				set: {
+					enpUserId: ctx.userId,
+					latitude: input.latitude,
+					longitude: input.longitude,
+					accuracyMeters: input.accuracyMeters ?? null,
+					locationVerified: true,
+					livenessPassed: true,
+					status: "active",
+					capturedAt: now,
+					updatedAt: now,
+				},
+			})
+
+		await this.emitAnchorAudit(ctx, input)
+		const status = await this.getEnpAnchorStatus(ctx, input.appointmentId)
+		return { ...status, captured: true }
+	}
+
+	async getEnpAnchorStatus(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<PresenceAnchorStatusResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const apt = await loadAppointmentParties(appointmentId)
+		await assertPresenceAccess(ctx.userId, apt, appointmentId)
+		const [anchor] = await db
+			.select()
+			.from(sessionPresenceAnchors)
+			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
+			.limit(1)
+
+		const fresh = isFresh(anchor?.capturedAt, presenceTtlMs())
+		const state = {
+			captured: Boolean(anchor),
+			fresh,
+			livenessPassed: anchor?.livenessPassed ?? false,
+			locationVerified: anchor?.locationVerified ?? false,
+		}
+
+		return {
+			anchorCaptured: state.captured,
+			anchorFresh: state.fresh,
+			anchorCapturedAt: anchor?.capturedAt?.toISOString() ?? null,
+			radiusMeters: env.SESSION_PROXIMITY_MAX_M,
+			freshnessTtlMinutes: env.SESSION_PRESENCE_TTL_MIN,
+			blockedReason: anchorBlockedReason(state),
+		}
+	}
 
 	async capturePresence(
 		ctx: QlegalSessionContext | null,
@@ -411,6 +589,33 @@ export class SessionPresenceService {
 			})
 		} catch (error) {
 			this.log.error("Failed to emit session_presence_verify audit event", error)
+		}
+	}
+
+	private async emitAnchorAudit(
+		ctx: QlegalSessionContext,
+		input: CapturePresenceAnchorInput
+	): Promise<void> {
+		try {
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: ctx.userId,
+				subOrgId: ctx.subOrgIds[0] ?? null,
+				eventType: SESSION_PRESENCE_ANCHOR_AUDIT_EVENT,
+				targetTable: "appointments",
+				targetId: input.appointmentId,
+				payload: {
+					appointmentId: input.appointmentId,
+					accuracyMeters: input.accuracyMeters ?? null,
+					locationVerified: true,
+					livenessPassed: true,
+					radiusMeters: env.SESSION_PROXIMITY_MAX_M,
+					status: "active",
+				},
+				occurredAt: new Date(),
+			})
+		} catch (error) {
+			this.log.error("Failed to emit session_presence_anchor_capture audit event", error)
 		}
 	}
 }
