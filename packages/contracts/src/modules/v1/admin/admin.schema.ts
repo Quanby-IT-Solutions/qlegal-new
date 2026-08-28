@@ -765,6 +765,7 @@ export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecent
 export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
 
 export const AdminSalesLeadSchema = z.object({

@@ -115,6 +115,15 @@ export class AdminController {
 	}
 
 	@Roles("super_admin")
+	@Implement(v1.admin.listTicketAudits)
+	async listTicketAudits() {
+		return implement(v1.admin.listTicketAudits).handler(async ({ input }) => {
+			const ticketId = (input as { id: number }).id
+			return this.service.listTicketAudits(ticketId)
+		})
+	}
+
+	@Roles("super_admin")
 	@Implement(v1.admin.updateTicketStatus)
 	async updateTicketStatus(@Session() session: UserSession) {
 		return implement(v1.admin.updateTicketStatus).handler(async ({ input }) => {

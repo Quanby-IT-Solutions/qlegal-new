@@ -2293,6 +2293,30 @@ export class AdminService {
 		return this.toAdminTicket(row)
 	}
 
+	async listTicketAudits(id: number) {
+		const rows = await db
+			.select()
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_ticket_status_updated"),
+					eq(auditEvents.targetTable, "tickets"),
+					eq(auditEvents.targetId, String(id))
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+
+		return rows.map(r => ({
+			id: r.id,
+			actorUserId: r.actorUserId,
+			eventType: r.eventType,
+			targetTable: r.targetTable,
+			targetId: r.targetId,
+			occurredAt: r.occurredAt.toISOString(),
+			payload: (r.payload as Record<string, unknown> | null) ?? null,
+		}))
+	}
+
 	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
 		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
 		if (!existing) {
