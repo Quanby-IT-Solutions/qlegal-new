@@ -41,7 +41,7 @@ function plotLinkHasWorkspaceSession(url: URL): boolean {
 	return isEnterpriseApiWorkspace && plotLinkHasPathSession(url)
 }
 
-const PLOT_LINK_MAX_ATTEMPTS = 3
+const PLOT_LINK_MAX_ATTEMPTS = 2
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."

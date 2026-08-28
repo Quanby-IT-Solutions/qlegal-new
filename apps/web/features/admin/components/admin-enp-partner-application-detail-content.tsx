@@ -223,6 +223,19 @@ export function AdminEnpPartnerApplicationDetailContent({
 
 			<Card>
 				<CardHeader>
+					<CardTitle className="text-base">Partner attribution</CardTitle>
+				</CardHeader>
+				<CardContent className="grid gap-3 sm:grid-cols-2">
+					<DetailItem
+						label="Partner group"
+						value={application.onboardingPartnerDisplayName ?? "—"}
+					/>
+					<DetailItem label="Partner slug" value={application.onboardingPartnerSlug ?? "—"} />
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
 					<CardTitle className="text-base">I. Personal Information</CardTitle>
 				</CardHeader>
 				<CardContent className="grid gap-3 sm:grid-cols-2">

@@ -38,6 +38,7 @@ import {
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
@@ -80,6 +81,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	onboardingPartners,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
@@ -112,6 +114,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -254,7 +257,8 @@ export class AdminService {
 		private readonly chatbotOpenai: ChatbotOpenAiClient,
 		private readonly lmsSync: LmsSyncService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly doconchainInvites: DoconchainInviteService
+		private readonly doconchainInvites: DoconchainInviteService,
+		private readonly authProfile: AuthProfileService
 	) {}
 
 	private async insertAudit(
@@ -2559,7 +2563,8 @@ export class AdminService {
 	}
 
 	private toAdminEnpPartnerApplication(
-		row: typeof enpPartnerApplications.$inferSelect
+		row: typeof enpPartnerApplications.$inferSelect,
+		partner?: { slug: string; displayName: string } | null
 	): AdminEnpPartnerApplication {
 		return {
 			id: row.id,
@@ -2585,6 +2590,9 @@ export class AdminService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName,
 			enfAccreditation: row.enfAccreditation,
+			onboardingPartnerId: row.onboardingPartnerId ?? null,
+			onboardingPartnerSlug: partner?.slug ?? null,
+			onboardingPartnerDisplayName: partner?.displayName ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,
@@ -2631,30 +2639,58 @@ export class AdminService {
 
 		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
 		const rows = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				partnerSlug: onboardingPartners.slug,
+				partnerDisplayName: onboardingPartners.displayName,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(
+				onboardingPartners,
+				eq(enpPartnerApplications.onboardingPartnerId, onboardingPartners.id)
+			)
 			.where(where)
 			.orderBy(desc(enpPartnerApplications.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
 
 		return {
-			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			items: rows.map(row =>
+				this.toAdminEnpPartnerApplication(
+					row.application,
+					row.partnerSlug
+						? { slug: row.partnerSlug, displayName: row.partnerDisplayName ?? row.partnerSlug }
+						: null
+				)
+			),
 			total: Number(countRow?.n ?? 0),
 		}
 	}
 
 	async getEnpPartnerApplication(id: number) {
 		const [row] = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				partnerSlug: onboardingPartners.slug,
+				partnerDisplayName: onboardingPartners.displayName,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(
+				onboardingPartners,
+				eq(enpPartnerApplications.onboardingPartnerId, onboardingPartners.id)
+			)
 			.where(eq(enpPartnerApplications.id, id))
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException(`ENP partner application ${id} not found`)
 		}
 
-		return this.toAdminEnpPartnerApplication(row)
+		return this.toAdminEnpPartnerApplication(
+			row.application,
+			row.partnerSlug
+				? { slug: row.partnerSlug, displayName: row.partnerDisplayName ?? row.partnerSlug }
+				: null
+		)
 	}
 
 	async updateEnpPartnerApplicationStatus(
@@ -2692,7 +2728,7 @@ export class AdminService {
 			}
 		)
 
-		return this.toAdminEnpPartnerApplication(updated)
+		return this.getEnpPartnerApplication(id)
 	}
 
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {
@@ -2712,6 +2748,86 @@ export class AdminService {
 
 	async getDoconchainParentOrg() {
 		return this.dc.fetchParentOrganizationOverview()
+	}
+
+	async syncDoconchainParentOrgMembers(
+		input: {
+			emails?: string[]
+			syncAllNonDeleted?: boolean
+			limit?: number
+		},
+		actorUserId: string
+	): Promise<AdminDoconchainParentOrgSyncResult> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+		if (!organizationId || !this.dc.isConfigured()) {
+			throw new BadRequestException(
+				"DocOnChain parent org is not configured on this backend (DOCONCHAIN_ORGANIZATION_ID)"
+			)
+		}
+		if (!doconchainOrgEmailFallback()?.trim()) {
+			throw new BadRequestException(
+				"DOCONCHAIN_ORG_EMAIL or DOCONCHAIN_EMAIL is required for parent-org auto-join"
+			)
+		}
+
+		const limit = Math.min(Math.max(input.limit ?? 100, 1), 200)
+		let targets: { email: string; name: string | null }[] = []
+
+		if (input.emails?.length) {
+			const normalized = [
+				...new Set(input.emails.map(email => email.trim().toLowerCase()).filter(Boolean)),
+			].slice(0, limit)
+			if (normalized.length === 0) {
+				throw new BadRequestException("At least one valid email is required")
+			}
+			const rows = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(and(inArray(sql`lower(${users.email})`, normalized), isNull(users.deletedAt)))
+			const found = new Map(rows.map(row => [row.email.trim().toLowerCase(), row]))
+			targets = normalized.map(email => {
+				const row = found.get(email)
+				return row ?? { email, name: null }
+			})
+		} else if (input.syncAllNonDeleted) {
+			targets = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(isNull(users.deletedAt))
+				.orderBy(desc(users.createdAt))
+				.limit(limit)
+		} else {
+			throw new BadRequestException("Provide emails or set syncAllNonDeleted")
+		}
+
+		const results = []
+		for (const target of targets) {
+			results.push(
+				await this.authProfile.syncDoconchainParentOrgMembershipForUser(
+					{ email: target.email, name: target.name ?? target.email },
+					{ bypassCooldown: true }
+				)
+			)
+		}
+
+		const joined = results.filter(r => r.status === "joined").length
+		const already = results.filter(r => r.status === "already_member").length
+		const failed = results.filter(r => r.status === "failed").length
+
+		await this.insertAudit(actorUserId, "admin_doconchain_parent_org_sync", "users", null, {
+			organizationId,
+			requested: targets.length,
+			joined,
+			alreadyMember: already,
+			failed,
+			syncAllNonDeleted: Boolean(input.syncAllNonDeleted),
+			failedSample: results
+				.filter(r => r.status === "failed")
+				.slice(0, 20)
+				.map(r => ({ email: r.email, message: r.message })),
+		})
+
+		return { organizationId, results }
 	}
 
 	async listDoconchainSubOrgs(ctx?: QlegalSessionContext | null) {

@@ -11,6 +11,7 @@ import type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -481,6 +482,27 @@ export function useAdminDoconchainParentOrgQuery(enabled = true) {
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 		refetchOnMount: false,
+	})
+}
+
+type AdminDoconchainParentOrgSyncInput = {
+	emails?: string[]
+	syncAllNonDeleted?: boolean
+	limit?: number
+}
+
+export function useSyncAdminDoconchainParentOrgMembersMutation() {
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainParentOrgSyncInput) =>
+			(
+				orpcClient as {
+					admin: {
+						syncDoconchainParentOrgMembers: (
+							input: AdminDoconchainParentOrgSyncInput
+						) => Promise<AdminDoconchainParentOrgSyncResult>
+					}
+				}
+			).admin.syncDoconchainParentOrgMembers(input),
 	})
 }
 
