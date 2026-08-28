@@ -111,6 +111,24 @@ class WelcomeScreen extends StatelessWidget {
         body: Stack(
           fit: StackFit.expand,
           children: <Widget>[
+            // The foliage backdrop, standing Qee on its plinth (DES-11, decorative).
+            //
+            // Bottom-anchored to the same line as his feet rather than to the screen, so
+            // the plinth meets them on every device instead of drifting with the height.
+            // First in the stack: everything else is drawn over it.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: sheet - mascotOverlap,
+              child: ExcludeSemantics(
+                child: Image.asset(
+                  BrandAssets.onboardingBackdrop,
+                  fit: BoxFit.fitWidth,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
+
             SafeArea(
               bottom: false,
               child: Column(

@@ -24,6 +24,20 @@ class BrandAssets {
   /// The circular mark alone, for places too narrow for the full lockup.
   static const String mark = 'assets/brand/quanby-legal-mark.png';
 
+  /// The foliage backdrop Annex A screen 1 stands Qee on.
+  ///
+  /// Decorative (DES-11): leaves either side and a plinth under his feet. Supplied as a
+  /// 1122 × 1402 PNG and resampled to 900px wide WebP — the source is 1 MB, which alone
+  /// would exceed PERF-06's budget for the whole brand pack (`WN-085`).
+  static const String onboardingBackdrop =
+      'assets/brand/onboarding-backdrop.webp';
+
+  /// The backdrop's intrinsic aspect ratio, from the supplied file (1122 × 1402).
+  ///
+  /// Kept so the height follows the width rather than being guessed: a backdrop stretched
+  /// to a wrong ratio distorts the plinth Qee stands on, and he stops meeting it.
+  static const double onboardingBackdropAspectRatio = 1122 / 1402;
+
   /// The lockup's intrinsic aspect ratio, from the supplied file (821 × 304).
   ///
   /// Named so callers size by height and let width follow. A caller that sets both would

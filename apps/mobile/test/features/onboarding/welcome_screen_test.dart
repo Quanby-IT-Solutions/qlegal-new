@@ -43,12 +43,24 @@ void main() {
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
-    home: AnalyticsScope(
-      service: analytics,
-      child: WelcomeScreen(
-        onGetStarted: onGetStarted ?? () {},
-        onSignIn: onSignIn ?? () {},
-        showSignIn: showSignIn,
+    home: Builder(
+      // Qee's greeting loops, so `pumpAndSettle` would never return. A widget test is a
+      // still, and this is the same setting `pumpComponent` applies for snapshots — it
+      // also means these tests exercise the Reduce Motion path, which is the one SF-09
+      // actually requires to be correct.
+      //
+      // Copied rather than constructed: a fresh `MediaQueryData` would drop the surface
+      // size with it, and the screen would lay out against nothing.
+      builder: (BuildContext context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: AnalyticsScope(
+          service: analytics,
+          child: WelcomeScreen(
+            onGetStarted: onGetStarted ?? () {},
+            onSignIn: onSignIn ?? () {},
+            showSignIn: showSignIn,
+          ),
+        ),
       ),
     ),
   );

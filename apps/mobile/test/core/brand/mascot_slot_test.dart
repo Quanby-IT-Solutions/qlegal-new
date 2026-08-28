@@ -11,6 +11,8 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
+import '../../support/harness.dart';
+
 /// Qee, as Lottie (DES-10, DES-11, SF-09, open item #13).
 void main() {
   Widget slot(
@@ -36,16 +38,34 @@ void main() {
   );
 
   group('MASCOT-T01 — availability is per pose, not per pack', () {
-    test('only the delivered pose claims artwork', () {
-      // One global flag would mean nine screens waiting on the slowest asset — and a
-      // single missing file throwing on eight screens the moment it flipped.
-      expect(QMascotSlot.hasArtworkFor(QeePose.waving), isTrue);
+    test('only the delivered poses claim artwork', () {
+      // One global flag would mean every screen waiting on the slowest asset — and a
+      // single missing file throwing on the rest the moment it flipped.
       for (final QeePose pose in QeePose.values) {
-        if (pose == QeePose.waving) continue;
         expect(
           QMascotSlot.hasArtworkFor(pose),
-          isFalse,
-          reason: '${pose.name} has not been delivered (open item #13)',
+          QMascotSlot.availablePoses.contains(pose),
+          reason: '${pose.name} (open item #13)',
+        );
+      }
+      expect(QMascotSlot.availablePoses, contains(QeePose.waving));
+      expect(QMascotSlot.availablePoses, contains(QeePose.thinking));
+    });
+
+    test('every delivered pose carries its own measured geometry', () {
+      // The poses do not agree: waving is 16:9 with the owl across 58% of the frame,
+      // thinking is portrait at 78%. Sharing one set of numbers mis-sizes and mis-centres
+      // every pose but the one they came from (`WN-084`).
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        final PoseGeometry? g = pose.geometry;
+        expect(g, isNotNull, reason: pose.name);
+        expect(g!.fillWidth, greaterThan(0));
+        expect(g.reachX, greaterThan(0));
+        expect(
+          g.reachX * 2,
+          greaterThanOrEqualTo(g.fillWidth),
+          reason:
+              'the box must hold the movement at its widest, for ${pose.name}',
         );
       }
     });
@@ -58,6 +78,20 @@ void main() {
           File(pose.assetPath).existsSync(),
           isTrue,
           reason: '${pose.assetPath} is claimed but missing',
+        );
+      }
+    });
+
+    test('every pose\'s frame folder is declared in pubspec', () {
+      // Asset directories are **not recursive**: `assets/brand/qee/images/` bundles
+      // nothing from `images/qee-waving/`. A pose whose folder is missing renders as an
+      // empty slot with no error at all, which is exactly how it failed (`WN-085`).
+      final String pubspec = File('pubspec.yaml').readAsStringSync();
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        expect(
+          pubspec,
+          contains('- assets/brand/qee/images/qee-${pose.assetName}/'),
+          reason: '${pose.name} frames are not bundled',
         );
       }
     });
@@ -84,7 +118,11 @@ void main() {
     testWidgets('he fills the slot, not the empty canvas around him', (
       WidgetTester tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
+      // Measured on the **narrowest supported** screen. Annex A's 78.8% is a proportion
+      // of its own 226pt-wide canvas, and Qee is a fixed point size — so he meets that
+      // proportion where space is tightest and takes proportionally less on a wider
+      // phone, which is how fixed-size artwork behaves.
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         slot(QeePose.waving, height: WelcomeScreen.mascotHeight),
@@ -95,10 +133,10 @@ void main() {
       // overflow and are clipped. Fitting the frame instead drew him at half the width
       // the slot implied — a third of Annex A's owl (`WN-084`).
       final Size frame = tester.getSize(find.byType(LottieBuilder));
-      final double qeeWidth = frame.width * QMascotSlot.frameFillWidth;
+      final double qeeWidth = frame.width * QeePose.waving.geometry!.fillWidth;
 
       expect(
-        qeeWidth / 390,
+        qeeWidth / kSmallestSupportedScreen.width,
         closeTo(0.788, 0.03),
         reason:
             'Annex A screen 1 draws Qee at 78.8% of the screen width; measured from the '

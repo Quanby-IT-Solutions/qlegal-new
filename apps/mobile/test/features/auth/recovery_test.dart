@@ -55,12 +55,20 @@ void main() {
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
-    home: AnalyticsScope(
-      service: analytics,
-      child: RecoveryScreen(
-        options: options,
-        onChoose: onChoose ?? (RecoveryRoute _) {},
-        onBack: () {},
+    home: Builder(
+      // Qee's greeting loops wherever a mascot appears, so `pumpAndSettle` would never
+      // return. A widget test is a still — the same setting `pumpComponent` applies for
+      // snapshots. Copied rather than constructed so the surface size survives.
+      builder: (BuildContext context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: AnalyticsScope(
+          service: analytics,
+          child: RecoveryScreen(
+            options: options,
+            onChoose: onChoose ?? (RecoveryRoute _) {},
+            onBack: () {},
+          ),
+        ),
       ),
     ),
   );
@@ -73,12 +81,20 @@ void main() {
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
-    home: AnalyticsScope(
-      service: analytics,
-      child: RecoveryEmailScreen(
-        onSend: onSend ?? (String _) async => ResetEmailOutcome.sent,
-        onBack: () {},
-        onTryAnotherWay: onTryAnotherWay ?? () {},
+    home: Builder(
+      // Qee's greeting loops wherever a mascot appears, so `pumpAndSettle` would never
+      // return. A widget test is a still — the same setting `pumpComponent` applies for
+      // snapshots. Copied rather than constructed so the surface size survives.
+      builder: (BuildContext context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: AnalyticsScope(
+          service: analytics,
+          child: RecoveryEmailScreen(
+            onSend: onSend ?? (String _) async => ResetEmailOutcome.sent,
+            onBack: () {},
+            onTryAnotherWay: onTryAnotherWay ?? () {},
+          ),
+        ),
       ),
     ),
   );

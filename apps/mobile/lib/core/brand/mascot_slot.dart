@@ -3,6 +3,45 @@ import 'package:lottie/lottie.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 
+/// Where the character sits inside one pose's frames, measured from their alpha channel.
+///
+/// **Per pose, because the poses do not agree.** `qee-waving` is a 16:9 frame in which the
+/// owl occupies 58% of the width; `qee-thinking` is portrait and he occupies 78%. Sharing
+/// one set of numbers would mis-size and mis-centre every pose but the one they came from
+/// — which is how the wave ended up a third of its intended size and with its hand clipped
+/// (`WN-084`).
+///
+/// Produced by `scripts/design/measure-qee-geometry.py`, over **every** frame: the limbs
+/// move, so a single frame understates the width the slot has to hold.
+class PoseGeometry {
+  const PoseGeometry({
+    required this.fillWidth,
+    required this.fillHeight,
+    required this.bodyOffsetX,
+    required this.reachX,
+    required this.frameAspect,
+  });
+
+  /// How much of the frame's width and height the character spans, across all frames.
+  final double fillWidth;
+  final double fillHeight;
+
+  /// Where his **resting body** sits relative to the frame's centre, as a fraction of
+  /// frame width. Centring the bounding box instead pushes him aside, because a raised
+  /// limb only extends on one side.
+  final double bodyOffsetX;
+
+  /// How far the animation reaches from that body centre, as a fraction of frame width.
+  /// A box narrower than twice this clips the movement at its widest moment.
+  final double reachX;
+
+  /// The frames' own aspect ratio.
+  final double frameAspect;
+
+  /// The width the slot needs, as a multiple of the character's height.
+  double get characterAspect => reachX * 2 / fillHeight * frameAspect;
+}
+
 /// Which Qee pose a screen needs (DES-08, DES-10).
 ///
 /// The eight poses Annex A and Annex A-2 name between them, each traced to the ticket
@@ -10,7 +49,16 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 /// the asset pack can be dropped in later without a screen changing.
 enum QeePose {
   /// ONB-1 — "Qee waving".
-  waving('waving'),
+  waving(
+    'waving',
+    geometry: PoseGeometry(
+      fillWidth: 0.5800,
+      fillHeight: 0.9778,
+      bodyOffsetX: 0.0275,
+      reachX: 0.3625,
+      frameAspect: 400 / 225,
+    ),
+  ),
 
   /// ONB-4 — "Qee writing illustration".
   writing('writing'),
@@ -32,12 +80,24 @@ enum QeePose {
   celebration('celebration'),
 
   /// ONB-3 — Qee considering the four options, with a question mark.
-  thinking('thinking'),
+  thinking(
+    'thinking',
+    geometry: PoseGeometry(
+      fillWidth: 0.7824,
+      fillHeight: 0.7612,
+      bodyOffsetX: 0.0382,
+      reachX: 0.4324,
+      frameAspect: 340 / 423,
+    ),
+  ),
 
   /// NAV-1 — home and empty states.
   neutral('neutral');
 
-  const QeePose(this.assetName);
+  const QeePose(this.assetName, {this.geometry});
+
+  /// Measured once the pose is delivered; null until then.
+  final PoseGeometry? geometry;
 
   /// The file this pose will occupy. Nothing reads it until the asset exists.
   final String assetName;
@@ -75,7 +135,10 @@ class QMascotSlot extends StatefulWidget {
   /// set must also be absent from `pubspec.yaml`'s asset list, and vice versa — the test
   /// asserts the two agree, because a set that claims a file that is not bundled fails at
   /// runtime, on the screen, in front of the user.
-  static const Set<QeePose> availablePoses = <QeePose>{QeePose.waving};
+  static const Set<QeePose> availablePoses = <QeePose>{
+    QeePose.waving,
+    QeePose.thinking,
+  };
 
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);
 
@@ -86,39 +149,6 @@ class QMascotSlot extends StatefulWidget {
 
   /// DES-11 via FND-3. Most poses are decorative; [QeePose.headTurn] is not.
   final QImageSemantics semantics;
-
-  /// How much of a delivered frame the character actually occupies.
-  ///
-  /// Measured from the alpha channel of **every** frame, not one of them: the wing swings
-  /// during the wave, so a single frame understates his width by eight points and the
-  /// clip below then cut the raised hand off. The union across all 38 frames is what the
-  /// slot must accommodate.
-  static const double frameFillWidth = 0.5833;
-  static const double frameFillHeight = 0.9704;
-
-  /// Where the character's **resting body** sits relative to the frame's own centre, as a
-  /// fraction of frame width.
-  ///
-  /// Measured from the wings-down frame, not from the union of all of them. The wing only
-  /// swings out during the wave, so centring the *bounding box* pushes the body to the
-  /// right and he reads as off-centre — which is what he did. Centring the body is what a
-  /// person perceives as centred, and it is what Annex A does: there the owl's body sits
-  /// on the screen's centre line with the wing hanging off to the left.
-  static const double bodyOffsetX = 0.0292;
-
-  /// How far the wave reaches from the body's centre, as a fraction of frame width.
-  ///
-  /// The union of every frame spans further left than right, so a box symmetric about the
-  /// body needs the **larger** reach on both sides. Anything narrower clips the hand.
-  static const double waveReachX = 0.3667;
-
-  /// The delivered frames' aspect ratio (16:9).
-  static const double frameAspect = 16 / 9;
-
-  /// The width the slot wants, as a multiple of [height], to hold the wave with the body
-  /// centred.
-  static const double characterAspect =
-      waveReachX * 2 / frameFillHeight * frameAspect;
 
   /// A little room either side of the character.
   ///
@@ -196,12 +226,13 @@ class _QMascotSlotState extends State<QMascotSlot>
 
     // Whether anything moves is decided in [_syncMotion], which honours SF-09's Reduce
     // Motion setting and re-checks it whenever the OS changes it.
-    final double frameHeight = height / QMascotSlot.frameFillHeight;
-    final double frameWidth = frameHeight * QMascotSlot.frameAspect;
+    final PoseGeometry geometry = pose.geometry!;
+    final double frameHeight = height / geometry.fillHeight;
+    final double frameWidth = frameHeight * geometry.frameAspect;
     // Never wider than the room available: on a narrow screen the wave gives way at the
     // edges rather than the layout breaking.
     final double wanted =
-        height * QMascotSlot.characterAspect * QMascotSlot.characterBleed;
+        height * geometry.characterAspect * QMascotSlot.characterBleed;
 
     return widget.semantics.wrap(
       LayoutBuilder(
@@ -225,7 +256,7 @@ class _QMascotSlotState extends State<QMascotSlot>
                 child: Transform.translate(
                   // Re-centres him inside the clip. Without this the frame is centred and
                   // he is not, so the raised hand meets the left edge first.
-                  offset: Offset(-QMascotSlot.bodyOffsetX * frameWidth, 0),
+                  offset: Offset(-geometry.bodyOffsetX * frameWidth, 0),
                   child: SizedBox(
                     height: frameHeight,
                     width: frameWidth,

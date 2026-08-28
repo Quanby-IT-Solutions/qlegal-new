@@ -30,7 +30,11 @@ import subprocess
 import tempfile
 
 #: Where extracted frames live, relative to the bundled `.json`.
-IMAGE_DIR = "images"
+#:
+#: One folder per pose. A single shared folder would have the second pose's ids collide
+#: with the first's — and this script clears the folder before writing, so optimising pose
+#: two would silently delete pose one's frames.
+IMAGE_DIR_ROOT = "images"
 
 
 def resample(data: bytes, width: int, quality: int, tmp: pathlib.Path) -> bytes:
@@ -92,7 +96,7 @@ def main() -> int:
     # bundle. A `data:image/...;base64,...` payload is therefore never decoded and every
     # frame draws nothing — which is exactly how a 2.4 MB animation rendered as an empty
     # slot. Extracting them also drops base64's 33% inflation.
-    images = args.target.parent / IMAGE_DIR
+    images = args.target.parent / IMAGE_DIR_ROOT / args.target.stem
     images.mkdir(parents=True, exist_ok=True)
     for stale in images.glob("*.webp"):
         stale.unlink()
@@ -112,7 +116,7 @@ def main() -> int:
             name = f"{asset['id']}.webp"
             (images / name).write_bytes(shrunk)
             asset["e"] = 0
-            asset["u"] = f"{IMAGE_DIR}/"
+            asset["u"] = f"{IMAGE_DIR_ROOT}/{args.target.stem}/"
             asset["p"] = name
             # **Declared size must match the file on disk.**
             #

@@ -54,10 +54,15 @@ void main() {
   }
 
   /// The Welcome route exactly as `createRouter` builds it — same callbacks, same flag.
-  Widget welcomeAsRouted(BuildContext context) => WelcomeScreen(
-    onGetStarted: () => context.go(AppRoutes.howItWorks),
-    onSignIn: () => context.go(AppRoutes.login),
-    showSignIn: true,
+  Widget welcomeAsRouted(BuildContext context) => MediaQuery(
+    // Qee's greeting loops, so `pumpAndSettle` would never return. A widget test is a
+    // still. Copied rather than constructed so the surface size survives.
+    data: MediaQuery.of(context).copyWith(disableAnimations: true),
+    child: WelcomeScreen(
+      onGetStarted: () => context.go(AppRoutes.howItWorks),
+      onSignIn: () => context.go(AppRoutes.login),
+      showSignIn: true,
+    ),
   );
 
   group('ONB1-T09 — a returning user can always get out of onboarding', () {

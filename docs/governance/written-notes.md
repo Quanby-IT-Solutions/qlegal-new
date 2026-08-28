@@ -3823,3 +3823,57 @@ Two decisions taken while wiring it, both testable:
 `lottie` 3.5.1 has **no dotLottie support** — verified against the installed package, not
 assumed. That settles the format question: Lottie JSON, since a `.lottie` container would
 need a second decoder in a pinned, gated SBOM.
+
+---
+
+## WN-085 — DES-10: two poses, a backdrop, and a budget that will not hold a third
+
+**Raised:** 2026-08-28 · **Ticket:** ONB-1 / ONB-3 · **Refs:** PERF-06, DES-10, DES-11, open item #13, `WN-084`
+
+The Client delivered `qee-thinking` (Annex A screen 3) and `bg-onboard`, the foliage
+backdrop screen 1 stands Qee on. Both are integrated. Three findings.
+
+### The poses do not share a geometry
+
+`qee-waving` is a 16:9 frame in which the owl spans **58%** of the width; `qee-thinking` is
+**portrait** and he spans **78%**. Applying one pose's numbers to another mis-sizes and
+mis-centres it — the two defects `WN-084` records. Each pose now carries its own
+`PoseGeometry`, measured across **every** frame of that pose, and a test asserts a delivered
+pose cannot exist without one.
+
+### Asset folders are not recursive, twice
+
+The frames moved to one folder per pose, because a shared folder would collide on ids — and
+the optimiser clears its output folder, so processing pose two would have deleted pose one.
+Declaring `assets/brand/qee/images/` then bundled **nothing**: Flutter asset directories are
+not recursive, so each pose's folder needs its own entry. The failure is silent — Qee simply
+does not draw — which is how it reached the Client's screen. A test now asserts every
+available pose's folder is declared.
+
+### PERF-06 will not hold a third pose
+
+The brand pack is **1,048,292 bytes against a 1,048,576 budget — 284 bytes of headroom**,
+and that is only after degrading both poses well below their delivered quality:
+
+| | delivered | bundled |
+|---|---|---|
+| `qee-waving` | 2.44 MB, 75 frames @ 1920px | 331 KB, 38 frames @ 400px, 12.5 fps |
+| `qee-thinking` | 2.31 MB, 75 frames @ 1292px | 324 KB, 25 frames @ 340px, 8.3 fps |
+| `bg-onboard` | 1.01 MB PNG | 79 KB WebP @ 750px |
+
+Seven poses remain. At these settings they need roughly **2.3 MB more**, against a budget
+already spent. This cannot be solved by compressing harder: the frames are already softer
+than the screens they are drawn on, and `qee-thinking` is down to 8.3 fps.
+
+**Decision required, and it is the Client's**, because both options are theirs to weigh:
+
+1. **Supply vector Lottie exports.** Tens of kilobytes per pose instead of hundreds, sharp
+   at every density, and the optimiser becomes unnecessary. This is the standing ask from
+   `WN-084` and it is now blocking rather than advisable.
+2. **Raise the brand-pack budget.** PERF-06 bounds the download; the 1 MB figure for the
+   brand pack is a derived sub-budget chosen when the pack was two small PNGs. Nine
+   video-derived poses are a different proposition, and the number should be set
+   deliberately rather than by what happens to fit.
+
+The budget was **not** loosened to make this land. Both poses were degraded instead, and
+that trade is recorded here rather than absorbed silently.
