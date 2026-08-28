@@ -2125,6 +2125,33 @@
   "vidFixBehindVpn": "Turn off your VPN and check again — it hides where you really are, and a notary has to know.",
   "@vidFixBehindVpn": { "description": "WIR-16 — says why it matters, so it does not read as an arbitrary rule." },
 
+  "supChatTitle": "Message us",
+  "@supChatTitle": { "description": "WIR-19 / FR-SUP-01 — the support conversation screen." },
+
+  "supChatEmpty": "Say what is going wrong and someone will reply here.",
+  "@supChatEmpty": { "description": "WIR-19 — an empty thread invites a first message rather than sitting blank (FR-GEN-09)." },
+
+  "supChatField": "Your message",
+  "@supChatField": { "description": "WIR-19 — the input label, for the screen reader." },
+
+  "supChatSend": "Send",
+  "@supChatSend": { "description": "WIR-19 — the send action." },
+
+  "supChatSending": "Sending…",
+  "@supChatSending": { "description": "WIR-19 — shown while a message is in flight, so the user does not send it twice." },
+
+  "supChatFailed": "That did not send. Check your connection and try again — your words are still here.",
+  "@supChatFailed": { "description": "WIR-19 — says the text was not lost, which is the first thing anyone wants to know." },
+
+  "supChatUnavailable": "Nobody is on chat right now. Please ring us instead.",
+  "@supChatUnavailable": { "description": "WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26)." },
+
+  "supChatNoteFrom": "Note",
+  "@supChatNoteFrom": { "description": "WIR-19 — labels a platform note, so it is not read as something a person typed." },
+
+  "notSupportReplyTitle": "Support replied",
+  "@notSupportReplyTitle": { "description": "WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks." },
+
   "payHandoffTitle": "You're going to our payment page",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 

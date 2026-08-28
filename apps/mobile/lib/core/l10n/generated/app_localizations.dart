@@ -3048,6 +3048,60 @@ abstract class AppL10n {
   /// **'Turn off your VPN and check again — it hides where you really are, and a notary has to know.'**
   String get vidFixBehindVpn;
 
+  /// WIR-19 / FR-SUP-01 — the support conversation screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Message us'**
+  String get supChatTitle;
+
+  /// WIR-19 — an empty thread invites a first message rather than sitting blank (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Say what is going wrong and someone will reply here.'**
+  String get supChatEmpty;
+
+  /// WIR-19 — the input label, for the screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get supChatField;
+
+  /// WIR-19 — the send action.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get supChatSend;
+
+  /// WIR-19 — shown while a message is in flight, so the user does not send it twice.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get supChatSending;
+
+  /// WIR-19 — says the text was not lost, which is the first thing anyone wants to know.
+  ///
+  /// In en, this message translates to:
+  /// **'That did not send. Check your connection and try again — your words are still here.'**
+  String get supChatFailed;
+
+  /// WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody is on chat right now. Please ring us instead.'**
+  String get supChatUnavailable;
+
+  /// WIR-19 — labels a platform note, so it is not read as something a person typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get supChatNoteFrom;
+
+  /// WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks.
+  ///
+  /// In en, this message translates to:
+  /// **'Support replied'**
+  String get notSupportReplyTitle;
+
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:

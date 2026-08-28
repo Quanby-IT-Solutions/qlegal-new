@@ -7,7 +7,10 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
+import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
@@ -21,6 +24,26 @@ part 'help_route.g.dart';
 @Riverpod(keepAlive: true)
 SupportTickets supportTickets(Ref ref) =>
     HttpSupportTickets(ref.watch(dioProvider));
+
+/// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+SupportMessages supportMessages(Ref ref) =>
+    HttpSupportMessages(ref.watch(dioProvider));
+
+/// Who is available to message right now.
+///
+/// **Asked, never assumed.** FR-SUP-01's criterion is that the chat control is never drawn
+/// as available when it is not, and an empty support roster is a real state — a Sunday
+/// evening, a team offline. Failing to ask is treated the same as nobody being there: the
+/// hotline still works and is on the same screen.
+@Riverpod(keepAlive: true)
+Future<List<SupportPeer>> supportPeers(Ref ref) async {
+  try {
+    return await ref.read(supportMessagesProvider).peers();
+  } on Object {
+    return const <SupportPeer>[];
+  }
+}
 
 /// The Help tab, wired (SUP-1).
 ///
@@ -50,6 +73,12 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   bool _failed = false;
   bool _validate = false;
 
+  /// WIR-19 — the open conversation, and what is in it.
+  SupportConversation? _conversation;
+  List<DirectMessage> _thread = const <DirectMessage>[];
+  bool _chatSending = false;
+  bool _chatFailed = false;
+
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
@@ -57,12 +86,24 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     final SupportContact contact = ref.watch(supportContactProvider);
 
     Future<void> chat() async {
-      final SupportChatOpener? opener = ref.read(supportChatOpenerProvider);
-      // INT-09 is unselected (open item #5). A null opener is a deliberate no-op, exactly
-      // as `SupportScope` treats it — the hotline is the channel that works, and it is on
-      // this screen too.
-      if (opener == null) return;
-      await opener(ref.read(supportContextControllerProvider));
+      // WIR-19 — the platform's own DM system, so INT-09's vendor selection is not needed.
+      // Nobody available is a real answer and not an error: the conversation does not
+      // open, and the hotline on this same screen is the channel that still works.
+      final PlatformSupportChat platform = PlatformSupportChat(
+        ref.read(supportMessagesProvider),
+      );
+      try {
+        final SupportConversation? conversation = await platform.start(
+          ref.read(supportContextControllerProvider),
+        );
+        if (conversation == null) {
+          _sayUnavailable();
+          return;
+        }
+        await _openThread(conversation);
+      } on Object {
+        _sayUnavailable();
+      }
     }
 
     void dial() {
@@ -119,6 +160,25 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       );
     }
 
+    final SupportConversation? conversation = _conversation;
+    if (conversation != null) {
+      return SupportChatScreen(
+        messages: _thread,
+        // WIR-11's profile, which is the only place the app knows its own user id. Empty
+        // while it loads: everything then reads as incoming, which is the safer way to be
+        // wrong — a reply mistaken for your own words is worse than the reverse.
+        selfId: ref.watch(currentProfileProvider).value?.id ?? '',
+        isSending: _chatSending,
+        hasFailed: _chatFailed,
+        onSend: (String body) => _send(conversation.id, body),
+        onBack: () => setState(() {
+          _conversation = null;
+          _thread = const <DirectMessage>[];
+          _chatFailed = false;
+        }),
+      );
+    }
+
     final ({String title, String body})? open = _open;
     if (open != null) {
       return HelpTopicScreen(
@@ -134,6 +194,10 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     return HelpScreen(
       contact: contact,
       isOffline: isOffline,
+      // WIR-19 — drawn only when somebody is there. Absent while the roster loads: a card
+      // that appears a second late is better than one that opens onto nobody.
+      isChatAvailable:
+          ref.watch(supportPeersProvider).value?.isNotEmpty ?? false,
       onChat: chat,
       onCall: dial,
       onRefresher: widget.onRefresher,
@@ -155,5 +219,62 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
         ),
       ),
     );
+  }
+
+  /// Shows a conversation, and marks it read.
+  ///
+  /// Read is recorded on **opening**, not on sending: a user who reads a reply and does
+  /// not answer has still read it, and leaving it unread would keep telling them about a
+  /// message they have seen.
+  Future<void> _openThread(SupportConversation conversation) async {
+    final List<DirectMessage> thread = await ref
+        .read(supportMessagesProvider)
+        .messages(conversation.id);
+    if (!mounted) return;
+    setState(() {
+      _conversation = conversation;
+      _thread = thread;
+    });
+    try {
+      await ref.read(supportMessagesProvider).markRead(conversation.id);
+    } on Object {
+      // A read receipt that did not land is not worth interrupting a conversation for.
+    }
+  }
+
+  Future<void> _send(String conversationId, String body) async {
+    setState(() {
+      _chatSending = true;
+      _chatFailed = false;
+    });
+    try {
+      final DirectMessage sent = await ref
+          .read(supportMessagesProvider)
+          .send(conversationId, body);
+      if (!mounted) return;
+      setState(() {
+        _chatSending = false;
+        _thread = <DirectMessage>[..._thread, sent];
+      });
+    } on Object {
+      // The text is still in the field, which is what the copy promises. Retry is the
+      // user's tap: a support message sent twice is two conversations to answer.
+      if (!mounted) return;
+      setState(() {
+        _chatSending = false;
+        _chatFailed = true;
+      });
+    }
+  }
+
+  /// Says nobody is on chat, on this screen, where the hotline also is.
+  ///
+  /// Its own method so the `BuildContext` is read after the `mounted` check on this State
+  /// rather than across an await inside `build`.
+  void _sayUnavailable() {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(context.l10n.supChatUnavailable)));
   }
 }

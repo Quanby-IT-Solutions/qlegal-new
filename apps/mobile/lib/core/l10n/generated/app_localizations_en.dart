@@ -1754,6 +1754,36 @@ class AppL10nEn extends AppL10n {
       'Turn off your VPN and check again — it hides where you really are, and a notary has to know.';
 
   @override
+  String get supChatTitle => 'Message us';
+
+  @override
+  String get supChatEmpty =>
+      'Say what is going wrong and someone will reply here.';
+
+  @override
+  String get supChatField => 'Your message';
+
+  @override
+  String get supChatSend => 'Send';
+
+  @override
+  String get supChatSending => 'Sending…';
+
+  @override
+  String get supChatFailed =>
+      'That did not send. Check your connection and try again — your words are still here.';
+
+  @override
+  String get supChatUnavailable =>
+      'Nobody is on chat right now. Please ring us instead.';
+
+  @override
+  String get supChatNoteFrom => 'Note';
+
+  @override
+  String get notSupportReplyTitle => 'Support replied';
+
+  @override
   String get payHandoffTitle => 'You\'re going to our payment page';
 
   @override
@@ -4676,6 +4706,36 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidFixBehindVpn =>
       '«Ţûřñ ôff ÿôûř VPÑ áñð çĥéçķ áğáîñ — îţ ĥîðéš ŵĥéřé ÿôû řéáļļÿ ářé, áñð á ñôţářÿ ĥáš ţô ķñôŵ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get supChatTitle => '«Méššáğé ûš ng ang»';
+
+  @override
+  String get supChatEmpty =>
+      '«Šáÿ ŵĥáţ îš ğôîñğ ŵřôñğ áñð šôméôñé ŵîļļ řépļÿ ĥéřé. ng ang mga sa ay at ito»';
+
+  @override
+  String get supChatField => '«Ÿôûř méššáğé ng ang»';
+
+  @override
+  String get supChatSend => '«Šéñð ng»';
+
+  @override
+  String get supChatSending => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get supChatFailed =>
+      '«Ţĥáţ ðîð ñôţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ÿôûř ŵôřðš ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get supChatUnavailable =>
+      '«Ñôbôðÿ îš ôñ çĥáţ řîğĥţ ñôŵ. Pļéášé řîñğ ûš îñšţéáð. ng ang mga sa ay at ito»';
+
+  @override
+  String get supChatNoteFrom => '«Ñôţé ng»';
+
+  @override
+  String get notSupportReplyTitle => '«Šûppôřţ řépļîéð ng ang»';
 
   @override
   String get payHandoffTitle =>

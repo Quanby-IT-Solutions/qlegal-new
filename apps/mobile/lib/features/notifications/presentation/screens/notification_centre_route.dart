@@ -5,6 +5,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/data/push_registrar.dart';
@@ -100,8 +103,40 @@ class PushRegistration extends _$PushRegistration {
 @Riverpod(keepAlive: true)
 class NotificationCentre extends _$NotificationCentre {
   @override
-  Future<NotificationInbox> build() =>
-      ref.read(notificationStoreProvider).readInbox();
+  Future<NotificationInbox> build() async {
+    final NotificationInbox stored = await ref
+        .read(notificationStoreProvider)
+        .readInbox();
+    // WIR-19 — an unread support reply belongs in the one place the user already looks
+    // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
+    // stops appearing here on the next read without a second write to keep in step.
+    return stored.merge(await _supportReplies());
+  }
+
+  /// Unread support conversations, as inbox entries.
+  ///
+  /// Failing to ask is not an empty inbox: the stored notifications are returned either
+  /// way, because a chat outage must not blank the list of everything else.
+  Future<List<AppNotification>> _supportReplies() async {
+    try {
+      final List<SupportConversation> unread = await ref
+          .read(supportMessagesProvider)
+          .unread();
+      return <AppNotification>[
+        for (final SupportConversation conversation in unread)
+          supportReplyNotification(
+            conversation,
+            title: supportReplyTitle ?? '',
+          ),
+      ];
+    } on Object {
+      return const <AppNotification>[];
+    }
+  }
+
+  /// The localised title, set by the screen that has an `AppL10n`. Null before then — a
+  /// data layer that reached for a `BuildContext` would be the wrong shape (`WN-020`).
+  static String? supportReplyTitle;
 
   Future<void> markRead(String id) async {
     final NotificationInbox? current = state.value;
@@ -176,6 +211,11 @@ class NotificationCentreRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // WIR-19 — the one localised string the merge needs, handed down from the screen that
+    // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
+    // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
+    NotificationCentre.supportReplyTitle = context.l10n.notSupportReplyTitle;
+
     final AsyncValue<NotificationInbox> inbox = ref.watch(
       notificationCentreProvider,
     );

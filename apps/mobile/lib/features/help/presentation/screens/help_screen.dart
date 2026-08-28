@@ -13,6 +13,7 @@ class HelpScreen extends StatelessWidget {
     super.key,
     required this.contact,
     required this.onChat,
+    this.isChatAvailable = true,
     required this.onCall,
     required this.onOpenFaq,
     required this.onRefresher,
@@ -27,6 +28,12 @@ class HelpScreen extends StatelessWidget {
   final SupportContact contact;
 
   final VoidCallback onChat;
+
+  /// WIR-19 / FR-SUP-01 — whether anyone is actually available to message. **Asked, never
+  /// assumed**: an empty support roster is a real state, and a chat card that opens onto
+  /// nobody is worse than one that is plainly not offered. The hotline beside it still
+  /// works, which is why this is a missing option rather than a dead end (SF-26).
+  final bool isChatAvailable;
   final VoidCallback onCall;
   final void Function(FaqItem item) onOpenFaq;
   final VoidCallback onRefresher;
@@ -107,16 +114,18 @@ class HelpScreen extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Expanded(
-                        child: _ContactCard(
-                          icon: Icons.chat_bubble_outline,
-                          title: l10n.helpChat,
-                          subtitle: l10n.helpChatSubtitle,
-                          tone: QCardTone.hero,
-                          onTap: onChat,
+                      if (isChatAvailable) ...<Widget>[
+                        Expanded(
+                          child: _ContactCard(
+                            icon: Icons.chat_bubble_outline,
+                            title: l10n.helpChat,
+                            subtitle: l10n.helpChatSubtitle,
+                            tone: QCardTone.hero,
+                            onTap: onChat,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
                       Expanded(
                         child: _ContactCard(
                           icon: Icons.call_outlined,
