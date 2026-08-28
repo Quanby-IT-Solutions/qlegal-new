@@ -298,6 +298,7 @@ export type {
 export type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAuditEvent,
 	AdminCancellationAnalytics,
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,

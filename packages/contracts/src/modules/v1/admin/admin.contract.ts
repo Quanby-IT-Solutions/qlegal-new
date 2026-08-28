@@ -167,6 +167,16 @@ export const adminContract = {
 		.input(AdminTicketIdSchema)
 		.output(AdminTicketSchema),
 
+	listTicketAudits: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets/{id}/audits",
+			summary: "Audit events related to a support ticket (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminTicketIdSchema)
+		.output(z.array(AdminAuditEventSchema)),
+
 	updateTicketStatus: oc
 		.route({
 			method: "POST",

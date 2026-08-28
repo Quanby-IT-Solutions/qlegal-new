@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAuditEvent,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
@@ -122,6 +123,16 @@ export function useAdminTicketQuery(id: number) {
 	})
 }
 
+export function useAdminTicketAuditsQuery(id: number) {
+	return useQuery<AdminAuditEvent[]>({
+		...api.admin.listTicketAudits.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
 export function useUpdateAdminTicketStatusMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -136,6 +147,7 @@ export function useUpdateAdminTicketStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
 		},
 	})
 }
