@@ -63,12 +63,31 @@ class FailureMapper {
   }
 
   /// Builds the canonical failure for [kind].
-  static QFailure of(FailureKind kind, {Duration? retryAfter}) => QFailure(
+  static QFailure of(
+    FailureKind kind, {
+    Duration? retryAfter,
+    String? serverCode,
+  }) => QFailure(
     kind: kind,
     recovery: recoveries[kind]!,
     supportCode: supportCodes[kind]!,
     retryAfter: retryAfter,
+    serverCode: serverCode,
   );
+
+  /// The server's own reason code, if it sent a code-shaped one.
+  ///
+  /// Reads the field names an API conventionally uses, and accepts a value **only** if it
+  /// passes `QFailure.isCodeShaped`. A message like "MFA required for this user's account"
+  /// is rejected: it is prose, it may name someone, and it is not something to branch on.
+  static String? readServerCode(Object? body) {
+    if (body is! Map<String, Object?>) return null;
+    for (final String key in <String>['code', 'errorCode', 'error']) {
+      final Object? value = body[key];
+      if (value is String && QFailure.isCodeShaped(value)) return value.trim();
+    }
+    return null;
+  }
 
   static QFailure _fromDio(DioException error) {
     switch (error.type) {
@@ -112,8 +131,13 @@ class FailureMapper {
     final Duration? retryAfter = _retryAfter(headers);
     if (status == null) return of(FailureKind.unknown);
 
-    if (status == 401) return of(FailureKind.unauthorized);
-    if (status == 403) return of(FailureKind.forbidden);
+    // The server's own reason, when it sent a code-shaped one. Read **here**, because this
+    // is the single place a response body is inspected (FR-GEN-05), and filtered to
+    // code-shaped values so a provider message naming a user can never travel in it.
+    final String? code = readServerCode(body);
+
+    if (status == 401) return of(FailureKind.unauthorized, serverCode: code);
+    if (status == 403) return of(FailureKind.forbidden, serverCode: code);
     if (status == 404) return of(FailureKind.notFound);
     if (status == 409) return of(FailureKind.conflict);
     if (status == 422 || status == 400) {
@@ -124,8 +148,12 @@ class FailureMapper {
         fieldErrors: readFieldErrors(body),
       );
     }
-    if (status == 429) return of(FailureKind.server, retryAfter: retryAfter);
-    if (status >= 500) return of(FailureKind.server, retryAfter: retryAfter);
+    if (status == 429) {
+      return of(FailureKind.server, retryAfter: retryAfter, serverCode: code);
+    }
+    if (status >= 500) {
+      return of(FailureKind.server, retryAfter: retryAfter, serverCode: code);
+    }
     if (status >= 400) return of(FailureKind.unknown);
     return of(FailureKind.unknown);
   }

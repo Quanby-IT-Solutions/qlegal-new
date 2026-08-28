@@ -91,6 +91,7 @@ class QFailure {
     required this.supportCode,
     this.fieldErrors = const <String, String>{},
     this.retryAfter,
+    this.serverCode,
   }) : assert(
          supportCode != '',
          'FR-GEN-05 allows a support-referenceable code beneath the message. A blank one '
@@ -119,6 +120,37 @@ class QFailure {
 
   /// How long the server asked us to wait, when it said so.
   final Duration? retryAfter;
+
+  /// A short machine-readable code the **server** sent, when it sent one.
+  ///
+  /// Distinct from [supportCode], which is ours and is generated from [kind]. This is the
+  /// server's own vocabulary — `mfa_required`, and whatever else the API adds — and exists
+  /// so a caller can branch on *why* without parsing English prose.
+  ///
+  /// **For branching, never for display.** It is not localised and it is not the Copy
+  /// Deck's. `QErrorView` renders [kind] and [supportCode]; nothing renders this.
+  ///
+  /// Only code-shaped values are accepted ([isCodeShaped]) so a provider's message — which
+  /// may name a user, an email or a document — can never arrive here by accident. That
+  /// filtering happens at the mapper, which is the one place a server body is read.
+  ///
+  /// Three tickets have needed this and worked around its absence: AUTH-2's four verify
+  /// failures distinguishable only by English text (`WN-038`), DEL-1's `isValid` collapse
+  /// (`WN-054`), and WIR-5's invalid-versus-expired link (`WN-070`). It is added once here
+  /// rather than a fourth time in a feature.
+  final String? serverCode;
+
+  /// Whether [value] is safe to carry as a [serverCode].
+  ///
+  /// Snake-case, bounded, no spaces. A message is not a code, and the difference is what
+  /// keeps PII out of a field that gets logged.
+  static bool isCodeShaped(String? value) {
+    if (value == null) return false;
+    final String trimmed = value.trim();
+    return trimmed.isNotEmpty &&
+        trimmed.length <= 64 &&
+        RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(trimmed);
+  }
 
   /// Whether the app may repeat the request on the user's behalf.
   ///

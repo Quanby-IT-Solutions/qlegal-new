@@ -1,0 +1,256 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/auth/http_auth_client.dart';
+import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+
+/// Replies with a stated body, status and headers, recording what was sent.
+class _Adapter implements HttpClientAdapter {
+  _Adapter({this.body = '{}', this.status = 200, this.token});
+  final String body;
+  final int status;
+  final String? token;
+  final List<RequestOptions> sent = <RequestOptions>[];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    sent.add(options);
+    return ResponseBody.fromString(
+      body,
+      status,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        if (token != null) HttpAuthClient.tokenHeader: <String>[token!],
+      },
+    );
+  }
+}
+
+/// WIR-6 — FR-AU-01..05, SEC-02, INT-02.
+void main() {
+  const String issued = 'sess_tok_abcdef123456';
+  final String okBody =
+      '{"user":{"id":"user-1"},"session":{"expiresAt":"2026-09-30T00:00:00Z"}}';
+
+  HttpAuthClient clientWith(_Adapter a) =>
+      HttpAuthClient(Dio()..httpClientAdapter = a);
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // AC 1 — a token is issued and is the thing the vault stores.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR6-T01 — FR-AU-01: sign-in issues a session', () {
+    test('the token comes from the header the bearer plugin sets', () async {
+      // From the **header**, not the body: a client reading the body would pass in tests
+      // and silently fail against the real server.
+      final _Adapter a = _Adapter(body: okBody, token: issued);
+      final Session s = await clientWith(
+        a,
+      ).issue(email: 'maria@example.ph', password: 'secret');
+      expect(s.accessToken, issued);
+      expect(HttpAuthClient.tokenHeader, 'set-auth-token');
+      expect(a.sent.single.path, ApiConstants.signIn);
+    });
+
+    test('a 2xx with no token is not a session', () async {
+      // Reporting it as one leaves the app believing it is signed in and every subsequent
+      // request failing with no explanation.
+      await expectLater(
+        clientWith(
+          _Adapter(body: okBody),
+        ).issue(email: 'maria@example.ph', password: 'secret'),
+        throwsA(isA<Object>()),
+      );
+    });
+
+    test('the expiry is the server\'s, never invented', () async {
+      final Session s = await clientWith(
+        _Adapter(body: okBody, token: issued),
+      ).issue(email: 'maria@example.ph', password: 'secret');
+      expect(s.expiresAt, DateTime.utc(2026, 9, 30));
+
+      // FR-AU-04 and SF-23 warn *before* expiry. A guessed expiry makes that warning
+      // arrive at the wrong time — early is a nuisance, late is a user losing work.
+      await expectLater(
+        clientWith(
+          _Adapter(body: '{"user":{"id":"u"}}', token: issued),
+        ).issue(email: 'a@example.ph', password: 'p'),
+        throwsA(isA<Object>()),
+      );
+    });
+
+    test('the account reference is the opaque id, never the email', () async {
+      // `Session` carries no email by AUTH-1's design (`WN-048`); widening it would put a
+      // name in the token store.
+      final Session s = await clientWith(
+        _Adapter(
+          body:
+              '{"user":{"id":"user-1","email":"maria@example.ph"},'
+              '"session":{"expiresAt":"2026-09-30T00:00:00Z"}}',
+          token: issued,
+        ),
+      ).issue(email: 'maria@example.ph', password: 'secret');
+      expect(s.accountReference, 'user-1');
+      expect(s.accountReference, isNot(contains('@')));
+    });
+
+    test('the password is a parameter, never a field', () async {
+      // FR-AU-08 forbids raw credentials on the device, and "keep it so we can
+      // re-authenticate silently" is exactly the substitute Sec. 3.5 prohibits. Proven by
+      // what is *sent*: the password appears in the sign-in body and nowhere afterwards.
+      final _Adapter a = _Adapter(body: okBody, token: issued);
+      final HttpAuthClient client = clientWith(a);
+      await client.issue(email: 'maria@example.ph', password: 'secret');
+      await client.revoke(issued);
+
+      expect(a.sent.first.data.toString(), contains('secret'));
+      expect(
+        a.sent.last.data.toString(),
+        isNot(contains('secret')),
+        reason: 'a credential the client kept would resurface on a later call',
+      );
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // AC 3 — revoke reaches the server, and is allowed to fail loudly.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR6-T02 — FR-AU-05: sign-out revokes server-side', () {
+    test('the token is presented as a bearer credential', () async {
+      final _Adapter a = _Adapter();
+      await clientWith(a).revoke(issued);
+      expect(a.sent.single.path, ApiConstants.signOut);
+      expect(a.sent.single.headers['Authorization'], 'Bearer $issued');
+    });
+
+    test('a failed revoke throws rather than passing silently', () async {
+      // Clearing only the device leaves a live token on the server. A session the user
+      // believes is closed and is not is worse than an error message — `SignOutPurge`
+      // catches this, clears everything else anyway, and reports afterwards.
+      await expectLater(
+        clientWith(_Adapter(status: 500)).revoke(issued),
+        throwsA(isA<Object>()),
+      );
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // AC 4 — a 401 and an MFA 403 are told apart.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR6-T03 — WN-038: sign in again is not the same as verify your code', () {
+    test('the mapper carries the server\'s own code', () {
+      final QFailure mfa = FailureMapper.fromStatus(
+        403,
+        body: <String, Object?>{'code': 'mfa_required'},
+      );
+      expect(mfa.kind, FailureKind.forbidden);
+      expect(mfa.serverCode, 'mfa_required');
+      expect(isMfaRequired(mfa), isTrue);
+    });
+
+    test('an ordinary 403 is not an MFA prompt', () {
+      expect(isMfaRequired(FailureMapper.fromStatus(403)), isFalse);
+      expect(
+        isMfaRequired(
+          FailureMapper.fromStatus(
+            403,
+            body: <String, Object?>{'code': 'forbidden'},
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a 401 is never an MFA prompt — it means sign in again', () {
+      final QFailure unauthorized = FailureMapper.fromStatus(401);
+      expect(unauthorized.kind, FailureKind.unauthorized);
+      expect(isMfaRequired(unauthorized), isFalse);
+    });
+
+    test('prose never reaches serverCode, only code-shaped tokens', () {
+      // A provider message may name a user, an email or a document. `isCodeShaped` is what
+      // keeps that out of a field that gets logged.
+      for (final String prose in <String>[
+        'MFA required for maria@example.ph',
+        'Forbidden',
+        'mfa required',
+        'MFA_REQUIRED',
+        '',
+      ]) {
+        expect(QFailure.isCodeShaped(prose), isFalse, reason: prose);
+        expect(
+          FailureMapper.fromStatus(
+            403,
+            body: <String, Object?>{'code': prose},
+          ).serverCode,
+          isNull,
+          reason: prose,
+        );
+      }
+      expect(QFailure.isCodeShaped('mfa_required'), isTrue);
+      expect(QFailure.isCodeShaped('a' * 65), isFalse);
+    });
+
+    test('the code is read through the wrapper the shell actually throws', () {
+      // The shell puts the failure inside a DioException (`WN-071`), so the predicate must
+      // unwrap — a typed catch would never see it.
+      final QFailure inner = FailureMapper.fromStatus(
+        403,
+        body: <String, Object?>{'code': 'mfa_required'},
+      );
+      expect(
+        isMfaRequired(
+          DioException(requestOptions: RequestOptions(), error: inner),
+        ),
+        isTrue,
+      );
+      expect(isMfaRequired(StateError('boom')), isFalse);
+      expect(isMfaRequired(null), isFalse);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // AC 2 — refresh presents the token and takes the new one.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR6-T04 — FR-AU-04: refresh', () {
+    test(
+      'refresh presents the token and adopts the one it is given back',
+      () async {
+        const String rotated = 'sess_tok_rotated_98765';
+        final _Adapter a = _Adapter(body: okBody, token: rotated);
+        final Session s = await clientWith(a).refresh(issued);
+        expect(a.sent.single.headers['Authorization'], 'Bearer $issued');
+        expect(s.accessToken, rotated);
+      },
+    );
+
+    test('a refresh that returns no new token keeps the presented one', () async {
+      // Better Auth does not always rotate. Treating "no new token" as a failure would sign
+      // out a user whose session is perfectly valid.
+      final Session s = await clientWith(
+        _Adapter(body: okBody),
+      ).refresh(issued);
+      expect(s.accessToken, issued);
+    });
+
+    test('email verification is exchangeable for a session (ONB-6)', () async {
+      final _Adapter a = _Adapter(body: okBody, token: issued);
+      final Session s = await clientWith(
+        a,
+      ).exchangeEmailVerification('verify-tok');
+      expect(a.sent.single.headers['Authorization'], 'Bearer verify-tok');
+      expect(s.accessToken, issued);
+    });
+  });
+}

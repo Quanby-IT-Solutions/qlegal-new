@@ -13,7 +13,7 @@ import {
 	CLIENT_PATH,
 	CONFIG_DIR,
 	VAULT_DOORS,
-	bearerTransportIsHeld,
+	findRetainedCredentials,
 	evaluate,
 	findCleartextEnvironments,
 	findCredentialsInPreferences,
@@ -133,13 +133,53 @@ describe("AUTH-1 — SEC-01: TLS on every shipped environment", () => {
 	})
 })
 
-describe("AUTH-1 — Sec. 3.5: the bearer transport stays unimplemented", () => {
-	it("notices when it has been implemented", () => {
-		assert.equal(bearerTransportIsHeld("AuthClient authClient(Ref ref) => BearerAuthClient();"), false)
+describe("AUTH-1 / WIR-6 — Sec. 3.5: no raw credential is retained", () => {
+	// This suite replaced one asserting the bearer transport stayed unimplemented. That
+	// guard named its own removal condition — "if the contract has landed, remove this as
+	// part of that ticket" — and BEN-1 landed it. What Sec. 3.5 was ever protecting is not
+	// which transport ships; it is that no credential is kept on the device.
+
+	it("catches a credential held in a field", () => {
+		assert.deepEqual(
+			findRetainedCredentials([
+				{ path: "a.dart", source: "class A { final String password; }" },
+			]),
+			["a.dart"]
+		)
+		assert.deepEqual(
+			findRetainedCredentials([{ path: "b.dart", source: "final String? _secret;" }]),
+			["b.dart"]
+		)
 	})
 
-	it("the repo still holds it", () => {
-		assert.equal(bearerTransportIsHeld(readFileSync(CLIENT_PATH, "utf8")), true)
+	it("allows a password as a parameter, which is the whole distinction", () => {
+		// Used for the length of one call and never stored. FR-AU-08 permits this and
+		// forbids the field above.
+		assert.deepEqual(
+			findRetainedCredentials([
+				{
+					path: "c.dart",
+					source: "Future<Session> issue({required String password}) async {}",
+				},
+			]),
+			[]
+		)
+	})
+
+	it("does not fire on a local variable whose name merely collides", () => {
+		// The first draft flagged `final String pin = entry.trim()` in HRD-1's certificate
+		// pinning — a certificate pin in a loop variable, neither a field nor a credential.
+		// Names collide; shapes do not, so the pattern matches the shape.
+		assert.deepEqual(
+			findRetainedCredentials([
+				{ path: "d.dart", source: "final String pin = entry.trim();" },
+			]),
+			[]
+		)
+	})
+
+	it("the repo retains none", () => {
+		assert.deepEqual(findRetainedCredentials(collectDartFiles({ excludeDirs: [] })), [])
 	})
 })
 

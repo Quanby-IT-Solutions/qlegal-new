@@ -1,9 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/http_auth_client.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -26,6 +29,9 @@ void main() {
     final ProviderContainer container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        // WIR-6 — the auth client is a real HTTP transport now, so the container needs a
+        // Dio. Not a live one: no test here makes a request.
+        dioProvider.overrideWithValue(Dio()),
         authSecureStorageProvider.overrideWithValue(vault),
         draftSecureStorageProvider.overrideWithValue(vault),
         // ONB-11's resume namespace joined the purge; same vault, its own drawer.
@@ -56,13 +62,14 @@ void main() {
     );
 
     test(
-      'the shipped transport is the unimplemented one (INT-02, R-01)',
+      'the shipped transport is the real one (WIR-6, INT-02 answered by BEN-1)',
       () async {
         final ProviderContainer container = await makeContainer();
-        expect(
-          container.read(authClientProvider),
-          isA<UnavailableAuthClient>(),
-        );
+        // Was `isA<UnavailableAuthClient>()` while `R-01` was open. BEN-1 registered the
+        // bearer plugin, so the transport exists and the refusing stub is no longer what
+        // ships. The assertion is inverted rather than deleted: a silent revert to the
+        // stub would otherwise sign every user out with nothing failing.
+        expect(container.read(authClientProvider), isA<HttpAuthClient>());
       },
     );
 

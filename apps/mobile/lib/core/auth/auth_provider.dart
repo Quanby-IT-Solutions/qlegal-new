@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
+import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
 import 'package:mobile/core/auth/recovery_client.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -38,7 +39,9 @@ TokenStore tokenStore(Ref ref) =>
 /// ships refuses rather than pretending. Overriding this provider is the entire
 /// integration surface once the contract in `auth-1-client-interface.md` lands.
 @Riverpod(keepAlive: true)
-AuthClient authClient(Ref ref) => const UnavailableAuthClient();
+AuthClient authClient(Ref ref) =>
+    // WIR-6 — a real transport, reachable because BEN-1 registered the bearer plugin.
+    HttpAuthClient(ref.watch(dioProvider));
 
 /// Everything sign-out removes (FR-AU-05, SEC-05).
 @Riverpod(keepAlive: true)

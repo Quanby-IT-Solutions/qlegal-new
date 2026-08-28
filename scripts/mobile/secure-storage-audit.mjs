@@ -23,8 +23,16 @@
  *   3. **Encrypted storage is reached from a small, named set of files.** SEC-02 is only
  *      auditable while the vault has few doors.
  *   4. **No cleartext transport in any shipped environment** (SEC-01).
- *   5. **The bearer transport is still unimplemented** (INT-02, R-01) — so a partial
- *      implementation cannot be merged while the contract is unanswered.
+ *   5. **No raw credential is retained anywhere.** FR-AU-08 forbids storing a password to
+ *      re-authenticate silently, which is the client-side substitute Sec. 3.5 prohibits.
+ *
+ *      This assertion **replaced** an earlier one, and the swap is worth recording. AUTH-1
+ *      added a guard refusing any bearer implementation while INT-02 was unanswered, and
+ *      wrote into its own failure message that it should be removed *by the ticket that
+ *      lands the contract, not by a merge*. BEN-1 landed it and WIR-6 wired it, so the
+ *      guard came out here — but its purpose did not. What Sec. 3.5 was ever protecting is
+ *      not which transport ships; it is that no credential is kept on the device. That is
+ *      the invariant now checked, and it outlives the transport question entirely.
  */
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -124,9 +132,29 @@ export function findCleartextEnvironments(configs) {
 	return offenders
 }
 
-/** Whether the shipped bearer transport is still the unimplemented one. */
-export function bearerTransportIsHeld(source) {
-	return /AuthClient authClient\(Ref ref\) => const UnavailableAuthClient\(\);/.test(source)
+/**
+ * Files that retain a raw credential in a field (FR-AU-08, Sec. 3.5).
+ *
+ * A password may be a *parameter* — it is used for the length of one call — and may never be
+ * a *field*, because a field is a thing that outlives the call and gets serialised, logged
+ * or written to a crash report. The distinction is the whole rule.
+ *
+ * **A field is matched by what follows it, not by its name.** A field declaration ends at
+ * the semicolon or is assigned from a constructor; a local always has an initialiser on the
+ * same line. Without that distinction the check fired on
+ * `final String pin = entry.trim()` in HRD-1's certificate pinning — a *certificate* pin in
+ * a loop variable, which is neither a field nor a credential. Names collide; shapes do not.
+ */
+export function findRetainedCredentials(files) {
+	return files
+		.filter(entry => {
+			const source = stripComments(entry.source)
+			// `final String password;` — a field. Not `final String pin = ...` — a local.
+			return /\bfinal\s+String\??\s+_?(password|passphrase|secret|credential)\s*;/.test(
+				source
+			)
+		})
+		.map(entry => entry.path)
 }
 
 export function evaluate({ files, configs, clientSource }) {
@@ -135,7 +163,7 @@ export function evaluate({ files, configs, clientSource }) {
 		prefsCredentials: findCredentialsInPreferences(files),
 		undeclaredDoors: findUndeclaredVaultDoors(files),
 		cleartext: findCleartextEnvironments(configs),
-		bearerHeld: bearerTransportIsHeld(clientSource),
+		retainedCredentials: findRetainedCredentials(files),
 		doors: VAULT_DOORS,
 	}
 	result.clean =
@@ -143,7 +171,7 @@ export function evaluate({ files, configs, clientSource }) {
 		result.prefsCredentials.length === 0 &&
 		result.undeclaredDoors.length === 0 &&
 		result.cleartext.length === 0 &&
-		result.bearerHeld
+		result.retainedCredentials.length === 0
 	return result
 }
 
@@ -163,7 +191,7 @@ export function renderEvidence(result) {
 		`| Session material in shared preferences | SEC-02 | ${result.prefsCredentials.length === 0 ? "**0**" : `**${result.prefsCredentials.length}**`} |`,
 		`| Undeclared doors to the encrypted vault | SEC-02 | ${result.undeclaredDoors.length === 0 ? "**0**" : `**${result.undeclaredDoors.length}**`} |`,
 		`| Shipped environments without TLS | SEC-01 | ${result.cleartext.length === 0 ? "**0**" : `**${result.cleartext.length}**`} |`,
-		`| Bearer transport implemented ahead of its contract | Sec. 3.5, R-01 | ${result.bearerHeld ? "**no**" : "**YES — see below**"} |`,
+		`| Raw credentials retained in a field | FR-AU-08, Sec. 3.5 | ${result.retainedCredentials.length === 0 ? "**none**" : `**${result.retainedCredentials.length} — see below**`} |`,
 		"",
 		"## Doors to the encrypted vault",
 		"",
@@ -230,12 +258,13 @@ function main() {
 					"    SEC-01: TLS 1.2+ only, no cleartext.\n"
 			)
 		}
-		if (!result.bearerHeld) {
+		for (const path of result.retainedCredentials) {
 			console.error(
-				"  ✗ The bearer transport has been implemented.\n" +
-					"    INT-02 is unanswered (R-01) and Sec. 3.5 prohibits insecure client-side\n" +
-					"    substitutes. If the contract has landed, remove this assertion as part of\n" +
-					"    that ticket rather than as part of a merge.\n"
+				`  ✗ ${path} keeps a credential in a field.\n` +
+					"    FR-AU-08 forbids storing a password to re-authenticate silently, which is\n" +
+					"    the client-side substitute Sec. 3.5 prohibits. A password may be a\n" +
+					"    parameter — used for one call — and never a field, because a field\n" +
+					"    outlives the call and gets serialised, logged or written to a crash report.\n"
 			)
 		}
 		process.exit(1)

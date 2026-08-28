@@ -3261,3 +3261,71 @@ returned in `set-auth-token`; that token accepted on a route that was previously
 a Socket.IO handshake authenticating with it; a 401 distinguishable from the MFA 403; and an
 existing **cookie-based web session still working unchanged**. That last one is the risk worth
 guarding, and it is the first thing to check.
+
+---
+
+## WN-073 — WIR-6: a guard that named its own removal condition, and was right to
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-6 · **Refs:** FR-AU-01..05, FR-AU-08, SEC-02, Sec. 3.5, `R-01`
+
+AUTH-1 built a gate refusing any bearer implementation while INT-02 was unanswered, and wrote
+into its own failure message: *"If the contract has landed, remove this assertion as part of
+that ticket rather than as part of a merge."*
+
+BEN-1 landed the contract. WIR-6 wired it, hit the gate, and removed the assertion — as the
+ticket that landed it, in a commit that says so. That is the gate working exactly as designed:
+it stopped a merge, made someone read why, and made the removal a decision rather than a
+diff.
+
+**What replaced it matters more than what was removed.** Sec. 3.5's concern was never which
+transport ships; it was that no credential is kept on the device. So the audit now asserts
+`findRetainedCredentials` — a raw password, passphrase, secret or credential **held in a
+field** — which is FR-AU-08's actual rule and outlives the transport question entirely.
+
+A password may be a **parameter**, used for the length of one call. It may never be a
+**field**, because a field outlives the call and gets serialised, logged, or written into a
+crash report.
+
+The first draft of that check fired on `final String pin = entry.trim()` in HRD-1's
+certificate pinning — a *certificate* pin in a loop variable, neither a field nor a
+credential. **Names collide; shapes do not**, so the pattern matches the shape: a field
+declaration ends at the semicolon, a local always has an initialiser. A test now covers all
+four cases so the distinction cannot be lost.
+
+### `serverCode` — added once, for three tickets that needed it
+
+WIR-6's criterion requires a 401 and an MFA 403 to be distinguished, because
+`EmailVerifiedGuard` is a **global** Nest guard: an MFA-enabled user gets `403 MFA required`
+on most routes, and treating that as an ordinary refusal signs them out of an account they
+are entitled to use.
+
+`QFailure` gained `serverCode`: the server's own machine-readable reason, distinct from
+`supportCode`, which is ours. **For branching, never for display** — it is not localised and
+nothing renders it.
+
+Only code-shaped values are accepted, filtered at the mapper, which is the one place a
+response body is read. A provider message may name a user, an email or a document; a
+snake-case token cannot. `MFA required for maria@example.ph` is rejected; `mfa_required` is
+kept.
+
+It is generic on purpose. Three tickets had already worked around its absence — AUTH-2's four
+verify failures distinguishable only by English prose (`WN-038`), DEL-1's `isValid` collapse
+(`WN-054`), and WIR-5's invalid-versus-expired link (`WN-070`). Adding it a fourth time inside
+a feature would have been the wrong shape.
+
+**`mfa_required` is still a guess** until the backend confirms the token. Until then
+`isMfaRequired` returns false and the 403 is treated as an ordinary refusal — the safe
+direction, since it asks the user to sign in rather than silently swallowing a real permission
+error.
+
+### The token comes from a header
+
+Better Auth's bearer plugin returns the session token in **`set-auth-token`**, not the body. A
+client reading the body would pass every test written against a fixture and fail silently
+against the real server, so the client reads the header and a test asserts the name.
+
+A 2xx with no token is **not** a session. Reporting it as one leaves the app believing it is
+signed in and every subsequent request failing with no explanation. The same reasoning applies
+to expiry, which is never invented: FR-AU-04 and SF-23 warn *before* expiry, and a guessed
+expiry makes that warning arrive at the wrong time — early is a nuisance, late is a user
+losing work mid-form.

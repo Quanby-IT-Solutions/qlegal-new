@@ -1,0 +1,166 @@
+import 'package:dio/dio.dart';
+
+import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+
+/// Whether a failure is the backend asking for an OTP rather than refusing outright
+/// (WIR-6, `WN-038`).
+///
+/// `EmailVerifiedGuard` is a **global** Nest guard, so an MFA-enabled user gets
+/// `403 MFA required` on most `/api/v1/*` routes until they verify — that 403 reaches every
+/// authenticated screen, not just sign-in. Treating it as an ordinary "you may not do that"
+/// would sign the user out of an account they are perfectly entitled to use.
+///
+/// The predicate lives here, in the auth layer, rather than on `QFailure`: `serverCode` is
+/// FND-6's generic carrier and must not learn what MFA is.
+bool isMfaRequired(Object? error) {
+  final QFailure? failure = failureOf(error);
+  return failure != null &&
+      failure.kind == FailureKind.forbidden &&
+      failure.serverCode == mfaRequiredCode;
+}
+
+/// The code the backend sends on the MFA 403.
+///
+/// **A guess until the backend confirms it.** AUTH-2 found the four verify failures
+/// distinguishable only by English prose and asked for machine-readable codes (`WN-038`);
+/// this is the same ask. Until it is answered `isMfaRequired` returns false and the app
+/// treats the 403 as an ordinary refusal — which is the safe direction: it asks the user to
+/// sign in rather than silently swallowing a real permission error.
+const String mfaRequiredCode = 'mfa_required';
+
+/// The shipped auth transport (WIR-6, FR-AU-01..05, INT-02).
+///
+/// **Reachable because of BEN-1.** Better Auth is mounted at `/api/v1/auth/*` and, since the
+/// `bearer()` plugin was registered, returns the session token in the **`set-auth-token`**
+/// response header and accepts it back as `Authorization: Bearer`. Before that, none of this
+/// could work from a phone at all — `R-01`.
+class HttpAuthClient implements AuthClient {
+  const HttpAuthClient(this._dio);
+
+  final Dio _dio;
+
+  /// The header Better Auth's bearer plugin uses to hand a native client its token.
+  static const String tokenHeader = 'set-auth-token';
+
+  @override
+  Future<Session> issue({
+    required String email,
+    required String password,
+  }) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      ApiConstants.signIn,
+      data: <String, String>{'email': email, 'password': password},
+    );
+    return _sessionFrom(response);
+  }
+
+  @override
+  Future<Session> refresh(String refreshToken) async {
+    // Better Auth refreshes by presenting the existing token; the response carries a new
+    // one in the same header. There is no separate refresh route to call, which is why
+    // this asks for the session rather than posting to `/refresh`.
+    final Response<Object?> response = await _dio.get<Object?>(
+      ApiConstants.getSession,
+      options: Options(
+        headers: <String, Object?>{'Authorization': 'Bearer $refreshToken'},
+      ),
+    );
+    return _sessionFrom(response, fallbackToken: refreshToken);
+  }
+
+  @override
+  Future<void> revoke(String refreshToken, {bool allDevices = false}) async {
+    // **Must reach the server.** Clearing only the device leaves a live token behind, and a
+    // session the user believes is closed and is not is worse than an error message — so
+    // this is allowed to throw. `SignOutPurge` catches it, clears everything else anyway,
+    // and reports afterwards, which is the contract AUTH-1 established.
+    await _dio.post<Object?>(
+      ApiConstants.signOut,
+      options: Options(
+        headers: <String, Object?>{'Authorization': 'Bearer $refreshToken'},
+      ),
+    );
+  }
+
+  @override
+  Future<Session> exchangeEmailVerification(String verificationToken) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      ApiConstants.getSession,
+      options: Options(
+        headers: <String, Object?>{
+          'Authorization': 'Bearer $verificationToken',
+        },
+      ),
+    );
+    return _sessionFrom(response, fallbackToken: verificationToken);
+  }
+
+  /// Builds a [Session] from a response, or throws a typed failure.
+  ///
+  /// The token comes from the **header**, not the body: that is where the bearer plugin
+  /// puts it, and a client reading the body would work in tests and silently fail against
+  /// the real server.
+  Session _sessionFrom(Response<Object?> response, {String? fallbackToken}) {
+    final String? issued = _header(response, tokenHeader) ?? fallbackToken;
+    if (issued == null || issued.isEmpty) {
+      // A 2xx with no token is not a session. Reporting it as one would leave the app
+      // believing it is signed in and every subsequent request failing with no explanation.
+      throw FailureMapper.of(FailureKind.server);
+    }
+
+    final Object? body = response.data;
+    final Map<String, Object?> json = body is Map<String, Object?>
+        ? body
+        : const <String, Object?>{};
+
+    return Session(
+      accessToken: issued,
+      // Better Auth's session token **is** the credential; there is no separate refresh
+      // token to rotate independently. Both fields hold it so `TokenStore`'s contract is
+      // unchanged and a future refresh-token grant is a change here and nowhere else.
+      refreshToken: issued,
+      expiresAt: _expiry(json),
+      accountReference: _accountReference(json),
+    );
+  }
+
+  static String? _header(Response<Object?> response, String name) {
+    final List<String>? values = response.headers.map[name.toLowerCase()];
+    if (values == null || values.isEmpty) return null;
+    final String value = values.first.trim();
+    return value.isEmpty ? null : value;
+  }
+
+  /// When the session stops being accepted.
+  ///
+  /// **Never invented.** FR-AU-04 and SF-23 warn *before* expiry, and a guessed expiry
+  /// makes that warning arrive at the wrong time — early is a nuisance, late is a user
+  /// losing work mid-form. When the server does not say, this reports a failure rather
+  /// than picking a number.
+  static DateTime _expiry(Map<String, Object?> json) {
+    final Object? session = json['session'];
+    final Object? raw = session is Map<String, Object?>
+        ? session['expiresAt']
+        : json['expiresAt'];
+    final DateTime? parsed = raw is String ? DateTime.tryParse(raw) : null;
+    if (parsed == null) throw FailureMapper.of(FailureKind.server);
+    return parsed.toUtc();
+  }
+
+  /// The opaque account identifier FND-4's support context carries.
+  ///
+  /// Deliberately the **id**, never the email. `Session` carries no email by AUTH-1's
+  /// design (`WN-048`), and WIR-11 supplies the display identity separately — widening
+  /// this would put a name in the token store.
+  static String _accountReference(Map<String, Object?> json) {
+    final Object? user = json['user'];
+    final Object? id = user is Map<String, Object?>
+        ? user['id']
+        : json['userId'];
+    return id is String && id.isNotEmpty ? id : '';
+  }
+}
