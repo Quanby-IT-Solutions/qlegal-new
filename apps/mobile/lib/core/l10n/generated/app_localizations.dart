@@ -2898,6 +2898,138 @@ abstract class AppL10n {
   /// **'Continue to payment'**
   String get reqReviewConfirm;
 
+  /// WIR-14 / FR-REQ-01 — the notary's own priced list, on the review step. Their price, not ours.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you need notarised?'**
+  String get reqTypesTitle;
+
+  /// WIR-14 — says whose price it is, so a later quote that differs is not a surprise.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick each one. Your notary sets these prices.'**
+  String get reqTypesBody;
+
+  /// WIR-14 — one document type's listed price.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount}'**
+  String reqTypesPrice(String amount);
+
+  /// WIR-14 — an empty price list is a real state, not an error. Names a way forward (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'This notary has not listed anything yet. Please pick another, or ask us and we will help.'**
+  String get reqTypesNone;
+
+  /// WIR-14 — the disabled reason on review.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick at least one thing to notarise'**
+  String get reqTypesRequired;
+
+  /// WIR-14 — replaces "Continue to payment": the price comes after the notary quotes, so this asks, it does not pay.
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get reqReviewSend;
+
+  /// WIR-14 / FR-REQ-02 — the confirmation after POST /appointments.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request is with the notary'**
+  String get reqSentTitle;
+
+  /// WIR-14 — what the user quotes to support.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reference: {reference}'**
+  String reqSentReference(String reference);
+
+  /// WIR-14 — says what happens next and that no money has moved.
+  ///
+  /// In en, this message translates to:
+  /// **'We will tell you as soon as they send a price. Nothing is charged yet.'**
+  String get reqSentBody;
+
+  /// WIR-14 — shown when a retried submission matched an existing appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'You had already sent this one, so we did not send it twice.'**
+  String get reqSentAlready;
+
+  /// WIR-14 / FR-REQ-06 — the quote screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your price'**
+  String get reqQuoteTitle;
+
+  /// WIR-14 — a quote that has not arrived is not an error.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has not sent a price yet. We will let you know when they do.'**
+  String get reqQuoteWaiting;
+
+  /// WIR-14 — a separate, explicit action. Accepting is never folded into anything else.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept this price'**
+  String get reqQuoteAccept;
+
+  /// WIR-14 — says what follows, so payment does not arrive unannounced.
+  ///
+  /// In en, this message translates to:
+  /// **'Price accepted. We will take you to payment next.'**
+  String get reqQuoteAccepted;
+
+  /// WIR-14 — the way out. Never a dead end (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this request'**
+  String get reqQuoteCancel;
+
+  /// WIR-14 / SF-24 — the consequence is stated before the action.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this request?'**
+  String get reqCancelTitle;
+
+  /// WIR-14 — credit, not a refund to the card. Saying "refund" would be wrong about where the money goes.
+  ///
+  /// In en, this message translates to:
+  /// **'This one is free to cancel. Anything you have paid comes back as credit you can use on your next booking.'**
+  String get reqCancelFree;
+
+  /// WIR-14 — when matters as much as how much.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling costs {amount}. You are not charged now — it is added to your next price.'**
+  String reqCancelFee(String amount);
+
+  /// WIR-14 — the wallet outcome, stated plainly.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} of what you have paid comes back as credit for your next booking.'**
+  String reqCancelCredit(String amount);
+
+  /// WIR-14 — the confirming action names what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, cancel it'**
+  String get reqCancelConfirm;
+
+  /// WIR-14 — the outcome is confirmed, not left to be guessed at.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request is cancelled.'**
+  String get reqCancelDone;
+
+  /// WIR-14 — the reason sent to the server. Required by the API; never shown to the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled by the client from the app'**
+  String get reqCancelReason;
+
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:

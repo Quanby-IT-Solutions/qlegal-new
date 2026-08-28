@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
+import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -34,6 +35,10 @@ class RequestWizardScreen extends StatelessWidget {
     this.onDemandWindow,
     this.userEmail,
     this.onConfirm,
+    this.documentTypes = const <RequestDocumentType>[],
+    this.areTypesLoading = false,
+    this.onTypesChanged,
+    this.isSubmitting = false,
   });
 
   final RequestStep step;
@@ -69,6 +74,20 @@ class RequestWizardScreen extends StatelessWidget {
   final String? userEmail;
 
   final VoidCallback? onConfirm;
+
+  /// WIR-14 — what this notary will notarise, and what they charge (`GET
+  /// /enp-document-types`). Fetched once the notary is known, because the prices are
+  /// theirs and differ between ENPs.
+  final List<RequestDocumentType> documentTypes;
+
+  final bool areTypesLoading;
+
+  /// Records the picked type ids on the draft. Null leaves the list read-only.
+  final void Function(List<String> ids)? onTypesChanged;
+
+  /// True while `POST /appointments` is in flight, so the action cannot be pressed twice —
+  /// the cheapest half of not creating a duplicate booking.
+  final bool isSubmitting;
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +192,10 @@ class RequestWizardScreen extends StatelessWidget {
       draft: draft,
       fee: fee,
       onConfirm: onConfirm,
+      documentTypes: documentTypes,
+      areTypesLoading: areTypesLoading,
+      onTypesChanged: onTypesChanged,
+      isSubmitting: isSubmitting,
     ),
   };
 }
@@ -770,11 +793,19 @@ class _ReviewStep extends StatelessWidget {
     required this.draft,
     required this.fee,
     required this.onConfirm,
+    this.documentTypes = const <RequestDocumentType>[],
+    this.areTypesLoading = false,
+    this.onTypesChanged,
+    this.isSubmitting = false,
   });
 
   final RequestDraft draft;
   final FeeBreakdown? fee;
   final VoidCallback? onConfirm;
+  final List<RequestDocumentType> documentTypes;
+  final bool areTypesLoading;
+  final void Function(List<String> ids)? onTypesChanged;
+  final bool isSubmitting;
 
   @override
   Widget build(BuildContext context) {
@@ -784,13 +815,19 @@ class _ReviewStep extends StatelessWidget {
 
     return QFormLayout(
       primaryAction: QButton.primary(
-        label: l10n.reqReviewConfirm,
-        // No price, no payment. FR-REQ-05 puts the full fee before payment, and a
-        // Continue that led to a payment screen with an unknown total would be the trick
-        // the user story is written against.
-        onPressed: quote == null ? null : onConfirm,
-        disabledReason: quote == null ? l10n.reqReviewFeeUnavailable : null,
-        analyticsAction: 'request_continue_to_payment',
+        // WIR-14 — this **asks**, it does not pay. The quote only exists once the notary
+        // has sent one, which cannot happen before the appointment is created, so gating
+        // submission on a price gated it on something that can never be true here. The
+        // price gate is still absolute — it now sits on the quote screen, which is the
+        // screen that actually precedes payment (FR-REQ-05, `WN-078`).
+        label: l10n.reqReviewSend,
+        onPressed: isSubmitting || draft.documentTypeIds.isEmpty
+            ? null
+            : onConfirm,
+        disabledReason: draft.documentTypeIds.isEmpty
+            ? l10n.reqTypesRequired
+            : null,
+        analyticsAction: 'request_submitted',
       ),
       children: <Widget>[
         Text(l10n.reqReviewTitle, style: theme.textTheme.headlineMedium),
@@ -820,6 +857,14 @@ class _ReviewStep extends StatelessWidget {
         ),
 
         const SizedBox(height: AppSpacing.lg),
+        _DocumentTypePicker(
+          types: documentTypes,
+          selected: draft.documentTypeIds,
+          isLoading: areTypesLoading,
+          onChanged: onTypesChanged,
+        ),
+
+        const SizedBox(height: AppSpacing.lg),
         if (quote == null)
           QCard(
             tone: QCardTone.tinted,
@@ -829,7 +874,73 @@ class _ReviewStep extends StatelessWidget {
             ),
           )
         else
-          _FeeCard(fee: quote),
+          RequestFeeCard(fee: quote),
+      ],
+    );
+  }
+}
+
+/// The notary's own priced list (WIR-14, FR-REQ-01).
+///
+/// **Their prices, and it says so.** The total a user is quoted later includes convenience,
+/// processing and VAT that these lines do not, so presenting a sum here as "the price"
+/// would be a number the receipt disagrees with. The lines are shown, the sum is not.
+class _DocumentTypePicker extends StatelessWidget {
+  const _DocumentTypePicker({
+    required this.types,
+    required this.selected,
+    required this.isLoading,
+    required this.onChanged,
+  });
+
+  final List<RequestDocumentType> types;
+  final List<String> selected;
+  final bool isLoading;
+  final void Function(List<String> ids)? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+
+    if (isLoading) return QLoadingView.standard(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(l10n.reqTypesTitle, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(l10n.reqTypesBody, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: AppSpacing.sm),
+        // An empty price list is a real state — a newly certified ENP has not filled one in
+        // — and it names a way forward rather than leaving the user on a screen that
+        // cannot be completed (SF-26).
+        if (types.isEmpty)
+          QCard(
+            tone: QCardTone.tinted,
+            child: Text(l10n.reqTypesNone, style: theme.textTheme.bodyLarge),
+          )
+        else
+          for (final RequestDocumentType type in types)
+            CheckboxListTile(
+              value: selected.contains(type.id),
+              // The price is in the subtitle rather than the label, so a screen reader
+              // announces what the item *is* before what it costs.
+              title: Text(type.name),
+              subtitle: Text(PhFormats.currency(type.pricePhp)),
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: onChanged == null
+                  ? null
+                  : (bool? on) {
+                      final List<String> next = <String>[...selected];
+                      if (on == true) {
+                        if (!next.contains(type.id)) next.add(type.id);
+                      } else {
+                        next.remove(type.id);
+                      }
+                      onChanged!(next);
+                    },
+            ),
       ],
     );
   }
@@ -869,8 +980,12 @@ class _ReviewRow extends StatelessWidget {
   }
 }
 
-class _FeeCard extends StatelessWidget {
-  const _FeeCard({required this.fee});
+/// The server's fee, itemised (FR-REQ-05).
+///
+/// Public because WIR-14's quote screen shows the same breakdown, and two fee cards is how
+/// one of them ends up rounding differently from the other.
+class RequestFeeCard extends StatelessWidget {
+  const RequestFeeCard({super.key, required this.fee});
 
   final FeeBreakdown fee;
 

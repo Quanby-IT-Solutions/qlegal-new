@@ -3386,3 +3386,130 @@ moment the verify error sends `code`, this becomes a one-line change. `fromMessa
 and still tested so that change is one line and not a rewrite.
 
 The app is **vague rather than wrong**, which is the right way round.
+
+---
+
+## WN-075 — WIR-14: the backend has no idempotency of any kind
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-14 · **Refs:** FR-REQ-02, NFR-OFF-07
+
+WIR-14's fourth criterion asks that a retried submission create no duplicate appointment,
+"because the request carries an idempotency key". No such mechanism exists anywhere in the
+backend: `CreateAppointmentSchema` has no key field, no controller reads an
+`Idempotency-Key` header, and a search of `apps/backend/src` for the word finds only two
+unit-test descriptions about wallet ledger entries. `POST /appointments` called twice with
+identical bodies creates two appointments.
+
+The client cannot supply that property on the server's behalf, but it can supply the
+outcome the criterion actually wants — the user does not end up with two bookings — and it
+does so in two layers:
+
+* **The app never retries the request itself.** `NetworkPolicy.idempotentMethods` is an
+  allow-list containing `GET`, `HEAD` and `OPTIONS`; `POST` has never been in it, which is
+  NFR-OFF-07 already honoured.
+* **A resubmission looks before it creates.** The draft carries a key generated once and
+  persisted with it, and `wasSubmitted` is set *before* the request is sent. A second
+  `submit()` on that draft lists the user's appointments and returns the matching one —
+  same ENP, same moment, same title — rather than posting again. Those three fields are
+  what a user means by "the same appointment"; an id cannot be used, because the attempt
+  whose outcome is unknown never learned one.
+
+The header is sent regardless, so the day the server honours it no client release is
+needed. **Ask:** that `POST /appointments` accept and honour `Idempotency-Key`. Until then
+the reconciliation is a client-side approximation, and it is deliberately biased toward
+creating: if the reconciling read fails, the app creates. A duplicate the user can cancel
+is a better outcome than a booking that never happened because a lookup timed out.
+
+---
+
+## WN-076 — WIR-14: "assign me a notary" has no route
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-14 · **Refs:** FR-REQ-01
+
+FR-REQ-01 allows automatic assignment as an alternative to choosing, and REQ-1 built that
+alternative: when the directory returns nothing, the notary step says a commissioned ENP
+will be assigned and records `notaryId: 'auto'`.
+
+There is nothing behind it. `CreateAppointmentSchema` requires `enpId` — a specific user id
+with a certified ENP profile — and no endpoint assigns one. A draft carrying `auto` would be
+rejected as a validation error naming a field the user has never seen.
+
+`HttpRequestClient.submit` therefore refuses that draft in the client, where the wizard can
+explain it, rather than sending a request that cannot succeed. **Ask:** either an
+assignment route, or confirmation that choosing is always required — in which case REQ-1's
+empty-directory branch becomes "no notaries are available right now" and stops offering a
+path that ends in a refusal.
+
+---
+
+## WN-077 — WIR-14: the booking fields the wizard never collected
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-14 · **Refs:** FR-REQ-01, FR-REQ-02, SF-12
+
+`POST /appointments` requires two things REQ-1's seven steps never asked for:
+
+* **`documentTypeIds`** (1–10) — ids from `GET /enp-document-types?enpId=`, which is the
+  chosen ENP's own priced list. The act the wizard collects (`AppointmentNotarizationTypeEnum`)
+  is a different axis and does not substitute for it.
+* **`bookingDocuments`** (1–20 `fileObjectId`s) — from WIR-12's upload.
+
+Two smaller points, recorded so they are not rediscovered:
+
+* The ticket's technical note points at `GET /appointments/document-type-overview`. That is
+  an **ENP dashboard aggregate** — `{key, label, value}` counts of notarized instruments —
+  not a booking picker. The real source is `/enp-document-types`.
+* The ticket cites `/files/for-notary` for booking documents. That route requires a
+  `notary_id` form field, and the wizard uploads the document at step 1, before the notary
+  is chosen at step 4. WIR-12's `/files/for-open-upload` is the route that matches the
+  wizard's order, and it is what the app uses.
+
+The document-type choice is presented on the **review step**, beside the other answers,
+rather than as an eighth screen. The prices are the notary's own and are labelled as such,
+and their sum is deliberately **not** shown as a total: convenience, processing and VAT are
+added at quote time, so a sum here would be a number the receipt disagrees with. **Ask:**
+whether the Client would rather this be its own screen — SF-12 would still hold, the
+indicator would read "Step 5 of 8", and Annex A-2 would gain a screen.
+
+---
+
+## WN-078 — WIR-14: the price gate was on the wrong screen
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-14 · **Refs:** FR-REQ-05, FR-REQ-06
+
+REQ-1's review step disabled its action until a fee existed, on the reasoning that FR-REQ-05
+puts the full price before payment and its button led to payment.
+
+The booking sequence makes that impossible to satisfy. `POST /appointments/{id}/booking-quote`
+is the **ENP** sending a quote for an appointment that already exists; the client reads it
+back from `GET /appointments/{id}/booking-quote/payment` and accepts it separately. A price
+therefore cannot exist before the appointment is created — so the gate was not protecting
+the user, it was permanently closed. The review action had never been pressable.
+
+The gate moves rather than goes: it now sits on the quote screen, which is the screen that
+actually precedes payment, and it is **stricter** there. Accept is disabled unless the
+breakdown is present, sums to its own total, *and* that total equals the amount being
+charged — a breakdown that adds up while the quote asks for a different figure explains a
+price the user is not being asked to pay. The review step's action now sends the request and
+says so, and its copy still promises the full price before payment, which WIR-14 is what
+keeps.
+
+---
+
+## WN-079 — WIR-14: a client cannot decline a quote
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-14 · **Refs:** FR-REQ-07, SF-24
+
+WIR-14's third criterion covers "a decline or a cancel". `POST
+/appointments/{id}/booking-quote/decline` is published, and its own summary reads
+*"Deprecated — clients cannot decline quotes; use ENP cancel"*.
+
+Wiring it would give the user a button the backend does not honour. `RequestClient`
+therefore has no `decline`: the way out of a quote is cancelling the appointment, which is
+a real route, and the criterion's substance — the consequence is stated **first** — is met
+by `GET /appointments/{id}/cancel-preview`, which is fetched before the confirmation dialog
+is shown and refuses rather than defaulting to "free" when it cannot be read.
+
+The preview's wording matters as much as its numbers. The fee is **deferred to the next
+quote**, not charged now, and an already-made payment returns as wallet credit rather than
+to the card. "You will be charged ₱75" and "you will be refunded" are both wrong in the way
+a user plans around, so neither sentence is used.

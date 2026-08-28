@@ -111,6 +111,12 @@ class AppRoutes {
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
 
+  /// WIR-14 — the notary's quote for one appointment, and the two ways out of it.
+  static const requestQuote = '/request/quote/:id';
+
+  static String requestQuoteFor(String appointmentId) =>
+      '/request/quote/$appointmentId';
+
   /// WIR-5 — a notary's booking link. **Not INV-1's signer invitation**: this is a link a
   /// notary shares so clients can book with them, which is the opposite direction (`WN-048`).
   static const bookingInvite = '/book/:token';
@@ -415,6 +421,20 @@ GoRouter appRouter(Ref ref) {
           onNotarizeInstead: () => context.go(AppRoutes.requestWizard),
           onGetHelp: () => context.go(AppRoutes.help),
           onBack: () => context.go(AppRoutes.home),
+        ),
+      ),
+      // WIR-14 — behind the same flag as the wizard: a quote whose Accept leads to a
+      // paused payment step would be a dead end (NFR-REL-05).
+      GoRoute(
+        path: AppRoutes.requestQuote,
+        name: AppRoutes.requestQuote,
+        builder: (context, state) => FeatureGate(
+          flag: FeatureFlag.notarize,
+          onGetHelp: () => context.go(AppRoutes.help),
+          child: BookingQuoteRoute(
+            appointmentId: state.pathParameters['id'] ?? '',
+            onBack: () => context.go(AppRoutes.documents),
+          ),
         ),
       ),
       GoRoute(

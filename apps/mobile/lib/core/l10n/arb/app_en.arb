@@ -2050,6 +2050,72 @@
   "reqReviewConfirm": "Continue to payment",
   "@reqReviewConfirm": { "description": "REQ-1 — hands off to REQ-2. Names where the tap goes." },
 
+  "reqTypesTitle": "What do you need notarised?",
+  "@reqTypesTitle": { "description": "WIR-14 / FR-REQ-01 — the notary's own priced list, on the review step. Their price, not ours." },
+
+  "reqTypesBody": "Pick each one. Your notary sets these prices.",
+  "@reqTypesBody": { "description": "WIR-14 — says whose price it is, so a later quote that differs is not a surprise." },
+
+  "reqTypesPrice": "{amount}",
+  "@reqTypesPrice": { "description": "WIR-14 — one document type's listed price.", "placeholders": { "amount": { "type": "String" } } },
+
+  "reqTypesNone": "This notary has not listed anything yet. Please pick another, or ask us and we will help.",
+  "@reqTypesNone": { "description": "WIR-14 — an empty price list is a real state, not an error. Names a way forward (SF-26)." },
+
+  "reqTypesRequired": "Pick at least one thing to notarise",
+  "@reqTypesRequired": { "description": "WIR-14 — the disabled reason on review." },
+
+  "reqReviewSend": "Send request",
+  "@reqReviewSend": { "description": "WIR-14 — replaces \"Continue to payment\": the price comes after the notary quotes, so this asks, it does not pay." },
+
+  "reqSentTitle": "Your request is with the notary",
+  "@reqSentTitle": { "description": "WIR-14 / FR-REQ-02 — the confirmation after POST /appointments." },
+
+  "reqSentReference": "Your reference: {reference}",
+  "@reqSentReference": { "description": "WIR-14 — what the user quotes to support.", "placeholders": { "reference": { "type": "String" } } },
+
+  "reqSentBody": "We will tell you as soon as they send a price. Nothing is charged yet.",
+  "@reqSentBody": { "description": "WIR-14 — says what happens next and that no money has moved." },
+
+  "reqSentAlready": "You had already sent this one, so we did not send it twice.",
+  "@reqSentAlready": { "description": "WIR-14 — shown when a retried submission matched an existing appointment." },
+
+  "reqQuoteTitle": "Your price",
+  "@reqQuoteTitle": { "description": "WIR-14 / FR-REQ-06 — the quote screen." },
+
+  "reqQuoteWaiting": "Your notary has not sent a price yet. We will let you know when they do.",
+  "@reqQuoteWaiting": { "description": "WIR-14 — a quote that has not arrived is not an error." },
+
+  "reqQuoteAccept": "Accept this price",
+  "@reqQuoteAccept": { "description": "WIR-14 — a separate, explicit action. Accepting is never folded into anything else." },
+
+  "reqQuoteAccepted": "Price accepted. We will take you to payment next.",
+  "@reqQuoteAccepted": { "description": "WIR-14 — says what follows, so payment does not arrive unannounced." },
+
+  "reqQuoteCancel": "Cancel this request",
+  "@reqQuoteCancel": { "description": "WIR-14 — the way out. Never a dead end (SF-26)." },
+
+  "reqCancelTitle": "Cancel this request?",
+  "@reqCancelTitle": { "description": "WIR-14 / SF-24 — the consequence is stated before the action." },
+
+  "reqCancelFree": "This one is free to cancel. Anything you have paid comes back as credit you can use on your next booking.",
+  "@reqCancelFree": { "description": "WIR-14 — credit, not a refund to the card. Saying \"refund\" would be wrong about where the money goes." },
+
+  "reqCancelFee": "Cancelling costs {amount}. You are not charged now — it is added to your next price.",
+  "@reqCancelFee": { "description": "WIR-14 — when matters as much as how much.", "placeholders": { "amount": { "type": "String" } } },
+
+  "reqCancelCredit": "{amount} of what you have paid comes back as credit for your next booking.",
+  "@reqCancelCredit": { "description": "WIR-14 — the wallet outcome, stated plainly.", "placeholders": { "amount": { "type": "String" } } },
+
+  "reqCancelConfirm": "Yes, cancel it",
+  "@reqCancelConfirm": { "description": "WIR-14 — the confirming action names what it does." },
+
+  "reqCancelDone": "Your request is cancelled.",
+  "@reqCancelDone": { "description": "WIR-14 — the outcome is confirmed, not left to be guessed at." },
+
+  "reqCancelReason": "Cancelled by the client from the app",
+  "@reqCancelReason": { "description": "WIR-14 — the reason sent to the server. Required by the API; never shown to the user." },
+
   "payHandoffTitle": "You're going to our payment page",
   "@payHandoffTitle": { "description": "REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong." },
 

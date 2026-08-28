@@ -80,6 +80,230 @@ abstract class _$RequestDraftController extends $AsyncNotifier<RequestDraft> {
   }
 }
 
+/// The booking transport (WIR-14). Reachable because of BEN-1.
+
+@ProviderFor(requestClient)
+const requestClientProvider = RequestClientProvider._();
+
+/// The booking transport (WIR-14). Reachable because of BEN-1.
+
+final class RequestClientProvider
+    extends $FunctionalProvider<RequestClient, RequestClient, RequestClient>
+    with $Provider<RequestClient> {
+  /// The booking transport (WIR-14). Reachable because of BEN-1.
+  const RequestClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'requestClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$requestClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<RequestClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  RequestClient create(Ref ref) {
+    return requestClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(RequestClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<RequestClient>(value),
+    );
+  }
+}
+
+String _$requestClientHash() => r'cd56d976325a830db7f18401c324ffcc094ffae8';
+
+/// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+///
+/// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+/// one ENP's price list beside another ENP's name.
+
+@ProviderFor(requestDocumentTypes)
+const requestDocumentTypesProvider = RequestDocumentTypesFamily._();
+
+/// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+///
+/// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+/// one ENP's price list beside another ENP's name.
+
+final class RequestDocumentTypesProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<RequestDocumentType>>,
+          List<RequestDocumentType>,
+          FutureOr<List<RequestDocumentType>>
+        >
+    with
+        $FutureModifier<List<RequestDocumentType>>,
+        $FutureProvider<List<RequestDocumentType>> {
+  /// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+  ///
+  /// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+  /// one ENP's price list beside another ENP's name.
+  const RequestDocumentTypesProvider._({
+    required RequestDocumentTypesFamily super.from,
+    required String? super.argument,
+  }) : super(
+         retry: null,
+         name: r'requestDocumentTypesProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$requestDocumentTypesHash();
+
+  @override
+  String toString() {
+    return r'requestDocumentTypesProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<List<RequestDocumentType>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<RequestDocumentType>> create(Ref ref) {
+    final argument = this.argument as String?;
+    return requestDocumentTypes(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is RequestDocumentTypesProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$requestDocumentTypesHash() =>
+    r'0e35e51bbc636e1d8f20398fe4cfc0464def4171';
+
+/// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+///
+/// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+/// one ENP's price list beside another ENP's name.
+
+final class RequestDocumentTypesFamily extends $Family
+    with
+        $FunctionalFamilyOverride<
+          FutureOr<List<RequestDocumentType>>,
+          String?
+        > {
+  const RequestDocumentTypesFamily._()
+    : super(
+        retry: null,
+        name: r'requestDocumentTypesProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+  ///
+  /// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+  /// one ENP's price list beside another ENP's name.
+
+  RequestDocumentTypesProvider call(String? enpId) =>
+      RequestDocumentTypesProvider._(argument: enpId, from: this);
+
+  @override
+  String toString() => r'requestDocumentTypesProvider';
+}
+
+/// Submits the wizard, once (WIR-14, FR-REQ-02).
+///
+/// The key is written to the draft **before** the request is sent, so an app killed
+/// mid-submission resumes knowing an attempt was made. That is the whole point: a key
+/// generated after a successful response would only ever exist when it was not needed.
+
+@ProviderFor(RequestSubmissionController)
+const requestSubmissionControllerProvider =
+    RequestSubmissionControllerProvider._();
+
+/// Submits the wizard, once (WIR-14, FR-REQ-02).
+///
+/// The key is written to the draft **before** the request is sent, so an app killed
+/// mid-submission resumes knowing an attempt was made. That is the whole point: a key
+/// generated after a successful response would only ever exist when it was not needed.
+final class RequestSubmissionControllerProvider
+    extends
+        $AsyncNotifierProvider<RequestSubmissionController, SubmittedRequest?> {
+  /// Submits the wizard, once (WIR-14, FR-REQ-02).
+  ///
+  /// The key is written to the draft **before** the request is sent, so an app killed
+  /// mid-submission resumes knowing an attempt was made. That is the whole point: a key
+  /// generated after a successful response would only ever exist when it was not needed.
+  const RequestSubmissionControllerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'requestSubmissionControllerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$requestSubmissionControllerHash();
+
+  @$internal
+  @override
+  RequestSubmissionController create() => RequestSubmissionController();
+}
+
+String _$requestSubmissionControllerHash() =>
+    r'3c9be24fe6537e46218e8769631721b520405863';
+
+/// Submits the wizard, once (WIR-14, FR-REQ-02).
+///
+/// The key is written to the draft **before** the request is sent, so an app killed
+/// mid-submission resumes knowing an attempt was made. That is the whole point: a key
+/// generated after a successful response would only ever exist when it was not needed.
+
+abstract class _$RequestSubmissionController
+    extends $AsyncNotifier<SubmittedRequest?> {
+  FutureOr<SubmittedRequest?> build();
+  @$mustCallSuper
+  @override
+  void runBuild() {
+    final created = build();
+    final ref =
+        this.ref as $Ref<AsyncValue<SubmittedRequest?>, SubmittedRequest?>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<SubmittedRequest?>, SubmittedRequest?>,
+              AsyncValue<SubmittedRequest?>,
+              Object?,
+              Object?
+            >;
+    element.handleValue(ref, created);
+  }
+}
+
 /// The notary directory transport (WIR-1). **A real one** — `GET /appointments/directory`
 /// carries `@AllowAnonymous()`, so `R-01` does not reach it.
 
@@ -415,4 +639,88 @@ abstract class _$RequestStepController extends $Notifier<RequestStep> {
             >;
     element.handleValue(ref, created);
   }
+}
+
+/// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+
+@ProviderFor(bookingQuote)
+const bookingQuoteProvider = BookingQuoteFamily._();
+
+/// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+
+final class BookingQuoteProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<BookingQuote?>,
+          BookingQuote?,
+          FutureOr<BookingQuote?>
+        >
+    with $FutureModifier<BookingQuote?>, $FutureProvider<BookingQuote?> {
+  /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+  const BookingQuoteProvider._({
+    required BookingQuoteFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'bookingQuoteProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$bookingQuoteHash();
+
+  @override
+  String toString() {
+    return r'bookingQuoteProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<BookingQuote?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<BookingQuote?> create(Ref ref) {
+    final argument = this.argument as String;
+    return bookingQuote(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is BookingQuoteProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$bookingQuoteHash() => r'8c04b459ef4284967453c5a664677ff447c4f4ff';
+
+/// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+
+final class BookingQuoteFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<BookingQuote?>, String> {
+  const BookingQuoteFamily._()
+    : super(
+        retry: null,
+        name: r'bookingQuoteProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+
+  BookingQuoteProvider call(String appointmentId) =>
+      BookingQuoteProvider._(argument: appointmentId, from: this);
+
+  @override
+  String toString() => r'bookingQuoteProvider';
 }

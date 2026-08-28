@@ -223,6 +223,18 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'request_quote',
+      path: AppRoutes.requestQuote,
+      gate: RouteGate.session,
+      // WIR-14 — the same topic as payment: the questions a user has here are about the
+      // price and what cancelling costs, which is what that topic answers.
+      helpTopic: 'payment',
+      // Outside the shell, like the wizard: this is a decision about money, and a bottom
+      // bar beside it invites the user to wander off mid-way.
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'request_payment',
       path: AppRoutes.requestPayment,
       gate: RouteGate.session,

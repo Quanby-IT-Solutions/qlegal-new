@@ -3,14 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
+import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 
 part 'request_wizard_route.g.dart';
@@ -44,6 +48,59 @@ class RequestDraftController extends _$RequestDraftController {
   Future<void> clear() async {
     state = const AsyncData(RequestDraft());
     await ref.read(draftStoreProvider).clear(draftId);
+  }
+}
+
+/// The booking transport (WIR-14). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+RequestClient requestClient(Ref ref) =>
+    HttpRequestClient(ref.watch(dioProvider));
+
+/// The chosen notary's priced document types (WIR-14, FR-REQ-01).
+///
+/// Keyed on the notary, because the prices are theirs: a single unkeyed provider would show
+/// one ENP's price list beside another ENP's name.
+@riverpod
+Future<List<RequestDocumentType>> requestDocumentTypes(
+  Ref ref,
+  String? enpId,
+) async {
+  if (enpId == null || enpId == RequestDraft.autoAssignedNotary) {
+    return const <RequestDocumentType>[];
+  }
+  return ref.read(requestClientProvider).documentTypes(enpId);
+}
+
+/// Submits the wizard, once (WIR-14, FR-REQ-02).
+///
+/// The key is written to the draft **before** the request is sent, so an app killed
+/// mid-submission resumes knowing an attempt was made. That is the whole point: a key
+/// generated after a successful response would only ever exist when it was not needed.
+@Riverpod(keepAlive: true)
+class RequestSubmissionController extends _$RequestSubmissionController {
+  @override
+  Future<SubmittedRequest?> build() async => null;
+
+  Future<void> submit() async {
+    if (state.isLoading && state.hasValue == false) return;
+    final RequestDraft? draft = ref.read(requestDraftControllerProvider).value;
+    if (draft == null) return;
+
+    final RequestDraft marked = draft.copyWith(
+      idempotencyKey: draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
+      wasSubmitted: true,
+    );
+    await ref.read(requestDraftControllerProvider.notifier).record(marked);
+
+    state = const AsyncValue<SubmittedRequest?>.loading();
+    state = await AsyncValue.guard<SubmittedRequest?>(
+      () => ref.read(requestClientProvider).submit(marked),
+    );
+    // The draft is cleared only once an appointment exists. Clearing it on failure would
+    // lose seven answers because one request timed out.
+    if (state.hasValue && state.value != null) {
+      await ref.read(requestDraftControllerProvider.notifier).clear();
+    }
   }
 }
 
@@ -125,8 +182,41 @@ class RequestWizardRoute extends ConsumerWidget {
                 NotaryDirectoryState.empty,
               );
 
+        // WIR-14 — the notary's price list, fetched once the notary is known and only on
+        // the step that shows it.
+        final AsyncValue<List<RequestDocumentType>> types =
+            step == RequestStep.review
+            ? ref.watch(requestDocumentTypesProvider(value.notaryId))
+            : const AsyncValue<List<RequestDocumentType>>.data(
+                <RequestDocumentType>[],
+              );
+        final AsyncValue<SubmittedRequest?> submission = ref.watch(
+          requestSubmissionControllerProvider,
+        );
+        final SubmittedRequest? sent = submission.value;
+
+        // The confirmation replaces the wizard rather than sitting on top of it: the draft
+        // is gone by now, so a Back into step 7 would land on an empty review.
+        if (sent != null) {
+          return Scaffold(
+            body: RequestSentScreen(
+              request: sent,
+              onDone: () {
+                ref.invalidate(requestSubmissionControllerProvider);
+                context.go(AppRoutes.home);
+              },
+            ),
+          );
+        }
+
         return Scaffold(
           body: RequestWizardScreen(
+            documentTypes: types.value ?? const <RequestDocumentType>[],
+            areTypesLoading: types.isLoading,
+            onTypesChanged: (List<String> ids) => ref
+                .read(requestDraftControllerProvider.notifier)
+                .record(value.copyWith(documentTypeIds: ids)),
+            isSubmitting: submission.isLoading,
             step: step,
             draft: value,
             notaries: directory.value?.notaries ?? const <NotaryOption>[],
@@ -151,13 +241,119 @@ class RequestWizardRoute extends ConsumerWidget {
                 ref.read(requestStepControllerProvider.notifier).goTo(next);
               }
             },
-            // REQ-2 owns payment. Until it registers a route the review step's action is
-            // inert rather than faked — the price is still shown, which is what FR-REQ-05
-            // requires of this ticket.
-            onConfirm: null,
+            // WIR-14 — real now. This creates the appointment; payment comes after the
+            // notary quotes, on the quote screen (`WN-078`).
+            onConfirm: () =>
+                ref.read(requestSubmissionControllerProvider.notifier).submit(),
           ),
         );
       },
     );
+  }
+}
+
+/// The notary's quote for one appointment (WIR-14, FR-REQ-06).
+@riverpod
+Future<BookingQuote?> bookingQuote(Ref ref, String appointmentId) async {
+  try {
+    return await ref.read(requestClientProvider).quote(appointmentId);
+  } on Object catch (error) {
+    // A quote the notary has not sent yet is a 404, which is *waiting*, not broken. Every
+    // other failure is still a failure and still surfaces.
+    if (failureOf(error)?.kind == FailureKind.notFound) return null;
+    rethrow;
+  }
+}
+
+/// The quote screen, wired (WIR-14, FR-REQ-06, FR-REQ-07).
+class BookingQuoteRoute extends ConsumerStatefulWidget {
+  const BookingQuoteRoute({
+    super.key,
+    required this.appointmentId,
+    required this.onBack,
+  });
+
+  final String appointmentId;
+  final VoidCallback onBack;
+
+  @override
+  ConsumerState<BookingQuoteRoute> createState() => _BookingQuoteRouteState();
+}
+
+class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
+  bool _isBusy = false;
+  bool _isAccepted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final AsyncValue<BookingQuote?> quote = ref.watch(
+      bookingQuoteProvider(widget.appointmentId),
+    );
+
+    return quote.when(
+      loading: () => Scaffold(body: QLoadingView.standard(context)),
+      error: (Object error, StackTrace _) => Scaffold(
+        body: QErrorView(
+          failure: FailureMapper.map(error),
+          onRetry: () =>
+              ref.invalidate(bookingQuoteProvider(widget.appointmentId)),
+        ),
+      ),
+      data: (BookingQuote? value) => Scaffold(
+        body: BookingQuoteScreen(
+          quote: value,
+          isBusy: _isBusy,
+          isAccepted: _isAccepted,
+          onAccept: _accept,
+          onCancel: _cancel,
+          onBack: widget.onBack,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _accept() async {
+    setState(() => _isBusy = true);
+    try {
+      await ref.read(requestClientProvider).acceptQuote(widget.appointmentId);
+      if (mounted) setState(() => _isAccepted = true);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  /// Cancels, **after** stating the cost.
+  ///
+  /// The preview is fetched first and the dialog is not shown without it: SF-24's rule is
+  /// that the consequence precedes the action, and a confirmation offered while the cost is
+  /// still unknown is the failure that rule exists to prevent. A preview that cannot be
+  /// fetched therefore cancels nothing.
+  Future<void> _cancel() async {
+    final AppL10n l10n = context.l10n;
+    setState(() => _isBusy = true);
+    try {
+      final CancelPreview preview = await ref
+          .read(requestClientProvider)
+          .cancelPreview(widget.appointmentId);
+      if (!mounted) return;
+      final bool confirmed = await QConfirmationDialog.show(
+        context,
+        title: l10n.reqCancelTitle,
+        consequence: BookingQuoteScreen.consequenceOf(l10n, preview),
+        confirmLabel: l10n.reqCancelConfirm,
+        cancelLabel: l10n.commonCancel,
+      );
+      if (!confirmed || !mounted) return;
+      await ref
+          .read(requestClientProvider)
+          .cancel(widget.appointmentId, reason: l10n.reqCancelReason);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.reqCancelDone)));
+      widget.onBack();
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 }

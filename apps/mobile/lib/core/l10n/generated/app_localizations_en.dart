@@ -1663,6 +1663,86 @@ class AppL10nEn extends AppL10n {
   String get reqReviewConfirm => 'Continue to payment';
 
   @override
+  String get reqTypesTitle => 'What do you need notarised?';
+
+  @override
+  String get reqTypesBody => 'Pick each one. Your notary sets these prices.';
+
+  @override
+  String reqTypesPrice(String amount) {
+    return '$amount';
+  }
+
+  @override
+  String get reqTypesNone =>
+      'This notary has not listed anything yet. Please pick another, or ask us and we will help.';
+
+  @override
+  String get reqTypesRequired => 'Pick at least one thing to notarise';
+
+  @override
+  String get reqReviewSend => 'Send request';
+
+  @override
+  String get reqSentTitle => 'Your request is with the notary';
+
+  @override
+  String reqSentReference(String reference) {
+    return 'Your reference: $reference';
+  }
+
+  @override
+  String get reqSentBody =>
+      'We will tell you as soon as they send a price. Nothing is charged yet.';
+
+  @override
+  String get reqSentAlready =>
+      'You had already sent this one, so we did not send it twice.';
+
+  @override
+  String get reqQuoteTitle => 'Your price';
+
+  @override
+  String get reqQuoteWaiting =>
+      'Your notary has not sent a price yet. We will let you know when they do.';
+
+  @override
+  String get reqQuoteAccept => 'Accept this price';
+
+  @override
+  String get reqQuoteAccepted =>
+      'Price accepted. We will take you to payment next.';
+
+  @override
+  String get reqQuoteCancel => 'Cancel this request';
+
+  @override
+  String get reqCancelTitle => 'Cancel this request?';
+
+  @override
+  String get reqCancelFree =>
+      'This one is free to cancel. Anything you have paid comes back as credit you can use on your next booking.';
+
+  @override
+  String reqCancelFee(String amount) {
+    return 'Cancelling costs $amount. You are not charged now — it is added to your next price.';
+  }
+
+  @override
+  String reqCancelCredit(String amount) {
+    return '$amount of what you have paid comes back as credit for your next booking.';
+  }
+
+  @override
+  String get reqCancelConfirm => 'Yes, cancel it';
+
+  @override
+  String get reqCancelDone => 'Your request is cancelled.';
+
+  @override
+  String get reqCancelReason => 'Cancelled by the client from the app';
+
+  @override
   String get payHandoffTitle => 'You\'re going to our payment page';
 
   @override
@@ -4491,6 +4571,89 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewConfirm => '«Çôñţîñûé ţô páÿméñţ ng ang mga»';
+
+  @override
+  String get reqTypesTitle => '«Ŵĥáţ ðô ÿôû ñééð ñôţářîšéð? ng ang mga»';
+
+  @override
+  String get reqTypesBody =>
+      '«Pîçķ éáçĥ ôñé. Ÿôûř ñôţářÿ šéţš ţĥéšé přîçéš. ng ang mga sa ay at»';
+
+  @override
+  String reqTypesPrice(String amount) {
+    return '$amount';
+  }
+
+  @override
+  String get reqTypesNone =>
+      '«Ţĥîš ñôţářÿ ĥáš ñôţ ļîšţéð áñÿţĥîñğ ÿéţ. Pļéášé pîçķ áñôţĥéř, ôř ášķ ûš áñð ŵé ŵîļļ ĥéļp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqTypesRequired =>
+      '«Pîçķ áţ ļéášţ ôñé ţĥîñğ ţô ñôţářîšé ng ang mga sa»';
+
+  @override
+  String get reqReviewSend => '«Šéñð řéqûéšţ ng ang»';
+
+  @override
+  String get reqSentTitle => '«Ÿôûř řéqûéšţ îš ŵîţĥ ţĥé ñôţářÿ ng ang mga sa»';
+
+  @override
+  String reqSentReference(String reference) {
+    return '«Ÿôûř řéféřéñçé: $reference ng ang»';
+  }
+
+  @override
+  String get reqSentBody =>
+      '«Ŵé ŵîļļ ţéļļ ÿôû áš šôôñ áš ţĥéÿ šéñð á přîçé. Ñôţĥîñğ îš çĥářğéð ÿéţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqSentAlready =>
+      '«Ÿôû ĥáð áļřéáðÿ šéñţ ţĥîš ôñé, šô ŵé ðîð ñôţ šéñð îţ ţŵîçé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteTitle => '«Ÿôûř přîçé ng ang»';
+
+  @override
+  String get reqQuoteWaiting =>
+      '«Ÿôûř ñôţářÿ ĥáš ñôţ šéñţ á přîçé ÿéţ. Ŵé ŵîļļ ļéţ ÿôû ķñôŵ ŵĥéñ ţĥéÿ ðô. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteAccept => '«Áççépţ ţĥîš přîçé ng ang»';
+
+  @override
+  String get reqQuoteAccepted =>
+      '«Přîçé áççépţéð. Ŵé ŵîļļ ţáķé ÿôû ţô páÿméñţ ñéxţ. ng ang mga sa ay at»';
+
+  @override
+  String get reqQuoteCancel => '«Çáñçéļ ţĥîš řéqûéšţ ng ang mga»';
+
+  @override
+  String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
+
+  @override
+  String get reqCancelFree =>
+      '«Ţĥîš ôñé îš fřéé ţô çáñçéļ. Áñÿţĥîñğ ÿôû ĥávé páîð çôméš báçķ áš çřéðîţ ÿôû çáñ ûšé ôñ ÿôûř ñéxţ bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String reqCancelFee(String amount) {
+    return '«Çáñçéļļîñğ çôšţš $amount. Ÿôû ářé ñôţ çĥářğéð ñôŵ — îţ îš áððéð ţô ÿôûř ñéxţ přîçé. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String reqCancelCredit(String amount) {
+    return '«$amount ôf ŵĥáţ ÿôû ĥávé páîð çôméš báçķ áš çřéðîţ fôř ÿôûř ñéxţ bôôķîñğ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqCancelConfirm => '«Ÿéš, çáñçéļ îţ ng ang»';
+
+  @override
+  String get reqCancelDone => '«Ÿôûř řéqûéšţ îš çáñçéļļéð. ng ang mga»';
+
+  @override
+  String get reqCancelReason =>
+      '«Çáñçéļļéð bÿ ţĥé çļîéñţ fřôm ţĥé ápp ng ang mga sa ay»';
 
   @override
   String get payHandoffTitle =>

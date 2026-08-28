@@ -731,6 +731,13 @@ void main() {
     });
 
     testWidgets('no price means no payment', (WidgetTester tester) async {
+      // **The gate moved; it did not go away** (WIR-14, `WN-078`). A quote does not exist
+      // until the notary sends one, which cannot happen before the appointment is created,
+      // so gating *submission* on a price gated it on something that can never be true on
+      // this screen. The absolute rule — no full breakdown, no payment — now sits on the
+      // quote screen, which is the screen that actually precedes payment. Here the review
+      // step still says the price is coming, and still refuses to submit until the user
+      // has said what they want notarised.
       int confirmed = 0;
       await tester.pumpWidget(
         wizard(step: RequestStep.review, onConfirm: () => confirmed++),
@@ -740,7 +747,7 @@ void main() {
       expect(
         find.text("We'll show the full price before you pay."),
         findsWidgets,
-        reason: "shown on the card and as the action's disabled reason",
+        reason: 'the promise is still made, and WIR-14 is what keeps it',
       );
       final FilledButton action = tester.widget<FilledButton>(
         find.byType(FilledButton).first,
@@ -748,11 +755,31 @@ void main() {
       expect(
         action.onPressed,
         isNull,
-        reason:
-            'a Continue leading to a payment screen with an unknown total is the trick '
-            'FR-REQ-05 exists to prevent',
+        reason: 'nothing picked to notarise, so there is nothing to ask for',
       );
       expect(confirmed, 0);
+    });
+
+    testWidgets('picking what to notarise is what unlocks it', (
+      WidgetTester tester,
+    ) async {
+      int confirmed = 0;
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.review,
+          draft: filled.copyWith(documentTypeIds: <String>['dt-1']),
+          onConfirm: () => confirmed++,
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pump();
+      expect(
+        confirmed,
+        1,
+        reason: 'the request is sent; payment is a later, separate screen',
+      );
     });
 
     test('the total is the server\'s number, not the client\'s arithmetic', () {

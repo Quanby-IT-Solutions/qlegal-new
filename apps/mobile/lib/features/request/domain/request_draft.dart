@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -86,7 +87,19 @@ class RequestDraft {
     this.signers = const <AdditionalSigner>[],
     this.scheduledAt,
     this.isOnDemand = false,
+    this.documentTypeIds = const <String>[],
+    this.bookingDocumentIds = const <String>[],
+    this.bookingInviteToken,
+    this.idempotencyKey,
+    this.wasSubmitted = false,
   });
+
+  /// Recorded when the directory offers no choice — see REQ-1's notary step. Not an ENP id,
+  /// and WIR-14 refuses to submit with it: there is no auto-assignment route.
+  static const String autoAssignedNotary = 'auto';
+
+  /// `CreateAppointmentSchema`'s own default, sent explicitly (`WN-077`).
+  static const int defaultDurationMinutes = 60;
 
   final String? documentId;
   final String? documentTitle;
@@ -104,6 +117,28 @@ class RequestDraft {
   final DateTime? scheduledAt;
 
   final bool isOnDemand;
+
+  /// The notary's own priced document types the user picked (`documentTypeIds`, 1..10).
+  final List<String> documentTypeIds;
+
+  /// `fileObjectId`s from WIR-12's upload (`bookingDocuments`, 1..20).
+  final List<String> bookingDocumentIds;
+
+  /// Present when the wizard was entered from an ENP's share link (WIR-5).
+  final String? bookingInviteToken;
+
+  /// Generated once per draft, before the first submission, and persisted with it.
+  ///
+  /// Its purpose is to survive the app being killed mid-submission: a key regenerated on
+  /// relaunch would identify the retry as a new request, which is the one case it exists
+  /// to cover.
+  final String? idempotencyKey;
+
+  /// Whether a submission has already been attempted with [idempotencyKey].
+  ///
+  /// Set **before** the request is sent, not after: an attempt whose outcome is unknown is
+  /// precisely the one that must not be repeated blindly.
+  final bool wasSubmitted;
 
   /// Whether [step] has everything it needs.
   ///
@@ -143,6 +178,11 @@ class RequestDraft {
     List<AdditionalSigner>? signers,
     DateTime? scheduledAt,
     bool? isOnDemand,
+    List<String>? documentTypeIds,
+    List<String>? bookingDocumentIds,
+    String? bookingInviteToken,
+    String? idempotencyKey,
+    bool? wasSubmitted,
   }) => RequestDraft(
     documentId: documentId ?? this.documentId,
     documentTitle: documentTitle ?? this.documentTitle,
@@ -153,6 +193,11 @@ class RequestDraft {
     signers: signers ?? this.signers,
     scheduledAt: scheduledAt ?? this.scheduledAt,
     isOnDemand: isOnDemand ?? this.isOnDemand,
+    documentTypeIds: documentTypeIds ?? this.documentTypeIds,
+    bookingDocumentIds: bookingDocumentIds ?? this.bookingDocumentIds,
+    bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
+    idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+    wasSubmitted: wasSubmitted ?? this.wasSubmitted,
   );
 
   /// Choosing a scheduled time clears on-demand, and vice versa.
@@ -170,6 +215,11 @@ class RequestDraft {
     signers: signers,
     scheduledAt: when,
     isOnDemand: false,
+    documentTypeIds: documentTypeIds,
+    bookingDocumentIds: bookingDocumentIds,
+    bookingInviteToken: bookingInviteToken,
+    idempotencyKey: idempotencyKey,
+    wasSubmitted: wasSubmitted,
   );
 
   RequestDraft asOnDemand() => RequestDraft(
@@ -182,6 +232,11 @@ class RequestDraft {
     signers: signers,
     scheduledAt: null,
     isOnDemand: true,
+    documentTypeIds: documentTypeIds,
+    bookingDocumentIds: bookingDocumentIds,
+    bookingInviteToken: bookingInviteToken,
+    idempotencyKey: idempotencyKey,
+    wasSubmitted: wasSubmitted,
   );
 
   /// Adds a signer, refusing a duplicate address.
@@ -208,6 +263,11 @@ class RequestDraft {
       'signers': signers.map((AdditionalSigner s) => s.toJson()).toList(),
       'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
       'isOnDemand': isOnDemand,
+      'documentTypeIds': documentTypeIds,
+      'bookingDocumentIds': bookingDocumentIds,
+      'bookingInviteToken': bookingInviteToken,
+      'idempotencyKey': idempotencyKey,
+      'wasSubmitted': wasSubmitted,
     }),
   };
 
@@ -238,9 +298,33 @@ class RequestDraft {
         ],
         scheduledAt: DateTime.tryParse(decoded['scheduledAt'] as String? ?? ''),
         isOnDemand: decoded['isOnDemand'] == true,
+        documentTypeIds: _strings(decoded['documentTypeIds']),
+        bookingDocumentIds: _strings(decoded['bookingDocumentIds']),
+        bookingInviteToken: decoded['bookingInviteToken'] as String?,
+        idempotencyKey: decoded['idempotencyKey'] as String?,
+        wasSubmitted: decoded['wasSubmitted'] == true,
       );
     } on FormatException {
       return const RequestDraft();
     }
+  }
+
+  /// A persisted list of ids, ignoring anything that is not one.
+  static List<String> _strings(Object? raw) => raw is List
+      ? raw.whereType<String>().where((String v) => v.isNotEmpty).toList()
+      : const <String>[];
+
+  /// A fresh idempotency key.
+  ///
+  /// `Random.secure()`, not the default generator: the key is what distinguishes one user's
+  /// resubmitted booking from another's, and a predictable sequence lets two devices that
+  /// launched together generate the same one.
+  static String newIdempotencyKey({math.Random? random}) {
+    final math.Random rng = random ?? math.Random.secure();
+    final StringBuffer out = StringBuffer();
+    for (int i = 0; i < 16; i++) {
+      out.write(rng.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return out.toString();
   }
 }
