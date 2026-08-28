@@ -18,7 +18,7 @@ The Standard Definition of Done is **§3 of `docs/TICKETS.md`** and applies unch
 
 | Epic key | Label | Where the work happens | Note |
 |---|---|---|---|
-| `BEN` | Backend enablement | `apps/backend`, `packages/auth`, `packages/db` | Five changes on the server. **BEN-1 unblocks seventeen mobile tickets on its own.** |
+| `BEN` | Backend enablement | `apps/backend`, `packages/auth`, `packages/db` | Six changes on the server. **BEN-1 unblocks seventeen mobile tickets on its own; BEN-6 is the one that unblocks onboarding at all.** |
 | `WIR` | Mobile wiring | `apps/mobile` | Replacing a refusing seam with a real client. Screens, validation, error handling and offline behaviour already exist. |
 
 ---
@@ -72,6 +72,7 @@ They need nothing from anyone.
 | 23 | **BEN-3** Data-subject rights and consent records → **WIR-22** | |
 | 24 | **BEN-4** Minimum app version → **WIR-23** | |
 | 25 | **BEN-5** Resumable upload → **WIR-24** | |
+| 26 | **BEN-6** Onboarding account creation → **WIR-25** | **Sequenced first within this wave.** Until it lands no user reaches Annex A screen 6, so every ticket behind onboarding is theoretical. |
 
 ### Sequencing rules
 
@@ -190,6 +191,34 @@ The client-side contract this must satisfy already exists and was submitted at A
 **Definition of done:** Standard + an interrupted-and-resumed upload of a file larger than one chunk.
 **Dependencies:** BEN-1.
 **Screen reference:** `mock_doc_add.png` — proposed design (the UI already exists)
+
+---
+
+**Title:** [BEN-6] Onboarding account creation and session issuance
+**Epic:** `BEN`
+**TOR references:** FR-ON-05, FR-ON-06; FR-AU-08; INT-02; TOR Sec. 3.5
+**Problem / context:** **Onboarding cannot create the account it spends five screens collecting details for, so no user reaches Annex A screen 6.** This was missed by the audit that produced this document — `EmailRegistrar` appears in no other ticket here — and was found from the running app, where submitting an address returns "Something unexpected happened" (`WN-088`).
+
+Searched, not assumed. `POST /email/verification/request` reads `session.user?.id` and returns a zeroed result without one — it verifies a **signed-in** user's address. No `@AllowAnonymous` route anywhere accepts an email. `packages/auth/src/config.ts` registers `authCookieCleanupPlugin`, `bearer` and `openAPI` — **no `emailOTP`, no `magicLink`**, so there is no passwordless sign-up. The only account-creating route in the system is Better Auth's `POST /api/v1/auth/sign-up/email`, which requires `{ email, password, name }`.
+
+**And onboarding collects no credential** — `grep -rn "password\|passcode" apps/mobile/lib/features/onboarding` returns nothing across all twenty screens. That is not a client omission: **AUTH-1 specifies this flow as passwordless** — "this ticket is sequenced before ONB-6 because **email verification issues a session**", and FR-AU-08 forbids credentials on the device. The client is built to the specification. The server half was scoped to the Client's backend team at AUTH-1 ("**Out of scope:** backend token endpoints — coordinate per Sec. 3.5") and has not landed.
+**User story:** As a new user, I want giving my email to actually start my account, so that the verification code the next screen asks me for is one I have been sent.
+**Acceptance criteria:**
+- *Given* an address with no account, *when* submitted anonymously, *then* a pending account is created and the verification OTP is sent — the trigger ONB-5 AC 4 requires.
+- *Given* an address that already has an account, *when* submitted, *then* the response is **distinguishable from a failure** and carries Better Auth's own `USER_ALREADY_EXISTS`. ONB-5 AC 3 routes it to sign-in with the address pre-filled, so it must arrive as an outcome, not a 500.
+- *Given* a pending account, *when* created, *then* it holds **no password** — a credential the user did not choose is one they cannot recover, and FR-AU-08 forbids one on the device either way.
+- *Given* successful verification (ONB-6), *when* the OTP is accepted, *then* the response issues a session token in the **`set-auth-token`** header, satisfying AUTH-1's "email verification issues a session".
+- *Given* an **unverified** pending account, *when* it presents its token, *then* it reaches the onboarding routes **and nothing else** — an anonymous caller must not be able to mint a live session for an address they do not own.
+- *Given* repeated anonymous calls, *when* they arrive, *then* they are rate-limited per address and per IP. This route creates rows and sends mail on an unauthenticated request; without a limit it is both a spam relay and an enumeration oracle.
+- *Given* a pending account never verified, *when* it expires, *then* it is reaped — a half-finished onboarding must not leave a permanent row holding an address hostage.
+**In scope:** The anonymous creation route; OTP dispatch on creation; scoped token issuance on verification; rate limiting; expiry of unverified pending accounts.
+**Out of scope:** Sign-in (exists), MFA (AUTH-2), recovery (AUTH-3). **Adding a password step to onboarding is out of scope and contradicts AUTH-1** — it is recorded here so it is rejected deliberately rather than proposed again.
+**Technical notes:** The enumeration trade-off is **already decided by ONB-5 AC 3** — "routed to sign-in with the address pre-filled … never a bare error" cannot be satisfied without telling an anonymous caller whether an address is registered. Rate-limit it; do not resolve it by making the duplicate response opaque, which would break an approved criterion.
+
+The client contract this must satisfy already exists: `docs/governance/auth-1-client-interface.md`. The mobile side is one provider binding (WIR-25) — `EmailRegistrar`, its sealed outcomes and `DuplicateAccountSignal` are built and tested against a refusing seam.
+**Definition of done:** Standard + a mobile build completing Annex A screens 5 → 6 → 7 against the real server, and a rate-limit test.
+**Dependencies:** BEN-1 (the token is a bearer token).
+**Screen reference:** — (no UI)
 
 ---
 
@@ -670,16 +699,36 @@ The client-side contract this must satisfy already exists and was submitted at A
 
 ---
 
+**Title:** [WIR-25] Onboarding account creation
+**Epic:** `WIR`
+**TOR references:** FR-ON-05, FR-ON-06
+**Problem / context:** `your_email_route.dart` binds `UnavailableEmailRegistrar`, so Annex A screen 5 refuses every address and no user has ever reached screen 6. The screen, its validation, its duplicate-routing shape and its error surface are built and tested; the seam has nothing to call until BEN-6 lands.
+**User story:** As a new user, I want the address I typed to actually start my account, so that onboarding continues instead of stopping at step 5.
+**Acceptance criteria:**
+- *Given* a new address, *when* submitted, *then* `HttpEmailRegistrar` returns `EmailAccepted` and the flow advances to ONB-6 — with the token persisted through AUTH-1's store, because ONB-6's routes are session-bound.
+- *Given* a registered address, *when* submitted, *then* `DuplicateAccountSignal` recognises the server's own `USER_ALREADY_EXISTS` and the screen offers sign-in pre-filled — **`EmailAlreadyRegistered`, never `EmailSubmissionFailed`** (ONB-5 AC 3).
+- *Given* an outage, *when* it occurs, *then* the existing failure surface is unchanged — including the reveal fixed in `WN-088`.
+- *Given* the refusal test, *when* the seam is replaced, *then* it becomes the wiring test rather than being deleted (sequencing rule 2).
+**In scope:** `HttpEmailRegistrar`; the provider binding; session persistence on acceptance.
+**Out of scope:** The route itself (BEN-6). ONB-6's verifier, already wired at WIR-8.
+**Technical notes:** `UnavailableEmailRegistrar` returns `FailureKind.unknown`, which renders as "Something unexpected happened" — accurate about the symptom, misleading about the cause. It stays that way until BEN-6 lands: the alternative is copy that explains a gap the user cannot act on, and `WN-088` records why the seam keeps refusing rather than being softened.
+**Definition of done:** Standard + Annex A screens 5 → 6 → 7 completed against the real server on both platforms.
+**Dependencies:** **BEN-6**, WIR-1 (session store); ONB-5, ONB-6 (built).
+**Screen reference:** `05-your-email.png` — Annex A — approved screen (binding design reference)
+
+---
+
 ## 4. Coverage check
 
 | Check | Result |
 |---|---|
-| Tickets defined | **29** (5 `BEN`, 24 `WIR`) |
-| Tickets in the numbered build sequence | 29 of 29, no gaps, no duplicates |
+| Tickets defined | **31** (6 `BEN`, 25 `WIR`) |
+| Tickets in the numbered build sequence | 31 of 31, no gaps, no duplicates |
 | Tickets needing **nothing** from anyone | 5 (WIR-1..WIR-5) |
 | Tickets unblocked by **BEN-1 alone** | 15 |
-| Refusing seams replaced when all 29 land | 17 |
+| Refusing seams replaced when all 31 land | 18 |
 | Backend routes newly used | 60+ of the 437 published |
+| Tickets blocking **every** user's first run | 1 (BEN-6 → WIR-25) |
 
 ## 5. What these tickets deliberately do **not** do
 
@@ -692,4 +741,12 @@ The client-side contract this must satisfy already exists and was submitted at A
   intent (b) is a distinct e-signature service. Building on it would be assuming the answer
   `FR-SGN-01` forbids.
 * **They do not change any approved screen.** Every one of these tickets fills a screen that
-  already exists and is already signed off against its annex.
+  already exists and is already signed off against its annex. **BEN-6 names the pressure to
+  break this rule and rejects it**: adding a password step to onboarding would make screen 5
+  work today and would contradict AUTH-1, which specifies the flow as passwordless.
+
+**One correction to this document.** BEN-6 and WIR-25 were added after it was first written.
+The original audit walked the backend outward and matched routes to seams, so it never asked
+the question that had no route to find: *what creates the account?* Onboarding — the one flow
+every user takes, and the only one whose absence stops all the others — was the gap it missed.
+Found from the running app, not from the source (`WN-088`).
