@@ -3963,3 +3963,56 @@ Two things this does **not** change:
 There is now headroom to restore the poses to a sharper encode — they sit at 400px against
 screens that draw them at up to 900px on a 3× display. That is the Client's call, not a
 change to make silently while their attention is elsewhere.
+
+---
+
+## WN-088 — ONB-5: onboarding cannot create the account it is collecting details for
+
+Reported from the running app: an address typed into Annex A screen 5 returned **"Something
+unexpected happened."** That copy was accurate about the symptom and misleading about the
+cause. The cause is not a fault; it is an absence.
+
+`your_email_route.dart` still binds `UnavailableEmailRegistrar`, which returns
+`FailureKind.unknown` by design. WIR-8 wired the *verifier* (ONB-6 polling) and never the
+*registrar* (ONB-5 submission), and the backend audit that produced `UTILIZE-TICKETS.md`
+did not raise a ticket for it — `EmailRegistrar` appears nowhere in that document.
+
+**It was not wired because there is nothing to wire it to.** Searched, not assumed:
+
+* `POST /email/verification/request` reads `session.user?.id` and returns a zeroed result
+  without one. It verifies a **signed-in user's** address; it does not accept a bare one.
+* No anonymous route accepts an email. `@AllowAnonymous` appears on home, tickets, payment
+  webhooks, enterprise intake, firm-client invite, ENP document types and commission
+  verification — none of them registration or availability.
+* `packages/auth/src/config.ts` registers `authCookieCleanupPlugin`, `bearer` and `openAPI`.
+  **No `emailOTP`, no `magicLink`.** There is no passwordless sign-up.
+* The one account-creating route in the system is Better Auth's `POST
+  /api/v1/auth/sign-up/email`, which requires `{ email, password, name }`.
+
+**And onboarding never collects a credential.** `grep -rn "password\|passcode"
+lib/features/onboarding` returns nothing across all twenty screens. So a user completing
+onboarding today would hold an account they could never sign in to — which is why this is a
+flow gap and not a missing HTTP call.
+
+Three ways out, and the choice is the Client's because each changes something already
+approved:
+
+1. **A backend route** that takes an email, creates the pending account and sends the
+   verification mail — the shape ONB-5 AC 4 was written against, and the only one that
+   leaves Annex A untouched.
+2. **A credential step in onboarding**, between screens 5 and 6. Changes the approved flow
+   and adds a screen Annex A does not contain.
+3. **Route ONB-5 into `/register`** with name and email pre-filled. Cheapest, and it
+   abandons the guided flow at its fifth step for the form it was built to replace.
+
+**What was not done, deliberately.** Calling `sign-up/email` with a client-generated
+password would make the screen advance today. It would also mint a credential the user does
+not know, cannot recover, and did not choose — an insecure client-side substitute for a
+backend gap, which sequencing rule 3 prohibits by name. The seam keeps refusing.
+
+**One half of the report was a defect and is fixed.** The failure card rendered 161pt below
+a 667pt viewport: `QFormLayout` scrolls its children above the pinned action, so the
+explanation existed and the user never saw it — they tapped Continue and nothing appeared to
+happen. `QErrorView` is already a live region, so a screen-reader user was told; the sighted
+user was not. The card is now scrolled into view when it arrives, and a test at the smallest
+supported screen asserts it lands inside the viewport.

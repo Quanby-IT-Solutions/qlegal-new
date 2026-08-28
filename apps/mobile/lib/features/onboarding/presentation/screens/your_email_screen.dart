@@ -62,6 +62,14 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
   bool _submitted = false;
   bool _busy = false;
 
+  /// Anchors the failure card so it can be scrolled to when it appears.
+  ///
+  /// `QFormLayout` scrolls its children above a pinned action, and on a phone the card
+  /// lands below the fold — the user taps Continue, nothing visibly changes, and the
+  /// explanation is off-screen. `QErrorView` is already a live region, so a screen-reader
+  /// user hears it; this is the sighted half of the same guarantee (SF-26, SF-30).
+  final GlobalKey _failureAnchor = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -117,7 +125,25 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
         );
       case EmailSubmissionFailed(:final QFailure failure):
         setState(() => _failure = failure);
+        _revealFailure();
     }
+  }
+
+  /// Brings the failure card into view on the frame after it is built.
+  ///
+  /// Scheduled rather than called inline: the card does not exist until `setState` has
+  /// rebuilt, so its context has no render object to scroll to yet.
+  void _revealFailure() {
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      final BuildContext? anchor = _failureAnchor.currentContext;
+      if (anchor == null || !mounted) return;
+      Scrollable.ensureVisible(
+        anchor,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   @override
@@ -215,7 +241,11 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
 
                     if (_failure != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.md),
-                      QErrorView(failure: _failure!, onRetry: _submit),
+                      QErrorView(
+                        key: _failureAnchor,
+                        failure: _failure!,
+                        onRetry: _submit,
+                      ),
                     ],
 
                     const SizedBox(height: AppSpacing.lg),

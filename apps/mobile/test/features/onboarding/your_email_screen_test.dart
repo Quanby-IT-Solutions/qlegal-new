@@ -336,6 +336,42 @@ void main() {
       },
     );
 
+    testWidgets('the failure card is scrolled into view, not left below the fold', (
+      WidgetTester tester,
+    ) async {
+      // Found on device: the user typed an address, tapped Continue, and the explanation
+      // rendered under the pinned action where they never saw it. `QFormLayout` scrolls
+      // its children, so the card was reachable — but only by a user who knew to look.
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String _) async =>
+              EmailSubmission.failed(FailureMapper.of(FailureKind.server)),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      final Rect card = tester.getRect(find.byType(QErrorView));
+      expect(
+        card.top,
+        greaterThanOrEqualTo(0.0),
+        reason: 'the failure card is above the top of the viewport',
+      );
+      expect(
+        card.bottom,
+        lessThanOrEqualTo(kSmallestSupportedScreen.height),
+        reason:
+            'the failure card renders below the fold — the user is told nothing they can '
+            'see',
+      );
+    });
+
     test('the shipped registrar refuses rather than pretending', () async {
       const EmailRegistrar shipped = UnavailableEmailRegistrar();
       final EmailSubmission result = await shipped.submit('juan@example.ph');
