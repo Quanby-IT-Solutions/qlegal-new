@@ -3717,6 +3717,19 @@ rather than hundreds, would be sharp at every density instead of soft at 3×, an
 decode as paths rather than as 38 raster frames on the first screen a user ever sees. Until
 then this pose is provisional, and the remaining eight should not be delivered this way.
 
+**The frame is 16:9; Qee is not.** Measured from the alpha channel, the character occupies
+**50.2%** of the frame's width and **95.9%** of its height — the export carries wide empty
+margins either side. Fitting the *frame* to the slot therefore drew him at half the width
+the slot implied: against Annex A screen 1, where the owl spans **78.8%** of the screen,
+the first build rendered him at about 28%. The slot now scales the frame until the
+*character* fills the slot and clips the margins, which measures at 77.8% — within one
+point of the reference. The slot itself stays the square the other eight screens reserve,
+so the overflow is a paint concern and never a layout one; making it full-width instead
+broke eight screens that place the mascot inside a horizontal flex.
+
+Both fractions and the resulting geometry are asserted, so a future export with different
+margins fails loudly rather than quietly shrinking Qee again.
+
 Two decisions taken while wiring it, both testable:
 
 * **Availability is per pose.** One global flag would have meant nine screens waiting on the

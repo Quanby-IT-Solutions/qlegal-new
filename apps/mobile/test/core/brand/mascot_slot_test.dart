@@ -7,6 +7,7 @@ import 'package:lottie/lottie.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
+import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 /// Qee, as Lottie (DES-10, DES-11, SF-09, open item #13).
 void main() {
@@ -66,6 +67,56 @@ void main() {
       for (final QeePose pose in QeePose.values) {
         expect(pose.assetPath, endsWith('.json'), reason: pose.name);
       }
+    });
+  });
+
+  group('MASCOT-T06 — Qee is the size Annex A draws him', () {
+    testWidgets('he fills the slot, not the empty canvas around him', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        slot(QeePose.waving, height: WelcomeScreen.mascotHeight),
+      );
+      await tester.pump();
+
+      // The frame is scaled until the *character* fills the slot; its empty margins
+      // overflow and are clipped. Fitting the frame instead drew him at half the width
+      // the slot implied — a third of Annex A's owl (`WN-084`).
+      final Size frame = tester.getSize(find.byType(LottieBuilder));
+      final double qeeWidth = frame.width * QMascotSlot.frameFillWidth;
+
+      expect(
+        qeeWidth / 390,
+        closeTo(0.788, 0.03),
+        reason:
+            'Annex A screen 1 draws Qee at 78.8% of the screen width; measured from the '
+            'reference, not estimated',
+      );
+      // And the slot itself stays the square the other eight screens reserve, so the
+      // overflow is a paint concern and never a layout one.
+      expect(
+        tester.getSize(find.byType(QMascotSlot)).width,
+        WelcomeScreen.mascotHeight,
+      );
+    });
+
+    testWidgets('the overflowing margins are clipped, not drawn', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      // Without the clip the frame would paint 604pt wide inside a 220pt box, over
+      // whatever sits beside it.
+      expect(
+        find.ancestor(
+          of: find.byType(LottieBuilder),
+          matching: find.byType(ClipRect),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

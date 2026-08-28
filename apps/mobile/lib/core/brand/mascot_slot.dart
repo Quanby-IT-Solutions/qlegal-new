@@ -87,6 +87,20 @@ class QMascotSlot extends StatelessWidget {
   /// DES-11 via FND-3. Most poses are decorative; [QeePose.headTurn] is not.
   final QImageSemantics semantics;
 
+  /// How much of a delivered frame the character actually occupies.
+  ///
+  /// Measured from the alpha channel of `qee-waving`, not guessed: the owl spans **50.2%**
+  /// of the frame's width and **95.9%** of its height, because the export is 16:9 with wide
+  /// empty margins either side. Fitting the *frame* to a box therefore draws the character
+  /// at half the size the box implies, which is precisely how it arrived looking tiny.
+  ///
+  /// The slot compensates by sizing to the character rather than to the canvas around it.
+  static const double frameFillWidth = 0.502;
+  static const double frameFillHeight = 0.959;
+
+  /// The delivered frames' aspect ratio (16:9).
+  static const double frameAspect = 16 / 9;
+
   @override
   Widget build(BuildContext context) {
     if (!hasArtworkFor(pose)) {
@@ -110,20 +124,36 @@ class QMascotSlot extends StatelessWidget {
         height: height,
         width: height,
         child: ExcludeSemantics(
-          child: Lottie.asset(
-            pose.assetPath,
-            fit: BoxFit.contain,
-            animate: !reduceMotion,
-            // **Plays once, and does not loop.** The delivered waving asset's first and
-            // last frames differ, so looping it would jump visibly every three seconds.
-            // A single greeting also stops the first screen a user ever sees from
-            // competing with its own primary action, and stops a decorative animation
-            // running for as long as the screen is open.
-            repeat: false,
-            // A pose that cannot be decoded must not take the screen down with it. The
-            // slot falls back to what it did for two months: holding the space.
-            errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
-                SizedBox(height: height, width: height),
+          // **Sized to the character, not to the canvas around it.**
+          //
+          // [height] is the height Qee should occupy. The frame that carries him is 16:9
+          // with empty margins either side, so it is scaled until *he* fills the slot and
+          // the margins are allowed to overflow — then clipped. Fitting the frame instead
+          // would draw him at half the width the slot implies, which is how Annex A
+          // screen 1's near-full-width owl arrived a third of its intended size.
+          child: ClipRect(
+            child: OverflowBox(
+              maxWidth: double.infinity,
+              maxHeight: double.infinity,
+              child: SizedBox(
+                height: height / frameFillHeight,
+                width: height / frameFillHeight * frameAspect,
+                child: Lottie.asset(
+                  pose.assetPath,
+                  fit: BoxFit.fill,
+                  animate: !reduceMotion,
+                  // **Plays once, and does not loop.** The delivered waving asset's first
+                  // and last frames differ, so looping it would jump visibly every three
+                  // seconds. A single greeting also stops the first screen a user ever
+                  // sees from competing with its own primary action.
+                  repeat: false,
+                  // A pose that cannot be decoded must not take the screen down with it.
+                  // The slot falls back to what it did for two months: holding the space.
+                  errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
+                      const SizedBox.shrink(),
+                ),
+              ),
+            ),
           ),
         ),
       ),
