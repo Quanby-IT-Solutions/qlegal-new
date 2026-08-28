@@ -1,5 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/onboarding/data/completion_source.dart';
+import 'package:mobile/features/onboarding/data/http_id_capture.dart';
 import 'package:mobile/features/onboarding/data/http_progress_source.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
@@ -46,7 +47,12 @@ OnboardingProgressSource onboardingProgressSource(Ref ref) =>
 /// ONB-8's KYC provider seam. Refuses and reports itself unavailable until INT-03 lands
 /// (`R-04`); the capture screen draws no shutter while it does.
 @Riverpod(keepAlive: true)
-IdCaptureSdk idCaptureSdk(Ref ref) => const UnavailableIdCaptureSdk();
+IdCaptureSdk idCaptureSdk(Ref ref) =>
+    // WIR-10 — the **server half** is real: `start` mints credentials and `sdk-callback`
+    // records outcomes. `isAvailable` is still false because no native SDK consumes them
+    // (`R-04`), so the screen draws no shutter — but the app can now tell "the provider is
+    // not configured" from "this build has no camera integration".
+    HttpIdCaptureSdk(ref.watch(dioProvider));
 
 /// Convenience provider to check if onboarding has been completed.
 @riverpod

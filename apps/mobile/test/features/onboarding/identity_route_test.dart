@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:mobile/services/storage/theme_storage_service.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
@@ -51,7 +53,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          // WIR-10 — the ID-capture seam is an HTTP client now. Not a live one: this test
+          // asserts the screen's *unavailable* state, which never reaches the network.
+          dioProvider.overrideWithValue(Dio()),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
         child: AnalyticsScope(
           service: AnalyticsService(
             sink: const NoOpAnalyticsSink(),
