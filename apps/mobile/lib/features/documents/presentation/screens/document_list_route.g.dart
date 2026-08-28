@@ -64,6 +64,115 @@ final class DocumentCacheStorageProvider
 String _$documentCacheStorageHash() =>
     r'e585e92d90ab4a0f0a9f91a1284324c65120b625';
 
+/// The upload transport (WIR-12). Reachable because of BEN-1.
+
+@ProviderFor(documentUploader)
+const documentUploaderProvider = DocumentUploaderProvider._();
+
+/// The upload transport (WIR-12). Reachable because of BEN-1.
+
+final class DocumentUploaderProvider
+    extends
+        $FunctionalProvider<
+          DocumentUploader,
+          DocumentUploader,
+          DocumentUploader
+        >
+    with $Provider<DocumentUploader> {
+  /// The upload transport (WIR-12). Reachable because of BEN-1.
+  const DocumentUploaderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'documentUploaderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$documentUploaderHash();
+
+  @$internal
+  @override
+  $ProviderElement<DocumentUploader> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  DocumentUploader create(Ref ref) {
+    return documentUploader(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DocumentUploader value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DocumentUploader>(value),
+    );
+  }
+}
+
+String _$documentUploaderHash() => r'4df952aeb9e80f32eda14e1a2ea7c855d2d6a4bb';
+
+/// DOC-1's upload manager, finally constructed.
+///
+/// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
+/// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
+/// manager app-wide, so a queued upload survives leaving the screen that started it.
+
+@ProviderFor(uploadManager)
+const uploadManagerProvider = UploadManagerProvider._();
+
+/// DOC-1's upload manager, finally constructed.
+///
+/// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
+/// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
+/// manager app-wide, so a queued upload survives leaving the screen that started it.
+
+final class UploadManagerProvider
+    extends $FunctionalProvider<UploadManager, UploadManager, UploadManager>
+    with $Provider<UploadManager> {
+  /// DOC-1's upload manager, finally constructed.
+  ///
+  /// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
+  /// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
+  /// manager app-wide, so a queued upload survives leaving the screen that started it.
+  const UploadManagerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'uploadManagerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$uploadManagerHash();
+
+  @$internal
+  @override
+  $ProviderElement<UploadManager> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  UploadManager create(Ref ref) {
+    return uploadManager(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(UploadManager value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<UploadManager>(value),
+    );
+  }
+}
+
+String _$uploadManagerHash() => r'157ab8a891b6a43deee4c40e782c59b388fb17ee';
+
 @ProviderFor(documentListCache)
 const documentListCacheProvider = DocumentListCacheProvider._();
 

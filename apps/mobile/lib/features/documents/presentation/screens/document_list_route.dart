@@ -4,7 +4,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
+import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/data/upload_manager.dart';
+import 'package:mobile/features/documents/data/http_document_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
@@ -17,6 +21,26 @@ part 'document_list_route.g.dart';
 @Riverpod(keepAlive: true)
 SecureKeyValueStore documentCacheStorage(Ref ref) =>
     const FlutterSecureKeyValueStore(FlutterSecureStorage());
+
+/// The upload transport (WIR-12). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+DocumentUploader documentUploader(Ref ref) =>
+    HttpDocumentUploader(ref.watch(dioProvider));
+
+/// DOC-1's upload manager, finally constructed.
+///
+/// It was built at DOC-1 and never wired, because the uploader it needs refused — the same
+/// shape as WIR-1's notary directory: a screen whose other states had never rendered. One
+/// manager app-wide, so a queued upload survives leaving the screen that started it.
+@Riverpod(keepAlive: true)
+UploadManager uploadManager(Ref ref) {
+  final UploadManager manager = UploadManager(
+    uploader: ref.watch(documentUploaderProvider),
+    connectivity: ref.watch(connectivityMonitorProvider),
+  );
+  ref.onDispose(manager.dispose);
+  return manager;
+}
 
 @Riverpod(keepAlive: true)
 DocumentListCache documentListCache(Ref ref) =>
