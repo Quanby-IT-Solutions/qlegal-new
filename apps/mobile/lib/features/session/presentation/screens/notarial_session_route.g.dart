@@ -108,17 +108,40 @@ final class RecordingDisclosureRecorderProvider
 String _$recordingDisclosureRecorderHash() =>
     r'0c7c861d057bd2b8a8adcd4e4d874bd7b530af05';
 
-/// The realtime session channel (INT-05). WIR-18 replaces this.
+/// The realtime session channel (WIR-18, INT-05).
+///
+/// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same
+/// `getSession` call the HTTP layer uses, so BEN-1's bearer token authenticates it. When
+/// the socket cannot connect the screen says the live view is unavailable rather than
+/// falling back to a poll — a stale view in a legal proceeding is worse than an honest
+/// disconnected state.
 
 @ProviderFor(sessionEvents)
 const sessionEventsProvider = SessionEventsProvider._();
 
-/// The realtime session channel (INT-05). WIR-18 replaces this.
+/// The realtime session channel (WIR-18, INT-05).
+///
+/// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same
+/// `getSession` call the HTTP layer uses, so BEN-1's bearer token authenticates it. When
+/// the socket cannot connect the screen says the live view is unavailable rather than
+/// falling back to a poll — a stale view in a legal proceeding is worse than an honest
+/// disconnected state.
 
 final class SessionEventsProvider
-    extends $FunctionalProvider<SessionEvents, SessionEvents, SessionEvents>
-    with $Provider<SessionEvents> {
-  /// The realtime session channel (INT-05). WIR-18 replaces this.
+    extends
+        $FunctionalProvider<
+          SocketSessionEvents,
+          SocketSessionEvents,
+          SocketSessionEvents
+        >
+    with $Provider<SocketSessionEvents> {
+  /// The realtime session channel (WIR-18, INT-05).
+  ///
+  /// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same
+  /// `getSession` call the HTTP layer uses, so BEN-1's bearer token authenticates it. When
+  /// the socket cannot connect the screen says the live view is unavailable rather than
+  /// falling back to a poll — a stale view in a legal proceeding is worse than an honest
+  /// disconnected state.
   const SessionEventsProvider._()
     : super(
         from: null,
@@ -135,24 +158,25 @@ final class SessionEventsProvider
 
   @$internal
   @override
-  $ProviderElement<SessionEvents> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
+  $ProviderElement<SocketSessionEvents> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
 
   @override
-  SessionEvents create(Ref ref) {
+  SocketSessionEvents create(Ref ref) {
     return sessionEvents(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(SessionEvents value) {
+  Override overrideWithValue(SocketSessionEvents value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<SessionEvents>(value),
+      providerOverride: $SyncValueProvider<SocketSessionEvents>(value),
     );
   }
 }
 
-String _$sessionEventsHash() => r'419d75a366cfa123d016ce70228a19d0ad4efdc2';
+String _$sessionEventsHash() => r'5453d93d981c17c16c0c19aaf3f520213a122fd3';
 
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 

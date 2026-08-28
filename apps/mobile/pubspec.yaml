@@ -65,6 +65,11 @@ dependencies:
   # a system dialog over a blank app on first launch, which SEC-10 and ONB-1's third
   # acceptance criterion both forbid. No Dart-side configuration avoids it — see WN-026.
   url_launcher: ^6.3.2
+  # WIR-18 / INT-05 — the `/events` gateway is Socket.IO, and its handshake resolves the
+  # session with the same call the HTTP layer uses, so BEN-1's bearer token authenticates
+  # it too. No polling substitute is built: a stale view in a legal proceeding is worse
+  # than an honest disconnected state.
+  socket_io_client: ^3.1.6
 
 dev_dependencies:
   flutter_test:

@@ -5,7 +5,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
+import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
@@ -21,9 +23,21 @@ WakeLock wakeLock(Ref ref) => const UnavailableWakeLock();
 RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
     const UnavailableRecordingDisclosureRecorder();
 
-/// The realtime session channel (INT-05). WIR-18 replaces this.
+/// The realtime session channel (WIR-18, INT-05).
+///
+/// **Socket.IO, not polling.** The gateway's handshake resolves the session with the same
+/// `getSession` call the HTTP layer uses, so BEN-1's bearer token authenticates it. When
+/// the socket cannot connect the screen says the live view is unavailable rather than
+/// falling back to a poll — a stale view in a legal proceeding is worse than an honest
+/// disconnected state.
 @Riverpod(keepAlive: true)
-SessionEvents sessionEvents(Ref ref) => const UnavailableSessionEvents();
+SocketSessionEvents sessionEvents(Ref ref) {
+  final SocketSessionEvents events = SocketSessionEvents(
+    readToken: ref.watch(secureStorageProvider).getSessionToken,
+  );
+  ref.onDispose(events.dispose);
+  return events;
+}
 
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)

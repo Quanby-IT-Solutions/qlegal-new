@@ -1,0 +1,220 @@
+import 'dart:async';
+
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/session/data/session_runtime.dart';
+
+/// Whether the live channel is actually live.
+///
+/// **Its own state, shown to the user.** WIR-18's third criterion is that the app must not
+/// quietly fall back to polling when the socket drops: a stale view in a legal proceeding
+/// is worse than an honest disconnected one, so the disconnection is a thing the screen
+/// says rather than a thing it hides.
+enum LiveChannelState {
+  /// Never connected — the socket could not be reached at all.
+  unavailable,
+  connecting,
+  live,
+
+  /// Dropped, and trying again with backoff.
+  reconnecting;
+
+  bool get isLive => this == LiveChannelState.live;
+}
+
+/// The `/events` gateway's own event names.
+///
+/// Transcribed from the gateway's emits. Kept as constants rather than typed inline: a
+/// misspelling in a string literal is a subscription that silently never fires, which is
+/// indistinguishable from a server that never emitted.
+abstract final class LiveEvents {
+  static const String joinSession = 'join-session';
+  static const String leaveSession = 'leave-session';
+  static const String joined = 'ws:joined';
+  static const String error = 'ws:error';
+
+  static const String recordingNotice = 'session:recording-notice';
+  static const String meetingPaused = 'session:meeting-paused';
+  static const String meetingResumed = 'session:meeting-resumed';
+  static const String sessionChat = 'session:chat';
+  static const String appointmentUpdated = 'appointments:updated';
+  static const String directMessage = 'dm:message';
+}
+
+/// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
+///
+/// The gateway's handshake resolves the session with the **same `getSession` call** the
+/// HTTP layer uses, so the bearer token BEN-1 enabled authenticates it too — the token is
+/// sent as an `Authorization` header on the handshake rather than as a query parameter,
+/// which would put a session capability in server access logs (SEC-03).
+class SocketSessionEvents implements SessionEvents {
+  SocketSessionEvents({
+    required Future<String?> Function() readToken,
+    io.Socket Function(String url, Map<String, Object?> options)? connect,
+  }) : _readToken = readToken,
+       _connect = connect ?? _defaultConnect;
+
+  final Future<String?> Function() _readToken;
+  final io.Socket Function(String url, Map<String, Object?> options) _connect;
+
+  static io.Socket _defaultConnect(String url, Map<String, Object?> options) =>
+      io.io(url, options);
+
+  final StreamController<SessionEvent> _events =
+      StreamController<SessionEvent>.broadcast();
+  final StreamController<LiveChannelState> _states =
+      StreamController<LiveChannelState>.broadcast();
+
+  io.Socket? _socket;
+  String? _roomId;
+  String? _userId;
+  LiveChannelState _state = LiveChannelState.unavailable;
+
+  /// The namespace, and the path the gateway serves it on.
+  static String get namespaceUrl => '${ApiConstants.baseUrl}/events';
+
+  @override
+  Stream<SessionEvent> get events => _events.stream;
+
+  /// The channel's own health, for the screen that must say when it is not live.
+  Stream<LiveChannelState> get channelState => _states.stream;
+
+  LiveChannelState get state => _state;
+
+  /// Connects and joins the session room.
+  ///
+  /// Throws when there is no token: an unauthenticated handshake is disconnected by the
+  /// gateway, and reporting a connection that will be dropped a moment later would show a
+  /// live view that is not live.
+  @override
+  Future<void> connect(String roomName) async {
+    final String? token = await _readToken();
+    if (token == null || token.isEmpty) {
+      throw FailureMapper.of(FailureKind.unauthorized);
+    }
+
+    _roomId = roomName;
+    _emitState(LiveChannelState.connecting);
+
+    final io.Socket socket = _connect(namespaceUrl, <String, Object?>{
+      'path': '/socket.io',
+      'transports': <String>['websocket'],
+      // Explicit, so a connect that races the token read cannot happen.
+      'autoConnect': false,
+      // A header, never a query parameter: a query string lands in access logs, and this
+      // token is a session capability (SEC-03).
+      'extraHeaders': <String, String>{'Authorization': 'Bearer $token'},
+      // Backoff rather than a tight loop — the failure this guards against is correlated,
+      // exactly as `NetworkPolicy`'s jitter does for HTTP.
+      'reconnection': true,
+      'reconnectionDelay': reconnectionDelay.inMilliseconds,
+      'reconnectionDelayMax': reconnectionDelayMax.inMilliseconds,
+      'randomizationFactor': 0.5,
+    });
+    _socket = socket;
+
+    socket
+      ..onConnect((Object? _) {
+        _emitState(LiveChannelState.live);
+        socket.emit(LiveEvents.joinSession, <String, Object?>{
+          'roomId': roomName,
+        });
+      })
+      ..onDisconnect((Object? _) => _emitState(LiveChannelState.reconnecting))
+      ..onConnectError((Object? _) => _emitState(LiveChannelState.unavailable))
+      // The gateway's own error channel, not the transport's. `unauthenticated` and
+      // `session_forbidden` mean this client will never receive this room's events, so
+      // the screen must stop claiming a live view — every other code is one bad message,
+      // not a dead channel.
+      ..on(LiveEvents.error, (Object? data) {
+        final Object? code = data is Map ? data['code'] : null;
+        if (code == 'unauthenticated' || code == 'session_forbidden') {
+          _emitState(LiveChannelState.unavailable);
+        }
+      })
+      ..on(
+        LiveEvents.meetingPaused,
+        (Object? data) => _handle(data, SessionEvent.notaryDropped),
+      )
+      ..on(
+        LiveEvents.meetingResumed,
+        (Object? data) => _handle(data, SessionEvent.notaryJoined),
+      )
+      ..on(
+        LiveEvents.recordingNotice,
+        (Object? data) => _handle(data, SessionEvent.signatureRequested),
+      )
+      ..on(
+        LiveEvents.appointmentUpdated,
+        (Object? data) => _handleAppointment(data),
+      );
+
+    socket.connect();
+  }
+
+  @override
+  Future<void> disconnect() async {
+    final io.Socket? socket = _socket;
+    if (socket != null && _roomId != null) {
+      socket.emit(LiveEvents.leaveSession, <String, Object?>{
+        'roomId': _roomId,
+      });
+    }
+    socket?.dispose();
+    _socket = null;
+    _roomId = null;
+    _emitState(LiveChannelState.unavailable);
+  }
+
+  /// Whose events this client will act on.
+  ///
+  /// The gateway's `emitToUserScoped` already rejects cross-user emits and records the
+  /// attempt. This is the second half of that: **an event addressed to somebody else is
+  /// dropped here too.** Two independent checks, because a client that trusts the server's
+  /// addressing is one server bug away from showing one user another's session.
+  void trustOnly(String userId) => _userId = userId;
+
+  static const Duration reconnectionDelay = Duration(seconds: 1);
+  static const Duration reconnectionDelayMax = Duration(seconds: 10);
+
+  void _emitState(LiveChannelState next) {
+    if (_state == next) return;
+    _state = next;
+    if (!_states.isClosed) _states.add(next);
+  }
+
+  /// Whether a payload is addressed to this user and this room.
+  bool accepts(Object? data) {
+    if (data is! Map) return true;
+    final Object? userId = data['userId'];
+    if (_userId != null && userId is String && userId != _userId) return false;
+    final Object? room = data['sessionRoomId'] ?? data['roomId'];
+    if (_roomId != null && room is String && room != _roomId) return false;
+    return true;
+  }
+
+  void _handle(Object? data, SessionEvent event) {
+    if (!accepts(data)) return;
+    if (!_events.isClosed) _events.add(event);
+  }
+
+  /// An appointment update that says the session is over ends it here too.
+  void _handleAppointment(Object? data) {
+    if (!accepts(data)) return;
+    final Object? status = data is Map ? data['status'] : null;
+    if (status == 'ended' || status == 'cancelled') {
+      if (!_events.isClosed) _events.add(SessionEvent.sessionEnded);
+    }
+  }
+
+  /// Releases both streams. Separate from [disconnect], which a screen calls on every
+  /// exit — closing the streams there would make the object single-use.
+  Future<void> dispose() async {
+    await disconnect();
+    await _events.close();
+    await _states.close();
+  }
+}
