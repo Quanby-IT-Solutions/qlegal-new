@@ -9,10 +9,43 @@ enum ConnectivityStatus {
   /// itself offline shows an alarming banner to everyone for the first second.
   online,
 
-  /// Not reachable. NFR-OFF-01's persistent indicator is shown.
-  offline;
+  /// The **device** has no usable connection. NFR-OFF-01's persistent indicator is shown,
+  /// and the copy tells the user to check their signal — advice they can act on.
+  offline,
 
-  bool get isOffline => this == ConnectivityStatus.offline;
+  /// The device is connected and **the service is not answering** (WIR-2).
+  ///
+  /// A separate state because the two need different words. Telling someone to check their
+  /// connection when the fault is ours sends them to restart a router that is working
+  /// perfectly, and is the kind of wrong advice that costs a support call.
+  serviceUnavailable;
+
+  /// Whether the service cannot be reached, for **any** reason.
+  ///
+  /// Every consumer that gates behaviour — disable a control, show the cached list, skip a
+  /// fetch — wants this question, and both non-online states answer it the same way. The
+  /// *reason* is only interesting to the copy, which reads [isServiceOutage].
+  bool get isOffline => this != ConnectivityStatus.online;
+
+  /// Whether the fault is ours rather than the user's connection.
+  bool get isServiceOutage => this == ConnectivityStatus.serviceUnavailable;
+}
+
+/// What a probe learned. Three answers, because there are three situations.
+///
+/// Returned as a value rather than a `bool` so a probe cannot express "reachable" and
+/// "the service is up" with the same token — which is precisely how WIR-2's distinction
+/// was lost before it existed.
+enum Reachability {
+  reachable,
+  deviceOffline,
+  serviceUnavailable;
+
+  ConnectivityStatus get status => switch (this) {
+    Reachability.reachable => ConnectivityStatus.online,
+    Reachability.deviceOffline => ConnectivityStatus.offline,
+    Reachability.serviceUnavailable => ConnectivityStatus.serviceUnavailable,
+  };
 }
 
 /// How reachability is discovered.
@@ -23,7 +56,17 @@ enum ConnectivityStatus {
 /// vendor SDK is one implementation and no change anywhere else.
 abstract interface class ConnectivityProbe {
   /// Whether the service is reachable right now.
+  ///
+  /// Kept as a `bool` because that is the question the network layer asks after a failed
+  /// request. [probe] answers the richer one.
   Future<bool> isReachable();
+
+  /// What is actually wrong, when something is (WIR-2).
+  ///
+  /// Required rather than defaulted, so every probe states what it can genuinely
+  /// distinguish. A default that quietly collapsed the two outages would let a probe claim
+  /// a precision it does not have — which is the failure this method exists to remove.
+  Future<Reachability> probe();
 }
 
 /// The default probe: a DNS lookup against the API host.
@@ -54,6 +97,14 @@ class DnsConnectivityProbe implements ConnectivityProbe {
       return false;
     }
   }
+
+  /// **DNS cannot see service health.** A name that resolves says the device has a working
+  /// connection and nothing whatever about whether the API is answering, so this probe
+  /// never reports [Reachability.serviceUnavailable] — it says only what it knows.
+  /// `HealthConnectivityProbe` is the one that can tell the difference.
+  @override
+  Future<Reachability> probe() async =>
+      await isReachable() ? Reachability.reachable : Reachability.deviceOffline;
 }
 
 /// Tracks reachability and tells the shell about it (NFR-OFF-01).
@@ -82,12 +133,9 @@ class ConnectivityMonitor extends ChangeNotifier {
   /// Called by the network layer when a request failed in a way that suggests no
   /// connection. Confirms before showing anything.
   Future<void> reportPossibleLoss() async {
-    if (await _probe.isReachable()) {
-      _set(ConnectivityStatus.online);
-      return;
-    }
-    _set(ConnectivityStatus.offline);
-    _startRecheck();
+    final Reachability result = await _probe.probe();
+    _set(result.status);
+    if (result != Reachability.reachable) _startRecheck();
   }
 
   /// Called when any request succeeds. Cheap, synchronous, and the thing that stops the
@@ -99,19 +147,23 @@ class ConnectivityMonitor extends ChangeNotifier {
 
   /// Checks now, whatever the current belief. Used by the banner's own retry.
   Future<bool> check() async {
-    final bool reachable = await _probe.isReachable();
-    _set(reachable ? ConnectivityStatus.online : ConnectivityStatus.offline);
-    if (!reachable) _startRecheck();
-    return reachable;
+    final Reachability result = await _probe.probe();
+    _set(result.status);
+    if (result != Reachability.reachable) _startRecheck();
+    return result == Reachability.reachable;
   }
 
   void _startRecheck() {
     _recheck?.cancel();
     _recheck = Timer.periodic(_recheckInterval, (Timer timer) async {
-      if (await _probe.isReachable()) {
+      final Reachability result = await _probe.probe();
+      // Updated on every tick, not only on recovery: an outage that changes *kind* —
+      // the signal returns but the service is still down — must change the words the
+      // user is reading, or they keep acting on advice that no longer applies.
+      _set(result.status);
+      if (result == Reachability.reachable) {
         timer.cancel();
         _recheck = null;
-        _set(ConnectivityStatus.online);
       }
     });
   }

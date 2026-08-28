@@ -28,6 +28,7 @@ class AppShell extends ConsumerWidget {
 
     return QConnectivityScope(
       isOffline: status.isOffline,
+      isServiceOutage: status.isServiceOutage,
       onRetry: () async {
         await ref.read(connectivityMonitorProvider).check();
       },

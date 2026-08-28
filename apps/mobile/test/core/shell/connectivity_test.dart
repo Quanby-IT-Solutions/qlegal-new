@@ -154,4 +154,10 @@ class _ScriptedProbe implements ConnectivityProbe {
     calls++;
     return reachable;
   }
+
+  /// These doubles stand in for a device-level probe, which cannot see service health —
+  /// so they answer with the two states such a probe can genuinely distinguish (WIR-2).
+  @override
+  Future<Reachability> probe() async =>
+      await isReachable() ? Reachability.reachable : Reachability.deviceOffline;
 }

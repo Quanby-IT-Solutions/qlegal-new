@@ -3009,3 +3009,61 @@ other, and a user who has seen the documents list should meet the same sentence 
 directory, so a network failure degrades to the cached list and then to that state. At no
 point does a user meet a spinner that never resolves or a dialog about a directory they did
 not ask to see.
+
+---
+
+## WN-068 — WIR-2: "check your connection" was advice for a fault that was ours
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-2 · **Refs:** NFR-OFF-01, FR-GEN-05, SF-26
+
+FND-6's `ConnectivityProbe` returned a **boolean**, so the app had one word for two
+situations: the device has no signal, and the service is not answering. Both produced *"No
+connection right now"* — which for the second is wrong advice. It sends a user to restart a
+router that is working perfectly, and it is the kind of wrong advice that becomes a support
+call about a fault the user cannot fix.
+
+`GET /health/ready` carries `@AllowAnonymous()`, so `R-01` does not reach it. It is also the
+**right** route to ask: a readiness endpoint is designed to be called often and cheaply,
+where inferring health from a feature request costs a database query to answer a question
+nobody asked.
+
+### The order of the two checks is the design
+
+DNS first, health second. A name that resolves says the *device* has a connection; only then
+is a failing health check the service's fault. Asking the health route first would report a
+service outage to every user on a train in a tunnel. A test asserts the health route is
+**not called at all** when the device is offline.
+
+### Why the interface changed rather than gaining a second probe
+
+`Reachability` has three values because there are three situations, and it is returned as a
+value rather than a `bool` so a probe **cannot** express "reachable" and "the service is up"
+with the same token — which is exactly how this distinction was lost before it existed.
+
+`probe()` is **required**, not defaulted. A default that quietly collapsed the two outages
+would let an implementation claim a precision it does not have. `DnsConnectivityProbe` now
+says so explicitly: DNS cannot see service health, so it never reports
+`serviceUnavailable` — it says only what it knows.
+
+`ConnectivityStatus.isOffline` now means *"cannot reach the service, for any reason"*. All
+36 existing consumers gate behaviour on that question and needed no change; only the copy
+wants the reason, and it reads `isServiceOutage`.
+
+### Two things the change surfaced
+
+**Seven test doubles had to state what they can distinguish.** That is the interface working:
+each now says it stands in for a device-level probe and answers with the two states such a
+probe can genuinely tell apart.
+
+**The probe must not force the HTTP client into existence at app start.** The first draft
+held a `Dio` instance, which made a test that merely renders the app fail on a provider it
+never uses. A probe only ever runs *after* a request has failed, by which time the client
+certainly exists — so the lookup is deferred (`Dio Function()`) and the shell keeps a
+dependency it does not have at startup.
+
+### And one about the harness
+
+The first snapshot used `PumpChrome.page` and overflowed by 90px at the 3.1× guard rail. The
+banner is a **component** — it sits at the top of a Column with the scrolling page below and
+never fills a viewport. FND-6 snapshots it with component chrome for that reason. The defect
+was in the test, and the guard rail was right to refuse the claim being made.

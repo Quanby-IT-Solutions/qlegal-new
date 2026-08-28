@@ -17,11 +17,22 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// immediately answering the question it raises — *"Don't worry — we saved your work."*
 /// That pairing is the whole design, and it is verbatim from `mock_offline.png`.
 class QConnectivityBanner extends StatelessWidget {
-  const QConnectivityBanner({super.key, this.onRetry});
+  const QConnectivityBanner({
+    super.key,
+    this.onRetry,
+    this.isServiceOutage = false,
+  });
 
   /// Checks the connection now. Optional: the monitor recovers on its own, and a banner
   /// whose only affordance fails repeatedly is worse than one that simply waits.
   final Future<void> Function()? onRetry;
+
+  /// Whether the service is down rather than the connection (WIR-2).
+  ///
+  /// Changes the words and the icon, not the layout: the same banner in the same place,
+  /// because a user should not have to work out that two differently-shaped warnings mean
+  /// the same class of thing.
+  final bool isServiceOutage;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +44,9 @@ class QConnectivityBanner extends StatelessWidget {
       liveRegion: true,
       // Read as one statement with its meaning, rather than as two fragments a screen
       // reader hands over separately (SF-30).
-      label: context.l10n.shellOfflineIndicatorSemantics,
+      label: isServiceOutage
+          ? context.l10n.shellServiceOutageIndicatorSemantics
+          : context.l10n.shellOfflineIndicatorSemantics,
       excludeSemantics: true,
       child: Material(
         color: semantic.warningContainer,
@@ -48,7 +61,9 @@ class QConnectivityBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Icon(
-                  Icons.cloud_off,
+                  // A second channel for which outage this is, never the only one — the
+                  // words carry it too (SF-07).
+                  isServiceOutage ? Icons.dns_outlined : Icons.cloud_off,
                   size: AppSizing.iconMd,
                   color: semantic.warning,
                 ),
@@ -59,13 +74,17 @@ class QConnectivityBanner extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        context.l10n.shellOfflineTitle,
+                        isServiceOutage
+                            ? context.l10n.shellServiceOutageTitle
+                            : context.l10n.shellOfflineTitle,
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: semantic.onWarning,
                         ),
                       ),
                       Text(
-                        context.l10n.shellOfflineBody,
+                        isServiceOutage
+                            ? context.l10n.shellServiceOutageBody
+                            : context.l10n.shellOfflineBody,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: semantic.onWarning,
                         ),
@@ -101,9 +120,16 @@ class QConnectivityScope extends StatelessWidget {
     required this.isOffline,
     required this.child,
     this.onRetry,
+    this.isServiceOutage = false,
   });
 
   final bool isOffline;
+
+  /// Whether the fault is **ours** rather than the user's connection (WIR-2).
+  ///
+  /// A separate flag rather than a third value of [isOffline], because every consumer that
+  /// gates behaviour wants the yes/no and only the copy wants the reason.
+  final bool isServiceOutage;
   final Widget child;
   final Future<void> Function()? onRetry;
 
@@ -117,7 +143,10 @@ class QConnectivityScope extends StatelessWidget {
           duration: AppMotion.standard,
           kind: MotionKind.essential,
           child: isOffline
-              ? QConnectivityBanner(onRetry: onRetry)
+              ? QConnectivityBanner(
+                  onRetry: onRetry,
+                  isServiceOutage: isServiceOutage,
+                )
               : const SizedBox.shrink(),
         ),
         Expanded(child: child),

@@ -4,6 +4,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/shell/health_probe.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/shell/draft_store.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 
@@ -11,9 +13,16 @@ part 'shell_provider.g.dart';
 
 /// How reachability is discovered. Overridden in tests; swappable for a platform plugin
 /// without touching a single consumer.
+///
+/// **WIR-2 — two probes, in order.** DNS answers "does this device have a connection"; the
+/// public `/health/ready` route answers "is the service answering". Asking only the first
+/// cannot tell a user whose signal is fine that the fault is ours, and asking only the
+/// second reports a service outage to everyone in a tunnel.
 @Riverpod(keepAlive: true)
-ConnectivityProbe connectivityProbe(Ref ref) =>
-    DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host);
+ConnectivityProbe connectivityProbe(Ref ref) => HealthConnectivityProbe(
+  dio: () => ref.read(dioProvider),
+  network: DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host),
+);
 
 /// The single connectivity monitor (NFR-OFF-01).
 @Riverpod(keepAlive: true)

@@ -2938,5 +2938,14 @@
   "@opsBannerScheduled": {
     "description": "OPS-1 / INT-05 — the advance notice of a scheduled window, so a user does not start a notarization ten minutes before it closes.",
     "placeholders": { "from": { "type": "String", "example": "9:00 PM" }, "to": { "type": "String", "example": "11:00 PM" } }
-  }
+  },
+
+  "shellServiceOutageTitle": "It's us, not you",
+  "@shellServiceOutageTitle": { "description": "WIR-2 / NFR-OFF-01 — shown when the device is connected and the service is not answering. Says whose fault it is in the heading, because the first thing a person does on seeing a connection warning is go and check their own connection." },
+
+  "shellServiceOutageBody": "Your connection is fine — QLegal isn't answering right now. We saved your work. Try again in a moment.",
+  "@shellServiceOutageBody": { "description": "WIR-2 — denies the wrong conclusion explicitly ('your connection is fine') rather than leaving the user to infer it, and keeps the reassurance about saved work that the offline banner carries." },
+
+  "shellServiceOutageIndicatorSemantics": "QLegal is not answering. Your connection is fine and your work is saved.",
+  "@shellServiceOutageIndicatorSemantics": { "description": "WIR-2 / SF-30 — the screen-reader announcement for the service-outage banner, distinct from the offline one so a screen-reader user is not told to check a connection that is working." }
 }

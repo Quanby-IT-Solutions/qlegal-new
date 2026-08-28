@@ -766,5 +766,8 @@
   "opsFeatureOffNotarize": "«Šţářţîñğ á ñéŵ ñôţářîžáţîôñ îš páûšéð fôř á šĥôřţ ţîmé. Áñÿţĥîñğ áļřéáðÿ îñ přôğřéšš îš šáfé, áñð ÿôû çáñ šţîļļ ôpéñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "opsFeatureOffPayments": "«Páÿméñţš ářé páûšéð fôř á šĥôřţ ţîmé. Ÿôû çáñ fîñîšĥ šéţţîñğ ûp ÿôûř řéqûéšţ áñð páÿ ŵĥéñ ţĥéÿ'řé báçķ ôñ. ng ang mga sa ay at ito para ng ang mga sa»",
   "opsFeatureOffSessions": "«Vîðéô šéššîôñš ářé páûšéð fôř á šĥôřţ ţîmé. Ÿôûř áppôîñţméñţ îš šţîļļ bôôķéð áñð ŵé'ļļ ļéţ ÿôû ķñôŵ ŵĥéñ îţ'š báçķ. ng ang mga sa ay at ito para ng ang mga sa ay»",
-  "opsBannerScheduled": "«QĻéğáļ ŵîļļ bé ðôŵñ fôř máîñţéñáñçé fřôm {from} ţô {to}. ng ang mga sa ay at»"
+  "opsBannerScheduled": "«QĻéğáļ ŵîļļ bé ðôŵñ fôř máîñţéñáñçé fřôm {from} ţô {to}. ng ang mga sa ay at»",
+  "shellServiceOutageTitle": "«Îţ'š ûš, ñôţ ÿôû ng ang»",
+  "shellServiceOutageBody": "«Ÿôûř çôññéçţîôñ îš fîñé — QĻéğáļ îšñ'ţ áñšŵéřîñğ řîğĥţ ñôŵ. Ŵé šávéð ÿôûř ŵôřķ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa»",
+  "shellServiceOutageIndicatorSemantics": "«QĻéğáļ îš ñôţ áñšŵéřîñğ. Ÿôûř çôññéçţîôñ îš fîñé áñð ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay at ito para»"
 }

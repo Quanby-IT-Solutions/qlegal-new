@@ -4691,6 +4691,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'QLegal will be down for maintenance from {from} to {to}.'**
   String opsBannerScheduled(String from, String to);
+
+  /// WIR-2 / NFR-OFF-01 — shown when the device is connected and the service is not answering. Says whose fault it is in the heading, because the first thing a person does on seeing a connection warning is go and check their own connection.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s us, not you'**
+  String get shellServiceOutageTitle;
+
+  /// WIR-2 — denies the wrong conclusion explicitly ('your connection is fine') rather than leaving the user to infer it, and keeps the reassurance about saved work that the offline banner carries.
+  ///
+  /// In en, this message translates to:
+  /// **'Your connection is fine — QLegal isn\'t answering right now. We saved your work. Try again in a moment.'**
+  String get shellServiceOutageBody;
+
+  /// WIR-2 / SF-30 — the screen-reader announcement for the service-outage banner, distinct from the offline one so a screen-reader user is not told to check a connection that is working.
+  ///
+  /// In en, this message translates to:
+  /// **'QLegal is not answering. Your connection is fine and your work is saved.'**
+  String get shellServiceOutageIndicatorSemantics;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

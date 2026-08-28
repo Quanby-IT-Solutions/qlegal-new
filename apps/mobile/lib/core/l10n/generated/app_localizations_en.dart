@@ -2685,6 +2685,17 @@ class AppL10nEn extends AppL10n {
   String opsBannerScheduled(String from, String to) {
     return 'QLegal will be down for maintenance from $from to $to.';
   }
+
+  @override
+  String get shellServiceOutageTitle => 'It\'s us, not you';
+
+  @override
+  String get shellServiceOutageBody =>
+      'Your connection is fine — QLegal isn\'t answering right now. We saved your work. Try again in a moment.';
+
+  @override
+  String get shellServiceOutageIndicatorSemantics =>
+      'QLegal is not answering. Your connection is fine and your work is saved.';
 }
 
 /// The translations for English (`en_XA`).
@@ -5457,4 +5468,15 @@ class AppL10nEnXa extends AppL10nEn {
   String opsBannerScheduled(String from, String to) {
     return '«QĻéğáļ ŵîļļ bé ðôŵñ fôř máîñţéñáñçé fřôm $from ţô $to. ng ang mga sa ay at»';
   }
+
+  @override
+  String get shellServiceOutageTitle => '«Îţ\'š ûš, ñôţ ÿôû ng ang»';
+
+  @override
+  String get shellServiceOutageBody =>
+      '«Ÿôûř çôññéçţîôñ îš fîñé — QĻéğáļ îšñ\'ţ áñšŵéřîñğ řîğĥţ ñôŵ. Ŵé šávéð ÿôûř ŵôřķ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get shellServiceOutageIndicatorSemantics =>
+      '«QĻéğáļ îš ñôţ áñšŵéřîñğ. Ÿôûř çôññéçţîôñ îš fîñé áñð ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay at ito para»';
 }

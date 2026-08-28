@@ -229,6 +229,12 @@ void main() {
 class _AlwaysReachable implements ConnectivityProbe {
   @override
   Future<bool> isReachable() async => true;
+
+  /// These doubles stand in for a device-level probe, which cannot see service health —
+  /// so they answer with the two states such a probe can genuinely distinguish (WIR-2).
+  @override
+  Future<Reachability> probe() async =>
+      await isReachable() ? Reachability.reachable : Reachability.deviceOffline;
 }
 
 class _FixedProgressSource implements OnboardingProgressSource {
