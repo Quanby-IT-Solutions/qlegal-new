@@ -460,6 +460,18 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
+
+export {
+	DeregisterPushDeviceSchema,
+	PushCategoryEnum,
+	PushDeviceAckSchema,
+	PushPayloadSchema,
+	PushPlatformEnum,
+	RegisterPushDeviceSchema,
+	type PushPayload,
+	type RegisterPushDevice,
+	type DeregisterPushDevice,
+} from "./modules/v1/push/push.schema.js"
 export type {
 	CommissionApplicationsModuleStatus,
 	PlatformModuleStatus,

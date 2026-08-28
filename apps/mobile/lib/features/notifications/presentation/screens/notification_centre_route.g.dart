@@ -164,7 +164,7 @@ final class PushRegistrarProvider
   }
 }
 
-String _$pushRegistrarHash() => r'2be90a3f6a8c395d8fcebe4fc65df2eed9c587b6';
+String _$pushRegistrarHash() => r'419346a513d649d6ea2eaafd8502815dc0348013';
 
 /// The OS permission seam (SEC-10).
 

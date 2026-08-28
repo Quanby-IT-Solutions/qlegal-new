@@ -29,6 +29,7 @@ import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
+import { PushModule } from "./push/push.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
@@ -74,6 +75,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		SignedModule,
 		MessagesModule,
 		MaintenanceModule,
+		PushModule,
 		PlatformModulesModule,
 		ContractAiModule,
 		// Contract Agent is temporarily disabled on the public branch.

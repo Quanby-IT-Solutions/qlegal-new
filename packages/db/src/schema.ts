@@ -1210,6 +1210,47 @@ export const maintenanceWindows = createTable(
 )
 
 /**
+ * Push notification device tokens (BEN-2, FR-NOT-01, INT-08).
+ *
+ * **One row per device, never accumulating.** `deviceId` is the app's own stable
+ * installation identifier, and it is what `register` and `refresh` upsert on: a phone whose
+ * FCM token rotates must replace its row, not add one. Accumulating rows is how a user ends
+ * up receiving four copies of every notification, and how a handed-on handset keeps
+ * receiving the previous owner's.
+ *
+ * `retiredAt` rather than a delete, so de-registration is idempotent: a token already
+ * retired is a success and not a 404, which is what makes sign-out reliable even when the
+ * app calls it twice. See `docs/integrations/not-1-push-contract.md`.
+ */
+export const pushDeviceTokens = createTable(
+	"push_device_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** The app's stable per-installation id. Unique per user — the upsert key. */
+		deviceId: t.text("device_id").notNull(),
+		platform: t.text("platform").notNull().$type<"ios" | "android">(),
+		/** The FCM or APNs token. Rotates; replaced in place rather than appended. */
+		token: t.text("token").notNull(),
+		/** Set on de-registration. Never deleted, so retiring twice still succeeds. */
+		retiredAt: t.timestamp("retired_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("push_device_tokens_user_device_idx").on(t.userId, t.deviceId),
+		index("push_device_tokens_user_idx").on(t.userId),
+		index("push_device_tokens_retired_idx").on(t.retiredAt),
+	]
+)
+
+/**
  * Live maintenance-mode kill switch (single row, id = "singleton").
  * When `enabled` is true, the web middleware locks non-admins to `/maintenance`
  * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
@@ -3827,6 +3868,7 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -4938,6 +4980,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,

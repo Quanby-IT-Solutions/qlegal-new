@@ -3553,3 +3553,41 @@ Two related findings, recorded while the routes were being read:
 * `POST /sessions/{id}/recording/stop` is documented as *"Deprecated mid-session stop —
   recording finalizes only when the ENP ends the session"*. It is not wired either. VID-2's
   screen has no stop control, which turns out to match the backend exactly.
+
+---
+
+## WN-081 — BEN-2: the association is deliverable, the sender is not
+
+**Raised:** 2026-08-28 · **Ticket:** BEN-2 · **Refs:** FR-NOT-01, INT-08, `R-24`, `DEV-02`
+
+BEN-2 has two halves and only one of them is ours to finish.
+
+**Delivered.** The device-token table (`push_device_tokens`), `POST /push/devices` and
+`POST /push/devices/retire`, the payload contract as Zod types, and the mobile client. The
+properties the ticket asks for are structural rather than remembered:
+
+* The upsert keys on `(user_id, device_id)`, so a rotated FCM token **replaces** its row.
+  Keying on the token would make every rotation a new row, and four rows is four copies of
+  every notification.
+* De-registration sets `retired_at` instead of deleting, so calling it twice succeeds. The
+  app treats sign-out as best-effort and clears its local drawer either way, which makes
+  server-side retirement the only thing standing between a stale token and a
+  mis-delivery on a shared handset.
+* `PushPayloadSchema` has **no `notification` field and cannot grow one** without an
+  explicit edit, and `route` is constrained by regex to `^[a-z][a-z0-9_]*$` — a registry
+  name, never a path. A path arriving over the network is a path an attacker chooses.
+* The sign-out call carries the **device id, not the token**. The server retires by device,
+  and a token in a request body is one more place a capability can be logged.
+
+**Blocked.** The sender. There is no FCM or APNs credential in the environment (`INT-08`),
+so nothing can actually deliver a message, and the fan-out on the completion and
+session-ready events has nothing to hand a payload to.
+
+Rather than a no-op sender, the mobile registrar was **split in two**:
+`PushTokenSource` (the plugin and its credentials — still refuses) and the server call
+(real, and tested). `register()` therefore still fails, and it fails for a reason that now
+names the missing half exactly. `deregister()` works regardless, because retiring an
+association needs no token — which matters on a build that never obtained one.
+
+**Ask:** `FCM_*` and `APNS_*` credentials, plus a decision on the sending service. Until
+then `R-24` stands: the app cannot reach a user who is not looking at it.

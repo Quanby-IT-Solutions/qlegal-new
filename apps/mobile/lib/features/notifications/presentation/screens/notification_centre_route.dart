@@ -8,6 +8,9 @@ import 'package:mobile/features/notifications/data/notification_permission.dart'
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/features/notifications/data/http_push_devices.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/data/push_registrar.dart';
@@ -31,7 +34,16 @@ NotificationStore notificationStore(Ref ref) =>
 
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 @Riverpod(keepAlive: true)
-PushRegistrar pushRegistrar(Ref ref) => const UnavailablePushRegistrar();
+PushRegistrar pushRegistrar(Ref ref) => HttpPushRegistrar(
+  dio: ref.watch(dioProvider),
+  // BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+  // credentials, so this half refuses and `register()` therefore still fails. Two seams
+  // rather than one, so it is visible *which* half is missing.
+  source: const UnavailablePushTokenSource(),
+  identity: DeviceIdentity(
+    PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+  ),
+);
 
 /// The OS permission seam (SEC-10).
 @Riverpod(keepAlive: true)

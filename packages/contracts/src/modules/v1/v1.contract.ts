@@ -28,6 +28,7 @@ import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
+import { pushContract } from "./push/push.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
@@ -63,6 +64,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		partnerOrder: partnerOrderContract,
 		enpPartnerApplication: enpPartnerApplicationContract,
 		maintenance: maintenanceContract,
+		push: pushContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,
