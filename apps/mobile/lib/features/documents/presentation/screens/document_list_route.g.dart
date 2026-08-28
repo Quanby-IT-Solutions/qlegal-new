@@ -64,6 +64,55 @@ final class DocumentCacheStorageProvider
 String _$documentCacheStorageHash() =>
     r'e585e92d90ab4a0f0a9f91a1284324c65120b625';
 
+/// Where documents are read from (WIR-13). The union of appointments and quicksign
+/// projects — neither route alone answers "what have I sent you?".
+
+@ProviderFor(documentSource)
+const documentSourceProvider = DocumentSourceProvider._();
+
+/// Where documents are read from (WIR-13). The union of appointments and quicksign
+/// projects — neither route alone answers "what have I sent you?".
+
+final class DocumentSourceProvider
+    extends $FunctionalProvider<DocumentSource, DocumentSource, DocumentSource>
+    with $Provider<DocumentSource> {
+  /// Where documents are read from (WIR-13). The union of appointments and quicksign
+  /// projects — neither route alone answers "what have I sent you?".
+  const DocumentSourceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'documentSourceProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$documentSourceHash();
+
+  @$internal
+  @override
+  $ProviderElement<DocumentSource> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  DocumentSource create(Ref ref) {
+    return documentSource(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DocumentSource value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DocumentSource>(value),
+    );
+  }
+}
+
+String _$documentSourceHash() => r'd5ddd23c6540e3b533fefe5f7f3961f4df5ceda7';
+
 /// The upload transport (WIR-12). Reachable because of BEN-1.
 
 @ProviderFor(documentUploader)
@@ -267,7 +316,7 @@ final class DocumentListControllerProvider
 }
 
 String _$documentListControllerHash() =>
-    r'2648b2639073087a1b67b1f471de48df2ddd879a';
+    r'95fa069dc041cb8b2ecdc683dec0e3e0e29ae6ac';
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).

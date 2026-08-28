@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,6 +10,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
+import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/http_document_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
@@ -21,6 +24,12 @@ part 'document_list_route.g.dart';
 @Riverpod(keepAlive: true)
 SecureKeyValueStore documentCacheStorage(Ref ref) =>
     const FlutterSecureKeyValueStore(FlutterSecureStorage());
+
+/// Where documents are read from (WIR-13). The union of appointments and quicksign
+/// projects — neither route alone answers "what have I sent you?".
+@Riverpod(keepAlive: true)
+DocumentSource documentSource(Ref ref) =>
+    HttpDocumentSource(ref.watch(dioProvider));
 
 /// The upload transport (WIR-12). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
@@ -64,8 +73,29 @@ class DocumentListController extends _$DocumentListController {
     // No cache and no transport: an empty list is *not* the answer. "No documents yet"
     // shown to someone who has simply never been online is a confident lie, so the list
     // is empty-and-stale, which renders the offline notice rather than the empty state.
+    // WIR-13 — the server's list replaces the cache when it produces something, and is
+    // fetched **after** the cache is returned so the screen never waits on a round trip
+    // (FR-DOC-09). A failed fetch leaves the cached rows exactly as they were.
+    unawaited(refresh());
+
     return cached ??
         const DocumentList(documents: <DocumentSummary>[], isStale: true);
+  }
+
+  /// Fetches from the server and replaces the cache.
+  ///
+  /// **A fetch that produced nothing does not replace anything.** Both halves of the source
+  /// fail independently, so an empty result can mean "you have no documents" or "both
+  /// requests failed" — and overwriting a good cache with the second would delete the
+  /// user's list from the screen they are looking at.
+  Future<void> refresh() async {
+    final DocumentList fresh = await ref.read(documentSourceProvider).fetch();
+    if (fresh.documents.isEmpty &&
+        (state.value?.documents.isNotEmpty ?? false)) {
+      return;
+    }
+    state = AsyncValue<DocumentList>.data(fresh);
+    await ref.read(documentListCacheProvider).save(fresh);
   }
 
   /// Renames a document, in the list the user is looking at (FR-DOC-08 AC 3).
