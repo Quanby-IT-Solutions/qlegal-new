@@ -4,16 +4,23 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/payment/data/http_payment_client.dart';
 import 'package:mobile/features/payment/data/payment_client.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
 
 part 'payment_route.g.dart';
 
-/// The payment endpoints. Refuses until the transport (`R-01`) and the merchant
-/// configuration (INT-06) exist — two different gaps, and only one of them is ours.
+/// The payment endpoints (WIR-15). Reachable because of BEN-1.
+///
+/// **The merchant configuration is still the Client's** (INT-06). The transport is real
+/// now, so a gateway that is not configured comes back as a server failure rather than as
+/// a refusing seam — which the screen already draws as "not available", not as an error
+/// the user can retry into.
 @Riverpod(keepAlive: true)
-PaymentClient paymentClient(Ref ref) => const UnavailablePaymentClient();
+HttpPaymentClient paymentClient(Ref ref) =>
+    HttpPaymentClient(ref.watch(dioProvider));
 
 /// One guard per app run, so a payment that succeeded stays un-submittable even if the
 /// user navigates back to the screen (FR-REQ-07).
@@ -51,11 +58,19 @@ class _PaymentRouteState extends ConsumerState<PaymentRoute> {
 
     setState(() => _submitting = true);
     try {
-      final PaymentAttempt attempt = await ref
-          .read(paymentClientProvider)
-          .start(id);
+      PaymentAttempt attempt = await ref.read(paymentClientProvider).start(id);
       if (!mounted) return;
       setState(() => _attempt = attempt);
+
+      // WIR-15 — a gateway that has not settled is polled to resolution rather than left
+      // on an indeterminate screen. The wait ends in `timedOut`, never in a guess: at that
+      // moment nobody knows whether the money moved, and saying either thing would be
+      // wrong half the time (`WN-046`).
+      if (attempt.outcome.resolvesByPolling) {
+        attempt = await ref.read(paymentClientProvider).awaitResolution(id);
+        if (!mounted) return;
+        setState(() => _attempt = attempt);
+      }
       guard.end(id, succeeded: attempt.outcome.isPaid);
     } on Object {
       // The gateway is not configured (INT-06). Not an error surface: the screen says

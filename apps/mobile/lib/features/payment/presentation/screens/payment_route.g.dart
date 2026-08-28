@@ -8,20 +8,37 @@ part of 'payment_route.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The payment endpoints. Refuses until the transport (`R-01`) and the merchant
-/// configuration (INT-06) exist — two different gaps, and only one of them is ours.
+/// The payment endpoints (WIR-15). Reachable because of BEN-1.
+///
+/// **The merchant configuration is still the Client's** (INT-06). The transport is real
+/// now, so a gateway that is not configured comes back as a server failure rather than as
+/// a refusing seam — which the screen already draws as "not available", not as an error
+/// the user can retry into.
 
 @ProviderFor(paymentClient)
 const paymentClientProvider = PaymentClientProvider._();
 
-/// The payment endpoints. Refuses until the transport (`R-01`) and the merchant
-/// configuration (INT-06) exist — two different gaps, and only one of them is ours.
+/// The payment endpoints (WIR-15). Reachable because of BEN-1.
+///
+/// **The merchant configuration is still the Client's** (INT-06). The transport is real
+/// now, so a gateway that is not configured comes back as a server failure rather than as
+/// a refusing seam — which the screen already draws as "not available", not as an error
+/// the user can retry into.
 
 final class PaymentClientProvider
-    extends $FunctionalProvider<PaymentClient, PaymentClient, PaymentClient>
-    with $Provider<PaymentClient> {
-  /// The payment endpoints. Refuses until the transport (`R-01`) and the merchant
-  /// configuration (INT-06) exist — two different gaps, and only one of them is ours.
+    extends
+        $FunctionalProvider<
+          HttpPaymentClient,
+          HttpPaymentClient,
+          HttpPaymentClient
+        >
+    with $Provider<HttpPaymentClient> {
+  /// The payment endpoints (WIR-15). Reachable because of BEN-1.
+  ///
+  /// **The merchant configuration is still the Client's** (INT-06). The transport is real
+  /// now, so a gateway that is not configured comes back as a server failure rather than as
+  /// a refusing seam — which the screen already draws as "not available", not as an error
+  /// the user can retry into.
   const PaymentClientProvider._()
     : super(
         from: null,
@@ -38,24 +55,25 @@ final class PaymentClientProvider
 
   @$internal
   @override
-  $ProviderElement<PaymentClient> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
+  $ProviderElement<HttpPaymentClient> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
 
   @override
-  PaymentClient create(Ref ref) {
+  HttpPaymentClient create(Ref ref) {
     return paymentClient(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(PaymentClient value) {
+  Override overrideWithValue(HttpPaymentClient value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<PaymentClient>(value),
+      providerOverride: $SyncValueProvider<HttpPaymentClient>(value),
     );
   }
 }
 
-String _$paymentClientHash() => r'215d5e76bf1bc13ccbe98386810412f2f31aad4f';
+String _$paymentClientHash() => r'31676aba9a184f54f2c85799bce8cc37a1f3d74c';
 
 /// One guard per app run, so a payment that succeeded stays un-submittable even if the
 /// user navigates back to the screen (FR-REQ-07).
