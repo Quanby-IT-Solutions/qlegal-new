@@ -21,6 +21,7 @@ import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import { formatGovernmentIdTypeLabel } from "@/features/profile/lib/format-government-id-type-label"
 
 function statusLabel(status: UserProfile["identityStatus"]): string {
 	switch (status) {
@@ -120,7 +121,10 @@ export function IdentityVerificationCard({
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
 	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
-	const idTypeLabel = profile.governmentIdType?.trim() || "Government ID"
+	const idTypeLabel =
+		formatGovernmentIdTypeLabel(profile.governmentIdType) ||
+		profile.governmentIdType?.trim() ||
+		"Government ID"
 	const expiryKind = profile.governmentIdExpiryKind
 
 	const statusSection = (
@@ -182,7 +186,7 @@ export function IdentityVerificationCard({
 							) : null}
 						</div>
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							This date is set from your HyperVerge verification and cannot be edited here. Complete
+							This date is set from your verification and cannot be edited here. Complete
 							verification again if it does not match your physical ID.
 						</p>
 					</div>

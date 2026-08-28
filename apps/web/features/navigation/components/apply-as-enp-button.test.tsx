@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -44,6 +44,19 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useBootstrapRoleMutation: () => ({
 		isPending: false,
 		mutateAsync,
+	}),
+}))
+
+vi.mock("@/features/onboarding-partners/api/onboarding-partners.hooks", () => ({
+	useActiveOnboardingPartnersQuery: () => ({
+		isPending: false,
+		isError: false,
+		data: {
+			items: [
+				{ id: "op_quanbylegal", slug: "quanbylegal", displayName: "Quanby Legal" },
+				{ id: "op_notarioph", slug: "notario.ph", displayName: "NotarioPH" },
+			],
+		},
 	}),
 }))
 
@@ -131,7 +144,7 @@ describe("ApplyAsEnpButton", () => {
 		expect(launchHyperverge).toHaveBeenCalledTimes(1)
 	})
 
-	it("bootstraps ENP when KYC is verified", async () => {
+	it("opens partner dialog then bootstraps ENP when KYC is verified", async () => {
 		mutateAsync.mockResolvedValue(undefined)
 		const user = userEvent.setup()
 		render(
@@ -140,7 +153,18 @@ describe("ApplyAsEnpButton", () => {
 
 		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
 
-		expect(mutateAsync).toHaveBeenCalledWith({ role: "enp" })
+		expect(mutateAsync).not.toHaveBeenCalled()
+		expect(screen.getByRole("heading", { name: /choose your partner group/i })).toBeTruthy()
+
+		await user.click(screen.getByRole("button", { name: /^continue$/i }))
+
+		await waitFor(() => {
+			expect(mutateAsync).toHaveBeenCalledWith({
+				role: "enp",
+				onboardingPartnerSlug: "quanbylegal",
+				onboardingPartnerLocked: false,
+			})
+		})
 		expect(push).toHaveBeenCalledWith("/onboarding")
 	})
 })

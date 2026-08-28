@@ -150,6 +150,16 @@ export const registryContract = {
 		.input(RegistryActIdSchema)
 		.output(RefreshRegistryNotarizedDocumentResultSchema),
 
+	upgradeStorage: oc
+		.route({
+			method: "POST",
+			path: "/registry/{id}/upgrade-storage",
+			summary: "Extend notarial-book document storage by 1 year for 1 token",
+			tags: ["Registry"],
+		})
+		.input(RegistryActIdSchema)
+		.output(RegistryActSchema),
+
 	getProtestProceedings: oc
 		.route({
 			method: "GET",

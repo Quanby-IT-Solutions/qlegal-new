@@ -240,6 +240,16 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.upgradeStorage)
+	@AuditEvent({ eventType: "registry.storage_upgraded", targetTable: "registry_acts" })
+	async upgradeStorage(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.upgradeStorage).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Registry Storage Upgrade")
+			return runOrpcHandler(() => this.service.upgradeStorage(enpUserId, input.id))
+		})
+	}
+
 	@Implement(v1.registry.recordIncompleteAct)
 	@AuditEvent({ eventType: "registry.incomplete_act_recorded", targetTable: "registry_acts" })
 	async recordIncompleteAct(@Req() req: Request, @Session() session: UserSession) {

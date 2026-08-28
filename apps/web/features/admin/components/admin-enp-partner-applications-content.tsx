@@ -68,7 +68,11 @@ function enpStatusLabel(status: AdminEnpPartnerApplication["electronicNotaryStat
 	}
 }
 
-export function AdminEnpPartnerApplicationsContent() {
+export function AdminEnpPartnerApplicationsContent({
+	applicationsBasePath = "/admin/enp-partner-applications",
+}: {
+	applicationsBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
@@ -176,9 +180,7 @@ export function AdminEnpPartnerApplicationsContent() {
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() =>
-													router.push(`/admin/enp-partner-applications/${application.id}`)
-												}
+												onClick={() => router.push(`${applicationsBasePath}/${application.id}`)}
 											>
 												View
 											</Button>
