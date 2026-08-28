@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
-import { openAPI } from "better-auth/plugins"
+import { bearer, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -718,6 +718,33 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			/**
+			 * BEN-1 — bearer-token authentication for native clients.
+			 *
+			 * The mobile app cannot hold a browser session cookie, which made 400 of the 437
+			 * published routes unreachable from a phone (risk `R-01`, carried since AUTH-1 as the
+			 * largest blocker in the engagement).
+			 *
+			 * **This one registration is the whole fix.** Every authenticated route — HTTP and
+			 * the Socket.IO `/events` gateway alike — resolves its session through a single call
+			 * that already passes every request header to Better Auth:
+			 *
+			 *   getSession({ headers: fromNodeHeaders(req.headers) })
+			 *
+			 * The plugin converts `Authorization: Bearer <token>` into the session cookie that
+			 * call already reads, so no controller, guard or contract changes. The token is
+			 * returned to the client in the `set-auth-token` response header.
+			 *
+			 * `requireSignature: false` is a **deliberate, recorded decision**, not an inherited
+			 * default. The token is already a bearer secret carried over TLS with certificate
+			 * pinning on the client, it matches how the existing web session cookie is treated,
+			 * and signing would add a verification step on every request without changing what an
+			 * attacker holding the token can do. Revisit if tokens ever travel somewhere TLS does
+			 * not reach. See `WN-072`.
+			 *
+			 * Cookie clients are unaffected: the plugin adds a way in, it does not replace one.
+			 */
+			bearer({ requireSignature: false }),
 			openAPI({
 				path: "/reference",
 			}),

@@ -3196,3 +3196,68 @@ rather than silently reversing the reasoning.
 **The lesson is about the test, not the code.** A client test that constructs the error it
 expects will pass whatever the real transport does. WIR-5's test now drives its client
 through a Dio configured the way the app configures it, and that is what caught this.
+
+---
+
+## WN-072 — BEN-1: the largest blocker in the engagement was three lines
+
+**Raised:** 2026-08-28 · **Ticket:** BEN-1 · **Refs:** INT-02, SEC-02, SEC-04, risk `R-01`
+
+`R-01` has been carried since AUTH-1 as the single largest blocker: Better Auth is configured
+cookie-only, a native client cannot hold a browser cookie, and 400 of the 437 published routes
+were therefore unreachable from a phone. The risk register describes it accurately as a gap.
+It does not record that **one plugin registration closes it for every route at once**.
+
+```ts
+plugins: [
+  authCookieCleanupPlugin(),
+  bearer({ requireSignature: false }),   // ← added
+  openAPI({ path: "/reference" }),
+]
+```
+
+Nothing else changed. No controller, no guard, no contract, no route.
+
+### Why one line is enough
+
+Every authenticated route resolves its session through a single call that already passes
+**every request header** to Better Auth:
+
+```ts
+getSession({ headers: fromNodeHeaders(req.headers) })
+```
+
+The Socket.IO `/events` gateway uses the identical call on its handshake headers. The plugin's
+own description is *"Converts bearer token to session cookie"* — it reads
+`Authorization: Bearer <token>` and converts it into the cookie that call already looks for.
+So HTTP and WebSocket are both unblocked by the same edit, and the guards, the tenancy checks
+and the role checks all keep working because none of them ever knew how the session arrived.
+
+### The decision that had to be made rather than inherited
+
+`BearerOptions.requireSignature` defaults to **`false`**. Left alone, that would be a security
+posture nobody chose — so it is set explicitly, and here is the reasoning:
+
+* the token is already a **bearer secret**: whoever holds it can act as the user, signed or not
+* it travels over **TLS with certificate pinning** on the client (HRD-1), so the transport is
+  the control that matters
+* it is treated exactly as the existing **web session cookie** is, and the web client is the
+  same trust level
+* signing would add a verification step to every request **without changing what an attacker
+  holding the token can do**
+
+**Revisit if tokens ever travel somewhere TLS does not reach** — a redirect chain, a log, a
+deep link. A test exercises both values so flipping it is a one-line edit with coverage
+already in place.
+
+### What is proven here and what needs staging
+
+Proven: the plugin exists at the pinned 1.4.12, builds into the config, carries the decided
+option, and did not displace the two plugins already registered — the regression that would
+break the web app is a plugin list that quietly lost an entry.
+
+**Owed to a staging drill**, because it needs a live database: a token issued on sign-in and
+returned in `set-auth-token`; that token accepted on a route that was previously unreachable;
+a Socket.IO handshake authenticating with it; a 401 distinguishable from the MFA 403; and an
+existing **cookie-based web session still working unchanged**. That last one is the risk worth
+guarding, and it is the first thing to check.
