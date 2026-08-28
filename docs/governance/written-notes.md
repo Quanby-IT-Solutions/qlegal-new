@@ -3783,6 +3783,28 @@ primary action stays pinned and still clears FND-4's floating affordance, and it
 scrolls **inside** the sheet, which is what keeps 200% text on screen instead of pushing the
 button off it.
 
+**Tapping him plays the greeting again**, at the Client's request. Playback moved from the
+widget's own `animate`/`repeat` flags to an `AnimationController`, because an animation left
+to run itself can never be restarted. Two consequences worth recording:
+
+* **Reduce Motion removes the replay rather than honouring it.** A setting that asks for
+  stillness is not a preference to be overridden by a tap the user may not have meant, so
+  under it no gesture is wired and no control is announced.
+* **It is announced as a labelled button.** The first attempt hid the gesture from the
+  semantics tree on the grounds that Qee is decorative (DES-11) — and the SF-30 gate was
+  right to reject it. Hiding it made a small delight sighted-only. The *image* stays
+  decorative; the *replay* is a separate affordance with its own name, so a screen-reader
+  user gets the same thing everyone else does.
+
+The Client also cut the reassurance line ("You don't need to be tech-savvy…"), leaving the
+greeting and one sentence of guidance. The sheet came down with it — and moved from a
+fraction of the screen to a **height in points**, because what it must accommodate is its
+pinned action, and `QFormLayout` stops pinning once that needs more than 60% of the
+viewport. That is a constant near 293pt whatever the screen height, so a fraction met it on
+a small phone and then oversized the sheet by 70pt on a tall one. Qee is positioned against
+the sheet's top edge rather than by screen fraction, so the overlap on his feet is the same
+on every device.
+
 Two decisions taken while wiring it, both testable:
 
 * **Availability is per pose.** One global flag would have meant nine screens waiting on the

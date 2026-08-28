@@ -3114,6 +3114,12 @@ abstract class AppL10n {
   /// **'The app will be unavailable from {start} to {end}.'**
   String opsPlannedWindow(String start, String end);
 
+  /// DES-11 / SF-30 — the label for tapping Qee to replay his animation. Announced as a button: hiding the tap would make the delight sighted-only, and an unlabelled tap target is what SF-30 forbids.
+  ///
+  /// In en, this message translates to:
+  /// **'Play Qee\'s greeting again'**
+  String get brandMascotReplay;
+
   /// REQ-2 / FR-REQ-06 — shown before the hand-off. Said before it happens, because a browser opening unannounced looks like something went wrong.
   ///
   /// In en, this message translates to:

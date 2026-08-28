@@ -70,9 +70,11 @@ void main() {
         find.textContaining("I'll guide you through QLegal."),
         findsOneWidget,
       );
+      // The reassurance line was cut at the Client's request; the greeting and the one
+      // sentence of guidance are what remain.
       expect(
         find.textContaining("You don't need to be tech-savvy."),
-        findsOneWidget,
+        findsNothing,
       );
       // One primary action, verbatim.
       expect(find.text("Let's get started"), findsOneWidget);

@@ -7,24 +7,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
 
 /// Qee, as Lottie (DES-10, DES-11, SF-09, open item #13).
 void main() {
-  Widget slot(QeePose pose, {bool reduceMotion = false, double height = 220}) =>
-      MaterialApp(
-        home: MediaQuery(
-          data: MediaQueryData(disableAnimations: reduceMotion),
-          child: Scaffold(
-            body: QMascotSlot(
-              pose: pose,
-              height: height,
-              semantics: QImageSemantics.decorative(),
-            ),
-          ),
+  Widget slot(
+    QeePose pose, {
+    bool reduceMotion = false,
+    double height = 220,
+  }) => MaterialApp(
+    // The slot names its replay control, so it needs localisations like any other
+    // widget that speaks to the user.
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: MediaQuery(
+      data: MediaQueryData(disableAnimations: reduceMotion),
+      child: Scaffold(
+        body: QMascotSlot(
+          pose: pose,
+          height: height,
+          semantics: QImageSemantics.decorative(),
         ),
-      );
+      ),
+    ),
+  );
 
   group('MASCOT-T01 — availability is per pose, not per pack', () {
     test('only the delivered pose claims artwork', () {
@@ -208,36 +217,133 @@ void main() {
   });
 
   group('MASCOT-T03 — SF-09: Reduce Motion is honoured', () {
-    testWidgets('the animation runs when motion is allowed', (
+    testWidgets('playback is ours to start, in both motion settings', (
+      WidgetTester tester,
+    ) async {
+      // The controller is what decides whether anything moves: handed in, the animation
+      // no longer plays itself, so honouring Reduce Motion is a choice this widget makes
+      // rather than a property of the file.
+      for (final bool reduce in <bool>[false, true]) {
+        await tester.pumpWidget(slot(QeePose.waving, reduceMotion: reduce));
+        await tester.pump();
+        expect(
+          tester.widget<LottieBuilder>(find.byType(LottieBuilder)).controller,
+          isNotNull,
+          reason: 'reduceMotion=$reduce',
+        );
+      }
+    });
+
+    testWidgets('Qee is still there when the OS asks for stillness', (
+      WidgetTester tester,
+    ) async {
+      // Not emptied — that would make the accessible experience a different screen
+      // rather than a calmer one. He holds his first frame.
+      await tester.pumpWidget(slot(QeePose.waving, reduceMotion: true));
+      await tester.pump();
+
+      expect(find.byType(LottieBuilder), findsOneWidget);
+      expect(tester.getSize(find.byType(QMascotSlot)).height, 220);
+    });
+  });
+
+  group('MASCOT-T07 — tapping him plays the greeting again', () {
+    testWidgets('the whole slot answers a tap, not just his outline', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(slot(QeePose.waving));
       await tester.pump();
 
-      final LottieBuilder built = tester.widget<LottieBuilder>(
-        find.byType(LottieBuilder),
+      final GestureDetector tap = tester.widget<GestureDetector>(
+        find.descendant(
+          of: find.byType(QMascotSlot),
+          matching: find.byType(GestureDetector),
+        ),
       );
-      expect(built.animate, isTrue);
-      // Plays once. The delivered asset's first and last frames differ, so a loop would
-      // jump visibly every three seconds — and a decorative animation should not run for
-      // as long as the screen is open.
-      expect(built.repeat, isFalse);
+      expect(tap.onTap, isNotNull);
+      // Opaque, so the transparent margins around the wave answer too — a user aiming at
+      // the owl should not have to hit his outline.
+      expect(tap.behavior, HitTestBehavior.opaque);
     });
 
-    testWidgets('it holds a still frame when the OS asks for stillness', (
+    testWidgets('the gesture adds no unnamed node of its own', (
       WidgetTester tester,
     ) async {
-      // Qee is still *there* — the space is not emptied, because that would make the
-      // accessible experience a different screen rather than a calmer one.
+      // The gesture itself adds no second node — the labelled `Semantics` above it is
+      // the control, so assistive tech sees one button rather than an unnamed region
+      // inside a named one.
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      final GestureDetector tap = tester.widget<GestureDetector>(
+        find.descendant(
+          of: find.byType(QMascotSlot),
+          matching: find.byType(GestureDetector),
+        ),
+      );
+      expect(tap.excludeFromSemantics, isTrue);
+    });
+
+    testWidgets('Reduce Motion removes the replay rather than honouring it', (
+      WidgetTester tester,
+    ) async {
+      // A setting that asks for stillness is not a preference to be overridden by a tap
+      // the user may not have meant (SF-09, WCAG 2.3.3).
       await tester.pumpWidget(slot(QeePose.waving, reduceMotion: true));
       await tester.pump();
 
-      final LottieBuilder built = tester.widget<LottieBuilder>(
-        find.byType(LottieBuilder),
+      final GestureDetector tap = tester.widget<GestureDetector>(
+        find.descendant(
+          of: find.byType(QMascotSlot),
+          matching: find.byType(GestureDetector),
+        ),
       );
-      expect(built.animate, isFalse);
-      expect(find.byType(LottieBuilder), findsOneWidget);
-      expect(tester.getSize(find.byType(QMascotSlot)).height, 220);
+      expect(tap.onTap, isNull);
+      // And nothing is announced either, so a screen-reader user is not offered a
+      // control that would do nothing.
+      expect(tester.getSemantics(find.byType(QMascotSlot)).label, isEmpty);
+    });
+
+    testWidgets('playback is controller-driven, which is what allows a replay', (
+      WidgetTester tester,
+    ) async {
+      // Without a controller the animation plays itself once and can never be restarted.
+      // Handing one in is the whole mechanism; `forward(from: 0)` on tap is the rest.
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      expect(
+        tester.widget<LottieBuilder>(find.byType(LottieBuilder)).controller,
+        isNotNull,
+      );
+    });
+
+    testWidgets('tapping is safe before the greeting has loaded', (
+      WidgetTester tester,
+    ) async {
+      // A first-launch tap easily beats the composition, and driving a controller with no
+      // duration throws rather than quietly doing nothing.
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      await tester.tap(find.byType(QMascotSlot));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an undelivered pose offers no tap at all', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(slot(QeePose.celebration));
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(QMascotSlot),
+          matching: find.byType(GestureDetector),
+        ),
+        findsNothing,
+      );
     });
   });
 
@@ -248,10 +354,12 @@ void main() {
       await tester.pumpWidget(slot(QeePose.waving));
       await tester.pump();
 
-      // Announcing "Qee waving" on the first screen is noise between the heading and the
-      // one action that matters.
+      // The *image* is never announced — "Qee waving" would be noise between the heading
+      // and the one action that matters. What is announced is the replay control, by
+      // name, so the delight is not sighted-only (SF-30, DES-11).
       final SemanticsNode root = tester.getSemantics(find.byType(QMascotSlot));
-      expect(root.label, isEmpty);
+      expect(root.label, "Play Qee's greeting again");
+      expect(root.flagsCollection.isButton, isTrue);
     });
 
     test('the head-turn pose is informative, and stays that way', () {

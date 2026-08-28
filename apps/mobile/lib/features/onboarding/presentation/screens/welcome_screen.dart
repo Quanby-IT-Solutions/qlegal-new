@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -55,7 +57,7 @@ class WelcomeScreen extends StatelessWidget {
   /// he occupies 58.3% of the frame width and 97.0% of its height, so a character that
   /// wide stands this tall — the slot scales the frame until he fills it and clips the
   /// empty margins either side (`WN-084`).
-  static const double mascotHeight = 287;
+  static const double mascotHeight = 278;
 
   /// The lockup's rendered height on this screen.
   ///
@@ -66,26 +68,34 @@ class WelcomeScreen extends StatelessWidget {
   /// `QBrandLockup` where it can be enforced once.
   static const double lockupHeight = 72;
 
-  /// How much of the screen the white sheet covers.
+  /// How tall the white sheet is, in points.
   ///
-  /// Annex A screen 1 puts its top edge **62% down**, so the sheet is the bottom 38%. It
-  /// is a little taller here because this screen also carries the sign-in entry that the
-  /// mock does not draw (`WN-082`), and it grows with the text scale rather than clipping.
-  static const double sheetHeightFactor = 0.44;
+  /// **Points, not a fraction of the screen.** What the sheet has to accommodate is its
+  /// pinned action, and that is a constant: `QFormLayout` stops pinning once the action
+  /// needs more than 60% of the viewport, which puts a hard floor near 293pt whatever the
+  /// screen height. A fraction met that floor on a small phone and then oversized the
+  /// sheet on a tall one — 371pt of mostly empty space on a 844pt screen.
+  static const double sheetHeight = 300;
 
-  /// Where Qee stands.
+  /// The most of a short screen the sheet may take, so Qee is never squeezed out entirely.
+  static const double sheetMaxFraction = 0.55;
+
+  /// How far the sheet overlaps Qee's feet.
   ///
-  /// Annex A puts his feet at 64.7% of the screen height — just **below** the sheet's top
-  /// edge, so the sheet overlaps his feet rather than sitting under him. Expressed as an
-  /// alignment so it holds on any screen shape.
-  static const Alignment mascotAlignment = Alignment(0, -0.09);
+  /// Annex A tucks them behind the card rather than resting them on its edge. Measured
+  /// from the sheet's top rather than expressed as a screen fraction, so the overlap is
+  /// the same on every phone instead of drifting with the height.
+  static const double mascotOverlap = 40;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final double sheetHeight =
-        MediaQuery.sizeOf(context).height * sheetHeightFactor;
+    final Size screen = MediaQuery.sizeOf(context);
+    final double sheet = math.min(
+      sheetHeight,
+      screen.height * sheetMaxFraction,
+    );
 
     return QAnalyticsStep(
       flow: 'onboarding',
@@ -129,22 +139,27 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ),
 
-            // Qee, at the size Annex A draws him. Aligned rather than placed in the
-            // column so that a long tagline at 200% cannot squeeze him, and so the sheet
-            // below can overlap his feet.
-            const Align(
-              alignment: mascotAlignment,
-              child: QMascotSlot(
-                pose: QeePose.waving,
-                height: mascotHeight,
-                semantics: QImageSemantics.decorative(),
+            // Qee, at the size Annex A draws him, standing on the sheet's top edge with
+            // his feet tucked behind it. Positioned against the sheet rather than placed
+            // in the column, so a long tagline at 200% cannot squeeze him and the overlap
+            // holds on every screen.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: screen.height - sheet + mascotOverlap - mascotHeight,
+              child: const Center(
+                child: QMascotSlot(
+                  pose: QeePose.waving,
+                  height: mascotHeight,
+                  semantics: QImageSemantics.decorative(),
+                ),
               ),
             ),
 
             Align(
               alignment: Alignment.bottomCenter,
               child: SizedBox(
-                height: sheetHeight,
+                height: sheet,
                 width: double.infinity,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -203,11 +218,6 @@ class WelcomeScreen extends StatelessWidget {
                       const SizedBox(height: AppSpacing.sm),
                       Text(
                         l10n.onbWelcomeIntro,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbWelcomeReassurance,
                         style: theme.textTheme.bodyLarge,
                       ),
                       const SizedBox(height: AppSpacing.md),
