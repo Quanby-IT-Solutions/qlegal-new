@@ -472,6 +472,16 @@ export {
 	type RegisterPushDevice,
 	type DeregisterPushDevice,
 } from "./modules/v1/push/push.schema.js"
+
+export {
+	ConsentRecordSchema,
+	DataSubjectReceiptSchema,
+	DataSubjectRequestInputSchema,
+	LawfulBasisEnum,
+	WithdrawConsentInputSchema,
+	type ConsentRecord,
+	type DataSubjectReceipt,
+} from "./modules/v1/privacy/privacy.schema.js"
 export type {
 	CommissionApplicationsModuleStatus,
 	PlatformModuleStatus,

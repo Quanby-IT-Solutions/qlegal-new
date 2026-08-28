@@ -1210,6 +1210,92 @@ export const maintenanceWindows = createTable(
 )
 
 /**
+ * Per-purpose consent records (BEN-3, SEC-08, SEC-12, RA 10173).
+ *
+ * **One row per purpose, not one flag per user.** `users.termsAcceptedAt` is a single
+ * timestamp covering terms and data-privacy consent together, which means "view your
+ * consents" has nothing granular to show and "withdraw one" has nothing granular to
+ * withdraw. RA 10173 consent is per purpose, and so is this.
+ *
+ * Withdrawal is `withdrawnAt` rather than a delete: a consent that was given and later
+ * withdrawn is a different fact from one never given, and only the first is auditable.
+ * The `lawfulBasis` is recorded alongside because consent is not the only basis a
+ * processing purpose can rest on — and where the basis is not consent, withdrawal does not
+ * stop the processing, which is a thing the user must be told rather than discover.
+ */
+export const consentRecords = createTable(
+	"consent_records",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Machine-readable purpose key, e.g. `identity_verification`. */
+		purpose: t.text("purpose").notNull(),
+		/** The wording agreed to. A consent to a notice nobody can identify is not auditable. */
+		noticeVersion: t.text("notice_version").notNull(),
+		lawfulBasis: t
+			.text("lawful_basis")
+			.notNull()
+			.default("consent")
+			.$type<"consent" | "contract" | "legal_obligation" | "legitimate_interest">(),
+		agreedAt: t.timestamp("agreed_at").notNull().defaultNow(),
+		withdrawnAt: t.timestamp("withdrawn_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("consent_records_user_purpose_idx").on(t.userId, t.purpose),
+		index("consent_records_user_idx").on(t.userId),
+	]
+)
+
+/**
+ * Data-subject requests — a copy, or erasure (BEN-3, SEC-12, FR-SET-04).
+ *
+ * A **reference** is the point of the row. "We got it" with nothing to quote is an
+ * animation, not a receipt, and a person following up on a deletion request needs
+ * something to say on the phone.
+ *
+ * `idempotencyKey` is unique per user, so a resubmitted request records once. Without it a
+ * user who taps twice on a slow connection files two deletion requests, and somebody has to
+ * work out whether that was deliberate.
+ */
+export const dataSubjectRequests = createTable(
+	"data_subject_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<"copy" | "deletion">(),
+		/** What the user quotes. Short, opaque and stable. */
+		reference: t.text("reference").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "completed" | "refused">(),
+		idempotencyKey: t.text("idempotency_key"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("data_subject_requests_reference_idx").on(t.reference),
+		uniqueIndex("data_subject_requests_idempotency_idx").on(t.userId, t.idempotencyKey),
+		index("data_subject_requests_user_idx").on(t.userId),
+	]
+)
+
+/**
  * Push notification device tokens (BEN-2, FR-NOT-01, INT-08).
  *
  * **One row per device, never accumulating.** `deviceId` is the app's own stable
@@ -3869,6 +3955,8 @@ export const relations = defineRelations(
 		maintenanceWindows,
 		maintenanceMode,
 		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -4981,6 +5069,8 @@ export const schema: Record<string, unknown> = Object.assign(
 		maintenanceWindows,
 		maintenanceMode,
 		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,

@@ -110,12 +110,12 @@ final class CurrentProfileProvider
 
 String _$currentProfileHash() => r'0ec3b14a0c6391a9068cf08bb502e81b30a726b9';
 
-/// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
+/// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
 
 @ProviderFor(dataRightsClient)
 const dataRightsClientProvider = DataRightsClientProvider._();
 
-/// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
+/// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
 
 final class DataRightsClientProvider
     extends
@@ -125,7 +125,7 @@ final class DataRightsClientProvider
           DataRightsClient
         >
     with $Provider<DataRightsClient> {
-  /// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
+  /// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
   const DataRightsClientProvider._()
     : super(
         from: null,
@@ -159,7 +159,65 @@ final class DataRightsClientProvider
   }
 }
 
-String _$dataRightsClientHash() => r'9a25626f49c9019def94508fc022a396f4db39d2';
+String _$dataRightsClientHash() => r'1c003f75b10485facb63445e97f7748d61ca2eef';
+
+/// The consents on file (BEN-3, SEC-08, FR-SET-04).
+///
+/// **Errors are not swallowed into an empty list.** "You have agreed to nothing" is false,
+/// and is exactly the reassuring lie a privacy screen must not tell — so a failed fetch
+/// stays a failure the screen can report.
+
+@ProviderFor(consentRecords)
+const consentRecordsProvider = ConsentRecordsProvider._();
+
+/// The consents on file (BEN-3, SEC-08, FR-SET-04).
+///
+/// **Errors are not swallowed into an empty list.** "You have agreed to nothing" is false,
+/// and is exactly the reassuring lie a privacy screen must not tell — so a failed fetch
+/// stays a failure the screen can report.
+
+final class ConsentRecordsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<ConsentRecordSummary>>,
+          List<ConsentRecordSummary>,
+          FutureOr<List<ConsentRecordSummary>>
+        >
+    with
+        $FutureModifier<List<ConsentRecordSummary>>,
+        $FutureProvider<List<ConsentRecordSummary>> {
+  /// The consents on file (BEN-3, SEC-08, FR-SET-04).
+  ///
+  /// **Errors are not swallowed into an empty list.** "You have agreed to nothing" is false,
+  /// and is exactly the reassuring lie a privacy screen must not tell — so a failed fetch
+  /// stays a failure the screen can report.
+  const ConsentRecordsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'consentRecordsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$consentRecordsHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<List<ConsentRecordSummary>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<ConsentRecordSummary>> create(Ref ref) {
+    return consentRecords(ref);
+  }
+}
+
+String _$consentRecordsHash() => r'71076845ce2f18c8be9e71a4f3bfc3a6a6f8ae3d';
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
 

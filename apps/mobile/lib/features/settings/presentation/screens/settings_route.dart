@@ -13,6 +13,7 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/settings/data/data_rights_client.dart';
+import 'package:mobile/features/settings/data/http_data_rights.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
@@ -44,10 +45,19 @@ Future<UserProfile?> currentProfile(Ref ref) async {
   }
 }
 
-/// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
+/// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
 DataRightsClient dataRightsClient(Ref ref) =>
-    const UnavailableDataRightsClient();
+    HttpDataRightsClient(ref.watch(dioProvider));
+
+/// The consents on file (BEN-3, SEC-08, FR-SET-04).
+///
+/// **Errors are not swallowed into an empty list.** "You have agreed to nothing" is false,
+/// and is exactly the reassuring lie a privacy screen must not tell — so a failed fetch
+/// stays a failure the screen can report.
+@Riverpod(keepAlive: true)
+Future<List<ConsentRecordSummary>> consentRecords(Ref ref) =>
+    ref.read(dataRightsClientProvider).consents();
 
 /// The notification preferences NOT-1 owns, as a settings-editable value (FR-SET-03).
 @Riverpod(keepAlive: true)
@@ -251,10 +261,12 @@ class _PrivacyRouteState extends ConsumerState<PrivacyRoute> {
       onBack: widget.onBack,
       onContact: widget.onContact,
       receipt: _receipt,
-      // Both false today: no data-rights route exists and consent is a single timestamp
-      // rather than a set of records (`WN-058`).
-      areRightsAvailable: false,
-      areConsentsAvailable: false,
+      // BEN-3 — both real now. Consents are available once the list has loaded; a screen
+      // that offered the control before knowing would offer one that might have nothing
+      // behind it.
+      areRightsAvailable: true,
+      areConsentsAvailable:
+          ref.watch(consentRecordsProvider).value?.isNotEmpty ?? false,
       onExercise: (DataRight right) async {
         if (right.isDestructive) {
           final bool confirmed = await QConfirmationDialog.show(
