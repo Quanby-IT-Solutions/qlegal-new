@@ -1,0 +1,221 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
+
+/// The redirect rules, asserted directly (`WN-082`, `WN-083`).
+///
+/// These rules used to live in a closure that read four providers and mutated a captured
+/// flag, so exercising them meant building the whole app — which no test did. Two defects
+/// lived there and were found by a user tapping a button. Every case below is one that was
+/// previously unassertable.
+void main() {
+  String? go(
+    String location, {
+    bool isOnboardingDone = false,
+    bool hasSession = false,
+    bool isAuthenticated = false,
+    ResumePoint? resume,
+    bool resumeApplied = true,
+  }) => RouteRules.resolve(
+    location: location,
+    isOnboardingDone: isOnboardingDone,
+    hasSession: hasSession,
+    isAuthenticated: isAuthenticated,
+    resume: resume,
+    resumeApplied: resumeApplied,
+  ).redirect;
+
+  /// The state every fresh install is in: nothing done locally, nobody signed in.
+  const Map<String, bool> freshInstall = <String, bool>{
+    'isOnboardingDone': false,
+    'hasSession': false,
+  };
+
+  group('NAV1-T20 — the way in is never guarded by onboarding (WN-083)', () {
+    test('a fresh install can reach every way-in route', () {
+      // Each of these has a comment in its own ticket saying it must never be guarded, and
+      // rule 1 guarded all of them: the tap looked like it did nothing.
+      for (final String route in <String>[
+        AppRoutes.login,
+        AppRoutes.register,
+        AppRoutes.mfaOtp,
+        AppRoutes.recovery,
+        AppRoutes.recoveryEmail,
+        '${AppRoutes.invitation}/abc123',
+      ]) {
+        expect(go(route), isNull, reason: route);
+      }
+      expect(freshInstall['hasSession'], isFalse);
+    });
+
+    test('the sign-in entry on screen 1 actually arrives somewhere', () {
+      // ONB-1 AC 4's control navigates to /login. Before this fix the redirect sent it
+      // straight back to /welcome, so the button appeared inert (`WN-082` made it
+      // visible; this made it work).
+      expect(go(AppRoutes.login), isNull);
+      expect(
+        go(AppRoutes.welcome),
+        isNull,
+        reason: 'and screen 1 still renders',
+      );
+    });
+
+    test('ONB-5\'s "Sign in instead" arrives too, query string and all', () {
+      // The duplicate-address door was equally dead, and its own route test passed
+      // because it used a bare router with no redirect.
+      expect(go('${AppRoutes.login}?email=someone%40example.com'), isNull);
+    });
+
+    test('a resume point does not pull someone off the way in', () {
+      // Checked before the resume jump: a user who has just tapped "Sign in" must not be
+      // yanked to their furthest onboarding step instead.
+      const ResumePoint resume = ResumePoint(
+        step: OnboardingStep.idCapture,
+        source: ResumeSource.local,
+      );
+      expect(go(AppRoutes.login, resume: resume, resumeApplied: false), isNull);
+      // And the jump is not spent by that, so it still fires on the way back.
+      expect(
+        RouteRules.resolve(
+          location: AppRoutes.login,
+          isOnboardingDone: false,
+          hasSession: false,
+          isAuthenticated: false,
+          resume: resume,
+          resumeApplied: false,
+        ).applyResume,
+        isFalse,
+      );
+    });
+  });
+
+  group('NAV1-T21 — onboarding still works exactly as it did', () {
+    test('an unplaced user is sent to screen 1', () {
+      expect(go(AppRoutes.home), AppRoutes.welcome);
+      expect(go(AppRoutes.documents), AppRoutes.welcome);
+    });
+
+    test('a user already in Annex A is left where they are', () {
+      // Back navigation through the flow is normal (SF-21).
+      for (final String route in <String>[
+        AppRoutes.welcome,
+        AppRoutes.howItWorks,
+        AppRoutes.chooseOption,
+        AppRoutes.yourName,
+        AppRoutes.yourEmail,
+        AppRoutes.verifyEmail,
+        AppRoutes.identityIntro,
+        AppRoutes.idCapture,
+        AppRoutes.liveness,
+        AppRoutes.onboardingSuccess,
+      ]) {
+        expect(go(route), isNull, reason: route);
+      }
+    });
+
+    test('the resume jump fires once, forward only', () {
+      const ResumePoint resume = ResumePoint(
+        step: OnboardingStep.idCapture,
+        source: ResumeSource.local,
+      );
+      // From an earlier screen: jump forward.
+      expect(
+        go(AppRoutes.welcome, resume: resume, resumeApplied: false),
+        OnboardingStep.idCapture.route,
+      );
+      // Already there: stay.
+      expect(
+        go(
+          OnboardingStep.idCapture.route,
+          resume: resume,
+          resumeApplied: false,
+        ),
+        isNull,
+      );
+      // Spent: no further jumps.
+      expect(go(AppRoutes.welcome, resume: resume), isNull);
+    });
+
+    test('a user ahead of their stored point is not dragged back', () {
+      // Quick enough to tap through before the vault read returned.
+      const ResumePoint resume = ResumePoint(
+        step: OnboardingStep.yourName,
+        source: ResumeSource.local,
+      );
+      expect(
+        go(AppRoutes.liveness, resume: resume, resumeApplied: false),
+        isNull,
+      );
+    });
+
+    test('a valid session skips onboarding entirely', () {
+      // FR-GEN-07 — the returning user on a device that still has their session.
+      expect(
+        go(AppRoutes.home, hasSession: true, isAuthenticated: true),
+        isNull,
+      );
+    });
+  });
+
+  group('NAV1-T22 — the later rules, now that they are reachable', () {
+    test('finished onboarding and signed out → the login screen', () {
+      expect(go(AppRoutes.welcome, isOnboardingDone: true), AppRoutes.login);
+    });
+
+    test('finished onboarding and signed in → home', () {
+      expect(
+        go(AppRoutes.welcome, isOnboardingDone: true, isAuthenticated: true),
+        AppRoutes.home,
+      );
+    });
+
+    test('screen 10 performs its own hand-off, so it is never overridden', () {
+      // ONB-10 AC 4: the destination depends on the intent, which the screen knows and
+      // the router does not.
+      expect(
+        go(
+          AppRoutes.onboardingSuccess,
+          isOnboardingDone: true,
+          isAuthenticated: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('a guarded route while signed out goes to login', () {
+      expect(go(AppRoutes.documents, isOnboardingDone: true), AppRoutes.login);
+    });
+
+    test('an authenticated user on a way-in screen goes home', () {
+      expect(
+        go(AppRoutes.login, isOnboardingDone: true, isAuthenticated: true),
+        AppRoutes.home,
+      );
+    });
+  });
+
+  group('NAV1-T23 — the classifications the rules depend on', () {
+    test('every way-in route is recognised as one', () {
+      expect(RouteRules.isAuthRoute(AppRoutes.login), isTrue);
+      expect(RouteRules.isAuthRoute('${AppRoutes.invitation}/tok'), isTrue);
+      expect(RouteRules.isAuthRoute(AppRoutes.recoveryEmail), isTrue);
+      // And an ordinary screen is not, or rule 3 would stop guarding anything.
+      expect(RouteRules.isAuthRoute(AppRoutes.documents), isFalse);
+      expect(RouteRules.isAuthRoute(AppRoutes.welcome), isFalse);
+    });
+
+    test('the Annex A list is the nine screens plus the host', () {
+      expect(RouteRules.isOnboardingScreen(AppRoutes.welcome), isTrue);
+      expect(RouteRules.isOnboardingScreen(AppRoutes.liveness), isTrue);
+      // Screen 10 is deliberately not one of them — see NAV1-T22.
+      expect(
+        RouteRules.isOnboardingScreen(AppRoutes.onboardingSuccess),
+        isFalse,
+      );
+      expect(RouteRules.isSuccess(AppRoutes.onboardingSuccess), isTrue);
+    });
+  });
+}

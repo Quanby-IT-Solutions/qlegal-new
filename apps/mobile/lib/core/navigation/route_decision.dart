@@ -1,0 +1,145 @@
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
+
+/// What the router should do about one navigation.
+///
+/// [redirect] is `null` to allow the navigation. [applyResume] reports that the one-shot
+/// resume jump has been spent, which the router latches — it is returned rather than
+/// mutated so this decision stays a function of its inputs.
+typedef RouteDecision = ({String? redirect, bool applyResume});
+
+/// The redirect rules, as a pure function (`WN-083`).
+///
+/// **Extracted because the closure form was untestable, and two defects lived in it.**
+/// `createRouter`'s `redirect` reads four providers and mutates a captured flag, so the
+/// only way to exercise it was to build the whole app — which no test did. Both ONB-1's
+/// unreachable sign-in entry (`WN-082`) and the auth-route bounce this note records were
+/// found by a user tapping the screen, not by the 1,700 tests around them.
+///
+/// Everything the rules depend on is now an argument, so every combination can be asserted
+/// directly. The router keeps the provider reads and the latch; the *decision* lives here.
+abstract final class RouteRules {
+  /// The path part of a location, without a query string or fragment.
+  ///
+  /// `GoRouterState.matchedLocation` already excludes both, so in production this changes
+  /// nothing. It is here because the rules must not *depend* on that: ONB-5 hands the
+  /// address across as `/login?email=…`, and a classification that silently stopped
+  /// matching if a caller ever passed `state.uri` instead would fail exactly the way
+  /// `WN-083` did — quietly, on the screen someone is stuck on.
+  static String path(String location) {
+    final int cut = location.indexOf(RegExp(r'[?#]'));
+    return cut == -1 ? location : location.substring(0, cut);
+  }
+
+  /// The Annex A screens. Reaching one of these while onboarding is unfinished is normal —
+  /// including by going **back**, which is why the rule leaves the user where they are
+  /// rather than dragging them to their furthest point (SF-21).
+  static bool isOnboardingScreen(String location) {
+    final String at = path(location);
+    return at == AppRoutes.welcome ||
+        at == AppRoutes.howItWorks ||
+        at == AppRoutes.chooseOption ||
+        at == AppRoutes.yourName ||
+        at == AppRoutes.yourEmail ||
+        at == AppRoutes.verifyEmail ||
+        at == AppRoutes.identityIntro ||
+        at == AppRoutes.idCapture ||
+        at == AppRoutes.liveness;
+  }
+
+  /// The routes that exist to get somebody **in**.
+  ///
+  /// Each one's ticket says in so many words that it must never be guarded: AUTH-2's OTP
+  /// is part of signing in; AUTH-3's recovery is reached *because* the user cannot sign in;
+  /// INV-1's invitee may have no account at all. Rule 1 used to guard all of them anyway.
+  static bool isAuthRoute(String location) {
+    final String at = path(location);
+    return at == AppRoutes.login ||
+        at == AppRoutes.register ||
+        at == AppRoutes.mfaOtp ||
+        at == AppRoutes.recovery ||
+        at == AppRoutes.recoveryEmail ||
+        at.startsWith(AppRoutes.invitation);
+  }
+
+  /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
+  /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
+  /// destination would override screen 10's intent-dependent hand-off (AC 4).
+  static bool isSuccess(String location) =>
+      path(location) == AppRoutes.onboardingSuccess;
+
+  static RouteDecision resolve({
+    required String location,
+    required bool isOnboardingDone,
+    required bool hasSession,
+    required bool isAuthenticated,
+    required ResumePoint? resume,
+    required bool resumeApplied,
+  }) {
+    const RouteDecision allow = (redirect: null, applyResume: false);
+    final bool onOnboardingScreen = isOnboardingScreen(location);
+    final bool onSuccess = isSuccess(location);
+    final bool onOnboardingHost = path(location) == AppRoutes.onboarding;
+    final bool onAuthRoute = isAuthRoute(location);
+
+    // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees onboarding
+    // again. Read from AUTH-1's session layer rather than the template auth state: two
+    // sources of truth about whether someone is signed in is how a user ends up
+    // half-authenticated.
+    if (!isOnboardingDone && !hasSession) {
+      // **The way out of onboarding is not guarded by onboarding** (`WN-083`).
+      //
+      // Checked first, and before the resume jump: a user who has just tapped "Sign in"
+      // must not be pulled back to their furthest onboarding step either. Without this the
+      // sign-in entry on screen 1, ONB-5's "Sign in instead", AUTH-3's recovery and INV-1's
+      // invitation link all bounce silently to Welcome — the tap appearing to do nothing.
+      if (onAuthRoute) return allow;
+
+      // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
+      if (!resumeApplied && resume != null) {
+        final OnboardingStep? here = OnboardingStep.forRoute(path(location));
+        // Only ever forward. A user quick enough to tap through before the vault read
+        // returns is *ahead* of their stored point, and pulling them back would undo a
+        // step they just took.
+        if (here == null || resume.step.isAtOrAfter(here)) {
+          return (
+            redirect: path(location) == resume.route ? null : resume.route,
+            applyResume: true,
+          );
+        }
+        return (redirect: null, applyResume: true);
+      }
+
+      // Already somewhere in Annex A — leave them there.
+      if (onOnboardingScreen || onOnboardingHost || onSuccess) return allow;
+
+      // Still resolving: screen 1 is where an unplaced user waits, and where a first run
+      // genuinely belongs — so the wait costs nothing when the answer is "start at the
+      // beginning".
+      return (redirect: AppRoutes.welcome, applyResume: false);
+    }
+
+    // 2. Done with onboarding but still on an onboarding page → move on.
+    if (onSuccess) return allow;
+    if (onOnboardingHost || onOnboardingScreen) {
+      return (
+        redirect: isAuthenticated ? AppRoutes.home : AppRoutes.login,
+        applyResume: false,
+      );
+    }
+
+    // 3. Not authenticated → the way in, unless already on one of its screens.
+    if (!isAuthenticated) {
+      return (
+        redirect: onAuthRoute ? null : AppRoutes.login,
+        applyResume: false,
+      );
+    }
+
+    // 4. Authenticated but on a way-in screen → home.
+    if (onAuthRoute) return (redirect: AppRoutes.home, applyResume: false);
+
+    return allow;
+  }
+}

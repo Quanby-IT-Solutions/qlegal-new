@@ -25,7 +25,6 @@ import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
-import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -33,6 +32,7 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_route
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/features/request/presentation/screens/booking_invite_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
@@ -212,103 +212,24 @@ GoRouter appRouter(Ref ref) {
       // place, and the forgetting is invisible until someone's battery dies.
       _recordOnboardingStep(ref, state.matchedLocation);
 
-      final isOnboardingDone = ref.read(hasCompletedOnboardingProvider);
-      final authState = ref.read(authStateProvider);
-      final isAuthenticated = !authState.isLoading && authState.value != null;
-      final hasSession = ref.read(hasValidSessionProvider);
-      final isOnWelcome =
-          state.matchedLocation == AppRoutes.welcome ||
-          state.matchedLocation == AppRoutes.howItWorks ||
-          state.matchedLocation == AppRoutes.chooseOption ||
-          state.matchedLocation == AppRoutes.yourName ||
-          state.matchedLocation == AppRoutes.yourEmail ||
-          state.matchedLocation == AppRoutes.verifyEmail ||
-          state.matchedLocation == AppRoutes.identityIntro ||
-          state.matchedLocation == AppRoutes.idCapture ||
-          state.matchedLocation == AppRoutes.liveness;
-      // ONB-10 is an onboarding route for rule 1 — a user who has just finished must not
-      // be bounced back to screen 1 — but deliberately not for rule 2. Rule 2 sends every
-      // onboarding page to a single destination, and screen 10's whole contract (AC 4) is
-      // that the destination depends on the intent. The screen performs its own hand-off.
-      final isOnSuccess = state.matchedLocation == AppRoutes.onboardingSuccess;
-      final isOnOnboarding = state.matchedLocation == AppRoutes.onboarding;
-      final isOnLogin = state.matchedLocation == AppRoutes.login;
-      final isOnRegister = state.matchedLocation == AppRoutes.register;
-      // AUTH-2: the OTP challenge is part of signing in, so it sits with login and
-      // register. Treating it as a guarded route would redirect the user away from the
-      // screen that is trying to authenticate them.
-      final isOnMfa = state.matchedLocation == AppRoutes.mfaOtp;
-      // AUTH-3: recovery is reached *because* the user cannot sign in, so it must never
-      // be guarded — a redirect to login from the screen that exists to get them past
-      // login is the dead end SF-26 prohibits, at the worst possible moment.
-      final isOnRecovery =
-          state.matchedLocation == AppRoutes.recovery ||
-          state.matchedLocation == AppRoutes.recoveryEmail;
-      // INV-1 / FR-INV-03: an invitee may have no account at all — that is the journey.
-      // Guarding this route would redirect the very user it exists to serve.
-      final isOnInvitation = state.matchedLocation.startsWith(
-        AppRoutes.invitation,
+      // The rules themselves live in `RouteRules.resolve`, a pure function (`WN-083`).
+      // This closure keeps only what it must: reading the providers, and latching the
+      // one-shot resume jump. Everything that *decides* is testable without an app.
+      final RouteDecision decision = RouteRules.resolve(
+        location: state.matchedLocation,
+        isOnboardingDone: ref.read(hasCompletedOnboardingProvider),
+        hasSession: ref.read(hasValidSessionProvider),
+        // AUTH-1's session layer is what guarded routes consult (D-02); this second flag
+        // is the template auth state, and rules 3 and 4 are the only readers.
+        isAuthenticated: () {
+          final AsyncValue<Object?> authState = ref.read(authStateProvider);
+          return !authState.isLoading && authState.value != null;
+        }(),
+        resume: ref.read(onboardingResumeControllerProvider).value,
+        resumeApplied: resumeApplied,
       );
-      final isOnAuthRoute =
-          isOnLogin ||
-          isOnRegister ||
-          isOnMfa ||
-          isOnRecovery ||
-          isOnInvitation;
-
-      // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees
-      // onboarding again. Read from AUTH-1's session layer rather than from the template
-      // auth state: D-02 makes that notifier the one thing guarded routes consult, and
-      // two sources of truth about whether someone is signed in is how a user ends up
-      // half-authenticated.
-      if (!isOnboardingDone && !hasSession) {
-        final ResumePoint? resume = ref
-            .read(onboardingResumeControllerProvider)
-            .value;
-
-        // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
-        if (!resumeApplied && resume != null) {
-          resumeApplied = true;
-          final OnboardingStep? here = OnboardingStep.forRoute(
-            state.matchedLocation,
-          );
-          // Only ever forward. A user quick enough to tap through before the vault read
-          // returns is *ahead* of their stored point, and pulling them back to it would
-          // undo a step they just took.
-          if (here == null || resume.step.isAtOrAfter(here)) {
-            return state.matchedLocation == resume.route ? null : resume.route;
-          }
-          return null;
-        }
-
-        // Already somewhere in Annex A — leave them there. Back navigation through the
-        // flow is normal, and a redirect that dragged the user forward to their furthest
-        // point every time they tapped Back would make the flow one-way (SF-21).
-        if (isOnWelcome || isOnOnboarding || isOnSuccess) return null;
-
-        // Still resolving: screen 1 is where an unplaced user waits, and it is also where
-        // a first run genuinely belongs — so the wait costs nothing when the answer is
-        // "start at the beginning".
-        return AppRoutes.welcome;
-      }
-
-      // 2. Done with onboarding but still on an onboarding page → move on
-      if (isOnSuccess) return null;
-      if (isOnOnboarding || isOnWelcome) {
-        return isAuthenticated ? AppRoutes.home : AppRoutes.login;
-      }
-
-      // 3. Not authenticated → force login (except register)
-      if (!isAuthenticated) {
-        return isOnAuthRoute ? null : AppRoutes.login;
-      }
-
-      // 4. Authenticated but on auth route → go home
-      if (isOnAuthRoute) {
-        return AppRoutes.home;
-      }
-
-      return null;
+      if (decision.applyResume) resumeApplied = true;
+      return decision.redirect;
     },
     routes: [
       GoRoute(

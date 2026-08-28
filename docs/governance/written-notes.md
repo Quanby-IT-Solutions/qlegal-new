@@ -3633,3 +3633,49 @@ conflict is already `WN-022`, and this note sits inside it rather than opening a
 
 **Tested through the route**, not the screen (`ONB1-T09`, `ONB1-T10`), so the wiring cannot
 go dead again quietly.
+
+---
+
+## WN-083 — NAV-1: the way *in* was guarded by onboarding
+
+**Raised:** 2026-08-28 · **Ticket:** NAV-1 (defect found post-delivery) · **Refs:** FR-GEN-07, FR-NAV-07, FR-INV-03, SF-26, `WN-082`
+
+Found by a user tapping the sign-in entry `WN-082` had just made visible: **nothing
+happened.**
+
+`createRouter`'s redirect computed `isOnAuthRoute` from five route families and then used it
+only in rules 3 and 4 — both of which are **unreachable** for anyone who has not completed
+onboarding on that device, because rule 1 returns first. So for every fresh install:
+
+| Route | Ticket's own comment | What rule 1 did |
+|---|---|---|
+| `/login` | ONB-1 AC 4's destination | → `/welcome` |
+| `/register` | — | → `/welcome` |
+| `/mfa/otp` | AUTH-2: *"part of signing in"* | → `/welcome` |
+| `/recovery`, `/recovery/email` | AUTH-3: *"must never be guarded"* | → `/welcome` |
+| `/invitation/:token` | INV-1: *"would redirect the very user it exists to serve"* | → `/welcome` |
+
+Four of those five carry a comment stating in so many words that they must not be guarded.
+All five were. Both doors out of onboarding were shut: screen 1's sign-in entry and ONB-5's
+"Sign in instead", the latter having its own passing route test that used a bare `GoRouter`
+with no redirect — the same blind spot that hid `WN-082`.
+
+**The cause is testability, not carelessness.** The rules lived in a closure that read four
+providers and mutated a captured flag, so exercising them meant standing up the whole app.
+Nothing did. 1,700 tests surrounded a decision that nothing asserted.
+
+**Fixed** in two parts:
+
+1. `RouteRules.resolve` — the rules extracted as a pure function in
+   `lib/core/navigation/route_decision.dart`. Every input is an argument; the router keeps
+   only the provider reads and the one-shot resume latch. `route_decision_test.dart` now
+   asserts the route × state matrix directly.
+2. Rule 1 exempts the way-in routes, **checked before the resume jump** — a user who has
+   just tapped "Sign in" must not be pulled back to their furthest onboarding step either,
+   and the jump is not spent by the attempt, so it still fires on the way back.
+
+Classification is also robust to a query string now. `matchedLocation` never carries one, so
+this changes nothing today; it is there because ONB-5 hands the address across as
+`/login?email=…`, and a guard that silently stopped matching if a caller ever passed
+`state.uri` instead would fail exactly the way this defect did — quietly, on the screen
+somebody is stuck on.
