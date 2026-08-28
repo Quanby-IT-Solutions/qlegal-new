@@ -78,7 +78,7 @@ These carry `@AllowAnonymous()` and are already implemented. Four are wired; the
 | **`GET /appointments/directory`** | Certified notaries filtered by city, notarization type, max fee and session mode. Returns name, city, province, **specializations**, **`baseFee`**, available modes, rating, review count. | REQ-1's notary selection, which currently shows a fee with no source |
 | **`GET /appointments/booking-invite/resolve`** | Resolves an ENP booking-invite token to the notary's identity | INV-1's `InvitationClient`, which refuses — see §4 for the caveat |
 | **`GET /enp-document-types`** (`listForEnp`) | The document types a given notary handles | REQ-1's act selection |
-| **`GET /maintenance` (listForUser)** | Scheduled maintenance windows, with title, message and window | OPS-1's advance-notice banner — currently only the live switch is used |
+
 | **`GET /health`, `/health/ready`, `/health/live`** | Liveness and readiness | FND-6's connectivity probe, which currently guesses from a failed request |
 | **`POST /tickets`** | Submit a support ticket | SUP-1 / FND-4 escalation with no session |
 | `POST /chatbot/chat`, `GET /chatbot/featured-questions` | A site chatbot | **Not suitable — see §4** |
@@ -86,6 +86,13 @@ These carry `@AllowAnonymous()` and are already implemented. Four are wired; the
 **`GET /appointments/directory` is the highest-value unwired route in the backend.** It turns
 REQ-1's notary step from a placeholder into a real one, and it needs no auth work at all.
 
+> **Correction, 2026-08-28.** `GET /maintenance/notices` was listed here and has been removed.
+> It carries `@AllowAnonymous()` but its handler returns `[]` without a session
+> (`if (!qlegal?.userId) return []`), so an anonymous caller is not rejected — they are simply
+> told nothing. **The decorator answers "will this route reject me?", not "will it tell me
+> anything?"** Every other route in this table was re-checked for the same pattern and none
+> shares it. See `WN-069`.
+>
 > Every route in this table was confirmed by reading the decorator on its own handler.
 > `GET /appointments/document-type-overview` reads as though it belongs here and does **not**:
 > it carries no `@AllowAnonymous()` and is session-gated. It is listed in §2 instead.

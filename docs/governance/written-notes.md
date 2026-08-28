@@ -3067,3 +3067,48 @@ The first snapshot used `PumpChrome.page` and overflowed by 90px at the 3.1× gu
 banner is a **component** — it sits at the top of a Column with the scrolling page below and
 never fills a viewport. FND-6 snapshots it with component chrome for that reason. The defect
 was in the test, and the guard rail was right to refuse the claim being made.
+
+---
+
+## WN-069 — `@AllowAnonymous()` answers a narrower question than it appears to
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-3 (correction) · **Refs:** backend reuse audit, Sec. 3.5
+
+The backend reuse audit classified 37 handlers as reachable without a session by reading the
+decorator on each. That method has exactly one blind spot, and WIR-3 fell into it.
+
+`GET /maintenance/notices` carries `@AllowAnonymous()`. Its handler is:
+
+```ts
+const qlegal = readQlegal(context) ?? req.qlegalSessionContext ?? null
+if (!qlegal?.userId) return []
+```
+
+**It does not reject an anonymous caller. It tells them nothing.** The route is "reachable"
+and useless — which from a mobile client's point of view is worse than a 401, because a 401
+is a signal and an empty array looks like an answer.
+
+**The decorator answers "will this route reject me?", not "will it tell me anything?"**
+
+### What was corrected
+
+WIR-3 moved from Wave FREE to Wave UNLOCK, and now depends on BEN-1 and WIR-6. Its
+Problem/context states the handler behaviour so the next reader does not have to rediscover
+it, and its technical notes carry the general lesson.
+
+### Every other Wave FREE route was re-checked for the same pattern
+
+* **`searchDirectory`** (WIR-1, **already shipped**) — `ctx?.userId` affects only firm-scoped
+  visibility; no gate, no early return. Sound.
+* **`ticket.submit`** (WIR-4) — reads `input` only. Sound.
+* **`resolveBookingInvite`** (WIR-5) — takes an *optional* session and does not bail without
+  one. Sound.
+
+Only WIR-3 shared the pattern. That is one wrong ticket out of five, found before it was
+built rather than after.
+
+### The rule for anything added later
+
+A ticket may only sit in a no-dependency wave once **the handler body** has been read, not
+just its decorator. The audit's route table now carries this correction inline, so the
+distinction travels with the document rather than living only here.

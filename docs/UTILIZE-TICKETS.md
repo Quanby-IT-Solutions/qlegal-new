@@ -27,15 +27,20 @@ The Standard Definition of Done is **§3 of `docs/TICKETS.md`** and applies unch
 
 ### Wave FREE — no dependencies, start today
 
-These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
+These call routes that carry `@AllowAnonymous()` **and return real data without a session**.
+They need nothing from anyone.
+
+> The second half of that sentence is load-bearing. `@AllowAnonymous()` means the route does
+> not reject an anonymous caller — it does **not** mean the caller gets anything. WIR-3 was
+> in this wave until its handler was read: `listForUser` returns `[]` when there is no
+> session. Verify the handler body, not just the decorator.
 
 | # | Ticket | Why here |
 |---|---|---|
 | 1 | **WIR-1** Notary directory | The highest-value unwired route in the backend. Real notaries, real fees. |
 | 2 | **WIR-2** Readiness probe | Replaces a guess with an answer. |
-| 3 | **WIR-3** Scheduled maintenance notice | The live switch is wired; the advance notice is not. |
-| 4 | **WIR-4** Support ticket submission | A working escalation with no session. |
-| 5 | **WIR-5** Booking-invite deep link | A capability the app does not have at all. One criterion — the resume *through* sign-in — is provable only once WIR-6 lands; the ticket says so. |
+| 3 | **WIR-4** Support ticket submission | A working escalation with no session. |
+| 4 | **WIR-5** Booking-invite deep link | A capability the app does not have at all. One criterion — the resume *through* sign-in — is provable only once WIR-6 lands; the ticket says so. |
 
 ### Wave UNLOCK — everything behind one backend change
 
@@ -56,6 +61,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 | 18 | **WIR-17** Live session and recording | |
 | 19 | **WIR-18** Realtime events | Same bearer change; the socket reads the same headers. |
 | 20 | **WIR-19** Support direct messages | May close `INT-09` without a chat vendor. |
+| 20b | **WIR-3** Scheduled maintenance notice | Moved here from Wave FREE: `listForUser` is anonymous but returns `[]` without a session. |
 | 21 | **WIR-20** Notarized document download | Verification already works; only the file is missing. |
 
 ### Wave EXTEND — needs new backend work
@@ -233,7 +239,7 @@ The client-side contract this must satisfy already exists and was submitted at A
 **Title:** [WIR-3] Scheduled maintenance notice
 **Epic:** `WIR`
 **TOR references:** FR-GEN-10; NFR-REL-05
-**Problem / context:** OPS-1 wired the live kill-switch (`GET /maintenance/status`). `GET /maintenance/notices` (`listForUser`) is **also anonymous** and returns scheduled windows with a title, a message and a start and end. The client has the copy for an advance notice and no source for it.
+**Problem / context:** OPS-1 wired the live kill-switch (`GET /maintenance/status`). `GET /maintenance/notices` (`listForUser`) carries `@AllowAnonymous()` **but returns `[]` when there is no session** — its handler reads `if (!qlegal?.userId) return []`. So it does not reject an anonymous caller; it simply tells them nothing. **This ticket was in Wave FREE until the handler body was read, and moving it is the correction (`WN-069`).** The client has the copy for an advance notice and, until a session exists, still no source for it.
 **User story:** As a user, I want to know the app is going down at nine tonight before I start a notarization at ten to nine.
 **Acceptance criteria:**
 - *Given* a scheduled window, *when* the app opens, *then* a plain-language banner states the window in **Manila time, 12-hour** (NFR-LOC-02).
@@ -242,9 +248,9 @@ The client-side contract this must satisfy already exists and was submitted at A
 - *Given* a window that is currently active, *when* the live switch is also on, *then* the **maintenance screen wins** — the user is already stopped and a banner underneath is noise.
 **In scope:** `HttpMaintenanceWindows`; the banner; precedence over the live switch.
 **Out of scope:** The maintenance screen itself (OPS-1).
-**Technical notes:** The audience enum is `all | enp | client`; the mobile app is the **client** audience.
+**Technical notes:** The audience enum is `all | enp | client`; the mobile app is the **client** audience. The lesson generalises: `@AllowAnonymous()` answers "will this route reject me?", not "will it tell me anything?" — read the handler body before placing a ticket in a no-dependency wave.
 **Definition of done:** Standard + a banner rendered from a real scheduled window.
-**Dependencies:** OPS-1 (built).
+**Dependencies:** **BEN-1**, WIR-6; OPS-1 (built).
 **Screen reference:** `mock_maintenance.png` — proposed design
 
 ---
