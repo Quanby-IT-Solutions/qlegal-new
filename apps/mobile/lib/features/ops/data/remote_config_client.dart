@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -36,7 +38,8 @@ class HttpRemoteConfigClient implements RemoteConfigClient {
 
   @override
   Future<OperationalState> fetch() async {
-    final ({bool enabled, String? message})? maintenance = await _maintenance();
+    final ({bool enabled, String? message, String? minimumVersion})?
+    maintenance = await _maintenance();
     final Set<FeatureFlag> disabled = <FeatureFlag>{};
     for (final FeatureFlag flag in FeatureFlag.values) {
       // **A flag we could not read is treated as on.** Failing closed would let one
@@ -55,6 +58,9 @@ class HttpRemoteConfigClient implements RemoteConfigClient {
     return OperationalState(
       isUnderMaintenance: maintenance.enabled,
       maintenanceMessage: maintenance.message,
+      // BEN-4 — published on the same public reply, because a user below the minimum
+      // cannot authenticate to find out they are below it.
+      minimumVersion: maintenance.minimumVersion,
       disabledFlags: disabled,
       retrievedAt: DateTime.now(),
     );
@@ -62,7 +68,8 @@ class HttpRemoteConfigClient implements RemoteConfigClient {
 
   /// The switch and the operator's message together — they arrive in one reply and are
   /// meaningless apart, so they are returned as one value rather than stashed in a field.
-  Future<({bool enabled, String? message})?> _maintenance() async {
+  Future<({bool enabled, String? message, String? minimumVersion})?>
+  _maintenance() async {
     try {
       final Response<Object?> response = await _dio.get<Object?>(
         maintenanceEndpoint,
@@ -71,10 +78,32 @@ class HttpRemoteConfigClient implements RemoteConfigClient {
       if (body is! Map<String, Object?>) return null;
       final Object? enabled = body['enabled'];
       if (enabled is! bool) return null;
-      return (enabled: enabled, message: body['message'] as String?);
+      return (
+        enabled: enabled,
+        message: body['message'] as String?,
+        minimumVersion: minimumVersionFor(body),
+      );
     } on Object {
       return null;
     }
+  }
+
+  /// The minimum for **this** platform (BEN-4, NFR-REL-02).
+  ///
+  /// The two platforms have separate floors because they ship separately: an iOS review
+  /// that takes a week must not force an Android build off the store, and one shared
+  /// number would make every release the slower platform's release.
+  ///
+  /// Anything that is not a non-empty string is read as **no minimum**, and the app runs.
+  /// Refusing over a formatting mistake in our own version string would be a total outage
+  /// for every user at once, caused by us.
+  static String? minimumVersionFor(Map<String, Object?> body, {bool? isIos}) {
+    final bool ios = isIos ?? Platform.isIOS;
+    final Object? value =
+        body[ios ? 'minimumIosVersion' : 'minimumAndroidVersion'];
+    if (value is! String) return null;
+    final String trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   Future<bool?> _isModuleEnabled(FeatureFlag flag) async {

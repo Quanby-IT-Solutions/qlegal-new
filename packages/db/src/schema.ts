@@ -1346,6 +1346,18 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	enabled: t.boolean("enabled").notNull().default(false),
 	message: t.text("message"),
+	/**
+	 * BEN-4 — the oldest mobile build still allowed to run, per platform (NFR-REL-02).
+	 *
+	 * On the singleton row rather than a table of its own, because it is read on the same
+	 * public call as the kill switch: a locked-out user cannot authenticate to find out
+	 * they are locked out, and two fetches would be two chances to fail.
+	 *
+	 * Null means **no minimum**, which is the shipped state. An absent value must let the
+	 * app run: refusing over an unset field would be a total outage for every user at once.
+	 */
+	minimumIosVersion: t.text("minimum_ios_version"),
+	minimumAndroidVersion: t.text("minimum_android_version"),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
