@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -136,6 +137,37 @@ void main() {
         composition.duration.inMilliseconds,
         closeTo(3000, 250),
         reason: 'three seconds, as delivered',
+      );
+    });
+
+    test('a frame is still on screen when the animation ends', () async {
+      // The converter emits one layer per frame, each live for exactly [N, N+1) — so at
+      // the composition's own end frame *nothing* is drawn. With `repeat: false` the
+      // playhead parks there, which is why Qee appeared for three seconds and then
+      // vanished. The delivered original has the same defect; the optimiser holds the
+      // last frame past the end (`WN-084`).
+      final Map<String, Object?> doc =
+          jsonDecode(File(QeePose.waving.assetPath).readAsStringSync())
+              as Map<String, Object?>;
+      final num end = doc['op']! as num;
+      final List<Object?> layers = doc['layers']! as List<Object?>;
+
+      bool live(Object? layer, num at) {
+        final Map<String, Object?> l = layer! as Map<String, Object?>;
+        final num ip = (l['ip'] ?? 0) as num;
+        final num op = (l['op'] ?? 0) as num;
+        return ip <= at && at < op;
+      }
+
+      expect(
+        layers.where((Object? l) => live(l, end)),
+        isNotEmpty,
+        reason: 'the held final frame must draw something',
+      );
+      expect(
+        layers.where((Object? l) => live(l, 0)),
+        isNotEmpty,
+        reason: 'and so must the first, for the Reduce Motion still',
       );
     });
 

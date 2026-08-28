@@ -66,10 +66,26 @@ class WelcomeScreen extends StatelessWidget {
   /// `QBrandLockup` where it can be enforced once.
   static const double lockupHeight = 72;
 
+  /// How much of the screen the white sheet covers.
+  ///
+  /// Annex A screen 1 puts its top edge **62% down**, so the sheet is the bottom 38%. It
+  /// is a little taller here because this screen also carries the sign-in entry that the
+  /// mock does not draw (`WN-082`), and it grows with the text scale rather than clipping.
+  static const double sheetHeightFactor = 0.44;
+
+  /// Where Qee stands.
+  ///
+  /// Annex A puts his feet at 64.7% of the screen height — just **below** the sheet's top
+  /// edge, so the sheet overlaps his feet rather than sitting under him. Expressed as an
+  /// alignment so it holds on any screen shape.
+  static const Alignment mascotAlignment = Alignment(0, -0.09);
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final double sheetHeight =
+        MediaQuery.sizeOf(context).height * sheetHeightFactor;
 
     return QAnalyticsStep(
       flow: 'onboarding',
@@ -77,90 +93,128 @@ class WelcomeScreen extends StatelessWidget {
       index: 1,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: QFormLayout(
-            // The primary action is pinned rather than placed at the end of the content,
-            // so at 200% scale it is on screen at every scroll position (SF-13).
-            primaryAction: QButton.primary(
-              label: l10n.onbWelcomeAction,
-              onPressed: onGetStarted,
-              icon: Icons.arrow_forward,
-              analyticsAction: 'start_onboarding',
-            ),
-            secondaryAction: showSignIn
-                // AC 4: subordinate in *weight*, full size in *target*. SF-10 does not
-                // shrink for secondary actions, and a returning user who cannot hit the
-                // sign-in link is a returning user who makes a second account.
-                ? Semantics(
-                    container: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          l10n.onbWelcomeSignInPrompt,
-                          style: theme.textTheme.bodySmall,
-                          textAlign: TextAlign.center,
-                        ),
-                        QButton.tertiary(
-                          label: l10n.onbWelcomeSignInAction,
-                          onPressed: onSignIn,
-                          fullWidth: true,
-                          analyticsAction: 'sign_in_from_welcome',
-                        ),
-                      ],
+        // **A backdrop with a sheet over it, not a column of blocks.** Annex A screen 1
+        // stands Qee large and centred on the page and lays the white card over his feet;
+        // stacking them is what makes that overlap possible at all, and what lets him be
+        // drawn at the size the design draws him rather than at whatever a column has
+        // left over.
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            SafeArea(
+              bottom: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const SizedBox(height: AppSpacing.xl),
+                  // DES-06: the supplied lockup, unrecoloured. Informative rather than
+                  // decorative — on first launch this is how the user learns whose app
+                  // they have opened, which is information and not ornament (DES-11).
+                  QBrandLockup(
+                    height: lockupHeight,
+                    semantics: QImageSemantics.informative(l10n.appTitle),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Padding(
+                    padding: AppLayout.pagePadding,
+                    child: Text(
+                      l10n.appTagline,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                  )
-                : null,
-            children: <Widget>[
-              const SizedBox(height: AppSpacing.xl),
+                  ),
+                ],
+              ),
+            ),
 
-              // DES-06: the supplied lockup, unrecoloured. Informative rather than
-              // decorative — on first launch this is how the user learns whose app they
-              // have opened, which is information and not ornament (DES-11).
-              Center(
-                child: QBrandLockup(
-                  height: lockupHeight,
-                  semantics: QImageSemantics.informative(l10n.appTitle),
+            // Qee, at the size Annex A draws him. Aligned rather than placed in the
+            // column so that a long tagline at 200% cannot squeeze him, and so the sheet
+            // below can overlap his feet.
+            const Align(
+              alignment: mascotAlignment,
+              child: QMascotSlot(
+                pose: QeePose.waving,
+                height: mascotHeight,
+                semantics: QImageSemantics.decorative(),
+              ),
+            ),
+
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                height: sheetHeight,
+                width: double.infinity,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(AppRadius.xl),
+                    ),
+                  ),
+                  // The sheet keeps `QFormLayout`, so the primary action stays pinned and
+                  // still clears FND-4's floating support affordance — the guarantee
+                  // ONB1-T11 asserts. Its content scrolls **inside** the sheet, which is
+                  // what keeps 200% text on screen instead of pushing the button off it.
+                  child: QFormLayout(
+                    primaryAction: QButton.primary(
+                      label: l10n.onbWelcomeAction,
+                      onPressed: onGetStarted,
+                      icon: Icons.arrow_forward,
+                      analyticsAction: 'start_onboarding',
+                    ),
+                    secondaryAction: showSignIn
+                        // AC 4: subordinate in *weight*, full size in *target*. SF-10 does
+                        // not shrink for secondary actions, and a returning user who
+                        // cannot hit the sign-in link is one who makes a second account.
+                        ? Semantics(
+                            container: true,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  l10n.onbWelcomeSignInPrompt,
+                                  style: theme.textTheme.bodySmall,
+                                  textAlign: TextAlign.center,
+                                ),
+                                QButton.tertiary(
+                                  label: l10n.onbWelcomeSignInAction,
+                                  onPressed: onSignIn,
+                                  fullWidth: true,
+                                  analyticsAction: 'sign_in_from_welcome',
+                                ),
+                              ],
+                            ),
+                          )
+                        : null,
+                    children: <Widget>[
+                      Text(
+                        l10n.onbWelcomeGreeting,
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        l10n.onbWelcomeIntro,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        l10n.onbWelcomeReassurance,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      QStepProgressBar(
+                        currentStep: 1,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepWelcome,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-
-              Text(
-                l10n.appTagline,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Qee waving. Empty until open item #13 is answered — see WN-025.
-              const Center(
-                child: QMascotSlot(
-                  pose: QeePose.waving,
-                  height: mascotHeight,
-                  semantics: QImageSemantics.decorative(),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // The "Hi! I'm Qee" card, from FND-1. The mascot is passed as null here
-              // because the pose above already fills that role on this screen.
-              QGuidanceSlot(
-                title: l10n.onbWelcomeGreeting,
-                message:
-                    '${l10n.onbWelcomeIntro}\n\n${l10n.onbWelcomeReassurance}',
-                tone: QCardTone.surface,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              QStepProgressBar(
-                currentStep: 1,
-                totalSteps: 10,
-                stepLabel: l10n.onbStepWelcome,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

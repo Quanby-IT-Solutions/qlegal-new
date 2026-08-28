@@ -72,6 +72,16 @@ def main() -> int:
         doc["op"] = len(layers)
         doc["fr"] = doc["fr"] / args.keep_every
 
+    # Hold the last frame past the end of the composition.
+    #
+    # The converter emits one layer per frame, each active for exactly [N, N+1) — so at
+    # the composition's own end frame *no layer is active* and a player parked there draws
+    # nothing. The delivered original has this too: it is a defect in the export, not in
+    # the resampling. Any playback that does not loop therefore showed Qee for three
+    # seconds and then showed an empty slot, which is exactly what it did on device.
+    if doc.get("layers"):
+        doc["layers"][-1]["op"] = doc["op"] + 1
+
     with tempfile.TemporaryDirectory() as raw:
         tmp = pathlib.Path(raw)
         for asset in assets:

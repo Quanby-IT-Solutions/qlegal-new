@@ -3712,6 +3712,11 @@ and frame cadence change. DES-10 forbids redrawing, re-posing, recolouring and r
 resampling is none of those, and the step is scripted so it is reproducible and reversible
 rather than a one-off mangling.
 
+**Rasterising it is expensive.** Forcing a full raster of one frame in the test renderer
+takes over ten minutes — 38 embedded WebP images decoded per pass. On device it completes,
+but that is the cost of a video masquerading as an animation, paid on the first screen a
+user ever sees.
+
 **Ask:** a true vector Lottie export of each pose. A vector Qee would be tens of kilobytes
 rather than hundreds, would be sharp at every density instead of soft at 3×, and would
 decode as paths rather than as 38 raster frames on the first screen a user ever sees. Until
@@ -3729,6 +3734,22 @@ broke eight screens that place the mascot inside a horizontal flex.
 
 Both fractions and the resulting geometry are asserted, so a future export with different
 margins fails loudly rather than quietly shrinking Qee again.
+
+**It went blank after three seconds, and the delivered file is why.** The converter emits
+one layer per frame, each live for exactly `[N, N+1)`, and nothing covers the composition's
+own end frame — so a player parked there draws nothing. With `repeat: false` that is exactly
+where the playhead stops. The **source has the same defect**; the resampling did not
+introduce it. The optimiser now extends the last layer past the end so the final pose holds,
+and a test asserts that both the first and last frames draw something.
+
+**The layout was a column of blocks; Annex A screen 1 is a backdrop with a sheet over it.**
+Measured from the reference: Qee is 78.8% of the screen wide and 40% of its height, and the
+white card's top edge sits **62% down**, *overlapping his feet* rather than sitting beneath
+him. The screen is now a `Stack` — lockup and tagline at the top, Qee aligned large and
+centred, and the card as a bottom sheet over him. The sheet keeps `QFormLayout`, so the
+primary action stays pinned and still clears FND-4's floating affordance, and its content
+scrolls **inside** the sheet, which is what keeps 200% text on screen instead of pushing the
+button off it.
 
 Two decisions taken while wiring it, both testable:
 
