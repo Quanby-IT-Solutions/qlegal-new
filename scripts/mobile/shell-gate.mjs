@@ -56,6 +56,27 @@ export const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
  */
 export const PROTOCOL_ALLOWED = [SHELL_DIR, "lib/services/api/api_client.dart"]
 
+/**
+ * An interceptor is the network layer, wherever it lives.
+ *
+ * The rule above exists to stop **a screen or a repository** reaching past the mapping
+ * boundary — its own comment says so. A Dio interceptor is neither: its `onError` signature
+ * takes a `DioException` because that is the framework's contract, and a file cannot
+ * implement one without naming the type.
+ *
+ * Widened at WIR-7, which added an observer in the auth layer — FND-6 must not learn what
+ * MFA is, so the interceptor cannot live in the shell directory. The allowance is narrow on
+ * purpose: the file must actually declare an interceptor, so a repository cannot buy an
+ * exemption by importing the base class.
+ *
+ * An interceptor may still only **observe** a mapped failure. Mapping stays the shell's, and
+ * `findProtocolLeaks` is not the check that enforces that — reading a response body to
+ * decide behaviour is caught by review, and WIR-7's own MFA client was rejected for it.
+ */
+export function declaresInterceptor(source) {
+	return /class\s+\w+\s+extends\s+Interceptor\b/.test(source)
+}
+
 export function readMinimumTimeoutMinutes(source) {
 	const match = /const Duration kMinimumStepTimeout = Duration\(minutes: (\d+)\)/.exec(source)
 	return match ? Number(match[1]) : null
@@ -84,6 +105,7 @@ export function readFailureKinds(source) {
 export function findProtocolLeaks(files) {
 	return files
 		.filter(entry => !PROTOCOL_ALLOWED.some(prefix => entry.path.startsWith(prefix)))
+		.filter(entry => !declaresInterceptor(stripComments(entry.source)))
 		.filter(entry => /DioException|SocketException/.test(stripComments(entry.source)))
 		.map(entry => entry.path)
 }

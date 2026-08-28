@@ -121,12 +121,16 @@ class ShellInterceptor extends Interceptor {
         handler.resolve(response);
         return;
       } on DioException catch (retryError) {
-        handler.reject(_asFailure(retryError));
+        // `callFollowingErrorInterceptor: true` — this interceptor's job is to *map*, not
+        // to end the conversation. Rejecting without it silently prevents every later
+        // error interceptor from running, which is how WIR-7's MFA observer was added,
+        // wired correctly, and never once fired.
+        handler.reject(_asFailure(retryError), true);
         return;
       }
     }
 
-    handler.reject(_asFailure(err, failure));
+    handler.reject(_asFailure(err, failure), true);
   }
 
   DioException _asFailure(DioException source, [QFailure? mapped]) {

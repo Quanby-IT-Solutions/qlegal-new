@@ -7,6 +7,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:dio/io.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
+import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -29,6 +30,10 @@ Future<Dio> createDio(
   required ConnectivityMonitor connectivity,
   NetworkPolicy policy = const NetworkPolicy(),
   PinnedCertificates? pinning,
+
+  /// WIR-7 — notices an MFA challenge on any request. Optional so a client built for a
+  /// narrow purpose (a test, a probe) need not carry the whole auth layer.
+  MfaChallengeInterceptor? mfaChallenge,
 }) async {
   // Better Auth performs CSRF validation on POST requests by checking
   // the Origin header against its trustedOrigins list. Native mobile
@@ -116,6 +121,13 @@ Future<Dio> createDio(
   dio.interceptors.add(
     ShellInterceptor(policy: policy, connectivity: connectivity, client: dio),
   );
+
+  // WIR-7, **after** the shell so it reads a mapped failure rather than a raw status.
+  // `EmailVerifiedGuard` is global, so an MFA challenge can arrive on any request — during
+  // an upload, a payment, a session join — and the app has to remember where the user was.
+  // This only observes; the mapping stays FND-6's (FR-GEN-05).
+  final MfaChallengeInterceptor? mfa = mfaChallenge;
+  if (mfa != null) dio.interceptors.add(mfa);
 
   return dio;
 }

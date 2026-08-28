@@ -3329,3 +3329,60 @@ signed in and every subsequent request failing with no explanation. The same rea
 to expiry, which is never invented: FR-AU-04 and SF-23 warn *before* expiry, and a guessed
 expiry makes that warning arrive at the wrong time — early is a nuisance, late is a user
 losing work mid-form.
+
+---
+
+## WN-074 — WIR-7: two architectural defects, and one honest refusal
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-7 · **Refs:** FR-AU-03, SF-22, FR-GEN-05, `WN-038`
+
+### The interceptor that was wired correctly and never fired
+
+`EmailVerifiedGuard` is a **global** Nest guard, so an MFA-enabled user meets `403 MFA
+required` on most routes — during an upload, a payment, a session join, not only at sign-in.
+WIR-7 added `MfaChallengeInterceptor` to notice that anywhere and remember where the user was.
+
+It never ran. `ShellInterceptor` ended its `onError` with `handler.reject(...)`, and Dio's
+`reject` **stops the error chain** unless `callFollowingErrorInterceptor` is passed. Since the
+shell was last in the list, nothing had ever followed it and nothing had ever noticed.
+
+The fix is one argument, and the reasoning is worth keeping: **the shell's job is to map, not
+to end the conversation.** A later interceptor that only observes is a legitimate thing to
+add, and an architecture that silently swallows it is one where the second such addition also
+fails silently.
+
+Found because the test used the **real** `ShellInterceptor` rather than an imitation of it.
+An imitation would have imitated the bug. That is `WN-071`'s lesson applied one level up, and
+it also caught a second thing on the way: Dio's own `validateStatus` throws on a 4xx *before*
+any response hook runs, so a harness mapping in `onResponse` models a path that does not
+exist.
+
+### The gate was right, and was widened for the right reason
+
+`findProtocolLeaks` flagged both new files. Its own documentation says the rule exists to stop
+**"a screen or a repository reaching past the boundary"** — and an interceptor is neither. Its
+`onError` signature takes a `DioException` because that is the framework's contract; a file
+cannot implement one without naming the type. The allowance now covers a file that actually
+**declares** an interceptor, so a repository cannot buy an exemption by importing the base
+class.
+
+The MFA **client** stayed flagged, and correctly: it was reading a response body to decide
+behaviour, which is precisely a repository reaching past the boundary.
+
+### So the four verify failures are not distinguished — honestly
+
+AUTH-2 transcribed four server messages and wrote `MfaFailure.fromMessage` to tell them apart,
+because they differ **only** in English prose. Reading that prose requires reading the
+response body, which FR-GEN-05 forbids outside the shell.
+
+Rather than smuggle it past the architecture, WIR-7 reports `unrecognised` for every verify
+failure — which displays as *"check the code and try again"*, the one piece of advice that is
+safe whichever of the four actually happened. Telling someone their code expired when it did
+not sends them to resend and re-enter for nothing.
+
+**This is a PARTIAL on the ticket's criterion, and it is the truthful state.** `WN-038` asked
+the backend for machine-readable codes; `QFailure.serverCode` now exists to carry one; the
+moment the verify error sends `code`, this becomes a one-line change. `fromMessage` is kept
+and still tested so that change is one line and not a rewrite.
+
+The app is **vague rather than wrong**, which is the right way round.

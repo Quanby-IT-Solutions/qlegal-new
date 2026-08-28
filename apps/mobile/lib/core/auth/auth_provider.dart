@@ -4,6 +4,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
+import 'package:mobile/core/auth/http_mfa_client.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
 import 'package:mobile/core/auth/recovery_client.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -80,7 +81,10 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
 @Riverpod(keepAlive: true)
-MfaClient mfaClient(Ref ref) => const UnavailableMfaClient();
+MfaClient mfaClient(Ref ref) =>
+    // WIR-7 — the four routes were always published and implemented (`WN-038`); what was
+    // missing was a client, and before BEN-1 it could not have authenticated anyway.
+    HttpMfaClient(ref.watch(dioProvider));
 
 /// AUTH-3's reset-email client (FR-AU-07).
 ///
