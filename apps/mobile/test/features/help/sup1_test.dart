@@ -46,6 +46,7 @@ void main() {
       onCall: onCall ?? () {},
       onRefresher: onRefresher ?? () {},
       onOpenFaq: onFaq ?? (FaqItem _) {},
+      onLeaveMessage: () {},
       onOpenTopic: onTopic ?? (HelpEntry _) {},
     ),
     key: '$isOffline-${contextual?.topic}',
@@ -345,6 +346,7 @@ void main() {
           onRefresher: () {},
           onOpenFaq: (FaqItem _) {},
           onOpenTopic: (HelpEntry _) {},
+          onLeaveMessage: () {},
         ),
       );
     });

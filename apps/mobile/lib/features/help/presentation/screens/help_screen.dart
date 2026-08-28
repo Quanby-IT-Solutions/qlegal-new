@@ -17,6 +17,7 @@ class HelpScreen extends StatelessWidget {
     required this.onOpenFaq,
     required this.onRefresher,
     required this.onOpenTopic,
+    required this.onLeaveMessage,
     this.contextualEntry,
     this.isOffline = false,
   });
@@ -30,6 +31,9 @@ class HelpScreen extends StatelessWidget {
   final void Function(FaqItem item) onOpenFaq;
   final VoidCallback onRefresher;
   final void Function(HelpEntry entry) onOpenTopic;
+
+  /// WIR-4 — leave a message, for the user who cannot ring during opening hours.
+  final VoidCallback onLeaveMessage;
 
   /// Help for the screen the user came from, when there is one (FR-SUP-04).
   final HelpEntry? contextualEntry;
@@ -161,6 +165,15 @@ class HelpScreen extends StatelessWidget {
                 // FR-SUP-05's refresher. Opens ONB-2's screen rather than a second copy
                 // of it — two "how it works" explanations would drift apart, and the
                 // approved one is ONB-2's.
+                QOptionTile(
+                  title: l10n.supTicketTitle,
+                  description: l10n.supTicketBody,
+                  semanticLabel:
+                      '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
+                  icon: Icons.mail_outline,
+                  onTap: onLeaveMessage,
+                ),
+                const SizedBox(height: AppSpacing.xs),
                 QOptionTile(
                   title: l10n.helpRefresher,
                   semanticLabel: l10n.helpRefresher,

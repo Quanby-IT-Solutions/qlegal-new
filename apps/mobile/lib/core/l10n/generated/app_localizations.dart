@@ -4709,6 +4709,102 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'QLegal is not answering. Your connection is fine and your work is saved.'**
   String get shellServiceOutageIndicatorSemantics;
+
+  /// WIR-4 / FR-SUP-01 — the support ticket form heading. For the user who cannot ring during opening hours, which until now left them with nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave us a message'**
+  String get supTicketTitle;
+
+  /// WIR-4 — says what happens next and that a reference is coming, because a form with no stated outcome is one people abandon.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what happened and we\'ll come back to you. You\'ll get a reference so you can ask us about it later.'**
+  String get supTicketBody;
+
+  /// WIR-4 — the ticket route requires a name. Asked for, never taken from the account: the app does not hold one (WN-057), and a support form that quietly attaches context is a form that leaks it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name'**
+  String get supTicketName;
+
+  /// WIR-4 — where the reply goes. Required by the route.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email address'**
+  String get supTicketEmail;
+
+  /// WIR-4 — the ticket subject, phrased as a question rather than a field name.
+  ///
+  /// In en, this message translates to:
+  /// **'What is this about?'**
+  String get supTicketSubject;
+
+  /// WIR-4 — the body of the message, phrased as the question a person is already answering in their head.
+  ///
+  /// In en, this message translates to:
+  /// **'What happened?'**
+  String get supTicketConcern;
+
+  /// WIR-4 — names the action, never a generic Submit (SF-24's reasoning applied to an ordinary action).
+  ///
+  /// In en, this message translates to:
+  /// **'Send message'**
+  String get supTicketSend;
+
+  /// WIR-4 / SF-30 — the busy label, so the control announces what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get supTicketSending;
+
+  /// WIR-4 — the confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ve got your message'**
+  String get supTicketSentTitle;
+
+  /// WIR-4 — the reference is the ticket's numeric id, rendered as the server returns it. A confirmation with nothing to quote is not a receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference {id}. Keep this — it\'s how you can ask us about your message.'**
+  String supTicketReference(String id);
+
+  /// WIR-4 / SF-26 — the failure. Says the app could not, never that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send it just now'**
+  String get supTicketFailedTitle;
+
+  /// WIR-4 — the load-bearing half is the first sentence: the message is not lost, which is what a person fears when a form fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message is still here. Try again, or call us on the number above.'**
+  String get supTicketFailedBody;
+
+  /// WIR-4 — retry is the user's tap, never automatic: NetworkPolicy refuses to auto-retry a write, and a support message sent twice is two tickets.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get supTicketRetry;
+
+  /// WIR-4 / SF-26 — a validation message that says why the field matters rather than that it is required.
+  ///
+  /// In en, this message translates to:
+  /// **'Please tell us your name so we know who to reply to.'**
+  String get supTicketNameRequired;
+
+  /// WIR-4 / SF-26 — states the purpose, not the rule.
+  ///
+  /// In en, this message translates to:
+  /// **'We need an email address to reply to.'**
+  String get supTicketEmailRequired;
+
+  /// WIR-4 / SF-26 — encouraging rather than blocking, and explains the benefit of answering.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us what happened, even briefly — it helps us help you.'**
+  String get supTicketConcernRequired;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -769,5 +769,21 @@
   "opsBannerScheduled": "«QĻéğáļ ŵîļļ bé ðôŵñ fôř máîñţéñáñçé fřôm {from} ţô {to}. ng ang mga sa ay at»",
   "shellServiceOutageTitle": "«Îţ'š ûš, ñôţ ÿôû ng ang»",
   "shellServiceOutageBody": "«Ÿôûř çôññéçţîôñ îš fîñé — QĻéğáļ îšñ'ţ áñšŵéřîñğ řîğĥţ ñôŵ. Ŵé šávéð ÿôûř ŵôřķ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa»",
-  "shellServiceOutageIndicatorSemantics": "«QĻéğáļ îš ñôţ áñšŵéřîñğ. Ÿôûř çôññéçţîôñ îš fîñé áñð ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay at ito para»"
+  "shellServiceOutageIndicatorSemantics": "«QĻéğáļ îš ñôţ áñšŵéřîñğ. Ÿôûř çôññéçţîôñ îš fîñé áñð ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay at ito para»",
+  "supTicketTitle": "«Ļéávé ûš á méššáğé ng ang mga»",
+  "supTicketBody": "«Ţéļļ ûš ŵĥáţ ĥáppéñéð áñð ŵé'ļļ çômé báçķ ţô ÿôû. Ÿôû'ļļ ğéţ á řéféřéñçé šô ÿôû çáñ ášķ ûš ábôûţ îţ ļáţéř. ng ang mga sa ay at ito para ng ang mga sa»",
+  "supTicketName": "«Ÿôûř ñámé ng ang»",
+  "supTicketEmail": "«Ÿôûř émáîļ áððřéšš ng ang mga»",
+  "supTicketSubject": "«Ŵĥáţ îš ţĥîš ábôûţ? ng ang mga»",
+  "supTicketConcern": "«Ŵĥáţ ĥáppéñéð? ng ang»",
+  "supTicketSend": "«Šéñð méššáğé ng ang»",
+  "supTicketSending": "«Šéñðîñğ… ng ang»",
+  "supTicketSentTitle": "«Ŵé'vé ğôţ ÿôûř méššáğé ng ang mga»",
+  "supTicketReference": "«Řéféřéñçé {id}. Ķéép ţĥîš — îţ'š ĥôŵ ÿôû çáñ ášķ ûš ábôûţ ÿôûř méššáğé. ng ang mga sa ay at ito para»",
+  "supTicketFailedTitle": "«Ŵé çôûļðñ'ţ šéñð îţ ĵûšţ ñôŵ ng ang mga sa»",
+  "supTicketFailedBody": "«Ÿôûř méššáğé îš šţîļļ ĥéřé. Ţřÿ áğáîñ, ôř çáļļ ûš ôñ ţĥé ñûmbéř ábôvé. ng ang mga sa ay at ito para»",
+  "supTicketRetry": "«Ţřÿ áğáîñ ng ang»",
+  "supTicketNameRequired": "«Pļéášé ţéļļ ûš ÿôûř ñámé šô ŵé ķñôŵ ŵĥô ţô řépļÿ ţô. ng ang mga sa ay at ito»",
+  "supTicketEmailRequired": "«Ŵé ñééð áñ émáîļ áððřéšš ţô řépļÿ ţô. ng ang mga sa ay»",
+  "supTicketConcernRequired": "«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»"
 }

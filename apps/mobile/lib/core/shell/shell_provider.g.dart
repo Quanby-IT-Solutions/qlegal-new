@@ -10,12 +10,22 @@ part of 'shell_provider.dart';
 // ignore_for_file: type=lint, type=warning
 /// How reachability is discovered. Overridden in tests; swappable for a platform plugin
 /// without touching a single consumer.
+///
+/// **WIR-2 — two probes, in order.** DNS answers "does this device have a connection"; the
+/// public `/health/ready` route answers "is the service answering". Asking only the first
+/// cannot tell a user whose signal is fine that the fault is ours, and asking only the
+/// second reports a service outage to everyone in a tunnel.
 
 @ProviderFor(connectivityProbe)
 const connectivityProbeProvider = ConnectivityProbeProvider._();
 
 /// How reachability is discovered. Overridden in tests; swappable for a platform plugin
 /// without touching a single consumer.
+///
+/// **WIR-2 — two probes, in order.** DNS answers "does this device have a connection"; the
+/// public `/health/ready` route answers "is the service answering". Asking only the first
+/// cannot tell a user whose signal is fine that the fault is ours, and asking only the
+/// second reports a service outage to everyone in a tunnel.
 
 final class ConnectivityProbeProvider
     extends
@@ -27,6 +37,11 @@ final class ConnectivityProbeProvider
     with $Provider<ConnectivityProbe> {
   /// How reachability is discovered. Overridden in tests; swappable for a platform plugin
   /// without touching a single consumer.
+  ///
+  /// **WIR-2 — two probes, in order.** DNS answers "does this device have a connection"; the
+  /// public `/health/ready` route answers "is the service answering". Asking only the first
+  /// cannot tell a user whose signal is fine that the fault is ours, and asking only the
+  /// second reports a service outage to everyone in a tunnel.
   const ConnectivityProbeProvider._()
     : super(
         from: null,
@@ -61,7 +76,7 @@ final class ConnectivityProbeProvider
   }
 }
 
-String _$connectivityProbeHash() => r'35c4946e3f6b8a377620d99577259281817e927e';
+String _$connectivityProbeHash() => r'2ff84d11f14cdd7aa4e6f0d2bcc80bd4b13fa110';
 
 /// The single connectivity monitor (NFR-OFF-01).
 

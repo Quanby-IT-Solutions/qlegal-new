@@ -2947,5 +2947,56 @@
   "@shellServiceOutageBody": { "description": "WIR-2 — denies the wrong conclusion explicitly ('your connection is fine') rather than leaving the user to infer it, and keeps the reassurance about saved work that the offline banner carries." },
 
   "shellServiceOutageIndicatorSemantics": "QLegal is not answering. Your connection is fine and your work is saved.",
-  "@shellServiceOutageIndicatorSemantics": { "description": "WIR-2 / SF-30 — the screen-reader announcement for the service-outage banner, distinct from the offline one so a screen-reader user is not told to check a connection that is working." }
+  "@shellServiceOutageIndicatorSemantics": { "description": "WIR-2 / SF-30 — the screen-reader announcement for the service-outage banner, distinct from the offline one so a screen-reader user is not told to check a connection that is working." },
+
+  "supTicketTitle": "Leave us a message",
+  "@supTicketTitle": { "description": "WIR-4 / FR-SUP-01 — the support ticket form heading. For the user who cannot ring during opening hours, which until now left them with nothing." },
+
+  "supTicketBody": "Tell us what happened and we'll come back to you. You'll get a reference so you can ask us about it later.",
+  "@supTicketBody": { "description": "WIR-4 — says what happens next and that a reference is coming, because a form with no stated outcome is one people abandon." },
+
+  "supTicketName": "Your name",
+  "@supTicketName": { "description": "WIR-4 — the ticket route requires a name. Asked for, never taken from the account: the app does not hold one (WN-057), and a support form that quietly attaches context is a form that leaks it." },
+
+  "supTicketEmail": "Your email address",
+  "@supTicketEmail": { "description": "WIR-4 — where the reply goes. Required by the route." },
+
+  "supTicketSubject": "What is this about?",
+  "@supTicketSubject": { "description": "WIR-4 — the ticket subject, phrased as a question rather than a field name." },
+
+  "supTicketConcern": "What happened?",
+  "@supTicketConcern": { "description": "WIR-4 — the body of the message, phrased as the question a person is already answering in their head." },
+
+  "supTicketSend": "Send message",
+  "@supTicketSend": { "description": "WIR-4 — names the action, never a generic Submit (SF-24's reasoning applied to an ordinary action)." },
+
+  "supTicketSending": "Sending…",
+  "@supTicketSending": { "description": "WIR-4 / SF-30 — the busy label, so the control announces what it is doing." },
+
+  "supTicketSentTitle": "We've got your message",
+  "@supTicketSentTitle": { "description": "WIR-4 — the confirmation." },
+
+  "supTicketReference": "Reference {id}. Keep this — it's how you can ask us about your message.",
+  "@supTicketReference": {
+    "description": "WIR-4 — the reference is the ticket's numeric id, rendered as the server returns it. A confirmation with nothing to quote is not a receipt.",
+    "placeholders": { "id": { "type": "String", "example": "1042" } }
+  },
+
+  "supTicketFailedTitle": "We couldn't send it just now",
+  "@supTicketFailedTitle": { "description": "WIR-4 / SF-26 — the failure. Says the app could not, never that the user did something wrong." },
+
+  "supTicketFailedBody": "Your message is still here. Try again, or call us on the number above.",
+  "@supTicketFailedBody": { "description": "WIR-4 — the load-bearing half is the first sentence: the message is not lost, which is what a person fears when a form fails." },
+
+  "supTicketRetry": "Try again",
+  "@supTicketRetry": { "description": "WIR-4 — retry is the user's tap, never automatic: NetworkPolicy refuses to auto-retry a write, and a support message sent twice is two tickets." },
+
+  "supTicketNameRequired": "Please tell us your name so we know who to reply to.",
+  "@supTicketNameRequired": { "description": "WIR-4 / SF-26 — a validation message that says why the field matters rather than that it is required." },
+
+  "supTicketEmailRequired": "We need an email address to reply to.",
+  "@supTicketEmailRequired": { "description": "WIR-4 / SF-26 — states the purpose, not the rule." },
+
+  "supTicketConcernRequired": "Tell us what happened, even briefly — it helps us help you.",
+  "@supTicketConcernRequired": { "description": "WIR-4 / SF-26 — encouraging rather than blocking, and explains the benefit of answering." }
 }
