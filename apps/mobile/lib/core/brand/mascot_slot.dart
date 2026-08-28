@@ -61,7 +61,16 @@ enum QeePose {
   ),
 
   /// ONB-4 — "Qee writing illustration".
-  writing('writing'),
+  writing(
+    'writing',
+    geometry: PoseGeometry(
+      fillWidth: 0.7350,
+      fillHeight: 0.7243,
+      bodyOffsetX: 0.0200,
+      reachX: 0.3750,
+      frameAspect: 400 / 497,
+    ),
+  ),
 
   /// ONB-5 — "Qee with envelope".
   envelope('envelope'),
@@ -83,11 +92,11 @@ enum QeePose {
   thinking(
     'thinking',
     geometry: PoseGeometry(
-      fillWidth: 0.7824,
-      fillHeight: 0.7612,
-      bodyOffsetX: 0.0382,
-      reachX: 0.4324,
-      frameAspect: 340 / 423,
+      fillWidth: 0.7800,
+      fillHeight: 0.7606,
+      bodyOffsetX: 0.0375,
+      reachX: 0.4275,
+      frameAspect: 400 / 497,
     ),
   ),
 
@@ -138,6 +147,7 @@ class QMascotSlot extends StatefulWidget {
   static const Set<QeePose> availablePoses = <QeePose>{
     QeePose.waving,
     QeePose.thinking,
+    QeePose.writing,
   };
 
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);

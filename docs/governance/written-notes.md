@@ -3861,11 +3861,28 @@ and that is only after degrading both poses well below their delivered quality:
 | `qee-thinking` | 2.31 MB, 75 frames @ 1292px | 324 KB, 25 frames @ 340px, 8.3 fps |
 | `bg-onboard` | 1.01 MB PNG | 79 KB WebP @ 750px |
 
-Seven poses remain. At these settings they need roughly **2.3 MB more**, against a budget
-already spent. This cannot be solved by compressing harder: the frames are already softer
+Six poses remain. At these settings they need roughly **2 MB more**, against a budget that
+now holds exactly what has been delivered. This cannot be solved by compressing harder: the frames are already softer
 than the screens they are drawn on, and `qee-thinking` is down to 8.3 fps.
 
-**Decision required, and it is the Client's**, because both options are theirs to weigh:
+### Resolved for three poses, and the budget was raised on purpose
+
+`qee-writing` (Annex A screen 4) arrived next, which answered the question below in
+practice: the Client is delivering poses this way. Holding 1 MB across three of them meant
+340px frames at 8.3 fps — softer than the screens they are drawn on — so the figure was
+**raised to 2 MB deliberately and named** (`brandPackBudgetBytes`), with the reasoning in the
+test rather than in a commit message. All three poses now sit at a consistent 400px and
+12.5 fps.
+
+Two things keep this from becoming a silent ratchet:
+
+* The budget holds **three** poses, not nine. A second test asserts that a fourth pose
+  would *not* fit, so the next delivery meets a failing gate and a conversation rather than
+  another quiet raise.
+* Every pose's geometry is measured by `scripts/design/measure-qee-geometry.py` rather than
+  by hand, over every frame, so a new pose cannot inherit another's numbers.
+
+**Decision still required, and it is the Client's**, because both options are theirs to weigh:
 
 1. **Supply vector Lottie exports.** Tens of kilobytes per pose instead of hundreds, sharp
    at every density, and the optimiser becomes unnecessary. This is the standing ask from

@@ -11,6 +11,18 @@ import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// DES-06, DES-07, DES-10, DES-11 — the supplied mark, used as supplied.
+/// What the brand pack may weigh (PERF-06).
+///
+/// **Raised from 1 MB deliberately, and recorded** (`WN-085`). The original figure was
+/// chosen when the pack was two small PNGs. The Client then began supplying Qee as
+/// video-derived Lottie — 2.4 MB per pose before resampling — and three of them do not fit
+/// 1 MB at any quality worth shipping: holding it meant 340px frames at 8.3 fps, softer
+/// than the screens they are drawn on.
+///
+/// 2 MB holds the three delivered poses at a consistent 400px and 12.5 fps. It does **not**
+/// hold the remaining six, and that is intentional — see the test below.
+const int brandPackBudgetBytes = 2 * 1024 * 1024;
+
 void main() {
   group('ONB1-T01 — the assets ship, at every density', () {
     test('every declared asset exists in all three buckets', () {
@@ -39,9 +51,32 @@ void main() {
           .fold(0, (int sum, File f) => sum + f.lengthSync());
       expect(
         bytes,
-        lessThan(1024 * 1024),
+        lessThan(brandPackBudgetBytes),
         reason:
-            'PERF-06 bounds the download; the brand pack must not be the reason',
+            'PERF-06 bounds the download; the brand pack must not be the reason. This '
+            'figure was raised deliberately once the Client began delivering '
+            'video-derived Lottie poses — see WN-085 for what it does and does not cover.',
+      );
+    });
+
+    test('the budget still forces the vector-export decision', () {
+      // **The headroom is the point.** 2 MB holds the three delivered poses at a quality
+      // that is already softer than the screens they draw on. Six remain, needing roughly
+      // 2 MB more, so this figure must not quietly absorb them: the next delivery should
+      // meet a failing gate and a conversation, not a silent re-raise (`WN-085`).
+      final int bytes = Directory('assets/brand')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .fold(0, (int sum, File f) => sum + f.lengthSync());
+      final int poses = QMascotSlot.availablePoses.length;
+      final int perPose = bytes ~/ (poses == 0 ? 1 : poses);
+
+      expect(
+        bytes + perPose,
+        greaterThan(brandPackBudgetBytes),
+        reason:
+            'a fourth pose must not fit. If it does, the budget has drifted ahead of the '
+            'decision it exists to force (WN-085).',
       );
     });
 

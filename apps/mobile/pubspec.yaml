@@ -126,3 +126,4 @@ flutter:
     # renders as an empty slot, silently.
     - assets/brand/qee/images/qee-waving/
     - assets/brand/qee/images/qee-thinking/
+    - assets/brand/qee/images/qee-writing/
