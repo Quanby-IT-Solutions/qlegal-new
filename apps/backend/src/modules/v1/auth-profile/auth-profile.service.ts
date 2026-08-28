@@ -41,6 +41,7 @@ import {
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
+import { OnboardingPartnersService } from "@/modules/v1/onboarding-partners/onboarding-partners.service"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -217,50 +218,114 @@ function readTxnMeta(raw: unknown): {
 	return { documentType, confidence, reason }
 }
 
+export type DoconchainParentOrgSyncStatus =
+	| "joined"
+	| "already_member"
+	| "skipped_not_configured"
+	| "skipped_no_email"
+	| "failed"
+
+export interface DoconchainParentOrgSyncResult {
+	email: string
+	status: DoconchainParentOrgSyncStatus
+	message: string | null
+	organizationId: string | null
+}
+
 @Injectable()
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
-	/** Skip repeat DocOnChain membership checks / auto-join for this long per email. */
-	private readonly doconchainAutoJoinCooldownUntil = new Map<string, number>()
+	/** Skip repeat successful DocOnChain auto-join for this long per email. */
+	private readonly doconchainAutoJoinSuccessUntil = new Map<string, number>()
+	/** Back off failed auto-join attempts (seat limits, DC outages) without blocking forever. */
+	private readonly doconchainAutoJoinFailureUntil = new Map<string, number>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly lmsSync: LmsSyncService,
-		private readonly firmClients: FirmClientInviteService
+		private readonly firmClients: FirmClientInviteService,
+		private readonly onboardingPartners: OnboardingPartnersService
 	) {}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
-		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!organizationId) return
-		if (!this.dc.isConfigured()) return
+		await this.syncDoconchainParentOrgMembershipForUser(user)
+	}
 
-		const emailKey = user.email.trim().toLowerCase()
-		if (!emailKey) return
-		const cooldownUntil = this.doconchainAutoJoinCooldownUntil.get(emailKey) ?? 0
-		if (Date.now() < cooldownUntil) return
-		// Set cooldown before network calls so concurrent getProfile polls share one attempt.
-		this.doconchainAutoJoinCooldownUntil.set(emailKey, Date.now() + 10 * 60_000)
+	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
+	async syncDoconchainParentOrgMembershipForUser(
+		user: Pick<typeof users.$inferSelect, "email" | "name">,
+		options?: { bypassCooldown?: boolean }
+	): Promise<DoconchainParentOrgSyncResult> {
+		const email = user.email?.trim() ?? ""
+		const emailKey = email.toLowerCase()
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+
+		if (!organizationId || !this.dc.isConfigured()) {
+			return {
+				email,
+				status: "skipped_not_configured",
+				message: "DocOnChain parent org is not configured on this backend",
+				organizationId,
+			}
+		}
+		if (!emailKey) {
+			return {
+				email,
+				status: "skipped_no_email",
+				message: "User email is required",
+				organizationId,
+			}
+		}
+
+		const now = Date.now()
+		if (!options?.bypassCooldown) {
+			const successUntil = this.doconchainAutoJoinSuccessUntil.get(emailKey) ?? 0
+			if (now < successUntil) {
+				return {
+					email,
+					status: "already_member",
+					message: "Skipped — recently synced",
+					organizationId,
+				}
+			}
+			const failureUntil = this.doconchainAutoJoinFailureUntil.get(emailKey) ?? 0
+			if (now < failureUntil) {
+				return {
+					email,
+					status: "failed",
+					message: "Skipped — cooling down after a recent failure",
+					organizationId,
+				}
+			}
+		}
 
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!orgEmail) {
-			this.log.warn(
-				`DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set; skipping auto-join for ${user.email}`
-			)
-			return
+			const message =
+				"DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set"
+			this.log.warn(`${message}; skipping auto-join for ${email}`)
+			return { email, status: "skipped_not_configured", message, organizationId }
 		}
 
 		const { firstName, lastName } = splitDisplayName(user.name)
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
-			const membership = await this.dc.isEmailMemberOfConfiguredParentOrganization(user.email)
+			const membership = await this.dc.isEmailMemberOfConfiguredParentOrganization(email)
 			if (membership === true) {
+				this.doconchainAutoJoinSuccessUntil.set(emailKey, now + 24 * 60 * 60_000)
+				this.doconchainAutoJoinFailureUntil.delete(emailKey)
 				this.log.debug(
-					`Doconchain auto-join skipped for ${user.email}: already a member of org ${organizationId}`
+					`Doconchain auto-join skipped for ${email}: already a member of org ${organizationId}`
 				)
-				return
+				return {
+					email,
+					status: "already_member",
+					message: `Already a member of org ${organizationId}`,
+					organizationId,
+				}
 			}
 
 			const token = await this.dc.getAccessToken(orgEmail, {
@@ -269,20 +334,35 @@ export class AuthProfileService {
 			})
 			const result = await this.dc.autoJoinMemberInOrganization({
 				token,
-				email: user.email,
+				email,
 				firstName,
 				lastName,
 				role,
 				organizationId,
 			})
+			this.doconchainAutoJoinSuccessUntil.set(emailKey, now + 24 * 60 * 60_000)
+			this.doconchainAutoJoinFailureUntil.delete(emailKey)
 			if (result.alreadyMember) {
-				this.log.debug(`Doconchain auto-join: ${user.email} already in org ${organizationId}`)
-			} else {
-				this.log.log(`Doconchain auto-joined ${user.email} into org ${organizationId}`)
+				this.log.debug(`Doconchain auto-join: ${email} already in org ${organizationId}`)
+				return {
+					email,
+					status: "already_member",
+					message: `Already in org ${organizationId}`,
+					organizationId,
+				}
+			}
+			this.log.log(`Doconchain auto-joined ${email} into org ${organizationId}`)
+			return {
+				email,
+				status: "joined",
+				message: `Joined org ${organizationId}`,
+				organizationId,
 			}
 		} catch (error) {
 			const msg = error instanceof Error ? error.message : String(error)
-			this.log.warn(`Doconchain auto-join failed for ${user.email}: ${msg}`)
+			this.doconchainAutoJoinFailureUntil.set(emailKey, now + 2 * 60_000)
+			this.log.warn(`Doconchain auto-join failed for ${email}: ${msg}`)
+			return { email, status: "failed", message: msg, organizationId }
 		}
 	}
 
@@ -364,6 +444,13 @@ export class AuthProfileService {
 		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
+		const partnerSlug = input.onboardingPartnerSlug?.trim() || "quanbylegal"
+		const partner = await this.onboardingPartners.findActiveBySlugOrId(partnerSlug)
+		if (!partner) {
+			throw new BadRequestException(`Unknown or inactive onboarding partner: ${partnerSlug}`)
+		}
+		const partnerLocked = Boolean(input.onboardingPartnerLocked)
+
 		await db.transaction(async tx => {
 			let subOrgId: string
 			if (firmClaim) {
@@ -389,6 +476,8 @@ export class AuthProfileService {
 				firstName,
 				middleName,
 				lastName,
+				onboardingPartnerId: partner.id,
+				onboardingPartnerLocked: partnerLocked,
 				...(identitySeed ?? {}),
 				createdAt: now,
 				updatedAt: now,
@@ -726,7 +815,7 @@ export class AuthProfileService {
 		}
 	}
 
-	/** Read-only shell payload — no invite claims, SC sync, schema mutations, or DocOnChain auto-join. */
+	/** Read-only shell payload — no invite claims, SC sync, or schema mutations. */
 	async getBootstrap(userId: string): Promise<SessionBootstrapDto> {
 		const [userRow] = await db
 			.select({
@@ -743,6 +832,13 @@ export class AuthProfileService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
+		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
+		void this.tryAutoJoinDoconchainOrganization({
+			email: userRow.email,
+			name: userRow.name,
+		} as typeof users.$inferSelect)
 
 		const [
 			[enpRow],

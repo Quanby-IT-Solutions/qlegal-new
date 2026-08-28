@@ -472,6 +472,13 @@ export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	})
 }
 
+export function useSyncAdminDoconchainParentOrgMembersMutation() {
+	return useMutation(
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+		(api as any).admin.syncDoconchainParentOrgMembers.mutationOptions()
+	)
+}
+
 export function useAdminDoconchainSubOrgsQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrg[]>({
 		...api.admin.listDoconchainSubOrgs.queryOptions({

@@ -19,6 +19,7 @@ import {
 	isDoconchainTokenUpstreamOutage,
 	shouldRetryDoconchainGenerateTokenWithJson,
 } from "./doconchain-generate-token-retry.js"
+import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
@@ -994,25 +995,13 @@ export class DoconchainAdapterService {
 				const searched = await this.searchOrganizationMemberRowByEmail(token, normalized)
 				if (searched) {
 					const mapped = this.mapOrganizationMemberRow(searched)
-					if (
-						mapped.organizationId &&
-						!this.sameDoconchainOrgId(mapped.organizationId, organizationId)
-					) {
-						return false
-					}
-					return true
+					return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
 				}
 				const rows = await this.fetchOrganizationMemberRowsWithToken(token)
 				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
 				if (!match) return false
 				const mapped = this.mapOrganizationMemberRow(match)
-				if (
-					mapped.organizationId &&
-					!this.sameDoconchainOrgId(mapped.organizationId, organizationId)
-				) {
-					return false
-				}
-				return true
+				return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
 			})
 		} catch (err) {
 			this.log.warn(

@@ -309,6 +309,7 @@ export type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -379,6 +380,23 @@ export type {
 	EnpPartnerApplicationStatus,
 	EnpPartnerApplicationYesNo,
 } from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
+export {
+	CreateOnboardingPartnerSchema,
+	OnboardingPartnerListResultSchema,
+	OnboardingPartnerPublicSchema,
+	OnboardingPartnerResolveSchema,
+	OnboardingPartnerSchema,
+	OnboardingPartnerVolumeResultSchema,
+	UpdateOnboardingPartnerSchema,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
+export type {
+	CreateOnboardingPartner,
+	OnboardingPartner,
+	OnboardingPartnerPublic,
+	OnboardingPartnerResolve,
+	OnboardingPartnerVolumeRow,
+	UpdateOnboardingPartner,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,

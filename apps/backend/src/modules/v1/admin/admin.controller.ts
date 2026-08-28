@@ -439,6 +439,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.syncDoconchainParentOrgMembers)
+	async syncDoconchainParentOrgMembers(@Session() session: UserSession) {
+		return implement(v1.admin.syncDoconchainParentOrgMembers).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.syncDoconchainParentOrgMembers(input, actorId))
+		})
+	}
+
 	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.getDoconchainSubOrgCredentials)
 	async getDoconchainSubOrgCredentials(@Req() req: Request) {

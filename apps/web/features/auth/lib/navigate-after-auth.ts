@@ -99,26 +99,30 @@ export async function navigateAfterAuth(
 	const storedRedirect = safeAppPath(
 		consumePostLoginRedirect() ?? postAuthRedirectPath?.trim() ?? null
 	)
+
+	let me: UserProfile | undefined
+	try {
+		me = (await rpc.authProfile.me()) as UserProfile | undefined
+	} catch (error) {
+		console.error("[Auth] profile/me after sign-in (auto-join)", error)
+	}
+
 	if (storedRedirect) {
 		replaceRoute(router, storedRedirect, options)
 		return
 	}
 
 	let nextPath: Route = "/dashboard"
-	try {
-		const me = (await rpc.authProfile.me()) as UserProfile | undefined
-
-		if (isAdminRole(me?.role)) {
+	if (me) {
+		if (isAdminRole(me.role)) {
 			nextPath = "/admin"
-		} else if (me?.role === "secretary") {
+		} else if (me.role === "secretary") {
 			nextPath = "/secretary"
-		} else if (me?.role === "warehouse") {
+		} else if (me.role === "warehouse") {
 			nextPath = "/warehouse"
-		} else if (me && shouldRedirectToOnboarding(me)) {
+		} else if (shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"
 		}
-	} catch (error) {
-		console.error("[Auth] profile/me after sign-in (redirect decision)", error)
 	}
 
 	replaceRoute(router, nextPath, options)
