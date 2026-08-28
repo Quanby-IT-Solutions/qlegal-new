@@ -214,7 +214,8 @@ export const ENP_COMMISSION_GUIDE = {
 	},
 	cta: {
 		title: "Ready to become a QLegal ENP Partner?",
-		subtitle: "Start enrollment, or contact our team if you already have your commission.",
+		subtitle:
+			"Quanby Legal is the ENP onboarding hub. Start enrollment, or contact our team if you already have your commission.",
 		actions: [
 			{
 				label: "Start ENP Enrollment",

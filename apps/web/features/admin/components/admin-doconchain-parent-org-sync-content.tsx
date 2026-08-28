@@ -76,7 +76,11 @@ export function AdminDoconchainParentOrgSyncContent() {
 	const parentOrg = parentOrgQ.data
 	const configuredOrgId = parentOrg?.organization?.id ?? "—"
 
-	const runSync = async (input: { emails?: string[]; syncAllNonDeleted?: boolean; limit?: number }) => {
+	const runSync = async (input: {
+		emails?: string[]
+		syncAllNonDeleted?: boolean
+		limit?: number
+	}) => {
 		try {
 			const response = await syncMutation.mutateAsync(input)
 			setResults(response.results)
@@ -244,8 +248,8 @@ export function AdminDoconchainParentOrgSyncContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Sync all active users?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will attempt to auto-join up to 100 non-deleted QLegal users into DocOnChain
-							org {configuredOrgId}. Failures may occur if prelive seats are exhausted.
+							This will attempt to auto-join up to 100 non-deleted QLegal users into DocOnChain org{" "}
+							{configuredOrgId}. Failures may occur if prelive seats are exhausted.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

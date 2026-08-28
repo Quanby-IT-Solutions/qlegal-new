@@ -1091,7 +1091,9 @@ export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgType
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
 export type AdminDoconchainSubOrgMember = z.infer<typeof AdminDoconchainSubOrgMemberSchema>
-export type AdminDoconchainParentOrgSyncItem = z.infer<typeof AdminDoconchainParentOrgSyncItemSchema>
+export type AdminDoconchainParentOrgSyncItem = z.infer<
+	typeof AdminDoconchainParentOrgSyncItemSchema
+>
 export type AdminDoconchainParentOrgSyncResult = z.infer<
 	typeof AdminDoconchainParentOrgSyncResultSchema
 >

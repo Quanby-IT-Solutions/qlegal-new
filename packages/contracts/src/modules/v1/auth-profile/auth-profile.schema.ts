@@ -281,6 +281,10 @@ export const UpdateProfileSchema = z
 /** First-time OAuth: create ENP or client profile when none exists yet. */
 export const BootstrapRoleSchema = z.object({
 	role: z.enum(["enp", "client"]),
+	/** Partner group slug (e.g. quanbylegal, notario.ph). Defaults to quanbylegal for ENP. */
+	onboardingPartnerSlug: z.string().min(1).max(64).optional(),
+	/** When true, partner was set via promo QR and is locked on the profile. */
+	onboardingPartnerLocked: z.boolean().optional(),
 })
 
 export const HypervergeTransactionSchema = z.object({

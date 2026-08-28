@@ -38,8 +38,8 @@ import {
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
-	type AdminDoconchainSubOrg,
 	type AdminDoconchainParentOrgSyncResult,
+	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
@@ -80,8 +80,8 @@ import {
 	enpPartnerApplications,
 	enpProfiles,
 	fileObjects,
-	onboardingPartners,
 	hypervergeTransactions,
+	onboardingPartners,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
@@ -107,7 +107,6 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
-import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import {
 	canonicalizeCreatedDoconchainOrg,
 	credentialNeedsIdentityRepair,
@@ -115,6 +114,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -2759,12 +2759,7 @@ export class AdminService {
 			const rows = await db
 				.select({ email: users.email, name: users.name })
 				.from(users)
-				.where(
-					and(
-						inArray(sql`lower(${users.email})`, normalized),
-						isNull(users.deletedAt)
-					)
-				)
+				.where(and(inArray(sql`lower(${users.email})`, normalized), isNull(users.deletedAt)))
 			const found = new Map(rows.map(row => [row.email.trim().toLowerCase(), row]))
 			targets = normalized.map(email => {
 				const row = found.get(email)

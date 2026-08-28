@@ -14,17 +14,17 @@ import {
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
-import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	isDoconchainTokenUpstreamOutage,
 	shouldRetryDoconchainGenerateTokenWithJson,
 } from "./doconchain-generate-token-retry.js"
-import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
+import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
 } from "./doconchain-multipart.js"
+import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -982,9 +982,7 @@ export class DoconchainAdapterService {
 	 * `GET /api/v2/organization/members` — true when email is on the configured parent org roster.
 	 * Returns `"unknown"` when DocOnChain is not configured or the roster lookup fails.
 	 */
-	async isEmailMemberOfConfiguredParentOrganization(
-		email: string
-	): Promise<boolean | "unknown"> {
+	async isEmailMemberOfConfiguredParentOrganization(email: string): Promise<boolean | "unknown"> {
 		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 		if (!organizationId || !this.isConfigured()) return "unknown"
 		const normalized = email.trim().toLowerCase()
