@@ -31,6 +31,7 @@ import 'package:mobile/features/payment/presentation/screens/payment_route.dart'
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
+import 'package:mobile/features/request/presentation/screens/booking_invite_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
@@ -109,6 +110,10 @@ class AppRoutes {
 
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
+
+  /// WIR-5 — a notary's booking link. **Not INV-1's signer invitation**: this is a link a
+  /// notary shares so clients can book with them, which is the opposite direction (`WN-048`).
+  static const bookingInvite = '/book/:token';
 
   /// SET-1 — Settings, and the three screens it leads to.
   static const settings = '/settings';
@@ -421,6 +426,15 @@ GoRouter appRouter(Ref ref) {
           flag: FeatureFlag.payments,
           onGetHelp: () => context.go(AppRoutes.help),
           child: const PaymentRoute(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.bookingInvite,
+        name: AppRoutes.bookingInvite,
+        builder: (context, state) => BookingInviteRoute(
+          token: state.pathParameters['token'],
+          onFindNotary: () => context.go(AppRoutes.requestWizard),
+          onBack: () => context.go(AppRoutes.home),
         ),
       ),
       GoRoute(

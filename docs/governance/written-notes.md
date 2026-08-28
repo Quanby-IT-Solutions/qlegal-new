@@ -3112,3 +3112,87 @@ built rather than after.
 A ticket may only sit in a no-dependency wave once **the handler body** has been read, not
 just its decorator. The audit's route table now carries this correction inline, so the
 distinction travels with the document rather than living only here.
+
+---
+
+## WN-070 — WIR-5: the server cannot say whether a link is wrong or expired
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-5 · **Refs:** FR-REQ-03, SF-26
+
+`GET /appointments/booking-invite/resolve` throws one error for two situations:
+
+```ts
+if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
+  throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
+}
+```
+
+An unknown token and an expired one are indistinguishable. WIR-5's criterion asks the app to
+say *which*, and it **cannot** — so the copy states both possibilities honestly rather than
+picking one: *"It may have run out, or it may never have been right."*
+
+Guessing would be worse than vague. Telling someone their link expired when the notary
+actually sent them the wrong one sends them back to wait for a replacement that already
+arrived; telling them it was never right when it merely expired makes them doubt the notary.
+
+**A machine-readable distinction would close this** — the same ask as AUTH-2's four
+indistinguishable verify failures (`WN-038`) and DEL-1's `isValid` collapse (`WN-054`). Three
+tickets have now needed the same thing, which is worth raising as a pattern rather than three
+separate requests.
+
+### Only `notFound` is a verdict on the link
+
+A 500, a timeout or being offline are **ours**, and reporting them as a dead link would tell
+a user their perfectly good link is broken. The third outcome — *"we couldn't check"* — denies
+the wrong conclusion explicitly, the same shape DEL-1 uses for an unverifiable document.
+
+A dead link gets **no retry**, because retrying a link the registry has rejected produces the
+same answer more slowly. "Could not check" gets one, because that is the case where trying
+again is the right thing to do.
+
+### Deliberately not INV-1's invitation
+
+`ResolvedBookingInvite` is a separate type from INV-1's `ResolvedInvitation`, and
+`BookingInviteLink` parses `/book/` where `InvitationLink` parses `/invite/`. The two links
+run in opposite directions — a notary inviting a client to *book*, versus a client inviting a
+counterparty to *sign* (`WN-048`) — and sharing a type would be the first step to sharing a
+screen. Tests assert each parser rejects the other's URL.
+
+---
+
+## WN-071 — `on QFailure catch` has never once matched, and AUTH-3 depended on it
+
+**Raised:** 2026-08-28 · **Found by:** WIR-5 · **Refs:** FR-GEN-05, FR-AU-07, SF-22
+
+FND-6's `ShellInterceptor` maps every protocol error to a `QFailure` — and then, because Dio
+requires an exception to reject with, puts it **inside** a `DioException`:
+
+```dart
+handler.reject(_asFailure(err, failure));   // DioException(error: QFailure)
+```
+
+So a caller receives a `DioException`, not a `QFailure`. **`on QFailure catch` never
+matches.** Verified directly rather than reasoned about: a probe test through the real
+interceptor prints `CAUGHT TYPE: DioException · IS QFailure: false · INNER: QFailure`.
+
+### What that broke
+
+`HttpRecoveryClient` (AUTH-3) was written with `on QFailure catch` and used it to detect
+throttling — a 429 carrying a `retryAfter`, which is the only thing distinguishing *"we are
+busy, please wait"* from *"we are broken"*. **That branch had never executed.** Every
+throttled password-reset request was reported to the user as a generic failure, and SF-22's
+whole point is that a user who can wait is told to wait.
+
+It shipped, passed review, and passed its tests — because the tests constructed a bare
+`QFailure` and threw it, which is not what the app does.
+
+### The fix
+
+`failureOf(Object? error)` in `failure.dart` unwraps either shape and is now the one correct
+way to read a failure from a caught error. Both clients use it. A regression test asserts the
+wrapping explicitly, so if the shell ever starts throwing bare failures the test says so
+rather than silently reversing the reasoning.
+
+**The lesson is about the test, not the code.** A client test that constructs the error it
+expects will pass whatever the real transport does. WIR-5's test now drives its client
+through a Dio configured the way the app configures it, and that is what caught this.

@@ -2750,6 +2750,34 @@ class AppL10nEn extends AppL10n {
   @override
   String get supTicketConcernRequired =>
       'Tell us what happened, even briefly — it helps us help you.';
+
+  @override
+  String get bookInviteTitle => 'Book with this notary';
+
+  @override
+  String bookInviteBody(String notary, String place) {
+    return '$notary in $place shared this link so you can book with them.';
+  }
+
+  @override
+  String get bookInviteContinue => 'Start with this notary';
+
+  @override
+  String get bookInviteExpiredTitle => 'This link no longer works';
+
+  @override
+  String get bookInviteExpiredBody =>
+      'It may have run out, or it may never have been right. Ask the notary for a new link, or find them yourself below.';
+
+  @override
+  String get bookInviteFindNotary => 'Find a notary';
+
+  @override
+  String get bookInviteCheckingTitle => 'We couldn\'t check that link';
+
+  @override
+  String get bookInviteCheckingBody =>
+      'This doesn\'t mean the link is wrong — we couldn\'t reach QLegal. Try again in a moment, or find a notary yourself.';
 }
 
 /// The translations for English (`en_XA`).
@@ -5589,4 +5617,33 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get supTicketConcernRequired =>
       '«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»';
+
+  @override
+  String get bookInviteTitle => '«Bôôķ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String bookInviteBody(String notary, String place) {
+    return '«$notary îñ $place šĥářéð ţĥîš ļîñķ šô ÿôû çáñ bôôķ ŵîţĥ ţĥém. ng ang mga sa ay at»';
+  }
+
+  @override
+  String get bookInviteContinue => '«Šţářţ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String get bookInviteExpiredTitle => '«Ţĥîš ļîñķ ñô ļôñğéř ŵôřķš ng ang mga»';
+
+  @override
+  String get bookInviteExpiredBody =>
+      '«Îţ máÿ ĥávé řûñ ôûţ, ôř îţ máÿ ñévéř ĥávé bééñ řîğĥţ. Ášķ ţĥé ñôţářÿ fôř á ñéŵ ļîñķ, ôř fîñð ţĥém ÿôûřšéļf béļôŵ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get bookInviteFindNotary => '«Fîñð á ñôţářÿ ng ang»';
+
+  @override
+  String get bookInviteCheckingTitle =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ ţĥáţ ļîñķ ng ang mga»';
+
+  @override
+  String get bookInviteCheckingBody =>
+      '«Ţĥîš ðôéšñ\'ţ méáñ ţĥé ļîñķ îš ŵřôñğ — ŵé çôûļðñ\'ţ řéáçĥ QĻéğáļ. Ţřÿ áğáîñ îñ á môméñţ, ôř fîñð á ñôţářÿ ÿôûřšéļf. ng ang mga sa ay at ito para ng ang mga sa ay»';
 }

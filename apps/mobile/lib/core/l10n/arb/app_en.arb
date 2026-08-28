@@ -2998,5 +2998,32 @@
   "@supTicketEmailRequired": { "description": "WIR-4 / SF-26 — states the purpose, not the rule." },
 
   "supTicketConcernRequired": "Tell us what happened, even briefly — it helps us help you.",
-  "@supTicketConcernRequired": { "description": "WIR-4 / SF-26 — encouraging rather than blocking, and explains the benefit of answering." }
+  "@supTicketConcernRequired": { "description": "WIR-4 / SF-26 — encouraging rather than blocking, and explains the benefit of answering." },
+
+  "bookInviteTitle": "Book with this notary",
+  "@bookInviteTitle": { "description": "WIR-5 / FR-REQ-03 — the heading when a notary's booking link is opened." },
+
+  "bookInviteBody": "{notary} in {place} shared this link so you can book with them.",
+  "@bookInviteBody": {
+    "description": "WIR-5 — names who shared the link and where they practise, so the user knows whose link they followed.",
+    "placeholders": { "notary": { "type": "String", "example": "Atty. Reyes" }, "place": { "type": "String", "example": "Quezon City, Metro Manila" } }
+  },
+
+  "bookInviteContinue": "Start with this notary",
+  "@bookInviteContinue": { "description": "WIR-5 — names the action and its outcome, never a generic Continue." },
+
+  "bookInviteExpiredTitle": "This link no longer works",
+  "@bookInviteExpiredTitle": { "description": "WIR-5 / SF-26 — the failure. The server cannot tell an invalid token from an expired one, so the copy covers both without guessing. See WN-070." },
+
+  "bookInviteExpiredBody": "It may have run out, or it may never have been right. Ask the notary for a new link, or find them yourself below.",
+  "@bookInviteExpiredBody": { "description": "WIR-5 — states both possibilities honestly because the server returns one error for both, and offers two ways forward rather than a dead end." },
+
+  "bookInviteFindNotary": "Find a notary",
+  "@bookInviteFindNotary": { "description": "WIR-5 / SF-26 — the way forward from a dead link: the WIR-1 directory, which works without any link at all." },
+
+  "bookInviteCheckingTitle": "We couldn't check that link",
+  "@bookInviteCheckingTitle": { "description": "WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess." },
+
+  "bookInviteCheckingBody": "This doesn't mean the link is wrong — we couldn't reach QLegal. Try again in a moment, or find a notary yourself.",
+  "@bookInviteCheckingBody": { "description": "WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy." }
 }

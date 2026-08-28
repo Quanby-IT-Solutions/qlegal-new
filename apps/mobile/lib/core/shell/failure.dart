@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import 'package:flutter/foundation.dart';
 
 /// What went wrong, in terms the app can reason about.
@@ -61,6 +63,26 @@ enum FailureRecovery {
 }
 
 /// A failure, in a form the presentation layer can render without knowing any protocol.
+/// The [QFailure] behind whatever [error] is, or `null` if there is none.
+///
+/// **The one correct way to read a failure from a caught error.** FND-6's `ShellInterceptor`
+/// maps every protocol error to a `QFailure` and then puts it in `DioException.error` — Dio
+/// requires an exception to reject with, so the typed failure travels *inside* one rather
+/// than replacing it. A caller writing `on QFailure catch` therefore never matches, and
+/// falls silently through to its generic branch.
+///
+/// That is not hypothetical: AUTH-3's `HttpRecoveryClient` was written that way, so its
+/// throttling branch — the one that distinguishes "we are busy, wait" from "we are broken" —
+/// had never once executed. Found at WIR-5 (`WN-071`).
+QFailure? failureOf(Object? error) {
+  if (error is QFailure) return error;
+  if (error is DioException) {
+    final Object? inner = error.error;
+    if (inner is QFailure) return inner;
+  }
+  return null;
+}
+
 @immutable
 class QFailure {
   const QFailure({

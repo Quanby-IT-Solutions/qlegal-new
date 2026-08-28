@@ -294,6 +294,17 @@ class RouteRegistry {
       helpTopic: 'documents',
       destination: NavDestination.documents,
     ),
+    // WIR-5 — a notary's booking link. Open: someone following a notary's link may not
+    // have an account yet, and requiring one before they can see whose link it is would
+    // make the link useless as an introduction.
+    AppRoute(
+      name: 'bookingInvite',
+      path: AppRoutes.bookingInvite,
+      gate: RouteGate.open,
+      helpTopic: 'notarization_request',
+      isFullScreen: true,
+    ),
+
     // SET-1 — Settings and the three screens it leads to. Full-screen for the same
     // reason as DEL-1's document view: the registry cannot say "inside a tab but not its
     // root" (`WN-056`), and Annex A-2's binding four-tab bar has no Profile destination

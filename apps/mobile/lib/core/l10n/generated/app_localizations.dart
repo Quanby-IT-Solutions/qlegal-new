@@ -4805,6 +4805,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Tell us what happened, even briefly — it helps us help you.'**
   String get supTicketConcernRequired;
+
+  /// WIR-5 / FR-REQ-03 — the heading when a notary's booking link is opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Book with this notary'**
+  String get bookInviteTitle;
+
+  /// WIR-5 — names who shared the link and where they practise, so the user knows whose link they followed.
+  ///
+  /// In en, this message translates to:
+  /// **'{notary} in {place} shared this link so you can book with them.'**
+  String bookInviteBody(String notary, String place);
+
+  /// WIR-5 — names the action and its outcome, never a generic Continue.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with this notary'**
+  String get bookInviteContinue;
+
+  /// WIR-5 / SF-26 — the failure. The server cannot tell an invalid token from an expired one, so the copy covers both without guessing. See WN-070.
+  ///
+  /// In en, this message translates to:
+  /// **'This link no longer works'**
+  String get bookInviteExpiredTitle;
+
+  /// WIR-5 — states both possibilities honestly because the server returns one error for both, and offers two ways forward rather than a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have run out, or it may never have been right. Ask the notary for a new link, or find them yourself below.'**
+  String get bookInviteExpiredBody;
+
+  /// WIR-5 / SF-26 — the way forward from a dead link: the WIR-1 directory, which works without any link at all.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a notary'**
+  String get bookInviteFindNotary;
+
+  /// WIR-5 — the could-not-check outcome. Distinct from a dead link: the link may be perfectly good and we could not reach the server, and saying otherwise would be a guess.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check that link'**
+  String get bookInviteCheckingTitle;
+
+  /// WIR-5 — denies the wrong conclusion explicitly, the same shape as DEL-1's unverified-document copy.
+  ///
+  /// In en, this message translates to:
+  /// **'This doesn\'t mean the link is wrong — we couldn\'t reach QLegal. Try again in a moment, or find a notary yourself.'**
+  String get bookInviteCheckingBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

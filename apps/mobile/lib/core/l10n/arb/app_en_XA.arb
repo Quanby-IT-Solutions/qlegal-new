@@ -785,5 +785,13 @@
   "supTicketRetry": "«Ţřÿ áğáîñ ng ang»",
   "supTicketNameRequired": "«Pļéášé ţéļļ ûš ÿôûř ñámé šô ŵé ķñôŵ ŵĥô ţô řépļÿ ţô. ng ang mga sa ay at ito»",
   "supTicketEmailRequired": "«Ŵé ñééð áñ émáîļ áððřéšš ţô řépļÿ ţô. ng ang mga sa ay»",
-  "supTicketConcernRequired": "«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»"
+  "supTicketConcernRequired": "«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»",
+  "bookInviteTitle": "«Bôôķ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»",
+  "bookInviteBody": "«{notary} îñ {place} šĥářéð ţĥîš ļîñķ šô ÿôû çáñ bôôķ ŵîţĥ ţĥém. ng ang mga sa ay at»",
+  "bookInviteContinue": "«Šţářţ ŵîţĥ ţĥîš ñôţářÿ ng ang mga»",
+  "bookInviteExpiredTitle": "«Ţĥîš ļîñķ ñô ļôñğéř ŵôřķš ng ang mga»",
+  "bookInviteExpiredBody": "«Îţ máÿ ĥávé řûñ ôûţ, ôř îţ máÿ ñévéř ĥávé bééñ řîğĥţ. Ášķ ţĥé ñôţářÿ fôř á ñéŵ ļîñķ, ôř fîñð ţĥém ÿôûřšéļf béļôŵ. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "bookInviteFindNotary": "«Fîñð á ñôţářÿ ng ang»",
+  "bookInviteCheckingTitle": "«Ŵé çôûļðñ'ţ çĥéçķ ţĥáţ ļîñķ ng ang mga»",
+  "bookInviteCheckingBody": "«Ţĥîš ðôéšñ'ţ méáñ ţĥé ļîñķ îš ŵřôñğ — ŵé çôûļðñ'ţ řéáçĥ QĻéğáļ. Ţřÿ áğáîñ îñ á môméñţ, ôř fîñð á ñôţářÿ ÿôûřšéļf. ng ang mga sa ay at ito para ng ang mga sa ay»"
 }

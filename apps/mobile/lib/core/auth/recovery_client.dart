@@ -44,18 +44,23 @@ class HttpRecoveryClient implements RecoveryClient {
         },
       );
       return ResetEmailOutcome.sent;
-    } on QFailure catch (failure) {
+    } on Object catch (error) {
       // FND-6 has already classified this. Throttling is its own outcome because the
       // forward path differs — waiting fixes it, retrying does not — and FND-6 carries a
       // 429 as `server` **with a `retryAfter`**, which is the only thing that
       // distinguishes "we are busy" from "we are broken". Reading the field rather than
       // adding a tenth `FailureKind`: the kinds are FND-6's to define, and the shell gate
       // asserts there are nine of them, each with its own copy.
-      return failure.kind == FailureKind.server && failure.retryAfter != null
+      // **Read through `failureOf`.** This clause was `on QFailure catch` and had never
+      // once executed: the shell puts the typed failure inside a `DioException`, so a typed
+      // catch never matches and every throttle was reported as a generic failure. Found at
+      // WIR-5, fixed here (`WN-071`).
+      final QFailure? failure = failureOf(error);
+      return failure != null &&
+              failure.kind == FailureKind.server &&
+              failure.retryAfter != null
           ? ResetEmailOutcome.throttled
           : ResetEmailOutcome.failed;
-    } on Object {
-      return ResetEmailOutcome.failed;
     }
   }
 }
