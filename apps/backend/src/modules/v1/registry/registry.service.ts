@@ -57,6 +57,8 @@ import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	clientTokenLedger,
+	clientTokenWallets,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
@@ -71,6 +73,7 @@ import {
 	registryActs,
 	registryProtestProceedings,
 	users,
+	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
 import {
@@ -95,7 +98,18 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import {
+	computeInitialStorageExpiresAt,
+	deriveRegistryStorageValidation,
+	extendStorageExpiresAt,
+	isRegistryStorageExpired,
+	registryStorageExpiredHttpBody,
+	STORAGE_UPGRADE_TOKENS,
+} from "./lib/registry-storage-validation"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
+import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -394,11 +408,13 @@ function entryNumberForActFields(row: {
 function rowToAct(
 	row: typeof registryActs.$inferSelect,
 	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
-	appointmentPurpose: string | null = null
+	appointmentPurpose: string | null = null,
+	now = new Date()
 ): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
 	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
 		parseRegistryActDescription(row.description)
+	const storage = deriveRegistryStorageValidation(row.storageExpiresAt, now)
 
 	return {
 		id: row.id,
@@ -434,6 +450,9 @@ function rowToAct(
 		ienNotarialAttestations: [],
 		partyIdentityEvidence: [],
 		enbAccessRequests: [],
+		storageExpiresAt: storage.storageExpiresAt,
+		storageStatus: storage.status,
+		storageDaysRemaining: storage.daysRemaining,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
@@ -474,7 +493,8 @@ export class RegistryService {
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService
+		private readonly hypervergeKycLogs: HypervergeKycLogsService,
+		private readonly events: EventsService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1282,6 +1302,7 @@ export class RegistryService {
 						scSyncedAt: null,
 						scRejectionReason: null,
 						scExternalRef: null,
+						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
 						...enbFields,
 						createdAt: now,
 						updatedAt: now,
@@ -2201,6 +2222,7 @@ export class RegistryService {
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
+		this.assertStorageAllowsPdfAccess(row)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -2231,6 +2253,7 @@ export class RegistryService {
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
+		this.assertStorageAllowsPdfAccess(row)
 		const parsed = parseRegistryActDescription(row.description)
 		if (!parsed.documentFileObjectId) {
 			throw new BadRequestException(
@@ -2257,6 +2280,97 @@ export class RegistryService {
 			title: row.title,
 			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
 		})
+	}
+
+	private assertStorageAllowsPdfAccess(row: typeof registryActs.$inferSelect): void {
+		if (!isRegistryStorageExpired(row.storageExpiresAt)) return
+		throw new ForbiddenException(registryStorageExpiredHttpBody())
+	}
+
+	/**
+	 * Extend ENB PDF access by 1 year for 1 ENP token.
+	 * Extends from max(now, current storageExpiresAt).
+	 */
+	async upgradeStorage(enpUserId: string, actId: string): Promise<RegistryAct> {
+		const insufficientMsg = `Buy at least ${STORAGE_UPGRADE_TOKENS} token (₱${TOKEN_PHP_PER_TOKEN}) to upgrade storage by 1 year.`
+
+		const result = await db.transaction(async tx => {
+			const [row] = await tx
+				.select()
+				.from(registryActs)
+				.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+				.limit(1)
+			if (!row) throw new NotFoundException("Registry act not found")
+			await this.assertActVisibleInNotarialBookAsync(row)
+
+			const now = new Date()
+			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
+
+			const insertedWallet = await tx
+				.insert(clientTokenWallets)
+				.values({
+					userId: enpUserId,
+					availableTokens: TOKEN_SIGNUP_BONUS,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing()
+				.returning({ userId: clientTokenWallets.userId })
+
+			if (insertedWallet.length > 0) {
+				await tx.insert(clientTokenLedger).values({
+					userId: enpUserId,
+					amountTokens: TOKEN_SIGNUP_BONUS,
+					balanceAfterTokens: TOKEN_SIGNUP_BONUS,
+					entryType: "signup_bonus" satisfies ClientTokenLedgerEntryType,
+					metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
+					createdAt: now,
+				})
+			}
+
+			const debited = await atomicDebitTokenWallet(tx, {
+				userId: enpUserId,
+				tokens: STORAGE_UPGRADE_TOKENS,
+				now,
+			})
+			if (!debited) {
+				throw new ForbiddenException(insufficientMsg)
+			}
+
+			await tx.insert(clientTokenLedger).values({
+				userId: enpUserId,
+				amountTokens: -STORAGE_UPGRADE_TOKENS,
+				balanceAfterTokens: debited.availableTokens,
+				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
+				metadata: { registryActId: actId, years: 1 },
+				createdAt: now,
+			})
+
+			const [updated] = await tx
+				.update(registryActs)
+				.set({ storageExpiresAt: nextExpiry, updatedAt: now })
+				.where(eq(registryActs.id, actId))
+				.returning()
+			if (!updated) throw new NotFoundException("Failed to upgrade storage")
+
+			return {
+				row: updated,
+				availableTokens: debited.availableTokens,
+				tokenDebt: debited.tokenDebt,
+			}
+		})
+
+		this.events.emitToUser(enpUserId, "tokens:balance-updated", {
+			availableTokens: result.availableTokens,
+			tokenDebt: result.tokenDebt,
+			registryActId: actId,
+		})
+		this.scheduleEnbBackup(result.row.id)
+
+		const sessionMode = await this.loadSessionModeForAct(result.row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(result.row.appointmentId)
+		return rowToAct(result.row, sessionMode, appointmentPurpose)
 	}
 
 	private async backfillMissingEntryNumbers(
@@ -2448,6 +2562,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -2515,6 +2630,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(now),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -2956,6 +3072,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
@@ -3055,6 +3172,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
 				updatedAt: now,
