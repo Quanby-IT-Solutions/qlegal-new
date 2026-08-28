@@ -171,7 +171,7 @@ final class AuthClientProvider
   }
 }
 
-String _$authClientHash() => r'18fd73a63d65964c7d148827d7820722b8b363a4';
+String _$authClientHash() => r'547eea83df8f293505b0905a4ccb9642d52e8028';
 
 /// Everything sign-out removes (FR-AU-05, SEC-05).
 
@@ -275,7 +275,7 @@ final class MfaClientProvider
   }
 }
 
-String _$mfaClientHash() => r'5546c98f96d5ede8c85f5b6caa9a3f9478e1a08c';
+String _$mfaClientHash() => r'5eb387ef1b7b2f85e515850b2ccf11ed25c60e1f';
 
 /// AUTH-3's reset-email client (FR-AU-07).
 ///

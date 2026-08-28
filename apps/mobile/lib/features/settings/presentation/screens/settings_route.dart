@@ -7,11 +7,13 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/settings/data/data_rights_client.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
@@ -20,6 +22,27 @@ import 'package:mobile/features/settings/presentation/screens/settings_screen.da
 import 'package:mobile/shared/widgets/widgets.dart';
 
 part 'settings_route.g.dart';
+
+/// The profile transport (WIR-11). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+ProfileClient profileClient(Ref ref) =>
+    HttpProfileClient(ref.watch(dioProvider));
+
+/// Who the signed-in user is, for display.
+///
+/// **Its own provider, separate from the session.** A profile that cannot be fetched is a
+/// card with a neutral heading; a session that cannot be read is signed out. Conflating them
+/// would sign a user out because a display name failed to load.
+@Riverpod(keepAlive: true)
+Future<UserProfile?> currentProfile(Ref ref) async {
+  try {
+    return await ref.read(profileClientProvider).me();
+  } on Object {
+    // Null, never a fabricated profile: SET-1's card already draws an honest fallback, and
+    // a placeholder would replace it with a confident wrong answer (`WN-057`).
+    return null;
+  }
+}
 
 /// The data-subject-rights transport. Refuses — no such route exists (`WN-058`).
 @Riverpod(keepAlive: true)
@@ -98,10 +121,10 @@ class SettingsRoute extends ConsumerWidget {
       releaseVersion: release.version,
       releaseBuild: release.build,
       isVerified: isVerified,
-      // **Never invented.** `Session` carries an opaque account reference and no name or
-      // email — AUTH-1's deliberate design — and `/profile/me` is cookie-authenticated
-      // (`R-01`). The card falls back to a neutral heading (`WN-057`).
-      accountName: null,
+      // WIR-11 — real now. Null while loading or when the fetch failed, which the card
+      // draws as its neutral heading rather than as an error: a name that did not load is
+      // not a reason to interrupt someone changing their text size.
+      accountName: ref.watch(currentProfileProvider).value?.name,
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,

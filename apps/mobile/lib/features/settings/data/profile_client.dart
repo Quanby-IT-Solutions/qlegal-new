@@ -1,0 +1,120 @@
+import 'package:dio/dio.dart';
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+
+/// Who the signed-in user is, for display (WIR-11, FR-SET-06, FR-NAV-04).
+///
+/// **Deliberately not part of `Session`.** AUTH-1 made the session carry an opaque
+/// `accountReference` and no email (`WN-048`), and widening it would put a name in the token
+/// store. This is a separate read with its own failure mode: a profile that cannot be
+/// fetched degrades to a neutral heading, where a session that cannot be read means signed
+/// out.
+class UserProfile {
+  const UserProfile({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.firstName,
+    this.isEmailVerified = false,
+  });
+
+  final String id;
+  final String name;
+  final String email;
+  final String? firstName;
+  final bool isEmailVerified;
+
+  /// The name NAV-1's greeting uses — first only, per its existing rule.
+  ///
+  /// Falls back to the first word of [name] when the server sends no `firstName`, which is
+  /// optional in the contract. Never to the email: greeting someone as "maria@example.ph"
+  /// is worse than greeting them without a name.
+  String? get greetingName {
+    final String? explicit = firstName?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  /// Reads `UserProfileSchema`. Returns null for a response missing what a profile *is*.
+  ///
+  /// An id and a name are the minimum: a card headed by a blank is worse than one headed by
+  /// the neutral fallback, because the blank looks like a bug and the fallback looks like a
+  /// decision.
+  static UserProfile? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    final Object? name = json['name'];
+    final Object? email = json['email'];
+    if (id is! String || id.isEmpty) return null;
+    if (name is! String || name.trim().isEmpty) return null;
+    return UserProfile(
+      id: id,
+      name: name.trim(),
+      email: email is String ? email : '',
+      firstName: json['firstName'] as String?,
+      isEmailVerified: json['emailVerified'] == true,
+    );
+  }
+}
+
+/// Reads and updates the signed-in user's profile (WIR-11).
+abstract interface class ProfileClient {
+  Future<UserProfile> me();
+
+  /// Changes the legal name (FR-SET-06).
+  ///
+  /// Returns the profile the server now holds, not the name we sent — a screen that echoes
+  /// its own request shows the new name after a refusal.
+  Future<UserProfile> updateName(String name);
+}
+
+/// The shipped implementation, reachable because of BEN-1.
+class HttpProfileClient implements ProfileClient {
+  const HttpProfileClient(this._dio);
+
+  final Dio _dio;
+
+  static String get endpoint => '${ApiConstants.versionedUrl}/profile/me';
+
+  @override
+  Future<UserProfile> me() async => _profile(await _dio.get<Object?>(endpoint));
+
+  @override
+  Future<UserProfile> updateName(String name) async => _profile(
+    await _dio.put<Object?>(
+      endpoint,
+      // `UpdateProfileSchema` takes `name`. Only the field being changed is sent: a PUT
+      // carrying every field would overwrite anything the user changed elsewhere in
+      // between with whatever this screen last read.
+      data: <String, String>{'name': name.trim()},
+    ),
+  );
+
+  static UserProfile _profile(Response<Object?> response) {
+    final Object? body = response.data;
+    final UserProfile? parsed = body is Map<String, Object?>
+        ? UserProfile.fromJson(body)
+        : null;
+    if (parsed == null) throw FailureMapper.of(FailureKind.server);
+    return parsed;
+  }
+}
+
+/// Used where a profile must not be fetched.
+///
+/// **Throws rather than returning a placeholder.** SET-1's card already has a designed
+/// fallback for "we do not know who you are", and a fabricated profile would replace that
+/// honest state with a confident wrong one.
+class UnavailableProfileClient implements ProfileClient {
+  const UnavailableProfileClient();
+
+  @override
+  Future<UserProfile> me() async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<UserProfile> updateName(String name) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+}

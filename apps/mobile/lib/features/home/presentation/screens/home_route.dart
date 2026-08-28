@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
@@ -31,7 +32,13 @@ class HomeRoute extends ConsumerWidget {
         ?.step;
     final HomeSummary data =
         summary ??
-        HomeSummary(isVerified: !DeferredVerification.isOutstanding(furthest));
+        HomeSummary(
+          isVerified: !DeferredVerification.isOutstanding(furthest),
+          // WIR-11 — the real first name. Null while loading or when the fetch failed,
+          // which NAV-1 already draws as "Welcome back!" — greeting someone by a blank, or
+          // by "user", is worse than greeting them warmly without a name.
+          firstName: ref.watch(currentProfileProvider).value?.greetingName,
+        );
 
     return HomeDashboard(
       summary: data,

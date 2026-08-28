@@ -52,7 +52,7 @@ final class EmailVerifierProvider
   }
 }
 
-String _$emailVerifierHash() => r'b2af3cc859bb1f691bdb64e3e42402193cefd7ba';
+String _$emailVerifierHash() => r'92c4c960ae9cc50d87a54b99e87db21e30d30395';
 
 /// Opens the device's mail app.
 ///
