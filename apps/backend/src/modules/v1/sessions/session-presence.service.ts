@@ -113,7 +113,8 @@ async function assertPresenceAccess(
  * Whether this user has a liveness pass for this appointment. Mirrors
  * `getSessionLivenessStatus` (status = pass, no recency window) so the gate's
  * precondition matches the "Complete" badge the UI shows. Liveness has its own
- * per-appointment lifecycle; only the GPS capture freshness governs proximity.
+ * per-appointment lifecycle; signer GPS captures are fresh, while ENP anchors are
+ * stable for the appointment once captured.
  */
 async function hasLivenessPass(userId: string, appointmentId: string): Promise<boolean> {
 	if (await isDevSessionLivenessBypass(userId)) return true
@@ -143,14 +144,12 @@ function selfBlockedReason(self: SelfState): PresenceBlockedReason {
 
 function anchorBlockedReason(anchor: {
 	captured: boolean
-	fresh: boolean
 	livenessPassed: boolean
 	locationVerified: boolean
 }): PresenceAnchorBlockedReason | null {
 	if (!anchor.captured) return "anchor_missing"
 	if (!anchor.livenessPassed) return "enp_liveness_missing"
 	if (!anchor.locationVerified) return "enp_location_missing"
-	if (!anchor.fresh) return "anchor_stale"
 	return null
 }
 
@@ -254,7 +253,7 @@ export async function evaluatePresenceGate(
 			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
 			.limit(1)
 
-		const anchorFresh = isFresh(anchor?.capturedAt, ttlMs)
+		const anchorReady = Boolean(anchor?.locationVerified && anchor.livenessPassed)
 		if (myRow && anchor) {
 			distanceMeters = Math.round(
 				calculateDistanceKm(myRow.latitude, myRow.longitude, anchor.latitude, anchor.longitude) *
@@ -264,16 +263,11 @@ export async function evaluatePresenceGate(
 		}
 
 		const signerReady = self.locationVerified && self.livenessPassed && self.fresh
-		gateOpen =
-			signerReady &&
-			Boolean(anchor?.locationVerified && anchor.livenessPassed) &&
-			anchorFresh &&
-			withinRadius === true
+		gateOpen = signerReady && anchorReady && withinRadius === true
 
 		if (!gateOpen) {
 			if (!signerReady) blockedReason = selfBlockedReason(self)
 			else if (!anchor) blockedReason = "counterpart_absent"
-			else if (!anchorFresh) blockedReason = "counterpart_stale"
 			else if (withinRadius === false) blockedReason = "too_far"
 			else blockedReason = "counterpart_absent"
 		}
@@ -342,7 +336,6 @@ export async function hasCapturedInPersonPresence(
 export async function hasFreshEnpPresenceAnchor(appointmentId: string): Promise<boolean> {
 	const [anchor] = await db
 		.select({
-			capturedAt: sessionPresenceAnchors.capturedAt,
 			livenessPassed: sessionPresenceAnchors.livenessPassed,
 			locationVerified: sessionPresenceAnchors.locationVerified,
 		})
@@ -350,9 +343,7 @@ export async function hasFreshEnpPresenceAnchor(appointmentId: string): Promise<
 		.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
 		.limit(1)
 
-	return Boolean(
-		anchor?.locationVerified && anchor.livenessPassed && isFresh(anchor.capturedAt, presenceTtlMs())
-	)
+	return Boolean(anchor?.locationVerified && anchor.livenessPassed)
 }
 
 @Injectable()
@@ -441,17 +432,15 @@ export class SessionPresenceService {
 			.where(eq(sessionPresenceAnchors.appointmentId, appointmentId))
 			.limit(1)
 
-		const fresh = isFresh(anchor?.capturedAt, presenceTtlMs())
 		const state = {
 			captured: Boolean(anchor),
-			fresh,
 			livenessPassed: anchor?.livenessPassed ?? false,
 			locationVerified: anchor?.locationVerified ?? false,
 		}
 
 		return {
 			anchorCaptured: state.captured,
-			anchorFresh: state.fresh,
+			anchorFresh: state.captured && state.livenessPassed && state.locationVerified,
 			anchorCapturedAt: anchor?.capturedAt?.toISOString() ?? null,
 			radiusMeters: env.SESSION_PROXIMITY_MAX_M,
 			freshnessTtlMinutes: env.SESSION_PRESENCE_TTL_MIN,
