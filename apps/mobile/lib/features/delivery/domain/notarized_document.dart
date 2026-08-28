@@ -66,6 +66,7 @@ class NotarizedDocument {
     this.register = const NotarialRegisterEntry(),
     this.localPath,
     this.downloadedAt,
+    this.fileObjectId,
   });
 
   final String id;
@@ -89,6 +90,21 @@ class NotarizedDocument {
   final String? localPath;
   final DateTime? downloadedAt;
 
+  /// The sealed PDF's object id — `quicksignProjects.notarizedFileObjectId` (WIR-20).
+  ///
+  /// Null until the server names one, and a document without it **cannot be downloaded**:
+  /// there is nothing to ask `GET /files/{id}` for. Deliberately separate from [id], which
+  /// is the project's, because asking for the wrong one returns somebody else's file or
+  /// none at all.
+  ///
+  /// **There is still no field for the document password**, and there must not be. The
+  /// password opens the sealed PDF; a field that could carry it onto a shareable surface
+  /// eventually will.
+  final String? fileObjectId;
+
+  /// Whether the sealed file can be fetched at all.
+  bool get isDownloadable => (fileObjectId ?? '').trim().isNotEmpty;
+
   /// Whether a saved copy exists, and therefore whether this document reads offline.
   bool get isDownloaded => localPath != null;
 
@@ -107,6 +123,7 @@ class NotarizedDocument {
         register: register,
         localPath: localPath ?? this.localPath,
         downloadedAt: downloadedAt ?? this.downloadedAt,
+        fileObjectId: fileObjectId,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -118,6 +135,7 @@ class NotarizedDocument {
     if (actNumber != null) 'actNumber': actNumber,
     if (verificationCode != null) 'verificationCode': verificationCode,
     'register': register.toJson(),
+    if (fileObjectId != null) 'fileObjectId': fileObjectId,
     if (localPath != null) 'localPath': localPath,
     if (downloadedAt != null)
       'downloadedAt': downloadedAt!.toUtc().toIso8601String(),
@@ -140,6 +158,9 @@ class NotarizedDocument {
           : const NotarialRegisterEntry(),
       localPath: json['localPath'] as String?,
       downloadedAt: DateTime.tryParse(json['downloadedAt'] as String? ?? ''),
+      fileObjectId:
+          json['fileObjectId'] as String? ??
+          json['notarizedFileObjectId'] as String?,
     );
   }
 }

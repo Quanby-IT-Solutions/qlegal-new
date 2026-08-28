@@ -155,13 +155,21 @@ final class DocumentVerifierProvider
 
 String _$documentVerifierHash() => r'88bd684c2d64a4154342f771efa27fec486792a0';
 
-/// Saving the sealed PDF. Refuses — the file route is cookie-authenticated (`R-01`).
+/// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
+///
+/// Writes into the **application support** directory rather than documents: on iOS the
+/// documents directory is exposed to the Files app and included in iCloud backups, and a
+/// notarised instrument belongs in neither (SEC-05).
 
 @ProviderFor(notarizedDocumentDownloader)
 const notarizedDocumentDownloaderProvider =
     NotarizedDocumentDownloaderProvider._();
 
-/// Saving the sealed PDF. Refuses — the file route is cookie-authenticated (`R-01`).
+/// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
+///
+/// Writes into the **application support** directory rather than documents: on iOS the
+/// documents directory is exposed to the Files app and included in iCloud backups, and a
+/// notarised instrument belongs in neither (SEC-05).
 
 final class NotarizedDocumentDownloaderProvider
     extends
@@ -171,7 +179,11 @@ final class NotarizedDocumentDownloaderProvider
           NotarizedDocumentDownloader
         >
     with $Provider<NotarizedDocumentDownloader> {
-  /// Saving the sealed PDF. Refuses — the file route is cookie-authenticated (`R-01`).
+  /// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
+  ///
+  /// Writes into the **application support** directory rather than documents: on iOS the
+  /// documents directory is exposed to the Files app and included in iCloud backups, and a
+  /// notarised instrument belongs in neither (SEC-05).
   const NotarizedDocumentDownloaderProvider._()
     : super(
         from: null,
@@ -207,19 +219,19 @@ final class NotarizedDocumentDownloaderProvider
 }
 
 String _$notarizedDocumentDownloaderHash() =>
-    r'c110846ec9f3eb78a45ac264b4bffc7fc06cc2dc';
+    r'7c7cb108929bc81338820c5f1c51673cb6ffdfbe';
 
-/// The OS share sheet. Reports that it could not open — no plugin is wired.
+/// The OS share sheet (WIR-20).
 
 @ProviderFor(shareSheet)
 const shareSheetProvider = ShareSheetProvider._();
 
-/// The OS share sheet. Reports that it could not open — no plugin is wired.
+/// The OS share sheet (WIR-20).
 
 final class ShareSheetProvider
     extends $FunctionalProvider<ShareSheet, ShareSheet, ShareSheet>
     with $Provider<ShareSheet> {
-  /// The OS share sheet. Reports that it could not open — no plugin is wired.
+  /// The OS share sheet (WIR-20).
   const ShareSheetProvider._()
     : super(
         from: null,
@@ -253,7 +265,7 @@ final class ShareSheetProvider
   }
 }
 
-String _$shareSheetHash() => r'323c4437ccd2a5ae7120b3c16d82d8b69e4c7e41';
+String _$shareSheetHash() => r'28c0f0aa327708f416dd75cf8448cc8becd1dc6d';
 
 /// The system clipboard (FR-DEL-04).
 ///

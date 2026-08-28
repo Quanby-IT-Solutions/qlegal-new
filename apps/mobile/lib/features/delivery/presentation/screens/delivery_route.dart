@@ -8,7 +8,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:path_provider/path_provider.dart';
+
 import 'package:mobile/features/delivery/data/delivery_seams.dart';
+import 'package:mobile/features/delivery/data/http_notarized_downloader.dart';
 import 'package:mobile/features/delivery/data/delivery_store.dart';
 import 'package:mobile/features/delivery/data/document_verifier.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
@@ -34,14 +37,21 @@ DeliveryStore deliveryStore(Ref ref) =>
 DocumentVerifier documentVerifier(Ref ref) =>
     HttpDocumentVerifier(ref.watch(dioProvider));
 
-/// Saving the sealed PDF. Refuses — the file route is cookie-authenticated (`R-01`).
+/// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
+///
+/// Writes into the **application support** directory rather than documents: on iOS the
+/// documents directory is exposed to the Files app and included in iCloud backups, and a
+/// notarised instrument belongs in neither (SEC-05).
 @Riverpod(keepAlive: true)
 NotarizedDocumentDownloader notarizedDocumentDownloader(Ref ref) =>
-    const UnavailableNotarizedDocumentDownloader();
+    HttpNotarizedDocumentDownloader(
+      ref.watch(dioProvider),
+      getApplicationSupportDirectory,
+    );
 
-/// The OS share sheet. Reports that it could not open — no plugin is wired.
+/// The OS share sheet (WIR-20).
 @Riverpod(keepAlive: true)
-ShareSheet shareSheet(Ref ref) => const UnavailableShareSheet();
+ShareSheet shareSheet(Ref ref) => const PlatformShareSheet();
 
 /// The system clipboard (FR-DEL-04).
 ///

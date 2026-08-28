@@ -70,6 +70,7 @@ dependencies:
   # it too. No polling substitute is built: a stale view in a legal proceeding is worse
   # than an honest disconnected state.
   socket_io_client: ^3.1.6
+  share_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:
