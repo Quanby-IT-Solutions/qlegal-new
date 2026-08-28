@@ -10,6 +10,10 @@ import { env } from "@/config/env.config"
 import {
 	DEV_ADMIN_EMAIL,
 	DEV_ADMIN_NAME,
+	DEV_ACCOUNTING_EMAIL,
+	DEV_ACCOUNTING_NAME,
+	DEV_SALES_EMAIL,
+	DEV_SALES_NAME,
 	DEV_SUPER_ADMIN_EMAIL,
 	DEV_SUPER_ADMIN_NAME,
 	DEV_WAREHOUSE_EMAIL,
@@ -20,18 +24,22 @@ type OperatorAccount = {
 	email: string
 	password: string
 	name: string
-	platformRole: "admin" | "super_admin" | "warehouse"
+	platformRole: "admin" | "super_admin" | "warehouse" | "accounting" | "sales"
 }
 
 function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
 	if (platformRole === "super_admin") return "dev-user-super-admin"
 	if (platformRole === "warehouse") return "dev-user-warehouse"
+	if (platformRole === "accounting") return "dev-user-accounting"
+	if (platformRole === "sales") return "dev-user-sales"
 	return "dev-user-admin"
 }
 
 function operatorAccountId(platformRole: OperatorAccount["platformRole"]): string {
 	if (platformRole === "super_admin") return "dev-account-super-admin-credential"
 	if (platformRole === "warehouse") return "dev-account-warehouse-credential"
+	if (platformRole === "accounting") return "dev-account-accounting-credential"
+	if (platformRole === "sales") return "dev-account-sales-credential"
 	return "dev-account-admin-credential"
 }
 
@@ -65,6 +73,24 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 		})
 	}
 
+	if (env.DEV_ACCOUNTING_PASSWORD) {
+		operatorAccounts.push({
+			email: DEV_ACCOUNTING_EMAIL,
+			password: env.DEV_ACCOUNTING_PASSWORD,
+			name: DEV_ACCOUNTING_NAME,
+			platformRole: "accounting",
+		})
+	}
+
+	if (env.DEV_SALES_PASSWORD) {
+		operatorAccounts.push({
+			email: DEV_SALES_EMAIL,
+			password: env.DEV_SALES_PASSWORD,
+			name: DEV_SALES_NAME,
+			platformRole: "sales",
+		})
+	}
+
 	return operatorAccounts
 }
 
@@ -83,7 +109,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 		if (operatorAccounts.length === 0) {
 			if (env.NODE_ENV !== "production") {
 				this.logger.warn(
-					"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD, DEV_SUPER_ADMIN_PASSWORD, and/or DEV_WAREHOUSE_PASSWORD"
+					"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD, DEV_SUPER_ADMIN_PASSWORD, DEV_WAREHOUSE_PASSWORD, DEV_ACCOUNTING_PASSWORD, and/or DEV_SALES_PASSWORD"
 				)
 			}
 			return

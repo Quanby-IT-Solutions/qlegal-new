@@ -1027,15 +1027,34 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse",
+		platformRole:
+			| "none"
+			| "admin"
+			| "super_admin"
+			| "sub_org_admin"
+			| "secretary"
+			| "warehouse"
+			| "accounting"
+			| "sales",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" {
+	):
+		| "enp"
+		| "client"
+		| "admin"
+		| "super_admin"
+		| "sub_org_admin"
+		| "secretary"
+		| "warehouse"
+		| "accounting"
+		| "sales" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
+		if (platformRole === "accounting") return "accounting"
+		if (platformRole === "sales") return "sales"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
