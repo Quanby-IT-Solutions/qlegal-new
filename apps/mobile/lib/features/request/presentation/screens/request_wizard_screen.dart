@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -25,6 +26,8 @@ class RequestWizardScreen extends StatelessWidget {
     required this.onDraftChanged,
     required this.onAdvance,
     this.notaries = const <NotaryOption>[],
+    this.isDirectoryStale = false,
+    this.directoryRetrievedAt,
     this.isDirectoryLoading = false,
     this.availableSlots = const <DateTime>[],
     this.fee,
@@ -42,6 +45,14 @@ class RequestWizardScreen extends StatelessWidget {
   /// From `GET /appointments/directory`. Empty means assignment is automatic — the
   /// alternative FR-REQ-01 explicitly allows.
   final List<NotaryOption> notaries;
+
+  /// Whether [notaries] came from the cache because the server could not be reached
+  /// (WIR-1, NFR-OFF-04). Reuses DOC-2's staleness pattern rather than a second one.
+  final bool isDirectoryStale;
+
+  /// When the cached list was taken. Null when unknown — the notice says so rather than
+  /// inventing a time.
+  final DateTime? directoryRetrievedAt;
 
   final bool isDirectoryLoading;
 
@@ -129,6 +140,8 @@ class RequestWizardScreen extends StatelessWidget {
       draft: draft,
       notaries: notaries,
       isLoading: isDirectoryLoading,
+      isStale: isDirectoryStale,
+      retrievedAt: directoryRetrievedAt,
       onChosen: (NotaryOption? notary) {
         onDraftChanged(
           draft.copyWith(
@@ -312,12 +325,16 @@ class _NotaryStep extends StatelessWidget {
     required this.notaries,
     required this.isLoading,
     required this.onChosen,
+    this.isStale = false,
+    this.retrievedAt,
   });
 
   final RequestDraft draft;
   final List<NotaryOption> notaries;
   final bool isLoading;
   final void Function(NotaryOption? notary) onChosen;
+  final bool isStale;
+  final DateTime? retrievedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -352,6 +369,45 @@ class _NotaryStep extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          // WIR-1 / NFR-OFF-04 — the list may be the cached one. **DOC-2's copy and
+          // DOC-2's relative-time helper**, not a second pair: a user who has seen the
+          // documents list should meet the same sentence here, and two staleness
+          // vocabularies is how one of them ends up saying something different.
+          if (isStale) ...<Widget>[
+            Semantics(
+              liveRegion: true,
+              child: QCard(
+                tone: QCardTone.tinted,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(
+                      Icons.cloud_off_outlined,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        retrievedAt == null
+                            // Never invents a time. "Last updated" with a made-up value is
+                            // worse than admitting we do not know.
+                            ? l10n.docListOfflineNoticeUnknown
+                            : l10n.docListOfflineNotice(
+                                DocumentListScreen.staleness(
+                                  l10n,
+                                  retrievedAt!,
+                                  DateTime.now(),
+                                ),
+                              ),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Text(l10n.reqNotaryTitle, style: theme.textTheme.headlineMedium),
           const SizedBox(height: AppSpacing.md),
           // Single column, per the criterion: large cards, one per row, never a grid.

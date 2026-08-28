@@ -2948,3 +2948,64 @@ Android manifest's cleartext note. Every time, the fix was to strip comments bef
 never to loosen the search. A gate that fails on correct code trains people to widen its
 threshold, and the third time that happens it holds nothing. Any new source-scanning check in
 this repository should strip comments as its first step.
+
+---
+
+## WN-067 — WIR-1: the first route wired from the backend reuse audit
+
+**Raised:** 2026-08-28 · **Ticket:** WIR-1 · **Refs:** FR-REQ-03, FR-REQ-04, FR-REQ-05, NFR-OFF-04
+
+The first of the utilisation tickets, and the one that needed nothing from anyone.
+`GET /appointments/directory` carries `@AllowAnonymous()` on its handler, so `R-01` does not
+reach it — the fourth genuinely reachable route in the app, after AUTH-3's password reset,
+DEL-1's document verifier and OPS-1's config client.
+
+**REQ-1 had already done most of this.** `NotaryOption` was transcribed from
+`NotaryDirectoryEntrySchema` when REQ-1 was built, and the selection UI, the fee rendering
+and the automatic-assignment fallback all existed. What was missing was the client that
+fetches. The route supplied an empty list, so **the fallback was the only state a user ever
+saw** — the notary step has been showing "a commissioned notary will be assigned to you"
+since REQ-1 landed, not because the directory was empty but because nobody had asked it.
+
+That is worth recording as a pattern: a screen built against a seam that returns empty is a
+screen whose *other* states have never been seen. It looked finished and was half-rendered.
+
+### What this ticket found
+
+**REQ-1's notary list had never been rendered with notaries in it.** The snapshot tests all
+ran with an empty directory, so they exercised the fallback and not the list. Rendering two
+real cards through the harness raised a layout assertion immediately — traced not to the
+cards but to the harness chrome: a page-level wizard step needs `PumpChrome.page`, and the
+default component chrome gives no `Scaffold`. REQ-1's own snapshots use the page chrome; this
+ticket's first draft did not.
+
+The defect was in the test, not the screen. But it was only findable because something
+finally rendered the list, which is the argument for wiring a real client rather than leaving
+a plausible empty seam in place.
+
+### Decisions worth stating
+
+**Filtering is asked of the server.** The route takes `notarizationType` and `sessionMode` as
+query parameters. A client that fetched everything and filtered locally would download a
+national directory to show five rows, and would silently disagree with the server the first
+time the filter semantics changed.
+
+**A row missing its fee is dropped, not rendered blank.** On a screen whose entire purpose is
+letting someone compare notaries by price, a missing price is worse than a missing notary.
+
+**The cache is keyed per act.** One shared key would show a user the notaries for the act they
+chose last time — a wrong list that looks exactly like a right one.
+
+**The cache is in plain preferences, not the vault.** A public directory of commissioned
+notaries says nothing about the person holding the phone, and SEC-02's audit stays meaningful
+only while the vault has few doors. `PreferencesKeyValueStore` — added at OPS-1 for the same
+reason — made this a one-line choice at the provider rather than a habit.
+
+**The staleness notice is DOC-2's, not a second one.** Same copy, same relative-time helper.
+Two staleness vocabularies is how one of them ends up saying something different from the
+other, and a user who has seen the documents list should meet the same sentence here.
+
+**A failed fetch is never an error the user sees.** The step has a designed state for an empty
+directory, so a network failure degrades to the cached list and then to that state. At no
+point does a user meet a spinner that never resolves or a dialog about a directory they did
+not ask to see.

@@ -5,6 +5,11 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/features/request/data/notary_directory.dart';
+import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 
@@ -42,6 +47,39 @@ class RequestDraftController extends _$RequestDraftController {
   }
 }
 
+/// The notary directory transport (WIR-1). **A real one** — `GET /appointments/directory`
+/// carries `@AllowAnonymous()`, so `R-01` does not reach it.
+@Riverpod(keepAlive: true)
+NotaryDirectory notaryDirectory(Ref ref) =>
+    HttpNotaryDirectory(ref.watch(dioProvider));
+
+/// Where the cached directory lives.
+///
+/// Plain preferences, not the vault: a public directory of commissioned notaries says
+/// nothing about the person holding the phone, and SEC-02's audit stays meaningful only
+/// while the vault has few doors.
+@Riverpod(keepAlive: true)
+NotaryDirectoryCache notaryDirectoryCache(Ref ref) => NotaryDirectoryCache(
+  PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+);
+
+@Riverpod(keepAlive: true)
+NotaryDirectoryLoader notaryDirectoryLoader(Ref ref) => NotaryDirectoryLoader(
+  directory: ref.watch(notaryDirectoryProvider),
+  cache: ref.watch(notaryDirectoryCacheProvider),
+);
+
+/// The notaries for the act the user has chosen (FR-REQ-03).
+///
+/// Keyed on the act, so choosing a different one refetches rather than showing the previous
+/// act's notaries — the failure a single unkeyed provider would produce silently.
+@riverpod
+Future<NotaryDirectoryState> notaryDirectoryFor(
+  Ref ref,
+  NotarialAct? act,
+  SessionMode? mode,
+) => ref.read(notaryDirectoryLoaderProvider).load(act: act, mode: mode);
+
 /// Which step the user is on. Not persisted: the *answers* are what matter, and a resumed
 /// wizard opens at the first thing still missing rather than wherever the app happened to
 /// die.
@@ -76,34 +114,50 @@ class RequestWizardRoute extends ConsumerWidget {
           onAdvance: () {},
         ),
       ),
-      data: (RequestDraft value) => Scaffold(
-        body: RequestWizardScreen(
-          step: step,
-          draft: value,
-          onBack: () {
-            final RequestStep? previous = step.previous;
-            if (previous == null) {
-              context.go(AppRoutes.home);
-              return;
-            }
-            // Nothing is discarded: the draft is already saved, so going back is only a
-            // change of which step is shown (SF-21).
-            ref.read(requestStepControllerProvider.notifier).goTo(previous);
-          },
-          onDraftChanged: (RequestDraft next) =>
-              ref.read(requestDraftControllerProvider.notifier).record(next),
-          onAdvance: () {
-            final RequestStep? next = step.next;
-            if (next != null) {
-              ref.read(requestStepControllerProvider.notifier).goTo(next);
-            }
-          },
-          // REQ-2 owns payment. Until it registers a route the review step's action is
-          // inert rather than faked — the price is still shown, which is what FR-REQ-05
-          // requires of this ticket.
-          onConfirm: null,
-        ),
-      ),
+      data: (RequestDraft value) {
+        // WIR-1 — the directory is fetched only when the user reaches the notary step.
+        // Fetching it on wizard entry would spend a request on the majority of users who
+        // abandon before choosing, and would be stale by the time they arrived.
+        final AsyncValue<NotaryDirectoryState> directory =
+            step == RequestStep.notary
+            ? ref.watch(notaryDirectoryForProvider(value.act, value.mode))
+            : const AsyncValue<NotaryDirectoryState>.data(
+                NotaryDirectoryState.empty,
+              );
+
+        return Scaffold(
+          body: RequestWizardScreen(
+            step: step,
+            draft: value,
+            notaries: directory.value?.notaries ?? const <NotaryOption>[],
+            isDirectoryLoading: directory.isLoading,
+            isDirectoryStale: directory.value?.isStale ?? false,
+            directoryRetrievedAt: directory.value?.retrievedAt,
+            onBack: () {
+              final RequestStep? previous = step.previous;
+              if (previous == null) {
+                context.go(AppRoutes.home);
+                return;
+              }
+              // Nothing is discarded: the draft is already saved, so going back is only a
+              // change of which step is shown (SF-21).
+              ref.read(requestStepControllerProvider.notifier).goTo(previous);
+            },
+            onDraftChanged: (RequestDraft next) =>
+                ref.read(requestDraftControllerProvider.notifier).record(next),
+            onAdvance: () {
+              final RequestStep? next = step.next;
+              if (next != null) {
+                ref.read(requestStepControllerProvider.notifier).goTo(next);
+              }
+            },
+            // REQ-2 owns payment. Until it registers a route the review step's action is
+            // inert rather than faked — the price is still shown, which is what FR-REQ-05
+            // requires of this ticket.
+            onConfirm: null,
+          ),
+        );
+      },
     );
   }
 }
