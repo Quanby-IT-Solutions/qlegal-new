@@ -71,6 +71,7 @@ dependencies:
   # than an honest disconnected state.
   socket_io_client: ^3.1.6
   share_plus: ^13.3.0
+  lottie: ^3.5.1
 
 dev_dependencies:
   flutter_test:
@@ -115,3 +116,6 @@ flutter:
   # DES-10 forbids drawing one.
   assets:
     - assets/brand/
+    # WIR/DES — Qee poses as Lottie JSON. Flutter asset directories are not recursive,
+    # so the subdirectory needs its own entry or the file is silently not bundled.
+    - assets/brand/qee/

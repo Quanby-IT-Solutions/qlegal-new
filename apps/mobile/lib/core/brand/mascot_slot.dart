@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:lottie/lottie.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 
@@ -41,24 +42,25 @@ enum QeePose {
   /// The file this pose will occupy. Nothing reads it until the asset exists.
   final String assetName;
 
-  String get assetPath => 'assets/brand/qee/qee-$assetName.png';
+  /// The file this pose occupies.
+  ///
+  /// **Lottie JSON, not `.lottie`.** The installed `lottie` 3.5.1 has no dotLottie support
+  /// at all — verified against the package, not assumed — so a `.lottie` container would
+  /// need a second decoder dependency in an SBOM that is pinned and gated (`WN-084`).
+  String get assetPath => 'assets/brand/qee/qee-$assetName.json';
 }
 
-/// Reserves the space Qee will occupy, and draws nothing (DES-10, open item #13).
+/// Draws Qee where the artwork has arrived, and reserves the space where it has not
+/// (DES-10, DES-11, open item #13).
 ///
-/// **This is a blank slot, not a stand-in.** DES-10 forbids redrawing or re-posing Qee,
-/// and a placeholder owl would be exactly that — worse, it would be a redraw that survives
-/// review because it looks deliberate. What this reserves is *space*, so the screens can
-/// be built, measured at every text scale and laid out against Annex A now, and the
-/// approved artwork can be dropped in later without a screen changing.
+/// **The space was always here; only the drawing is new.** Every screen was built and
+/// measured around this slot while it was empty (`WN-025`), so a pose arriving changes what
+/// is painted and nothing about the layout.
 ///
-/// **Proceeding with the slot empty is a Client direction, recorded as `WN-025`**, together
-/// with the consequence: until the pack lands these screens do not match Annex A, so
-/// DES-36 conformance sign-off for every screen carrying a pose is deferred rather than
-/// passed.
-///
-/// When the pack arrives, [hasArtwork] flips in one place and every screen gains its
-/// mascot. No layout changes, because the space was always there.
+/// **Availability is per pose, not global.** One flag for the whole pack would mean nine
+/// screens waiting on the slowest asset — and, worse, a single missing file throwing on
+/// eight screens the moment the flag flipped. A pose that has not arrived reserves its
+/// space exactly as before.
 class QMascotSlot extends StatelessWidget {
   const QMascotSlot({
     super.key,
@@ -67,11 +69,15 @@ class QMascotSlot extends StatelessWidget {
     required this.semantics,
   }) : assert(height > 0, 'A reserved slot with no height reserves nothing.');
 
-  /// **False until the Client's asset pack lands (open item #13).**
+  /// The poses whose artwork is in the bundle (open item #13).
   ///
-  /// One constant rather than a per-screen check: flipping it is the whole integration,
-  /// and a test asserts it stays false so artwork cannot arrive half-wired.
-  static const bool hasArtwork = false;
+  /// Adding a pose here is the whole integration for that screen. A pose absent from this
+  /// set must also be absent from `pubspec.yaml`'s asset list, and vice versa — the test
+  /// asserts the two agree, because a set that claims a file that is not bundled fails at
+  /// runtime, on the screen, in front of the user.
+  static const Set<QeePose> availablePoses = <QeePose>{QeePose.waving};
+
+  static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);
 
   final QeePose pose;
 
@@ -83,7 +89,7 @@ class QMascotSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!hasArtwork) {
+    if (!hasArtworkFor(pose)) {
       // Deliberately empty rather than a box, a shimmer or an outline. A visible
       // placeholder on a first-launch screen reads to a user as something that failed to
       // load, and to a reviewer as a design decision — and neither is true. The space is
@@ -93,11 +99,33 @@ class QMascotSlot extends StatelessWidget {
       );
     }
 
+    // SF-09 / WCAG 2.3.3 — "Reduce Motion" is an accessibility setting, not a preference
+    // to weigh against brand. A perpetually moving character is a real problem for a
+    // vestibular-sensitive user, so when the OS asks for stillness the first frame is
+    // held: Qee is still *there*, just not moving.
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+
     return semantics.wrap(
       SizedBox(
         height: height,
         width: height,
-        child: Image.asset(pose.assetPath, excludeFromSemantics: true),
+        child: ExcludeSemantics(
+          child: Lottie.asset(
+            pose.assetPath,
+            fit: BoxFit.contain,
+            animate: !reduceMotion,
+            // **Plays once, and does not loop.** The delivered waving asset's first and
+            // last frames differ, so looping it would jump visibly every three seconds.
+            // A single greeting also stops the first screen a user ever sees from
+            // competing with its own primary action, and stops a decorative animation
+            // running for as long as the screen is open.
+            repeat: false,
+            // A pose that cannot be decoded must not take the screen down with it. The
+            // slot falls back to what it did for two months: holding the space.
+            errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
+                SizedBox(height: height, width: height),
+          ),
+        ),
       ),
     );
   }

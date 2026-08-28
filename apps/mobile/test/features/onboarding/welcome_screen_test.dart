@@ -92,21 +92,21 @@ void main() {
       expect(primaries, hasLength(1));
     });
 
-    testWidgets('the mascot slot is reserved and empty (DES-10, open item #13)', (
+    testWidgets('the mascot is drawn, and the slot still holds its space', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(screen());
       await tester.pump();
 
       expect(find.byType(QMascotSlot), findsOneWidget);
+      // Waving has arrived; the other eight poses have not, and each still reserves.
       expect(
-        QMascotSlot.hasArtwork,
-        isFalse,
-        reason:
-            'no stand-in Qee is drawn while #13 is unanswered; flipping this constant is '
-            'the whole integration when the pack lands (WN-025)',
+        QMascotSlot.hasArtworkFor(QeePose.waving),
+        isTrue,
+        reason: 'ONB-1 screen 1 is the pose the pack delivered first',
       );
-      // The space is held, so dropping the artwork in later changes no layout.
+      // The space was always here, so the artwork arriving changed no layout — which is
+      // the property `WN-025` was holding open for two months.
       expect(
         tester.getSize(find.byType(QMascotSlot)).height,
         WelcomeScreen.mascotHeight,

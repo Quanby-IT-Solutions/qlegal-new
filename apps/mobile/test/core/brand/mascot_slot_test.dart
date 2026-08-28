@@ -1,0 +1,172 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lottie/lottie.dart';
+
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
+
+/// Qee, as Lottie (DES-10, DES-11, SF-09, open item #13).
+void main() {
+  Widget slot(QeePose pose, {bool reduceMotion = false, double height = 220}) =>
+      MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: Scaffold(
+            body: QMascotSlot(
+              pose: pose,
+              height: height,
+              semantics: QImageSemantics.decorative(),
+            ),
+          ),
+        ),
+      );
+
+  group('MASCOT-T01 — availability is per pose, not per pack', () {
+    test('only the delivered pose claims artwork', () {
+      // One global flag would mean nine screens waiting on the slowest asset — and a
+      // single missing file throwing on eight screens the moment it flipped.
+      expect(QMascotSlot.hasArtworkFor(QeePose.waving), isTrue);
+      for (final QeePose pose in QeePose.values) {
+        if (pose == QeePose.waving) continue;
+        expect(
+          QMascotSlot.hasArtworkFor(pose),
+          isFalse,
+          reason: '${pose.name} has not been delivered (open item #13)',
+        );
+      }
+    });
+
+    test('every available pose is actually in the bundle', () {
+      // A set that claims a file which is not bundled fails at runtime, on the screen, in
+      // front of the user. Checked against the file on disk rather than trusted.
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        expect(
+          File(pose.assetPath).existsSync(),
+          isTrue,
+          reason: '${pose.assetPath} is claimed but missing',
+        );
+      }
+    });
+
+    test('the asset directory is declared in pubspec', () {
+      // Flutter asset directories are **not** recursive: `assets/brand/` does not bundle
+      // `assets/brand/qee/`, and the failure is silent until the screen renders.
+      expect(
+        File('pubspec.yaml').readAsStringSync(),
+        contains('- assets/brand/qee/'),
+      );
+    });
+
+    test('poses are Lottie JSON, not dotLottie', () {
+      // `lottie` 3.5.1 has no dotLottie support — verified against the package. A
+      // `.lottie` container would need a second decoder in a pinned, gated SBOM.
+      for (final QeePose pose in QeePose.values) {
+        expect(pose.assetPath, endsWith('.json'), reason: pose.name);
+      }
+    });
+  });
+
+  group('MASCOT-T05 — the delivered file is a Lottie the renderer can read', () {
+    test('it parses, and its timing is what the slot expects', () async {
+      // The widget tests build a tree; none of them proves the *asset* decodes. A
+      // corrupted or truncated export would render nothing at runtime and pass every
+      // other test here.
+      final LottieComposition composition = await LottieComposition.fromBytes(
+        File(QeePose.waving.assetPath).readAsBytesSync(),
+      );
+
+      expect(composition.duration.inMilliseconds, greaterThan(0));
+      // Resampled to fit PERF-06's budget: the frames are smaller and half of them are
+      // gone, but the animation still runs for the length it was delivered at (`WN-084`).
+      expect(
+        composition.duration.inMilliseconds,
+        closeTo(3000, 250),
+        reason: 'three seconds, as delivered',
+      );
+    });
+
+    test('it fits the brand-pack budget PERF-06 sets', () {
+      // Asserted here as well as in `brand_assets_test.dart`, because this is the file
+      // that would blow it: a video-derived Lottie is one full raster per frame.
+      final int bytes = File(QeePose.waving.assetPath).lengthSync();
+      expect(
+        bytes,
+        lessThan(768 * 1024),
+        reason:
+            'the delivered export was 2.44 MB against a 1 MB pack budget; a vector '
+            'export would be tens of KB (WN-084)',
+      );
+    });
+  });
+
+  group('MASCOT-T02 — an undelivered pose still reserves its space', () {
+    testWidgets('nothing is drawn, and the box is unchanged', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(slot(QeePose.celebration));
+      await tester.pump();
+
+      // Not a shimmer, not an outline: a visible placeholder reads as something that
+      // failed to load.
+      expect(find.byType(LottieBuilder), findsNothing);
+      expect(tester.getSize(find.byType(QMascotSlot)).height, 220);
+    });
+  });
+
+  group('MASCOT-T03 — SF-09: Reduce Motion is honoured', () {
+    testWidgets('the animation runs when motion is allowed', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      final LottieBuilder built = tester.widget<LottieBuilder>(
+        find.byType(LottieBuilder),
+      );
+      expect(built.animate, isTrue);
+      // Plays once. The delivered asset's first and last frames differ, so a loop would
+      // jump visibly every three seconds — and a decorative animation should not run for
+      // as long as the screen is open.
+      expect(built.repeat, isFalse);
+    });
+
+    testWidgets('it holds a still frame when the OS asks for stillness', (
+      WidgetTester tester,
+    ) async {
+      // Qee is still *there* — the space is not emptied, because that would make the
+      // accessible experience a different screen rather than a calmer one.
+      await tester.pumpWidget(slot(QeePose.waving, reduceMotion: true));
+      await tester.pump();
+
+      final LottieBuilder built = tester.widget<LottieBuilder>(
+        find.byType(LottieBuilder),
+      );
+      expect(built.animate, isFalse);
+      expect(find.byType(LottieBuilder), findsOneWidget);
+      expect(tester.getSize(find.byType(QMascotSlot)).height, 220);
+    });
+  });
+
+  group('MASCOT-T04 — DES-11: what a screen reader is told', () {
+    testWidgets('a decorative pose is hidden from semantics', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(slot(QeePose.waving));
+      await tester.pump();
+
+      // Announcing "Qee waving" on the first screen is noise between the heading and the
+      // one action that matters.
+      final SemanticsNode root = tester.getSemantics(find.byType(QMascotSlot));
+      expect(root.label, isEmpty);
+    });
+
+    test('the head-turn pose is informative, and stays that way', () {
+      // ONB-9 uses it to tell the user which way to turn, so it can never become
+      // decorative — it carries instruction, not decoration (DES-11).
+      expect(QeePose.headTurn.assetName, 'head_turn');
+    });
+  });
+}

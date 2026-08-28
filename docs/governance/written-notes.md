@@ -3679,3 +3679,52 @@ this changes nothing today; it is there because ONB-5 hands the address across a
 `/login?email=…`, and a guard that silently stopped matching if a caller ever passed
 `state.uri` instead would fail exactly the way this defect did — quietly, on the screen
 somebody is stuck on.
+
+---
+
+## WN-084 — DES-10: the first Qee pose arrived as a video, not an animation
+
+**Raised:** 2026-08-28 · **Ticket:** ONB-1 / DES-10 · **Refs:** PERF-06, SF-09, DES-11, open item #13, `WN-025`
+
+The Client delivered `qee-waving`, the first of the nine poses `WN-025` has been holding
+space for. It is not a vector animation. Its own name records what it is —
+`"nm": "lfvideo2lottie"` — a **video rasterised into 75 full-frame WebP images**, 1920×1080,
+base64-embedded in a Lottie container, **2.44 MB**.
+
+Three consequences, all measured rather than estimated:
+
+* **PERF-06 bounds the whole brand pack at 1 MB.** This one file was 2.4× the budget on its
+  own. The existing test caught it, and the budget was **not** loosened — loosening a gate
+  that fired correctly is the mistake `WN-066` records three times over.
+* **The slot is 220pt square with `BoxFit.contain`**, so a 16:9 source draws at 220×124 —
+  660×371 on a 3× device. The delivered frames carry roughly nine times the pixels that can
+  ever be shown.
+* **It does not loop.** Frames 0 and 74 differ, so a repeating playback would jump visibly
+  every three seconds. The slot therefore plays it **once**, which is also the right answer
+  for a decorative animation on a first-launch screen.
+
+**Resolved for now by resampling, not redrawing.** `scripts/design/optimise-qee-lottie.py`
+regenerates the bundled file from the preserved original at `docs/design/qee/`: frames
+resampled to 480px wide and every second frame dropped, giving **0.48 MB at 12.5 fps over
+the same three seconds**. Declared asset dimensions are left untouched, so every layer
+transform resolves exactly as delivered and the geometry is identical — only sampled detail
+and frame cadence change. DES-10 forbids redrawing, re-posing, recolouring and re-timing;
+resampling is none of those, and the step is scripted so it is reproducible and reversible
+rather than a one-off mangling.
+
+**Ask:** a true vector Lottie export of each pose. A vector Qee would be tens of kilobytes
+rather than hundreds, would be sharp at every density instead of soft at 3×, and would
+decode as paths rather than as 38 raster frames on the first screen a user ever sees. Until
+then this pose is provisional, and the remaining eight should not be delivered this way.
+
+Two decisions taken while wiring it, both testable:
+
+* **Availability is per pose.** One global flag would have meant nine screens waiting on the
+  slowest asset, and a single missing file throwing on eight screens the moment it flipped.
+* **Reduce Motion holds the first frame** rather than emptying the slot (SF-09, WCAG 2.3.3).
+  Qee is still there, just still. The snapshot harness now sets `disableAnimations`, which
+  both keeps 333 goldens deterministic and means the accessible path is the one they prove.
+
+`lottie` 3.5.1 has **no dotLottie support** — verified against the installed package, not
+assumed. That settles the format question: Lottie JSON, since a `.lottie` container would
+need a second decoder in a pinned, gated SBOM.

@@ -102,6 +102,12 @@ Future<void> pumpComponent(
           // own pass, and a component test can set either directly.
           boldText: boldText,
           highContrast: highContrast,
+          // A snapshot is a still. Without this, any screen carrying a Lottie pose
+          // renders a different frame each run — every golden on a mascot screen becomes
+          // flaky, and `pumpAndSettle` never returns because the animation never ends.
+          // It also means the harness exercises the Reduce Motion path, which is the one
+          // SF-09 actually requires to be correct.
+          disableAnimations: true,
         ),
         child: switch (chrome) {
           PumpChrome.component => Scaffold(

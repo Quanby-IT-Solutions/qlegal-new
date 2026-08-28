@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -45,22 +46,32 @@ void main() {
     });
 
     test('no Qee asset has been invented (DES-10, open item #13)', () {
+      // The guard's job has not changed: **we** must not draw Qee. What changed is that
+      // the Client has begun delivering the pack, so the rule is now that every Qee file
+      // present is one `QMascotSlot.availablePoses` claims, at exactly its contract path.
+      // A stand-in, a re-pose or a stray export would still fail this.
       final List<String> mascotish = Directory('assets')
           .listSync(recursive: true)
           .whereType<File>()
-          .map((File f) => f.path.toLowerCase())
+          .map((File f) => f.path)
           .where(
             (String p) =>
-                p.contains('qee') || p.contains('owl') || p.contains('mascot'),
+                p.toLowerCase().contains('qee') ||
+                p.toLowerCase().contains('owl') ||
+                p.toLowerCase().contains('mascot'),
           )
           .toList();
 
+      final Set<String> delivered = QMascotSlot.availablePoses
+          .map((QeePose pose) => pose.assetPath)
+          .toSet();
+
       expect(
-        mascotish,
-        isEmpty,
+        mascotish.toSet(),
+        delivered,
         reason:
-            'DES-10 forbids redrawing or re-posing Qee. No stand-in is drawn while open '
-            'item #13 is unanswered; this test is what keeps that true.',
+            'DES-10 forbids redrawing or re-posing Qee. Only poses the Client has '
+            'delivered may exist, and only at the path their pose declares (WN-084).',
       );
     });
   });
