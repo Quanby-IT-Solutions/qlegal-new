@@ -188,7 +188,7 @@ describe("ApplyAsEnpButton", () => {
 		await user.click(screen.getByRole("button", { name: /continue enp setup/i }))
 
 		expect(screen.getByRole("heading", { name: /your partner group/i })).toBeTruthy()
-		expect(screen.getByText("Quanby Legal")).toBeInTheDocument()
+		expect(screen.getByText(/Current assignment:/i)).toHaveTextContent("Quanby Legal")
 
 		await user.click(screen.getByRole("button", { name: /continue to onboarding/i }))
 
