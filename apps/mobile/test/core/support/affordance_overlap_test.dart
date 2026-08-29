@@ -62,14 +62,15 @@ void main() {
     ];
   }
 
-  group('WN098-T01 — the affordance clears NAV-1\'s navigation bar', () {
-    testWidgets('it sits above the bar rather than on top of it', (
+  group('WN104-T01 — inside the shell, help is a tab and the pill is not drawn', () {
+    testWidgets('no floating affordance where the navigation bar carries Help', (
       WidgetTester tester,
     ) async {
-      // The reported case, and the one `WN-097`'s SafeArea reservation could not reach:
-      // the bar is a `Scaffold.bottomNavigationBar`, outside the body entirely. Measured
-      // before the fix the affordance sat at (166,603)-(359,651) over a bar spanning
-      // (0,524)-(375,667) — squarely across two or three tabs.
+      // SF-27 wants help on every screen and SF-28 forbids hiding it. A permanent
+      // destination in the navigation bar satisfies both, which is why AC-F-06 already
+      // describes a tabbed route as covered by the shell. Drawing the pill as well put a
+      // second help control on top of the first — measured at (166,603)-(359,651), across
+      // a bar spanning (0,524)-(375,667).
       await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -91,24 +92,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final Rect affordance = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.support_agent),
-              matching: find.byType(Material),
-            )
-            .first,
-      );
-      final Rect bar = tester.getRect(find.byType(QNavBar));
-
-      expect(
-        bar.overlaps(affordance),
-        isFalse,
-        reason: 'the affordance covers the navigation bar',
-      );
-      // Above it, not merely beside it — a tab bar spans the full width, so clearing it
-      // horizontally is not something a wider affordance could rely on.
-      expect(affordance.bottom, lessThanOrEqualTo(bar.top));
+      expect(find.byIcon(Icons.support_agent), findsNothing);
+      // Help is still reachable, which is the whole basis for not drawing the pill.
+      expect(find.byType(QNavBar), findsOneWidget);
     });
   });
 

@@ -4827,3 +4827,42 @@ router undid them.
 
 The regression test therefore asserts the wrapper in `app.dart` rather than anything about a
 screen, because the screens were never the thing that was wrong.
+
+---
+
+## WN-104 — two help controls, and a band of white the second one caused
+
+Asked to remove the floating help affordance from the screens inside the app, and to look at
+"white space on the bottom navbar". One cause.
+
+**Inside NAV-1's shell, help is already a tab.** `navigationOrder` is home, documents,
+notifications and **help**, so a permanent destination in the navigation bar is always visible
+and always one tap away — which satisfies SF-27 ("on every screen") and SF-28 ("never behind a
+menu, gesture or scroll") without a floating pill. The AC-F-06 audit already says as much in
+its own words: *"a full-screen route is covered by SupportScope sitting above the router, a
+tabbed one by the shell."*
+
+So the app drew **two** help controls on those screens, and the newer one sat on top of the
+older — measured in `WN-098` at `(166,603)–(359,651)` across a bar spanning
+`(0,524)–(375,667)`. The pill is no longer drawn where the navigation bar carries Help.
+Outside the shell there is no tab, so it stays: onboarding, sign-in, camera capture, the video
+session.
+
+### The white band was mine
+
+`WN-097` added `reservedGutter` to the bottom inset of the `MediaQuery` every route receives.
+For the twenty-odd screens that lay themselves out, that is exactly right. **Inside the shell
+it also inflated the navigation bar**, because `Scaffold` pads its `bottomNavigationBar` by the
+bottom inset it is given — so the bar rendered **143pt tall instead of 63pt**, and the extra
+80pt was the white space in the report.
+
+Both are gone with one condition: where help is a tab, the pill is not drawn and no gutter is
+reserved, because there is nothing to reserve it for. Measured after: body inset `0.0`,
+navigation bar `63pt`.
+
+### The lesson
+
+`WN-097` fixed a real collision and introduced a subtler one, because a reservation was applied
+everywhere when the thing being reserved for is not everywhere. **A gutter for a widget should
+be asked for by the widget's presence, not by the possibility of it.** The condition is now
+the same value that decides whether the widget is drawn at all, so the two cannot disagree.

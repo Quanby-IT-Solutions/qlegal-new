@@ -73,9 +73,26 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   @override
   Widget build(BuildContext context) {
     final bool proactive = ref.watch(shouldOfferProactiveHelpProvider);
+    // How much chrome the current route already puts at the bottom. Non-zero only inside
+    // NAV-1's shell, which reports its navigation bar (`WN-098`).
+    final double obstruction = ref.watch(bottomObstructionProvider);
+
+    // **Inside the shell, help is already a tab** (`WN-104`).
+    //
+    // SF-27 requires help on every screen and SF-28 forbids hiding it behind a menu or a
+    // scroll. A permanent destination in the navigation bar satisfies both — it is always
+    // visible and always one tap away — which is why the AC-F-06 audit already describes a
+    // tabbed route as "covered by the shell" and a full-screen one as covered by this
+    // wrapper. Drawing the pill as well put a second help control on top of the first, and
+    // over whatever the screen had at the bottom.
+    //
+    // Outside the shell there is no tab, so the pill is the only route to help and it stays.
+    final bool helpIsATab = obstruction > 0;
+
     // The affordance is a sibling in this Stack, so it is not itself pushed up by the
-    // inset it asks every screen to leave.
-    const double reserved = SupportScope.reservedGutter;
+    // inset it asks every screen to leave — and it asks for none where it is not drawn,
+    // which is what removed the band of empty page above the navigation bar.
+    final double reserved = helpIsATab ? 0 : SupportScope.reservedGutter;
 
     return Stack(
       children: <Widget>[
@@ -119,7 +136,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
           ),
 
         // The persistent affordance. Bottom-right, above everything, never scrolled away.
-        if (!_isSheetOpen)
+        if (!_isSheetOpen && !helpIsATab)
           Positioned(
             right: AppSpacing.md,
             // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
@@ -129,8 +146,7 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
             // `SafeArea` the gutter reservation works through. The shell reports its height
             // upwards; this is zero on every screen that has no such bar.
             bottom:
-                (proactive ? AppSpacing.huge * 2 : AppSpacing.md) +
-                ref.watch(bottomObstructionProvider),
+                (proactive ? AppSpacing.huge * 2 : AppSpacing.md) + obstruction,
             child: _SupportButton(onPressed: () => _open('persistent_button')),
           ),
 
