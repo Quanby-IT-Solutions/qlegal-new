@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/data/google_onboarding_shortcut.dart';
+import 'package:mobile/features/onboarding/data/google_onboarding_shortcut_provider.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -33,6 +37,28 @@ class YourEmailRoute extends ConsumerStatefulWidget {
 
 class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
   Map<String, String>? _draft;
+  bool _googleBusy = false;
+
+  /// Takes the Google shortcut, which answers this screen and ONB-6 together.
+  Future<void> _useGoogle() async {
+    setState(() => _googleBusy = true);
+    final ShortcutOutcome outcome = await ref
+        .read(googleOnboardingShortcutProvider)
+        .take();
+    if (!mounted) return;
+    setState(() => _googleBusy = false);
+
+    switch (outcome) {
+      case ShortcutTaken():
+        context.go(AppRoutes.identityIntro);
+      case ShortcutCancelled():
+        break;
+      case ShortcutFailed():
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
+        );
+    }
+  }
 
   @override
   void initState() {
@@ -62,6 +88,8 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
           <String, String>{YourEmailRoute.emailKey: email},
         );
       },
+      onUseGoogle: AppConfig.isGoogleSignInConfigured ? _useGoogle : null,
+      isGoogleBusy: _googleBusy,
       onSubmit: (String email) =>
           ref.read(emailRegistrarProvider).submit(email),
       onAdvance: () => context.go(AppRoutes.verifyEmail),

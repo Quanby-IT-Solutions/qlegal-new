@@ -37,6 +37,7 @@ void main() {
     VoidCallback? onAdvance,
     ValueChanged<String>? onSignInWith,
     String initial = '',
+    VoidCallback? onUseGoogle,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -46,6 +47,7 @@ void main() {
       service: analytics,
       child: YourEmailScreen(
         initialEmail: initial,
+        onUseGoogle: onUseGoogle,
         onSubmit:
             onSubmit ?? (String _) async => const EmailSubmission.accepted(),
         onAdvance: onAdvance ?? () {},
@@ -371,6 +373,21 @@ void main() {
             'the failure card renders below the fold — the user is told nothing they can '
             'see',
       );
+    });
+
+    testWidgets('the Google shortcut is offered here too, and gated the same way', (
+      WidgetTester tester,
+    ) async {
+      // A user who scrolled past it on screen 4 has no other chance to take it, and this
+      // is the screen whose cost — type an address, wait for a code, type that too —
+      // Google removes entirely (`WN-093`).
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      expect(find.text('Continue with Google'), findsNothing);
+
+      await tester.pumpWidget(screen(onUseGoogle: () {}));
+      await tester.pump();
+      expect(find.text('Continue with Google'), findsOneWidget);
     });
 
     test('the refusing seam is no longer what ships', () async {

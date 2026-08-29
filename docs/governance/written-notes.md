@@ -4286,6 +4286,23 @@ or cares which way the name arrived.
 `AppConfig.isGoogleSignInConfigured`, the same flag the sign-in screen uses, so today it draws
 nothing. `BEN-7` is still the blocker and it is still a Google Cloud console task.
 
+### Offered on screen 5 as well, and extracted once
+
+A user who scrolls past the shortcut on screen 4 had no second chance to take it — and screen
+5 is where its value is clearest, since it is the screen whose cost (type an address, wait for
+a code, type that too) Google removes entirely. So it is offered there too.
+
+Two screens meant the sequence — identify, exchange, adopt, remember the name — moved into
+`GoogleOnboardingShortcut` rather than being written twice. **Two copies of an auth flow is two
+places for them to drift, and the half that drifts is always the one nobody is looking at.**
+
+That raised a question the single-screen version could not: a user can reach screen 5 having
+already filled in screen 4. **Their own answer wins.** They chose it — including the
+corrections people make precisely because their legal name is not what Google shows — so the
+Google name is written only into an empty draft. A rejected exchange writes nothing at all,
+because a name remembered from a sign-in that did not happen is a name that appears from
+nowhere on the next screen.
+
 ### What the design system caught
 
 The first version disabled the control while the exchange was in flight and passed no

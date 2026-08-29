@@ -27,6 +27,8 @@ class YourEmailScreen extends StatefulWidget {
     required this.onSignInWith,
     this.initialEmail = '',
     this.onChanged,
+    this.onUseGoogle,
+    this.isGoogleBusy = false,
   });
 
   /// Submits the address. ONB-5 owns the outcome; the transport is AUTH-1's.
@@ -42,6 +44,18 @@ class YourEmailScreen extends StatefulWidget {
 
   final String initialEmail;
   final void Function(String email)? onChanged;
+
+  /// Signs in with Google instead of typing an address (`WN-093`).
+  ///
+  /// **Offered here as well as on screen 4** because a user who scrolled past it there has
+  /// no other chance to take it, and this is the screen where the cost of not taking it —
+  /// typing an address, then waiting for a code — is about to be paid.
+  ///
+  /// Null when the build has no Google client, and then nothing is drawn.
+  final VoidCallback? onUseGoogle;
+
+  /// Whether the Google exchange is in flight.
+  final bool isGoogleBusy;
 
   /// Where Annex A puts Qee with an envelope. Reserved and empty until #13 (`WN-025`).
   static const double mascotHeight = 190;
@@ -215,6 +229,34 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
+
+                    // The same shortcut screen 4 offers, offered again where its value is
+                    // clearest: this is the screen whose cost — type an address, wait for a
+                    // code, type that too — Google removes entirely (`WN-093`).
+                    if (widget.onUseGoogle != null) ...<Widget>[
+                      QButton.secondary(
+                        label: l10n.onbUseGoogleAction,
+                        onPressed: widget.isGoogleBusy
+                            ? null
+                            : widget.onUseGoogle,
+                        isLoading: widget.isGoogleBusy,
+                        loadingLabel: l10n.shellLoadingLabel,
+                        // SF-08: a disabled control says why it is unavailable.
+                        disabledReason: widget.isGoogleBusy
+                            ? l10n.shellLoadingBody
+                            : null,
+                        fullWidth: true,
+                        analyticsAction: 'use_google_from_your_email',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        l10n.onbUseGoogleHint,
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+
                     QTextField(
                       label: l10n.onbEmailLabel,
                       hintText: l10n.onbEmailHint,

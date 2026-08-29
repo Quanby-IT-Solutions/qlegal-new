@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:mobile/core/auth/auth.dart';
-import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/onboarding/data/google_onboarding_shortcut.dart';
+import 'package:mobile/features/onboarding/data/google_onboarding_shortcut_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
 
 /// Wires [YourNameScreen] to FND-6's draft store (FR-ON-RES-02).
@@ -38,74 +38,30 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
 
   /// Takes the Google shortcut past screens 4, 5 and 6.
   ///
-  /// **Skipping ONB-6 is legitimate here and only here.** Screen 6 exists to prove the user
-  /// controls the address; Google has already proved it, and the account Better Auth links
-  /// arrives with `emailVerified` set by the provider. Skipping it after a *typed* address
-  /// would be the opposite — asserting a fact nobody checked.
+  /// The sequence itself lives in [GoogleOnboardingShortcut] because ONB-5 offers the same
+  /// thing; this method is only what the screen does with the answer.
   Future<void> _useGoogle() async {
     setState(() => _googleBusy = true);
-    final GoogleIdentity identity = await ref
-        .read(googleIdentityProviderProvider)
-        .identify();
+    final ShortcutOutcome outcome = await ref
+        .read(googleOnboardingShortcutProvider)
+        .take();
     if (!mounted) return;
+    setState(() => _googleBusy = false);
 
-    switch (identity) {
+    switch (outcome) {
+      case ShortcutTaken():
+        // Screens 5 and 6 are answered: Google supplied the address and the proof that it
+        // belongs to this user, which is the only thing screen 6 was ever asking.
+        context.go(AppRoutes.identityIntro);
       // Backing out of the account sheet is an ordinary thing to do, not a fault. The
-      // screen simply returns to what it was, with the fields still there to type into.
-      case GoogleIdentityCancelled():
-        setState(() => _googleBusy = false);
-      case GoogleIdentityUnavailable():
-        setState(() => _googleBusy = false);
-        if (!mounted) return;
+      // screen returns to what it was, with the fields still there to type into.
+      case ShortcutCancelled():
+        break;
+      case ShortcutFailed():
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
         );
-      case GoogleIdentityToken(
-        :final String idToken,
-        :final String? displayName,
-      ):
-        try {
-          final Session session = await ref
-              .read(authClientProvider)
-              .exchangeGoogleIdToken(idToken);
-          await ref.read(sessionControllerProvider).adopt(session);
-
-          // Written to the same draft the typed path uses, so everything downstream reads
-          // one shape and neither knows nor cares which way the name arrived.
-          await _saveNameFrom(displayName);
-
-          if (!mounted) return;
-          setState(() => _googleBusy = false);
-          context.go(AppRoutes.identityIntro);
-        } on Object {
-          if (!mounted) return;
-          setState(() => _googleBusy = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
-          );
-        }
     }
-  }
-
-  /// Splits a Google display name into the two fields ONB-4 collects.
-  ///
-  /// **Everything before the last space is the given name.** That is wrong for some names
-  /// and right for most, and it is only ever a *prefill*: SET-1 lets the user correct it,
-  /// and nothing here is shown to them as a decision the app has made about who they are.
-  /// A name that cannot be split is stored whole in the first field rather than guessed at.
-  Future<void> _saveNameFrom(String? displayName) async {
-    final String full = (displayName ?? '').trim();
-    if (full.isEmpty) return;
-    final int cut = full.lastIndexOf(' ');
-    final String first = cut == -1 ? full : full.substring(0, cut).trim();
-    final String last = cut == -1 ? '' : full.substring(cut + 1).trim();
-    await ref.read(draftStoreProvider).save(
-      YourNameRoute.draftId,
-      <String, String>{
-        YourNameRoute.firstNameKey: first,
-        YourNameRoute.lastNameKey: last,
-      },
-    );
   }
 
   @override
