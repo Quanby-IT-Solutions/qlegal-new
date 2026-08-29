@@ -71,7 +71,6 @@ void main() {
         location: AppRoutes.loginCode,
         isOnboardingDone: false,
         hasSession: false,
-        isAuthenticated: false,
         resumeApplied: false,
         resume: null,
       );

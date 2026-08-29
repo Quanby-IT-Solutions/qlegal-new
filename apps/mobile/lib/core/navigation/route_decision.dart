@@ -77,7 +77,6 @@ abstract final class RouteRules {
     required String location,
     required bool isOnboardingDone,
     required bool hasSession,
-    required bool isAuthenticated,
     required ResumePoint? resume,
     required bool resumeApplied,
   }) {
@@ -144,15 +143,16 @@ abstract final class RouteRules {
       // a session-holder arriving cold.
     }
 
-    // **Either source of truth counts as signed in** (`WN-094`).
+    // **One source of truth** (`WN-107`).
     //
     // D-02 makes AUTH-1's session layer the authority, and `hasSession` is that layer.
-    // `isAuthenticated` is the template's own auth state, which only the template's
-    // email-and-password sign-in sets. Reading just the second one meant a user holding a
-    // real AUTH-1 session — every user who arrives through ONB-6, and every one who signs
-    // in with a one-time code or with Google — was treated as signed out and sent to
-    // `/login`, from which their session could never let them out.
-    final bool signedIn = hasSession || isAuthenticated;
+    // There used to be a second — the template's own cookie-backed auth state — and the two
+    // had to be kept in step by every operation that touched either. Each place they could
+    // disagree became its own defect: `WN-094` read only the template's and locked out
+    // everyone who arrived through AUTH-1; `WN-106` cleared only AUTH-1's and could not
+    // sign anybody out. Sign-in now goes through AUTH-1, so there is nothing left to
+    // reconcile.
+    final bool signedIn = hasSession;
 
     // 2. Done with onboarding but still on an onboarding page → move on.
     if (onSuccess) return allow;

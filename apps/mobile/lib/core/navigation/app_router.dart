@@ -5,7 +5,6 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
@@ -175,9 +174,6 @@ GoRouter appRouter(Ref ref) {
   // telling GoRouter to re-run its redirect callback.
   final refreshNotifier = ValueNotifier<int>(0);
 
-  ref.listen(authStateProvider, (_, _) {
-    refreshNotifier.value++;
-  });
   ref.listen(hasCompletedOnboardingProvider, (_, _) {
     refreshNotifier.value++;
   });
@@ -220,13 +216,8 @@ GoRouter appRouter(Ref ref) {
       final RouteDecision decision = RouteRules.resolve(
         location: state.matchedLocation,
         isOnboardingDone: ref.read(hasCompletedOnboardingProvider),
+        // AUTH-1's session layer, and the only thing the rules consult (D-02, `WN-107`).
         hasSession: ref.read(hasValidSessionProvider),
-        // AUTH-1's session layer is what guarded routes consult (D-02); this second flag
-        // is the template auth state, and rules 3 and 4 are the only readers.
-        isAuthenticated: () {
-          final AsyncValue<Object?> authState = ref.read(authStateProvider);
-          return !authState.isLoading && authState.value != null;
-        }(),
         resume: ref.read(onboardingResumeControllerProvider).value,
         resumeApplied: resumeApplied,
       );

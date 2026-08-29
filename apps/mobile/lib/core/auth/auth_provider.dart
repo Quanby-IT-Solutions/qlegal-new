@@ -75,21 +75,16 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // well as their records, because a purge that clears an index and leaves the PDFs
     // is a purge in name only.
     () => ref.read(deliveryStoreProvider).clear(),
-    // **The template's own sign-out, not merely its state** (`WN-106`).
+    // **The template's leftover credential** (`WN-106`, `WN-107`).
     //
-    // `AuthState` is `keepAlive` and builds once from a network `get-session`, so nothing
-    // cleared it and — since `WN-094` made the router treat *either* source of truth as
-    // signed in — `isAuthenticated` stayed true and the user stayed where they were.
+    // Sign-in goes through AUTH-1 now, so nothing creates this any more and the router no
+    // longer reads it. It stays because an install that signed in before that change still
+    // has the cookie on the device, and SEC-05 does not care which version of the app put
+    // a credential there.
     //
-    // **Invalidating it was not enough, and that is the part worth remembering.** The
-    // template authenticates with a **session cookie**, held in this process's jar and in
-    // storage. Invalidating only re-runs `get-session`, which presents that cookie and is
-    // told the session is perfectly good — so the flag came back `true` and sign-out
-    // appeared to do nothing for a second time. Its own `signOut` is what posts to the
-    // server and deletes the token *and* the cookie, and sets the state to null in a
-    // `finally` so a failed request cannot leave the user signed in.
-    //
-    // Ordered last so the request still has the cookie it needs to be honoured.
+    // **Its own `signOut`, not an invalidate.** The template authenticates with a session
+    // cookie: invalidating only re-runs `get-session`, which presents the cookie and is
+    // told the session is fine. `signOut` is what deletes it.
     () => ref.read(authStateProvider.notifier).signOut(),
   ],
 );

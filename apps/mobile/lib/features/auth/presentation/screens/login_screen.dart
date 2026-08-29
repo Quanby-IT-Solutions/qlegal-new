@@ -11,7 +11,6 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/shared/widgets/app_text_field.dart';
 import 'package:mobile/shared/widgets/app_button.dart';
 
@@ -86,27 +85,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  bool _busy = false;
+
+  /// Signs in through **AUTH-1**, which is the app's only session (`WN-107`).
+  ///
+  /// This used to call the template's `AuthState`, which kept a second, cookie-backed
+  /// record of being signed in. The router then had two sources of truth to reconcile, and
+  /// every operation that had to keep them in step became its own defect: `WN-094` locked
+  /// users out by reading the wrong one, `WN-106` failed to sign them out by clearing the
+  /// other. There is one now, and D-02 always said which it should be.
   Future<void> _handleSignIn() async {
     if (!_formKey.currentState!.validate()) return;
 
-    await ref
-        .read(authStateProvider.notifier)
-        .signIn(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
-
+    setState(() => _busy = true);
+    Object? failed;
+    try {
+      final Session session = await ref
+          .read(authClientProvider)
+          .issue(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      await ref.read(sessionControllerProvider).adopt(session);
+    } on Object catch (error) {
+      failed = error;
+    }
     if (!mounted) return;
+    setState(() => _busy = false);
 
-    final authState = ref.read(authStateProvider);
-    if (authState.hasError) {
+    if (failed != null) {
       if (!context.mounted) return;
 
       // FND-6. This screen previously showed the server's own `message` field, then the
       // HTTP status line, then a stringified exception — all three of the things
       // FR-GEN-05 prohibits, on the app's sign-in screen. The shell now types the failure
       // once and the words come from the catalogue.
-      final QFailure failure = FailureMapper.map(authState.error!);
+      final QFailure failure = FailureMapper.map(failed);
       final FailureCopy copy = FailureCopy.of(context.l10n, failure);
       final String message = '${copy.body}\n${copy.supportCode}';
 
@@ -124,7 +138,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         );
-    } else if (authState.hasValue && authState.value != null) {
+    } else {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -144,8 +158,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authStateProvider);
-    final isLoading = authState.isLoading;
+    final isLoading = _busy;
     final theme = Theme.of(context);
 
     return Scaffold(

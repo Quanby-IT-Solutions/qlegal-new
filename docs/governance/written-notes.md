@@ -4957,3 +4957,42 @@ cleared one of the two records the router reads.
 keep them in step, discovered separately, each looking unrelated. The durable fix is for
 `AuthState` to derive from AUTH-1's session rather than hold its own — that is a refactor, and
 it is the thing that would retire this class of defect rather than its next instance.
+
+---
+
+## WN-107 — one source of truth, and the class of defect it retires
+
+Four notes on one seam was enough. `WN-094`, `WN-099`, `WN-106` and the correction to it were
+all the same underlying fact: **the app kept two records of being signed in**, and every
+operation that had to keep them in step became its own defect.
+
+* AUTH-1's `SessionController` — bearer tokens in the Keychain, which D-02 names the authority.
+* The template's `AuthState` — a **cookie**, held in the process's jar and in storage.
+
+The failures were not variations on a theme; they were one per operation:
+
+| Operation | What went wrong |
+|---|---|
+| Sign **in** | The router read only the template's, so everyone arriving through AUTH-1 was sent to `/login` and could not leave (`WN-094`) |
+| Sign **out** | The purge cleared only AUTH-1's, so the router still saw the template's (`WN-106`) |
+| Sign out, again | Clearing the template's *state* re-read its **cookie** and was told the session was fine |
+
+Reading either as "signed in" fixed the first and caused the second. There is no arrangement of
+two records that fixes all three, because the bug is the second record.
+
+**Sign-in now goes through AUTH-1.** `LoginScreen` calls `AuthClient.issue` and adopts the
+session, exactly as the one-time-code path and the Google path already did. `RouteRules.resolve`
+lost its `isAuthenticated` parameter — the rules consult `hasSession` and nothing else.
+
+`AuthState` survives in one place only: the sign-out purge still calls its `signOut`, because an
+install that signed in before this change still has a cookie on the device and SEC-05 does not
+care which version of the app put a credential there. Nothing creates one any more.
+
+### What this is worth
+
+The three defects above cost a day between them, and each looked unrelated while it was being
+found — a redirect bug, an ordering bug, a caching bug. They were one bug with three faces.
+
+**The tell was that each fix made the next one possible.** When a repair in one place reliably
+breaks another, the thing being repaired is not the defect; the arrangement is. That is the
+signal worth acting on, and it was visible three notes earlier than it was acted on.

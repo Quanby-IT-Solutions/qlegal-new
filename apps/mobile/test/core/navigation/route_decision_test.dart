@@ -16,14 +16,12 @@ void main() {
     String location, {
     bool isOnboardingDone = false,
     bool hasSession = false,
-    bool isAuthenticated = false,
     ResumePoint? resume,
     bool resumeApplied = true,
   }) => RouteRules.resolve(
     location: location,
     isOnboardingDone: isOnboardingDone,
     hasSession: hasSession,
-    isAuthenticated: isAuthenticated,
     resume: resume,
     resumeApplied: resumeApplied,
   ).redirect;
@@ -85,7 +83,6 @@ void main() {
           location: AppRoutes.login,
           isOnboardingDone: false,
           hasSession: false,
-          isAuthenticated: false,
           resume: resume,
           resumeApplied: false,
         ).applyResume,
@@ -155,10 +152,7 @@ void main() {
 
     test('a valid session skips onboarding entirely', () {
       // FR-GEN-07 — the returning user on a device that still has their session.
-      expect(
-        go(AppRoutes.home, hasSession: true, isAuthenticated: true),
-        isNull,
-      );
+      expect(go(AppRoutes.home, hasSession: true), isNull);
     });
   });
 
@@ -169,7 +163,7 @@ void main() {
 
     test('finished onboarding and signed in → home', () {
       expect(
-        go(AppRoutes.welcome, isOnboardingDone: true, isAuthenticated: true),
+        go(AppRoutes.welcome, isOnboardingDone: true, hasSession: true),
         AppRoutes.home,
       );
     });
@@ -181,7 +175,7 @@ void main() {
         go(
           AppRoutes.onboardingSuccess,
           isOnboardingDone: true,
-          isAuthenticated: true,
+          hasSession: true,
         ),
         isNull,
       );
@@ -193,7 +187,7 @@ void main() {
 
     test('an authenticated user on a way-in screen goes home', () {
       expect(
-        go(AppRoutes.login, isOnboardingDone: true, isAuthenticated: true),
+        go(AppRoutes.login, isOnboardingDone: true, hasSession: true),
         AppRoutes.home,
       );
     });
@@ -246,7 +240,7 @@ void main() {
         );
         // The template's own sign-in still works, unchanged.
         expect(
-          go(AppRoutes.home, isOnboardingDone: true, isAuthenticated: true),
+          go(AppRoutes.home, isOnboardingDone: true, hasSession: true),
           isNull,
         );
         // And no session by either measure is still refused.
@@ -254,20 +248,20 @@ void main() {
       },
     );
 
-    test('signing out of one source alone does not sign the user out (WN-106)', () {
+    test('one source, so signing out cannot half-work (WN-106, WN-107)', () {
       // `WN-094` made rules 2-4 accept *either* source of truth, which is what let a user
       // arriving through AUTH-1 into the app at all. The cost is that sign-out has to
       // clear both: AUTH-1's `SessionController` and the template's `AuthState`, which is
       // `keepAlive`, builds once from a network `get-session`, and was never invalidated.
       //
-      // Clearing only the first is what the user saw as "signing out does nothing".
-      expect(
-        go(AppRoutes.home, isOnboardingDone: true, isAuthenticated: true),
-        isNull,
-        reason: 'the stale template state alone still admits the user',
-      );
-      // Both cleared is the only state that actually signs someone out.
+      // Clearing only one is what the user saw as "signing out does nothing". There is now
+      // only one to clear, which is the fix that retires the class rather than the
+      // instance.
       expect(go(AppRoutes.home, isOnboardingDone: true), AppRoutes.login);
+      expect(
+        go(AppRoutes.home, isOnboardingDone: true, hasSession: true),
+        isNull,
+      );
     });
 
     test('a session holder arriving cold is still treated as returning', () {
