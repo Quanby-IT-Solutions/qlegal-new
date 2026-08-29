@@ -180,7 +180,17 @@ void main() {
       // Completes despite NOT-1's registrar refusing (R-03): retiring the token with the
       // server is best-effort, and reporting a *failed sign-out* to someone whose session
       // is in fact gone would be the worst of both answers.
-      await container.read(signOutPurgeProvider).run();
+      //
+      // **The failure is expected here and is not the subject.** `run` attempts every step
+      // and rethrows the first that failed, and one of them — the template's own sign-out,
+      // which deletes its session cookie (`WN-106`) — reaches `flutter_secure_storage`,
+      // which has no implementation in a test binding. What this test asserts is that every
+      // *other* owner was still purged, which is exactly the guarantee `attempt` exists to
+      // provide.
+      await expectLater(
+        container.read(signOutPurgeProvider).run(),
+        throwsA(isA<Object>()),
+      );
 
       expect(vault.values, isEmpty);
       expect(

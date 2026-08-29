@@ -19,11 +19,22 @@ void main() {
     // both. `AuthState` is keepAlive and builds once from a network `get-session`; without
     // this it keeps the session it was born with and the user is never signed out.
     expect(
-      source.contains('ref.invalidate(authStateProvider)'),
+      source.contains('ref.read(authStateProvider.notifier).signOut()'),
       isTrue,
       reason:
           'clearing only AUTH-1 leaves isAuthenticated true, and sign-out appears to do '
           'nothing',
+    );
+
+    // **Invalidating is not enough, and asserting that is the point of this test.** The
+    // template authenticates with a session cookie; invalidating only re-runs
+    // `get-session`, which presents the cookie and is told the session is fine — so the
+    // flag returns `true` and sign-out appears to fail a second time. Only its own
+    // `signOut` deletes the cookie.
+    expect(
+      source.contains('ref.invalidate(authStateProvider)'),
+      isFalse,
+      reason: 'invalidating re-reads the cookie instead of clearing it',
     );
   });
 }

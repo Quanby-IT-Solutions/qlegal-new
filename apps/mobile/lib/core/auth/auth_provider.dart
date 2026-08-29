@@ -75,21 +75,22 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // well as their records, because a purge that clears an index and leaves the PDFs
     // is a purge in name only.
     () => ref.read(deliveryStoreProvider).clear(),
-    // **The template's own auth state** (`WN-106`).
+    // **The template's own sign-out, not merely its state** (`WN-106`).
     //
-    // `AuthState` is `keepAlive` and builds once, from a network `get-session`. Nothing
-    // ever invalidated it, so it kept the session it was born with — and since `WN-094`
-    // made the router treat *either* source of truth as signed in, clearing only AUTH-1's
-    // left `isAuthenticated` true and the user exactly where they were. Sign-out appeared
-    // to do nothing.
+    // `AuthState` is `keepAlive` and builds once from a network `get-session`, so nothing
+    // cleared it and — since `WN-094` made the router treat *either* source of truth as
+    // signed in — `isAuthenticated` stayed true and the user stayed where they were.
     //
-    // Invalidating rather than calling its own `signOut`: the server session has already
-    // been revoked by then, and a second sign-out call would be a second request to undo
-    // something already undone. The rebuild asks the server who it is and is told nobody.
+    // **Invalidating it was not enough, and that is the part worth remembering.** The
+    // template authenticates with a **session cookie**, held in this process's jar and in
+    // storage. Invalidating only re-runs `get-session`, which presents that cookie and is
+    // told the session is perfectly good — so the flag came back `true` and sign-out
+    // appeared to do nothing for a second time. Its own `signOut` is what posts to the
+    // server and deletes the token *and* the cookie, and sets the state to null in a
+    // `finally` so a failed request cannot leave the user signed in.
     //
-    // Ordered last, after the token store is cleared, so that question is asked without a
-    // credential attached.
-    () async => ref.invalidate(authStateProvider),
+    // Ordered last so the request still has the cookie it needs to be honoured.
+    () => ref.read(authStateProvider.notifier).signOut(),
   ],
 );
 

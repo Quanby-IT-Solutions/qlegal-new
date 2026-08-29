@@ -4923,11 +4923,29 @@ out**. `SettingsRoute` called `SessionController.signOut()` and nothing else, so
 invalidated it, so it held the session it was born with for the life of the process — which is
 why no amount of clearing tokens changed it.
 
-It is now the last step of `SignOutPurge`, ordered after the token store is cleared so the
-rebuild asks the server who it is *without a credential attached*, and is told nobody.
-Invalidating rather than calling the template's own `signOut`: the server session has already
-been revoked by that point, and a second call would be a request to undo something already
-undone.
+It is now the last step of `SignOutPurge`.
+
+### The first attempt at this note was wrong
+
+That step originally **invalidated** `authStateProvider`, on the reasoning that the server
+session was already revoked and a rebuild would be told nobody was there. Sign-out still did
+nothing, and the reason is the part worth keeping:
+
+**The template authenticates with a session cookie.** Invalidating only re-runs
+`get-session` — which presents that cookie, and is told the session is perfectly good. The
+flag came back `true` and nothing had changed. Its own `signOut` is what posts to the server
+*and deletes the token and the cookie*, setting the state to null in a `finally` so a failed
+request cannot leave someone signed in.
+
+The absent `POST /auth/sign-out` in the report was the same fact seen from the server: AUTH-1
+had no session to revoke, because that user had signed in through the template's own form —
+so nothing was calling sign-out at all, and the one record that mattered was the cookie.
+
+**Every layer was verified in isolation and every layer was fine**: the button was wired, the
+dialog returned true, `signOut` completed after `WN-099`, `hasValidSession` went `true → false`,
+and the router's listener fired exactly once. The defect was in none of them; it was that
+"clear the state" and "clear the credential" are different operations, and only one of them
+had been done.
 
 ### The shape
 
