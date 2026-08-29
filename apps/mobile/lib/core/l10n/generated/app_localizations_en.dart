@@ -922,6 +922,9 @@ class AppL10nEn extends AppL10n {
       'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
 
   @override
+  String get signInWithCodeEntry => 'Email me a sign-in code';
+
+  @override
   String get recoveryEntry => 'Can\'t get in?';
 
   @override
@@ -3866,6 +3869,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get mfaUnavailableBody =>
       '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get signInWithCodeEntry =>
+      '«Émáîl mé á šîğñ-îñ çôðé ng ang salamat po»';
 
   @override
   String get recoveryEntry => '«Çáñ\'ţ ğéţ îñ? ng ang»';

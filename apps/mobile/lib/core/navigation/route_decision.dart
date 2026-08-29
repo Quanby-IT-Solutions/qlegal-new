@@ -56,6 +56,11 @@ abstract final class RouteRules {
   static bool isAuthRoute(String location) {
     final String at = path(location);
     return at == AppRoutes.login ||
+        // **Matched explicitly, because this list is exact-equality.** `/login/code` is a
+        // child path, and a `startsWith(login)` shortcut here would also swallow any future
+        // route under `/login` that is *not* an auth screen. Listing it is the third time
+        // this list has been the reason a tap appeared to do nothing (`WN-083`, `WN-089`).
+        at == AppRoutes.loginCode ||
         at == AppRoutes.register ||
         at == AppRoutes.mfaOtp ||
         at == AppRoutes.recovery ||

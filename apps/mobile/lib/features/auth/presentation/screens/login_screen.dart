@@ -194,6 +194,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: const Text('Sign In'),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  // **The way in for an account that has no password** (`WN-089`).
+                  //
+                  // BEN-6 creates accounts passwordlessly, because AUTH-1 specifies
+                  // onboarding that way and FR-AU-08 forbids a credential on the device.
+                  // Without this, such a user reinstalling is told they already have an
+                  // account and then shown a password field they never set — a dead end,
+                  // which SF-26 prohibits.
+                  //
+                  // Above recovery: someone who never had a password is not trying to
+                  // reset one, and "email me a code" is the shorter path for them. It
+                  // carries whatever they typed so the next screen does not ask again.
+                  Center(
+                    child: QTapTarget(
+                      child: TextButton(
+                        onPressed: () => context.push(
+                          Uri(
+                            path: AppRoutes.loginCode,
+                            queryParameters: <String, String>{
+                              'email': _emailController.text.trim(),
+                            },
+                          ).toString(),
+                        ),
+                        child: Text(context.l10n.signInWithCodeEntry),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
                   // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
                   // above the sign-up line rather than below it: someone who cannot get in
                   // is not looking for a way to make a second account, and the TOR names

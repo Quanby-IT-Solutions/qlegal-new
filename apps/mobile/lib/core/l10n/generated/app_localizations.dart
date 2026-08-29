@@ -1698,6 +1698,12 @@ abstract class AppL10n {
   /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
   String get mfaUnavailableBody;
 
+  /// WN-089 — the way in for an account created passwordlessly by BEN-6, which has no password to type. Says what will happen rather than naming the mechanism: 'one-time passcode' is jargon to the user this app is written for (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Email me a sign-in code'**
+  String get signInWithCodeEntry;
+
   /// AUTH-3 AC 1 — the one-tap entry on the sign-in screen. The same words as the screen it opens, so the user can see they arrived where they meant to. Verbatim from mock_recovery.png.
   ///
   /// In en, this message translates to:

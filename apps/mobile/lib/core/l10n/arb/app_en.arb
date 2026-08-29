@@ -1357,6 +1357,9 @@
   "mfaUnavailableBody": "Signing in on this app isn't finished yet, so we can't send or check codes here. Get help and we'll sort it out with you.",
   "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." },
 
+  "signInWithCodeEntry": "Email me a sign-in code",
+  "@signInWithCodeEntry": { "description": "WN-089 — the way in for an account created passwordlessly by BEN-6, which has no password to type. Says what will happen rather than naming the mechanism: 'one-time passcode' is jargon to the user this app is written for (SF-19)." },
+
   "recoveryEntry": "Can't get in?",
   "@recoveryEntry": { "description": "AUTH-3 AC 1 — the one-tap entry on the sign-in screen. The same words as the screen it opens, so the user can see they arrived where they meant to. Verbatim from mock_recovery.png." },
 

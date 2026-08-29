@@ -4068,12 +4068,22 @@ It is not reachable today: `hasCompletedOnboarding` keeps a user who finished on
 from screen 5 on the same install, and no passwordless accounts existed before this change. It
 becomes reachable the first time someone reinstalls.
 
-The fix is small and uses what is now already built — `/login` offers "email me a code", which
-sends the user through the same `sign-in/email-otp` path this note describes. It belongs to
-AUTH-1, whose sign-in design (`mock_signin.png`) is still *proposed* rather than approved, so
-the screen is due a change anyway. **It should be done before this ships to anyone**, and it is
-listed here rather than absorbed quietly because "works until someone reinstalls" is the kind
-of defect that is invisible in every test and obvious to the first affected user.
+**Closed.** `/login` now offers "Email me a sign-in code", which sends the user through the
+same `sign-in/email-otp` path described above, behind the same `OtpScreen` AUTH-2 already
+built for MFA — no new mechanism and no new UI. A user who has a password keeps it and may
+still use it; this is a second door, not a replacement. It also happens to give anyone who has
+simply forgotten their password a way in that does not involve a reset link.
+
+**And it very nearly shipped doing nothing.** `RouteRules.isAuthRoute` is an exact-equality
+list, so `/login/code` — a child of `/login` — was not an auth route, and rule 1 redirected it
+to `/welcome` for any user mid-onboarding. That is `WN-083` for the third time: the first
+version of the test asserted `AppRoutes.loginCode.startsWith(AppRoutes.login)`, which is true,
+passes, and proves nothing about what the router does. Rewritten to assert through
+`RouteRules.resolve`, and confirmed by removing the fix and watching it report
+`'/onboarding/welcome'`.
+
+The lesson is now three for three, so it is worth stating plainly: **a test that inspects a
+route string is not a test of routing.** Only `resolve` knows.
 
 A third, smaller one: `LoginScreen` ignores the `?email=` query parameter that
 `YourEmailRoute.onSignInWith` has always passed it, so AC 3's "pre-filled" has never actually

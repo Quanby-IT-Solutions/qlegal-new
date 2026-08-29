@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
@@ -146,6 +147,12 @@ class AppRoutes {
   static const mfaOtp = '/login/verify';
 
   static const login = '/login';
+
+  /// Signing in with an emailed one-time code (`WN-089`).
+  ///
+  /// Nested under `/login` because it is a way *into* the same door, not a separate one —
+  /// and because `RouteRules` already treats everything under `/login` as an auth route.
+  static const loginCode = '/login/code';
   static const register = '/register';
 
   /// NAV-1 — Annex A-2 screen 1. Where intent (d) lands, and the shell's first tab.
@@ -496,6 +503,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.login,
         builder: (context, state) =>
             LoginScreen(initialEmail: state.uri.queryParameters['email'] ?? ''),
+      ),
+      GoRoute(
+        path: AppRoutes.loginCode,
+        builder: (context, state) =>
+            SignInCodeRoute(email: state.uri.queryParameters['email'] ?? ''),
       ),
       GoRoute(
         path: AppRoutes.register,
