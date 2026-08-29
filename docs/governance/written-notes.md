@@ -4412,6 +4412,23 @@ needs the host's LAN address (`http://192.168.x.x:3080/api`), passed with
 `--dart-define=API_BASE_URL=…`, which the resolution above leaves untouched because it is
 explicit.
 
+### The same trap, one step further out: the reset link
+
+Password reset produced "Safari cannot connect to the server". Nothing was wrong with the
+app or the mail — the email had been sent, which is `WN-101` and `WN-102` working. The link
+points at `BETTER_AUTH_URL`, which is `http://localhost:3001`, and **the web app was not
+running**; the reset page belongs to it (`apps/web/app/(auth-full)/reset-password`), because
+the in-app deep link is blocked on the association files held at `WN-029`.
+
+Two things follow, and the second is not a local inconvenience:
+
+* **Testing a reset needs the web app up**, not just the backend. On the iOS simulator
+  `localhost` is the Mac, so `:3001` resolves once it is running.
+* **On a physical device the link can never resolve**, because `localhost` is then the phone.
+  Device testing needs `BETTER_AUTH_URL` set to a LAN address, and production needs it set to
+  the real web origin — it is the value that decides where every emailed link lands, for every
+  client, not only this one.
+
 ---
 
 ## WN-096 — verifying the code delivered the user into a different product
