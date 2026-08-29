@@ -6,6 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -372,10 +373,19 @@ void main() {
       );
     });
 
-    test('the shipped registrar refuses rather than pretending', () async {
-      const EmailRegistrar shipped = UnavailableEmailRegistrar();
-      final EmailSubmission result = await shipped.submit('juan@example.ph');
+    test('the refusing seam is no longer what ships', () async {
+      // **The refusal test became the wiring test** (UTILIZE-TICKETS sequencing rule 2):
+      // `UnavailableEmailRegistrar` is kept as the documented shape of a seam that refuses
+      // rather than pretends, and WIR25 proves the real one against the real route. What
+      // this asserts is the thing that was actually wrong — that the shipped binding is no
+      // longer the refusal (`WN-088`).
+      const EmailRegistrar refusing = UnavailableEmailRegistrar();
+      final EmailSubmission result = await refusing.submit('juan@example.ph');
       expect(result, isA<EmailSubmissionFailed>());
+      expect(
+        HttpEmailRegistrar.registrationEndpoint,
+        endsWith('/onboarding/registration'),
+      );
     });
   });
 

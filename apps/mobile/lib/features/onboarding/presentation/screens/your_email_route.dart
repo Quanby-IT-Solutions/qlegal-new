@@ -6,13 +6,18 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
+import 'package:mobile/services/api/api_client.dart';
 
 part 'your_email_route.g.dart';
 
-/// The registrar. Refuses until AUTH-1's transport lands (`R-01`) — see [EmailRegistrar].
+/// The registrar, against BEN-6's route (`WN-088`).
+///
+/// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
+/// for every address, so no user had ever reached Annex A screen 6.
 @Riverpod(keepAlive: true)
-EmailRegistrar emailRegistrar(Ref ref) => const UnavailableEmailRegistrar();
+EmailRegistrar emailRegistrar(Ref ref) => HttpEmailRegistrar(ref.watch(dioProvider));
 
 /// Wires [YourEmailScreen] to FND-6's draft store and the registrar.
 class YourEmailRoute extends ConsumerStatefulWidget {

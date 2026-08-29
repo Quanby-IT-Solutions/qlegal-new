@@ -13,7 +13,15 @@ import 'package:mobile/shared/widgets/app_text_field.dart';
 import 'package:mobile/shared/widgets/app_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.initialEmail = ''});
+
+  /// The address to open with, carried from ONB-5's duplicate routing.
+  ///
+  /// **ONB-5 AC 3 has always passed this and this screen has always ignored it.**
+  /// `YourEmailRoute.onSignInWith` navigates to `/login?email=…` so the user is not asked to
+  /// retype what they just typed in order to be told they had typed it before — which is the
+  /// part that makes a duplicate feel like a telling-off (`WN-089`).
+  final String initialEmail;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -21,7 +29,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  late final _emailController = TextEditingController(text: widget.initialEmail);
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 

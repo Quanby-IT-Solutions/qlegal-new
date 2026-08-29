@@ -72,7 +72,7 @@ They need nothing from anyone.
 | 23 | **BEN-3** Data-subject rights and consent records → **WIR-22** | |
 | 24 | **BEN-4** Minimum app version → **WIR-23** | |
 | 25 | **BEN-5** Resumable upload → **WIR-24** | |
-| 26 | **BEN-6** Onboarding account creation → **WIR-25** | **Sequenced first within this wave.** Until it lands no user reaches Annex A screen 6, so every ticket behind onboarding is theoretical. |
+| 26 | **BEN-6** Onboarding account creation → **WIR-25** | **Done.** Was sequenced first within this wave: until it landed no user reached Annex A screen 6, so every ticket behind onboarding was theoretical. Closed by registering `emailOTP` rather than by writing a bespoke auth path (`WN-089`). |
 
 ### Sequencing rules
 

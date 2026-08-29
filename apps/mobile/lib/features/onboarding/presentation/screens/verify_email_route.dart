@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
+import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
@@ -15,12 +17,32 @@ import 'package:mobile/features/onboarding/presentation/screens/your_email_route
 
 part 'verify_email_route.g.dart';
 
-/// The verification transport. Refuses until AUTH-1's lands (`R-01`).
+/// The verification transport for a user who **already has a session**.
+///
+/// Kept because it is the web app's case and the one the backend's own
+/// `/email/verification/*` routes were written for: verifying the address of someone who is
+/// signed in. Onboarding is not that case — see [onboardingEmailVerifier].
 @Riverpod(keepAlive: true)
 EmailVerifier emailVerifier(Ref ref) =>
-    // WIR-8 — reachable because of BEN-1. Verification issues the first session, which is
-    // why AUTH-1 precedes ONB-6 in the build order.
+    // WIR-8 — reachable because of BEN-1.
     HttpEmailVerifier(ref.watch(dioProvider));
+
+/// ONB-6's transport, bound to the address ONB-5 stored (BEN-6, `WN-088`).
+///
+/// **A factory rather than a plain provider** because the address is the one thing this
+/// transport cannot look up: the user has no session, so there is no server-side "current
+/// user" whose email could be read. It arrives from FND-6's draft store, which is also what
+/// makes AC 6's resume-after-force-close work.
+@Riverpod(keepAlive: true)
+EmailVerifier Function(String email) onboardingEmailVerifier(Ref ref) =>
+    (String email) => OtpEmailVerifier(
+      dio: ref.read(dioProvider),
+      email: email,
+      authClient: ref.read(authClientProvider),
+      // AUTH-1 owns what a session *is* and where it is kept; ONB-6 only hands it over.
+      onSession: (Session session) =>
+          ref.read(sessionControllerProvider).adopt(session),
+    );
 
 /// Opens the device's mail app.
 ///
@@ -77,7 +99,7 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
 
       VerifyEmailReady(:final String email) => VerifyEmailScreen(
         email: email,
-        verifier: ref.watch(emailVerifierProvider),
+        verifier: ref.watch(onboardingEmailVerifierProvider)(email),
         onOpenEmailApp: ref.watch(openEmailAppProvider),
         onVerified: () => context.go(AppRoutes.onboarding),
         // AC 4: screen 5 reopens with the value editable and prior data intact — the

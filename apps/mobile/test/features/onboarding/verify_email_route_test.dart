@@ -44,7 +44,13 @@ void main() {
     return ProviderScope(
       overrides: [
         draftSecureStorageProvider.overrideWithValue(vault),
-        emailVerifierProvider.overrideWithValue(_QuietVerifier()),
+        // **The factory, not the plain provider.** The route binds the transport to the
+        // address ONB-5 stored (BEN-6), so overriding `emailVerifierProvider` here would
+        // leave these tests driving a real `OtpEmailVerifier` over a real Dio while
+        // appearing to inject a fake — the `WN-083` failure shape exactly.
+        onboardingEmailVerifierProvider.overrideWithValue(
+          (String _) => _QuietVerifier(),
+        ),
         openEmailAppProvider.overrideWithValue(() async {}),
       ],
       child: MaterialApp.router(

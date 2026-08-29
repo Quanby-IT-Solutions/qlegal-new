@@ -494,7 +494,8 @@ GoRouter appRouter(Ref ref) {
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const LoginScreen(),
+        builder: (context, state) =>
+            LoginScreen(initialEmail: state.uri.queryParameters['email'] ?? ''),
       ),
       GoRoute(
         path: AppRoutes.register,

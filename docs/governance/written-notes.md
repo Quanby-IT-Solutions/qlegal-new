@@ -4016,3 +4016,65 @@ explanation existed and the user never saw it — they tapped Continue and nothi
 happen. `QErrorView` is already a live region, so a screen-reader user was told; the sighted
 user was not. The card is now scrolled into view when it arrives, and a test at the smallest
 supported screen asserts it lands inside the viewport.
+
+---
+
+## WN-089 — BEN-6: onboarding creates accounts, and two things it still does not do
+
+`WN-088` recorded why Annex A screen 5 refused every address: no route in the system accepted
+a bare email, and onboarding collects no credential, so the account could not be created. This
+records how it was closed and — more importantly — the two gaps that remain open behind it.
+
+**The fix was a plugin, not a new auth surface.** `better-auth@1.4.12` ships `emailOTP`, and it
+was already on disk. Registering it adds `POST /email-otp/send-verification-otp` and
+`POST /sign-in/email-otp`, the second of which **creates the user when the address is new** —
+the account-creating route that did not exist. It replaces nothing: `sign-up/email` and
+password sign-in are untouched, so the web app and every existing account behave exactly as
+before.
+
+That matters more than it sounds. The alternative on the table was writing a bespoke anonymous
+route that creates users and issues sessions — a second, hand-rolled authentication path
+through the most security-sensitive code in the repo. The supported plugin was the better
+answer and it was one import away.
+
+**Four options were set deliberately rather than inherited**, and one of them was a live
+defect waiting to happen: `storeOTP` defaults to **`"plain"`**, which would have written a
+working credential to the database in clear text. `packages/auth/src/config.test.ts` now fails
+if any of the four drifts — verified by breaking them and watching two tests fail, not by
+assuming.
+
+**The enumeration trade-off was not invented here.** ONB-5 AC 3 — "routed to sign-in with the
+address pre-filled … never a bare error" — cannot be satisfied without telling an anonymous
+caller whether an address is registered. It is rate-limited (5 sends a minute per IP) and the
+code is sent whether or not the address is known, so the response *time* does not become a
+second, quieter oracle. Closing the disclosure would break an approved criterion, so it was
+left open on purpose.
+
+### Two things this does not do
+
+**1. ONB-6 AC 2 cannot be served for a user with no session.** "Verification on another device
+advances the app without manual navigation" is a poll against
+`/email/verification/status`, and that route reads `session.user.id` — which is precisely what
+this user does not have yet. `OtpEmailVerifier.status()` therefore reports "not verified"
+truthfully rather than failing silently. The code typed on this device still works; a code
+typed on another one will not advance this screen.
+
+**2. A passwordless account cannot sign in — and this is the important one.** An account
+created by this flow has no password. On a reinstall the user reaches screen 5 again, is
+correctly told they already have an account, and is routed to `/login` — which asks for a
+password they never set. **That is a dead end, and SF-26 prohibits dead ends.**
+
+It is not reachable today: `hasCompletedOnboarding` keeps a user who finished onboarding away
+from screen 5 on the same install, and no passwordless accounts existed before this change. It
+becomes reachable the first time someone reinstalls.
+
+The fix is small and uses what is now already built — `/login` offers "email me a code", which
+sends the user through the same `sign-in/email-otp` path this note describes. It belongs to
+AUTH-1, whose sign-in design (`mock_signin.png`) is still *proposed* rather than approved, so
+the screen is due a change anyway. **It should be done before this ships to anyone**, and it is
+listed here rather than absorbed quietly because "works until someone reinstalls" is the kind
+of defect that is invisible in every test and obvious to the first affected user.
+
+A third, smaller one: `LoginScreen` ignores the `?email=` query parameter that
+`YourEmailRoute.onSignInWith` has always passed it, so AC 3's "pre-filled" has never actually
+pre-filled anything. Found while tracing the dead end above.

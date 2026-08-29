@@ -8,17 +8,26 @@ part of 'your_email_route.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The registrar. Refuses until AUTH-1's transport lands (`R-01`) — see [EmailRegistrar].
+/// The registrar, against BEN-6's route (`WN-088`).
+///
+/// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
+/// for every address, so no user had ever reached Annex A screen 6.
 
 @ProviderFor(emailRegistrar)
 const emailRegistrarProvider = EmailRegistrarProvider._();
 
-/// The registrar. Refuses until AUTH-1's transport lands (`R-01`) — see [EmailRegistrar].
+/// The registrar, against BEN-6's route (`WN-088`).
+///
+/// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
+/// for every address, so no user had ever reached Annex A screen 6.
 
 final class EmailRegistrarProvider
     extends $FunctionalProvider<EmailRegistrar, EmailRegistrar, EmailRegistrar>
     with $Provider<EmailRegistrar> {
-  /// The registrar. Refuses until AUTH-1's transport lands (`R-01`) — see [EmailRegistrar].
+  /// The registrar, against BEN-6's route (`WN-088`).
+  ///
+  /// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
+  /// for every address, so no user had ever reached Annex A screen 6.
   const EmailRegistrarProvider._()
     : super(
         from: null,
@@ -52,4 +61,4 @@ final class EmailRegistrarProvider
   }
 }
 
-String _$emailRegistrarHash() => r'cc91129fcab8a320f27aa4d0108a5df1afd5338e';
+String _$emailRegistrarHash() => r'812f61324ba52ce5bc15d6b0631720e9a6eb796e';

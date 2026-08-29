@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -298,5 +300,46 @@ describe("notifyPasswordResetEmail", () => {
 				url: "https://app.example.test/reset",
 			})
 		).resolves.toBeUndefined()
+	})
+})
+
+describe("BEN-6 passwordless onboarding configuration", () => {
+	const source = readFileSync(new URL("./config.ts", import.meta.url), "utf8")
+
+	it("registers emailOTP, without which onboarding cannot create an account", () => {
+		// The gap this closed: no route in the system accepted a bare email, so Annex A
+		// screen 5 refused every address and no user reached screen 6 (`WN-088`).
+		expect(source).toContain("emailOTP({")
+	})
+
+	it("stores one-time codes hashed, never in clear text", () => {
+		// **The plugin default is `"plain"`.** Inheriting it would put a live credential in
+		// the database readable by anyone with a copy of it — the exact posture the existing
+		// EmailVerificationService avoids by peppering its own OTPs.
+		expect(source).toMatch(/storeOTP:\s*"hashed"/)
+		expect(source).not.toMatch(/storeOTP:\s*"plain"/)
+	})
+
+	it("allows sign-up, which is the entire point of registering it", () => {
+		// With `true` the plugin signs existing users in and leaves onboarding exactly as
+		// broken as it was — a change that would pass every other test here.
+		expect(source).toMatch(/disableSignUp:\s*false/)
+	})
+
+	it("bounds guessing of a six-digit code", () => {
+		expect(source).toMatch(/allowedAttempts:\s*3/)
+	})
+
+	it("rate-limits the two anonymous routes that send mail and create accounts", () => {
+		// Enabled explicitly: Better Auth's default limiter is on in production and off
+		// everywhere else, so the limit that matters most would be absent from every
+		// environment it could be tested in.
+		expect(source).toMatch(/rateLimit:\s*\{\s*\n\s*enabled:\s*true/)
+		expect(source).toContain('"/email-otp/send-verification-otp": { window: 60, max: 5 }')
+		expect(source).toContain('"/sign-in/email-otp": { window: 60, max: 10 }')
+	})
+
+	it("delegates sending rather than reaching for the backend's mail adapter", () => {
+		expect(source).toContain("await notifySignInOtpEmail({ email, otp, type })")
 	})
 })

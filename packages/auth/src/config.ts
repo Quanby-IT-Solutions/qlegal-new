@@ -2,7 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
-import { bearer, openAPI } from "better-auth/plugins"
+import { bearer, emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -98,6 +98,18 @@ export type AuthPasswordResetEmailPayload = {
 	url: string
 }
 
+/**
+ * A one-time code for the passwordless onboarding flow (BEN-6).
+ *
+ * `type` is Better Auth's own discriminator. Onboarding only ever sends `sign-in`; the
+ * others are carried so a future use of the plugin cannot silently reuse the wrong copy.
+ */
+export type AuthSignInOtpEmailPayload = {
+	email: string
+	otp: string
+	type: "sign-in" | "email-verification" | "forget-password"
+}
+
 export type AuthLifecycleHandlers = {
 	/**
 	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
@@ -115,6 +127,12 @@ export type AuthLifecycleHandlers = {
 	 * email (Google SSO included) and creates a credential account on reset.
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
+	/**
+	 * Deliver the passwordless one-time code (BEN-6). Registered by the backend, which
+	 * owns the templates and the sending adapter; `packages/auth` must not reach for
+	 * either.
+	 */
+	onSignInOtpEmail?: (payload: AuthSignInOtpEmailPayload) => void | Promise<void>
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -173,6 +191,27 @@ export async function notifyPasswordResetEmail(
 	if (!handler) {
 		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
 		console.error("[better-auth] Password reset email handler is not registered")
+		return
+	}
+	try {
+		await handler(payload)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Deliver the passwordless one-time code via the backend handler.
+ *
+ * **Failure is deliberately silent to Better Auth and loud to the operator**, the same
+ * contract `notifyPasswordResetEmail` follows: a mail outage must not turn into an auth
+ * error that tells an anonymous caller whether the address exists.
+ */
+export async function notifySignInOtpEmail(payload: AuthSignInOtpEmailPayload): Promise<void> {
+	const handler = authLifecycleHandlers.onSignInOtpEmail
+	if (!handler) {
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		console.error("[better-auth] Sign-in OTP email handler is not registered")
 		return
 	}
 	try {
@@ -674,6 +713,30 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		/**
+		 * BEN-6 — the two anonymous routes that send mail and create accounts.
+		 *
+		 * **Enabled explicitly rather than left to the default**, which is on in production
+		 * and off everywhere else — so the limit that matters most would be absent from
+		 * every environment it could be tested in.
+		 *
+		 * The custom rules are far tighter than the global allowance because these two are
+		 * not ordinary reads: one sends an email to an arbitrary address, the other creates
+		 * an account. Five sends a minute per IP is generous for a person typing their own
+		 * address and useless as a spam relay.
+		 *
+		 * **This is per-IP, which is not the whole limit BEN-6 asks for.** Rate-limiting per
+		 * *address* — so a pool of IPs cannot flood one inbox — needs state keyed by the
+		 * address, which Better Auth's limiter does not carry. Recorded rather than
+		 * silently treated as done.
+		 */
+		rateLimit: {
+			enabled: true,
+			customRules: {
+				"/email-otp/send-verification-otp": { window: 60, max: 5 },
+				"/sign-in/email-otp": { window: 60, max: 10 },
+			},
+		},
+		/**
 		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
 		 * Better Auth's default HTML error page at `/api/v1/auth/error`.
 		 */
@@ -745,6 +808,50 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			 * Cookie clients are unaffected: the plugin adds a way in, it does not replace one.
 			 */
 			bearer({ requireSignature: false }),
+			/**
+			 * BEN-6 — passwordless onboarding.
+			 *
+			 * **AUTH-1 specifies this flow and the server had no way to serve it.** "Email
+			 * verification issues a session", and FR-AU-08 forbids a credential on the
+			 * device — but the only account-creating route in the system was Better Auth's
+			 * `sign-up/email`, which requires a password. Annex A never collects one, so
+			 * onboarding stopped dead at screen 5 for every user (`WN-088`).
+			 *
+			 * This plugin is the supported way to serve it, and it replaces nothing:
+			 * `sign-up/email` and password sign-in are untouched, so the web app and every
+			 * existing account behave exactly as before. It adds
+			 * `POST /email-otp/send-verification-otp` and `POST /sign-in/email-otp`, and the
+			 * latter creates the user when the address is new — the account-creating route
+			 * that did not exist.
+			 *
+			 * Four options are set deliberately rather than inherited:
+			 *
+			 * * `storeOTP: "hashed"` — the default is **`"plain"`**, which would put a live
+			 *   credential in the database in clear text. The existing
+			 *   `EmailVerificationService` peppers its own OTPs with `BETTER_AUTH_SECRET`
+			 *   for exactly this reason; this is the same posture through the plugin's own
+			 *   mechanism.
+			 * * `allowedAttempts: 3` — matches the plugin default, stated so a change to
+			 *   the default cannot silently widen a brute-force window on a 6-digit code.
+			 * * `expiresIn: 300` — five minutes, the same TTL `OTP_TTL_MS` already uses, so
+			 *   the two OTP paths do not disagree about how long a code lives.
+			 * * `disableSignUp: false` — **the whole point.** With `true` this plugin signs
+			 *   existing users in and leaves onboarding exactly as broken as it was.
+			 *
+			 * Sending is delegated, not performed: the backend owns the templates and the
+			 * adapter, and reaching for either from this package would invert the
+			 * dependency the lifecycle handlers exist to keep straight.
+			 */
+			emailOTP({
+				otpLength: 6,
+				expiresIn: 300,
+				allowedAttempts: 3,
+				storeOTP: "hashed",
+				disableSignUp: false,
+				sendVerificationOTP: async ({ email, otp, type }) => {
+					await notifySignInOtpEmail({ email, otp, type })
+				},
+			}),
 			openAPI({
 				path: "/reference",
 			}),
