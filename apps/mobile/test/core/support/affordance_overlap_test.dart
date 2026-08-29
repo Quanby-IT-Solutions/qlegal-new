@@ -6,7 +6,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 
@@ -58,6 +61,56 @@ void main() {
           r,
     ];
   }
+
+  group('WN098-T01 — the affordance clears NAV-1\'s navigation bar', () {
+    testWidgets('it sits above the bar rather than on top of it', (
+      WidgetTester tester,
+    ) async {
+      // The reported case, and the one `WN-097`'s SafeArea reservation could not reach:
+      // the bar is a `Scaffold.bottomNavigationBar`, outside the body entirely. Measured
+      // before the fix the affordance sat at (166,603)-(359,651) over a bar spanning
+      // (0,524)-(375,667) — squarely across two or three tabs.
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            builder: (BuildContext context, Widget? child) =>
+                SupportScope(child: child!),
+            home: const QAppShell(
+              location: AppRoutes.home,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Rect affordance = tester.getRect(
+        find
+            .ancestor(
+              of: find.byIcon(Icons.support_agent),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final Rect bar = tester.getRect(find.byType(QNavBar));
+
+      expect(
+        bar.overlaps(affordance),
+        isFalse,
+        reason: 'the affordance covers the navigation bar',
+      );
+      // Above it, not merely beside it — a tab bar spans the full width, so clearing it
+      // horizontally is not something a wider affordance could rely on.
+      expect(affordance.bottom, lessThanOrEqualTo(bar.top));
+    });
+  });
 
   group('WN097-T01 — nothing reachable sits under the help affordance', () {
     testWidgets('sign-in, which laid itself out and reserved nothing', (

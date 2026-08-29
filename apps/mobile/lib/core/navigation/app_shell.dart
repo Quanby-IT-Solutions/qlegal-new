@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The shell every Module B–K screen mounts inside (NAV-1, FR-NAV-02, FR-NAV-03).
@@ -65,18 +66,23 @@ class QAppShell extends ConsumerWidget {
 
     return Scaffold(
       body: child,
-      bottomNavigationBar: QNavBar(
-        destinations: destinationsOf(l10n),
-        selectedIndex: index,
-        onDestinationSelected: (int selected) {
-          final NavDestination destination =
-              RouteRegistry.navigationOrder[selected];
-          if (destination == current) return;
-          // `go`, not `push`: tabs are peers, and pushing would build a back stack of
-          // tab visits that the system Back button then walks in reverse — a senior user
-          // pressing Back four times to leave the app is the failure this avoids.
-          context.go(destination.route);
-        },
+      // Measured and published so FND-4's affordance can sit clear of it (`WN-098`).
+      // The affordance is mounted above the Navigator and cannot see a bar a route puts
+      // below it, so the bar reports its own height upwards instead.
+      bottomNavigationBar: QBottomObstructionReporter(
+        child: QNavBar(
+          destinations: destinationsOf(l10n),
+          selectedIndex: index,
+          onDestinationSelected: (int selected) {
+            final NavDestination destination =
+                RouteRegistry.navigationOrder[selected];
+            if (destination == current) return;
+            // `go`, not `push`: tabs are peers, and pushing would build a back stack of
+            // tab visits that the system Back button then walks in reverse — a senior user
+            // pressing Back four times to leave the app is the failure this avoids.
+            context.go(destination.route);
+          },
+        ),
       ),
     );
   }

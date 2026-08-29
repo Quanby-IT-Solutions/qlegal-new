@@ -4513,3 +4513,56 @@ affordance at all on onboarding screens 1–10, while SF-27 requires one everywh
 forbids hiding it. Bottom-right was submitted for DSG-1 approval and has never been answered.
 The collision is fixed either way — but if the Client wants it moved, that decision is still
 open and this is the moment to take it.
+
+---
+
+## WN-098 — the affordance was sitting on the navigation bar
+
+`WN-097` fixed the screens that lay themselves out. The report came back: still blocking, and
+specifically **on the screens inside the app after sign-in**.
+
+Measured, on a 375×667 screen:
+
+```
+affordance : (166, 603) → (359, 651)
+navigation : (  0, 524) → (375, 667)
+overlaps   : true
+```
+
+The affordance was sitting across the right half of NAV-1's navigation bar — two or three
+tabs, on every screen in the app.
+
+**`WN-097`'s fix could not reach this.** That one adds the gutter to the bottom inset of the
+`MediaQuery` the route receives, which every screen picks up through its `SafeArea`. A
+navigation bar is a `Scaffold.bottomNavigationBar`: outside the body, outside the `SafeArea`,
+and therefore outside the reservation entirely.
+
+**The obstruction is published upwards.** Being mounted above the Navigator is what lets the
+affordance float over modals, camera capture and the video session (FR-SUP-01) — and it is
+exactly why it cannot see what a route puts beneath it. So the shell measures its own bar and
+reports the height into a provider; `SupportScope` lifts the affordance by that much. Zero on
+every onboarding and auth screen, because nothing there reports.
+
+Measured, not assumed: **a constant would have been wrong.** The bar is 143pt here, and its
+height moves with the text scale and the device's safe-area inset, so the value has to come
+from the laid-out widget rather than from a number in the source.
+
+### Two Riverpod lifecycle traps, both worth recording
+
+**`ref` is unusable in `dispose`.** Reading the notifier there throws, so it is captured in
+`didChangeDependencies` while the widget is alive. The provider is `keepAlive` at app scope, so
+the captured reference outlives the widget safely.
+
+**A post-frame callback outlives the container.** The first version cleared the obstruction from
+`addPostFrameCallback` in `dispose`, which threw `UnmountedRefException` — in a test the
+container is torn down before the frame; in an app it is a write to a scope that may already be
+gone. Clearing synchronously in `dispose` is correct because the container is alive by
+construction at that moment.
+
+### What this says about the position
+
+Two rounds of collisions, in the two places a mobile app conventionally puts things: the bottom
+of a scrolling screen, and the tab bar. That is not bad luck — bottom-right is the busiest
+corner of a phone screen, and `WN-017` records that this placement was **submitted for DSG-1
+approval and never answered**. The collisions are fixed; the question of whether the affordance
+belongs there at all is still open, and each round of this is evidence for answering it.

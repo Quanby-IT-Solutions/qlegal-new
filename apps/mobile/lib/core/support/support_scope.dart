@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/support/bottom_obstruction.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/support/support_controller.dart';
 import 'package:mobile/core/support/support_sheet.dart';
@@ -121,7 +122,15 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
         if (!_isSheetOpen)
           Positioned(
             right: AppSpacing.md,
-            bottom: proactive ? AppSpacing.huge * 2 : AppSpacing.md,
+            // **Lifted clear of whatever the route put below it** (`WN-098`). Being mounted
+            // above the Navigator is what lets this float over modals and camera capture,
+            // and it is also why it cannot see NAV-1's navigation bar — a
+            // `Scaffold.bottomNavigationBar` sits outside the body and outside the
+            // `SafeArea` the gutter reservation works through. The shell reports its height
+            // upwards; this is zero on every screen that has no such bar.
+            bottom:
+                (proactive ? AppSpacing.huge * 2 : AppSpacing.md) +
+                ref.watch(bottomObstructionProvider),
             child: _SupportButton(onPressed: () => _open('persistent_button')),
           ),
 
