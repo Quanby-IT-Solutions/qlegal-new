@@ -35,12 +35,21 @@ Future<Dio> createDio(
   /// narrow purpose (a test, a probe) need not carry the whole auth layer.
   MfaChallengeInterceptor? mfaChallenge,
 }) async {
-  // Better Auth performs CSRF validation on POST requests by checking
-  // the Origin header against its trustedOrigins list. Native mobile
-  // HTTP clients don't send an Origin header by default, so we set one
-  // explicitly to the backend's own address (already trusted).
-  final backendOrigin = Uri.parse(ApiConstants.baseUrl).origin;
-
+  // **No `Origin` header.** This used to send the backend's own address, on the stated
+  // premise that it was "already trusted". It is not: Better Auth trusts `baseURL` plus
+  // `BETTER_AUTH_TRUSTED_ORIGINS`, and in this deployment those are the *web* app's origins
+  // — `:3001` and `:3000` — while the API answers on `:3080`. The header was therefore an
+  // untrusted origin on every request, and `INVALID_ORIGIN` is what a user saw when a route
+  // happened to check it (`WN-102`).
+  //
+  // A native client has no origin to send. Origin exists so a server can tell which *page*
+  // made a request, which is a browser concept; CSRF is a browser attack, and this client
+  // carries a bearer token rather than an ambient cookie, so there is nothing for a
+  // third-party page to ride. Sending nothing is both correct and what every route was
+  // verified against.
+  //
+  // It would have failed hardest in production, where the API and the web app are
+  // genuinely different hosts and no accident of local configuration hides it.
   final dio = Dio(
     BaseOptions(
       baseUrl: ApiConstants.baseUrl,
@@ -49,7 +58,6 @@ Future<Dio> createDio(
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'Origin': backendOrigin,
       },
     ),
   );

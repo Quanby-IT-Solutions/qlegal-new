@@ -4716,3 +4716,52 @@ server sent 422. Here, no test existed at all and the route had been renamed und
 
 Both were found the same way — by calling the running backend and reading what came back. A
 contract with a server is not verified by a test that mocks the server's half of it.
+
+---
+
+## WN-102 — the client announced an origin the server does not trust
+
+`WN-101` fixed the route. The report came back: still cannot reset. The backend log carried
+the reason, and it was not the route:
+
+```
+ERROR [Better Auth]: Invalid origin: http://localhost:3080
+[better-auth] API error: Invalid origin  { code: 'INVALID_ORIGIN', statusCode: 403 }
+```
+
+`api_client.dart` set an `Origin` header on every request, explaining itself as:
+
+> Native mobile HTTP clients don't send an Origin header by default, so we set one
+> explicitly to the backend's own address (**already trusted**).
+
+**It was not trusted.** Better Auth trusts `baseURL` plus `BETTER_AUTH_TRUSTED_ORIGINS`, and
+in this deployment those are `http://localhost:3001` and `http://localhost:3000` — the *web*
+app. The API answers on `:3080`, which appears in neither. The client was declaring an
+untrusted origin on every request it made.
+
+**A native client has no origin to declare.** `Origin` exists so a server can tell which
+*page* issued a request; that is a browser concept. CSRF is a browser attack, and this client
+carries a bearer token rather than an ambient cookie, so there is nothing for a third-party
+page to ride. The header is now absent — which is also the shape every route was verified
+against.
+
+### Where this was heading
+
+It survived locally because Better Auth only enforces the check on some routes, so most calls
+happened to pass with an untrusted origin. **Production is where it would have bitten
+properly**: the API and the web app are genuinely different hosts there, `trustedOrigins` names
+the web app, and every request would have carried an origin belonging to neither. Nothing about
+the local set-up would have predicted it, because locally everything is `localhost` and only
+the port differs.
+
+### Three routes, three verifications, one method
+
+`WN-100` (a duplicate is 422, not the 409 I assumed), `WN-101` (the route was renamed and
+nothing asserted the path), and this one all came from the same place: **the client's belief
+about the server, written down once and never checked against the server.** All three were
+found by calling the running backend and reading the answer — and in this case by reading the
+backend's log, which had been saying `INVALID_ORIGIN` plainly the whole time.
+
+The comment is the artefact worth noticing. It did not merely fail to check its claim; it
+stated the claim as settled — "already trusted" — which is the form that stops the next person
+checking either.
