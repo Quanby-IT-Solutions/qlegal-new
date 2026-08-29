@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/text_scale/app_text_scale.dart';
 import 'package:mobile/core/text_scale/text_scale_control.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -31,6 +32,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onHapticChanged,
     required this.onSoundChanged,
     this.accountName,
+    this.accountEmail,
   });
 
   final String releaseVersion;
@@ -40,6 +42,11 @@ class SettingsScreen extends StatelessWidget {
   /// Null whenever the account's name cannot be read — which is today, always. The card
   /// falls back to a neutral heading rather than inventing one (`WN-057`).
   final String? accountName;
+
+  /// The address the account is anchored to. Null until WIR-11's profile has loaded, and
+  /// then simply omitted — an account is recognisable by its name alone, and a placeholder
+  /// where an address goes is worse than a gap.
+  final String? accountEmail;
 
   final VoidCallback onLanguage;
   final VoidCallback onNotifications;
@@ -84,6 +91,7 @@ class SettingsScreen extends StatelessWidget {
 
                 _ProfileCard(
                   name: accountName ?? l10n.setProfileNameUnavailable,
+                  email: accountEmail,
                   isVerified: isVerified,
                   onVerify: onVerifyIdentity,
                 ),
@@ -179,10 +187,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xl),
 
-                QButton.destructive(
-                  label: l10n.setSignOut,
-                  onPressed: onSignOut,
-                  analyticsAction: 'settings_sign_out',
+                // **A centred text action, as `mock_settings.png` draws it.** Sign-out was a
+                // filled destructive block, which gave the heaviest control on the screen to
+                // the one action a user is least often here to take — and destructive
+                // styling belongs to things that cannot be undone, which this can: signing
+                // back in restores everything the confirmation dialog warned about.
+                //
+                // The confirmation itself is unchanged, so the safeguard is where it always
+                // was: in the dialog, not in the colour.
+                Center(
+                  child: QButton.tertiary(
+                    label: l10n.setSignOut,
+                    onPressed: onSignOut,
+                    analyticsAction: 'settings_sign_out',
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
               ],
@@ -224,13 +242,36 @@ class _SectionHeading extends StatelessWidget {
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({
     required this.name,
+    required this.email,
     required this.isVerified,
     required this.onVerify,
   });
 
   final String name;
+
+  /// The address the account is anchored to, or `null` when it is not known yet.
+  final String? email;
+
   final bool isVerified;
   final VoidCallback onVerify;
+
+  /// Up to two initials, for the avatar.
+  ///
+  /// **Not `name[0]`.** A single letter is a weaker cue than two, and a name whose first
+  /// character is a space or a diacritic-carrying letter still has to come out right — so
+  /// the parts are split and trimmed rather than indexed into. Empty when there is nothing
+  /// to take, and the avatar falls back to a person glyph rather than a blank circle.
+  String get _initials {
+    final List<String> parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((String part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '';
+    if (parts.length == 1) return parts.first.characters.first.toUpperCase();
+    return (parts.first.characters.first + parts.last.characters.first)
+        .toUpperCase();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -239,29 +280,97 @@ class _ProfileCard extends StatelessWidget {
     final String state = isVerified
         ? l10n.setProfileVerified
         : l10n.setProfileUnverified;
+    final String initials = _initials;
 
     return QCard(
-      semanticLabel: '$name. $state',
+      semanticLabel: <String?>[name, email, state].nonNulls.join('. '),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(
-                isVerified
-                    ? Icons.verified_user_outlined
-                    : Icons.person_outline,
-                color: theme.colorScheme.onSurfaceVariant,
+              // The avatar `mock_settings.png` draws: initials on a tinted disc. It carries
+              // no information the text does not, so it is excluded from semantics — a
+              // screen reader should hear the name once, not the name and then its first
+              // two letters.
+              ExcludeSemantics(
+                child: CircleAvatar(
+                  radius: AppSizing.iconLg,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: initials.isEmpty
+                      ? Icon(
+                          Icons.person_outline,
+                          color: theme.colorScheme.primary,
+                        )
+                      : Text(
+                          initials,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(name, style: theme.textTheme.titleMedium),
+                    Text(
+                      name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                     const SizedBox(height: AppSpacing.xxs),
-                    // Words and an icon, never the tick alone (SF-07).
-                    Text(state, style: theme.textTheme.bodyMedium),
+                    // **Wraps rather than sits in a Row.** The mock puts the address and
+                    // the state on one line with a separator; at 200% text scale, or with
+                    // a long address, a Row would overflow — which is the defect `WN-097`
+                    // found on the sign-in screen.
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
+                      children: <Widget>[
+                        if (email != null)
+                          Text(
+                            email!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        // Words and a colour, never the colour alone (SF-07) — and the
+                        // icon carries it for anyone who cannot see the green.
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              isVerified
+                                  ? Icons.verified_outlined
+                                  : Icons.info_outline,
+                              size: AppSizing.iconSm,
+                              color: isVerified
+                                  ? context.semanticColors.success
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: AppSpacing.xxs),
+                            // **Flexible, not bare.** A `Row` hands unbounded width to a
+                            // non-flex child, so a longer state word — or the same word at
+                            // 200% — overflowed by 38pt. The same defect `WN-097` found on
+                            // the sign-in screen, in the same shape.
+                            Flexible(
+                              child: Text(
+                                state,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: isVerified
+                                      ? context.semanticColors.success
+                                      : theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -306,13 +415,25 @@ class _NavigationRow extends StatelessWidget {
       semanticLabel: subtitle == null ? title : '$title. $subtitle',
       child: Row(
         children: <Widget>[
-          Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+          // The tinted plate `mock_settings.png` draws, and the same treatment
+          // `QOptionTile` already uses — reached for rather than reinvented, so a row here
+          // and a tile elsewhere cannot drift apart. A bare glyph on a white card reads as
+          // decoration; a plate reads as the row's subject.
+          _RowIcon(icon),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(title, style: theme.textTheme.titleMedium),
+                Text(
+                  title,
+                  // Bolder than the subtitle beneath it. The mock leans on weight rather
+                  // than size for the hierarchy, which survives 200% text scale where a
+                  // size step would collapse.
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 if (subtitle != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
@@ -328,6 +449,35 @@ class _NavigationRow extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
           Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
         ],
+      ),
+    );
+  }
+}
+
+/// The tinted plate behind a settings row's icon (`mock_settings.png`).
+///
+/// Its own widget so the profile avatar and every row share one shape, and so a future row
+/// cannot quietly use a different corner radius.
+class _RowIcon extends StatelessWidget {
+  const _RowIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: AppRadius.mdAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        child: Icon(
+          icon,
+          size: AppSizing.iconMd,
+          color: theme.colorScheme.primary,
+        ),
       ),
     );
   }

@@ -135,6 +135,7 @@ class SettingsRoute extends ConsumerWidget {
       // draws as its neutral heading rather than as an error: a name that did not load is
       // not a reason to interrupt someone changing their text size.
       accountName: ref.watch(currentProfileProvider).value?.name,
+      accountEmail: ref.watch(currentProfileProvider).value?.email,
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,
