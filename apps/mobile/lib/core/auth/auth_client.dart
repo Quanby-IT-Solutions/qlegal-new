@@ -38,6 +38,14 @@ abstract interface class AuthClient {
   /// must be exchangeable for a session or the sequencing rule that puts AUTH-1 before
   /// ONB-6 has nothing to deliver.
   Future<Session> exchangeEmailVerification(String verificationToken);
+
+  /// Issues a session from a Google id token (WIR-26).
+  ///
+  /// The token is minted by the platform SDK for the **web** client id, which is the
+  /// audience the server verifies against — see `AppConfig.googleServerClientId`. Better
+  /// Auth links it to an existing account with the same address rather than creating a
+  /// second one.
+  Future<Session> exchangeGoogleIdToken(String idToken);
 }
 
 /// The shipped client: refuses, in a way the shell can render (INT-02 unavailable).
@@ -70,4 +78,7 @@ class UnavailableAuthClient implements AuthClient {
   @override
   Future<Session> exchangeEmailVerification(String verificationToken) async =>
       _unavailable();
+
+  @override
+  Future<Session> exchangeGoogleIdToken(String idToken) async => _unavailable();
 }

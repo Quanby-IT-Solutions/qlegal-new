@@ -922,6 +922,13 @@ class AppL10nEn extends AppL10n {
       'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
 
   @override
+  String get signInWithGoogle => 'Continue with Google';
+
+  @override
+  String get signInWithGoogleUnavailable =>
+      'We couldn\'t sign you in with Google just then. Please try again, or use your email.';
+
+  @override
   String get signInWithCodeEntry => 'Email me a sign-in code';
 
   @override
@@ -3886,8 +3893,14 @@ class AppL10nEnXa extends AppL10nEn {
       '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
-  String get signInWithCodeEntry =>
-      '«Émáîl mé á šîğñ-îñ çôðé ng ang salamat po»';
+  String get signInWithGoogle => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';
+
+  @override
+  String get signInWithGoogleUnavailable =>
+      '«Ŵé çôûļðñ\'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signInWithCodeEntry => '«Émáîļ mé á šîğñ-îñ çôðé ng ang mga»';
 
   @override
   String get recoveryEntry => '«Çáñ\'ţ ğéţ îñ? ng ang»';
@@ -5075,19 +5088,19 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidLobbyGoogleRequiredTitle =>
-      '«Ýôû\'ll ñééð ţô šîğñ îñ wîţh Ğôôğlé fîršţ ng ang salamat po»';
+      '«Ÿôû\'ļļ ñééð ţô šîğñ îñ ŵîţĥ Ğôôğļé fîřšţ ng ang mga sa ay»';
 
   @override
   String get vidLobbyGoogleRequiredBody =>
-      '«Ţô ĵôîñ áš á ğûéšţ, ýôûr áççôûñţ ñééðš ţô ৠçôññéçţéð ţô Ğôôğlé. Ğéţ îñ ţôûçh áñð wé\'ll hélþ ýôû šéţ ţháţ ûþ ৠfôré ýôûr šéššîôñ. ng ang salamat po naman»';
+      '«Ţô ĵôîñ áš á ğûéšţ, ÿôûř áççôûñţ ñééðš ţô bé çôññéçţéð ţô Ğôôğļé. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ĥéļp ÿôû šéţ ţĥáţ ûp béfôřé ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get vidLobbyGateBlockedTitle =>
-      '«Wé çáñ\'ţ léţ ýôû îñţô ţhîš šéššîôñ ng ang salamat»';
+      '«Ŵé çáñ\'ţ ļéţ ÿôû îñţô ţĥîš šéššîôñ ng ang mga sa»';
 
   @override
   String get vidLobbyGateBlockedBody =>
-      '«Šôméţhîñğ ábôûţ ţhîš šéššîôñ méáñš wé çáñ\'ţ léţ ýôû îñ rîğhţ ñôw. Ğéţ îñ ţôûçh áñð wé\'ll šôrţ îţ ôûţ wîţh ýôû. ng ang salamat po naman»';
+      '«Šôméţĥîñğ ábôûţ ţĥîš šéššîôñ méáñš ŵé çáñ\'ţ ļéţ ÿôû îñ řîğĥţ ñôŵ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get vidLobbyUnavailableTitle =>

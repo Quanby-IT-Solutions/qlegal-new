@@ -373,13 +373,19 @@ void main() {
       );
       final OnboardingProgressStore store = OnboardingProgressStore(vault);
 
+      // **Relative to now, not a fixed date.** `InterruptedAction.lifetime` is one day and
+      // the racing read below takes no `now`, so it judges freshness by the wall clock. A
+      // hardcoded `startedAt` is therefore fresh on the day it is written and expired
+      // afterwards — at which point the racing read deletes the record as stale and this
+      // test fails for the calendar rather than for the race it exists to check. It did:
+      // the original fixture was `2026-08-28`, and the suite began failing under load on
+      // the 29th (`WN-091`).
+      final DateTime startedAt = DateTime.now();
+
       final Future<InterruptedAction?> racingRead = store
           .readInterruptedAction();
       await store.saveInterruptedAction(
-        InterruptedAction(
-          route: '/request/new',
-          startedAt: DateTime.utc(2026, 8, 28),
-        ),
+        InterruptedAction(route: '/request/new', startedAt: startedAt),
       );
       // What the overlapping read returns depends on which side of the write it lands,
       // and either answer is legitimate. What must never happen is the read taking the
@@ -387,9 +393,7 @@ void main() {
       await racingRead;
 
       expect(
-        (await store.readInterruptedAction(
-          now: DateTime.utc(2026, 8, 28),
-        ))?.route,
+        (await store.readInterruptedAction())?.route,
         '/request/new',
         reason: 'the write must survive a read that overlapped it',
       );

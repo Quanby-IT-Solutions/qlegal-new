@@ -20,6 +20,9 @@ class ApiConstants {
   static String get signIn => '$versionedUrl/auth/sign-in/email';
   static String get signUp => '$versionedUrl/auth/sign-up/email';
   static String get signOut => '$versionedUrl/auth/sign-out';
+
+  /// Native social sign-in (WIR-26). Takes a platform-minted id token, not a redirect.
+  static String get signInSocial => '$versionedUrl/auth/sign-in/social';
   static String get getSession => '$versionedUrl/auth/get-session';
 
   // Todo endpoints (NestJS - oRPC)

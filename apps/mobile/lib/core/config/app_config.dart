@@ -82,6 +82,38 @@ class AppConfig {
     defaultValue: '1',
   );
 
+  /// The **web** OAuth client id, passed to Google as `serverClientId` (WIR-26).
+  ///
+  /// This is the audience the backend verifies the id token against, so it is the same
+  /// value `GOOGLE_CLIENT_ID` holds on the server — deliberately, because a token minted
+  /// for a different audience is one Better Auth will reject.
+  ///
+  /// **A client id is public and a client secret is not.** This one appears in every web
+  /// page that offers Google sign-in; only `GOOGLE_CLIENT_SECRET` is a secret, and it stays
+  /// on the server. So this belongs here under TS-08 while the secret never could.
+  static const String googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  /// The **iOS** OAuth client id (WIR-26).
+  ///
+  /// A separate client from the web one, and iOS will not sign in without it. It also has
+  /// to appear reversed as a URL scheme in `Info.plist`, which is a build-time file rather
+  /// than a dart-define — so this constant being set is necessary and not sufficient. See
+  /// `config/README.md`.
+  static const String googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+    defaultValue: '',
+  );
+
+  /// Whether Google sign-in can succeed on this build.
+  ///
+  /// **The control is not drawn when this is false.** A sign-in button that cannot work is
+  /// the defect `WN-089` removed from this very screen; an unconfigured build simply does
+  /// not offer the option.
+  static bool get isGoogleSignInConfigured => googleServerClientId.isNotEmpty;
+
   static bool get isProduction => environment == 'production';
   static bool get isDevelopment => environment == 'development';
 }

@@ -58,8 +58,7 @@ class _SignInCodeRouteState extends ConsumerState<SignInCodeRoute> {
   /// tested widget a second shape.
   MfaChallenge _challengeFrom(EmailVerificationStatus status) => MfaChallenge(
     expiresAt:
-        status.expiresAt ??
-        DateTime.now().add(OtpEmailVerifier.codeLifetime),
+        status.expiresAt ?? DateTime.now().add(OtpEmailVerifier.codeLifetime),
     resendAvailableAt: status.resendAvailableAt ?? DateTime.now(),
   );
 

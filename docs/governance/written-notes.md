@@ -4145,3 +4145,55 @@ web client id.
 Building the button before those exist would put a control on the sign-in screen that cannot
 succeed — the same defect `WN-089` has just finished removing from the same screen. So the code
 waits, and the ask is written down instead (`BEN-7` / `WIR-26`).
+
+---
+
+## WN-091 — three commits reported green that were not, and the date bomb underneath
+
+Two separate failures of method, found together while wiring WIR-26.
+
+### 1. `| tail` swallowed every exit code
+
+Every verify run this session was invoked as `pnpm --filter @repo/mobile verify 2>&1 | tail -20`.
+**A pipeline exits with the status of its last command**, so what was being read as "exit 0"
+was `tail` succeeding at printing lines. It says nothing whatever about the twenty-four gates
+upstream of it.
+
+Three commits were reported as verified on that basis and were not:
+
+* `e7367287` (BEN-6) — `http_email_registrar.dart` caught a `DioException` directly. FND-6's
+  shell gate exists to keep protocol errors mapped in exactly one place (FR-GEN-05), and a
+  second unwrapper is a second thing that can disagree with the first. The duplicate check it
+  was doing there was dead code anyway: BEN-6 reports a duplicate as a **200** carrying
+  `already_registered`, which is what makes ONB-5 AC 3's "never a bare error" a property of the
+  contract rather than of a client's error parsing.
+* `c14c9165` (WN-089) — `/login/code` was never added to the FR-NAV-07 route registry, so the
+  new screen had no help topic and was invisible to SUP-1 and to the AC-F-06 audit.
+* `a9553c2b` (WN-090) — the pseudo-locale entries were hand-written rather than produced by
+  `l10n:pseudo`, so AC-A-13 would have been checked against content the generator did not make.
+
+None of these were caught by reading output, because in each case the *last twenty lines*
+looked like a successful run. The gates were doing their job perfectly; nobody was listening.
+
+**Every check is now run as `cmd > log 2>&1; echo $?`** and the status is read from `$?`, not
+from what the tail happened to print.
+
+### 2. A test that was fine until the calendar moved
+
+With the exit code finally visible, one test failed under full-suite load and passed in
+isolation: `ONB11-T05` — "a read that finds nothing does not delete a concurrent write".
+
+It was not flaky in the usual sense, and it was not caused by the change under test. The
+fixture wrote `startedAt: DateTime.utc(2026, 8, 28)`, and `InterruptedAction.lifetime` is
+**one day**. The racing read in that test deliberately passes no `now`, so it judges freshness
+against the wall clock — which meant the record was fresh on the day the test was written and
+**expired from the 29th onwards**. Once expired, the racing read did exactly what it is
+supposed to do to a stale record: deleted it. The write vanished and the assertion failed.
+
+Load was only the trigger for *which side of the write* the read landed on. The bomb was the
+date.
+
+Fixed by making the fixture relative to now, which is what the test always meant: it exists to
+prove the write survives the race, not to prove anything about August. **A fixed date in a
+test whose subject has a relative lifetime is a test with an expiry date**, and it fails long
+after the person who wrote it has moved on.

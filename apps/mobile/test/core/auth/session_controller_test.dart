@@ -294,6 +294,13 @@ void main() {
 
 class _RecordingClient implements AuthClient {
   final List<String> calls = <String>[];
+
+  @override
+  Future<Session> exchangeGoogleIdToken(String idToken) async {
+    calls.add('exchangeGoogleIdToken');
+    return _answer();
+  }
+
   bool shouldFail = false;
   Session? nextSession;
 

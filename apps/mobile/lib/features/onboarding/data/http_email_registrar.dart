@@ -42,27 +42,17 @@ class HttpEmailRegistrar implements EmailRegistrar {
       }
       return const EmailSubmission.accepted();
     } on Object catch (error) {
-      // A duplicate must never reach the error surface (AC 3). This route reports one as a
-      // 200 with a status, so reaching here means something else — but the check stays,
-      // because Better Auth's own duplicate signal could surface through a future transport
-      // and `DuplicateAccountSignal` is the one place that knows what one looks like.
-      if (_looksLikeDuplicate(error)) {
-        return EmailSubmission.alreadyRegistered(email);
-      }
+      // **Only the shell's typed failure is read here.** FND-6 maps every protocol error
+      // once, at the boundary, and a second place that unwraps a `DioException` is a second
+      // place that can disagree with it (FR-GEN-05 — the gate enforces this).
+      //
+      // Nothing is lost: a duplicate never arrives as an error. BEN-6 reports it as a 200
+      // carrying `already_registered`, precisely so that ONB-5 AC 3's "never a bare error"
+      // is a property of the contract rather than of a client's error parsing.
       final QFailure? failure = failureOf(error);
       return EmailSubmission.failed(
         failure ?? FailureMapper.of(FailureKind.unknown),
       );
     }
-  }
-
-  bool _looksLikeDuplicate(Object error) {
-    if (error is! DioException) return false;
-    final Object? body = error.response?.data;
-    if (body is! Map<String, Object?>) return false;
-    return DuplicateAccountSignal.matches(
-      errorCode: body['code']?.toString(),
-      message: body['message']?.toString(),
-    );
   }
 }

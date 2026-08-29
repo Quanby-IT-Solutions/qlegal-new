@@ -17,7 +17,8 @@ part 'your_email_route.g.dart';
 /// This was the last refusing seam on the critical path: it returned `FailureKind.unknown`
 /// for every address, so no user had ever reached Annex A screen 6.
 @Riverpod(keepAlive: true)
-EmailRegistrar emailRegistrar(Ref ref) => HttpEmailRegistrar(ref.watch(dioProvider));
+EmailRegistrar emailRegistrar(Ref ref) =>
+    HttpEmailRegistrar(ref.watch(dioProvider));
 
 /// Wires [YourEmailScreen] to FND-6's draft store and the registrar.
 class YourEmailRoute extends ConsumerStatefulWidget {

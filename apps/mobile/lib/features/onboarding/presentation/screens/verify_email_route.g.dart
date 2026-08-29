@@ -133,7 +133,7 @@ final class OnboardingEmailVerifierProvider
 }
 
 String _$onboardingEmailVerifierHash() =>
-    r'9ca0e70b5944ad4185baa67440757b78ad17c164';
+    r'd5fe924e0892de2e73f34ddae22e4f681de0ed0f';
 
 /// Opens the device's mail app.
 ///

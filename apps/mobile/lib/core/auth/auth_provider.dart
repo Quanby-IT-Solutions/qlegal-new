@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
+import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/http_mfa_client.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
@@ -11,6 +12,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/auth/session_controller.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
+import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -128,6 +130,17 @@ bool hasValidSession(Ref ref) {
 }
 
 /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+/// Google identity (WIR-26).
+///
+/// **Bound to the refusing implementation when the build is not configured**, which is the
+/// same condition under which the sign-in control is not drawn. The two are kept in step by
+/// reading one flag rather than two.
+@Riverpod(keepAlive: true)
+GoogleIdentityProvider googleIdentityProvider(Ref ref) =>
+    AppConfig.isGoogleSignInConfigured
+    ? PlatformGoogleIdentityProvider()
+    : const UnavailableGoogleIdentityProvider();
+
 @Riverpod(keepAlive: true)
 BiometricAuthenticator biometricAuthenticator(Ref ref) =>
     const UnavailableBiometricAuthenticator();

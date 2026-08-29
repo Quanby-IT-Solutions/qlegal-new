@@ -82,7 +82,9 @@ class OtpEmailVerifier implements EmailVerifier {
         throw FailureMapper.of(FailureKind.server);
       }
 
-      final Session session = await _authClient.exchangeEmailVerification(token);
+      final Session session = await _authClient.exchangeEmailVerification(
+        token,
+      );
       await _onSession(session);
       return true;
     } on Object catch (error) {

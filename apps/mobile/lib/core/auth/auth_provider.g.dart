@@ -494,11 +494,75 @@ final class HasValidSessionProvider
 String _$hasValidSessionHash() => r'a9447a9b3f147b604b320919f71806c96ce74cb4';
 
 /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+/// Google identity (WIR-26).
+///
+/// **Bound to the refusing implementation when the build is not configured**, which is the
+/// same condition under which the sign-in control is not drawn. The two are kept in step by
+/// reading one flag rather than two.
+
+@ProviderFor(googleIdentityProvider)
+const googleIdentityProviderProvider = GoogleIdentityProviderProvider._();
+
+/// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+/// Google identity (WIR-26).
+///
+/// **Bound to the refusing implementation when the build is not configured**, which is the
+/// same condition under which the sign-in control is not drawn. The two are kept in step by
+/// reading one flag rather than two.
+
+final class GoogleIdentityProviderProvider
+    extends
+        $FunctionalProvider<
+          GoogleIdentityProvider,
+          GoogleIdentityProvider,
+          GoogleIdentityProvider
+        >
+    with $Provider<GoogleIdentityProvider> {
+  /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
+  /// Google identity (WIR-26).
+  ///
+  /// **Bound to the refusing implementation when the build is not configured**, which is the
+  /// same condition under which the sign-in control is not drawn. The two are kept in step by
+  /// reading one flag rather than two.
+  const GoogleIdentityProviderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'googleIdentityProviderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$googleIdentityProviderHash();
+
+  @$internal
+  @override
+  $ProviderElement<GoogleIdentityProvider> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  GoogleIdentityProvider create(Ref ref) {
+    return googleIdentityProvider(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(GoogleIdentityProvider value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<GoogleIdentityProvider>(value),
+    );
+  }
+}
+
+String _$googleIdentityProviderHash() =>
+    r'858e142e97735e7f2a813d464219c543c460975f';
 
 @ProviderFor(biometricAuthenticator)
 const biometricAuthenticatorProvider = BiometricAuthenticatorProvider._();
-
-/// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
 
 final class BiometricAuthenticatorProvider
     extends
@@ -508,7 +572,6 @@ final class BiometricAuthenticatorProvider
           BiometricAuthenticator
         >
     with $Provider<BiometricAuthenticator> {
-  /// The platform biometric call. Unimplemented until a plugin is chosen (FR-AU-06).
   const BiometricAuthenticatorProvider._()
     : super(
         from: null,

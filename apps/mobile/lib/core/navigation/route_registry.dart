@@ -195,6 +195,15 @@ class RouteRegistry {
       isFullScreen: true,
     ),
     AppRoute(
+      name: 'login_code',
+      path: AppRoutes.loginCode,
+      gate: RouteGate.open,
+      // Same topic as the password door: from the user's side these are two ways through
+      // one screen, not two subjects (`WN-089`).
+      helpTopic: 'signing_in',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'recovery',
       path: AppRoutes.recovery,
       gate: RouteGate.open,

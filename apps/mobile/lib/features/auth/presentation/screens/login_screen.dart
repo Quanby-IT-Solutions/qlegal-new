@@ -1,6 +1,9 @@
 import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/auth/google_identity.dart';
+import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -29,9 +32,52 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final _emailController = TextEditingController(text: widget.initialEmail);
+  late final _emailController = TextEditingController(
+    text: widget.initialEmail,
+  );
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _busyWithGoogle = false;
+
+  /// Signs in with Google, or says nothing at all when the user backs out.
+  ///
+  /// **Cancelling is silent by design.** Opening the account sheet and changing your mind
+  /// is an ordinary thing to do; reporting it as an error would tell the user something
+  /// went wrong when nothing did.
+  Future<void> _handleGoogleSignIn() async {
+    setState(() => _busyWithGoogle = true);
+    final GoogleIdentity identity = await ref
+        .read(googleIdentityProviderProvider)
+        .identify();
+    if (!mounted) return;
+
+    switch (identity) {
+      case GoogleIdentityCancelled():
+        setState(() => _busyWithGoogle = false);
+      case GoogleIdentityUnavailable():
+        setState(() => _busyWithGoogle = false);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
+        );
+      case GoogleIdentityToken(:final String idToken):
+        try {
+          final Session session = await ref
+              .read(authClientProvider)
+              .exchangeGoogleIdToken(idToken);
+          await ref.read(sessionControllerProvider).adopt(session);
+          if (!mounted) return;
+          setState(() => _busyWithGoogle = false);
+          context.go(AppRoutes.home);
+        } on Object {
+          if (!mounted) return;
+          setState(() => _busyWithGoogle = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
+          );
+        }
+    }
+  }
 
   @override
   void dispose() {
@@ -193,6 +239,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     isLoading: isLoading,
                     child: const Text('Sign In'),
                   ),
+                  // WIR-26 — Google sign-in, **only when this build is configured**.
+                  //
+                  // Not a convenience: the backend refuses a guest without a linked Google
+                  // account before they may join a notarial session (`WN-090`), so for a
+                  // guest this is the way in rather than a shortcut. An unconfigured build
+                  // draws nothing — a control that cannot succeed is the defect `WN-089`
+                  // removed from this same screen.
+                  if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      onPressed: _busyWithGoogle ? null : _handleGoogleSignIn,
+                      isLoading: _busyWithGoogle,
+                      child: Text(context.l10n.signInWithGoogle),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
                   // **The way in for an account that has no password** (`WN-089`).
                   //

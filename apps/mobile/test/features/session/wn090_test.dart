@@ -79,15 +79,16 @@ void main() {
   });
 
   group('WN090-T03 — INT-04 keeps its own words', () {
-    testWidgets('no gate means the provider is unwired, which is a different thing', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(lobby());
-      await tester.pump();
+    testWidgets(
+      'no gate means the provider is unwired, which is a different thing',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(lobby());
+        await tester.pump();
 
-      expect(find.textContaining("isn't finished yet"), findsOneWidget);
-      expect(find.text("We can't let you into this session"), findsNothing);
-    });
+        expect(find.textContaining("isn't finished yet"), findsOneWidget);
+        expect(find.text("We can't let you into this session"), findsNothing);
+      },
+    );
   });
 
   group('WN090-T04 — every refusal still offers a person (SF-26)', () {

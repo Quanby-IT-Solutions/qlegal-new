@@ -99,6 +99,21 @@ class HttpAuthClient implements AuthClient {
     return _sessionFrom(response, fallbackToken: verificationToken);
   }
 
+  @override
+  Future<Session> exchangeGoogleIdToken(String idToken) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      ApiConstants.signInSocial,
+      data: <String, Object?>{
+        'provider': 'google',
+        // **Nested, because Better Auth distinguishes it from the redirect flow.** A bare
+        // `idToken` string is read as a request to start the browser dance, which a native
+        // client cannot complete.
+        'idToken': <String, String>{'token': idToken},
+      },
+    );
+    return _sessionFrom(response);
+  }
+
   /// Builds a [Session] from a response, or throws a typed failure.
   ///
   /// The token comes from the **header**, not the body: that is where the bearer plugin

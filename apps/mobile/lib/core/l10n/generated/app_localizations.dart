@@ -1698,6 +1698,18 @@ abstract class AppL10n {
   /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
   String get mfaUnavailableBody;
 
+  /// WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get signInWithGoogle;
+
+  /// WIR-26 / SF-26 — names the alternative rather than leaving the user with a failed action and nothing else.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
+  String get signInWithGoogleUnavailable;
+
   /// WN-089 — the way in for an account created passwordlessly by BEN-6, which has no password to type. Says what will happen rather than naming the mechanism: 'one-time passcode' is jargon to the user this app is written for (SF-19).
   ///
   /// In en, this message translates to:

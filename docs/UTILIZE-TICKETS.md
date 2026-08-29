@@ -72,7 +72,7 @@ They need nothing from anyone.
 | 23 | **BEN-3** Data-subject rights and consent records → **WIR-22** | |
 | 24 | **BEN-4** Minimum app version → **WIR-23** | |
 | 25 | **BEN-5** Resumable upload → **WIR-24** | |
-| 27 | **BEN-7** Google OAuth clients for iOS and Android → **WIR-26** | **Blocked on the Client, not on code.** A guest cannot join a notarial session without a linked Google account, and the phone has no way to link one (`WN-090`). |
+| 27 | **BEN-7** Google OAuth clients for iOS and Android → **WIR-26** | **Client code is built and gated; the OAuth clients are outstanding.** The web client id is configured and the backend now enables Google sign-in; iOS and Android clients are still to be created, and the control is not drawn until they are (`WN-090`). |
 | 26 | **BEN-6** Onboarding account creation → **WIR-25** | **Done.** Was sequenced first within this wave: until it landed no user reached Annex A screen 6, so every ticket behind onboarding was theoretical. Closed by registering `emailOTP` rather than by writing a bespoke auth path (`WN-089`). |
 
 ### Sequencing rules

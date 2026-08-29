@@ -9,8 +9,6 @@ import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/session.dart';
-import 'package:mobile/core/shell/connectivity.dart';
-import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
@@ -39,10 +37,14 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     sent.add(options);
-    return ResponseBody.fromString(body, status, headers: <String, List<String>>{
-      Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-      ...responseHeaders,
-    });
+    return ResponseBody.fromString(
+      body,
+      status,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        ...responseHeaders,
+      },
+    );
   }
 }
 
@@ -116,13 +118,16 @@ void main() {
       expect((result as EmailAlreadyRegistered).email, 'juan@example.ph');
     });
 
-    test('a real outage is still a failure, not a mistaken duplicate', () async {
-      final EmailSubmission result = await HttpEmailRegistrar(
-        shellLike(_Adapter(body: '{}', status: 500)),
-      ).submit('juan@example.ph');
+    test(
+      'a real outage is still a failure, not a mistaken duplicate',
+      () async {
+        final EmailSubmission result = await HttpEmailRegistrar(
+          shellLike(_Adapter(body: '{}', status: 500)),
+        ).submit('juan@example.ph');
 
-      expect(result, isA<EmailSubmissionFailed>());
-    });
+        expect(result, isA<EmailSubmissionFailed>());
+      },
+    );
   });
 
   group('WIR25-T03 — verification issues the session (AUTH-1)', () {
@@ -185,42 +190,51 @@ void main() {
     });
   });
 
-  group('WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3)', () {
-    testWidgets('sign-in opens with the address already filled in', (
-      WidgetTester tester,
-    ) async {
-      // The route has always appended `?email=`; the screen has always ignored it, so
-      // "pre-filled" was never true (`WN-089`).
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            locale: AppLocale.english,
-            localizationsDelegates: AppL10n.localizationsDelegates,
-            supportedLocales: AppLocale.supported,
-            home: const LoginScreen(initialEmail: 'juan@example.ph'),
+  group(
+    'WIR25-T05 — the duplicate carries its address all the way (ONB-5 AC 3)',
+    () {
+      testWidgets('sign-in opens with the address already filled in', (
+        WidgetTester tester,
+      ) async {
+        // The route has always appended `?email=`; the screen has always ignored it, so
+        // "pre-filled" was never true (`WN-089`).
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              home: const LoginScreen(initialEmail: 'juan@example.ph'),
+            ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(find.text('juan@example.ph'), findsOneWidget);
-    });
-  });
+        expect(find.text('juan@example.ph'), findsOneWidget);
+      });
+    },
+  );
 
   group('WIR25-T04 — resending goes to the anonymous route', () {
-    test('the address travels with it, because there is no session to infer it from', () async {
-      final _Adapter a = _Adapter(body: '{}');
-      final EmailVerificationStatus s = await OtpEmailVerifier(
-        dio: shellLike(a),
-        email: 'juan@example.ph',
-        authClient: _StubAuthClient(_session()),
-        onSession: (Session _) async {},
-      ).requestCode();
+    test(
+      'the address travels with it, because there is no session to infer it from',
+      () async {
+        final _Adapter a = _Adapter(body: '{}');
+        final EmailVerificationStatus s = await OtpEmailVerifier(
+          dio: shellLike(a),
+          email: 'juan@example.ph',
+          authClient: _StubAuthClient(_session()),
+          onSession: (Session _) async {},
+        ).requestCode();
 
-      expect(a.sent.single.path, endsWith('/auth/email-otp/send-verification-otp'));
-      expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
-      expect(a.sent.single.data, containsPair('type', 'sign-in'));
-      expect(s.isVerified, isFalse);
-    });
+        expect(
+          a.sent.single.path,
+          endsWith('/auth/email-otp/send-verification-otp'),
+        );
+        expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
+        expect(a.sent.single.data, containsPair('type', 'sign-in'));
+        expect(s.isVerified, isFalse);
+      },
+    );
   });
 }

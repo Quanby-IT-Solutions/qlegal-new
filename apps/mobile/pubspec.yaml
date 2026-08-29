@@ -72,6 +72,11 @@ dependencies:
   socket_io_client: ^3.1.6
   share_plus: ^13.3.0
   lottie: ^3.5.1
+  # WIR-26 — native Google sign-in (`WN-090`). Not a convenience: the backend refuses a
+  # guest without a linked Google account before they may join a notarial session
+  # (`sessions.service.ts` — `guest_requires_google`), so without this a guest on a phone
+  # cannot attend their own appointment.
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:
