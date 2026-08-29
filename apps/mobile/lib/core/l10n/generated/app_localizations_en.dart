@@ -109,6 +109,26 @@ class AppL10nEn extends AppL10n {
       'We\'ll use your email to secure your account and send important updates.';
 
   @override
+  String get onbPasswordLabel => 'Create a password';
+
+  @override
+  String get onbPasswordHint => 'At least 8 characters';
+
+  @override
+  String get onbPasswordRequired => 'Please choose a password.';
+
+  @override
+  String onbPasswordTooShort(int count) {
+    return 'That password is a little short. It needs at least $count characters.';
+  }
+
+  @override
+  String get onbPasswordShow => 'Show password';
+
+  @override
+  String get onbPasswordHide => 'Hide password';
+
+  @override
   String get onbEmailLabel => 'Email address';
 
   @override
@@ -529,6 +549,18 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbFirstNameHint => 'Enter your first name';
+
+  @override
+  String get onbMiddleNameLabel => 'Middle name (optional)';
+
+  @override
+  String get onbMiddleNameHint => 'e.g. Santos';
+
+  @override
+  String get onbSuffixLabel => 'Suffix (optional)';
+
+  @override
+  String get onbSuffixHint => 'e.g. Jr.';
 
   @override
   String get onbLastNameLabel => 'Last name';
@@ -3054,6 +3086,26 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé\'ļļ ûšé ÿôûř émáîļ ţô šéçûřé ÿôûř áççôûñţ áñð šéñð împôřţáñţ ûpðáţéš. ng ang mga sa ay at ito para»';
 
   @override
+  String get onbPasswordLabel => '«Çřéáţé á páššŵôřð ng ang»';
+
+  @override
+  String get onbPasswordHint => '«Áţ ļéášţ 8 çĥářáçţéřš ng ang mga»';
+
+  @override
+  String get onbPasswordRequired => '«Pļéášé çĥôôšé á páššŵôřð. ng ang mga»';
+
+  @override
+  String onbPasswordTooShort(int count) {
+    return '«Ţĥáţ páššŵôřð îš á ļîţţļé šĥôřţ. Îţ ñééðš áţ ļéášţ $count çĥářáçţéřš. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get onbPasswordShow => '«Šĥôŵ páššŵôřð ng ang»';
+
+  @override
+  String get onbPasswordHide => '«Ĥîðé páššŵôřð ng ang»';
+
+  @override
   String get onbEmailLabel => '«Émáîļ áððřéšš ng ang»';
 
   @override
@@ -3497,6 +3549,18 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbFirstNameHint => '«Éñţéř ÿôûř fîřšţ ñámé ng ang mga»';
+
+  @override
+  String get onbMiddleNameLabel => '«Mîððļé ñámé (ôpţîôñáļ) ng ang mga»';
+
+  @override
+  String get onbMiddleNameHint => '«é.ğ. Šáñţôš ng ang»';
+
+  @override
+  String get onbSuffixLabel => '«Šûffîx (ôpţîôñáļ) ng ang»';
+
+  @override
+  String get onbSuffixHint => '«é.ğ. Ĵř. ng ang»';
 
   @override
   String get onbLastNameLabel => '«Ļášţ ñámé ng ang»';

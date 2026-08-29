@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 
 /// What happened when an address was submitted (FR-ON-05).
 ///
@@ -71,7 +72,13 @@ class DuplicateAccountSignal {
 /// the interface is the specification, the shipped implementation refuses, and everything
 /// above it is built and tested.
 abstract interface class EmailRegistrar {
-  Future<EmailSubmission> submit(String email);
+  /// Creates the account, or reports that the address already has one.
+  ///
+  /// Takes the whole of what registration needs rather than an address alone: mobile and
+  /// web now create the same kind of account, and an account is not an address (`WN-100`).
+  /// The password is a **parameter, never a field** — FR-AU-08, enforced by AUTH-1's
+  /// storage audit. It is used for this one call and not kept.
+  Future<EmailSubmission> submit(RegistrationDetails details, String password);
 }
 
 /// The shipped implementation: refuses rather than pretending.
@@ -79,6 +86,8 @@ class UnavailableEmailRegistrar implements EmailRegistrar {
   const UnavailableEmailRegistrar();
 
   @override
-  Future<EmailSubmission> submit(String email) async =>
-      EmailSubmission.failed(FailureMapper.of(FailureKind.unknown));
+  Future<EmailSubmission> submit(
+    RegistrationDetails details,
+    String password,
+  ) async => EmailSubmission.failed(FailureMapper.of(FailureKind.unknown));
 }

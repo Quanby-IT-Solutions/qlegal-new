@@ -282,6 +282,42 @@ abstract class AppL10n {
   /// **'We\'ll use your email to secure your account and send important updates.'**
   String get onbEmailSubtitle;
 
+  /// ONB-5 — the account needs a credential, because it is the same account apps/web creates and the web app can only sign in with a password or Google (WN-100).
+  ///
+  /// In en, this message translates to:
+  /// **'Create a password'**
+  String get onbPasswordLabel;
+
+  /// ONB-5 — the server's rule, stated before it is enforced rather than after (SF-08).
+  ///
+  /// In en, this message translates to:
+  /// **'At least 8 characters'**
+  String get onbPasswordHint;
+
+  /// ONB-5 — plain, and asks rather than accuses (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Please choose a password.'**
+  String get onbPasswordRequired;
+
+  /// ONB-5 — says the number rather than making the user count.
+  ///
+  /// In en, this message translates to:
+  /// **'That password is a little short. It needs at least {count} characters.'**
+  String onbPasswordTooShort(int count);
+
+  /// ONB-5 / SF-30 — the reveal control, labelled for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get onbPasswordShow;
+
+  /// ONB-5 / SF-30 — the same control in its other state.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get onbPasswordHide;
+
   /// Annex A screen 5 — field label, verbatim.
   ///
   /// In en, this message translates to:
@@ -1025,6 +1061,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Enter your first name'**
   String get onbFirstNameHint;
+
+  /// ONB-4 — collected because apps/web collects it and it appears on the ID this flow goes on to check (WN-100). Marked optional in the label rather than by absence, so nobody wonders whether they have missed a required field.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle name (optional)'**
+  String get onbMiddleNameLabel;
+
+  /// ONB-4 — a Philippine middle name, by example rather than by rule (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Santos'**
+  String get onbMiddleNameHint;
+
+  /// ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100).
+  ///
+  /// In en, this message translates to:
+  /// **'Suffix (optional)'**
+  String get onbSuffixLabel;
+
+  /// ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Jr.'**
+  String get onbSuffixHint;
 
   /// Annex A screen 4 — field label, verbatim.
   ///

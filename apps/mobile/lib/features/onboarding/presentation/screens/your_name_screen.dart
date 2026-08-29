@@ -28,24 +28,40 @@ class YourNameScreen extends StatefulWidget {
     required this.onContinue,
     required this.onBack,
     this.initialFirstName = '',
+    this.initialMiddleName = '',
     this.initialLastName = '',
+    this.initialSuffix = '',
     this.onChanged,
     this.onUseGoogle,
     this.isGoogleBusy = false,
   });
 
   /// Called with the validated names.
-  final void Function(String firstName, String lastName) onContinue;
+  final void Function(
+    String firstName,
+    String middleName,
+    String lastName,
+    String suffix,
+  )
+  onContinue;
 
   final VoidCallback onBack;
 
   /// Restored from the draft store (FR-ON-RES-02).
   final String initialFirstName;
+  final String initialMiddleName;
   final String initialLastName;
+  final String initialSuffix;
 
   /// Reports every edit so the caller can persist it. Called on change rather than on
   /// leave: "back" is not the only way off a screen — the app can be killed.
-  final void Function(String firstName, String lastName)? onChanged;
+  final void Function(
+    String firstName,
+    String middleName,
+    String lastName,
+    String suffix,
+  )?
+  onChanged;
 
   /// Takes the shortcut: sign in with Google instead of typing any of this.
   ///
@@ -68,6 +84,12 @@ class _YourNameScreenState extends State<YourNameScreen> {
   late final TextEditingController _first = TextEditingController(
     text: widget.initialFirstName,
   );
+  late final TextEditingController _middle = TextEditingController(
+    text: widget.initialMiddleName,
+  );
+  late final TextEditingController _suffix = TextEditingController(
+    text: widget.initialSuffix,
+  );
   late final TextEditingController _last = TextEditingController(
     text: widget.initialLastName,
   );
@@ -84,15 +106,24 @@ class _YourNameScreenState extends State<YourNameScreen> {
   void initState() {
     super.initState();
     _first.addListener(_report);
+    _middle.addListener(_report);
     _last.addListener(_report);
+    _suffix.addListener(_report);
   }
 
-  void _report() => widget.onChanged?.call(_first.text, _last.text);
+  void _report() => widget.onChanged?.call(
+    _first.text,
+    _middle.text,
+    _last.text,
+    _suffix.text,
+  );
 
   @override
   void dispose() {
     _first.dispose();
+    _middle.dispose();
     _last.dispose();
+    _suffix.dispose();
     _firstFocus.dispose();
     _lastFocus.dispose();
     super.dispose();
@@ -132,7 +163,12 @@ class _YourNameScreenState extends State<YourNameScreen> {
       return;
     }
 
-    widget.onContinue(_first.text.trim(), _last.text.trim());
+    widget.onContinue(
+      _first.text.trim(),
+      _middle.text.trim(),
+      _last.text.trim(),
+      _suffix.text.trim(),
+    );
   }
 
   @override
@@ -250,6 +286,21 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       onSubmitted: (_) => _lastFocus.requestFocus(),
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    // **Optional, and the web app asks for it** (`WN-100`). A middle name
+                    // is part of a Philippine legal name and appears on the ID this flow
+                    // goes on to check, so collecting it on one client and not the other
+                    // produced two different records for the same person.
+                    QTextField(
+                      label: l10n.onbMiddleNameLabel,
+                      hintText: l10n.onbMiddleNameHint,
+                      controller: _middle,
+                      keyboardType: TextInputType.name,
+                      textCapitalization: TextCapitalization.words,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const <String>[AutofillHints.middleName],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     QTextField(
                       label: l10n.onbLastNameLabel,
                       hintText: l10n.onbLastNameHint,
@@ -261,6 +312,18 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       autocorrect: false,
                       textInputAction: TextInputAction.done,
                       autofillHints: const <String>[AutofillHints.familyName],
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    QTextField(
+                      label: l10n.onbSuffixLabel,
+                      hintText: l10n.onbSuffixHint,
+                      controller: _suffix,
+                      keyboardType: TextInputType.name,
+                      textCapitalization: TextCapitalization.words,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const <String>[AutofillHints.nameSuffix],
                       onSubmitted: (_) => _submit(),
                     ),
                     const SizedBox(height: AppSpacing.md),

@@ -30,8 +30,8 @@ void main() {
   });
 
   Widget screen({
-    void Function(String, String)? onContinue,
-    void Function(String, String)? onChanged,
+    void Function(String, String, String, String)? onContinue,
+    void Function(String, String, String, String)? onChanged,
     String first = '',
     String last = '',
   }) => MaterialApp(
@@ -42,7 +42,7 @@ void main() {
     home: AnalyticsScope(
       service: analytics,
       child: YourNameScreen(
-        onContinue: onContinue ?? (String _, String _) {},
+        onContinue: onContinue ?? (String _, String _, String _, String _) {},
         onBack: () {},
         onChanged: onChanged,
         initialFirstName: first,
@@ -118,16 +118,32 @@ void main() {
       expect(find.text('Enter your first name'), findsOneWidget);
       expect(find.text('Last name'), findsOneWidget);
       expect(find.text('Enter your last name'), findsOneWidget);
-      expect(find.byType(QTextField), findsNWidgets(2));
+      // Four now, not two: the two required parts plus the optional middle name and
+      // suffix the Client asked for, to match `apps/web` (`WN-100`). Still single-column,
+      // which is what AC 1 is actually about — names are not a two-column form.
+      expect(find.byType(QTextField), findsNWidgets(4));
     });
 
-    testWidgets('no middle name or suffix — explicitly out of scope', (
+    testWidgets('middle name and suffix, optional — a recorded deviation', (
       WidgetTester tester,
     ) async {
+      // **ONB-4 excluded these, and the Client asked for them** (`WN-100`). The ticket
+      // says "Out of scope: Optional middle name/suffix unless present in Annex A (they
+      // are not — excluded)", and the reason was that Annex A screen 4 does not draw them.
+      //
+      // `apps/web` collects both, so the two clients were producing different records for
+      // the same person — and this flow goes on to check a government ID where a Philippine
+      // middle name is part of the legal name. The deviation is deliberate and is recorded
+      // rather than absorbed; it needs DSG-1 sign-off like any other change to an approved
+      // screen.
       await tester.pumpWidget(screen());
       await tester.pump();
-      expect(find.textContaining('Middle'), findsNothing);
-      expect(find.textContaining('Suffix'), findsNothing);
+
+      expect(find.textContaining('Middle name'), findsOneWidget);
+      expect(find.textContaining('Suffix'), findsOneWidget);
+      // Optional in the label, not merely by absence of validation: a field with no
+      // marking is a field people believe they have to fill in.
+      expect(find.textContaining('(optional)'), findsNWidgets(2));
     });
 
     testWidgets('the keyboard is configured for names (AC 2)', (
@@ -176,7 +192,10 @@ void main() {
     ) async {
       bool advanced = false;
       await tester.pumpWidget(
-        screen(onContinue: (String _, String _) => advanced = true),
+        screen(
+          onContinue: (String _, String _, String _, String _) =>
+              advanced = true,
+        ),
       );
       await tester.pump();
 
@@ -217,7 +236,7 @@ void main() {
         await tester.pump();
 
         await tester.enterText(find.byType(TextField).first, 'Juan123');
-        await tester.enterText(find.byType(TextField).last, 'Dela Cruz');
+        await tester.enterText(find.byType(TextField).at(2), 'Dela Cruz');
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
 
@@ -232,7 +251,7 @@ void main() {
       String? gotLast;
       await tester.pumpWidget(
         screen(
-          onContinue: (String f, String l) {
+          onContinue: (String f, String _, String l, String _) {
             gotFirst = f;
             gotLast = l;
           },
@@ -241,7 +260,7 @@ void main() {
       await tester.pump();
 
       await tester.enterText(find.byType(TextField).first, '  Juan  ');
-      await tester.enterText(find.byType(TextField).last, 'Dela Cruz');
+      await tester.enterText(find.byType(TextField).at(2), 'Dela Cruz');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -264,7 +283,10 @@ void main() {
     ) async {
       final List<String> saves = <String>[];
       await tester.pumpWidget(
-        screen(onChanged: (String f, String l) => saves.add('$f|$l')),
+        screen(
+          onChanged: (String f, String _, String l, String _) =>
+              saves.add('$f|$l'),
+        ),
       );
       await tester.pump();
 
@@ -313,8 +335,10 @@ void main() {
         tester,
         name: 'onb-4/your-name',
         chrome: PumpChrome.page,
-        builder: (BuildContext context) =>
-            YourNameScreen(onContinue: (String _, String _) {}, onBack: () {}),
+        builder: (BuildContext context) => YourNameScreen(
+          onContinue: (String _, String _, String _, String _) {},
+          onBack: () {},
+        ),
       );
     });
 
@@ -330,7 +354,7 @@ void main() {
         name: 'onb-4/your-name-prefilled',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => YourNameScreen(
-          onContinue: (String _, String _) {},
+          onContinue: (String _, String _, String _, String _) {},
           onBack: () {},
           initialFirstName: 'Juan123',
         ),
@@ -342,8 +366,10 @@ void main() {
         tester,
         name: 'onb-4/your-name-pseudo',
         chrome: PumpChrome.page,
-        builder: (BuildContext context) =>
-            YourNameScreen(onContinue: (String _, String _) {}, onBack: () {}),
+        builder: (BuildContext context) => YourNameScreen(
+          onContinue: (String _, String _, String _, String _) {},
+          onBack: () {},
+        ),
       );
     });
   });

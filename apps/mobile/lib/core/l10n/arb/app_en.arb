@@ -163,6 +163,24 @@
     "description": "Annex A screen 5 — subtitle."
   },
 
+  "onbPasswordLabel": "Create a password",
+  "@onbPasswordLabel": { "description": "ONB-5 — the account needs a credential, because it is the same account apps/web creates and the web app can only sign in with a password or Google (WN-100)." },
+
+  "onbPasswordHint": "At least 8 characters",
+  "@onbPasswordHint": { "description": "ONB-5 — the server's rule, stated before it is enforced rather than after (SF-08)." },
+
+  "onbPasswordRequired": "Please choose a password.",
+  "@onbPasswordRequired": { "description": "ONB-5 — plain, and asks rather than accuses (SF-19)." },
+
+  "onbPasswordTooShort": "That password is a little short. It needs at least {count} characters.",
+  "@onbPasswordTooShort": { "description": "ONB-5 — says the number rather than making the user count.", "placeholders": { "count": { "type": "int" } } },
+
+  "onbPasswordShow": "Show password",
+  "@onbPasswordShow": { "description": "ONB-5 / SF-30 — the reveal control, labelled for a screen reader." },
+
+  "onbPasswordHide": "Hide password",
+  "@onbPasswordHide": { "description": "ONB-5 / SF-30 — the same control in its other state." },
+
   "onbEmailLabel": "Email address",
   "@onbEmailLabel": {
     "description": "Annex A screen 5 — field label."
@@ -827,6 +845,18 @@
   "@onbFirstNameHint": {
     "description": "Annex A screen 4 — field placeholder, verbatim."
   },
+
+  "onbMiddleNameLabel": "Middle name (optional)",
+  "@onbMiddleNameLabel": { "description": "ONB-4 — collected because apps/web collects it and it appears on the ID this flow goes on to check (WN-100). Marked optional in the label rather than by absence, so nobody wonders whether they have missed a required field." },
+
+  "onbMiddleNameHint": "e.g. Santos",
+  "@onbMiddleNameHint": { "description": "ONB-4 — a Philippine middle name, by example rather than by rule (SF-19)." },
+
+  "onbSuffixLabel": "Suffix (optional)",
+  "@onbSuffixLabel": { "description": "ONB-4 — Jr, III and so on. Collected because apps/web collects it; it rides on the last name in the profile, which has no suffix column (WN-100)." },
+
+  "onbSuffixHint": "e.g. Jr.",
+  "@onbSuffixHint": { "description": "ONB-4 — by example, since 'suffix' is a form word rather than a plain one (SF-19)." },
 
   "onbLastNameLabel": "Last name",
   "@onbLastNameLabel": {

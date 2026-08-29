@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
@@ -71,7 +72,7 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
       await tester.pumpAndSettle();
 
       final Map<String, String> stored = await DraftStore(
@@ -100,7 +101,8 @@ void main() {
       await tester.pumpWidget(app(registrar: _FakeRegistrar.accepting()));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -113,7 +115,8 @@ void main() {
       await tester.pumpWidget(app(registrar: _FakeRegistrar.duplicate()));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'Juan@Example.PH');
+      await tester.enterText(find.byType(TextField).first, 'Juan@Example.PH');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -146,5 +149,8 @@ class _FakeRegistrar implements EmailRegistrar {
   final EmailSubmission Function(String) _outcome;
 
   @override
-  Future<EmailSubmission> submit(String email) async => _outcome(email);
+  Future<EmailSubmission> submit(
+    RegistrationDetails details,
+    String password,
+  ) async => _outcome(details.email);
 }

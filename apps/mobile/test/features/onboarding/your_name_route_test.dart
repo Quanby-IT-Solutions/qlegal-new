@@ -72,7 +72,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'Juan');
-      await tester.enterText(find.byType(TextField).last, 'Dela Cruz');
+      await tester.enterText(find.byType(TextField).at(2), 'Dela Cruz');
       await tester.pumpAndSettle();
 
       final Map<String, String> stored = await DraftStore(
@@ -103,7 +103,9 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
 
-      expect(find.byType(QTextField), findsNWidgets(2));
+      // Four since the Client asked for the optional middle name and suffix, to match
+      // `apps/web` (`WN-100`).
+      expect(find.byType(QTextField), findsNWidgets(4));
       for (final TextField field in tester.widgetList<TextField>(
         find.byType(TextField),
       )) {

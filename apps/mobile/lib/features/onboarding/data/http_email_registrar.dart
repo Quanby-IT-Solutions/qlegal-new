@@ -1,55 +1,106 @@
 import 'package:dio/dio.dart';
 
+import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/auth/http_auth_client.dart';
+import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 
-/// ONB-5's registrar, against BEN-6's route.
+/// ONB-5's registrar, creating **the same account the web app creates** (`WN-100`).
 ///
-/// **One call does both halves of the screen's job.** `POST /onboarding/registration`
-/// answers whether the address already has an account — AC 3's "routed to sign-in with the
-/// address pre-filled" — and sends the one-time code either way, which is AC 4's "the
-/// verification email is triggered". Splitting it into a lookup and a send would make the
-/// pair non-atomic and would add a second anonymous route whose only purpose is to disclose
-/// whether an address is registered.
+/// **Better Auth's `sign-up/email`, which is the route `apps/web` uses.** The passwordless
+/// route this replaced produced an account with no credential — and the web app offers only
+/// `signIn.email` and `signIn.social`, so such an account could not sign in there at all.
+/// One product cannot have two kinds of account depending on which client made them.
+///
+/// Sign-up returns a session, which is what ONB-6 then verifies against: the
+/// `/email/verification/*` routes read `session.user.id`, so they only work once the account
+/// exists and is signed in — the sequencing AUTH-1 describes.
 class HttpEmailRegistrar implements EmailRegistrar {
-  const HttpEmailRegistrar(this._dio);
+  const HttpEmailRegistrar({
+    required Dio dio,
+    required AuthClient authClient,
+    required Future<void> Function(Session session) onSession,
+    required Future<void> Function() onAccountCreated,
+    required Future<void> Function(RegistrationDetails details) onProfileNames,
+  }) : _dio = dio,
+       _authClient = authClient,
+       _onSession = onSession,
+       _onAccountCreated = onAccountCreated,
+       _onProfileNames = onProfileNames;
 
   final Dio _dio;
+  final AuthClient _authClient;
+  final Future<void> Function(Session session) _onSession;
+  final Future<void> Function() _onAccountCreated;
+  final Future<void> Function(RegistrationDetails details) _onProfileNames;
 
-  static String get registrationEndpoint =>
-      '${ApiConstants.versionedUrl}/onboarding/registration';
-
-  /// The server's own word for a duplicate, from `AccountRegistrationService`.
-  static const String alreadyRegistered = 'already_registered';
+  static String get signUpEndpoint => ApiConstants.signUp;
 
   @override
-  Future<EmailSubmission> submit(String email) async {
+  Future<EmailSubmission> submit(
+    RegistrationDetails details,
+    String password,
+  ) async {
     try {
       final Response<Object?> response = await _dio.post<Object?>(
-        registrationEndpoint,
-        data: <String, String>{'email': email},
+        signUpEndpoint,
+        data: <String, String>{
+          // The composed display name, by the web app's own rule.
+          'name': details.displayName,
+          'email': details.email,
+          'password': password,
+        },
       );
 
-      final Object? body = response.data;
-      final Map<String, Object?> json = body is Map<String, Object?>
-          ? body
-          : const <String, Object?>{};
-
-      if (json['status'] == alreadyRegistered) {
-        return EmailSubmission.alreadyRegistered(email);
+      // **From the header, not the body** — that is where `bearer()` puts it, and a client
+      // reading the body works in a test and fails against the real server (`WN-072`).
+      final String? token = response.headers
+          .value(HttpAuthClient.tokenHeader)
+          ?.trim();
+      if (token == null || token.isEmpty) {
+        throw FailureMapper.of(FailureKind.server);
       }
+
+      final Session session = await _authClient.exchangeEmailVerification(
+        token,
+      );
+      await _onSession(session);
+
+      // **Both best-effort, exactly as the web app treats them.** The account exists by
+      // this point; a profile row that failed to create can be created later, and failing
+      // the whole registration over it would strand a user who now has an account they
+      // cannot finish making.
+      try {
+        await _onAccountCreated();
+      } on Object {
+        // Reported by the caller if it matters; never a reason to fail a made account.
+      }
+      try {
+        await _onProfileNames(details);
+      } on Object {
+        // The name can be corrected in Settings; losing it is not worth losing the account.
+      }
+
       return const EmailSubmission.accepted();
     } on Object catch (error) {
-      // **Only the shell's typed failure is read here.** FND-6 maps every protocol error
-      // once, at the boundary, and a second place that unwraps a `DioException` is a second
-      // place that can disagree with it (FR-GEN-05 — the gate enforces this).
-      //
-      // Nothing is lost: a duplicate never arrives as an error. BEN-6 reports it as a 200
-      // carrying `already_registered`, precisely so that ONB-5 AC 3's "never a bare error"
-      // is a property of the contract rather than of a client's error parsing.
+      // ONB-5 AC 3: a duplicate is a door, not a wall. Better Auth reports it as
+      // `USER_ALREADY_EXISTS`, which `DuplicateAccountSignal` is the one place that knows.
       final QFailure? failure = failureOf(error);
+
+      // **The server's own code, not its status.** Verified against the running backend:
+      // Better Auth answers an existing address with **422** and
+      // `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, and 422 maps to `validation` exactly like
+      // a malformed address does. Branching on the status would make "you already have an
+      // account" indistinguishable from "that email is wrong" — the wall ONB-5 AC 3
+      // forbids.
+      if (failure != null &&
+          DuplicateAccountSignal.matches(errorCode: failure.errorCode)) {
+        return EmailSubmission.alreadyRegistered(details.email);
+      }
       return EmailSubmission.failed(
         failure ?? FailureMapper.of(FailureKind.unknown),
       );

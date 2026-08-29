@@ -26,7 +26,9 @@ class YourNameRoute extends ConsumerStatefulWidget {
   static const String draftId = 'onb_your_name';
 
   static const String firstNameKey = 'firstName';
+  static const String middleNameKey = 'middleName';
   static const String lastNameKey = 'lastName';
+  static const String suffixKey = 'suffix';
 
   @override
   ConsumerState<YourNameRoute> createState() => _YourNameRouteState();
@@ -88,19 +90,22 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
 
     return YourNameScreen(
       initialFirstName: draft[YourNameRoute.firstNameKey] ?? '',
+      initialMiddleName: draft[YourNameRoute.middleNameKey] ?? '',
       initialLastName: draft[YourNameRoute.lastNameKey] ?? '',
-      onChanged: (String first, String last) {
-        ref.read(draftStoreProvider).save(
-          YourNameRoute.draftId,
-          <String, String>{
-            YourNameRoute.firstNameKey: first,
-            YourNameRoute.lastNameKey: last,
-          },
-        );
+      initialSuffix: draft[YourNameRoute.suffixKey] ?? '',
+      onChanged: (String first, String middle, String last, String suffix) {
+        ref
+            .read(draftStoreProvider)
+            .save(YourNameRoute.draftId, <String, String>{
+              YourNameRoute.firstNameKey: first,
+              YourNameRoute.middleNameKey: middle,
+              YourNameRoute.lastNameKey: last,
+              YourNameRoute.suffixKey: suffix,
+            });
       },
       onUseGoogle: AppConfig.isGoogleSignInConfigured ? _useGoogle : null,
       isGoogleBusy: _googleBusy,
-      onContinue: (String first, String last) =>
+      onContinue: (String first, String middle, String last, String suffix) =>
           context.go(AppRoutes.yourEmail),
       onBack: () => context.go(AppRoutes.chooseOption),
     );

@@ -4607,3 +4607,73 @@ Order is not a stylistic detail in a routine whose whole purpose is to leave a d
 The existing test suite already covered a failed *revoke* — the network step, the one a
 developer imagines failing. Nothing covered a failed *purge*, the local step, which is the one
 that actually happened. The new case fails without the fix and passes with it.
+
+---
+
+## WN-100 — two clients, two kinds of account
+
+Reported: sign-in failed after registering, with the server logging
+
+```
+ERROR [Better Auth]: Credential account not found { email: 'jethroyacalap@gmail.com' }
+```
+
+followed by the question — *"I don't remember being asked for a password; can you make sure
+registration collects the same information as `apps/web`?"*
+
+Both halves are the same defect. **BEN-6 created accounts with no credential**, and the account
+`apps/web` creates has one. So the two clients were producing different kinds of account for
+the same product.
+
+### The evidence that settled it
+
+`apps/web` offers exactly two ways in: `signIn.email` and `signIn.social`. **There is no
+one-time-code sign-in on the web app at all.** A passwordless account made on a phone therefore
+cannot sign in to the web app *ever* — not a degraded experience, an impossible one. That is
+what decided this against `WN-088`'s reading of AUTH-1: a specification that produces accounts
+half the product cannot admit is a specification that has been read wrongly.
+
+### What changed, and what it cost
+
+Registration now posts to **`sign-up/email`** — the route `apps/web` uses — and then makes the
+two calls the web app makes next: `ensureClientProfile`, then the structured name parts. Both
+best-effort, exactly as web treats them: the account exists by then, and failing the whole
+registration over a profile row would strand someone who has an account they cannot finish
+making.
+
+The fields now match the web schema: **first name, optional middle name, last name, optional
+suffix, email, password**. The display name is composed by the web app's own rule — parts in
+order, empties dropped — because two composition rules file one person under two names. The
+suffix rides on the last name into the profile, again as web does, since there is no suffix
+column.
+
+**Two approved criteria were deviated from, deliberately, and neither quietly:**
+
+* **ONB-4 says "Out of scope: Optional middle name/suffix unless present in Annex A (they are
+  not — excluded)."** A Philippine middle name is part of the legal name, and this flow goes on
+  to check a government ID. The test that asserted their absence now asserts their presence and
+  states why.
+* **ONB-5 AC 1 says "single email field."** It has two.
+
+Both need DSG-1 sign-off like any other change to an approved screen. They are recorded here so
+that sign-off is a decision rather than a discovery.
+
+### Two things only the running server could have told me
+
+**The password may not be a field.** `RegistrationDetails` held one, and AUTH-1's storage audit
+refused it: *"A password may be a parameter — used for one call — and never a field, because a
+field outlives the call and gets serialised, logged or written to a crash report."* That is
+FR-AU-08 enforced at exactly the right granularity. The password is now an argument beside the
+details object.
+
+**A duplicate is a 422, not a 409.** Verified by calling the running backend twice: Better Auth
+answers an existing address with **422** and `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`. My first
+implementation branched on `FailureKind.conflict` and its test passed — against a 409 I had
+assumed. Against the real server every duplicate would have been reported as an error, and
+ONB-5 AC 3's door would have been the wall it forbids.
+
+422 maps to `validation`, exactly like a malformed address, so the status cannot distinguish
+them. `QFailure` now carries the server's **`errorCode`** — a machine-readable token, never
+displayed. FND-6 strips server *strings* on purpose (SEC-03, and an unrecognised sentence is
+precisely the one that should not reach a user); a code is the opposite of that, and the one
+thing that made the two 422s tell apart.

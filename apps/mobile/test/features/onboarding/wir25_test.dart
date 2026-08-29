@@ -13,6 +13,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
 
@@ -94,40 +95,151 @@ Session _session() => Session(
 
 /// WIR-25 — FR-ON-05, FR-ON-06. The seam that stopped every user at screen 5 (`WN-088`).
 void main() {
-  group('WIR25-T01 — a new address is accepted and advances', () {
-    test('it calls the published route', () async {
-      final _Adapter a = _Adapter(body: '{"status":"accepted"}');
-      final EmailSubmission result = await HttpEmailRegistrar(
-        shellLike(a),
-      ).submit('juan@example.ph');
+  RegistrationDetails details({String email = 'juan@example.ph'}) =>
+      RegistrationDetails(
+        firstName: 'Juan',
+        middleName: 'Santos',
+        lastName: 'Dela Cruz',
+        suffix: 'Jr',
+        email: email,
+      );
+
+  HttpEmailRegistrar registrar(
+    _Adapter adapter, {
+    List<String>? calls,
+    _StubAuthClient? auth,
+  }) => HttpEmailRegistrar(
+    dio: shellLike(adapter),
+    authClient: auth ?? _StubAuthClient(_session()),
+    onSession: (Session _) async => calls?.add('session'),
+    onAccountCreated: () async => calls?.add('ensureClientProfile'),
+    onProfileNames: (RegistrationDetails _) async => calls?.add('updateNames'),
+  );
+
+  group('WIR25-T01 — registration creates the account apps/web creates', () {
+    test('it posts to sign-up/email with the composed name', () async {
+      final _Adapter a = _Adapter(
+        body: '{}',
+        responseHeaders: <String, List<String>>{
+          HttpAuthClient.tokenHeader: <String>['issued'],
+        },
+      );
+      final List<String> calls = <String>[];
+      final EmailSubmission result = await registrar(
+        a,
+        calls: calls,
+      ).submit(details(), 'correcthorse');
 
       expect(result, isA<EmailAccepted>());
-      expect(a.sent.single.path, endsWith('/onboarding/registration'));
+      expect(a.sent.single.path, endsWith('/auth/sign-up/email'));
+      // The web app's own composition rule — parts in order, empties dropped. Two rules
+      // would file the same person under two names depending on which client they used.
+      expect(
+        a.sent.single.data,
+        containsPair('name', 'Juan Santos Dela Cruz Jr'),
+      );
       expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
+      expect(a.sent.single.data, containsPair('password', 'correcthorse'));
+    });
+
+    test('it then does what the web app does next, in order', () async {
+      final List<String> calls = <String>[];
+      await registrar(
+        _Adapter(
+          body: '{}',
+          responseHeaders: <String, List<String>>{
+            HttpAuthClient.tokenHeader: <String>['issued'],
+          },
+        ),
+        calls: calls,
+      ).submit(details(), 'correcthorse');
+
+      // Session first: the two profile calls are authenticated.
+      expect(calls, <String>['session', 'ensureClientProfile', 'updateNames']);
+    });
+
+    test('a profile call that fails does not lose the account', () async {
+      // `apps/web` treats both as best-effort for the same reason: the account exists by
+      // then, and failing the registration would strand a user who has one and cannot
+      // finish making it.
+      final _Adapter a = _Adapter(
+        body: '{}',
+        responseHeaders: <String, List<String>>{
+          HttpAuthClient.tokenHeader: <String>['issued'],
+        },
+      );
+      final EmailSubmission result = await HttpEmailRegistrar(
+        dio: shellLike(a),
+        authClient: _StubAuthClient(_session()),
+        onSession: (Session _) async {},
+        onAccountCreated: () async => throw StateError('profile refused'),
+        onProfileNames: (RegistrationDetails _) async {},
+      ).submit(details(), 'correcthorse');
+
+      expect(result, isA<EmailAccepted>());
+    });
+
+    test('the suffix rides on the last name, as the profile has no column', () {
+      expect(details().profileLastName, 'Dela Cruz Jr');
+      expect(
+        RegistrationDetails(
+          firstName: 'Juan',
+          lastName: 'Cruz',
+          email: 'juan@example.ph',
+        ).profileLastName,
+        'Cruz',
+      );
     });
   });
 
   group('WIR25-T02 — a duplicate is a door, not a wall (ONB-5 AC 3)', () {
-    test('the server status routes to sign-in, carrying the address', () async {
-      final EmailSubmission result = await HttpEmailRegistrar(
-        shellLike(_Adapter(body: '{"status":"already_registered"}')),
-      ).submit('juan@example.ph');
+    test("the server's own code routes to sign-in, carrying the address", () async {
+      // **Transcribed from the running backend, not assumed.** Better Auth answers an
+      // existing address with 422 and this code — not a 409 — and 422 maps to `validation`
+      // exactly like a malformed address does. Branching on the status would make "you
+      // already have an account" indistinguishable from "that email is wrong", which is
+      // the wall ONB-5 AC 3 forbids.
+      final EmailSubmission result = await registrar(
+        _Adapter(
+          body:
+              '{"code":"USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",'
+              '"message":"User already exists. Use another email."}',
+          status: 422,
+        ),
+      ).submit(details(), 'correcthorse');
 
-      // The distinction the whole criterion rests on: an outcome, never a QFailure.
       expect(result, isA<EmailAlreadyRegistered>());
       expect((result as EmailAlreadyRegistered).email, 'juan@example.ph');
+    });
+
+    test('a malformed address is a failure, not a mistaken duplicate', () async {
+      // The same 422 the duplicate arrives as, without the code — which is the whole
+      // reason the code is read rather than the status.
+      final EmailSubmission result = await registrar(
+        _Adapter(body: '{"code":"INVALID_EMAIL"}', status: 422),
+      ).submit(details(), 'correcthorse');
+
+      expect(result, isA<EmailSubmissionFailed>());
     });
 
     test(
       'a real outage is still a failure, not a mistaken duplicate',
       () async {
-        final EmailSubmission result = await HttpEmailRegistrar(
-          shellLike(_Adapter(body: '{}', status: 500)),
-        ).submit('juan@example.ph');
+        final EmailSubmission result = await registrar(
+          _Adapter(body: '{}', status: 500),
+        ).submit(details(), 'correcthorse');
 
         expect(result, isA<EmailSubmissionFailed>());
       },
     );
+
+    test('a 2xx with no token is not treated as an account', () async {
+      final EmailSubmission result = await registrar(
+        _Adapter(body: '{}'),
+      ).submit(details(), 'correcthorse');
+
+      expect(result, isA<EmailSubmissionFailed>());
+    });
   });
 
   group('WIR25-T03 — verification issues the session (AUTH-1)', () {

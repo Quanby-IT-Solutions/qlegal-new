@@ -69,6 +69,24 @@ abstract interface class ProfileClient {
   /// Returns the profile the server now holds, not the name we sent — a screen that echoes
   /// its own request shows the new name after a refusal.
   Future<UserProfile> updateName(String name);
+
+  /// Creates the client profile row a new account needs (`WN-100`).
+  ///
+  /// `apps/web` calls this immediately after sign-up, and mobile did not — so an account
+  /// made on a phone arrived without the row later flows expect. Best-effort at the call
+  /// site, exactly as the web app treats it: the account exists either way.
+  Future<void> ensureClientProfile();
+
+  /// Stores the name in parts, the way registration collected it.
+  ///
+  /// Distinct from [updateName], which sends the composed display name. The server keeps
+  /// both, and guessing the parts back out of a display name is how "Dela Cruz" becomes a
+  /// middle name.
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  });
 }
 
 /// The shipped implementation, reachable because of BEN-1.
@@ -78,6 +96,10 @@ class HttpProfileClient implements ProfileClient {
   final Dio _dio;
 
   static String get endpoint => '${ApiConstants.versionedUrl}/profile/me';
+
+  /// The route `apps/web` calls straight after sign-up.
+  static String get ensureClientEndpoint =>
+      '${ApiConstants.versionedUrl}/profile/me/ensure-client';
 
   @override
   Future<UserProfile> me() async => _profile(await _dio.get<Object?>(endpoint));
@@ -101,6 +123,29 @@ class HttpProfileClient implements ProfileClient {
     if (parsed == null) throw FailureMapper.of(FailureKind.server);
     return parsed;
   }
+
+  @override
+  Future<void> ensureClientProfile() async {
+    await _dio.post<Object?>(ensureClientEndpoint);
+  }
+
+  @override
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  }) async {
+    await _dio.put<Object?>(
+      endpoint,
+      // Only the parts. A PUT carrying every field would overwrite whatever the user has
+      // changed elsewhere — the same reasoning `updateName` above records.
+      data: <String, String>{
+        'firstName': firstName,
+        'middleName': middleName,
+        'lastName': lastName,
+      },
+    );
+  }
 }
 
 /// Used where a profile must not be fetched.
@@ -117,4 +162,15 @@ class UnavailableProfileClient implements ProfileClient {
   @override
   Future<UserProfile> updateName(String name) async =>
       throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> ensureClientProfile() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 }

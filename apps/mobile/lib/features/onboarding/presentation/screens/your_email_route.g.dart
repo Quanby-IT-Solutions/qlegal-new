@@ -61,4 +61,4 @@ final class EmailRegistrarProvider
   }
 }
 
-String _$emailRegistrarHash() => r'812f61324ba52ce5bc15d6b0631720e9a6eb796e';
+String _$emailRegistrarHash() => r'd91110578853cd2a1e7a5fc1d3cd78d55d7badfa';

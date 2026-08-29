@@ -8,6 +8,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 5 — Enter email (FR-ON-05, SF-19).
@@ -32,7 +33,8 @@ class YourEmailScreen extends StatefulWidget {
   });
 
   /// Submits the address. ONB-5 owns the outcome; the transport is AUTH-1's.
-  final Future<EmailSubmission> Function(String email) onSubmit;
+  final Future<EmailSubmission> Function(String email, String password)
+  onSubmit;
 
   final VoidCallback onBack;
 
@@ -69,6 +71,10 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     text: widget.initialEmail,
   );
   final FocusNode _focus = FocusNode();
+
+  late final TextEditingController _password = TextEditingController();
+  bool _obscure = true;
+  PasswordProblem? _passwordProblem;
 
   EmailProblem? _problem;
   QFailure? _failure;
@@ -123,6 +129,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     setState(() => _busy = true);
     final EmailSubmission result = await widget.onSubmit(
       EmailValidator.normalise(_email.text),
+      _password.text,
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -158,6 +165,22 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
         curve: Curves.easeOut,
       );
     });
+  }
+
+  /// The password's message, or `null` while there is nothing to say.
+  ///
+  /// Only after a submission: telling someone their password is too short while they are
+  /// still typing it is scolding them for not having finished — the same rule the email
+  /// field above already follows.
+  String? _passwordMessage(AppL10n l10n) {
+    if (!_submitted) return null;
+    return switch (_passwordProblem) {
+      null => null,
+      PasswordProblem.empty => l10n.onbPasswordRequired,
+      PasswordProblem.tooShort => l10n.onbPasswordTooShort(
+        PasswordValidator.minLength,
+      ),
+    };
   }
 
   @override
@@ -269,8 +292,40 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       textCapitalization: TextCapitalization.none,
                       autocorrect: false,
                       autofillHints: const <String>[AutofillHints.email],
-                      textInputAction: TextInputAction.done,
+                      textInputAction: TextInputAction.next,
                       onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // **The account needs a password, because it is the same account
+                    // `apps/web` makes** (`WN-100`). Registering without one produced an
+                    // account with no credential, which the web app — offering only
+                    // password and Google sign-in — could not let the user into at all.
+                    QTextField(
+                      label: l10n.onbPasswordLabel,
+                      hintText: l10n.onbPasswordHint,
+                      controller: _password,
+                      obscureText: _obscure,
+                      errorText: _passwordMessage(l10n),
+                      textInputAction: TextInputAction.done,
+                      // A password manager should offer to save this, which is the safe
+                      // place for it: FR-AU-08 forbids *the app* keeping a credential, not
+                      // the platform's own vault.
+                      autofillHints: const <String>[AutofillHints.newPassword],
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: QButton.tertiary(
+                        // SF-19: someone typing a password they cannot see on a phone
+                        // keyboard is someone who mistypes it and cannot tell why.
+                        label: _obscure
+                            ? l10n.onbPasswordShow
+                            : l10n.onbPasswordHide,
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                        analyticsAction: 'toggle_password_visibility',
+                      ),
                     ),
 
                     if (duplicate != null) ...<Widget>[

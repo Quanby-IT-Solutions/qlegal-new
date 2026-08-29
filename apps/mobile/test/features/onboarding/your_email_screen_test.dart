@@ -7,6 +7,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -33,7 +34,7 @@ void main() {
   });
 
   Widget screen({
-    Future<EmailSubmission> Function(String)? onSubmit,
+    Future<EmailSubmission> Function(String, String)? onSubmit,
     VoidCallback? onAdvance,
     ValueChanged<String>? onSignInWith,
     String initial = '',
@@ -49,7 +50,8 @@ void main() {
         initialEmail: initial,
         onUseGoogle: onUseGoogle,
         onSubmit:
-            onSubmit ?? (String _) async => const EmailSubmission.accepted(),
+            onSubmit ??
+            (String _, String _) async => const EmailSubmission.accepted(),
         onAdvance: onAdvance ?? () {},
         onSignInWith: onSignInWith ?? (String _) {},
         onBack: () {},
@@ -157,7 +159,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Email address'), findsOneWidget);
-      expect(find.byType(QTextField), findsOneWidget);
+      // **Two fields now, and this is a recorded deviation** (`WN-100`). ONB-5 AC 1 says
+      // "single email field", and the account it creates is the one `apps/web` creates —
+      // which needs a password, because the web app can only sign in with a password or
+      // Google. An account with no credential is one its owner cannot use there at all.
+      expect(find.byType(QTextField), findsNWidgets(2));
+      expect(find.text('Create a password'), findsOneWidget);
     });
 
     testWidgets('the keyboard is configured for an address', (
@@ -167,7 +174,7 @@ void main() {
       await tester.pump();
 
       final QTextField field = tester.widget<QTextField>(
-        find.byType(QTextField),
+        find.byType(QTextField).first,
       );
       expect(field.keyboardType, TextInputType.emailAddress);
       expect(field.textCapitalization, TextCapitalization.none);
@@ -188,7 +195,10 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'juan');
+      await tester.enterText(find.byType(TextField).first, 'juan');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -208,7 +218,7 @@ void main() {
     ) async {
       await tester.pumpWidget(screen());
       await tester.pump();
-      await tester.enterText(find.byType(TextField), 'ju');
+      await tester.enterText(find.byType(TextField).first, 'ju');
       await tester.pump();
 
       expect(find.textContaining("doesn't look complete"), findsNothing);
@@ -220,7 +230,7 @@ void main() {
       final List<String> submitted = <String>[];
       await tester.pumpWidget(
         screen(
-          onSubmit: (String email) async {
+          onSubmit: (String email, String _) async {
             submitted.add(email);
             return const EmailSubmission.accepted();
           },
@@ -228,7 +238,10 @@ void main() {
       );
       await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'juan@');
+      await tester.enterText(find.byType(TextField).first, 'juan@');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -243,14 +256,17 @@ void main() {
       String? signInWith;
       await tester.pumpWidget(
         screen(
-          onSubmit: (String email) async =>
+          onSubmit: (String email, String _) async =>
               EmailSubmission.alreadyRegistered(email),
           onSignInWith: (String email) => signInWith = email,
         ),
       );
       await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'Juan@Example.PH');
+      await tester.enterText(find.byType(TextField).first, 'Juan@Example.PH');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -278,13 +294,16 @@ void main() {
       bool advanced = false;
       await tester.pumpWidget(
         screen(
-          onSubmit: (String email) async =>
+          onSubmit: (String email, String _) async =>
               EmailSubmission.alreadyRegistered(email),
           onAdvance: () => advanced = true,
         ),
       );
       await tester.pump();
-      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -300,7 +319,7 @@ void main() {
       bool advanced = false;
       await tester.pumpWidget(
         screen(
-          onSubmit: (String email) async {
+          onSubmit: (String email, String _) async {
             submitted.add(email);
             return const EmailSubmission.accepted();
           },
@@ -309,7 +328,13 @@ void main() {
       );
       await tester.pump();
 
-      await tester.enterText(find.byType(TextField), '  Juan@Example.ph ');
+      await tester.enterText(
+        find.byType(TextField).first,
+        '  Juan@Example.ph ',
+      );
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -317,27 +342,29 @@ void main() {
       expect(advanced, isTrue);
     });
 
-    testWidgets(
-      'a real failure uses the shared error surface, with a way back',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          screen(
-            onSubmit: (String _) async =>
-                EmailSubmission.failed(FailureMapper.of(FailureKind.server)),
-          ),
-        );
-        await tester.pump();
+    testWidgets('a real failure uses the shared error surface, with a way back', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String _, String _) async =>
+              EmailSubmission.failed(FailureMapper.of(FailureKind.server)),
+        ),
+      );
+      await tester.pump();
 
-        await tester.enterText(find.byType(TextField), 'juan@example.ph');
-        await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
 
-        expect(find.byType(QErrorView), findsOneWidget);
-        expect(find.text('Try again'), findsOneWidget);
-        // And it is distinguishable from the duplicate path.
-        expect(find.text('You already have an account'), findsNothing);
-      },
-    );
+      expect(find.byType(QErrorView), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      // And it is distinguishable from the duplicate path.
+      expect(find.text('You already have an account'), findsNothing);
+    });
 
     testWidgets('the failure card is scrolled into view, not left below the fold', (
       WidgetTester tester,
@@ -350,13 +377,16 @@ void main() {
 
       await tester.pumpWidget(
         screen(
-          onSubmit: (String _) async =>
+          onSubmit: (String _, String _) async =>
               EmailSubmission.failed(FailureMapper.of(FailureKind.server)),
         ),
       );
       await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      // The screen now also asks for a password (`WN-100`), so a submit that is
+      // meant to reach the registrar has to satisfy it.
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
@@ -393,15 +423,21 @@ void main() {
     test('the refusing seam is no longer what ships', () async {
       // **The refusal test became the wiring test** (UTILIZE-TICKETS sequencing rule 2):
       // `UnavailableEmailRegistrar` is kept as the documented shape of a seam that refuses
-      // rather than pretends, and WIR25 proves the real one against the real route. What
-      // this asserts is the thing that was actually wrong — that the shipped binding is no
-      // longer the refusal (`WN-088`).
+      // rather than pretends, and WIR25 proves the real one against the real route.
       const EmailRegistrar refusing = UnavailableEmailRegistrar();
-      final EmailSubmission result = await refusing.submit('juan@example.ph');
+      final EmailSubmission result = await refusing.submit(
+        const RegistrationDetails(
+          firstName: 'Juan',
+          lastName: 'Dela Cruz',
+          email: 'juan@example.ph',
+        ),
+        'correcthorse',
+      );
       expect(result, isA<EmailSubmissionFailed>());
+      // Registration goes through the same route `apps/web` uses (`WN-100`).
       expect(
-        HttpEmailRegistrar.registrationEndpoint,
-        endsWith('/onboarding/registration'),
+        HttpEmailRegistrar.signUpEndpoint,
+        endsWith('/auth/sign-up/email'),
       );
     });
   });
@@ -424,7 +460,8 @@ void main() {
         name: 'onb-5/your-email',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => YourEmailScreen(
-          onSubmit: (String _) async => const EmailSubmission.accepted(),
+          onSubmit: (String _, String _) async =>
+              const EmailSubmission.accepted(),
           onAdvance: () {},
           onSignInWith: (String _) {},
           onBack: () {},
@@ -438,7 +475,8 @@ void main() {
         name: 'onb-5/your-email-pseudo',
         chrome: PumpChrome.page,
         builder: (BuildContext context) => YourEmailScreen(
-          onSubmit: (String _) async => const EmailSubmission.accepted(),
+          onSubmit: (String _, String _) async =>
+              const EmailSubmission.accepted(),
           onAdvance: () {},
           onSignInWith: (String _) {},
           onBack: () {},

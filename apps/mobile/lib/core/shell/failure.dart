@@ -90,6 +90,7 @@ class QFailure {
     required this.recovery,
     required this.supportCode,
     this.fieldErrors = const <String, String>{},
+    this.errorCode,
     this.retryAfter,
     this.serverCode,
   }) : assert(
@@ -117,6 +118,19 @@ class QFailure {
   /// beside the control that caused it, not in a dialog the user has to memorise and
   /// dismiss before they can act on it.
   final Map<String, String> fieldErrors;
+
+  /// The server's own machine-readable code for this failure, when it sent one.
+  ///
+  /// **A token, never copy.** FND-6 strips server *strings* on purpose — SEC-03, and
+  /// because an unrecognised sentence is exactly the one that should not reach a user. A
+  /// code is the opposite: a stable identifier the client can branch on and never displays.
+  ///
+  /// Added because ONB-5 AC 3 depends on one. Better Auth answers an address that already
+  /// has an account with **422** and `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, and 422 maps
+  /// to [FailureKind.validation] like any other rejected input — so without the code, "you
+  /// already have an account" is indistinguishable from "that address is malformed", and
+  /// the door AC 3 requires becomes the wall it forbids (`WN-100`).
+  final String? errorCode;
 
   /// How long the server asked us to wait, when it said so.
   final Duration? retryAfter;

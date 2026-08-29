@@ -18,7 +18,7 @@ void main() {
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
     home: YourNameScreen(
-      onContinue: (String _, String _) {},
+      onContinue: (String _, String _, String _, String _) {},
       onBack: () {},
       onUseGoogle: onUseGoogle,
       isGoogleBusy: busy,
