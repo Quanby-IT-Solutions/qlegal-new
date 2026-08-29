@@ -8,6 +8,8 @@ export const IdentityStatusEnum = z.enum([
 	"expired",
 ])
 
+export type IdentityStatus = z.infer<typeof IdentityStatusEnum>
+
 export const CertificateStatusEnum = z.enum([
 	"none",
 	"studying",
