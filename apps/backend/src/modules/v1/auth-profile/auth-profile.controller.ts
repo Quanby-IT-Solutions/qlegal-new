@@ -133,6 +133,20 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.identityLatestWorkflowFlags)
+	async identityLatestWorkflowFlags(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.identityLatestWorkflowFlags).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return { workflowFlags: [] }
+			applyCommonScenario(scenario, "Identity Workflow Flags")
+			return this.service.getIdentityLatestWorkflowFlags(userId)
+		})
+	}
+
 	@Implement(v1.authProfile.dismissIdentityExpiryNotice)
 	async dismissIdentityExpiryNotice(@Session() session: UserSession) {
 		return implement(v1.authProfile.dismissIdentityExpiryNotice).handler(async () => {

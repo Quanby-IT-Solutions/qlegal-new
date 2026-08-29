@@ -25,6 +25,29 @@ vi.mock("@/services/orpc/client", () => ({
 	},
 }))
 
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/kyc/api/identity-workflow-flags.hooks", () => ({
+	useIdentityLatestWorkflowFlagsQuery: () => ({
+		data: { workflowFlags: [] },
+		isLoading: false,
+		refetch: vi.fn(),
+	}),
+}))
+
 vi.mock("@/features/auth/api/session.hooks", () => ({
 	useSignOutMutation: () => ({
 		isPending: false,
@@ -42,7 +65,11 @@ function renderModal() {
 
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<TermsAcceptanceModal />
+			<TermsAcceptanceModal
+				initialTermsAcceptedAt={null}
+				initialIdentityStatus="verified"
+				role="client"
+			/>
 		</QueryClientProvider>
 	)
 }
@@ -59,7 +86,7 @@ describe("TermsAcceptanceModal", () => {
 		renderModal()
 
 		expect(screen.getByRole("heading", { name: /before you enter the platform/i })).toBeTruthy()
-		expect(screen.getByText(/read all 3 documents to continue/i)).toBeInTheDocument()
+		expect(screen.getByText(/read all 3 documents, verify your identity on the final step/i)).toBeInTheDocument()
 		expect(screen.queryByText(/document 1 of 3/i)).toBeNull()
 		expect(screen.getByText(/republic act no\. 10173/i)).toBeInTheDocument()
 		expect(screen.queryByRole("checkbox", { name: /i have read and accept the terms/i })).toBeNull()
