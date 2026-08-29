@@ -8,7 +8,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
-import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
@@ -17,7 +16,6 @@ import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
-import 'package:mobile/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/choose_option_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
@@ -49,8 +47,6 @@ part 'app_router.g.dart';
 /// Named route paths used across the app.
 class AppRoutes {
   AppRoutes._();
-
-  static const onboarding = '/onboarding';
 
   /// ONB-1 — Annex A screen 1. The first screen a user without a session sees.
   static const welcome = '/onboarding/welcome';
@@ -153,7 +149,6 @@ class AppRoutes {
   /// Nested under `/login` because it is a way *into* the same door, not a separate one —
   /// and because `RouteRules` already treats everything under `/login` as an auth route.
   static const loginCode = '/login/code';
-  static const register = '/register';
 
   /// NAV-1 — Annex A-2 screen 1. Where intent (d) lands, and the shell's first tab.
   static const home = '/';
@@ -480,10 +475,6 @@ GoRouter appRouter(Ref ref) {
         ),
       ),
       GoRoute(
-        path: AppRoutes.onboarding,
-        builder: (context, state) => const OnboardingScreen(),
-      ),
-      GoRoute(
         path: AppRoutes.recovery,
         name: AppRoutes.recovery,
         builder: (context, state) => const RecoveryRouteScreen(),
@@ -508,10 +499,6 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.loginCode,
         builder: (context, state) =>
             SignInCodeRoute(email: state.uri.queryParameters['email'] ?? ''),
-      ),
-      GoRoute(
-        path: AppRoutes.register,
-        builder: (context, state) => const RegisterScreen(),
       ),
       // NAV-1 — the tabbed app. A ShellRoute so the bar and FND-4's support affordance are
       // inherited by construction (FR-NAV-03): a screen added inside this branch cannot

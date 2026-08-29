@@ -57,7 +57,6 @@ dependencies:
   toastification: ^3.0.3
 
   # Feature tour / showcase
-  showcaseview: ^5.0.1
 
   # NOT-1 will reintroduce a notification plugin. `awesome_notifications` was removed at
   # ONB-1: merely registering it prompts for iOS notification authorization, because its

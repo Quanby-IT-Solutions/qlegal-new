@@ -308,7 +308,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       AppTextButton(
-                        onPressed: () => context.push(AppRoutes.register),
+                        // **Onboarding is how a QLegal account is made** — there is no
+                        // separate registration form. The one that used to be here was the
+                        // Flutter template's, and it created an account outside Annex A
+                        // entirely (`WN-096`).
+                        onPressed: () => context.go(AppRoutes.welcome),
                         child: const Text('Sign Up'),
                       ),
                     ],

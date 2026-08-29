@@ -4411,3 +4411,58 @@ A **physical** phone reaches neither `10.0.2.2` nor `localhost`: both mean "this
 needs the host's LAN address (`http://192.168.x.x:3080/api`), passed with
 `--dart-define=API_BASE_URL=…`, which the resolution above leaves untouched because it is
 explicit.
+
+---
+
+## WN-096 — verifying the code delivered the user into a different product
+
+Reported after the first successful run of the flow: entering the one-time code worked, and
+the next screen said **"Welcome to Turbo"**.
+
+`verify_email_route.dart` sent the verified user to `AppRoutes.onboarding` — `/onboarding`,
+which was still bound to the **Flutter template's** onboarding carousel. So ONB-6 succeeded and
+handed the user to a different product's first-run experience, skipping ONB-7, 8, 9 and 10
+entirely. Repointed at `AppRoutes.identityIntro`, which is where Annex A says screen 6 leads.
+
+**This was invisible until `WN-094` was fixed.** Before that, the router redirected away from
+the onboarding host before its screen could be seen. One defect was hiding the next, which is
+the ordinary shape of a flow nobody had walked end to end.
+
+### The template it came from, removed
+
+The carousel was not the only thing left of the starter template, so the rest went with it —
+**17 files, ~2,200 lines**:
+
+| Removed | Why |
+|---|---|
+| `onboarding_screen.dart` | "Welcome to Turbo" — the screen in the report |
+| `home_screen.dart` + `dashboard_tab` + `settings_tab` | "Welcome to Turbo Template". **Zero referrers** — NAV-1's `HomeRoute` is what `/` builds |
+| `features/todos/` | The template's demo feature |
+| `features/profile/` | Reached only from the dead home screen; SET-1 owns the real one |
+| `tour_provider` + `tour_item` | Used only by the dead home screen |
+| `register_screen.dart` | "Join Turbo Template" — a second, non-Annex-A way to make an account |
+
+`showcaseview` went with them, since only the tour used it — which also cleared the two
+deprecation warnings the analyzer had been reporting for months. The SBOM dropped from 189
+components to 188.
+
+**`/register` was reachable**, from the sign-in screen's "Sign Up" link. That is the part worth
+noting: it was not dead code but a live second front door, creating accounts outside Annex A
+and outside BEN-6 — no verified email, no onboarding progress, no identity path. The link now
+starts onboarding, because in QLegal that *is* how an account is made.
+
+### Two things the gates caught
+
+**A regex that ate the neighbours.** Deleting the two registry entries with a pattern of the
+form `AppRoute\(...path: X,...\),` matched from the *first* entry in the file, taking all ten
+Annex A screens with it. `AC-F-06` failed with four orphaned help topics and named them. The
+fix was to locate each entry's own boundaries rather than to relax the pattern; the file was
+restored from git first rather than patched forward.
+
+**A constant with no route.** `AppRoutes.onboarding` survived the deletion and `AC-F-06`
+objected — "a route the registry does not publish is a screen with no help topic". It was
+correct: the constant existed only for a `onOnboardingHost` check in `RouteRules`, which
+guarded a path nothing could reach any more. Both are gone.
+
+Neither would have been caught by reading the diff. Both were caught by a gate that knows what
+the registry is *for*.

@@ -164,25 +164,11 @@ class RouteRegistry {
       helpTopic: 'getting_started',
       isFullScreen: true,
     ),
-    AppRoute(
-      name: 'onboarding_legacy',
-      path: AppRoutes.onboarding,
-      gate: RouteGate.open,
-      helpTopic: 'getting_started',
-      isFullScreen: true,
-    ),
 
     // ---------------------------------------------------------------------- auth
     AppRoute(
       name: 'sign_in',
       path: AppRoutes.login,
-      gate: RouteGate.open,
-      helpTopic: 'signing_in',
-      isFullScreen: true,
-    ),
-    AppRoute(
-      name: 'register',
-      path: AppRoutes.register,
       gate: RouteGate.open,
       helpTopic: 'signing_in',
       isFullScreen: true,

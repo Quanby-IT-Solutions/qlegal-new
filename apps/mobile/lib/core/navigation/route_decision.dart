@@ -61,7 +61,6 @@ abstract final class RouteRules {
         // route under `/login` that is *not* an auth screen. Listing it is the third time
         // this list has been the reason a tap appeared to do nothing (`WN-083`, `WN-089`).
         at == AppRoutes.loginCode ||
-        at == AppRoutes.register ||
         at == AppRoutes.mfaOtp ||
         at == AppRoutes.recovery ||
         at == AppRoutes.recoveryEmail ||
@@ -85,7 +84,6 @@ abstract final class RouteRules {
     const RouteDecision allow = (redirect: null, applyResume: false);
     final bool onOnboardingScreen = isOnboardingScreen(location);
     final bool onSuccess = isSuccess(location);
-    final bool onOnboardingHost = path(location) == AppRoutes.onboarding;
     final bool onAuthRoute = isAuthRoute(location);
 
     // 1. ONB-1 / FR-GEN-07 — a returning user with a valid session never sees onboarding
@@ -118,7 +116,7 @@ abstract final class RouteRules {
         }
 
         // Already somewhere in Annex A — leave them there.
-        if (onOnboardingScreen || onOnboardingHost || onSuccess) return allow;
+        if (onOnboardingScreen || onSuccess) return allow;
 
         // Still resolving: screen 1 is where an unplaced user waits, and where a first run
         // genuinely belongs — so the wait costs nothing when the answer is "start at the
@@ -138,7 +136,7 @@ abstract final class RouteRules {
       //
       // Being **on an Annex A screen** is what distinguishes the two readings of "session
       // but no local flag". Here the user is in the flow, so they continue.
-      if (onOnboardingScreen || onOnboardingHost || onSuccess) return allow;
+      if (onOnboardingScreen || onSuccess) return allow;
 
       // Not in the flow, holding a session, with no completion flag: a returning user whose
       // local preference was lost — a reinstall keeps the Keychain but not the flag
@@ -158,7 +156,7 @@ abstract final class RouteRules {
 
     // 2. Done with onboarding but still on an onboarding page → move on.
     if (onSuccess) return allow;
-    if (onOnboardingHost || onOnboardingScreen) {
+    if (onOnboardingScreen) {
       return (
         redirect: signedIn ? AppRoutes.home : AppRoutes.login,
         applyResume: false,

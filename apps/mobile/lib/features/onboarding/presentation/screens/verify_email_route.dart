@@ -101,7 +101,10 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
         email: email,
         verifier: ref.watch(onboardingEmailVerifierProvider)(email),
         onOpenEmailApp: ref.watch(openEmailAppProvider),
-        onVerified: () => context.go(AppRoutes.onboarding),
+        // **ONB-7, not the `/onboarding` host.** That path served the Flutter template's
+        // "Welcome to Turbo" carousel, so verifying a code dropped the user into a
+        // different product's onboarding and out of Annex A entirely (`WN-096`).
+        onVerified: () => context.go(AppRoutes.identityIntro),
         // AC 4: screen 5 reopens with the value editable and prior data intact — the
         // draft is untouched, so "intact" is the absence of an action rather than a
         // restore.

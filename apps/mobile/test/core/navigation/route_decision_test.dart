@@ -40,7 +40,9 @@ void main() {
       // rule 1 guarded all of them: the tap looked like it did nothing.
       for (final String route in <String>[
         AppRoutes.login,
-        AppRoutes.register,
+        // `/register` is gone with the template it came from: onboarding is how a QLegal
+        // account is made, so there is no second way in to leave unguarded (`WN-096`).
+        AppRoutes.loginCode,
         AppRoutes.mfaOtp,
         AppRoutes.recovery,
         AppRoutes.recoveryEmail,
