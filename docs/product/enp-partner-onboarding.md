@@ -1,99 +1,74 @@
-# ENP Partner-Group Onboarding via Quanby Legal
+# ENP Partner-Group Onboarding — Test Steps
 
-Product plan: Quanby Legal is the **ENP onboarding hub**. Partners (notario.ph, quanbylegal, juanpay, sbma, …) get volume credit when ENPs sign up through their group — via dropdown or partner promo QR (same idea as firm-client QR for notary clients).
+**Local:** `http://localhost:3001`  
+**Staging:** `https://stg-qlegal.quanbyai.com`
 
-**Status:** Implemented (v1) — run DB migration / `pnpm db:push` before use.
-
----
-
-## Goals
-
-| Goal | Behavior |
-|------|----------|
-| Single onboarding facility | All ENPs onboard through Quanby Legal |
-| Partner attribution | ENP picks a partner group on signup; partner gets credit for volume |
-| Partner promo QR | QR on partner materials lands on Quanby Legal with group already assigned |
-| Marketing | Position Quanby Legal as the ENP onboarding hub |
+Run `pnpm db:migrate` once before testing.
 
 ---
 
-## v1 defaults
+## A. Create a partner (firm sub-org) and QR
 
-| Decision | Choice |
-|----------|--------|
-| Primary surface | Platform ENP signup (`Apply as ENP` → `/onboarding`) |
-| Also capture on | ENP Partner Network form (`/enp-partner-network`) |
-| Partner effect | Attribution + volume credit only (stay on Quanby Legal) |
-| Volume (v1) | Count attributed ENP signups + partner-network applications |
-| Initial partners | quanbylegal, notario.ph, juanpay, sbma (admin-managed catalog) |
-| Default if no QR | `quanbylegal` |
-
----
-
-## End-to-end flow
-
-```mermaid
-flowchart TD
-  partnerQr[Partner promo QR] --> joinUrl["/join/enp-partner/{token}"]
-  marketing[Quanby Legal ENP hub] --> applyCta[Apply as ENP]
-  joinUrl --> cookie[Set partner cookie and lock UI]
-  applyCta --> signup[Register / sign in]
-  cookie --> signup
-  signup --> bootstrap[bootstrapRole enp]
-  bootstrap --> savePartner[Persist onboarding_partner_id on enp_profiles]
-  savePartner --> onboarding["/onboarding wizard"]
-  savePartner --> credit[Partner volume = attributed ENPs]
-```
-
-### Step detail
-
-1. **Partner QR (optional)** — Partner prints QR pointing to `/join/enp-partner/{token}`. ENP scans → partner is stored (cookie) and locked in the signup UI.
-2. **Or open hub** — ENP visits Quanby Legal ENP hub / Apply as ENP without a QR.
-3. **Partner dropdown** — Required on signup. Pre-filled + locked if QR; otherwise selectable (default quanbylegal).
-4. **Bootstrap ENP** — `bootstrapRole({ role: "enp" })` persists `onboarding_partner_id` on `enp_profiles`.
-5. **Onboarding** — Existing wizard continues as today.
-6. **Credit** — Admin reports count ENPs (and partner applications) per partner.
-
-Partner Network lead form uses the same partner catalog so leads and real signups share attribution.
+1. Log in as **super_admin**.
+2. Go to **Admin → ENP Onboarding** (`/admin/sub-orgs`).
+3. Click **Create sub-org**.
+4. Fill in **Name** (e.g. `JuanPay`), **Address**, **Type** (e.g. `Partner`), **Admin name**, **Admin email** → submit.
+5. Wait until the new firm appears in the table (**ENP signups** = 0, **Applications** = 0).
+6. On that row, open **Actions (⋯) → Invite QR**.
+7. Copy the **Invite link** or download/use the QR (URL pattern: `/join/dc/{token}`).
+8. Keep this firm name — it must appear in the Apply-as-ENP partner dropdown.
 
 ---
 
-## URLs
+## B. New ENP signup (partner dropdown + onboarding)
 
-| URL | Purpose |
-|-----|---------|
-| `/join/enp-partner/{token}` | Partner promo QR landing → pre-assign group → Apply as ENP |
-| `/enp-partner-network` | Lead form with same partner dropdown |
-| Apply as ENP → `/onboarding` | Real ENP account creation with partner attribution |
-| `/admin/onboarding-partners` | Partner CRUD, QR download, volume counts |
-
-Mirror of existing client pattern: `/join/firm/{token}` for notary-client firm QR.
-
----
-
-## Admin
-
-- CRUD partners (add/deactivate without deploy)
-- Download / copy QR per partner join URL
-- Volume view: ENP signup count + partner-application count per partner
-- Partner attribution shown on ENP partner application detail
+1. Log in as a **client** with **KYC verified** who has **never** started ENP.
+2. Click **Apply as ENP** in the header.
+3. In the dialog, open **Partner group** and select the firm from step A (e.g. `JuanPay`).
+4. Click **Continue** → you land on `/onboarding`.
+5. Confirm the **Partner group** card at the top shows `JuanPay`.
+6. Complete **Practice profile** → **Save and continue**.
+7. As **super_admin**, go back to **ENP Onboarding** → confirm **ENP signups** for that firm is **≥ 1**.
 
 ---
 
-## Out of scope (v1)
+## C. In-progress ENP (partner dialog always shows)
 
-- Auto-provisioning / SSO onto external partner sites (notario.ph, juanpay, etc.)
-- Switching ENP product UI/theme by partner after signup
-- Transaction-level volume (appointments, tokens) — follow-on once partner FK exists
+1. Log in as a client who **already started** ENP but has **not** finished onboarding.
+2. Click **Continue ENP setup** in the header.
+3. Confirm the **Your partner group** dialog opens (not a silent jump to Practice profile).
+4. Confirm current partner is shown; change it if needed → **Continue to onboarding**.
+5. On `/onboarding`, confirm the **Partner group** card still shows the selected firm.
 
 ---
 
-## How to test (local)
+## D. ENP Partner Network lead form (Applications count)
 
-App base: `http://localhost:3001` (typical).
+1. Open `/enp-partner-network` (logged out is fine).
+2. Step 1 — select the same firm in **Partner group**.
+3. Fill all required steps and **Submit**.
+4. As **super_admin**, go to **ENP Onboarding** → confirm **Applications** for that firm is **≥ 1**.
+5. Optional: open `/admin/enp-partner-applications` → confirm the row shows that firm in the Partner column.
 
-1. Sign in as **super_admin** → `/admin/onboarding-partners`
-2. Copy a partner join URL / scan QR
-3. Open join URL → sign in → **Apply as ENP** (partner locked)
-4. Or Apply as ENP without QR → pick partner in dialog
-5. Confirm volume counts update; check `/enp-partner-network` for lead form attribution
+---
+
+## E. DocOnChain Invite QR — existing ENP only
+
+1. Open the **Invite link** from step A7 (`/join/dc/{token}`).
+2. Enter the email of an account that is **already an ENP** on QLegal → **Join organization** → should succeed.
+3. Open the same link again and enter a **client-only** email → should fail with *client accounts / Electronic Notaries only*.
+
+---
+
+## F. Invite a client to the firm (separate from ENP QR)
+
+1. Log in as **sub_org_admin** or **ENP** for that firm (or use **Admin → Firm clients**).
+2. Copy the **firm client invite link** (`/join/firm/{token}`) from the Invite QR card on profile or admin.
+3. Open it in a browser → register or sign in as a **client** → join should succeed.
+
+---
+
+## G. Admin filters (quick check)
+
+1. **Admin → Users** → Role: **ENP** → **Onboarding partner** filter → select the firm → only ENPs under that firm show.
+2. **Admin → ENP Partner Applications** (direct URL) → partner filter → same firm → lead from step D appears.

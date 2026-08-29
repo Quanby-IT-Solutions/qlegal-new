@@ -1,25 +1,28 @@
 import { BadRequestException, Injectable, InternalServerErrorException } from "@nestjs/common"
+import { and, eq, isNull } from "drizzle-orm"
 
-import { enpPartnerApplications } from "@repo/db/schema"
+import { enpPartnerApplications, subOrgs } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
-import { OnboardingPartnersService } from "@/modules/v1/onboarding-partners/onboarding-partners.service"
 
 type CreateEnpPartnerApplicationInput = V1Inputs["enpPartnerApplication"]["submit"]
 
 @Injectable()
 export class EnpPartnerApplicationsService {
-	constructor(private readonly onboardingPartners: OnboardingPartnersService) {}
-
 	async submit({ payload }: { payload: CreateEnpPartnerApplicationInput }) {
-		const slugOrId = payload.onboardingPartnerId?.trim() || payload.onboardingPartnerSlug?.trim()
-		if (!slugOrId) {
+		const subOrgId = payload.subOrgId.trim()
+		if (!subOrgId) {
 			throw new BadRequestException("Partner group is required")
 		}
-		const partner = await this.onboardingPartners.findActiveBySlugOrId(slugOrId)
-		if (!partner) {
-			throw new BadRequestException(`Unknown or inactive onboarding partner: ${slugOrId}`)
+
+		const [subOrg] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		if (!subOrg) {
+			throw new BadRequestException("Unknown or inactive ENP onboarding group")
 		}
 
 		const [application] = await db
@@ -48,7 +51,7 @@ export class EnpPartnerApplicationsService {
 				enfName: payload.affiliatedWithEnf === "yes" ? payload.enfName.trim() || null : null,
 				enfAccreditation:
 					payload.affiliatedWithEnf === "yes" ? payload.enfAccreditation.trim() || null : null,
-				onboardingPartnerId: partner.id,
+				subOrgId: subOrg.id,
 				hasElectronicSeal: payload.hasElectronicSeal,
 				serviceCoverageJson: payload.serviceCoverage,
 				availabilityJson: payload.availability,
@@ -75,16 +78,10 @@ export class EnpPartnerApplicationsService {
 			throw new InternalServerErrorException("ENP partner application not created")
 		}
 
-		return this.toApplication(application, {
-			slug: partner.slug,
-			displayName: partner.displayName,
-		})
+		return this.toApplication(application, subOrg.name)
 	}
 
-	private toApplication(
-		row: typeof enpPartnerApplications.$inferSelect,
-		partner?: { slug: string; displayName: string } | null
-	) {
+	private toApplication(row: typeof enpPartnerApplications.$inferSelect, subOrgName?: string | null) {
 		return {
 			id: row.id,
 			fullName: row.fullName,
@@ -109,9 +106,8 @@ export class EnpPartnerApplicationsService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName ?? "",
 			enfAccreditation: row.enfAccreditation ?? "",
-			onboardingPartnerId: row.onboardingPartnerId ?? undefined,
-			onboardingPartnerSlug: partner?.slug ?? "",
-			onboardingPartnerDisplayName: partner?.displayName ?? null,
+			subOrgId: row.subOrgId ?? "",
+			subOrgName: subOrgName ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,

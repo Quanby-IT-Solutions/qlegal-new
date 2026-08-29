@@ -3,6 +3,7 @@ import { z } from "zod"
 
 import {
 	BootstrapRoleSchema,
+	EnpOnboardingSubOrgListResultSchema,
 	DismissCommissionExpiryWarningSchema,
 	DismissGovernmentIdExpiryWarningSchema,
 	HypervergeTransactionSchema,
@@ -42,6 +43,15 @@ export const authProfileContract = {
 		})
 		.input(UpdateProfileSchema)
 		.output(UserProfileSchema),
+
+	listEnpOnboardingSubOrgs: oc
+		.route({
+			method: "GET",
+			path: "/profile/enp-onboarding-sub-orgs",
+			summary: "List firm sub-organizations available for ENP onboarding selection",
+			tags: ["Auth Profile"],
+		})
+		.output(EnpOnboardingSubOrgListResultSchema),
 
 	bootstrapRole: oc
 		.route({
