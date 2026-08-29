@@ -45,6 +45,27 @@ one is ours to make once the value is agreed.
 
 ---
 
+## 0b. If you only want to unblock *testing*, this is the whole ask
+
+The full list below is what shipping needs. **Testing Google sign-in on Android needs one
+thing:** a single Android OAuth client. No iOS client, no signing secrets, no store
+involvement.
+
+| Field | Value |
+|---|---|
+| Type | Android |
+| Package name | the agreed value from §0 — set via the `qlegalApplicationId` Gradle property, no code change |
+| SHA-1 | `05:51:4B:90:AB:6D:CA:0D:E5:62:CF:13:7A:13:1D:BD:43:3B:31:C0` (this developer's debug keystore) |
+
+That fingerprint is **per machine** — every developer who needs to sign in during development
+adds their own, obtained with the `keytool` command in §1b, or the team shares one debug
+keystore.
+
+**iOS cannot be tested until §1a exists**, because the reversed client ID has to be in
+`Info.plist`, which is read at build time.
+
+---
+
 ## 1. Two OAuth clients (the main ask)
 
 **In the same Google Cloud project as the existing web client** — not a new project. The
