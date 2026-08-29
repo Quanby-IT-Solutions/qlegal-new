@@ -71,16 +71,32 @@ class App extends ConsumerWidget {
         // Order matters. TextScaleScope is outermost so the support affordance scales
         // with everything else (SF-03); SupportScope is inside it and *after* the
         // Navigator, so it paints above every route.
-        builder: (BuildContext context, Widget? child) => TextScaleScope(
-          child: AnalyticsScope(
-            service: analytics,
-            child: AppShell(
-              // OPS-1 — the maintenance and forced-update screens, *inside* SupportScope
-              // so the help affordance still paints over them. NFR-REL-02 requires help to
-              // remain reachable below the minimum version, and a gate mounted above the
-              // support wrapper would take it away at exactly the moment it is needed.
-              child: SupportScope(
-                child: OperationalGate(child: child ?? const SizedBox.shrink()),
+        // **Every route sits on a painted surface** (`WN-103`).
+        //
+        // NAV-1's shell is a `Scaffold`, so the four routes inside it — home, documents,
+        // notifications, help — have always had a background. Every other route is on its
+        // own, and screens are deliberately transparent `Material`s so the snapshot harness
+        // can pump them into an unbounded viewport. The result was that twenty screens,
+        // settings among them, rendered over nothing: a black page with light cards on it.
+        //
+        // Painted here rather than by giving each screen a `Scaffold`, because that is the
+        // one place that wraps every route and because a `Scaffold` in a screen would want
+        // infinite height in the harness that measures it.
+        builder: (BuildContext context, Widget? child) => Material(
+          color: Theme.of(context).colorScheme.surface,
+          child: TextScaleScope(
+            child: AnalyticsScope(
+              service: analytics,
+              child: AppShell(
+                // OPS-1 — the maintenance and forced-update screens, *inside* SupportScope
+                // so the help affordance still paints over them. NFR-REL-02 requires help to
+                // remain reachable below the minimum version, and a gate mounted above the
+                // support wrapper would take it away at exactly the moment it is needed.
+                child: SupportScope(
+                  child: OperationalGate(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
           ),

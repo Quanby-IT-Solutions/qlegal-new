@@ -4782,3 +4782,48 @@ backend's log, which had been saying `INVALID_ORIGIN` plainly the whole time.
 The comment is the artefact worth noticing. It did not merely fail to check its claim; it
 stated the claim as settled — "already trusted" — which is the form that stops the next person
 checking either.
+
+---
+
+## WN-103 — twenty screens painted no background at all
+
+Reported after `SET-1`'s visual work: still wrong — *"black background but buttons like
+white"*. That is not a settings problem and not a dark-mode problem; `ThemeController` pins
+`ThemeMode.light` while `darkAppearanceEnabled` is false (`WN-008`), so the app cannot be in
+dark mode.
+
+**Nothing was painting a background.** `QAppShell` is a `Scaffold`, so the four routes inside
+NAV-1's shell — home, documents, notifications, help — have always sat on a painted surface.
+Every other route is on its own, and screens deliberately return a **transparent `Material`**
+rather than a `Scaffold`. So outside the shell they rendered over nothing: the void, with
+`QCard` painting its own light surface on top. Exactly what was described.
+
+Twenty screens were affected, settings among them — and also payment, the session lobby,
+review-and-sign, forced update and maintenance.
+
+### The first fix was wrong, and the gate said so
+
+Giving each screen a `Scaffold` looked obvious and broke seven snapshot tests at once:
+
+```
+RenderCustomMultiChildLayoutBox object was given an infinite size during layout.
+```
+
+`SnapshotHarness` pumps a screen into an **unbounded-height viewport** so it can measure the
+whole page at 100/150/200%. A `Scaffold` wants to be as large as possible, which in an
+unbounded box is infinite. **The transparency was not an oversight** — it is what makes those
+screens measurable, and the failure was the harness saying so.
+
+So the background is painted once, in `app.dart`'s `builder`, which is the single wrapper
+every route passes through. One line, no screen changed, and the harness still measures
+screens exactly as before.
+
+### Why no test could have caught it
+
+Every widget test pumps a screen inside its own `MaterialApp`, and `MaterialApp` paints a
+surface. So each screen looked correct in isolation and only the assembled app was wrong —
+the same shape as `WN-094`, where each half of the OTP flow passed its own tests and the
+router undid them.
+
+The regression test therefore asserts the wrapper in `app.dart` rather than anything about a
+screen, because the screens were never the thing that was wrong.
