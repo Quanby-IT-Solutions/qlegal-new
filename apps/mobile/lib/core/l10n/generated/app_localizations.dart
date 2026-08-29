@@ -3612,6 +3612,30 @@ abstract class AppL10n {
   /// **'Join with audio only'**
   String get vidAudioOnlyJoin;
 
+  /// VID-1 — the backend requires a guest to have a linked Google account before joining (sessions.service.ts, guest_requires_google). Says the one thing that unblocks them.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll need to sign in with Google first'**
+  String get vidLobbyGoogleRequiredTitle;
+
+  /// VID-1 / SF-26 — the forward path is a person until Google sign-in exists in the app (WN-090).
+  ///
+  /// In en, this message translates to:
+  /// **'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.'**
+  String get vidLobbyGoogleRequiredBody;
+
+  /// VID-1 — a closed gate whose specific reason has no approved copy yet. Says only what is certainly true rather than guessing (WN-090).
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t let you into this session'**
+  String get vidLobbyGateBlockedTitle;
+
+  /// VID-1 / SF-26 — general but honest, and never blames the user's equipment.
+  ///
+  /// In en, this message translates to:
+  /// **'Something about this session means we can\'t let you in right now. Get in touch and we\'ll sort it out with you.'**
+  String get vidLobbyGateBlockedBody;
+
   /// VID-1 / INT-04 — the video provider is not wired. Says the app cannot, never that the user's equipment is at fault.
   ///
   /// In en, this message translates to:

@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+
+/// `WN-090` — a refused join said the wrong thing.
+///
+/// Every closed gate collapsed into INT-04's copy: "Joining a session from the app isn't
+/// finished yet." For a session that had simply ended, or a guest missing the Google
+/// account the backend requires, that is a false statement about the product delivered in
+/// place of the true one about the appointment.
+void main() {
+  Widget lobby({LobbyGate? gate}) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: SessionLobbyScreen(
+      readiness: const SessionReadiness(),
+      scheduledAt: DateTime(2026, 1, 1),
+      isAvailable: false,
+      gate: gate,
+      onJoin: () {},
+      onReschedule: () {},
+      onRecheck: () {},
+      onConfirmSelfView: () {},
+      onConfirmAudio: () {},
+      onBack: () {},
+      onGetHelp: () {},
+    ),
+  );
+
+  group('WN090-T01 — the guest gate names the one thing that unblocks them', () {
+    testWidgets('a missing Google link is said out loud', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(lobby(gate: LobbyGate.guestNeedsGoogle));
+      await tester.pump();
+
+      expect(
+        find.text("You'll need to sign in with Google first"),
+        findsOneWidget,
+      );
+      // The false claim is gone: the app's video support is finished; this user's account
+      // is what is not.
+      expect(
+        find.textContaining("isn't finished yet"),
+        findsNothing,
+        reason: 'the product was blamed for an account-level requirement',
+      );
+    });
+  });
+
+  group('WN090-T02 — other gates are general, never wrong', () {
+    testWidgets('an ended session is not described as an unfinished feature', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(lobby(gate: LobbyGate.ended));
+      await tester.pump();
+
+      expect(find.text("We can't let you into this session"), findsOneWidget);
+      expect(find.textContaining("isn't finished yet"), findsNothing);
+    });
+
+    testWidgets('an unrecognised gate is still refused, and still honest', (
+      WidgetTester tester,
+    ) async {
+      // A kind this build does not know is not an open door, and not a licence to invent
+      // a reason for it either.
+      await tester.pumpWidget(lobby(gate: LobbyGate.unrecognised));
+      await tester.pump();
+
+      expect(find.text("We can't let you into this session"), findsOneWidget);
+    });
+  });
+
+  group('WN090-T03 — INT-04 keeps its own words', () {
+    testWidgets('no gate means the provider is unwired, which is a different thing', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(lobby());
+      await tester.pump();
+
+      expect(find.textContaining("isn't finished yet"), findsOneWidget);
+      expect(find.text("We can't let you into this session"), findsNothing);
+    });
+  });
+
+  group('WN090-T04 — every refusal still offers a person (SF-26)', () {
+    testWidgets('help is the primary action in all three cases', (
+      WidgetTester tester,
+    ) async {
+      for (final LobbyGate? gate in <LobbyGate?>[
+        LobbyGate.guestNeedsGoogle,
+        LobbyGate.ended,
+        null,
+      ]) {
+        await tester.pumpWidget(lobby(gate: gate));
+        await tester.pump();
+        expect(
+          find.text('Get help with this'),
+          findsOneWidget,
+          reason: 'gate: $gate',
+        );
+      }
+    });
+  });
+}

@@ -2077,6 +2077,21 @@ class AppL10nEn extends AppL10n {
   String get vidAudioOnlyJoin => 'Join with audio only';
 
   @override
+  String get vidLobbyGoogleRequiredTitle =>
+      'You\'ll need to sign in with Google first';
+
+  @override
+  String get vidLobbyGoogleRequiredBody =>
+      'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.';
+
+  @override
+  String get vidLobbyGateBlockedTitle => 'We can\'t let you into this session';
+
+  @override
+  String get vidLobbyGateBlockedBody =>
+      'Something about this session means we can\'t let you in right now. Get in touch and we\'ll sort it out with you.';
+
+  @override
   String get vidLobbyUnavailableTitle => 'We can\'t start video sessions yet';
 
   @override
@@ -5057,6 +5072,22 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidAudioOnlyJoin => '«Ĵôîñ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
+
+  @override
+  String get vidLobbyGoogleRequiredTitle =>
+      '«Ýôû\'ll ñééð ţô šîğñ îñ wîţh Ğôôğlé fîršţ ng ang salamat po»';
+
+  @override
+  String get vidLobbyGoogleRequiredBody =>
+      '«Ţô ĵôîñ áš á ğûéšţ, ýôûr áççôûñţ ñééðš ţô ৠçôññéçţéð ţô Ğôôğlé. Ğéţ îñ ţôûçh áñð wé\'ll hélþ ýôû šéţ ţháţ ûþ ৠfôré ýôûr šéššîôñ. ng ang salamat po naman»';
+
+  @override
+  String get vidLobbyGateBlockedTitle =>
+      '«Wé çáñ\'ţ léţ ýôû îñţô ţhîš šéššîôñ ng ang salamat»';
+
+  @override
+  String get vidLobbyGateBlockedBody =>
+      '«Šôméţhîñğ ábôûţ ţhîš šéššîôñ méáñš wé çáñ\'ţ léţ ýôû îñ rîğhţ ñôw. Ğéţ îñ ţôûçh áñð wé\'ll šôrţ îţ ôûţ wîţh ýôû. ng ang salamat po naman»';
 
   @override
   String get vidLobbyUnavailableTitle =>

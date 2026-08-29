@@ -4088,3 +4088,60 @@ route string is not a test of routing.** Only `resolve` knows.
 A third, smaller one: `LoginScreen` ignores the `?email=` query parameter that
 `YourEmailRoute.onSignInWith` has always passed it, so AC 3's "pre-filled" has never actually
 pre-filled anything. Found while tracing the dead end above.
+
+---
+
+## WN-090 — Google SSO exists on the server, is absent from the phone, and is load-bearing
+
+Asked to confirm the backend has Google sign-in. It does — `packages/auth/src/config.ts`
+registers `socialProviders.google` with `prompt: "select_account"`, and `apps/web` uses it in
+five places. Checking it turned up three things that were not the question.
+
+**1. It fails closed in silence.** `resolveGoogleOAuthCredentials()` returns `null` unless both
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, neither is a placeholder, and the id
+ends in `.apps.googleusercontent.com`. When any check fails the entire `socialProviders` block
+is **omitted** — no error, no warning, no log line. A typo in the client id and a deliberate
+decision to run without Google produced byte-identical behaviour.
+
+That is now diagnosed and said out loud, and the four causes are kept apart because they are
+four different mistakes: `absent`, `partial` (one of the pair set — nobody disables Google by
+deleting half of it), `placeholder` (copied from `.env.example` and never replaced), and
+`malformed-client-id` (a client *secret* pasted into the id's place, the commonest way to get
+this wrong). Only `absent` in development is routine; the rest log at error level.
+
+**2. The phone has none of it.** No `google_sign_in` dependency, no social sign-in call.
+
+**3. And that is not a missing convenience.** `sessions.service.ts:250` requires a **linked
+Google account before a guest may join a notarial session** — `hasGoogleAccount(userId)`, or
+the join returns `guest_requires_google`. So a guest on mobile cannot enter their own
+appointment, and there is a development-only escape hatch (`SESSION_DEV_RELAX_IDENTITY`) which
+is why this has not bitten in testing.
+
+**The lobby then told them the wrong thing.** `session_lobby_route.dart` collapsed *every*
+non-admitted gate into INT-04's copy — "Joining a session from the app isn't finished yet." For
+a guest missing a Google link, or a session that had simply ended, that is a false statement
+about the product delivered in place of the true one about their appointment. The gate is now
+carried to the screen: the Google case names the one thing that unblocks them, every other gate
+gets a general refusal that is at least never wrong, and INT-04 keeps its own words for the
+case where nothing was asked because the provider is unwired.
+
+**Per-gate copy was deliberately not invented.** The server returns ten kinds; giving each its
+own words is a Copy Deck job. A wrong explanation is worse than a general one, so the general
+case says only what is certainly true and offers a person.
+
+### What is blocked, and on what
+
+Wiring Google sign-in into the app is **not blocked on code**. Better Auth 1.4.12's
+`POST /sign-in/social` accepts an optional `idToken`, so the native path needs no browser
+redirect: Google Sign-In on device → id token → session, with the bearer token arriving in
+`set-auth-token` exactly as BEN-1 arranged.
+
+It is blocked on **credentials that cannot be created from this repository**: separate OAuth
+client ids per platform, from the Client's Google Cloud console — an **iOS** client for the
+bundle id, and an **Android** client for the package name with the SHA-1 of *both* the debug
+and release signing certificates. The backend must then accept those audiences alongside the
+web client id.
+
+Building the button before those exist would put a control on the sign-in screen that cannot
+succeed — the same defect `WN-089` has just finished removing from the same screen. So the code
+waits, and the ask is written down instead (`BEN-7` / `WIR-26`).

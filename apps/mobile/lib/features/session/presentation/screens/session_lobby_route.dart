@@ -164,6 +164,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
       readiness: _readiness,
       scheduledAt: widget.scheduledAt ?? DateTime.now(),
       isAvailable: _available,
+      // **Only when the gate is what closed it.** `_available` also goes false when the
+      // join call itself fails with INT-04 unwired, and that is a different sentence.
+      gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
       onJoin: _join,
       onReschedule: () => context.go(AppRoutes.requestWizard),
       onRecheck: _runChecks,

@@ -7,6 +7,7 @@ import {
 	authCookieNamesForSignOut,
 	clearAuthLifecycleHandlers,
 	collectPresentAuthCookieNames,
+	diagnoseGoogleOAuth,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveSignOutCookieDomains,
@@ -341,5 +342,53 @@ describe("BEN-6 passwordless onboarding configuration", () => {
 
 	it("delegates sending rather than reaching for the backend's mail adapter", () => {
 		expect(source).toContain("await notifySignInOtpEmail({ email, otp, type })")
+	})
+})
+
+describe("diagnoseGoogleOAuth", () => {
+	const valid = {
+		clientId: "1234567890-abcdef.apps.googleusercontent.com",
+		clientSecret: "GOCSPX-realsecret",
+	}
+
+	it("reports nothing wrong when both are properly set", () => {
+		expect(diagnoseGoogleOAuth(valid)).toBeNull()
+	})
+
+	it("tells 'unset' apart from 'set, but wrong'", () => {
+		// The distinction the silent version could not make: running deliberately without
+		// Google and shipping a typo produced identical behaviour and no log line.
+		expect(
+			diagnoseGoogleOAuth({ clientId: undefined, clientSecret: undefined })
+		).toBe("absent")
+		expect(diagnoseGoogleOAuth({ clientId: valid.clientId, clientSecret: undefined })).toBe(
+			"partial"
+		)
+		expect(diagnoseGoogleOAuth({ clientId: undefined, clientSecret: valid.clientSecret })).toBe(
+			"partial"
+		)
+	})
+
+	it("catches a value copied from .env.example and never replaced", () => {
+		expect(
+			diagnoseGoogleOAuth({ clientId: "your-google-client-id", clientSecret: "your-secret" })
+		).toBe("placeholder")
+	})
+
+	it("catches a secret pasted into the client id's place", () => {
+		// The commonest way to get this wrong, and previously indistinguishable from "off".
+		expect(
+			diagnoseGoogleOAuth({ clientId: "GOCSPX-realsecret", clientSecret: valid.clientSecret })
+		).toBe("malformed-client-id")
+	})
+
+	it("ignores surrounding whitespace rather than reading it as a value", () => {
+		expect(
+			diagnoseGoogleOAuth({
+				clientId: `  ${valid.clientId}  `,
+				clientSecret: `  ${valid.clientSecret}  `,
+			})
+		).toBeNull()
+		expect(diagnoseGoogleOAuth({ clientId: "   ", clientSecret: "   " })).toBe("absent")
 	})
 })

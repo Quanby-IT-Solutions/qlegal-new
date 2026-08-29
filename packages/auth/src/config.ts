@@ -76,15 +76,84 @@ function isPlaceholderValue(value: string): boolean {
 	return PLACEHOLDER_MARKERS.some(marker => normalized.includes(marker))
 }
 
+/**
+ * Why Google sign-in is not configured, when it is not.
+ *
+ * `null` means it **is** configured. Every other value is a distinct operator mistake, kept
+ * apart because "deliberately off" and "set, but wrong" are the two cases this function
+ * could not previously tell apart.
+ */
+export type GoogleOAuthDisabledReason =
+	| "absent"
+	| "partial"
+	| "placeholder"
+	| "malformed-client-id"
+
+/**
+ * Explains a missing Google provider, without deciding anything.
+ *
+ * Split out from {@link resolveGoogleOAuthCredentials} so the diagnosis is testable on its
+ * own and so the resolver keeps exactly one job.
+ */
+export function diagnoseGoogleOAuth(opts: {
+	clientId: string | undefined
+	clientSecret: string | undefined
+}): GoogleOAuthDisabledReason | null {
+	const clientId = opts.clientId?.trim()
+	const clientSecret = opts.clientSecret?.trim()
+
+	if (!clientId && !clientSecret) return "absent"
+	// **Distinguished from `absent` deliberately.** One of the pair set and the other not is
+	// always a mistake — nobody disables Google sign-in by deleting half of it.
+	if (!clientId || !clientSecret) return "partial"
+	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return "placeholder"
+	if (!clientId.endsWith(".apps.googleusercontent.com")) return "malformed-client-id"
+	return null
+}
+
+const GOOGLE_OAUTH_DIAGNOSTICS: Record<GoogleOAuthDisabledReason, string> = {
+	absent:
+		"GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are unset — Google sign-in is disabled. " +
+		"This is expected in local development and a misconfiguration anywhere a user signs in.",
+	partial:
+		"Only one of GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is set — Google sign-in is disabled. " +
+		"Half a credential pair is always a mistake; set both or neither.",
+	placeholder:
+		"GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET still holds a placeholder value — Google " +
+		"sign-in is disabled. The value was copied from .env.example and not replaced.",
+	"malformed-client-id":
+		"GOOGLE_CLIENT_ID does not end in .apps.googleusercontent.com — Google sign-in is " +
+		"disabled. This is a client *secret* or a truncated id in the id's place.",
+}
+
+/**
+ * Resolves Google's credentials, and **says so out loud when it cannot**.
+ *
+ * The provider block is omitted entirely when this returns `null`, which used to happen in
+ * total silence: a typo in the client id and a deliberate decision to run without Google
+ * produced byte-identical behaviour and no log line. That matters more here than for most
+ * config, because a guest cannot join a notarial session without a linked Google account
+ * (`sessions.service.ts` — `guest_requires_google`), so the failure surfaces far from its
+ * cause, as a user who cannot get into their own appointment.
+ */
 function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: string } | null {
 	const clientId = authEnv.GOOGLE_CLIENT_ID?.trim()
 	const clientSecret = authEnv.GOOGLE_CLIENT_SECRET?.trim()
+	const reason = diagnoseGoogleOAuth({ clientId, clientSecret })
 
-	if (!clientId || !clientSecret) return null
-	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return null
-	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
+	if (reason !== null) {
+		// `absent` in development is the ordinary local case and says so at a lower volume;
+		// everything else is a mistake someone needs to see.
+		const isRoutine = reason === "absent" && process.env.NODE_ENV !== "production"
+		const message = `[better-auth] ${GOOGLE_OAUTH_DIAGNOSTICS[reason]}`
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		if (isRoutine) console.info(message)
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		else console.error(message)
+		return null
+	}
 
-	return { clientId, clientSecret }
+	return { clientId: clientId!, clientSecret: clientSecret! }
 }
 
 export type AuthUserCreatedPayload = {

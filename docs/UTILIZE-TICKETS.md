@@ -18,7 +18,7 @@ The Standard Definition of Done is **§3 of `docs/TICKETS.md`** and applies unch
 
 | Epic key | Label | Where the work happens | Note |
 |---|---|---|---|
-| `BEN` | Backend enablement | `apps/backend`, `packages/auth`, `packages/db` | Six changes on the server. **BEN-1 unblocks seventeen mobile tickets on its own; BEN-6 is the one that unblocks onboarding at all.** |
+| `BEN` | Backend enablement | `apps/backend`, `packages/auth`, `packages/db` | Seven changes on the server. **BEN-1 unblocks seventeen mobile tickets on its own; BEN-6 is the one that unblocks onboarding at all.** |
 | `WIR` | Mobile wiring | `apps/mobile` | Replacing a refusing seam with a real client. Screens, validation, error handling and offline behaviour already exist. |
 
 ---
@@ -72,6 +72,7 @@ They need nothing from anyone.
 | 23 | **BEN-3** Data-subject rights and consent records → **WIR-22** | |
 | 24 | **BEN-4** Minimum app version → **WIR-23** | |
 | 25 | **BEN-5** Resumable upload → **WIR-24** | |
+| 27 | **BEN-7** Google OAuth clients for iOS and Android → **WIR-26** | **Blocked on the Client, not on code.** A guest cannot join a notarial session without a linked Google account, and the phone has no way to link one (`WN-090`). |
 | 26 | **BEN-6** Onboarding account creation → **WIR-25** | **Done.** Was sequenced first within this wave: until it landed no user reached Annex A screen 6, so every ticket behind onboarding was theoretical. Closed by registering `emailOTP` rather than by writing a bespoke auth path (`WN-089`). |
 
 ### Sequencing rules
@@ -218,6 +219,25 @@ Searched, not assumed. `POST /email/verification/request` reads `session.user?.i
 The client contract this must satisfy already exists: `docs/governance/auth-1-client-interface.md`. The mobile side is one provider binding (WIR-25) — `EmailRegistrar`, its sealed outcomes and `DuplicateAccountSignal` are built and tested against a refusing seam.
 **Definition of done:** Standard + a mobile build completing Annex A screens 5 → 6 → 7 against the real server, and a rate-limit test.
 **Dependencies:** BEN-1 (the token is a bearer token).
+**Screen reference:** — (no UI)
+
+---
+
+**Title:** [BEN-7] Google OAuth clients for iOS and Android
+**Epic:** `BEN`
+**TOR references:** FR-AU-01; FR-VID-03; INT-02
+**Problem / context:** `packages/auth/src/config.ts` registers `socialProviders.google` and `apps/web` uses it in five places, so Google sign-in works — on the web. The phone has no `google_sign_in` dependency and makes no social sign-in call. **That is not a missing convenience:** `sessions.service.ts:250` requires a linked Google account before a guest may join a notarial session (`hasGoogleAccount`, else `guest_requires_google`), so a guest on mobile cannot enter their own appointment. A development-only escape hatch (`SESSION_DEV_RELAX_IDENTITY`) is why this has not shown up in testing (`WN-090`).
+**User story:** As a guest invited to a signing session, I want to sign in with Google on my phone, so that I can attend the appointment I was invited to.
+**Acceptance criteria:**
+- *Given* the Client's Google Cloud console, *when* configured, *then* an **iOS** client exists for the app's bundle id and an **Android** client exists for the package name with the SHA-1 of **both** the debug and release signing certificates — a release-only fingerprint fails every internal test build.
+- *Given* those client ids, *when* the backend verifies a native id token, *then* it accepts their audiences **alongside** the existing web client id — adding a platform must not sign the web app out.
+- *Given* the credentials, *when* set in each deployed environment, *then* `diagnoseGoogleOAuth` reports `null` there; a `partial`, `placeholder` or `malformed-client-id` result is a deployment failure, not a warning.
+- *Given* an existing account created by password or by BEN-6's one-time code, *when* the same person signs in with Google, *then* it links to that account rather than creating a second one for the same address.
+**In scope:** The three OAuth clients; audience configuration; the account-linking decision.
+**Out of scope:** The mobile UI (WIR-26). Apple sign-in — App Store review requires it wherever a third-party social sign-in is offered, which is a **new ticket, not a silent addition to this one**.
+**Technical notes:** No browser redirect is needed. Better Auth 1.4.12's `POST /sign-in/social` takes an optional `idToken`, so the native flow is Google Sign-In on device → id token → session, with the bearer token in `set-auth-token` (BEN-1). **The blocker is entirely credentials**, which cannot be created from this repository.
+**Definition of done:** Standard + a guest joining a session on both platforms from a Google-linked account.
+**Dependencies:** BEN-1.
 **Screen reference:** — (no UI)
 
 ---
@@ -718,15 +738,34 @@ The client contract this must satisfy already exists: `docs/governance/auth-1-cl
 
 ---
 
+**Title:** [WIR-26] Sign in with Google
+**Epic:** `WIR`
+**TOR references:** FR-AU-01; FR-VID-03
+**Problem / context:** With BEN-7's clients in place, the phone still needs the control. Until then the lobby explains the block rather than hiding it: a guest missing a Google link is told so by name, which is the difference between a door and a wall (`WN-090`).
+**User story:** As someone whose account is on Google, I want to sign in with it on my phone rather than remembering another way in.
+**Acceptance criteria:**
+- *Given* the sign-in screen, *when* Google is configured, *then* the control is offered; *when* it is not, *then* **it is not drawn at all** — a button that cannot succeed is the defect `WN-089` removed from this same screen.
+- *Given* a tap, *when* the native sheet returns an id token, *then* it is exchanged at `POST /auth/sign-in/social` and the session is persisted through AUTH-1's store like any other.
+- *Given* a cancelled sheet, *when* the user backs out, *then* nothing is reported as an error — cancelling is a choice, not a fault.
+- *Given* a guest who signs in with Google, *when* they return to the lobby, *then* `guest_requires_google` no longer refuses them.
+**In scope:** The dependency; per-platform configuration; the control; token exchange; session persistence.
+**Out of scope:** The OAuth clients (BEN-7).
+**Technical notes:** The lobby copy added for `guestNeedsGoogle` becomes reachable-but-rare once this lands; it stays, because a user can still arrive with an unlinked account.
+**Definition of done:** Standard + a guest joining a session on both platforms.
+**Dependencies:** **BEN-7**, WIR-1 (session store).
+**Screen reference:** `mock_signin.png` — proposed design, pending DSG-1 approval
+
+---
+
 ## 4. Coverage check
 
 | Check | Result |
 |---|---|
-| Tickets defined | **31** (6 `BEN`, 25 `WIR`) |
-| Tickets in the numbered build sequence | 31 of 31, no gaps, no duplicates |
+| Tickets defined | **33** (7 `BEN`, 26 `WIR`) |
+| Tickets in the numbered build sequence | 33 of 33, no gaps, no duplicates |
 | Tickets needing **nothing** from anyone | 5 (WIR-1..WIR-5) |
 | Tickets unblocked by **BEN-1 alone** | 15 |
-| Refusing seams replaced when all 31 land | 18 |
+| Refusing seams replaced when all 33 land | 18 |
 | Backend routes newly used | 60+ of the 437 published |
 | Tickets blocking **every** user's first run | 1 (BEN-6 → WIR-25) |
 

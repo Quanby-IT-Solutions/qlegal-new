@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -27,6 +28,7 @@ class SessionLobbyScreen extends StatelessWidget {
     required this.onConfirmAudio,
     required this.onBack,
     this.isAvailable = true,
+    this.gate,
     this.onOpenSettings,
     this.onJoinAudioOnly,
     this.onGetHelp,
@@ -46,6 +48,15 @@ class SessionLobbyScreen extends StatelessWidget {
 
   /// Whether the video provider is wired at all (INT-04).
   final bool isAvailable;
+
+  /// Why the server refused, when it was the server that refused.
+  ///
+  /// **Null means the provider itself is unwired**, which is a different thing and keeps
+  /// INT-04's copy. Before this existed every closed gate borrowed that copy, so a user
+  /// whose session had simply *ended* was told "joining a session from the app isn't
+  /// finished yet" — an untrue statement about the product, delivered instead of the true
+  /// one about their appointment.
+  final LobbyGate? gate;
 
   /// SEC-10's recovery route for a previously denied permission.
   final VoidCallback? onOpenSettings;
@@ -93,26 +104,53 @@ class SessionLobbyScreen extends StatelessWidget {
     );
   }
 
-  Widget _unavailable(ThemeData theme, AppL10n l10n) => QFormLayout(
-    primaryAction: QButton.primary(
-      label: l10n.docListGetHelp,
-      onPressed: onGetHelp,
-      analyticsAction: 'lobby_unavailable_help',
+  /// What to say about a refusal, which depends on who refused.
+  ///
+  /// Three cases rather than ten. The gates the server can return are more numerous than
+  /// this, and giving each its own words is a Copy Deck job rather than one to invent here
+  /// (`WN-090`) — but a **wrong** explanation is worse than a general one, so the general
+  /// case says only what is certainly true and offers a person.
+  ({String title, String body}) _refusal(AppL10n l10n) => switch (gate) {
+    // The one gate with a specific, actionable cause: the backend requires a linked Google
+    // account before a guest may enter (`sessions.service.ts` — `guest_requires_google`).
+    // Telling the user that is the difference between a door and a wall.
+    LobbyGate.guestNeedsGoogle => (
+      title: l10n.vidLobbyGoogleRequiredTitle,
+      body: l10n.vidLobbyGoogleRequiredBody,
     ),
-    secondaryAction: QButton.secondary(
-      label: l10n.vidLobbyReschedule,
-      onPressed: onReschedule,
-      analyticsAction: 'lobby_unavailable_reschedule',
+    // Some gate closed. Which one is not something this screen should guess at in words it
+    // made up.
+    LobbyGate() => (
+      title: l10n.vidLobbyGateBlockedTitle,
+      body: l10n.vidLobbyGateBlockedBody,
     ),
-    children: <Widget>[
-      Text(
-        l10n.vidLobbyUnavailableTitle,
-        style: theme.textTheme.headlineMedium,
+    // INT-04: nothing was asked, because the provider is not wired.
+    null => (
+      title: l10n.vidLobbyUnavailableTitle,
+      body: l10n.vidLobbyUnavailableBody,
+    ),
+  };
+
+  Widget _unavailable(ThemeData theme, AppL10n l10n) {
+    final ({String title, String body}) copy = _refusal(l10n);
+    return QFormLayout(
+      primaryAction: QButton.primary(
+        label: l10n.docListGetHelp,
+        onPressed: onGetHelp,
+        analyticsAction: 'lobby_unavailable_help',
       ),
-      const SizedBox(height: AppSpacing.sm),
-      Text(l10n.vidLobbyUnavailableBody, style: theme.textTheme.bodyLarge),
-    ],
-  );
+      secondaryAction: QButton.secondary(
+        label: l10n.vidLobbyReschedule,
+        onPressed: onReschedule,
+        analyticsAction: 'lobby_unavailable_reschedule',
+      ),
+      children: <Widget>[
+        Text(copy.title, style: theme.textTheme.headlineMedium),
+        const SizedBox(height: AppSpacing.sm),
+        Text(copy.body, style: theme.textTheme.bodyLarge),
+      ],
+    );
+  }
 
   Widget _lobby(BuildContext context, ThemeData theme, AppL10n l10n) {
     final bool canJoin = readiness.canJoin;
