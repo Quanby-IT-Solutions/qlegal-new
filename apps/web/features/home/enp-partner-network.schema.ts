@@ -59,7 +59,7 @@ export const ENP_PARTNER_STEPS = [
 		title: "Profile",
 		description: "Personal and professional information",
 		fields: [
-			"onboardingPartnerSlug",
+			"subOrgId",
 			"fullName",
 			"commissionName",
 			"dateOfBirth",
@@ -119,7 +119,7 @@ export type EnpPartnerStepId = (typeof ENP_PARTNER_STEPS)[number]["id"]
 
 const stepSchemas = [
 	EnpPartnerApplicationObjectSchema.pick({
-		onboardingPartnerSlug: true,
+		subOrgId: true,
 		fullName: true,
 		commissionName: true,
 		dateOfBirth: true,

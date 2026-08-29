@@ -19,23 +19,23 @@ export function HypervergeWorkflowFlagsPanel({
 
 	return (
 		<div
-			className={cn(
-				"rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2",
-				className
-			)}
+			className={cn("rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2", className)}
 			role="status"
 			aria-live="polite"
 		>
 			{userFlags.length > 0 ? (
 				userFlags.map(flag => (
-					<p key={flag} className={cn("font-montserrat leading-snug break-words text-red-100", textSize)}>
+					<p
+						key={flag}
+						className={cn("font-montserrat leading-snug break-words text-red-100", textSize)}
+					>
 						{flag}
 					</p>
 				))
 			) : (
 				<p className={cn("font-montserrat leading-snug text-[#d8cdef]", textSize)}>
-					We could not verify your identity with the photos provided. Retake clear photos of your
-					ID and selfie, then try again.
+					We could not verify your identity with the photos provided. Retake clear photos of your ID
+					and selfie, then try again.
 				</p>
 			)}
 		</div>

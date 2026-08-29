@@ -66,6 +66,8 @@ export const UserProfileSchema = z.object({
 	subOrgId: z.string().nullable(),
 	/** Firm sub-organization name when this ENP belongs to a firm; null for independent ENPs. */
 	subOrgName: z.string().nullable().optional(),
+	/** True when partner group was set via invite link and cannot be changed in the UI. */
+	enpOnboardingSubOrgLocked: z.boolean().optional(),
 	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
@@ -278,13 +280,22 @@ export const UpdateProfileSchema = z
 		}
 	})
 
+export const EnpOnboardingSubOrgPublicSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1),
+})
+
+export const EnpOnboardingSubOrgListResultSchema = z.object({
+	items: z.array(EnpOnboardingSubOrgPublicSchema),
+})
+
 /** First-time OAuth: create ENP or client profile when none exists yet. */
 export const BootstrapRoleSchema = z.object({
 	role: z.enum(["enp", "client"]),
-	/** Partner group slug (e.g. quanbylegal, notario.ph). Defaults to quanbylegal for ENP. */
-	onboardingPartnerSlug: z.string().min(1).max(64).optional(),
-	/** When true, partner was set via promo QR and is locked on the profile. */
-	onboardingPartnerLocked: z.boolean().optional(),
+	/** Firm sub-organization selected during ENP onboarding (from ENP Onboarding admin). */
+	enpOnboardingSubOrgId: z.string().min(1).optional(),
+	/** When true, sub-org was set via invite QR and is locked in the UI. */
+	enpOnboardingSubOrgLocked: z.boolean().optional(),
 })
 
 export const HypervergeTransactionSchema = z.object({

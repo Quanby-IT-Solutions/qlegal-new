@@ -1,7 +1,7 @@
 import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
@@ -14,6 +14,14 @@ import { AuthProfileService } from "./auth-profile.service"
 @Controller()
 export class AuthProfileController {
 	constructor(private readonly service: AuthProfileService) {}
+
+	@AllowAnonymous()
+	@Implement(v1.authProfile.listEnpOnboardingSubOrgs)
+	async listEnpOnboardingSubOrgs() {
+		return implement(v1.authProfile.listEnpOnboardingSubOrgs).handler(async () => {
+			return this.service.listEnpOnboardingSubOrgs()
+		})
+	}
 
 	@Implement(v1.authProfile.me)
 	async getMe(@Req() req: Request, @Session() session: UserSession) {

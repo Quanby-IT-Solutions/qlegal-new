@@ -86,7 +86,9 @@ describe("TermsAcceptanceModal", () => {
 		renderModal()
 
 		expect(screen.getByRole("heading", { name: /before you enter the platform/i })).toBeTruthy()
-		expect(screen.getByText(/read all 3 documents, verify your identity on the final step/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/read all 3 documents, verify your identity on the final step/i)
+		).toBeInTheDocument()
 		expect(screen.queryByText(/document 1 of 3/i)).toBeNull()
 		expect(screen.getByText(/republic act no\. 10173/i)).toBeInTheDocument()
 		expect(screen.queryByRole("checkbox", { name: /i have read and accept the terms/i })).toBeNull()

@@ -350,7 +350,9 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 	affiliatedWithEnf: t.text("affiliated_with_enf").notNull().$type<"yes" | "no">(),
 	enfName: t.text("enf_name"),
 	enfAccreditation: t.text("enf_accreditation"),
-	/** Partner group attribution (quanbylegal, notario.ph, juanpay, sbma, …). */
+	/** Firm sub-organization selected on the lead form. */
+	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+	/** @deprecated Use sub_org_id — legacy partner catalog attribution. */
 	onboardingPartnerId: t
 		.text("onboarding_partner_id")
 		.references(() => onboardingPartners.id, { onDelete: "set null" }),

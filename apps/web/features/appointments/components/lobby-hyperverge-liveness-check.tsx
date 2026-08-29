@@ -14,11 +14,11 @@ import {
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { mapHypervergeWorkflowFlagsForUser } from "@/features/kyc/lib/map-hyperverge-workflow-flag-for-user"
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
 } from "@/features/appointments/api/session-liveness.hooks"
+import { mapHypervergeWorkflowFlagsForUser } from "@/features/kyc/lib/map-hyperverge-workflow-flag-for-user"
 
 interface LivenessDecision {
 	isLive: boolean

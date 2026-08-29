@@ -5,8 +5,6 @@ import { toast } from "sonner"
 
 import type { UserProfile, UserRole } from "@repo/contracts"
 
-type IdentityStatus = UserProfile["identityStatus"]
-
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -18,6 +16,8 @@ import {
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+
+type IdentityStatus = UserProfile["identityStatus"]
 
 function statusLabel(status: IdentityStatus): string {
 	switch (status) {

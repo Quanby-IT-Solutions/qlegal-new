@@ -1,7 +1,10 @@
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-import { assertPlatformEntryKycVerified, assertProfileKycVerified } from "./assert-profile-kyc-verified"
+import {
+	assertPlatformEntryKycVerified,
+	assertProfileKycVerified,
+} from "./assert-profile-kyc-verified"
 import { expireIdentityIfNeeded } from "./expire-enp-identity-if-needed"
 
 const mutableEnv = env as {

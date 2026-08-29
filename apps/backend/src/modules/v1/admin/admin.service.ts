@@ -81,7 +81,6 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
-	onboardingPartners,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
@@ -1281,6 +1280,10 @@ export class AdminService {
 			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
 		} else if (role) {
 			filters.push(eq(users.platformRole, role))
+		}
+
+		if (input.subOrgId) {
+			filters.push(eq(enpProfiles.subOrgId, input.subOrgId))
 		}
 
 		const search = input.search?.trim()
@@ -2583,7 +2586,7 @@ export class AdminService {
 
 	private toAdminEnpPartnerApplication(
 		row: typeof enpPartnerApplications.$inferSelect,
-		partner?: { slug: string; displayName: string } | null
+		subOrg?: { name: string } | null
 	): AdminEnpPartnerApplication {
 		return {
 			id: row.id,
@@ -2609,9 +2612,8 @@ export class AdminService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName,
 			enfAccreditation: row.enfAccreditation,
-			onboardingPartnerId: row.onboardingPartnerId ?? null,
-			onboardingPartnerSlug: partner?.slug ?? null,
-			onboardingPartnerDisplayName: partner?.displayName ?? null,
+			subOrgId: row.subOrgId ?? null,
+			subOrgName: subOrg?.name ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,
@@ -2638,6 +2640,10 @@ export class AdminService {
 			filters.push(eq(enpPartnerApplications.status, input.status))
 		}
 
+		if (input.subOrgId) {
+			filters.push(eq(enpPartnerApplications.subOrgId, input.subOrgId))
+		}
+
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
@@ -2660,14 +2666,10 @@ export class AdminService {
 		const rows = await db
 			.select({
 				application: enpPartnerApplications,
-				partnerSlug: onboardingPartners.slug,
-				partnerDisplayName: onboardingPartners.displayName,
+				subOrgName: subOrgs.name,
 			})
 			.from(enpPartnerApplications)
-			.leftJoin(
-				onboardingPartners,
-				eq(enpPartnerApplications.onboardingPartnerId, onboardingPartners.id)
-			)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(where)
 			.orderBy(desc(enpPartnerApplications.createdAt))
 			.limit(input.limit)
@@ -2677,9 +2679,7 @@ export class AdminService {
 			items: rows.map(row =>
 				this.toAdminEnpPartnerApplication(
 					row.application,
-					row.partnerSlug
-						? { slug: row.partnerSlug, displayName: row.partnerDisplayName ?? row.partnerSlug }
-						: null
+					row.subOrgName ? { name: row.subOrgName } : null
 				)
 			),
 			total: Number(countRow?.n ?? 0),
@@ -2690,14 +2690,10 @@ export class AdminService {
 		const [row] = await db
 			.select({
 				application: enpPartnerApplications,
-				partnerSlug: onboardingPartners.slug,
-				partnerDisplayName: onboardingPartners.displayName,
+				subOrgName: subOrgs.name,
 			})
 			.from(enpPartnerApplications)
-			.leftJoin(
-				onboardingPartners,
-				eq(enpPartnerApplications.onboardingPartnerId, onboardingPartners.id)
-			)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(eq(enpPartnerApplications.id, id))
 			.limit(1)
 		if (!row) {
@@ -2706,9 +2702,7 @@ export class AdminService {
 
 		return this.toAdminEnpPartnerApplication(
 			row.application,
-			row.partnerSlug
-				? { slug: row.partnerSlug, displayName: row.partnerDisplayName ?? row.partnerSlug }
-				: null
+			row.subOrgName ? { name: row.subOrgName } : null
 		)
 	}
 
@@ -2881,13 +2875,76 @@ export class AdminService {
 				}`
 			)
 		}
-		return scopedOrgs.map(org =>
-			this.toAdminDoconchainSubOrg(
-				org,
-				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
-				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
+		return this.enrichDoconchainSubOrgsWithOnboardingVolume(
+			scopedOrgs.map(org =>
+				this.toAdminDoconchainSubOrg(
+					org,
+					credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
+					adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
+				)
 			)
 		)
+	}
+
+	private async enrichDoconchainSubOrgsWithOnboardingVolume(orgs: AdminDoconchainSubOrg[]) {
+		if (orgs.length === 0) return orgs
+
+		const keys = Array.from(new Set(orgs.flatMap(org => [org.uuid, org.id]).filter(Boolean)))
+		const inviteLinks = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(
+				or(
+					inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+					inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+				)
+			)
+
+		const qlegalByKey = new Map<string, string>()
+		for (const link of inviteLinks) {
+			if (!link.qlegalSubOrgId) continue
+			qlegalByKey.set(link.uuid, link.qlegalSubOrgId)
+			if (link.orgId) qlegalByKey.set(link.orgId, link.qlegalSubOrgId)
+		}
+
+		const subOrgIds = Array.from(
+			new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean))
+		)
+		const enpCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpProfiles.subOrgId, n: count() })
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.subOrgId, subOrgIds as string[]))
+					.groupBy(enpProfiles.subOrgId)
+			: []
+		const appCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpPartnerApplications.subOrgId, n: count() })
+					.from(enpPartnerApplications)
+					.where(inArray(enpPartnerApplications.subOrgId, subOrgIds as string[]))
+					.groupBy(enpPartnerApplications.subOrgId)
+			: []
+
+		const enpBySubOrg = new Map(
+			enpCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+		const appBySubOrg = new Map(
+			appCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+
+		return orgs.map(org => {
+			const qlegalSubOrgId = qlegalByKey.get(org.uuid) ?? qlegalByKey.get(org.id) ?? null
+			return {
+				...org,
+				qlegalSubOrgId,
+				enpSignupCount: qlegalSubOrgId ? (enpBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+				enpPartnerApplicationCount: qlegalSubOrgId ? (appBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+			}
+		})
 	}
 
 	private async filterDoconchainOrgsForTenant(

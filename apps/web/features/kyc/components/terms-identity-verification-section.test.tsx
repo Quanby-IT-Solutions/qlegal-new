@@ -44,9 +44,7 @@ describe("TermsIdentityVerificationSection", () => {
 	})
 
 	it("shows Start verification when identity is unverified", () => {
-		render(
-			<TermsIdentityVerificationSection initialIdentityStatus="unverified" role="client" />
-		)
+		render(<TermsIdentityVerificationSection initialIdentityStatus="unverified" role="client" />)
 		expect(screen.getByRole("button", { name: /start verification/i })).toBeInTheDocument()
 	})
 

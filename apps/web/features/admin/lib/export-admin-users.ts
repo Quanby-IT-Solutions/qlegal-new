@@ -24,6 +24,7 @@ export type AdminUsersExportMeta = {
 	datePresetLabel: string
 	certificateFilterLabel: string
 	showDeactivated: boolean
+	partnerFilterLabel: string
 }
 
 type ExportRow = {
@@ -33,6 +34,7 @@ type ExportRow = {
 	userId: string
 	createdAt: string
 	role: string
+	onboardingPartner: string
 	account: string
 	identity: string
 	auditAccess: string
@@ -62,6 +64,7 @@ function toExportRows(users: AdminUser[]): ExportRow[] {
 		userId: user.id,
 		createdAt: formatCreatedAt(user.createdAt),
 		role: ROLE_LABELS[user.role] ?? user.role,
+		onboardingPartner: user.role === "enp" ? user.subOrgName?.trim() || EXPORT_EMPTY : EXPORT_EMPTY,
 		account: user.isActive ? "Active" : "Deactivated",
 		identity: user.identityStatus,
 		auditAccess: user.complianceAuditAccess ? "Yes" : "No",
@@ -94,6 +97,7 @@ function toCsvRow(row: ExportRow): string {
 		row.userId,
 		row.createdAt,
 		row.role,
+		row.onboardingPartner,
 		row.account,
 		row.identity,
 		row.auditAccess,
@@ -124,6 +128,7 @@ function filterSummary(meta: AdminUsersExportMeta): string {
 		`Role: ${meta.roleFilter === "all" ? "All roles" : (ROLE_LABELS[meta.roleFilter] ?? meta.roleFilter)}`,
 		`Date: ${meta.datePresetLabel}`,
 		`Certificate: ${meta.certificateFilterLabel}`,
+		`Partner: ${meta.partnerFilterLabel}`,
 		`Deactivated: ${meta.showDeactivated ? "included" : "hidden"}`,
 	]
 	const q = meta.search.trim()
@@ -140,6 +145,7 @@ export function downloadAdminUsersCsv(users: AdminUser[], meta: AdminUsersExport
 		"User ID",
 		"Created at",
 		"Role",
+		"Onboarding partner",
 		"Account",
 		"Identity",
 		"Audit access",
@@ -189,17 +195,18 @@ export async function downloadAdminUsersPdf(
 	const headerHeight = 18
 
 	const columns: { key: keyof ExportRow; label: string; width: number }[] = [
-		{ key: "name", label: "Name", width: 82 },
-		{ key: "email", label: "Email", width: 118 },
-		{ key: "phone", label: "Phone", width: 78 },
-		{ key: "userId", label: "User ID", width: 64 },
-		{ key: "createdAt", label: "Created", width: 72 },
-		{ key: "role", label: "Role", width: 52 },
-		{ key: "account", label: "Account", width: 54 },
-		{ key: "identity", label: "Identity", width: 54 },
-		{ key: "auditAccess", label: "Audit", width: 34 },
-		{ key: "scStatus", label: "SC status", width: 64 },
-		{ key: "certificateId", label: "Certificate", width: 86 },
+		{ key: "name", label: "Name", width: 72 },
+		{ key: "email", label: "Email", width: 108 },
+		{ key: "phone", label: "Phone", width: 72 },
+		{ key: "userId", label: "User ID", width: 58 },
+		{ key: "createdAt", label: "Created", width: 68 },
+		{ key: "role", label: "Role", width: 48 },
+		{ key: "onboardingPartner", label: "Partner", width: 64 },
+		{ key: "account", label: "Account", width: 50 },
+		{ key: "identity", label: "Identity", width: 50 },
+		{ key: "auditAccess", label: "Audit", width: 32 },
+		{ key: "scStatus", label: "SC status", width: 58 },
+		{ key: "certificateId", label: "Certificate", width: 78 },
 	]
 
 	const ink = rgb(0.12, 0.12, 0.14)

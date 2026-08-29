@@ -82,6 +82,8 @@ export const AdminListUsersInputSchema = z.object({
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Filter ENPs by firm sub-organization. */
+	subOrgId: z.string().min(1).optional(),
 })
 
 export const AdminUserSummarySchema = z.object({
@@ -317,6 +319,12 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	adminEmail: z.string().nullable().optional(),
 	/** True when a sub-org admin invite exists and has not been accepted. */
 	adminInvitePending: z.boolean().optional(),
+	/** Linked QLegal firm sub-org id when provisioned. */
+	qlegalSubOrgId: z.string().nullable().optional(),
+	/** ENPs attributed to this sub-org via onboarding selection. */
+	enpSignupCount: z.number().int().nonnegative().optional(),
+	/** ENP Partner Network lead applications for this sub-org. */
+	enpPartnerApplicationCount: z.number().int().nonnegative().optional(),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({
@@ -917,9 +925,8 @@ export const AdminEnpPartnerApplicationSchema = z.object({
 	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
 	enfName: z.string().nullable(),
 	enfAccreditation: z.string().nullable(),
-	onboardingPartnerId: z.string().nullable().optional(),
-	onboardingPartnerSlug: z.string().nullable().optional(),
-	onboardingPartnerDisplayName: z.string().nullable().optional(),
+	subOrgId: z.string().nullable().optional(),
+	subOrgName: z.string().nullable().optional(),
 	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
 	serviceCoverage: z.array(z.string()),
 	availability: z.array(z.string()),
@@ -943,6 +950,7 @@ export const AdminListEnpPartnerApplicationsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 	status: EnpPartnerApplicationStatusSchema.optional(),
 	q: z.string().max(255).optional(),
+	subOrgId: z.string().min(1).optional(),
 })
 
 export const AdminListEnpPartnerApplicationsResultSchema = z.object({

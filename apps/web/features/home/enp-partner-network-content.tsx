@@ -18,12 +18,11 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
-import { OnboardingPartnerSelect } from "@/features/onboarding-partners/components/onboarding-partner-select"
+import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
 import {
-	DEFAULT_ONBOARDING_PARTNER_SLUG,
-	getStoredOnboardingPartnerSlug,
-	isOnboardingPartnerLocked,
-} from "@/features/onboarding-partners/lib/onboarding-partner-cookie"
+	getStoredEnpOnboardingSubOrgId,
+	isEnpOnboardingSubOrgLocked,
+} from "@/features/enp-onboarding/lib/enp-onboarding-sub-org-cookie"
 
 import {
 	AVAILABILITY_OPTIONS,
@@ -53,7 +52,7 @@ const labelClass = "text-foreground text-sm font-medium leading-snug"
 const TOTAL_STEPS = ENP_PARTNER_STEPS.length
 
 const defaultValues: EnpPartnerNetworkForm = {
-	onboardingPartnerSlug: DEFAULT_ONBOARDING_PARTNER_SLUG,
+	subOrgId: "",
 	fullName: "",
 	commissionName: "",
 	dateOfBirth: "",
@@ -349,13 +348,13 @@ export function EnpPartnerNetworkContent() {
 	})
 
 	React.useEffect(() => {
-		const stored = getStoredOnboardingPartnerSlug()
-		const locked = Boolean(stored && isOnboardingPartnerLocked())
+		const stored = getStoredEnpOnboardingSubOrgId()
+		const locked = Boolean(stored && isEnpOnboardingSubOrgLocked())
 		if (stored) {
-			form.setFieldValue("onboardingPartnerSlug", stored)
+			form.setFieldValue("subOrgId", stored)
 		}
 		setPartnerLocked(locked)
-		// Prefill once on mount from partner promo cookie.
+		// Prefill once on mount from invite cookie.
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only
 	}, [])
 
@@ -441,14 +440,14 @@ export function EnpPartnerNetworkContent() {
 						<>
 							<Section title="Partner group">
 								<form.Field
-									name="onboardingPartnerSlug"
+									name="subOrgId"
 									children={(field: PartnerFieldApi) => {
 										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 										return (
 											<Field className="gap-1.5">
-												<OnboardingPartnerSelect
+												<EnpOnboardingSubOrgSelect
 													value={String(field.state.value ?? "")}
-													onChange={slug => field.handleChange(slug)}
+													onChange={subOrgId => field.handleChange(subOrgId)}
 													locked={partnerLocked}
 												/>
 												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}

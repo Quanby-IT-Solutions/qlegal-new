@@ -228,11 +228,8 @@ export function AdminEnpPartnerApplicationDetailContent({
 					<CardTitle className="text-base">Partner attribution</CardTitle>
 				</CardHeader>
 				<CardContent className="grid gap-3 sm:grid-cols-2">
-					<DetailItem
-						label="Partner group"
-						value={application.onboardingPartnerDisplayName ?? "—"}
-					/>
-					<DetailItem label="Partner slug" value={application.onboardingPartnerSlug ?? "—"} />
+					<DetailItem label="Partner group" value={application.subOrgName ?? "—"} />
+					<DetailItem label="Sub-org ID" value={application.subOrgId ?? "—"} />
 				</CardContent>
 			</Card>
 
