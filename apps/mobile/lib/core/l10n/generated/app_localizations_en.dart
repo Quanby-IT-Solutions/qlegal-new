@@ -512,6 +512,13 @@ class AppL10nEn extends AppL10n {
   String get onbStepChooseOption => 'Choose an option';
 
   @override
+  String get onbUseGoogleAction => 'Continue with Google';
+
+  @override
+  String get onbUseGoogleHint =>
+      'We\'ll use your Google name and email, so you can skip these steps.';
+
+  @override
   String get onbYourNameTitle => 'What\'s your name?';
 
   @override
@@ -3466,6 +3473,13 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepChooseOption => '«Çĥôôšé áñ ôpţîôñ ng ang»';
+
+  @override
+  String get onbUseGoogleAction => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';
+
+  @override
+  String get onbUseGoogleHint =>
+      '«Ŵé\'ļļ ûšé ÿôûř Ğôôğļé ñámé áñð émáîļ, šô ÿôû çáñ šķîp ţĥéšé šţépš. ng ang mga sa ay at ito para»';
 
   @override
   String get onbYourNameTitle => '«Ŵĥáţ\'š ÿôûř ñámé? ng ang»';

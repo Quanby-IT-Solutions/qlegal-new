@@ -30,6 +30,8 @@ class YourNameScreen extends StatefulWidget {
     this.initialFirstName = '',
     this.initialLastName = '',
     this.onChanged,
+    this.onUseGoogle,
+    this.isGoogleBusy = false,
   });
 
   /// Called with the validated names.
@@ -44,6 +46,16 @@ class YourNameScreen extends StatefulWidget {
   /// Reports every edit so the caller can persist it. Called on change rather than on
   /// leave: "back" is not the only way off a screen — the app can be killed.
   final void Function(String firstName, String lastName)? onChanged;
+
+  /// Takes the shortcut: sign in with Google instead of typing any of this.
+  ///
+  /// **Null when the build has no Google client**, and then nothing is drawn — the same
+  /// gate the sign-in screen uses. An offer that cannot be taken is worse than no offer
+  /// (`WN-089`).
+  final VoidCallback? onUseGoogle;
+
+  /// Whether the Google exchange is in flight.
+  final bool isGoogleBusy;
 
   /// Where Annex A puts Qee writing. Reserved and empty until open item #13 (`WN-025`).
   static const double mascotHeight = 190;
@@ -188,6 +200,38 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
+
+                    // **The shortcut, offered before the work.** A user whose account is
+                    // on Google has already told Google their name and proved their
+                    // address, so taking it here skips this screen, ONB-5 and ONB-6 rather
+                    // than asking them to type what the app is about to be handed.
+                    //
+                    // Above the fields, not below: an offer to avoid a form is only useful
+                    // before the form has been filled in.
+                    if (widget.onUseGoogle != null) ...<Widget>[
+                      QButton.secondary(
+                        label: l10n.onbUseGoogleAction,
+                        onPressed: widget.isGoogleBusy
+                            ? null
+                            : widget.onUseGoogle,
+                        isLoading: widget.isGoogleBusy,
+                        loadingLabel: l10n.shellLoadingLabel,
+                        // SF-08: a disabled control says why. Without this the design
+                        // system refuses to build it, which is how this was caught.
+                        disabledReason: widget.isGoogleBusy
+                            ? l10n.shellLoadingBody
+                            : null,
+                        fullWidth: true,
+                        analyticsAction: 'use_google_from_your_name',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        l10n.onbUseGoogleHint,
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
 
                     // Single column (DES-22, SF-12). Names are not a two-column form.
                     QTextField(

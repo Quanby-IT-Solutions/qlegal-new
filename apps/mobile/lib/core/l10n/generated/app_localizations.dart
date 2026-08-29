@@ -990,6 +990,18 @@ abstract class AppL10n {
   /// **'Choose an option'**
   String get onbStepChooseOption;
 
+  /// ONB-4 — the shortcut past screens 4, 5 and 6 for a user whose account is on Google. Google's brand guidelines require this wording verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with Google'**
+  String get onbUseGoogleAction;
+
+  /// ONB-4 / SF-19 — says what will be taken and what is gained, in plain words, before the user commits to it.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll use your Google name and email, so you can skip these steps.'**
+  String get onbUseGoogleHint;
+
   /// Annex A screen 4 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:

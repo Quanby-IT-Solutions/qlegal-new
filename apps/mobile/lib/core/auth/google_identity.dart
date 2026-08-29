@@ -14,9 +14,23 @@ sealed class GoogleIdentity {
 
 /// Google vouched for the user and issued an id token for our audience.
 final class GoogleIdentityToken extends GoogleIdentity {
-  const GoogleIdentityToken(this.idToken);
+  const GoogleIdentityToken(this.idToken, {this.displayName, this.email});
 
   final String idToken;
+
+  /// The name on the Google account, when it has one.
+  ///
+  /// **Carried so onboarding can stop asking for it.** ONB-4 exists to learn the user's
+  /// name; a user who signs in with Google has already told Google, and asking again is
+  /// asking someone to type something the app was just handed.
+  ///
+  /// Nullable because a Google account is not obliged to have a display name, and an
+  /// invented one would be worse than the question it replaced.
+  final String? displayName;
+
+  /// The address on the Google account. Verified by Google, which is what lets ONB-6 be
+  /// skipped rather than merely deferred.
+  final String? email;
 }
 
 /// The user backed out. Nothing to report and nothing to fix.
@@ -80,7 +94,11 @@ class PlatformGoogleIdentityProvider implements GoogleIdentityProvider {
         // fault.
         return const GoogleIdentityUnavailable();
       }
-      return GoogleIdentityToken(idToken);
+      return GoogleIdentityToken(
+        idToken,
+        displayName: account.displayName,
+        email: account.email,
+      );
     } on GoogleSignInException catch (error) {
       return error.code == GoogleSignInExceptionCode.canceled
           ? const GoogleIdentityCancelled()

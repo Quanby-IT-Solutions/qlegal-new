@@ -4253,3 +4253,44 @@ level further out: **the gates were green and the control was inert.** A configu
 is not a control until something has observed it refuse. Everything in `WN-090` that could be
 checked by reading source was correct; the one thing that needed a running server to check was
 the one thing that was wrong.
+
+---
+
+## WN-093 — ONB-4: the shortcut past three screens, and the one place skipping ONB-6 is honest
+
+The Client asked for Google sign-in to be offered *before* the name is asked for, so a user
+whose account is on Google is not made to type what the app is about to be handed.
+
+It is on Annex A screen 4, above the fields rather than below them — an offer to avoid a form
+is only useful before the form has been filled in. Taking it skips **screens 4, 5 and 6**:
+Google supplies the name, the address, and the proof that the address belongs to the user.
+
+**Skipping ONB-6 is legitimate here and nowhere else.** Screen 6 exists to prove the user
+controls the address they typed. Google has already proved it, and the account Better Auth
+links arrives with `emailVerified` set by the provider. Skipping verification after a *typed*
+address would be the opposite of this — asserting a fact nobody checked — so the shortcut is
+deliberately bound to the Google path rather than to a general "we already know this" state.
+
+**No new screen and no new step count.** The flow stays ten steps; a user who takes the
+shortcut simply arrives at step 7. Adding a screen would have changed every `step_count` in
+the funnel and the "① of ⑩" chips on nine other screens, to express something the existing
+screen could express in one control.
+
+**The name is split, not parsed.** Everything before the last space becomes the given name.
+That is wrong for some names and right for most, and it is only ever a prefill — SET-1 lets
+the user correct it, and a name with no space is stored whole in the first field rather than
+guessed at. It is written to the same draft the typed path uses, so nothing downstream knows
+or cares which way the name arrived.
+
+**Invisible until the OAuth clients exist.** The control is gated on
+`AppConfig.isGoogleSignInConfigured`, the same flag the sign-in screen uses, so today it draws
+nothing. `BEN-7` is still the blocker and it is still a Google Cloud console task.
+
+### What the design system caught
+
+The first version disabled the control while the exchange was in flight and passed no
+`disabledReason`. `QButton` **refused to build** — "SF-08: a disabled control must explain why
+it is unavailable and what to do." That is the FND-1 pattern working exactly as intended: the
+requirement is met by the code not compiling otherwise rather than by a reviewer noticing, and
+the fix was to say why rather than to soften the assertion. The test now asserts the reason
+exists, because a silent regression there would surface as a crash rather than as a lapse.

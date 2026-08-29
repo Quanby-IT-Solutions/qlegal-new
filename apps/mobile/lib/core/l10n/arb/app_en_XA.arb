@@ -150,6 +150,8 @@
   "onbChooseOptionListLabel": "«Ŵĥáţ ŵôûļð ÿôû ļîķé ţô ðô? Fôûř ôpţîôñš ng ang mga sa ay»",
   "onbIntentSelected": "«{option} šéļéçţéð ng ang»",
   "onbStepChooseOption": "«Çĥôôšé áñ ôpţîôñ ng ang»",
+  "onbUseGoogleAction": "«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»",
+  "onbUseGoogleHint": "«Ŵé'ļļ ûšé ÿôûř Ğôôğļé ñámé áñð émáîļ, šô ÿôû çáñ šķîp ţĥéšé šţépš. ng ang mga sa ay at ito para»",
   "onbYourNameTitle": "«Ŵĥáţ'š ÿôûř ñámé? ng ang»",
   "onbYourNameIntro": "«Ļéţ'š šţářţ ŵîţĥ ţĥé bášîçš. ng ang mga sa»",
   "onbFirstNameLabel": "«Fîřšţ ñámé ng ang»",
