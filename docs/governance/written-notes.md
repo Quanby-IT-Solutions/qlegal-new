@@ -5042,3 +5042,58 @@ first two agreed with each other and I stopped.
 **A client is not reproduced by a request that omits what the client carries.** The cookie jar
 is part of this client's identity on the wire, and a verification that leaves it out is
 verifying a different program.
+
+---
+
+## WN-109 — nothing ever attached the session to a request
+
+Asked to double-check `WN-108` rather than trust it. It did not hold, and reproducing the
+client properly finally showed why. Four cases, against the running server:
+
+| cookie | `Origin` | result |
+|---|---|---|
+| no | no | `200` |
+| no | API's own | `200` |
+| **yes** | no | `403 MISSING_OR_NULL_ORIGIN` |
+| **yes** | API's own | `403 INVALID_ORIGIN` |
+
+`WN-102` removed the header and `WN-108` put it back. **Both were adjusting the wrong
+variable.** Better Auth's CSRF check fires on any request carrying a **cookie**, and then
+rejects the only origin a native app can offer — the configured list names the web app. With
+no cookie the check does not fire at all, and the whole cycle passes with or without a header.
+
+### The defect underneath
+
+The cookie was not incidental. **It was the app's only credential on ordinary requests.**
+`Authorization: Bearer` was set in exactly three places — `HttpAuthClient`'s refresh, revoke
+and verification-exchange — and nowhere else. Every other authenticated call relied on the
+cookie, which is precisely what the backend had been reporting all along:
+
+```
+WARN [EmailVerifiedGuard] Session context missing; request denied
+     method=GET path=/api/v1/onboarding/progress
+```
+
+That line was in **every** log sent during this session. I read it each time as context and
+never as the finding. BEN-1 registered the `bearer()` plugin months ago so a native client
+would not need a cookie, and nothing was ever attached to use it.
+
+An interceptor now attaches the stored access token to every request that does not already
+carry an `Authorization` header — the exception matters, because `HttpAuthClient` passes a
+*refresh* token to the two calls whose job is to exchange it. The cookie jar and its
+`set-cookie` round-trip are gone, which also retires the cookie `WN-106` found surviving
+sign-out: there is no longer one to survive.
+
+Verified in the app's exact shape — bearer, `Origin`, no cookie — sign-up, `onboarding/progress`,
+`get-session`, sign-out, `get-session` again (`null`), sign-in again: **`200` throughout**.
+
+### The method failure, which is the point
+
+Three notes — `WN-102`, `WN-108`, this one — went to the same header because each
+"verification" reproduced a slightly different program than the one that was failing. First
+curl without cookies, then curl without cookies again, and only then curl **with a cookie
+jar**, which is what the app has.
+
+**Reproduce the client, not the request.** A `200` from a shape the app never sends is not
+evidence about the app. The cheapest correct step — one `-c/-b` flag — was available from the
+beginning and would have skipped two notes and two wrong fixes.

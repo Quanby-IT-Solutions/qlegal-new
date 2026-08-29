@@ -1,8 +1,9 @@
 import 'dart:io';
 
-import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
-import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+
+import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:dio/io.dart';
@@ -17,7 +18,6 @@ part 'api_client.g.dart';
 /// Creates a configured [Dio] client.
 ///
 /// - Sets the base URL from [ApiConstants].
-/// - Attaches an in-memory cookie jar for the life of the process.
 /// - Attaches an interceptor that reads the session cookie from
 ///   [SecureStorageService] — Keychain/Keystore-backed — and injects it as a header,
 ///   which is what actually carries the session across launches (SEC-02).
@@ -34,6 +34,12 @@ Future<Dio> createDio(
   /// WIR-7 — notices an MFA challenge on any request. Optional so a client built for a
   /// narrow purpose (a test, a probe) need not carry the whole auth layer.
   MfaChallengeInterceptor? mfaChallenge,
+
+  /// Reads the session so it can travel as a bearer token (`WN-109`).
+  ///
+  /// Required and injected: `api_client.dart` must not reach the vault itself, because
+  /// SEC-02's audit is only meaningful while the doors to it stay few and declared.
+  required TokenStore tokenStore,
 }) async {
   // **The `Origin` header is required, and the API's own origin is the right value**
   // (`WN-108`).
@@ -51,6 +57,9 @@ Future<Dio> createDio(
   // from a `redirectTo` built as an absolute URL, which `WN-101` had already fixed.
   final backendOrigin = Uri.parse(ApiConstants.baseUrl).origin;
 
+  // D-02 keeps session material in its own namespace; this reads it, and writes nothing.
+  final TokenStore tokens = tokenStore;
+
   final dio = Dio(
     BaseOptions(
       baseUrl: ApiConstants.baseUrl,
@@ -64,37 +73,41 @@ Future<Dio> createDio(
     ),
   );
 
-  // AUTH-1 / R-17. This was a `PersistCookieJar` writing to
-  // `<app documents>/.cookies/` — plaintext files in a directory iOS includes in device
-  // and iCloud backups by default. Session material there breaches SEC-02 (Keychain and
-  // Keystore **only**), SEC-03 and SEC-04.
+  // **The session, as a bearer token** (`WN-109`).
   //
-  // The jar is now in memory. Persistence across launches was never actually its job:
-  // the interceptor below already reads the cookie back from Keychain/Keystore on every
-  // request and writes each `set-cookie` there, so the file store was a second copy of
-  // the same value in the one place it must not be.
-  dio.interceptors.add(CookieManager(CookieJar()));
-
-  // Inject persisted cookie header when available
+  // BEN-1 registered Better Auth's `bearer()` plugin precisely so a native client need not
+  // hold a browser cookie — and nothing was attaching the token. Only `HttpAuthClient`'s
+  // three calls set an `Authorization` header explicitly; every other authenticated request
+  // relied on the cookie below, which is why the backend logged
+  // `EmailVerifiedGuard: Session context missing` for ordinary routes.
+  //
+  // Set only when the caller has not set one. `HttpAuthClient` passes a *refresh* token to
+  // refresh and revoke, and the access token must not overwrite it.
   dio.interceptors.add(
     InterceptorsWrapper(
-      onRequest: (options, handler) async {
-        final cookie = await storage.getCookie();
-        if (cookie != null && cookie.isNotEmpty) {
-          options.headers['cookie'] = cookie;
-        }
-        handler.next(options);
-      },
-      onResponse: (response, handler) async {
-        // Persist set-cookie header from the backend for subsequent requests
-        final setCookie = response.headers['set-cookie'];
-        if (setCookie != null && setCookie.isNotEmpty) {
-          await storage.setCookie(setCookie.join('; '));
-        }
-        handler.next(response);
-      },
+      onRequest:
+          (RequestOptions options, RequestInterceptorHandler handler) async {
+            if (!options.headers.containsKey('Authorization')) {
+              final Session? session = await tokens.read();
+              if (session != null && session.accessToken.isNotEmpty) {
+                options.headers['Authorization'] =
+                    'Bearer ${session.accessToken}';
+              }
+            }
+            handler.next(options);
+          },
     ),
   );
+
+  // **No cookies.** A jar and a `set-cookie` round-trip used to live here, and they made
+  // Better Auth treat this client as a browser: its CSRF check fires on any request
+  // carrying a cookie, and then rejects the only origin a native app can offer. Verified
+  // against the running server — with a cookie, sign-out and sign-in answer `403`
+  // (`MISSING_OR_NULL_ORIGIN` without an `Origin`, `INVALID_ORIGIN` with the API's own);
+  // without one, the whole cycle answers `200`.
+  //
+  // Removing them also retires the cookie that `WN-106` found surviving sign-out, because
+  // there is no longer one to survive.
 
   // HRD-1 / SEC-01 — pinning, applied at the adapter rather than as an interceptor.
   //

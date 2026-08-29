@@ -32,6 +32,15 @@ part 'auth_provider.g.dart';
 SecureKeyValueStore authSecureStorage(Ref ref) =>
     const FlutterSecureKeyValueStore(FlutterSecureStorage());
 
+/// The session store, for callers that exist **before** the container does.
+///
+/// `createDio` needs to read the session to attach it as a bearer token (`WN-109`), and it
+/// is built in `main` before the provider graph exists. Exposed from here rather than
+/// constructed there because this file is one of the audited doors to the vault, and SEC-02
+/// is only auditable while those stay few.
+TokenStore createTokenStore() =>
+    const TokenStore(FlutterSecureKeyValueStore(FlutterSecureStorage()));
+
 /// The only code that touches session material (D-02, SEC-02).
 @Riverpod(keepAlive: true)
 TokenStore tokenStore(Ref ref) =>

@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -52,6 +53,8 @@ Future<void> main() async {
   final dio = await createDio(
     storage,
     connectivity: connectivity,
+    // AUTH-1's session, so every authenticated request carries it (`WN-109`).
+    tokenStore: createTokenStore(),
     pinning: PinnedCertificates(
       AppConfig.apiCertificatePins.isEmpty
           ? const <String>{}
