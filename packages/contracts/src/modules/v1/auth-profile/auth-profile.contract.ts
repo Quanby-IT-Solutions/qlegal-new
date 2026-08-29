@@ -6,6 +6,7 @@ import {
 	DismissCommissionExpiryWarningSchema,
 	DismissGovernmentIdExpiryWarningSchema,
 	HypervergeTransactionSchema,
+	IdentityLatestWorkflowFlagsSchema,
 	SessionBootstrapSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
@@ -79,6 +80,16 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.array(HypervergeTransactionSchema)),
+
+	identityLatestWorkflowFlags: oc
+		.route({
+			method: "GET",
+			path: "/profile/identity-latest-workflow-flags",
+			summary:
+				"HyperVerge workflow flags for the latest onboarding identity attempt (declined / needs review)",
+			tags: ["Auth Profile"],
+		})
+		.output(IdentityLatestWorkflowFlagsSchema),
 
 	dismissIdentityExpiryNotice: oc
 		.route({

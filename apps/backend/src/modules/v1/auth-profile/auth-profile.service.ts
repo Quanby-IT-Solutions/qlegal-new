@@ -12,6 +12,11 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import {
+	extractDecisionInputsFromLinkKycResults,
+	HypervergeLivenessService,
+} from "@/services/hyperverge/hyperverge-liveness.service"
+import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
@@ -23,7 +28,7 @@ import {
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
 } from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
-import { assertProfileKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
+import { assertProfileKycVerified, assertPlatformEntryKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
@@ -220,12 +225,15 @@ function readTxnMeta(raw: unknown): {
 
 @Injectable()
 export class AuthProfileService {
+	private readonly log = new Logger(AuthProfileService.name)
+
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly lmsSync: LmsSyncService,
-		private readonly firmClients: FirmClientInviteService
+		private readonly firmClients: FirmClientInviteService,
+		private readonly hypervergeLiveness: HypervergeLivenessService
 	) {}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
@@ -783,6 +791,11 @@ export class AuthProfileService {
 	}
 
 	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {
+		const kyc = await assertPlatformEntryKycVerified(userId)
+		if (!kyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
+		}
+
 		const now = new Date()
 		await db.update(users).set({ termsAcceptedAt: now, updatedAt: now }).where(eq(users.id, userId))
 		return { acceptedAt: now.toISOString() }
@@ -1352,5 +1365,42 @@ export class AuthProfileService {
 				updatedAt: row.updatedAt,
 			}
 		})
+	}
+
+	async getIdentityLatestWorkflowFlags(
+		userId: string
+	): Promise<V1Outputs["authProfile"]["identityLatestWorkflowFlags"]> {
+		const rows = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), isNull(hypervergeTransactions.deletedAt))
+			)
+			.orderBy(desc(hypervergeTransactions.createdAt))
+			.limit(12)
+
+		for (const row of rows) {
+			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
+			if (row.status !== "fail" && row.status !== "needs_review") continue
+
+			const transactionId = row.hvTransactionId?.trim()
+			if (!transactionId) continue
+
+			try {
+				const logs = await this.hypervergeLiveness.getLinkKycResults(transactionId)
+				const inputs = extractDecisionInputsFromLinkKycResults(logs)
+				const workflowFlags = inputs?.workflowFlags ?? []
+				if (workflowFlags.length > 0) {
+					return { workflowFlags }
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Could not load HyperVerge workflow flags for user ${userId} transaction ${transactionId}: ${msg}`
+				)
+			}
+		}
+
+		return { workflowFlags: [] }
 	}
 }

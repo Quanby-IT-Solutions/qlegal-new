@@ -294,6 +294,11 @@ export const HypervergeTransactionSchema = z.object({
 	...TimestampFields,
 })
 
+/** HyperVerge QC dashboard "Flags From Workflow" for the latest onboarding attempt. */
+export const IdentityLatestWorkflowFlagsSchema = z.object({
+	workflowFlags: z.array(z.string()),
+})
+
 /**
  * Read-only shell payload for authenticated layouts. No invite claiming, SC sync, or other writes.
  */
@@ -330,3 +335,4 @@ export type SessionBootstrap = z.infer<typeof SessionBootstrapSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>
+export type IdentityLatestWorkflowFlags = z.infer<typeof IdentityLatestWorkflowFlagsSchema>

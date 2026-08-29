@@ -1,11 +1,13 @@
 "use client"
 
+import * as React from "react"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Card,
 	CardContent,
@@ -14,7 +16,12 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import {
+	isProfileGovernmentIdDetailsPending,
+	pollProfileAfterKycSuccess,
+} from "@/features/kyc/lib/profile-government-id-details-pending"
 import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 import {
@@ -81,6 +88,7 @@ export function IdentityVerificationCard({
 	className?: string
 	variant?: "full" | "status" | "government-id"
 }) {
+	const profileQ = useAuthProfileMeQuery(profile)
 	const hv = useHyperVergeSdk({
 		skipExpiryGate: true,
 		initialProfile: profile,
@@ -88,6 +96,13 @@ export function IdentityVerificationCard({
 			onRefetch()
 		},
 	})
+	const govIdDetailsPending = isProfileGovernmentIdDetailsPending(profile)
+
+	React.useEffect(() => {
+		if (!govIdDetailsPending) return
+
+		void pollProfileAfterKycSuccess(() => profileQ.refetch())
+	}, [govIdDetailsPending, profileQ.refetch])
 	const renewalPending = isIdentityRenewalPending(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
@@ -161,12 +176,33 @@ export function IdentityVerificationCard({
 								: "Start verification"}
 				</Button>
 			) : null}
-			{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+			{hv.error && !identityVerified ? (
+				<p className="text-destructive text-xs break-words">{hv.error}</p>
+			) : null}
 		</>
 	)
 
 	const governmentIdSection =
 		managesGovernmentIdExpiry && identityVerified ? (
+			govIdDetailsPending ? (
+				<div
+					className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5"
+					aria-busy="true"
+					aria-live="polite"
+				>
+					<div className="space-y-2">
+						<Skeleton className="h-3 w-36" />
+						<Skeleton className="h-4 w-48" />
+					</div>
+					<div className="space-y-2">
+						<Skeleton className="h-3 w-24" />
+						<Skeleton className="h-4 w-40" />
+					</div>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Loading ID details from your verification…
+					</p>
+				</div>
+			) : (
 			<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
@@ -214,6 +250,7 @@ export function IdentityVerificationCard({
 					</div>
 				)}
 			</div>
+			)
 		) : (
 			<p className="text-muted-foreground text-sm leading-relaxed">
 				Complete identity verification to capture your government ID type and expiration details.
