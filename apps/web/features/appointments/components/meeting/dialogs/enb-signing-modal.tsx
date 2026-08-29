@@ -23,6 +23,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
+import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
 
@@ -90,7 +91,7 @@ export function EnbSigningModal({
 	signingRequestId,
 	/** Kept for call-site compatibility; ENB no longer reuses act attestation text. */
 	attestationRequired: _attestationRequired,
-	notarizationType: _notarizationType,
+	notarizationType,
 	sessionMode: _sessionMode,
 	/** IEN/REN live meeting: record the party's DocOnChain document signature (no pad). */
 	useDoconchainPrincipalSignature = false,
@@ -117,6 +118,7 @@ export function EnbSigningModal({
 
 	const recordFromDoconchain = useDoconchainPrincipalSignature
 	const acknowledgmentText = ENB_ACK_TEXT
+	const enbSignLabel = enbSignActionLabel(notarizationType)
 
 	React.useEffect(() => {
 		if (!open) return
@@ -157,7 +159,7 @@ export function EnbSigningModal({
 			>
 				<DialogHeader className="text-left">
 					<DialogTitle>
-						{recordFromDoconchain ? "Confirm notarial book" : "Sign notarial book entry"}
+						{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}
 					</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
