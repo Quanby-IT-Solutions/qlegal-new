@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import {
@@ -70,9 +70,7 @@ export function RegistryUpgradeStorageButton({
 			toast.success("Storage upgraded by 1 year")
 		} catch (error) {
 			const message =
-				error instanceof Error && error.message.trim()
-					? error.message
-					: "Could not upgrade storage"
+				error instanceof Error && error.message.trim() ? error.message : "Could not upgrade storage"
 			toast.error(message, {
 				action: {
 					label: "Buy tokens",

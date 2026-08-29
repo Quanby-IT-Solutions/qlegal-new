@@ -191,6 +191,18 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "ENP Onboarding Partners",
+		shortLabel: "Onboarding",
+		href: "/admin/onboarding-partners" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "DocOnChain Parent Sync",
+		shortLabel: "DC Prelive",
+		href: "/admin/doconchain-parent-org" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,
@@ -214,6 +226,17 @@ export const secretaryNavItems: NavItem[] = [
 ]
 
 export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },

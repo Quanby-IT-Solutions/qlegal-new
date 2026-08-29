@@ -91,13 +91,14 @@ import { env, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
-import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
-import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	computeInitialStorageExpiresAt,
 	deriveRegistryStorageValidation,
@@ -106,10 +107,9 @@ import {
 	registryStorageExpiredHttpBody,
 	STORAGE_UPGRADE_TOKENS,
 } from "./lib/registry-storage-validation"
+import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
-import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",

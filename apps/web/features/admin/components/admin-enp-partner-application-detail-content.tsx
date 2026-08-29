@@ -152,10 +152,12 @@ function ListDetailItem({
 
 interface AdminEnpPartnerApplicationDetailContentProps {
 	applicationId: number
+	applicationsBasePath?: string
 }
 
 export function AdminEnpPartnerApplicationDetailContent({
 	applicationId,
+	applicationsBasePath = "/admin/enp-partner-applications",
 }: AdminEnpPartnerApplicationDetailContentProps) {
 	const applicationQ = useAdminEnpPartnerApplicationQuery(applicationId)
 	const updateStatus = useUpdateAdminEnpPartnerApplicationStatusMutation()
@@ -198,7 +200,7 @@ export function AdminEnpPartnerApplicationDetailContent({
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-3">
 				<Link
-					href={"/admin/enp-partner-applications" as Route}
+					href={applicationsBasePath as Route}
 					className="text-muted-foreground text-sm hover:underline"
 				>
 					{"<- Back to ENP partner applications"}
@@ -218,6 +220,19 @@ export function AdminEnpPartnerApplicationDetailContent({
 				<CardContent className="grid gap-3 sm:grid-cols-2">
 					<DetailItem label="Mobile" value={application.mobileNumber} />
 					<DetailItem label="Submitted" value={new Date(application.createdAt).toLocaleString()} />
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">Partner attribution</CardTitle>
+				</CardHeader>
+				<CardContent className="grid gap-3 sm:grid-cols-2">
+					<DetailItem
+						label="Partner group"
+						value={application.onboardingPartnerDisplayName ?? "—"}
+					/>
+					<DetailItem label="Partner slug" value={application.onboardingPartnerSlug ?? "—"} />
 				</CardContent>
 			</Card>
 

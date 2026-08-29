@@ -24,6 +24,8 @@ import {
 	AdminDoconchainMovedMemberSchema,
 	AdminDoconchainMoveMemberSchema,
 	AdminDoconchainParentOrgSchema,
+	AdminDoconchainParentOrgSyncInputSchema,
+	AdminDoconchainParentOrgSyncResultSchema,
 	AdminDoconchainSubOrgCreateResultSchema,
 	AdminDoconchainSubOrgCreateSchema,
 	AdminDoconchainSubOrgCredentialsInputSchema,
@@ -166,6 +168,16 @@ export const adminContract = {
 		})
 		.input(AdminTicketIdSchema)
 		.output(AdminTicketSchema),
+
+	listTicketAudits: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets/{id}/audits",
+			summary: "Audit events related to a support ticket (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminTicketIdSchema)
+		.output(z.array(AdminAuditEventSchema)),
 
 	updateTicketStatus: oc
 		.route({
@@ -599,6 +611,17 @@ export const adminContract = {
 		})
 		.input(AdminDoconchainDeleteSubOrgSchema)
 		.output(z.object({ ok: z.literal(true), message: z.string().nullable() })),
+
+	syncDoconchainParentOrgMembers: oc
+		.route({
+			method: "POST",
+			path: "/admin/doconchain/parent-org/sync-members",
+			summary:
+				"Auto-join QLegal users into the configured DocOnChain parent org (super admin; prelive backfill)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainParentOrgSyncInputSchema)
+		.output(AdminDoconchainParentOrgSyncResultSchema),
 
 	createSubOrg: oc
 		.route({

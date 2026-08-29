@@ -490,6 +490,36 @@ export const AdminDoconchainDeleteSubOrgSchema = z.object({
 	subOrganizationUuid: z.string().min(1),
 })
 
+export const AdminDoconchainParentOrgSyncStatusSchema = z.enum([
+	"joined",
+	"already_member",
+	"skipped_not_configured",
+	"skipped_no_email",
+	"failed",
+])
+
+export const AdminDoconchainParentOrgSyncItemSchema = z.object({
+	email: z.string(),
+	status: AdminDoconchainParentOrgSyncStatusSchema,
+	message: z.string().nullable(),
+	organizationId: z.string().nullable(),
+})
+
+export const AdminDoconchainParentOrgSyncInputSchema = z
+	.object({
+		emails: z.array(z.string().email()).min(1).max(200).optional(),
+		syncAllNonDeleted: z.boolean().optional(),
+		limit: z.number().int().min(1).max(200).optional(),
+	})
+	.refine(data => Boolean(data.emails?.length) || data.syncAllNonDeleted === true, {
+		message: "Provide at least one email or set syncAllNonDeleted",
+	})
+
+export const AdminDoconchainParentOrgSyncResultSchema = z.object({
+	organizationId: z.string().nullable(),
+	results: z.array(AdminDoconchainParentOrgSyncItemSchema),
+})
+
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
 
 export const AdminRegistryOversightEntrySchema = z.object({
@@ -765,6 +795,7 @@ export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecent
 export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
 
 export const AdminSalesLeadSchema = z.object({
@@ -886,6 +917,9 @@ export const AdminEnpPartnerApplicationSchema = z.object({
 	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
 	enfName: z.string().nullable(),
 	enfAccreditation: z.string().nullable(),
+	onboardingPartnerId: z.string().nullable().optional(),
+	onboardingPartnerSlug: z.string().nullable().optional(),
+	onboardingPartnerDisplayName: z.string().nullable().optional(),
 	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
 	serviceCoverage: z.array(z.string()),
 	availability: z.array(z.string()),
@@ -1060,6 +1094,12 @@ export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgType
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
 export type AdminDoconchainSubOrgMember = z.infer<typeof AdminDoconchainSubOrgMemberSchema>
+export type AdminDoconchainParentOrgSyncItem = z.infer<
+	typeof AdminDoconchainParentOrgSyncItemSchema
+>
+export type AdminDoconchainParentOrgSyncResult = z.infer<
+	typeof AdminDoconchainParentOrgSyncResultSchema
+>
 export type ChatbotOcrUpload = z.infer<typeof ChatbotOcrUploadSchema>
 export type AdminChatbotOcrExtractInput = z.infer<typeof AdminChatbotOcrExtractSchema>
 export type AdminApproveChatbotOcrUploadInput = z.infer<typeof AdminApproveChatbotOcrUploadSchema>

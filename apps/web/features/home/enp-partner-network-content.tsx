@@ -18,6 +18,12 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { OnboardingPartnerSelect } from "@/features/onboarding-partners/components/onboarding-partner-select"
+import {
+	DEFAULT_ONBOARDING_PARTNER_SLUG,
+	getStoredOnboardingPartnerSlug,
+	isOnboardingPartnerLocked,
+} from "@/features/onboarding-partners/lib/onboarding-partner-cookie"
 
 import {
 	AVAILABILITY_OPTIONS,
@@ -47,6 +53,7 @@ const labelClass = "text-foreground text-sm font-medium leading-snug"
 const TOTAL_STEPS = ENP_PARTNER_STEPS.length
 
 const defaultValues: EnpPartnerNetworkForm = {
+	onboardingPartnerSlug: DEFAULT_ONBOARDING_PARTNER_SLUG,
 	fullName: "",
 	commissionName: "",
 	dateOfBirth: "",
@@ -314,6 +321,7 @@ export function EnpPartnerNetworkContent() {
 	const router = useRouter()
 	const [submitting, setSubmitting] = React.useState(false)
 	const [currentStep, setCurrentStep] = React.useState(0)
+	const [partnerLocked, setPartnerLocked] = React.useState(false)
 	const isLastStep = currentStep === TOTAL_STEPS - 1
 
 	const form = useForm({
@@ -339,6 +347,17 @@ export function EnpPartnerNetworkContent() {
 			}
 		},
 	})
+
+	React.useEffect(() => {
+		const stored = getStoredOnboardingPartnerSlug()
+		const locked = Boolean(stored && isOnboardingPartnerLocked())
+		if (stored) {
+			form.setFieldValue("onboardingPartnerSlug", stored)
+		}
+		setPartnerLocked(locked)
+		// Prefill once on mount from partner promo cookie.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only
+	}, [])
 
 	const goNext = async () => {
 		const values = form.state.values as EnpPartnerNetworkForm
@@ -420,6 +439,25 @@ export function EnpPartnerNetworkContent() {
 				>
 					{currentStep === 0 ? (
 						<>
+							<Section title="Partner group">
+								<form.Field
+									name="onboardingPartnerSlug"
+									children={(field: PartnerFieldApi) => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field className="gap-1.5">
+												<OnboardingPartnerSelect
+													value={String(field.state.value ?? "")}
+													onChange={slug => field.handleChange(slug)}
+													locked={partnerLocked}
+												/>
+												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+											</Field>
+										)
+									}}
+								/>
+							</Section>
+
 							<Section title="I. Personal Information">
 								<FieldGroup className="grid gap-4 sm:grid-cols-2">
 									<div className="sm:col-span-2">
