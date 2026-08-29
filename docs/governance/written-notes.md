@@ -4466,3 +4466,50 @@ guarded a path nothing could reach any more. Both are gone.
 
 Neither would have been caught by reading the diff. Both were caught by a gate that knows what
 the registry is *for*.
+
+---
+
+## WN-097 — the help button was covering the controls under it
+
+Reported from the device: the "Get help with this" affordance was blocking buttons, with a
+question about whether bottom-right is the right place for it.
+
+It was. Measured on a 375×667 screen, the affordance occupies
+`(166, 603) → (359, 651)` — **a pill 193pt wide**, not the small icon the layout assumed —
+and sign-in's "Sign Up" row sat at `(54, 576) → (321, 624)`, underneath it. Visible, looking
+tappable, and not.
+
+`SupportScope.reservedGutter` was written for exactly this, and **only `QFormLayout` consumed
+it**. Twenty-two screens lay themselves out — sign-in and Annex A screen 3 among them — and
+reserved nothing.
+
+**Fixed once rather than twenty-two times.** All twenty-two wrap their content in a
+`SafeArea`, so `SupportScope` now adds the gutter to the bottom inset of the `MediaQuery` it
+gives the route. Every screen reserves it automatically, including screens written later whose
+authors never learn this button exists, and `QFormLayout` stopped adding it a second time.
+
+**`SafeArea(bottom: false)` still opts out, and that is the right discrimination**: the screens
+that do it — the welcome backdrop, camera capture, the video session — are full-bleed by
+design, and FR-SUP-01 explicitly requires the affordance to float over exactly those.
+
+### The measurement was wrong before it was right
+
+The first pass reported overlaps on both screens and kept reporting them after the fix. The
+finder was `find.byType(InkWell)`, which also returns controls scrolled **below the fold**:
+their layout rectangles are real and invisible, so the test was measuring overlaps nobody could
+experience and drowning the one that mattered. With `.hitTestable()` the picture was exact —
+sign-in genuinely covered, screen 3 never was — and removing the fix put the sign-in overlap
+back, which is how the fix was confirmed rather than assumed.
+
+### Two things found on the way
+
+**Sign-in overflowed by 227pt** at the smallest supported width, with or without the
+affordance — the prompt and its action were a `Row` laid out at natural size with nothing
+allowed to give, so the content was cut off rather than reflowed. Now a `Wrap`, which also
+survives the 200% text scale SF-13 requires.
+
+**The position remains unapproved.** `WN-017` already records the conflict: Annex A shows no
+affordance at all on onboarding screens 1–10, while SF-27 requires one everywhere and SF-28
+forbids hiding it. Bottom-right was submitted for DSG-1 approval and has never been answered.
+The collision is fixed either way — but if the Client wants it moved, that decision is still
+open and this is the moment to take it.

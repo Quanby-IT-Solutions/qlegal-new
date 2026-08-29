@@ -72,10 +72,33 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
   @override
   Widget build(BuildContext context) {
     final bool proactive = ref.watch(shouldOfferProactiveHelpProvider);
+    // The affordance is a sibling in this Stack, so it is not itself pushed up by the
+    // inset it asks every screen to leave.
+    const double reserved = SupportScope.reservedGutter;
 
     return Stack(
       children: <Widget>[
-        widget.child,
+        // **The reservation, made once, where the affordance is** (`WN-097`).
+        //
+        // `reservedGutter` used to be consumed only by `QFormLayout`, so the twenty-two
+        // screens that lay themselves out — sign-in and Annex A screen 3 among them — had
+        // their bottom-most control covered by a pill 193pt wide. Every one of them wraps
+        // its content in a `SafeArea`, so adding the gutter to the bottom inset reserves it
+        // in all of them at once, and in any screen written later without its author
+        // needing to know this button exists.
+        //
+        // **`SafeArea(bottom: false)` still opts out**, which is the right discrimination
+        // rather than an oversight: the screens that do it — the welcome backdrop, camera
+        // capture, the video session — are full-bleed by design and FND-4 is meant to float
+        // over them.
+        MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: MediaQuery.paddingOf(
+              context,
+            ).copyWith(bottom: MediaQuery.paddingOf(context).bottom + reserved),
+          ),
+          child: widget.child,
+        ),
 
         // SF-29: after the same step fails twice, help arrives without being looked for.
         if (proactive)

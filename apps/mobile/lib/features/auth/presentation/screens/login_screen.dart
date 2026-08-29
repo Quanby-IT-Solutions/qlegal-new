@@ -296,8 +296,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  // **A `Wrap`, not a `Row`.** As a Row this overflowed by 227pt at the
+                  // smallest supported width — the prompt and the action were laid out at
+                  // their natural sizes with nothing allowed to give, so the content was
+                  // cut off rather than reflowed (`WN-097`). Wrapping also survives the
+                  // 200% text scale SF-13 requires, where a Row would only overflow
+                  // further.
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         "Don't have an account?",

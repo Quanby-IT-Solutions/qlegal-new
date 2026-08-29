@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/support/support_scope.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// A form page whose primary action stays reachable with the keyboard open (SF-13).
@@ -109,7 +108,11 @@ class QFormLayout extends StatelessWidget {
                     // Without this reservation it lands on top of the pinned action —
                     // covering the one control the screen exists to offer. FND-4 owns the
                     // number; this consumes it, so no screen has to know.
-                    bottom: padding.bottom + SupportScope.reservedGutter,
+                    // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
+                    // adds it to the bottom inset for every screen it wraps (`WN-097`).
+                    // Adding it a second time here reserved it twice and left a visible
+                    // gap under the pinned action.
+                    bottom: padding.bottom,
                     top: AppSpacing.md,
                   ),
                   child: Column(
