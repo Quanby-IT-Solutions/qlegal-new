@@ -14,6 +14,7 @@ import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -74,6 +75,21 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // well as their records, because a purge that clears an index and leaves the PDFs
     // is a purge in name only.
     () => ref.read(deliveryStoreProvider).clear(),
+    // **The template's own auth state** (`WN-106`).
+    //
+    // `AuthState` is `keepAlive` and builds once, from a network `get-session`. Nothing
+    // ever invalidated it, so it kept the session it was born with — and since `WN-094`
+    // made the router treat *either* source of truth as signed in, clearing only AUTH-1's
+    // left `isAuthenticated` true and the user exactly where they were. Sign-out appeared
+    // to do nothing.
+    //
+    // Invalidating rather than calling its own `signOut`: the server session has already
+    // been revoked by then, and a second sign-out call would be a second request to undo
+    // something already undone. The rebuild asks the server who it is and is told nobody.
+    //
+    // Ordered last, after the token store is cleared, so that question is asked without a
+    // credential attached.
+    () async => ref.invalidate(authStateProvider),
   ],
 );
 

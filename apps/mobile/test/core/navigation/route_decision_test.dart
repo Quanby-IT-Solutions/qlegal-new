@@ -254,6 +254,22 @@ void main() {
       },
     );
 
+    test('signing out of one source alone does not sign the user out (WN-106)', () {
+      // `WN-094` made rules 2-4 accept *either* source of truth, which is what let a user
+      // arriving through AUTH-1 into the app at all. The cost is that sign-out has to
+      // clear both: AUTH-1's `SessionController` and the template's `AuthState`, which is
+      // `keepAlive`, builds once from a network `get-session`, and was never invalidated.
+      //
+      // Clearing only the first is what the user saw as "signing out does nothing".
+      expect(
+        go(AppRoutes.home, isOnboardingDone: true, isAuthenticated: true),
+        isNull,
+        reason: 'the stale template state alone still admits the user',
+      );
+      // Both cleared is the only state that actually signs someone out.
+      expect(go(AppRoutes.home, isOnboardingDone: true), AppRoutes.login);
+    });
+
     test('a session holder arriving cold is still treated as returning', () {
       // The other reading of "session but no completion flag": a reinstall keeps the
       // Keychain and loses the preference (`WN-082`). Being *on* an Annex A screen is what

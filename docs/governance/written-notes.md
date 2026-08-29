@@ -4898,3 +4898,44 @@ in treatment reads as a change of group rather than an inconsistency.
 
 **Neither was a colour choice.** Both were structure expressed through colour, which is what
 makes an interface look unbalanced even when every individual token is correct.
+
+---
+
+## WN-106 — sign-out cleared one source of truth, and the router reads two
+
+Reported again after `WN-099`: signing out still does nothing. `WN-099` was real — a failed
+purge aborted the sign-out before the session was cleared — but it was not this.
+
+**There are two records of being signed in.** AUTH-1's `SessionController`, which D-02 makes
+the authority, and the template's `AuthState`, which its own email-and-password form sets.
+`WN-094` found that rules 2–4 consulted only the second, so every user arriving through AUTH-1
+— by one-time code, by Google, by ONB-6 — was treated as signed out and sent to `/login` with
+no way back. The fix was to accept **either**.
+
+That fix has a mirror image, and this is it: if either signs you in, **both must sign you
+out**. `SettingsRoute` called `SessionController.signOut()` and nothing else, so:
+
+* `hasValidSession` → false ✓
+* `isAuthenticated` → **still true**
+* `signedIn = hasSession || isAuthenticated` → true, and the redirect had nothing to do.
+
+`AuthState` is `keepAlive` and builds **once**, from a network `get-session`. Nothing ever
+invalidated it, so it held the session it was born with for the life of the process — which is
+why no amount of clearing tokens changed it.
+
+It is now the last step of `SignOutPurge`, ordered after the token store is cleared so the
+rebuild asks the server who it is *without a credential attached*, and is told nobody.
+Invalidating rather than calling the template's own `signOut`: the server session has already
+been revoked by that point, and a second call would be a request to undo something already
+undone.
+
+### The shape
+
+Three notes now on the same seam. `WN-094`: the router read one source and locked people out.
+`WN-099`: the local sign-out was placed after the step most likely to fail. `WN-106`: sign-out
+cleared one of the two records the router reads.
+
+**Two sources of truth do not cost you one bug.** They cost you one per operation that has to
+keep them in step, discovered separately, each looking unrelated. The durable fix is for
+`AuthState` to derive from AUTH-1's session rather than hold its own — that is a refactor, and
+it is the thing that would retire this class of defect rather than its next instance.
