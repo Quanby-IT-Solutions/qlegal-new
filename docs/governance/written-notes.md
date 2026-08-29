@@ -4197,3 +4197,59 @@ Fixed by making the fixture relative to now, which is what the test always meant
 prove the write survives the race, not to prove anything about August. **A fixed date in a
 test whose subject has a relative lifetime is a test with an expiry date**, and it fails long
 after the person who wrote it has moved on.
+
+---
+
+## WN-092 — the rate limit that was configured, documented, and doing nothing
+
+`WN-090` added custom rate-limit rules to Better Auth for the two anonymous routes BEN-6
+depends on, and recorded them as done. They were not. Found by running the server and calling
+the endpoint seven times: **all seven returned 200** against a rule of five per minute.
+
+**The rules were correct and never consulted.** `onRequestRateLimit` begins:
+
+```js
+const ip = getIp(req, ctx.options)
+if (!ip) return
+```
+
+and `getIp` returns `null` unless an `x-forwarded-for` header is present — falling back to
+`127.0.0.1` only when `NODE_ENV` is `development` or `test`. This `.env` sets no `NODE_ENV`, so
+there was no IP, and the limiter returned before reaching any rule.
+
+Proven both ways rather than reasoned: seven unheadered calls all returned 200; the same seven
+with `x-forwarded-for: 203.0.113.9` returned **429 on the sixth**, exactly as configured.
+
+### The part that is bigger than this ticket
+
+This is not specific to BEN-6's routes. **Better Auth's rate limiting is inert on every auth
+route** — sign-in included — in any environment where `NODE_ENV` is not `development`/`test`
+and no proxy sets `x-forwarded-for`. Brute-force protection on password sign-in is in that set.
+Where a load balancer *does* set the header it works, but the header is then trusted as given:
+a client that sets its own gets a fresh bucket unless the proxy overwrites it.
+
+Two things follow, and only the first is done:
+
+1. **BEN-6's own limit no longer depends on it.** `AccountRegistrationService` now enforces its
+   own fixed window using `getClientIp`, which resolves the address from the Express socket
+   rather than from a header someone else has to set. Three sends per address per minute and
+   ten per caller — per address as well as per caller, because per-IP alone lets a pool of
+   addresses flood one inbox. Verified with no header present: three sends, two suppressed.
+   Being limited returns the **truthful status** rather than an error, because a user who taps
+   Continue twice has done nothing wrong and ONB-6 offers a resend.
+2. **The general exposure is unaddressed and is the Client's call.** Either set `NODE_ENV`
+   explicitly in every environment and ensure the edge sets `x-forwarded-for` (and overwrites
+   any inbound value), or configure `advanced.ipAddress.ipAddressHeaders` to the header the
+   infrastructure actually sets. Until then, treat Better Auth's limiter as absent.
+
+**The limiter is in-memory and therefore per-process.** Behind *n* instances the effective
+limit is *n* times the configured one. That is a real limitation, recorded rather than hidden,
+and still unboundedly better than no limit; a shared store is the follow-up.
+
+### The method note
+
+`WN-091` was about reading exit codes instead of trailing output. This is the same lesson one
+level further out: **the gates were green and the control was inert.** A configuration value
+is not a control until something has observed it refuse. Everything in `WN-090` that could be
+checked by reading source was correct; the one thing that needed a running server to check was
+the one thing that was wrong.

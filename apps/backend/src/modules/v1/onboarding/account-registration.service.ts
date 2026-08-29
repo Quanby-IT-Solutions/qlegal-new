@@ -20,6 +20,59 @@ export type RegistrationResult = {
 }
 
 /**
+ * A fixed-window counter, per key.
+ *
+ * **Ours rather than Better Auth's, deliberately.** Better Auth's limiter calls `getIp`,
+ * which returns `null` when no `x-forwarded-for` header is present and `NODE_ENV` is neither
+ * `development` nor `test` — and on `null` it returns without limiting anything. So the
+ * limit protecting this route is inert wherever a proxy does not set that header, which is
+ * exactly the deployment nobody checks. Verified by observation, not inference: seven
+ * unheadered calls all returned 200, and the same seven with `x-forwarded-for` returned
+ * `429` on the sixth (`WN-092`).
+ *
+ * This one reads the IP through the backend's own `getClientIp`, which resolves it from the
+ * Express socket and does not depend on a header being set by someone else.
+ *
+ * **In-memory, so it is per-process.** Behind more than one instance the effective limit is
+ * the configured one times the instance count. That is a real limitation and it is still far
+ * better than the current state of no limit at all; a shared store is the follow-up
+ * `WN-092` records.
+ */
+class FixedWindowLimiter {
+	private readonly hits = new Map<string, { count: number; resetAt: number }>()
+
+	constructor(
+		private readonly max: number,
+		private readonly windowMs: number
+	) {}
+
+	/** Records an attempt. `false` means the caller is over the limit. */
+	allow(key: string, now: number): boolean {
+		const entry = this.hits.get(key)
+		if (!entry || now >= entry.resetAt) {
+			// Swept on write rather than on a timer: a timer keeps the process awake and a
+			// map that is only ever added to is a slow leak.
+			if (this.hits.size > 10_000) {
+				for (const [k, v] of this.hits) if (now >= v.resetAt) this.hits.delete(k)
+			}
+			this.hits.set(key, { count: 1, resetAt: now + this.windowMs })
+			return true
+		}
+		if (entry.count >= this.max) return false
+		entry.count += 1
+		return true
+	}
+}
+
+const WINDOW_MS = 60_000
+
+/** Per address: stops one inbox being flooded from a pool of addresses. */
+const PER_EMAIL_MAX = 3
+
+/** Per caller: stops one caller enumerating or spraying many addresses. */
+const PER_IP_MAX = 10
+
+/**
  * The one plugin endpoint this service calls.
  *
  * **Cast because `createAuth` declares `ReturnType<typeof betterAuth>`**, which is the base
@@ -92,12 +145,29 @@ export class AccountRegistrationService {
 	 * account exists — a second, quieter oracle on top of the answer ONB-5 AC 3 already
 	 * requires this route to give in words.
 	 */
+	private readonly perEmail = new FixedWindowLimiter(PER_EMAIL_MAX, WINDOW_MS)
+	private readonly perIp = new FixedWindowLimiter(PER_IP_MAX, WINDOW_MS)
+
 	async beginRegistration(opts: {
 		email: string
 		requestIp: string | null
 	}): Promise<RegistrationResult> {
 		const email = AccountRegistrationService.normalise(opts.email)
 		const registered = await this.isRegistered(email)
+		const now = Date.now()
+
+		// **Checked before the send, and the status is still returned truthfully.** Throwing
+		// here would turn a rate limit into an error on Annex A screen 5 for a user who did
+		// nothing wrong — they may simply have tapped Continue twice. ONB-6 offers a resend,
+		// so the honest behaviour is to answer the question and decline to send again.
+		const withinLimits =
+			this.perEmail.allow(`email:${email}`, now) &&
+			this.perIp.allow(`ip:${opts.requestIp ?? 'unknown'}`, now)
+
+		if (!withinLimits) {
+			this.log.warn(`Onboarding OTP rate limit reached for ${email}`)
+			return { status: registered ? 'already_registered' : 'accepted' }
+		}
 
 		try {
 			await sendVerificationOtp(email)
