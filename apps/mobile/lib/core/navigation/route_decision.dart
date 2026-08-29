@@ -92,7 +92,7 @@ abstract final class RouteRules {
     // again. Read from AUTH-1's session layer rather than the template auth state: two
     // sources of truth about whether someone is signed in is how a user ends up
     // half-authenticated.
-    if (!isOnboardingDone && !hasSession) {
+    if (!isOnboardingDone) {
       // **The way out of onboarding is not guarded by onboarding** (`WN-083`).
       //
       // Checked first, and before the resume jump: a user who has just tapped "Sign in"
@@ -101,41 +101,72 @@ abstract final class RouteRules {
       // invitation link all bounce silently to Welcome — the tap appearing to do nothing.
       if (onAuthRoute) return allow;
 
-      // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
-      if (!resumeApplied && resume != null) {
-        final OnboardingStep? here = OnboardingStep.forRoute(path(location));
-        // Only ever forward. A user quick enough to tap through before the vault read
-        // returns is *ahead* of their stored point, and pulling them back would undo a
-        // step they just took.
-        if (here == null || resume.step.isAtOrAfter(here)) {
-          return (
-            redirect: path(location) == resume.route ? null : resume.route,
-            applyResume: true,
-          );
+      if (!hasSession) {
+        // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
+        if (!resumeApplied && resume != null) {
+          final OnboardingStep? here = OnboardingStep.forRoute(path(location));
+          // Only ever forward. A user quick enough to tap through before the vault read
+          // returns is *ahead* of their stored point, and pulling them back would undo a
+          // step they just took.
+          if (here == null || resume.step.isAtOrAfter(here)) {
+            return (
+              redirect: path(location) == resume.route ? null : resume.route,
+              applyResume: true,
+            );
+          }
+          return (redirect: null, applyResume: true);
         }
-        return (redirect: null, applyResume: true);
+
+        // Already somewhere in Annex A — leave them there.
+        if (onOnboardingScreen || onOnboardingHost || onSuccess) return allow;
+
+        // Still resolving: screen 1 is where an unplaced user waits, and where a first run
+        // genuinely belongs — so the wait costs nothing when the answer is "start at the
+        // beginning".
+        return (redirect: AppRoutes.welcome, applyResume: false);
       }
 
-      // Already somewhere in Annex A — leave them there.
+      // **A session issued *during* onboarding must not eject the user from the flow that
+      // issued it** (`WN-094`).
+      //
+      // This branch did not exist while onboarding could not create an account. It can
+      // now: AUTH-1 specifies that "email verification issues a session", so from ONB-6
+      // onwards a user is mid-flow *and* signed in. Under the old condition that combination
+      // fell straight through to rule 2, which sent them to sign-in from the very screen
+      // that had just signed them in — and, with the template flag set instead, to the home
+      // page with identity verification skipped.
+      //
+      // Being **on an Annex A screen** is what distinguishes the two readings of "session
+      // but no local flag". Here the user is in the flow, so they continue.
       if (onOnboardingScreen || onOnboardingHost || onSuccess) return allow;
 
-      // Still resolving: screen 1 is where an unplaced user waits, and where a first run
-      // genuinely belongs — so the wait costs nothing when the answer is "start at the
-      // beginning".
-      return (redirect: AppRoutes.welcome, applyResume: false);
+      // Not in the flow, holding a session, with no completion flag: a returning user whose
+      // local preference was lost — a reinstall keeps the Keychain but not the flag
+      // (`WN-082`). Rules 2–4 place them, which is the behaviour that has always applied to
+      // a session-holder arriving cold.
     }
+
+    // **Either source of truth counts as signed in** (`WN-094`).
+    //
+    // D-02 makes AUTH-1's session layer the authority, and `hasSession` is that layer.
+    // `isAuthenticated` is the template's own auth state, which only the template's
+    // email-and-password sign-in sets. Reading just the second one meant a user holding a
+    // real AUTH-1 session — every user who arrives through ONB-6, and every one who signs
+    // in with a one-time code or with Google — was treated as signed out and sent to
+    // `/login`, from which their session could never let them out.
+    final bool signedIn = hasSession || isAuthenticated;
 
     // 2. Done with onboarding but still on an onboarding page → move on.
     if (onSuccess) return allow;
     if (onOnboardingHost || onOnboardingScreen) {
       return (
-        redirect: isAuthenticated ? AppRoutes.home : AppRoutes.login,
+        redirect: signedIn ? AppRoutes.home : AppRoutes.login,
         applyResume: false,
       );
     }
 
     // 3. Not authenticated → the way in, unless already on one of its screens.
-    if (!isAuthenticated) {
+    if (!signedIn) {
       return (
         redirect: onAuthRoute ? null : AppRoutes.login,
         applyResume: false,

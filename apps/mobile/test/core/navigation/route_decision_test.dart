@@ -207,6 +207,71 @@ void main() {
       expect(RouteRules.isAuthRoute(AppRoutes.welcome), isFalse);
     });
 
+    test('a session issued mid-onboarding does not eject the user (WN-094)', () {
+      // ONB-6 issues the first session, by AUTH-1's design. Before this, the moment the
+      // one-time code was accepted the user was redirected to **sign-in** — from the very
+      // screen that had just signed them in — because rule 1 was gated on *not* having a
+      // session and rule 2 then swept them out of Annex A.
+      for (final String at in <String>[
+        AppRoutes.verifyEmail,
+        AppRoutes.identityIntro,
+        AppRoutes.idCapture,
+        AppRoutes.liveness,
+      ]) {
+        expect(
+          go(at, isOnboardingDone: false, hasSession: true),
+          isNull,
+          reason: '$at ejected a signed-in user mid-onboarding',
+        );
+      }
+    });
+
+    test(
+      'AUTH-1\'s session counts as signed in, not just the template flag (WN-094)',
+      () {
+        // D-02 makes the session layer the authority. Rules 2–4 read only the template's own
+        // auth state, which nothing but its email-and-password form sets — so a user holding
+        // a real session was sent to /login and their session could never let them out.
+        expect(
+          go(AppRoutes.home, isOnboardingDone: true, hasSession: true),
+          isNull,
+          reason: 'a session holder could not reach the app',
+        );
+        // And having arrived, the way-in screens send them on rather than trapping them.
+        expect(
+          go(AppRoutes.login, isOnboardingDone: true, hasSession: true),
+          AppRoutes.home,
+        );
+        // The template's own sign-in still works, unchanged.
+        expect(
+          go(AppRoutes.home, isOnboardingDone: true, isAuthenticated: true),
+          isNull,
+        );
+        // And no session by either measure is still refused.
+        expect(go(AppRoutes.home, isOnboardingDone: true), AppRoutes.login);
+      },
+    );
+
+    test('a session holder arriving cold is still treated as returning', () {
+      // The other reading of "session but no completion flag": a reinstall keeps the
+      // Keychain and loses the preference (`WN-082`). Being *on* an Annex A screen is what
+      // separates the two, so arriving anywhere else must not drag them into onboarding.
+      expect(
+        go(AppRoutes.home, isOnboardingDone: false, hasSession: true),
+        isNull,
+      );
+      expect(
+        go(AppRoutes.documents, isOnboardingDone: false, hasSession: true),
+        isNull,
+      );
+    });
+
+    test('a first run with no session is unchanged', () {
+      expect(go(AppRoutes.home), AppRoutes.welcome);
+      expect(go(AppRoutes.welcome), isNull);
+      expect(go(AppRoutes.yourEmail), isNull);
+    });
+
     test('the Annex A list is the nine screens plus the host', () {
       expect(RouteRules.isOnboardingScreen(AppRoutes.welcome), isTrue);
       expect(RouteRules.isOnboardingScreen(AppRoutes.liveness), isTrue);

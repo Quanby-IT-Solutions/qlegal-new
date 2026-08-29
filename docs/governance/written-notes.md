@@ -4311,3 +4311,59 @@ it is unavailable and what to do." That is the FND-1 pattern working exactly as 
 requirement is met by the code not compiling otherwise rather than by a reviewer noticing, and
 the fix was to say why rather than to soften the assertion. The test now asserts the reason
 exists, because a silent regression there would surface as a crash rather than as a lapse.
+
+---
+
+## WN-094 — verifying the code signed the user out
+
+Asked to make sure the email-and-code registration "aligns and the user can proceed with
+logging in". Traced the path from the one-time code to being inside the app, and it did not
+reach the app at all. Two defects, both in `RouteRules.resolve`, both fatal, and neither
+visible from any screen's own tests.
+
+Found by calling the pure function directly rather than by reasoning about it:
+
+```
+at=/onboarding/verify-email  session=false  ->  ALLOW
+at=/onboarding/verify-email  session=true   ->  /login      ← the moment the code is accepted
+at=/onboarding/identity      session=true   ->  /login
+at=/onboarding/id-capture    session=true   ->  /login
+```
+
+### 1. A session issued mid-flow ejected the user from the flow that issued it
+
+Rule 1 opened `if (!isOnboardingDone && !hasSession)`. That was correct while onboarding could
+not create an account: a session meant a *returning* user, who should never see Annex A again.
+
+BEN-6 changed the premise. AUTH-1 specifies that **email verification issues a session**, so
+from ONB-6 onwards a user is mid-onboarding *and* signed in — a combination the condition had
+no way to express. It fell through to rule 2, which sweeps anyone off an Annex A screen: to
+sign-in from the screen that had just signed them in, or — with the other flag set — to the
+home page with identity verification (ONB-7, 8, 9) silently skipped.
+
+**Being on an Annex A screen is what now separates the two readings** of "has a session, no
+completion flag". In the flow → continue. Arriving anywhere else → a returning user whose
+local preference was lost to a reinstall (`WN-082`), placed by rules 2–4 exactly as before.
+
+### 2. Rules 2–4 asked the wrong question about being signed in
+
+They read `isAuthenticated`, which is the **template's** auth state — set only by its own
+email-and-password form. D-02 makes AUTH-1's session layer the authority, and that is
+`hasSession`, which rule 1 read and rules 2–4 did not.
+
+So every user arriving through AUTH-1 — ONB-6's code, `WN-089`'s sign-in code, `WN-093`'s
+Google shortcut — was treated as signed out and sent to `/login`, **from which their session
+could never let them out**. Both sources now count.
+
+### Why no test caught it
+
+Every screen and route test in the flow passes and always did. `ONB6-T*` proves the screen
+verifies a code; `WIR25-T03` proves the token is exchanged and the session adopted. Nothing
+asserted what the *router* does the instant afterwards, because the two halves were only ever
+exercised apart.
+
+The general shape, now three for three with `WN-083` and `WN-089`: **a component built against
+a seam that returns empty is a component whose other states have never run** — and the state
+that had never run here was "signed in **and** unfinished", which no user could reach until
+BEN-6 made it reachable. The four regression cases assert the whole path rather than the
+screens along it.
