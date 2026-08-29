@@ -4367,3 +4367,47 @@ a seam that returns empty is a component whose other states have never run** —
 that had never run here was "signed in **and** unfinished", which no user could reach until
 BEN-6 made it reachable. The four regression cases assert the whole path rather than the
 screens along it.
+
+---
+
+## WN-095 — "That took longer than expected" was the truth about a request that never left
+
+First run of the onboarding flow on a device produced FND-6's timeout copy. The shell was
+right and the request was never going to arrive: `config/dev.json` sets
+
+```
+"API_BASE_URL": "http://10.0.2.2:3080/api"
+```
+
+**`10.0.2.2` is the Android emulator's alias for the host machine, and only the Android
+emulator's.** On an iOS simulator it resolves to nothing, so every call hung until the timeout
+fired. Nothing was wrong with the backend, the route, or the flow — the app was dialling an
+address that does not exist on that platform.
+
+One development config has to serve both simulators, so `AppConfig.apiBaseUrl` now translates
+the alias to `localhost` when the build is **development** and the platform is not Android.
+The iOS simulator shares the host's network stack, so `localhost` *is* the host, and
+`Info.plist` already permits cleartext to it via `NSAllowsLocalNetworking` while
+`NSAllowsArbitraryLoads` stays `false` — so no ATS exception was needed and none was added.
+
+**Staging and production are used verbatim.** The translation cannot rewrite a real host, and
+a test asserts that property rather than trusting the comment.
+
+### The gate that pushed back, correctly
+
+`TC-REL-1-15` asserts every `AppConfig` value equals the config file's, which is TS-08's
+injection guarantee — and it failed, because `apiBaseUrl` no longer returns what was injected.
+
+The fix was **not** to relax it. The raw value is now exposed as `configuredApiBaseUrl` and the
+gate asserts against that, which is what "injection" actually means; the resolved value is a
+derived convenience. The same test additionally asserts that outside development the two are
+identical. Had the assertion simply been loosened, the one property worth keeping — that a
+deployed build talks to exactly the host it was configured with — would have been the thing
+given up.
+
+### Worth noting for the device that is not a simulator
+
+A **physical** phone reaches neither `10.0.2.2` nor `localhost`: both mean "this device". It
+needs the host's LAN address (`http://192.168.x.x:3080/api`), passed with
+`--dart-define=API_BASE_URL=…`, which the resolution above leaves untouched because it is
+explicit.

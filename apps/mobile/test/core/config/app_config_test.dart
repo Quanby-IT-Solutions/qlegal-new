@@ -31,16 +31,23 @@ Map<String, dynamic> _configFor(String environment) {
 
 void main() {
   group('TC-REL-1-15 — AppConfig injection (TS-08)', () {
-    test(
-      'every value matches the config file for the injected environment',
-      () {
-        final config = _configFor(AppConfig.environment);
+    test('every value matches the config file for the injected environment', () {
+      final config = _configFor(AppConfig.environment);
 
-        expect(AppConfig.environment, config['APP_ENV']);
+      expect(AppConfig.environment, config['APP_ENV']);
+      // **The raw injected value, not the resolved one.** TS-08 is about what the build
+      // was given, and `apiBaseUrl` translates the Android emulator's host alias in
+      // development so one config serves both simulators (`WN-095`). Asserting the
+      // translated value here would test the translation and stop testing the injection.
+      expect(AppConfig.configuredApiBaseUrl, config['API_BASE_URL']);
+      expect(AppConfig.apiVersion, config['API_VERSION']);
+
+      // The translation is development-only, so a deployed build is used verbatim —
+      // this is the property that keeps it from ever rewriting a real host.
+      if (!AppConfig.isDevelopment) {
         expect(AppConfig.apiBaseUrl, config['API_BASE_URL']);
-        expect(AppConfig.apiVersion, config['API_VERSION']);
-      },
-    );
+      }
+    });
 
     test(
       'with no defines the app compiles against the development environment',

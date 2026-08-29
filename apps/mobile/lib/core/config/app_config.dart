@@ -11,6 +11,8 @@
 /// the secret store and never enter source control or these constants. See `config/README.md`.
 library;
 
+import 'dart:io';
+
 class AppConfig {
   const AppConfig._();
 
@@ -20,11 +22,35 @@ class AppConfig {
     defaultValue: 'development',
   );
 
-  /// Base URL of the Client's API. The app consumes only published `/api/v1` contracts (TS-05).
-  static const String apiBaseUrl = String.fromEnvironment(
+  /// Base URL of the Client's API, exactly as configured for this build.
+  static const String configuredApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:3080/api',
   );
+
+  /// Base URL of the Client's API. The app consumes only published `/api/v1` contracts (TS-05).
+  ///
+  /// **`10.0.2.2` is the Android emulator's alias for the host machine, and only the Android
+  /// emulator's.** On an iOS simulator it resolves to nothing, so every request hangs until
+  /// FND-6's timeout and the user is told "That took longer than expected" — a true statement
+  /// about a request that was never going to arrive (`WN-095`).
+  ///
+  /// One development config has to serve both emulators, so the alias is translated here
+  /// rather than duplicated into per-platform files. **Development only**: staging and
+  /// production are used verbatim, so this cannot rewrite a real host, and a build pointed
+  /// at a deployed environment behaves exactly as configured.
+  ///
+  /// The iOS simulator shares the host's network stack, so `localhost` is the host — and
+  /// `NSAllowsLocalNetworking` in `Info.plist` already permits cleartext to it while
+  /// `NSAllowsArbitraryLoads` stays false.
+  static String get apiBaseUrl {
+    if (!isDevelopment) return configuredApiBaseUrl;
+    if (Platform.isAndroid) return configuredApiBaseUrl;
+    return configuredApiBaseUrl.replaceFirst(androidLoopbackAlias, 'localhost');
+  }
+
+  /// The address an Android emulator uses to mean "the machine I am running on".
+  static const String androidLoopbackAlias = '10.0.2.2';
 
   /// API version segment. Pinned to the published contract version (TS-05).
   static const String apiVersion = String.fromEnvironment(
