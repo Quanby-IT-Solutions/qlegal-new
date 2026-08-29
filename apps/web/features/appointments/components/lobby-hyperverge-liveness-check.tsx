@@ -14,6 +14,7 @@ import {
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { mapHypervergeWorkflowFlagsForUser } from "@/features/kyc/lib/map-hyperverge-workflow-flag-for-user"
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
@@ -69,7 +70,7 @@ function LivenessDecisionFlags({
 }) {
 	const approved = decision.isApproved
 	const textSize = compact ? "text-xs" : "text-sm"
-	const flags = Array.from(new Set(decision.qualityIssues ?? [])).filter(Boolean)
+	const flags = mapHypervergeWorkflowFlagsForUser(decision.qualityIssues ?? [])
 	const onlyEmptyFlagsMessage =
 		approved && flags.length === 1 && flags[0]!.toLowerCase().includes("no flags were found")
 
@@ -99,7 +100,7 @@ function LivenessDecisionFlags({
 				</p>
 			) : null}
 			<div className="space-y-1">
-				<p className={cn("text-muted-foreground font-medium", textSize)}>Flags</p>
+				<p className={cn("text-muted-foreground font-medium", textSize)}>What to fix</p>
 				{flags.length > 0 ? (
 					<ul className={cn("list-disc space-y-0.5 pl-4", textSize)}>
 						{flags.map(issue => (

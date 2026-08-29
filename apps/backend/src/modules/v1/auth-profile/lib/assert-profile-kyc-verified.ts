@@ -8,7 +8,10 @@ import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp
 
 export type ProfileKycRole = "client" | "enp"
 
-export type ProfileKycContext = "booking" | "meeting" | "applyEnp"
+export type ProfileKycContext = "booking" | "meeting" | "applyEnp" | "platformEntry"
+
+const PLATFORM_ENTRY_KYC_DETAIL =
+	"Complete identity verification before entering the platform."
 
 const APPLY_ENP_KYC_DETAIL =
 	"Complete identity verification on your Profile before applying as an ENP."
@@ -28,9 +31,39 @@ function meetingDetail(role: ProfileKycRole): string {
 }
 
 function detailForContext(role: ProfileKycRole, context: ProfileKycContext): string {
+	if (context === "platformEntry") return PLATFORM_ENTRY_KYC_DETAIL
 	if (context === "applyEnp") return APPLY_ENP_KYC_DETAIL
 	if (context === "booking") return bookingDetail(role)
 	return meetingDetail(role)
+}
+
+function devRelaxesPlatformEntryKyc(): boolean {
+	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
+		return true
+	}
+	return false
+}
+
+/** Platform entry: verified on either ENP or client workspace profile. */
+export async function assertPlatformEntryKycVerified(
+	userId: string
+): Promise<{ ok: true } | { ok: false; detail: string }> {
+	if (devRelaxesPlatformEntryKyc()) return { ok: true }
+
+	await expireIdentityIfNeeded(userId)
+
+	const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+	const [client] = await db
+		.select()
+		.from(clientProfiles)
+		.where(eq(clientProfiles.userId, userId))
+		.limit(1)
+
+	if (enp?.identityStatus === "verified" || client?.identityStatus === "verified") {
+		return { ok: true }
+	}
+
+	return { ok: false, detail: PLATFORM_ENTRY_KYC_DETAIL }
 }
 
 /** @param context Defaults to meeting-style copy. Use `"booking"` for appointment.create; `"applyEnp"` for bootstrapRole. */
