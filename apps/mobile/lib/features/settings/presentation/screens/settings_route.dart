@@ -158,7 +158,19 @@ class SettingsRoute extends ConsumerWidget {
           cancelLabel: l10n.commonCancel,
         );
         if (!confirmed) return;
-        await ref.read(sessionControllerProvider).signOut();
+        // The session is cleared before this can throw (`WN-099`), so a purge that fails
+        // still signs the user out and the router still moves them. What is left is telling
+        // them the truth: something on the device could not be cleared, which on a shared
+        // handset is worth knowing.
+        try {
+          await ref.read(sessionControllerProvider).signOut();
+        } on Object {
+          if (context.mounted) {
+            ScaffoldMessenger.maybeOf(
+              context,
+            )?.showSnackBar(SnackBar(content: Text(l10n.setSignOutPartial)));
+          }
+        }
         onBack();
       },
     );

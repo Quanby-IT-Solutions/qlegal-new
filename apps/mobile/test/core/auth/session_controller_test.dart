@@ -22,10 +22,12 @@ void main() {
     accountReference: 'acct_1',
   );
 
-  SessionController controller() => SessionController(
+  SessionController controller({
+    List<Future<void> Function()> extras = const <Future<void> Function()>[],
+  }) => SessionController(
     store: tokens,
     client: client,
-    purge: SignOutPurge(tokens: tokens, drafts: drafts),
+    purge: SignOutPurge(tokens: tokens, drafts: drafts, extraPurges: extras),
     clock: () => now,
   );
 
@@ -259,6 +261,36 @@ void main() {
           reason: 'a user who asked to be signed out is signed out',
         );
         expect(await drafts.read('step'), isEmpty);
+      },
+    );
+
+    test(
+      'a failed purge still signs the user out — the reported defect (WN-099)',
+      () async {
+        // `SignOutPurge.run` attempts every step and then rethrows the first failure, so a
+        // partial purge is reported rather than hidden. That contract is right; letting the
+        // exception escape `signOut` was not. The session stayed set and the status stayed
+        // active, so the user who had just confirmed a dialog telling them their data was
+        // being cleared remained signed in.
+        await tokens.write(sessionExpiringIn(const Duration(hours: 4)));
+        final SessionController auth = controller(
+          extras: <Future<void> Function()>[
+            () async => throw StateError('a cache refused to clear'),
+          ],
+        );
+        await auth.restore();
+        expect(auth.status, SessionStatus.active);
+
+        // Still raised, so a partial purge is never silent...
+        await expectLater(auth.signOut(), throwsA(isA<StateError>()));
+
+        // ...and still signed out, because that is what the user asked for.
+        expect(auth.status, SessionStatus.signedOut);
+        expect(
+          await tokens.read(),
+          isNull,
+          reason: 'the token survived a failure in an unrelated purge step',
+        );
       },
     );
 

@@ -4368,6 +4368,12 @@ abstract class AppL10n {
   /// **'Terms and Privacy Notice'**
   String get setLegal;
 
+  /// FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re signed out, but some information couldn\'t be removed from this device. Please get in touch if you\'re using a shared phone.'**
+  String get setSignOutPartial;
+
   /// SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms.
   ///
   /// In en, this message translates to:

@@ -169,10 +169,32 @@ class SessionController extends ChangeNotifier {
         // device. A user who asked to be signed out is signed out.
       }
     }
-    await _purge.run();
+    // **The sign-out completes even if the purge does not** (`WN-099`).
+    //
+    // `SignOutPurge.run` attempts every step and then rethrows the first failure, so that a
+    // partial purge is reported rather than hidden. That contract is right, and letting the
+    // exception escape from here was not: `_session` stayed set, the status stayed active,
+    // and the user who had just asked to be signed out remained signed in — with the
+    // confirmation dialog having told them their data was being cleared.
+    //
+    // The same principle the `revoke` catch above states: a user who asked to be signed out
+    // is signed out. The failure is still raised, after the session is gone.
+    Object? purgeError;
+    StackTrace? purgeStack;
+    try {
+      await _purge.run();
+    } on Object catch (error, stack) {
+      purgeError = error;
+      purgeStack = stack;
+    }
+
     _session = null;
     _returnPath = null;
     _set(SessionStatus.signedOut);
+
+    if (purgeError != null) {
+      Error.throwWithStackTrace(purgeError, purgeStack ?? StackTrace.current);
+    }
   }
 
   SessionStatus _statusFor(Session session) {

@@ -22,7 +22,7 @@ indistinguishable to the screen above.
 **2. Divergences from an approved design are recorded, never resolved unilaterally.** Annex A
 and Annex A-2 are binding under DES-01. Where a screen is built differently, it is because a
 TOR criterion the annex predates required it, and the divergence is written up as a numbered
-note under DES-04 and linked from its RTM row. 97 such notes exist. Read the
+note under DES-04 and linked from its RTM row. 98 such notes exist. Read the
 note before comparing a screen to its annex.
 
 **3. The gates are the specification.** 24 of them run on every commit, each holding a
@@ -43,7 +43,7 @@ capability it does not have.
 |---|---|
 | Requirements traceability (D-20) | `docs/governance/D-20-rtm.md` — 307 rows, generated; `pnpm gov:rtm` |
 | Governance check | `pnpm gov:check` — refuses a decorative trace, a missing owner or a stale matrix |
-| Written notes (DES-04) | `docs/governance/written-notes.md` — 97 notes |
+| Written notes (DES-04) | `docs/governance/written-notes.md` — 98 notes |
 | Risk register | `docs/governance/risk-register.md` — 23 risks |
 | Open items | `docs/governance/open-items.md` — Annex E's 25, plus Developer-raised `DEV-` items |
 | Architecture (D-02) | `docs/governance/D-02-technical-architecture.md` |

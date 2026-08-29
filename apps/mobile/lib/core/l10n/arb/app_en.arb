@@ -2818,6 +2818,9 @@
   "setLegal": "Terms and Privacy Notice",
   "@setLegal": { "description": "SET-1 / FR-SET-05 — the legal documents row." },
 
+  "setSignOutPartial": "You're signed out, but some information couldn't be removed from this device. Please get in touch if you're using a shared phone.",
+  "@setSignOutPartial": { "description": "FR-AU-05 / SEC-05 — the purge reports a partial failure. Says what is true (signed out) and what is not (fully cleared), and why it matters (WN-099)." },
+
   "setLegalUnavailable": "The final wording is being prepared. Contact us and we'll send you a copy.",
   "@setLegalUnavailable": { "description": "SET-1 — the legal copy is the Client's (out of scope, Sec. 10.1). Says so and names the route that works, rather than showing an empty page or invented terms." },
 

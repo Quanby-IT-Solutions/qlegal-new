@@ -4566,3 +4566,44 @@ of a scrolling screen, and the tab bar. That is not bad luck — bottom-right is
 corner of a phone screen, and `WN-017` records that this placement was **submitted for DSG-1
 approval and never answered**. The collisions are fixed; the question of whether the affordance
 belongs there at all is still open, and each round of this is evidence for answering it.
+
+---
+
+## WN-099 — sign-out asked the server, cleared nothing, and left the user signed in
+
+Reported from the device: tapping sign-out did not sign the user out.
+
+`SessionController.signOut` reads, in order: revoke on the server, run the purge, clear the
+session, publish the status. The revoke is wrapped in a catch with a comment saying exactly the
+right thing — *"never a reason to leave material on the device. A user who asked to be signed
+out is signed out."* The purge was not wrapped.
+
+And `SignOutPurge.run` **throws by design**: it attempts every step, remembers the first
+failure, and rethrows it at the end so a partial purge is reported rather than hidden. That
+contract is correct. Letting it escape `signOut` was not — the exception unwound before
+`_session = null`, so the session stayed set, the status stayed `active`, `hasValidSession`
+stayed true, and the router had nothing to redirect. The user stayed signed in, having just
+confirmed a dialog telling them their data was being cleared.
+
+**Any one of eight steps could trigger it.** The purge clears the token store, every draft, the
+analytics consent decision, ONB-11's resume state, DOC-2's cached list and more — all of them
+touching platform storage, none of them individually load-bearing for the *decision* to sign
+out.
+
+The fix keeps both properties: the failure is still raised, and it is raised **after** the
+session is gone and the status published. Sign-out is now the one thing that cannot be
+prevented by something else going wrong.
+
+The screen no longer swallows the difference either — a partial purge now says so, because on
+a shared handset "you are signed out but something could not be removed" is worth knowing, and
+the confirmation dialog had already promised otherwise.
+
+### The pattern, again
+
+`WN-094` was two sources of truth about being signed in. This is the same failure in the other
+direction: **the state change that matters was placed after the step most likely to fail.**
+Order is not a stylistic detail in a routine whose whole purpose is to leave a device clean.
+
+The existing test suite already covered a failed *revoke* — the network step, the one a
+developer imagines failing. Nothing covered a failed *purge*, the local step, which is the one
+that actually happened. The new case fails without the fix and passes with it.
