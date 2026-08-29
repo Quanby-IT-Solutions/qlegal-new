@@ -4996,3 +4996,49 @@ found — a redirect bug, an ordering bug, a caching bug. They were one bug with
 **The tell was that each fix made the next one possible.** When a repair in one place reliably
 breaks another, the thing being repaired is not the defect; the arrangement is. That is the
 signal worth acting on, and it was visible three notes earlier than it was acted on.
+
+---
+
+## WN-108 — I removed a header the server requires
+
+Sign-in failed with *"this is not available to you"*, and the backend said why:
+
+```
+[better-auth] API error: Missing or null Origin
+{ code: 'MISSING_OR_NULL_ORIGIN', statusCode: 403 }
+```
+
+**`WN-102` caused this.** It removed the `Origin` header on two arguments, and both were
+wrong in the same way — reasoning from how the pieces ought to behave rather than from how
+this server does.
+
+* *"A native client has no page origin, and CSRF is a browser attack."* True in general and
+  irrelevant here: Better Auth enforces its origin check on any request carrying a **cookie**,
+  and this client attaches a cookie jar. Once a user has signed in once, every request is
+  cookie-bearing.
+* *"`:3080` is not in `BETTER_AUTH_TRUSTED_ORIGINS`, so the header was untrusted."* The
+  configured list names only the web app, and Better Auth **also accepts a request's own
+  origin** — which is why `:3080` had always worked.
+
+The `INVALID_ORIGIN` that prompted the removal was not the header at all. It came from a
+`redirectTo` built as an absolute URL, which `WN-101` had already fixed in the same session. I
+attributed a symptom to the nearest plausible cause and removed something that was working.
+
+### Why the curl checks missed it
+
+`WN-102` was "verified" by calling every affected route without the header and seeing `200`.
+That was a real check of the wrong thing: **curl sends no cookies**. The app does. Reproduced
+properly, the difference is unambiguous:
+
+| Request | Result |
+|---|---|
+| sign-in, no cookie, no `Origin` | `200` |
+| sign-in, no cookie, `Origin: http://localhost:3080` | `200` |
+| sign-in, **cookie**, no `Origin` | **`403 MISSING_OR_NULL_ORIGIN`** |
+
+The third row is the app. It took one line of curl to find and was never run, because the
+first two agreed with each other and I stopped.
+
+**A client is not reproduced by a request that omits what the client carries.** The cookie jar
+is part of this client's identity on the wire, and a verification that leaves it out is
+verifying a different program.

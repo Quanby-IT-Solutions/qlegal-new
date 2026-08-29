@@ -35,21 +35,22 @@ Future<Dio> createDio(
   /// narrow purpose (a test, a probe) need not carry the whole auth layer.
   MfaChallengeInterceptor? mfaChallenge,
 }) async {
-  // **No `Origin` header.** This used to send the backend's own address, on the stated
-  // premise that it was "already trusted". It is not: Better Auth trusts `baseURL` plus
-  // `BETTER_AUTH_TRUSTED_ORIGINS`, and in this deployment those are the *web* app's origins
-  // — `:3001` and `:3000` — while the API answers on `:3080`. The header was therefore an
-  // untrusted origin on every request, and `INVALID_ORIGIN` is what a user saw when a route
-  // happened to check it (`WN-102`).
+  // **The `Origin` header is required, and the API's own origin is the right value**
+  // (`WN-108`).
   //
-  // A native client has no origin to send. Origin exists so a server can tell which *page*
-  // made a request, which is a browser concept; CSRF is a browser attack, and this client
-  // carries a bearer token rather than an ambient cookie, so there is nothing for a
-  // third-party page to ride. Sending nothing is both correct and what every route was
-  // verified against.
+  // Better Auth enforces its CSRF check on any request that carries a **cookie**, and this
+  // client attaches a cookie jar. Verified against the running server: sign-in with a
+  // cookie and no `Origin` answers `403 MISSING_OR_NULL_ORIGIN`; with this header it
+  // answers `200`. The same holds for sign-up and password reset.
   //
-  // It would have failed hardest in production, where the API and the web app are
-  // genuinely different hosts and no accident of local configuration hides it.
+  // `WN-102` removed this header, reasoning that a native client has no page origin and
+  // that the API's address was not in `BETTER_AUTH_TRUSTED_ORIGINS`. The first half is true
+  // of browsers and irrelevant here; the second was a misreading — Better Auth accepts a
+  // request's **own** origin, which is why `:3080` works while the configured list names
+  // only the web app. The `INVALID_ORIGIN` in the report that prompted the removal came
+  // from a `redirectTo` built as an absolute URL, which `WN-101` had already fixed.
+  final backendOrigin = Uri.parse(ApiConstants.baseUrl).origin;
+
   final dio = Dio(
     BaseOptions(
       baseUrl: ApiConstants.baseUrl,
@@ -58,6 +59,7 @@ Future<Dio> createDio(
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
+        'Origin': backendOrigin,
       },
     ),
   );
