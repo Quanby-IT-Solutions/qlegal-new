@@ -21,7 +21,9 @@ describe("AdminController tenant role contract", () => {
 			"deleteDoconchainSubOrgMember",
 		]) {
 			expect(source).toMatch(
-				new RegExp(`@Roles\\(\\.\\.\\.TENANT_ADMIN_ROLES\\)[\\s\\S]{0,180}async ${method}\\(`)
+				new RegExp(
+					`@Roles\\(\\.\\.\\.TENANT_ADMIN_ROLES(?:, "accounting")?\\)[\\s\\S]{0,180}async ${method}\\(`
+				)
 			)
 		}
 		expect(source).toContain('"sub_org_admin"')
