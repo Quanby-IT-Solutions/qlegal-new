@@ -351,9 +351,7 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 	enfName: t.text("enf_name"),
 	enfAccreditation: t.text("enf_accreditation"),
 	/** Firm sub-organization selected on the lead form. */
-	subOrgId: t
-		.text("sub_org_id")
-		.references(() => subOrgs.id, { onDelete: "set null" }),
+	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 	/** @deprecated Use sub_org_id — legacy partner catalog attribution. */
 	onboardingPartnerId: t
 		.text("onboarding_partner_id")

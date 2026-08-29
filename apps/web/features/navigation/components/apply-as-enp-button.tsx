@@ -24,13 +24,13 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
+import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
 import {
 	getStoredEnpOnboardingSubOrgId,
 	isEnpOnboardingSubOrgLocked,
 	setEnpOnboardingSubOrgCookie,
 } from "@/features/enp-onboarding/lib/enp-onboarding-sub-org-cookie"
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -48,7 +48,9 @@ function isUserProfile(
 	return Boolean(profile && "subOrgId" in profile)
 }
 
-function initialPartnerSubOrgId(profile: UserProfile | SessionBootstrap | null | undefined): string {
+function initialPartnerSubOrgId(
+	profile: UserProfile | SessionBootstrap | null | undefined
+): string {
 	if (isUserProfile(profile) && profile.subOrgName && profile.subOrgId) {
 		return profile.subOrgId
 	}

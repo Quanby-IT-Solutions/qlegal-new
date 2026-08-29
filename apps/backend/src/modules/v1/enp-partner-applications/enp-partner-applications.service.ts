@@ -81,7 +81,10 @@ export class EnpPartnerApplicationsService {
 		return this.toApplication(application, subOrg.name)
 	}
 
-	private toApplication(row: typeof enpPartnerApplications.$inferSelect, subOrgName?: string | null) {
+	private toApplication(
+		row: typeof enpPartnerApplications.$inferSelect,
+		subOrgName?: string | null
+	) {
 		return {
 			id: row.id,
 			fullName: row.fullName,

@@ -11,9 +11,7 @@ describe("HypervergeWorkflowFlagsPanel", () => {
 			/>
 		)
 
-		expect(
-			screen.getByText(/selfie did not match the photo on your ID/i)
-		).toBeInTheDocument()
+		expect(screen.getByText(/selfie did not match the photo on your ID/i)).toBeInTheDocument()
 		expect(screen.queryByText("Why verification was declined")).not.toBeInTheDocument()
 	})
 })

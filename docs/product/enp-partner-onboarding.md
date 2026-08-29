@@ -1,7 +1,7 @@
 # ENP Partner-Group Onboarding — Test Steps
 
 **Local:** `http://localhost:3001`  
-**Staging:** `https://stg-qlegal.quanbyai.com`
+**Staging:** `https://stg-qlegal.quanbyit.com`
 
 Run `pnpm db:migrate` once before testing.
 

@@ -10,8 +10,7 @@ export type ProfileKycRole = "client" | "enp"
 
 export type ProfileKycContext = "booking" | "meeting" | "applyEnp" | "platformEntry"
 
-const PLATFORM_ENTRY_KYC_DETAIL =
-	"Complete identity verification before entering the platform."
+const PLATFORM_ENTRY_KYC_DETAIL = "Complete identity verification before entering the platform."
 
 const APPLY_ENP_KYC_DETAIL =
 	"Complete identity verification on your Profile before applying as an ENP."

@@ -6,10 +6,16 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
 import { useEnpOnboardingSubOrgsQuery } from "@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks"
+import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
 import {
 	getStoredEnpOnboardingSubOrgId,
 	isEnpOnboardingSubOrgLocked,
@@ -31,8 +37,7 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 		[subOrgsQ.data?.items]
 	)
 
-	const locked =
-		Boolean(profile.enpOnboardingSubOrgLocked) || isEnpOnboardingSubOrgLocked()
+	const locked = Boolean(profile.enpOnboardingSubOrgLocked) || isEnpOnboardingSubOrgLocked()
 
 	const [subOrgId, setSubOrgId] = React.useState(() => resolveInitialSubOrgId(profile))
 	const [dirty, setDirty] = React.useState(false)
@@ -43,13 +48,13 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 	}, [profile.subOrgId, profile.subOrgName])
 
 	const selectedName =
-		profile.subOrgName ??
-		subOrgsQ.data?.items.find(item => item.id === subOrgId)?.name ??
-		null
+		profile.subOrgName ?? subOrgsQ.data?.items.find(item => item.id === subOrgId)?.name ?? null
 
 	const onChange = (next: string) => {
 		setSubOrgId(next)
-		setDirty(next !== (profile.subOrgId && firmSubOrgIds.has(profile.subOrgId) ? profile.subOrgId : ""))
+		setDirty(
+			next !== (profile.subOrgId && firmSubOrgIds.has(profile.subOrgId) ? profile.subOrgId : "")
+		)
 	}
 
 	const savePartner = () => {
@@ -93,11 +98,7 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 						) : null}
 					</p>
 				) : null}
-				<EnpOnboardingSubOrgSelect
-					value={subOrgId}
-					onChange={onChange}
-					locked={locked}
-				/>
+				<EnpOnboardingSubOrgSelect value={subOrgId} onChange={onChange} locked={locked} />
 				{!locked && dirty ? (
 					<div className="flex justify-end">
 						<Button type="button" size="sm" disabled={bootstrap.isPending} onClick={savePartner}>

@@ -249,9 +249,7 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
-				...(showPartnerFilter && partnerFilter !== "all"
-					? { subOrgId: partnerFilter }
-					: {}),
+				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			}) satisfies AdminListUsersInput,
 		[page, search, roleFilter, partnerFilter, showPartnerFilter, datePreset, showDeleted]
 	)

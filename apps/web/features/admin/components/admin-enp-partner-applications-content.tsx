@@ -205,7 +205,11 @@ export function AdminEnpPartnerApplicationsContent({
 						aria-label="Export loaded applications page as CSV"
 					>
 						{exporting ? (
-							<HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" strokeWidth={2} />
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
 						) : (
 							<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
 						)}

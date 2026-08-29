@@ -36,8 +36,7 @@ export function EnpOnboardingSubOrgSelect({
 
 	React.useEffect(() => {
 		if (!value && items.length > 0) {
-			const preferred =
-				items.find(item => item.name.toLowerCase().includes("quanby")) ?? items[0]
+			const preferred = items.find(item => item.name.toLowerCase().includes("quanby")) ?? items[0]
 			if (preferred) onChange(preferred.id)
 		}
 	}, [items, onChange, value])

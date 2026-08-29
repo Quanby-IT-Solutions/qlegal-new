@@ -37,15 +37,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/compone
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
 import {
 	canCompletePlatformEntry,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
-import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
 import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
-import {
-	KYC_VERIFICATION_TEMPORARILY_DISABLED,
-} from "@/features/kyc/lib/kyc-verification-gate"
+import { KYC_VERIFICATION_TEMPORARILY_DISABLED } from "@/features/kyc/lib/kyc-verification-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 // ─── Document data ────────────────────────────────────────────────────────────
@@ -297,12 +295,8 @@ export function TermsAcceptanceModal({
 		onSuccess: () => router.refresh(),
 	})
 
-	const identityStatus = resolveTermsModalIdentityStatus(
-		liveIdentityStatus,
-		initialIdentityStatus
-	)
-	const kycVerified =
-		KYC_VERIFICATION_TEMPORARILY_DISABLED || isProfileKycVerified(identityStatus)
+	const identityStatus = resolveTermsModalIdentityStatus(liveIdentityStatus, initialIdentityStatus)
+	const kycVerified = KYC_VERIFICATION_TEMPORARILY_DISABLED || isProfileKycVerified(identityStatus)
 	const canAccept = canCompletePlatformEntry({
 		isFinalStep,
 		kycVerified,
@@ -480,7 +474,7 @@ export function TermsAcceptanceModal({
 								checked={checked}
 								disabled={!kycVerified}
 								onCheckedChange={v => setChecked(v === true)}
-								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-[#221735] data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8] disabled:opacity-50"
+								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-[#221735] disabled:opacity-50 data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8]"
 								aria-label={
 									kycVerified
 										? "I have read and accept the terms"
@@ -489,8 +483,7 @@ export function TermsAcceptanceModal({
 							/>
 							<span className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] select-none sm:text-xs">
 								By clicking, I have read and understood all three documents. I consent to the
-								collection and
-								processing of my personal information under{" "}
+								collection and processing of my personal information under{" "}
 								<strong className="font-bold text-white">RA 10173</strong> and agree to transmission
 								of notarial records to the Supreme Court per the{" "}
 								<strong className="font-bold text-[#d8b4fe]">

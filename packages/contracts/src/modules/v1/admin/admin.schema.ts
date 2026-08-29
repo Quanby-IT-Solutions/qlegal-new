@@ -63,7 +63,6 @@ export const AdminUserSchema = z.object({
 	createdAt: z.string(),
 	/** Firm sub-organization name when this user is an ENP in a firm. */
 	subOrgName: z.string().nullable().optional(),
-
 })
 
 export const AdminListUsersCreatedAtPresetEnum = z.enum(["all", "today", "7d", "30d"])

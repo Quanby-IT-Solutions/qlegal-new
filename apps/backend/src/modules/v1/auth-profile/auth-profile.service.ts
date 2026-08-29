@@ -12,11 +12,11 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import {
 	extractDecisionInputsFromLinkKycResults,
 	HypervergeLivenessService,
 } from "@/services/hyperverge/hyperverge-liveness.service"
-import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
@@ -29,7 +29,10 @@ import {
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
 } from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
-import { assertProfileKycVerified, assertPlatformEntryKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
+import {
+	assertPlatformEntryKycVerified,
+	assertProfileKycVerified,
+} from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,

@@ -49,7 +49,9 @@ describe("isProfileGovernmentIdDetailsPending", () => {
 
 	it("is not pending for non client/enp roles", () => {
 		expect(
-			isProfileGovernmentIdDetailsPending(baseProfile({ role: "admin", identityStatus: "verified" }))
+			isProfileGovernmentIdDetailsPending(
+				baseProfile({ role: "admin", identityStatus: "verified" })
+			)
 		).toBe(false)
 	})
 })
@@ -62,13 +64,16 @@ describe("pollProfileAfterKycSuccess", () => {
 			governmentIdExpiryKind: "none",
 		})
 
-		const result = await pollProfileAfterKycSuccess(async () => {
-			calls += 1
-			if (calls < 3) {
-				return { data: baseProfile() }
-			}
-			return { data: profile }
-		}, { maxAttempts: 5, intervalMs: 1 })
+		const result = await pollProfileAfterKycSuccess(
+			async () => {
+				calls += 1
+				if (calls < 3) {
+					return { data: baseProfile() }
+				}
+				return { data: profile }
+			},
+			{ maxAttempts: 5, intervalMs: 1 }
+		)
 
 		expect(calls).toBe(3)
 		expect(result).toEqual(profile)

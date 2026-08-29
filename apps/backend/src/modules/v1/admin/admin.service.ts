@@ -2911,7 +2911,9 @@ export class AdminService {
 			if (link.orgId) qlegalByKey.set(link.orgId, link.qlegalSubOrgId)
 		}
 
-		const subOrgIds = Array.from(new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean)))
+		const subOrgIds = Array.from(
+			new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean))
+		)
 		const enpCounts = subOrgIds.length
 			? await db
 					.select({ subOrgId: enpProfiles.subOrgId, n: count() })
