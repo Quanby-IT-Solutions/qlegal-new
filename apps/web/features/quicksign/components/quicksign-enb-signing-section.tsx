@@ -15,6 +15,7 @@ import {
 
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	asAttestationTemplateList,
@@ -404,7 +405,7 @@ export function QuicksignEnbSigningSection({
 							<div className="space-y-2">
 								{myEnbPending.length > 0 ? (
 									<Button className="h-10 w-full" onClick={() => setEnbModalOpen(true)}>
-										Sign notarial book
+										{PRESIGNED_ENB_SIGN_BUTTON_LABEL}
 										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 									</Button>
 								) : null}

@@ -468,7 +468,7 @@ function MeetingScreen({ step }: { step: number }) {
 						className="h-8 text-xs"
 						tabIndex={-1}
 					>
-						Sign notarial book
+						Sign Acknowledgement
 					</Button>
 					<Button size="sm" variant="outline" className="h-8 text-xs" tabIndex={-1}>
 						Leave meeting

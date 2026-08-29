@@ -2875,15 +2875,23 @@ export class AdminService {
 				}`
 			)
 		}
-		return this.enrichDoconchainSubOrgsWithOnboardingVolume(
-			scopedOrgs.map(org =>
-				this.toAdminDoconchainSubOrg(
-					org,
-					credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
-					adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
-				)
+		const mapped = scopedOrgs.map(org =>
+			this.toAdminDoconchainSubOrg(
+				org,
+				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
+				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
 			)
 		)
+		try {
+			return await this.enrichDoconchainSubOrgsWithOnboardingVolume(mapped)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load DocOnChain sub-org onboarding volume while listing sub-orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return mapped
+		}
 	}
 
 	private async enrichDoconchainSubOrgsWithOnboardingVolume(orgs: AdminDoconchainSubOrg[]) {

@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
@@ -82,7 +83,7 @@ export class AuthProfileController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			return this.service.bootstrapRole(userId, input)
+			return runOrpcHandler(() => this.service.bootstrapRole(userId, input))
 		})
 	}
 

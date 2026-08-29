@@ -94,6 +94,7 @@ import { useDocumentSigning } from "@/features/appointments/api/use-document-sig
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import {
 	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
@@ -580,6 +581,7 @@ export function AppointmentMeetingContent({
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
+	const enbSignLabel = enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
@@ -1408,7 +1410,7 @@ export function AppointmentMeetingContent({
 									) : null}
 									{showEnbSignAction ? (
 										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
-											Sign notarial book
+											{enbSignLabel}
 											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 										</DropdownMenuItem>
 									) : null}
@@ -1489,9 +1491,9 @@ export function AppointmentMeetingContent({
 								variant="default"
 								size="sm"
 								onClick={() => setEnbModalOpen(true)}
-								title="Open the notarial book signing pad"
+								title={`Open the ${enbSignLabel.toLowerCase()} pad`}
 							>
-								Sign notarial book
+								{enbSignLabel}
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
