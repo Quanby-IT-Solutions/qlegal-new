@@ -16,6 +16,14 @@ class ApiConstants {
   static String get passwordResetRedirect =>
       '${Uri.parse(baseUrl).origin}/reset-password';
 
+  /// Where a reset link should land, as a **path** (AUTH-3).
+  ///
+  /// The value `apps/web` sends, verbatim. Better Auth resolves it against
+  /// `BETTER_AUTH_URL` — the browser-visible origin — so both clients send a user to the
+  /// same page. [passwordResetRedirect] builds an absolute URL from the *API* origin, which
+  /// is a different host, and is kept only for callers that genuinely need one (`WN-101`).
+  static const String passwordResetPath = '/reset-password';
+
   // Auth endpoints (Better Auth - no envelope)
   static String get signIn => '$versionedUrl/auth/sign-in/email';
   static String get signUp => '$versionedUrl/auth/sign-up/email';

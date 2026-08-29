@@ -27,8 +27,14 @@ class HttpRecoveryClient implements RecoveryClient {
   final Dio _dio;
 
   /// Better Auth's own route, under the app's versioned prefix.
+  ///
+  /// **`request-password-reset`, not `forget-password`** (`WN-101`). The older name was
+  /// removed in `better-auth@1.4.12` with no alias, so every reset request 404'd and the
+  /// screen reported the only thing it could see: that the link could not be sent. Checked
+  /// against the running server, and against `apps/web`, which calls
+  /// `authClient.requestPasswordReset`.
   static String get endpoint =>
-      '${ApiConstants.versionedUrl}/auth/forget-password';
+      '${ApiConstants.versionedUrl}/auth/request-password-reset';
 
   @override
   Future<ResetEmailOutcome> sendResetEmail(String email) async {
@@ -40,7 +46,13 @@ class HttpRecoveryClient implements RecoveryClient {
           // Where the emailed link lands. The web app owns the reset page today; the
           // in-app deep link needs the association files held at `WN-029`, so sending the
           // user to the browser is the honest route rather than a link that opens nothing.
-          'redirectTo': ApiConstants.passwordResetRedirect,
+          //
+          // **A path, not an absolute URL** — the same value `apps/web` sends. Better Auth
+          // resolves it against its own `BETTER_AUTH_URL`, which is the browser-visible
+          // origin; the absolute URL this used to build came from the *API* origin the app
+          // happens to be pointed at, which is a different host in every environment
+          // (`WN-101`).
+          'redirectTo': ApiConstants.passwordResetPath,
         },
       );
       return ResetEmailOutcome.sent;

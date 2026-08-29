@@ -4677,3 +4677,42 @@ them. `QFailure` now carries the server's **`errorCode`** — a machine-readable
 displayed. FND-6 strips server *strings* on purpose (SEC-03, and an unrecognised sentence is
 precisely the one that should not reach a user); a code is the opposite of that, and the one
 thing that made the two 422s tell apart.
+
+---
+
+## WN-101 — the reset link was posted to a route that no longer exists
+
+Reported: password reset says "We couldn't send the link just now."
+
+The screen was right, and it was the only thing it could see. `HttpRecoveryClient` posted to
+`/api/v1/auth/forget-password`, which **`better-auth@1.4.12` answers with 404** — the route was
+renamed to `request-password-reset` and no alias was kept. Confirmed against the running
+server: `forget-password` → 404, `request-password-reset` → 200 with Better Auth's own
+"if this email exists" response.
+
+**And the redirect was wrong too**, in a way that would have surfaced next. The client built an
+absolute URL from the **API** origin — `http://localhost:3080/reset-password` in development,
+and the API host in every deployed environment. The reset page belongs to the web app, which
+is a different host. `apps/web` sends the **path** `/reset-password` and lets Better Auth
+resolve it against `BETTER_AUTH_URL`, the browser-visible origin; mobile now sends the same
+value, so both clients land a user on the same page.
+
+### Why nothing caught it
+
+AUTH-3 is well covered: its route chooser, its no-dead-ends rule, its throttling branch, the
+`WN-071` fix for the typed-catch that never matched. **Nothing asserted the path it posts to.**
+The one thing not covered was the one thing that broke, and it broke silently — a 404 arrives
+as an ordinary failure, and the screen's copy for "we could not send it" is accurate about a
+request that was never going to succeed.
+
+The new tests assert the published route **by absence as well as by presence** — the old name
+must not appear — plus that a 404 is never reported as sent, and that the redirect is a path.
+
+### The pattern
+
+This is `WN-100`'s duplicate-status mistake in a different place: **a client asserting its own
+assumption about the server.** There, a test passed against a 409 I had invented while the
+server sent 422. Here, no test existed at all and the route had been renamed under us.
+
+Both were found the same way — by calling the running backend and reading what came back. A
+contract with a server is not verified by a test that mocks the server's half of it.
