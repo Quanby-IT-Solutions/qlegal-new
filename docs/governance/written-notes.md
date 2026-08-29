@@ -4866,3 +4866,35 @@ navigation bar `63pt`.
 everywhere when the thing being reserved for is not everywhere. **A gutter for a widget should
 be asked for by the widget's presence, not by the possibility of it.** The condition is now
 the same value that decides whether the widget is drawn at all, so the two cannot disagree.
+
+---
+
+## WN-105 — SUP-1: two equal choices drawn at different weights
+
+Reported: the help screen's colours are not balanced.
+
+They were not, and the annex says so. `11-help-support.png` draws **Chat with us** and **Call
+us** as a matched pair — two white cards, each with a purple icon on a tinted plate, on the
+lavender page. The screen drew Chat with `QCardTone.hero` and Call with `QCardTone.surface`.
+
+`hero` is documented in `QCard` as *"the dark gradient hero — Annex A-2 screen 1's 'Need a
+document notarized?' card and Annex A's data-security banner"*: the treatment for a page's
+single largest call to action. Half of a two-up pair is not that. Side by side it read as one
+recommendation and one afterthought, when the two are alternatives between which the app has
+no opinion — a user without a phone signal needs chat, a user who prefers a voice needs the
+number.
+
+Both are `surface` now, and the colour arrives where the annex puts it: on the icon, as an
+accent on a tinted plate, rather than as a slab behind one card. It is the same plate SET-1's
+rows use (`WN-101`… `QOptionTile`'s), so the two screens agree.
+
+### The second imbalance, one list further down
+
+The FAQ questions are `QOptionTile`s without an icon; the two actions beneath them —
+"leave a message" and the refresher — have one. At `xs` spacing they ran together as a single
+list in which colour appeared partway down for no visible reason. They are a different kind of
+thing: an answer to read, versus a way to reach a person. The gap is now `md`, so the change
+in treatment reads as a change of group rather than an inconsistency.
+
+**Neither was a colour choice.** Both were structure expressed through colour, which is what
+makes an interface look unbalanced even when every individual token is correct.

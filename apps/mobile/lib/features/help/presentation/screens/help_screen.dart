@@ -120,7 +120,6 @@ class HelpScreen extends StatelessWidget {
                             icon: Icons.chat_bubble_outline,
                             title: l10n.helpChat,
                             subtitle: l10n.helpChatSubtitle,
-                            tone: QCardTone.hero,
                             onTap: onChat,
                           ),
                         ),
@@ -131,7 +130,6 @@ class HelpScreen extends StatelessWidget {
                           icon: Icons.call_outlined,
                           title: l10n.helpCall,
                           subtitle: contact.hotline,
-                          tone: QCardTone.surface,
                           onTap: onCall,
                         ),
                       ),
@@ -170,7 +168,12 @@ class HelpScreen extends StatelessWidget {
                     ),
                   ),
 
-                const SizedBox(height: AppSpacing.xs),
+                // **A group break, not a gap.** The questions above carry no icon and the
+                // two actions below carry a tinted one, so at `xs` they read as one list
+                // where colour arrives partway down for no reason. The larger space says
+                // what is true: these are a different kind of thing — a way to reach
+                // someone, rather than an answer to read (`WN-105`).
+                const SizedBox(height: AppSpacing.md),
                 // FR-SUP-05's refresher. Opens ONB-2's screen rather than a second copy
                 // of it — two "how it works" explanations would drift apart, and the
                 // approved one is ONB-2's.
@@ -199,36 +202,65 @@ class HelpScreen extends StatelessWidget {
   }
 }
 
+/// One of the two ways to reach a person (`11-help-support.png`).
+///
+/// **Both cards carry the same weight, deliberately.** Chat used `QCardTone.hero` — the dark
+/// gradient reserved for a page's single large call to action — while Call beside it was white.
+/// Two equal choices drawn at different weights reads as one recommendation and one
+/// afterthought, and the annex screen draws them as a matched pair (`WN-105`).
 class _ContactCard extends StatelessWidget {
   const _ContactCard({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.tone,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final QCardTone tone;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return QCard(
-      tone: tone,
+      tone: QCardTone.surface,
       onTap: onTap,
       semanticLabel: '$title. $subtitle',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon),
-          const SizedBox(height: AppSpacing.xs),
-          Text(title, style: theme.textTheme.titleMedium),
+          // The tinted plate the annex draws, and the same one SET-1's rows use — the
+          // colour arrives as an accent on the icon rather than as a slab behind the card.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              child: Icon(
+                icon,
+                size: AppSizing.iconMd,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: AppSpacing.xxs),
-          Text(subtitle, style: theme.textTheme.bodyMedium),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
