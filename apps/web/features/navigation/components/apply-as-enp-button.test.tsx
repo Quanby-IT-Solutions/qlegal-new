@@ -47,14 +47,14 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 }))
 
-vi.mock("@/features/onboarding-partners/api/onboarding-partners.hooks", () => ({
-	useActiveOnboardingPartnersQuery: () => ({
+vi.mock("@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks", () => ({
+	useEnpOnboardingSubOrgsQuery: () => ({
 		isPending: false,
 		isError: false,
 		data: {
 			items: [
-				{ id: "op_quanbylegal", slug: "quanbylegal", displayName: "Quanby Legal" },
-				{ id: "op_notarioph", slug: "notario.ph", displayName: "NotarioPH" },
+				{ id: "suborg_quanby", name: "Quanby Legal" },
+				{ id: "suborg_notario", name: "NotarioPH" },
 			],
 		},
 	}),
@@ -161,8 +161,42 @@ describe("ApplyAsEnpButton", () => {
 		await waitFor(() => {
 			expect(mutateAsync).toHaveBeenCalledWith({
 				role: "enp",
-				onboardingPartnerSlug: "quanbylegal",
-				onboardingPartnerLocked: false,
+				enpOnboardingSubOrgId: "suborg_quanby",
+				enpOnboardingSubOrgLocked: false,
+			})
+		})
+		expect(push).toHaveBeenCalledWith("/onboarding")
+	})
+
+	it("opens partner dialog for in-progress ENP and saves partner before onboarding", async () => {
+		mutateAsync.mockResolvedValue(undefined)
+		const user = userEvent.setup()
+		render(
+			<ApplyAsEnpButton
+				profile={profile({
+					identityStatus: "verified",
+					hasEnpProfile: true,
+					onboardingStep: "professional_profile",
+					role: "enp",
+					subOrgId: "suborg_quanby",
+					subOrgName: "Quanby Legal",
+				})}
+				visibility="mobile"
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: /continue enp setup/i }))
+
+		expect(screen.getByRole("heading", { name: /your partner group/i })).toBeTruthy()
+		expect(screen.getByText("Quanby Legal")).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /continue to onboarding/i }))
+
+		await waitFor(() => {
+			expect(mutateAsync).toHaveBeenCalledWith({
+				role: "enp",
+				enpOnboardingSubOrgId: "suborg_quanby",
+				enpOnboardingSubOrgLocked: false,
 			})
 		})
 		expect(push).toHaveBeenCalledWith("/onboarding")

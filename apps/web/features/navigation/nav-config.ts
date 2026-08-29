@@ -74,8 +74,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Sub-Organizations",
-		shortLabel: "Sub-orgs",
+		label: "ENP Onboarding",
+		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
@@ -182,18 +182,6 @@ export const adminNavItems: NavItem[] = [
 		label: "Orders",
 		shortLabel: "Orders",
 		href: "/admin/orders" as Route,
-		roles: ["super_admin"],
-	},
-	{
-		label: "ENP Partner Applications",
-		shortLabel: "ENP Partners",
-		href: "/admin/enp-partner-applications" as Route,
-		roles: ["super_admin"],
-	},
-	{
-		label: "ENP Onboarding Partners",
-		shortLabel: "Onboarding",
-		href: "/admin/onboarding-partners" as Route,
 		roles: ["super_admin"],
 	},
 	{

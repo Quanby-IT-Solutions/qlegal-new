@@ -68,7 +68,8 @@ const FLAG_MAPPINGS: FlagMapping[] = [
 	},
 	{
 		pattern: /glare|reflection|flash/i,
-		message: "Glare on your ID made it hard to read. Retake the photo without flash or strong reflections.",
+		message:
+			"Glare on your ID made it hard to read. Retake the photo without flash or strong reflections.",
 	},
 	{
 		pattern: /cropp|cut off|partial/i,

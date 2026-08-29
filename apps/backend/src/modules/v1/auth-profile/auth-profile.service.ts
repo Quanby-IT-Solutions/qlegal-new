@@ -12,11 +12,11 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import {
 	extractDecisionInputsFromLinkKycResults,
 	HypervergeLivenessService,
 } from "@/services/hyperverge/hyperverge-liveness.service"
-import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
@@ -29,7 +29,10 @@ import {
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
 } from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
-import { assertProfileKycVerified, assertPlatformEntryKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
+import {
+	assertPlatformEntryKycVerified,
+	assertProfileKycVerified,
+} from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
@@ -47,7 +50,6 @@ import {
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
-import { OnboardingPartnersService } from "@/modules/v1/onboarding-partners/onboarding-partners.service"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -252,9 +254,28 @@ export class AuthProfileService {
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly lmsSync: LmsSyncService,
 		private readonly firmClients: FirmClientInviteService,
-		private readonly hypervergeLiveness: HypervergeLivenessService,
-		private readonly onboardingPartners: OnboardingPartnersService
+		private readonly hypervergeLiveness: HypervergeLivenessService
 	) {}
+
+	async listEnpOnboardingSubOrgs() {
+		const rows = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.name)
+		return { items: rows }
+	}
+
+	private async resolveFirmSubOrgForEnpOnboarding(subOrgId: string | undefined | null) {
+		const trimmed = subOrgId?.trim()
+		if (!trimmed) return null
+		const [row] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, trimmed), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		return row ?? null
+	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		await this.syncDoconchainParentOrgMembershipForUser(user)
@@ -421,6 +442,43 @@ export class AuthProfileService {
 			.where(eq(enpProfiles.userId, userId))
 			.limit(1)
 		if (enpBefore) {
+			const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
+				input.enpOnboardingSubOrgId
+			)
+			if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
+				throw new BadRequestException("Unknown or inactive ENP onboarding group")
+			}
+			if (
+				selectedSubOrg &&
+				!isEnpOnboardingComplete(enpBefore) &&
+				!enpBefore.onboardingPartnerLocked
+			) {
+				const now = new Date()
+				const previousSubOrgId = enpBefore.subOrgId
+				await db.transaction(async tx => {
+					await tx
+						.update(enpProfiles)
+						.set({
+							subOrgId: selectedSubOrg.id,
+							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
+							updatedAt: now,
+						})
+						.where(eq(enpProfiles.userId, userId))
+					if (previousSubOrgId && previousSubOrgId !== selectedSubOrg.id) {
+						await tx
+							.update(subOrgs)
+							.set({ deletedAt: now, updatedAt: now })
+							.where(
+								and(
+									eq(subOrgs.id, previousSubOrgId),
+									eq(subOrgs.ownerId, userId),
+									eq(subOrgs.kind, "personal"),
+									isNull(subOrgs.deletedAt)
+								)
+							)
+					}
+				})
+			}
 			await this.tryAutoJoinDoconchainOrganization(userRow)
 			const [clientRow] = await db
 				.select()
@@ -451,17 +509,18 @@ export class AuthProfileService {
 		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
-		const partnerSlug = input.onboardingPartnerSlug?.trim() || "quanbylegal"
-		const partner = await this.onboardingPartners.findActiveBySlugOrId(partnerSlug)
-		if (!partner) {
-			throw new BadRequestException(`Unknown or inactive onboarding partner: ${partnerSlug}`)
+		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
+		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
+			throw new BadRequestException("Unknown or inactive ENP onboarding group")
 		}
-		const partnerLocked = Boolean(input.onboardingPartnerLocked)
+		const subOrgLocked = Boolean(input.enpOnboardingSubOrgLocked)
 
 		await db.transaction(async tx => {
 			let subOrgId: string
 			if (firmClaim) {
 				subOrgId = firmClaim.qlegalSubOrgId
+			} else if (selectedSubOrg) {
+				subOrgId = selectedSubOrg.id
 			} else {
 				const [sub] = await tx
 					.insert(subOrgs)
@@ -483,8 +542,7 @@ export class AuthProfileService {
 				firstName,
 				middleName,
 				lastName,
-				onboardingPartnerId: partner.id,
-				onboardingPartnerLocked: partnerLocked,
+				onboardingPartnerLocked: subOrgLocked,
 				...(identitySeed ?? {}),
 				createdAt: now,
 				updatedAt: now,
@@ -664,6 +722,7 @@ export class AuthProfileService {
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
 				subOrgName,
+				enpOnboardingSubOrgLocked: enpRow.onboardingPartnerLocked,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,

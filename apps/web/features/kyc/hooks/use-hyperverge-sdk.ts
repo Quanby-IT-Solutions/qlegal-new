@@ -9,14 +9,14 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
-import { pollProfileAfterKycSuccess } from "@/features/kyc/lib/profile-government-id-details-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import { pollProfileAfterKycSuccess } from "@/features/kyc/lib/profile-government-id-details-pending"
 import {
 	useDismissIdentityExpiryNoticeMutation,
 	useStartHypervergeAttemptMutation,

@@ -5,6 +5,7 @@ import {
 	BootstrapRoleSchema,
 	DismissCommissionExpiryWarningSchema,
 	DismissGovernmentIdExpiryWarningSchema,
+	EnpOnboardingSubOrgListResultSchema,
 	HypervergeTransactionSchema,
 	IdentityLatestWorkflowFlagsSchema,
 	SessionBootstrapSchema,
@@ -43,6 +44,15 @@ export const authProfileContract = {
 		})
 		.input(UpdateProfileSchema)
 		.output(UserProfileSchema),
+
+	listEnpOnboardingSubOrgs: oc
+		.route({
+			method: "GET",
+			path: "/profile/enp-onboarding-sub-orgs",
+			summary: "List firm sub-organizations available for ENP onboarding selection",
+			tags: ["Auth Profile"],
+		})
+		.output(EnpOnboardingSubOrgListResultSchema),
 
 	bootstrapRole: oc
 		.route({
