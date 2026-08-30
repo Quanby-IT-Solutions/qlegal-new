@@ -154,7 +154,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       // once and the words come from the catalogue.
       final QFailure failure = FailureMapper.map(failed);
       final FailureCopy copy = FailureCopy.of(context.l10n, failure);
-      final String message = '${copy.body}\n${copy.supportCode}';
+
+      // **A 401 here is a wrong password, not an expired session** (`WN-122`).
+      //
+      // The shell maps 401 to `unauthorized`, whose copy is "we signed you out after a
+      // while away — your progress is saved". That is right almost everywhere and wrong on
+      // the one call that *creates* a session: nothing can have expired, and a user who
+      // mistyped their password was told something that had not happened, about a session
+      // they did not have. Three attempts read as no error handling at all.
+      //
+      // Decided by the call, not by the server's code: any 401 from sign-in means the
+      // credentials were refused.
+      final bool wrongCredentials = failure.kind == FailureKind.unauthorized;
+      final String title = wrongCredentials
+          ? context.l10n.signInWrongCredentialsTitle
+          : copy.title;
+      final String message = wrongCredentials
+          ? context.l10n.signInWrongCredentialsBody
+          : '${copy.body}\n${copy.supportCode}';
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -164,7 +181,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.transparent,
             content: AwesomeSnackbarContent(
-              title: copy.title,
+              title: title,
               message: message,
               contentType: ContentType.failure,
             ),

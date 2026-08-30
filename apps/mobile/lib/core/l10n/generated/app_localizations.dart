@@ -1782,6 +1782,18 @@ abstract class AppL10n {
   /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
   String get signInWithGoogleUnavailable;
 
+  /// AUTH-1 — a failed sign-in. A 401 on the call that *creates* a session cannot be an expired one, so the shell's expiry copy is wrong here (WN-122).
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t match'**
+  String get signInWrongCredentialsTitle;
+
+  /// AUTH-1 / SF-19 — what happened, then what to do. Points at the code option because someone whose password is wrong may never have set one (WN-089).
+  ///
+  /// In en, this message translates to:
+  /// **'That email and password don\'t match an account. Check them and try again, or use the sign-in code instead.'**
+  String get signInWrongCredentialsBody;
+
   /// WN-115 — tapping the code entry with an empty or incomplete address. The title names the field; the body carries ONB-5's plain pattern, so the two screens say the same thing about the same mistake. Not the button's own label, which would repeat what the user just pressed.
   ///
   /// In en, this message translates to:

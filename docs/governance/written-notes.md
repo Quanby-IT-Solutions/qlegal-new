@@ -5597,3 +5597,39 @@ is a poor proxy that happens to coincide most of the time.
 
 It still cannot tell a second person on a shared handset from the first, which `WN-082` and
 `WN-112` both record. The device is the only thing available to ask.
+
+---
+
+## WN-122 — the error was shown, and it was about something else
+
+Reported: three wrong passwords, and *"I don't see any error handling on the interface."*
+
+The handling was there. Driving the screen with a rejected sign-in shows a snackbar, first
+time, every time. It said:
+
+> **Please sign in again**
+> For your security, we signed you out after a while away. Your progress is saved.
+
+Which is why it did not read as error handling: **it was not about what happened.** The user
+mistyped a password and was told a session they never had had expired while they were away.
+
+The shell maps 401 to `FailureKind.unauthorized`, and that copy is right almost everywhere —
+a 401 on a guarded route *is* an expired session. It is wrong on the one call that **creates**
+a session, where nothing can have expired and a 401 can only mean the credentials were
+refused. Decided by the call rather than by the server's code, because that is the fact that
+makes it certain: `sign-in/email` has no session to lose.
+
+The message now says what was wrong and what to do, and points at the one-time code — because
+someone whose password is wrong may never have set one (`WN-089`). Every other failure keeps
+FND-6's words and its support code; only 401 is reinterpreted, and a test asserts that
+boundary.
+
+### Why this is worth a note
+
+Nothing was broken. The snackbar rendered, the failure was typed, the copy came from the
+catalogue, and FR-GEN-05 was satisfied throughout — this screen used to print the server's own
+message and was corrected long ago. Every gate passed and every layer did its job.
+
+**Correct handling of the wrong classification is indistinguishable from no handling**, to the
+person reading it. "I don't see any error handling" was an accurate report of a screen that
+had some.

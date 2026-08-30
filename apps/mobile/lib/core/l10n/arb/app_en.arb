@@ -1399,6 +1399,12 @@
   "signInWithGoogleUnavailable": "We couldn't sign you in with Google just then. Please try again, or use your email.",
   "@signInWithGoogleUnavailable": { "description": "WIR-26 / SF-26 — names the alternative rather than leaving the user with a failed action and nothing else." },
 
+  "signInWrongCredentialsTitle": "That didn't match",
+  "@signInWrongCredentialsTitle": { "description": "AUTH-1 — a failed sign-in. A 401 on the call that *creates* a session cannot be an expired one, so the shell's expiry copy is wrong here (WN-122)." },
+
+  "signInWrongCredentialsBody": "That email and password don't match an account. Check them and try again, or use the sign-in code instead.",
+  "@signInWrongCredentialsBody": { "description": "AUTH-1 / SF-19 — what happened, then what to do. Points at the code option because someone whose password is wrong may never have set one (WN-089)." },
+
   "signInCodeNeedsEmailTitle": "Check your email address",
   "@signInCodeNeedsEmailTitle": { "description": "WN-115 — tapping the code entry with an empty or incomplete address. The title names the field; the body carries ONB-5's plain pattern, so the two screens say the same thing about the same mistake. Not the button's own label, which would repeat what the user just pressed." },
 

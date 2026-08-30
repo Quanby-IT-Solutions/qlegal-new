@@ -968,6 +968,13 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t sign you in with Google just then. Please try again, or use your email.';
 
   @override
+  String get signInWrongCredentialsTitle => 'That didn\'t match';
+
+  @override
+  String get signInWrongCredentialsBody =>
+      'That email and password don\'t match an account. Check them and try again, or use the sign-in code instead.';
+
+  @override
   String get signInCodeNeedsEmailTitle => 'Check your email address';
 
   @override
@@ -3983,6 +3990,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get signInWithGoogleUnavailable =>
       '«Ŵé çôûļðñ\'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signInWrongCredentialsTitle => '«Ţĥáţ ðîðñ\'ţ máţçĥ ng ang»';
+
+  @override
+  String get signInWrongCredentialsBody =>
+      '«Ţĥáţ émáîļ áñð páššŵôřð ðôñ\'ţ máţçĥ áñ áççôûñţ. Çĥéçķ ţĥém áñð ţřÿ áğáîñ, ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get signInCodeNeedsEmailTitle =>
