@@ -5474,3 +5474,42 @@ So both stay, with the division stated rather than implied:
 
 The honest reading is that the table is load-bearing and the property is a safety net, which
 is the opposite of what I expected when I started writing the property.
+
+---
+
+## WN-119 — the session was written and never read
+
+Reported: sign-in works, then closing and reopening the app leaves the user signed out.
+
+`grep -rn "\.restore()" lib` returned **nothing**. `SessionController.adopt` writes the
+session to the Keychain, `restore` exists to read it back, and no code ever called it — so
+every launch began at `unknown`, `hasValidSession` answered false, and the router placed a
+returning user at sign-in.
+
+FR-AU-01 is one sentence: *"Given a valid session, when the app reopens, then no
+re-authentication is demanded."* `main` now restores before `runApp`.
+
+**Before, not after.** The redirect runs on the first frame, so a session arriving later would
+place the user at sign-in and then pull them to the home page — a flash of the wrong screen on
+every launch, which is the thing the criterion is really about. It is one Keychain read.
+
+**And guarded.** `TokenStore.read` already turns a malformed record into "no session", but the
+Keychain call beneath it can fail outright, and this is now awaited before the app exists: an
+uncaught throw would be a blank screen rather than a sign-in screen. Signed out is a
+recoverable answer; no app is not.
+
+### The three-state detail worth keeping
+
+A fresh controller reports `unknown`, not `signedOut` — *"have not looked"* rather than
+*"looked, nobody there"*. The first draft of the test asserted `signedOut` and failed, which is
+the distinction earning its keep: `hasValidSession` reads both as false, so the user is placed
+identically, but only one of them means the vault has actually been consulted.
+
+### How it survived
+
+Every part worked. `adopt` wrote, `restore` read, `TokenStore` round-tripped, and each had
+tests. Nothing called `restore`, and no test asked whether anything did — the same shape as
+`WN-109`, where `Authorization: Bearer` was implemented in three places and attached in none.
+
+**A capability that exists and is never invoked passes every test of the capability.** Both
+were found by a person using the app, and both are one line: the missing call site.

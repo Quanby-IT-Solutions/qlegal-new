@@ -77,5 +77,28 @@ Future<void> main() async {
   );
   CrashReporter(() => container.read(analyticsServiceProvider)).install();
 
+  // **FR-AU-01 — "the app simply opens"** (`WN-119`).
+  //
+  // `adopt` writes the session to the Keychain and nothing ever read it back, so every
+  // launch began signed out and asked a returning user to sign in again — the one thing
+  // this criterion exists to prevent.
+  //
+  // Awaited **before** `runApp` rather than left to the first frame. The redirect runs
+  // immediately, and a session that arrives afterwards would first send the user to
+  // sign-in and then pull them to the home page — a flash of the wrong screen on every
+  // launch, which is what the criterion is actually about. It is one Keychain read.
+  //
+  // It cannot throw: `restore` treats an unreadable or expired record as "no session",
+  // because a launch is not a place to surface a storage error.
+  try {
+    await container.read(sessionControllerProvider).restore();
+  } on Object {
+    // `TokenStore.read` already turns a malformed record into "no session", but the
+    // Keychain call beneath it can fail outright on a device in an odd state. Signed out is
+    // a recoverable answer; a launch that throws here is a blank app, which is not.
+    // The controller stays at `unknown`, which `hasValidSession` reads as false, so the
+    // user is placed at sign-in exactly as they would be with no session at all.
+  }
+
   runApp(UncontrolledProviderScope(container: container, child: const App()));
 }
