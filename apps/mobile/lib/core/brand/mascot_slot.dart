@@ -97,8 +97,18 @@ enum QeePose {
   /// ONB-6 — the sent-state illustration.
   sent('sent'),
 
-  /// ONB-7 — "Qee holding an ID".
-  holdingId('holding_id'),
+  /// ONB-7 — "Qee holding an ID". Delivered, so it carries measured geometry (`WN-128`).
+  holdingId(
+    'holding_id',
+    geometry: PoseGeometry(
+      fillWidth: 0.9650,
+      fillHeight: 0.7887,
+      bodyOffsetX: 0.0050,
+      reachX: 0.4900,
+      topOffsetY: 0.1207,
+      frameAspect: 400 / 497,
+    ),
+  ),
 
   /// ONB-9 — head-turn guidance. **Informative, not decorative** (DES-11): it tells the
   /// user which way to turn.
@@ -174,6 +184,7 @@ class QMascotSlot extends StatefulWidget {
     QeePose.thinking,
     QeePose.writing,
     QeePose.envelope,
+    QeePose.holdingId,
   };
 
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);

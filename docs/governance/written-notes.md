@@ -5915,3 +5915,57 @@ for KYC camera use (INT-03).
 a real face. What is established is that the token reaches the SDK unchanged, every verdict
 maps as tabled, an unconfigured server still draws no shutter, and the Android build
 resolves the native artefacts.
+
+## WN-128 — The ID pose, delivered
+
+`qee-id.json` arrived at the repository root as `lfvideo2lottie` output: 1292x1604, 25 fps,
+38 frames, every one embedded as base64 — 1.33 MB. Decoding a middle frame confirms the
+artwork before filing it: Qee, in the hoodie, holding an ID card. That is Annex A screen 7's
+pose, and `QeePose.holdingId` has existed for it since ONB-7 with the comment "measured once
+the pose is delivered".
+
+**The right path is the one the enum already declares.** `assetPath` is
+`assets/brand/qee/qee-$assetName.json` and `holdingId`'s asset name is `holding_id`, so the
+delivery becomes `assets/brand/qee/qee-holding_id.json` — not `qee-id.json`. A file at the
+delivered name would have been bundled, budgeted and ignored, because nothing looks for it.
+
+Processed with the existing pipeline rather than by hand: the source is preserved at
+`docs/design/qee/qee-holding_id.source.json` beside the other four, and
+`scripts/design/optimise-qee-lottie.py` produced the bundled asset at `--width 400
+--quality 80`, matching every pose already shipped.
+
+```
+qee-holding_id.source.json: 1.33 MB -> 0.59 MB (44%)
+  = 10 KB json + 591 KB in 38 frames at 25 fps
+```
+
+601 KB against the **700 KB per-pose ceiling** (`WN-087`), with 99 KB of headroom, and the
+brand pack at 3.2 MB of its 6 MB. Bundled as delivered it would have failed that ceiling —
+which is what the ceiling is for. No frames were dropped: this delivery is 38 frames where
+`qee-writing` was 75, so `--keep-every` would have halved an already short animation rather
+than trimming a long one.
+
+**Registering the pose was the whole integration.** `QMascotSlot.availablePoses` gates
+`hasArtworkFor`, and both screens that want this pose — ONB-7's identity intro and NAV-1's
+verification-required sheet — already asked for `QeePose.holdingId` and had been drawing
+nothing. Adding it to the set, declaring `images/qee-holding_id/` in `pubspec.yaml`, and
+recording the measured geometry lit both up with no screen change.
+
+**Two tests added, both of which the existing poses already satisfied.** They cover the
+failure mode this asset class fails *silently* by: `lottie` resolves images as real files at
+`dirname(json) + u + p`, so a pose whose frames are missing — or whose folder was omitted
+from `pubspec.yaml`, where asset directories are not recursive — renders an empty slot rather
+than an error, which is precisely how the first delivery shipped (`WN-084`). One asserts
+every referenced frame is on disk and that nothing still embeds base64; the other asserts a
+pose in `availablePoses` has been measured, since `QMascotSlot` sizes Qee from geometry and a
+null one draws to the wrong size quietly. Neither existed, and both would have caught the
+original defect.
+
+Geometry, from `measure-qee-geometry.py` over the bundled frames: `fillWidth 0.9650`,
+`fillHeight 0.7887`, `bodyOffsetX 0.0050`, `reachX 0.4900`, `topOffsetY 0.1207`. The pose is
+much wider in frame than its siblings — 0.97 against writing's 0.74 — because the outstretched
+ID reaches nearly to the frame edge, which is exactly the asymmetry `PoseGeometry` exists to
+carry rather than have every screen guess at.
+
+**Five of nine poses are now delivered.** Four remain: `sent`, `headTurn`, `celebration`
+and `neutral` — the last of which NAV-1 uses for home and empty states.

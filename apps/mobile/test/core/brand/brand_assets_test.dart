@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -90,6 +91,57 @@ void main() {
           reason:
               '${pose.name} is ${(bytes / 1024).round()} KB; run '
               'scripts/design/optimise-qee-lottie.py rather than bundling the delivery',
+        );
+      }
+    });
+
+    test('every frame a pose references is actually on disk', () {
+      // The failure this catches is silent, which is why it is worth a test: `lottie`
+      // resolves each image as a real file at `dirname(json) + u + p`, so a pose whose
+      // frames are missing — or whose folder was never added to `pubspec.yaml`, since
+      // asset directories are not recursive — renders an **empty slot** rather than an
+      // error. That is exactly how the first delivery shipped (`WN-084`), and nothing
+      // asserted the references resolved.
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        final Map<String, Object?> doc =
+            jsonDecode(File(pose.assetPath).readAsStringSync())
+                as Map<String, Object?>;
+        final List<Object?> assets = doc['assets']! as List<Object?>;
+        expect(assets, isNotEmpty, reason: pose.name);
+
+        for (final Object? entry in assets) {
+          final Map<String, Object?> asset = entry! as Map<String, Object?>;
+          final String u = (asset['u'] ?? '') as String;
+          final String file = (asset['p'] ?? '') as String;
+
+          expect(
+            file.startsWith('data:'),
+            isFalse,
+            reason:
+                '${pose.name} still embeds base64; `lottie` never decodes it and the '
+                'slot draws nothing — run scripts/design/optimise-qee-lottie.py',
+          );
+          expect(
+            File('assets/brand/qee/$u$file').existsSync(),
+            isTrue,
+            reason: '${pose.name} references $u$file, which is not bundled',
+          );
+        }
+      }
+    });
+
+    test('a delivered pose has been measured', () {
+      // `PoseGeometry` is null "until the pose is delivered", and `QMascotSlot` sizes and
+      // positions Qee from it. A delivered pose that nobody measured is drawn to the
+      // wrong size on every screen that asks for it — quietly, because there is nothing
+      // to compare it against.
+      for (final QeePose pose in QMascotSlot.availablePoses) {
+        expect(
+          pose.geometry,
+          isNotNull,
+          reason:
+              '${pose.name} is available but unmeasured — run '
+              'scripts/design/measure-qee-geometry.py over its bundled .json',
         );
       }
     });
