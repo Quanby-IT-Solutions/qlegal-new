@@ -5190,3 +5190,53 @@ router undoes it; no widget test spans both.
 rather than one debugging session, and every one has been caught within minutes of being
 described. The remaining gap is that nothing enumerates *"every control that leaves this
 screen still leaves it"* — which is the test that would have caught all three at once.
+
+---
+
+## WN-112 — signing up is not the same journey as arriving
+
+The Client asked why tapping **Sign Up** opens onboarding, and whether an existing user
+should get "a straightforward signup process instead".
+
+The question is right, and the answer is that Annex A's ten screens are three different
+things:
+
+| Screens | What they are | Skippable for a returning user? |
+|---|---|---|
+| 1–2 Welcome, How it works | **Orientation** — what the app is, what notarisation involves | **Yes** |
+| 3 Choose option | The **intent** | **No** — see below |
+| 4–6 Name, email, verify | **Account creation** | No |
+| 7–10 Identity, ID, liveness, success | **Identity verification** | No, and legally so |
+
+Sign Up now opens **screen 3**. Somebody who reached the sign-in screen and asked to make an
+account has already found the app; showing them the introduction again is asking them to sit
+through a tour of a building they are standing in.
+
+**Screen 3 is the earliest it can be, and that is not a judgement call.** The intent it
+collects decides whether identity verification happens at all — `explore` is the one value
+that defers it — and where screen 10 hands the user off. Skipping it would put ONB-8's camera
+in front of somebody who only wanted to look, which is the exact outcome
+`requiresIdentityVerification` exists to prevent.
+
+### The state that had to be cleared with it
+
+Two things, and only one of them was obvious.
+
+`hasCompletedOnboarding` is a **device** flag, set for anyone looking at the sign-in screen, so
+without clearing it the redirect undoes the navigation (`WN-111`). And the **resume point** is
+stored separately and survives that reset — left alone, rule 1's one-shot resume jump would
+send a fresh signup to the *previous* account's furthest step, which on a shared handset means
+one person's new account landing on another person's liveness check.
+
+### What was deliberately not done
+
+**The flow was not shortened for everyone.** Annex A is an approved design and its ten screens
+are what a first-time user gets. What changed is only the entry point for someone who has
+demonstrably been here before — and even that is a deviation worth naming, because ONB-1 owns
+screen 1 and this route now skips it.
+
+**And the device flag still cannot answer the question it is being asked.** On a shared
+handset the second person is a first-time user even though the device is not — `WN-082` made
+the same point about the sign-in entry. They arrive at screen 3 rather than screen 1 and lose
+the introduction they might have wanted. That is the cost of the only signal available, and
+it is recorded rather than hidden.

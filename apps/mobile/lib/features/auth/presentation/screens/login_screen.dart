@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/shared/widgets/app_text_field.dart';
 import 'package:mobile/shared/widgets/app_button.dart';
 
@@ -334,18 +335,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         // Flutter template's, and it created an account outside Annex A
                         // entirely (`WN-096`).
                         //
-                        // **The flag is cleared first, or this does nothing** (`WN-111`).
-                        // `hasCompletedOnboarding` records that *this device* has been
-                        // through Annex A, and it is set for anyone looking at this screen.
-                        // Rule 2 sends a finished user off any onboarding screen — back to
-                        // sign-in, where they had just tapped — so the tap appeared to do
-                        // nothing at all. Asking to sign up **is** starting onboarding
-                        // again, so the flag says so before the navigation happens.
+                        // **Screen 3, not screen 1** (`WN-112`).
+                        //
+                        // Annex A's first two screens are orientation — what the app is,
+                        // and how notarisation works. Somebody who reached the *sign-in*
+                        // screen and asked to make an account has already found the app;
+                        // showing them the introduction again is asking them to sit through
+                        // a tour of a building they are standing in.
+                        //
+                        // Screen 3 is where it starts instead, and it is the earliest screen
+                        // that can be: the intent it collects decides whether identity
+                        // verification happens at all (`explore` defers it) and where screen
+                        // 10 hands the user off. Skipping it would put ONB-8's camera in
+                        // front of somebody who only wanted to look.
+                        //
+                        // **Both pieces of state are cleared first, or this does nothing.**
+                        // `hasCompletedOnboarding` is a *device* flag and is set for anyone
+                        // looking at this screen, so rule 2 would bounce the navigation
+                        // straight back to sign-in (`WN-111`) — and the stored resume point
+                        // would jump a fresh signup to the previous account's furthest step.
                         onPressed: () async {
                           await ref
                               .read(onboardingStateProvider.notifier)
                               .resetOnboarding();
-                          if (context.mounted) context.go(AppRoutes.welcome);
+                          await ref
+                              .read(onboardingProgressStoreProvider)
+                              .clearAll();
+                          if (context.mounted) {
+                            context.go(AppRoutes.chooseOption);
+                          }
                         },
                         child: const Text('Sign Up'),
                       ),
