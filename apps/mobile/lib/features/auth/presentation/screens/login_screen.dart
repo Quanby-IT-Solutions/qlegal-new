@@ -11,6 +11,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/shared/widgets/app_text_field.dart';
 import 'package:mobile/shared/widgets/app_button.dart';
 
@@ -332,7 +333,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         // separate registration form. The one that used to be here was the
                         // Flutter template's, and it created an account outside Annex A
                         // entirely (`WN-096`).
-                        onPressed: () => context.go(AppRoutes.welcome),
+                        //
+                        // **The flag is cleared first, or this does nothing** (`WN-111`).
+                        // `hasCompletedOnboarding` records that *this device* has been
+                        // through Annex A, and it is set for anyone looking at this screen.
+                        // Rule 2 sends a finished user off any onboarding screen — back to
+                        // sign-in, where they had just tapped — so the tap appeared to do
+                        // nothing at all. Asking to sign up **is** starting onboarding
+                        // again, so the flag says so before the navigation happens.
+                        onPressed: () async {
+                          await ref
+                              .read(onboardingStateProvider.notifier)
+                              .resetOnboarding();
+                          if (context.mounted) context.go(AppRoutes.welcome);
+                        },
                         child: const Text('Sign Up'),
                       ),
                     ],

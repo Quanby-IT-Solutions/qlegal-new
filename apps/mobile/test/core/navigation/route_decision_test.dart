@@ -278,6 +278,22 @@ void main() {
       );
     });
 
+    test('"Sign Up" needs the flag cleared, or the tap does nothing (WN-111)', () {
+      // The reported defect, stated as the rule that caused it. `isOnboardingDone` records
+      // that *this device* has been through Annex A, and it is true for anyone looking at
+      // the sign-in screen — so opening screen 1 without clearing it bounces straight back
+      // to `/login`, where the user had just tapped. `WN-083`'s shape for the third time: a
+      // way **in**, guarded by having already been in.
+      expect(
+        go(AppRoutes.welcome, isOnboardingDone: true),
+        AppRoutes.login,
+        reason:
+            'this is why the sign-in screen resets the flag before navigating',
+      );
+      // Cleared, the same tap lands where it was meant to.
+      expect(go(AppRoutes.welcome), isNull);
+    });
+
     test('a first run with no session is unchanged', () {
       expect(go(AppRoutes.home), AppRoutes.welcome);
       expect(go(AppRoutes.welcome), isNull);

@@ -5144,3 +5144,49 @@ been checked against the running system.
 Every step of the flow has now been exercised against the real backend in the app's exact
 shape — bearer, `Origin`, no cookie — including `onboarding/progress`, sign-out, and sign-in
 again.
+
+---
+
+## WN-111 — "Sign Up" was guarded by having already signed up
+
+Reported: tapping **Sign Up** on the sign-in screen does nothing.
+
+It navigated to Annex A screen 1 and the redirect sent it straight back. Traced through
+`RouteRules.resolve`:
+
+```
+/onboarding/welcome  isOnboardingDone=false  ->  ALLOW
+/onboarding/welcome  isOnboardingDone=true   ->  /login
+```
+
+`hasCompletedOnboarding` records that **this device** has been through onboarding, and it is
+true for anyone looking at the sign-in screen. Rule 2 moves a finished user off any Annex A
+screen — to `/login`, which is exactly where they had just tapped. The navigation happened and
+was undone in the same frame.
+
+This is `WN-083`'s shape for the third time: **a way *in*, guarded by the state of having
+already been in.** The first two were the sign-in entry on screen 1 and `/login/code`.
+
+### Two fixes, and why the smaller one is better
+
+Rule 2 could stop bouncing a signed-out user off onboarding screens. That makes the button
+work and also lets a deep link park a signed-out user deep in Annex A — on the liveness step,
+say, with no session to complete it. Rule 2's behaviour is deliberate and has its own test.
+
+So the fix is in the **action**, not the rule: asking to sign up *is* asking to start
+onboarding again, and the screen now says so — `resetOnboarding()` before `context.go`. The
+flag means "this device has completed onboarding", and after that tap it has not.
+
+The ordering is the whole fix, so a test asserts it: the reset must appear **before** the
+navigation, or the redirect undoes it exactly as before.
+
+### Worth noticing about the class
+
+Three instances, each found by a user tapping something and reporting that nothing happened —
+never by a test, because the screen's own tests pass in every case. The screen calls `go`; the
+router undoes it; no widget test spans both.
+
+`RouteRules.resolve` being a pure function is what makes each of these findable in one trace
+rather than one debugging session, and every one has been caught within minutes of being
+described. The remaining gap is that nothing enumerates *"every control that leaves this
+screen still leaves it"* — which is the test that would have caught all three at once.
