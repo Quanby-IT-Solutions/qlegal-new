@@ -28,6 +28,18 @@ class OnboardingState extends _$OnboardingState {
     state = true;
   }
 
+  /// Records that this device has an account holder, because somebody signed in.
+  ///
+  /// **Onboarding is a first-run flow, and signing in is proof it is not needed** (`WN-121`).
+  /// The flag was set only at Annex A screen 10, so a user who *signed in* — the common
+  /// case for anyone reinstalling, or using a second device — never set it, and signing out
+  /// dropped them back to Welcome as though the app were new to them.
+  ///
+  /// Called from the ways in and **never from within onboarding**: setting it mid-flow would
+  /// make rule 2 sweep the user off Annex A between screens 6 and 7. ONB-10 still sets it
+  /// for the users who arrive that way.
+  Future<void> markAccountEstablished() => completeOnboarding();
+
   /// Resets onboarding state (useful for testing or settings).
   Future<void> resetOnboarding() async {
     await _storageService.resetOnboarding();

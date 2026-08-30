@@ -9,6 +9,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_screen.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 /// Signing in with a one-time code (`WN-089`).
@@ -41,8 +42,11 @@ class _SignInCodeRouteState extends ConsumerState<SignInCodeRoute> {
     email: widget.email,
     authClient: ref.read(authClientProvider),
     // AUTH-1 owns what a session is and where it is kept; this screen only hands it over.
-    onSession: (Session session) =>
-        ref.read(sessionControllerProvider).adopt(session),
+    onSession: (Session session) async {
+      await ref.read(sessionControllerProvider).adopt(session);
+      // Signing in is proof this device has an account holder (`WN-121`).
+      await ref.read(onboardingStateProvider.notifier).markAccountEstablished();
+    },
   );
 
   @override

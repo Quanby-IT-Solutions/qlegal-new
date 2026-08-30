@@ -5559,3 +5559,41 @@ way, so neither behaviour was observable.
 
 That is the shape worth remembering. **A test can pin the wrong half of a feature in place when
 the other half does not exist yet** — and it looks like coverage the whole time.
+
+---
+
+## WN-121 — signing out made the app new again
+
+Reported: signing out lands on Annex A screen 1, *"I thought this is only shown when the app
+is first installed."*
+
+It is, and the app had no way to know it was not. `hasCompletedOnboarding` was set in exactly
+one place — Annex A screen 10 — so it recorded *"somebody finished onboarding on this device"*
+and nothing else. Anyone who **signed in** rather than onboarding never set it: a reinstall, a
+second handset, a returning user, and every account made during this session's testing. Sign
+out, and the rules correctly read an unset flag as a first run.
+
+**Signing in is proof the flag should be set.** Onboarding is a first-run flow whose purpose is
+to produce an account; someone presenting credentials for one has demonstrated it exists. The
+three ways in — password, one-time code, Google — now record it.
+
+### The three that must not
+
+`adopt` has six call sites and they split exactly down this line. ONB-5 and ONB-6 adopt a
+session **during** Annex A, because AUTH-1 issues one at verification, and the Google shortcut
+adopts one at screen 3. Marking there would make rule 2 sweep the user off onboarding between
+screens 6 and 7 — the same ejection `WN-094` fixed, reintroduced by the fix to a different
+problem. ONB-10 still sets it for the users who arrive that way.
+
+A test asserts both halves: every way in records it, and none of the three onboarding sites
+does.
+
+### What this says about the flag
+
+It is named for what it stores and not for what it is asked. Every question put to it this
+session has been *"does this device have an account holder?"* — `WN-082` (should sign-in be
+offered), `WN-111` (should Sign Up work), and now this — and "did somebody complete Annex A"
+is a poor proxy that happens to coincide most of the time.
+
+It still cannot tell a second person on a shared handset from the first, which `WN-082` and
+`WN-112` both record. The device is the only thing available to ask.

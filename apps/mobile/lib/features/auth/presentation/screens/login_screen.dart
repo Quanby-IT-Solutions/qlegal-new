@@ -68,6 +68,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               .read(authClientProvider)
               .exchangeGoogleIdToken(idToken);
           await ref.read(sessionControllerProvider).adopt(session);
+          // Signing in is proof this device has an account holder (`WN-121`).
+          await ref
+              .read(onboardingStateProvider.notifier)
+              .markAccountEstablished();
           if (!mounted) return;
           setState(() => _busyWithGoogle = false);
           context.go(AppRoutes.home);
@@ -133,6 +137,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _passwordController.text,
           );
       await ref.read(sessionControllerProvider).adopt(session);
+      // Signing in is proof this device has an account holder (`WN-121`).
+      await ref.read(onboardingStateProvider.notifier).markAccountEstablished();
     } on Object catch (error) {
       failed = error;
     }
