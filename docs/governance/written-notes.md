@@ -5292,3 +5292,38 @@ overlapping.
 The rows are also hand-written, so a control added tomorrow is not covered until someone adds
 it. That is the honest limit of this shape: it makes the seam *testable* and it does not make
 it *automatic*.
+
+---
+
+## WN-114 — "optional" had come to mean "unchecked"
+
+Asked whether signup is now aligned with `apps/web`. Verified rather than answered, and it
+was aligned in every respect but one.
+
+**What was checked against the running backend**, not inferred: sign-up posts the composed
+name to `sign-up/email`, `ensureClientProfile` creates the row, and the structured parts are
+stored. Reading the profile back afterwards returns
+
+```
+firstName: Juan   middleName: Santos   lastName: Dela Cruz Jr
+name: Juan Santos Dela Cruz Jr
+```
+
+— the suffix riding on the last name exactly as the web app puts it there, and the display
+name composed by the web app's own rule. A record made on a phone is now indistinguishable
+from one made in a browser.
+
+**The gap was validation.** `WN-100` added the middle name and suffix as fields and never
+validated them. `apps/web`'s `optionalName` allows empty and then holds anything else to the
+same letters-only pattern as a required name, capping a suffix at 32 — so the web app rejected
+"Juan123" as a middle name and mobile sent it. Optional had quietly come to mean unchecked.
+
+Both fields now follow the same rule, with the same messages the required fields use, and the
+suffix keeps its shorter ceiling while a middle name keeps a name's.
+
+### Worth naming
+
+The field-level alignment was easy to see and was done; the *rule*-level alignment was
+invisible until someone asked the question directly. **Two clients agree when they accept and
+reject the same things, not when they collect the same things** — and a field added without its
+rule is the half of that which looks finished.

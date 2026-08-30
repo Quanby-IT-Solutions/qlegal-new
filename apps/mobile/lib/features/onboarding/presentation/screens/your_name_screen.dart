@@ -6,6 +6,7 @@ import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 4 — Enter name (FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19).
@@ -98,6 +99,8 @@ class _YourNameScreenState extends State<YourNameScreen> {
 
   NameProblem? _firstProblem;
   NameProblem? _lastProblem;
+  NameProblem? _middleProblem;
+  NameProblem? _suffixProblem;
 
   /// Nothing is shown as wrong until the user has said they are finished (AC 3).
   bool _submitted = false;
@@ -129,6 +132,18 @@ class _YourNameScreenState extends State<YourNameScreen> {
     super.dispose();
   }
 
+  /// An optional field's message. It is never [NameProblem.empty] — that is what optional
+  /// means — so the two remaining cases are the same words the required fields use.
+  String? _optionalMessage(NameProblem? problem) {
+    if (!_submitted || problem == null) return null;
+    final AppL10n l10n = context.l10n;
+    return switch (problem) {
+      NameProblem.empty => null,
+      NameProblem.disallowedCharacters => l10n.onbNameErrorCharacters,
+      NameProblem.tooLong => l10n.onbNameErrorTooLong,
+    };
+  }
+
   String? _messageFor(NameProblem? problem, {required bool isFirst}) {
     if (!_submitted || problem == null) return null;
     final AppL10n l10n = context.l10n;
@@ -143,11 +158,20 @@ class _YourNameScreenState extends State<YourNameScreen> {
   void _submit() {
     final NameProblem? first = NameValidator.validate(_first.text);
     final NameProblem? last = NameValidator.validate(_last.text);
+    // Optional, but not unchecked — `apps/web` holds these to the same letters-only rule
+    // and caps a suffix at 32 (`WN-114`).
+    final NameProblem? middle = OptionalNameValidator.validate(_middle.text);
+    final NameProblem? suffix = OptionalNameValidator.validate(
+      _suffix.text,
+      maxLength: OptionalNameValidator.suffixMaxLength,
+    );
 
     setState(() {
       _submitted = true;
       _firstProblem = first;
       _lastProblem = last;
+      _middleProblem = middle;
+      _suffixProblem = suffix;
     });
 
     if (first != null) {
@@ -160,6 +184,15 @@ class _YourNameScreenState extends State<YourNameScreen> {
     if (last != null) {
       _lastFocus.requestFocus();
       QSemantics.announce(context, _messageFor(last, isFirst: false)!);
+      return;
+    }
+    // Announced in the order they are read, so the message names the field above it.
+    if (middle != null) {
+      QSemantics.announce(context, _optionalMessage(middle)!);
+      return;
+    }
+    if (suffix != null) {
+      QSemantics.announce(context, _optionalMessage(suffix)!);
       return;
     }
 
@@ -294,6 +327,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       label: l10n.onbMiddleNameLabel,
                       hintText: l10n.onbMiddleNameHint,
                       controller: _middle,
+                      errorText: _optionalMessage(_middleProblem),
                       keyboardType: TextInputType.name,
                       textCapitalization: TextCapitalization.words,
                       autocorrect: false,
@@ -319,6 +353,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       label: l10n.onbSuffixLabel,
                       hintText: l10n.onbSuffixHint,
                       controller: _suffix,
+                      errorText: _optionalMessage(_suffixProblem),
                       keyboardType: TextInputType.name,
                       textCapitalization: TextCapitalization.words,
                       autocorrect: false,

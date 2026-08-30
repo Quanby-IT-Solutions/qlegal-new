@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'package:mobile/features/onboarding/domain/name_validation.dart';
+
 /// What creating an account requires — the same fields `apps/web` collects (`WN-100`).
 ///
 /// **Aligned deliberately, and checked against the web schema rather than guessed.**
@@ -77,11 +79,28 @@ class PasswordValidator {
 
 /// An optional name part — a middle name or a suffix.
 ///
-/// Empty is allowed and anything else must satisfy the same pattern as a required name,
-/// which is exactly what the web schema's `optionalName` does.
+/// **Empty is allowed; anything else is held to the same rule as a required name.** That is
+/// exactly what the web schema's `optionalName` does, and without it the two clients accept
+/// different things: `apps/web` rejects "Juan123" as a middle name and mobile would have
+/// sent it (`WN-114`).
 class OptionalNameValidator {
   const OptionalNameValidator._();
 
-  /// The web schema's ceiling for a suffix ("Jr", "III"), which is shorter than a name's.
+  /// The web schema's ceiling for a suffix ("Jr", "III"), shorter than a name's.
   static const int suffixMaxLength = 32;
+
+  /// The problem with [value], or `null` if there is none — including when it is empty.
+  static NameProblem? validate(
+    String value, {
+    int maxLength = NameValidator.maxLength,
+  }) {
+    final String trimmed = value.trim();
+    // The one difference from a required name, and the whole point of "optional".
+    if (trimmed.isEmpty) return null;
+    if (trimmed.length > maxLength) return NameProblem.tooLong;
+    if (!NameValidator.pattern.hasMatch(trimmed)) {
+      return NameProblem.disallowedCharacters;
+    }
+    return null;
+  }
 }

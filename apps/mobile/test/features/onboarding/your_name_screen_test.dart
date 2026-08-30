@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
+import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -122,6 +123,58 @@ void main() {
       // suffix the Client asked for, to match `apps/web` (`WN-100`). Still single-column,
       // which is what AC 1 is actually about — names are not a two-column form.
       expect(find.byType(QTextField), findsNWidgets(4));
+    });
+
+    test('the optional parts follow the same rule apps/web applies (WN-114)', () {
+      // Optional means "may be empty", not "unchecked". `apps/web`'s `optionalName` holds a
+      // non-empty value to the same letters-only pattern, and caps a suffix at 32 — without
+      // this, mobile accepted "Juan123" as a middle name and web did not.
+      expect(OptionalNameValidator.validate(''), isNull);
+      expect(OptionalNameValidator.validate('   '), isNull);
+      expect(OptionalNameValidator.validate('Santos'), isNull);
+      // The same Philippine names the required fields accept.
+      expect(OptionalNameValidator.validate('Peña'), isNull);
+      expect(OptionalNameValidator.validate("Dela Cruz-Reyes"), isNull);
+
+      expect(
+        OptionalNameValidator.validate('Juan123'),
+        NameProblem.disallowedCharacters,
+      );
+      expect(
+        OptionalNameValidator.validate(
+          'J' * 40,
+          maxLength: OptionalNameValidator.suffixMaxLength,
+        ),
+        NameProblem.tooLong,
+        reason: 'a suffix is Jr or III, and web caps it at 32',
+      );
+      // A middle name is a name, so it keeps a name's ceiling rather than the suffix's.
+      expect(OptionalNameValidator.validate('J' * 40), isNull);
+    });
+
+    testWidgets('a middle name with digits is refused, as on the web', (
+      WidgetTester tester,
+    ) async {
+      bool advanced = false;
+      await tester.pumpWidget(
+        screen(onContinue: (_, _, _, _) => advanced = true),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).at(0), 'Juan');
+      await tester.enterText(find.byType(TextField).at(1), 'Santos123');
+      await tester.enterText(find.byType(TextField).at(2), 'Dela Cruz');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(advanced, isFalse, reason: 'web would have rejected this');
+      expect(
+        find.text(
+          'Names can use letters, spaces, hyphens and apostrophes. Please remove '
+          'anything else.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('middle name and suffix, optional — a recorded deviation', (
