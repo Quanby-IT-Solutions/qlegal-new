@@ -67,6 +67,33 @@ abstract final class RouteRules {
         at.startsWith(AppRoutes.invitation);
   }
 
+  /// The identity screens — and the ones that **outlive onboarding** (`WN-126`).
+  ///
+  /// They are Annex A screens 7–9, so rule 1 must treat them as onboarding. They are also
+  /// the only Annex A screens a user is *meant* to return to long after onboarding is done,
+  /// and rule 2 sent every such return straight to the home page.
+  ///
+  /// Two documented paths need this and neither worked:
+  ///
+  /// - **FR-ON-RES-03's deferred verification.** "Just exploring" defers identity checks;
+  ///   `DeferredVerification.entryStep` is `identityIntro` precisely so a user comes back to
+  ///   screen 7 rather than restarting from screen 1 — the "restart from zero" that
+  ///   ticket's problem statement is written against. Once they finished onboarding the
+  ///   completion flag was set, so that entry step redirected home and the contract was
+  ///   dead on arrival.
+  /// - **Settings' "Verify my identity"** (`setProfileVerify`), and the re-verification a
+  ///   legal-name change warns about (`setLegalNameWarning`).
+  ///
+  /// The symptom is the one this file has now produced four times: a tap that appears to do
+  /// nothing (`WN-082`, `WN-083`, `WN-089`). A control that cannot reach its destination is
+  /// indistinguishable from a broken one.
+  static bool isIdentityScreen(String location) {
+    final String at = path(location);
+    return at == AppRoutes.identityIntro ||
+        at == AppRoutes.idCapture ||
+        at == AppRoutes.liveness;
+  }
+
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
   /// destination would override screen 10's intent-dependent hand-off (AC 4).
@@ -171,6 +198,12 @@ abstract final class RouteRules {
     // 2. Done with onboarding but still on an onboarding page → move on.
     if (onSuccess) return allow;
     if (onOnboardingScreen) {
+      // **Identity verification outlives onboarding** — see [isIdentityScreen]. A
+      // signed-in user arriving here has been sent by Settings, by a legal-name change, or
+      // by FR-ON-RES-03's deferred-verification hand-off, and each of those is a
+      // deliberate return rather than a stale onboarding page to be swept off.
+      if (signedIn && isIdentityScreen(location)) return allow;
+
       return (
         redirect: signedIn ? AppRoutes.home : AppRoutes.login,
         applyResume: false,

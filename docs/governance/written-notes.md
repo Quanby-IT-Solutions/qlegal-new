@@ -5785,3 +5785,53 @@ missed tap makes a "findsNothing" assertion pass for precisely the wrong reason.
 It cannot be reproduced headlessly and no screenshot was taken. What is established is that
 the overlay was the only report, that it is transient and bottom-anchored, and that the
 inline form error has none of those properties.
+
+## WN-126 — "Verify my identity" went to the home page
+
+Reported as: the button does nothing, it just goes back to the dashboard. Confirmed by
+calling the rules directly — for a signed-in user whose onboarding flag is set, all three
+identity routes resolve to `/`:
+
+```
+/onboarding/identity   -> /
+/onboarding/id-capture -> /
+/onboarding/liveness   -> /
+```
+
+Annex A screens 7–9 are onboarding screens, so `isOnboardingScreen` claims them, and rule 2
+sweeps a signed-in user off any onboarding screen once onboarding is done. That rule is
+right for screens 1–6: a finished user landing back on "Your name" has a stale page, not an
+intention. Identity verification is the exception, and it is the *only* exception — the one
+part of onboarding a user is meant to return to afterwards.
+
+**Two documented contracts depended on the route and neither worked.**
+
+`DeferredVerification` (FR-ON-RES-03) exists so that "just exploring" can defer identity
+checks, and its `entryStep` is `identityIntro` — chosen deliberately, with its own comment:
+"Screen 7, not screen 1. They have already given their name, their email and their intent;
+sending them back through those is the 'restart from zero' the ticket's problem statement is
+written against." Every user who took that path finished onboarding, which set the flag,
+which made that entry step redirect home. **The contract was dead on arrival.** Its unit
+tests all passed, because they assert what `entryStep` *is*, not that navigating to it
+arrives.
+
+Settings' "Verify my identity" (`setProfileVerify`) is the second, and the re-verification
+`setLegalNameWarning` warns about after a legal-name change is the third.
+
+Rule 2 now allows a signed-in user onto the identity screens, and nothing else changes:
+screens 1–6 are still swept, a signed-out user is still sent to sign in, and rule 1's
+mid-onboarding behaviour is untouched. Four tests pin each of those, because the narrowness
+is the point.
+
+**This is the fourth time this file has produced the same symptom** — a tap that appears to
+do nothing (`WN-082`, `WN-083`, `WN-089`, and now this). Every one was a route the rules
+classified into a category that then redirected it away, and every one was found by somebody
+tapping the screen rather than by the tests around it. The pattern is worth naming: a
+control that cannot reach its destination is indistinguishable, to the user, from a control
+that is broken, and route *classification* is not covered by testing the route's *screen*.
+
+**Behind the door, honestly:** `HttpIdCaptureSdk` reports `isAvailable: false` until the KYC
+SDK licence lands (`R-04`), and the capture screen renders `_ProviderUnavailable` rather
+than a shutter. So the button now arrives at a screen that explains verification is not yet
+available, instead of silently returning to the dashboard. Reaching an honest wall is the
+fix; removing the wall is `R-04` and needs the licence.
