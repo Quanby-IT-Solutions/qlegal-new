@@ -11,7 +11,6 @@ import 'package:mobile/features/home/presentation/widgets/verification_required_
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
-import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 
 /// Wires Home to the deferred-verification contract (NAV-1, FR-NAV-05).
@@ -26,14 +25,20 @@ class HomeRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final OnboardingStep? furthest = ref
-        .watch(onboardingResumeControllerProvider)
-        .value
-        ?.step;
     final HomeSummary data =
         summary ??
         HomeSummary(
-          isVerified: !DeferredVerification.isOutstanding(furthest),
+          // The server's verdict (`WN-130`). This inferred verification from onboarding
+          // completion, and `_startNotarization` below admits a verified user straight into
+          // the wizard — so the inference did not merely mislabel a badge, it opened the
+          // notarisation flow to someone who had never photographed an ID.
+          isVerified:
+              ref
+                  .watch(currentProfileProvider)
+                  .value
+                  ?.identityStatus
+                  .isVerified ??
+              false,
           // WIR-11 — the real first name. Null while loading or when the fetch failed,
           // which NAV-1 already draws as "Welcome back!" — greeting someone by a blank, or
           // by "user", is worse than greeting them warmly without a name.

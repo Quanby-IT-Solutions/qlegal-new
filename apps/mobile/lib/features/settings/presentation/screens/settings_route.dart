@@ -10,8 +10,6 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
-import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
-import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/settings/data/data_rights_client.dart';
 import 'package:mobile/features/settings/data/http_data_rights.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -123,9 +121,21 @@ class SettingsRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppL10n l10n = context.l10n;
     final ReleaseTag release = ReleaseTag.current();
-    final bool isVerified = !DeferredVerification.isOutstanding(
-      ref.watch(onboardingResumeControllerProvider).value?.step,
-    );
+    // **The server's verdict, never our inference** (`WN-130`).
+    //
+    // This read `!DeferredVerification.isOutstanding(furthest)` — "has this user reached the
+    // end of onboarding" — and displayed the answer as "identity verified". They are
+    // different facts about different things, and the first is true of everyone who
+    // registered by email and never photographed anything. `/profile/me` has been answering
+    // `identityStatus` all along; nothing read it.
+    //
+    // False while the profile is loading or if the fetch failed. On a notarisation product
+    // the unknown case must read as "not verified": the cost of that is a user being offered
+    // a check they have already passed, against a user being told they are verified when
+    // they are not.
+    final bool isVerified =
+        ref.watch(currentProfileProvider).value?.identityStatus.isVerified ??
+        false;
 
     return SettingsScreen(
       releaseVersion: release.version,

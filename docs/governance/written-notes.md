@@ -6005,3 +6005,59 @@ recovery.
 Changing the token handling on a hunch would have swapped one silent failure for another and
 returned a different reference code, which is why the diagnostic landed first and alone.
 `WN-125` is the same lesson from the other end: the fix that cannot fail teaches nothing.
+
+## WN-130 — "Verified" meant "finished onboarding"
+
+Reported from a device: *"why is that identity verified already, i haven't done any KYC or
+uploading of ID"*. Correct, and the app was wrong in the direction that matters least
+forgivably on this product.
+
+**The server had been answering all along.** `/profile/me` for a freshly registered account,
+against the running backend:
+
+```
+"emailVerified": true,
+"identityStatus": "unverified",
+"identityVerificationValidityDays": 14
+```
+
+Nothing read `identityStatus`. `UserProfile` did not have the field. Both screens that show
+verification computed it instead as:
+
+```dart
+final bool isVerified = !DeferredVerification.isOutstanding(furthest);
+```
+
+which asks *has this user reached the last onboarding screen*. That is a different fact
+about a different thing, and it is true of everyone who registers by email and photographs
+nothing. A verified **email** was being rendered, one inference away, as a verified
+**identity**.
+
+**It was not only a badge.** `home_route._startNotarization` reads the same flag and, when it
+is true, goes straight to the notarisation wizard — skipping `VerificationRequiredSheet`
+entirely. So the inference admitted an account that had never submitted an ID into the
+notarisation flow. `http_id_capture.dart` refuses to fabricate an outcome because "this is
+the one place in this app where a convenient lie is a legal problem"; two files away, the
+same lie was being told by omission.
+
+`WN-127` made it reachable more often, incidentally: acceptance and needs-review both route
+to screen 10, so any completed provider flow — including one a human still has to review —
+would have set the flag by arriving there.
+
+Fixed by reading the verdict. `IdentityStatus` mirrors the contract's `IdentityStatusEnum`,
+`UserProfile` carries it, and both screens ask the server.
+
+Three deliberate leanings, all the same direction:
+
+* **Unrecognised is unverified.** A status the server starts sending, a null, a missing
+  field, `'VERIFIED'` in the wrong case — none may total "confirmed".
+* **`pending` and `expired` are not verified.** `expired` is a check that *was* passed and
+  has lapsed, which is what `identityVerificationValidityDays` exists for; treating it as a
+  pass is the same class of error one step later.
+* **False while loading, and false if the fetch failed.** The cost is offering a check to
+  someone who has passed it. The alternative is what was just reported.
+
+A source guard asserts neither screen returns to inferring from onboarding progress, in the
+shape `route_background_test` already uses — because the defect is invisible to a widget
+test. Both screens rendered perfectly. What was wrong was **which question they asked**, and
+no assertion about output catches that.

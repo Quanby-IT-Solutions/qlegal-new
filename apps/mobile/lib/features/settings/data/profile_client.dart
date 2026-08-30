@@ -11,6 +11,39 @@ import 'package:mobile/core/shell/failure_mapper.dart';
 /// store. This is a separate read with its own failure mode: a profile that cannot be
 /// fetched degrades to a neutral heading, where a session that cannot be read means signed
 /// out.
+/// Where the **server** says this account stands on identity verification (`WN-130`).
+///
+/// `IdentityStatusEnum` in the contract, verbatim. The app had no notion of it at all: it
+/// inferred "verified" from having finished onboarding, which is a different fact about a
+/// different thing, and which is true of every user who registered by email and never
+/// photographed anything.
+enum IdentityStatus {
+  unverified,
+  pending,
+  verified,
+  rejected,
+  expired;
+
+  /// **Anything unrecognised is unverified.** The default leans the safe way on purpose: a
+  /// new status the server starts sending, a typo, a null, a missing field — none of them
+  /// may add up to "this person's identity is confirmed" on a notarisation product.
+  static IdentityStatus fromWire(Object? value) => switch (value) {
+    'verified' => IdentityStatus.verified,
+    'pending' => IdentityStatus.pending,
+    'rejected' => IdentityStatus.rejected,
+    'expired' => IdentityStatus.expired,
+    _ => IdentityStatus.unverified,
+  };
+
+  /// Only `verified` is verified.
+  ///
+  /// `pending` is a check in progress, and `expired` is one that *was* passed and has since
+  /// lapsed — `identityVerificationValidityDays` is why that state exists. Both read as
+  /// "not now", and treating either as a pass is the same error as treating onboarding
+  /// completion as one.
+  bool get isVerified => this == IdentityStatus.verified;
+}
+
 class UserProfile {
   const UserProfile({
     required this.id,
@@ -18,6 +51,7 @@ class UserProfile {
     required this.email,
     this.firstName,
     this.isEmailVerified = false,
+    this.identityStatus = IdentityStatus.unverified,
   });
 
   final String id;
@@ -25,6 +59,9 @@ class UserProfile {
   final String email;
   final String? firstName;
   final bool isEmailVerified;
+
+  /// The server's verdict on identity. Never inferred locally (`WN-130`).
+  final IdentityStatus identityStatus;
 
   /// The name NAV-1's greeting uses — first only, per its existing rule.
   ///
@@ -56,6 +93,7 @@ class UserProfile {
       email: email is String ? email : '',
       firstName: json['firstName'] as String?,
       isEmailVerified: json['emailVerified'] == true,
+      identityStatus: IdentityStatus.fromWire(json['identityStatus']),
     );
   }
 }
