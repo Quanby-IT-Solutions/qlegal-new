@@ -968,6 +968,9 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t sign you in with Google just then. Please try again, or use your email.';
 
   @override
+  String get signInCodeNeedsEmailTitle => 'Check your email address';
+
+  @override
   String get signInWithCodeEntry => 'Email me a sign-in code';
 
   @override
@@ -3980,6 +3983,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get signInWithGoogleUnavailable =>
       '«Ŵé çôûļðñ\'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signInCodeNeedsEmailTitle =>
+      '«Çĥéçķ ÿôûř émáîļ áððřéšš ng ang mga»';
 
   @override
   String get signInWithCodeEntry => '«Émáîļ mé á šîğñ-îñ çôðé ng ang mga»';

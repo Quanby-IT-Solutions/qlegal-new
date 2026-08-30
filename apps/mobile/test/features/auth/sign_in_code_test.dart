@@ -61,6 +61,44 @@ void main() {
     });
   });
 
+  group('WN115-T01 — the code screen is not opened without an address', () {
+    testWidgets('an empty field says what is missing, and stays put', (
+      WidgetTester tester,
+    ) async {
+      // It used to navigate with whatever was in the field. The send route answers
+      // `400 INVALID_EMAIL`, and the code screen reads that as "unavailable" and says
+      // "We can't check your code yet" — blaming the app for a blank box.
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      await tester.tap(find.text('Email me a sign-in code'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining("We'll send your verification message there"),
+        findsOneWidget,
+      );
+      // Still on sign-in, where the field they need is.
+      expect(find.text('Email me a sign-in code'), findsOneWidget);
+    });
+
+    testWidgets('an incomplete address is refused with the plain pattern', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(app());
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan');
+      await tester.tap(find.text('Email me a sign-in code'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('It should look like juan@email.com'),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('WN089-T02 — the redirect lets the code screen through', () {
     test('a user mid-onboarding who taps it is not bounced to Welcome', () {
       // **Asserted through `resolve`, not by inspecting the path.** `isAuthRoute` is an

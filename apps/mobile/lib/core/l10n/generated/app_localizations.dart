@@ -1782,6 +1782,12 @@ abstract class AppL10n {
   /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
   String get signInWithGoogleUnavailable;
 
+  /// WN-115 — tapping the code entry with an empty or incomplete address. The title names the field; the body carries ONB-5's plain pattern, so the two screens say the same thing about the same mistake. Not the button's own label, which would repeat what the user just pressed.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your email address'**
+  String get signInCodeNeedsEmailTitle;
+
   /// WN-089 — the way in for an account created passwordlessly by BEN-6, which has no password to type. Says what will happen rather than naming the mechanism: 'one-time passcode' is jargon to the user this app is written for (SF-19).
   ///
   /// In en, this message translates to:

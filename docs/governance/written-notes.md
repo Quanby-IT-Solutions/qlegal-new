@@ -5327,3 +5327,38 @@ The field-level alignment was easy to see and was done; the *rule*-level alignme
 invisible until someone asked the question directly. **Two clients agree when they accept and
 reject the same things, not when they collect the same things** — and a field added without its
 rule is the half of that which looks finished.
+
+---
+
+## WN-115 — the code screen blamed the app for an empty box
+
+Reported: tapping **Email me a sign-in code** shows *"We can't check your code yet."*
+
+The route works. Verified against the running server:
+
+```
+POST /auth/email-otp/send-verification-otp  {"email":"…","type":"sign-in"}   ->  200 {"success":true}
+POST /auth/email-otp/send-verification-otp  {"email":"","type":"sign-in"}    ->  400 INVALID_EMAIL
+```
+
+The entry navigated with **whatever was in the field, empty included**. `SignInCodeRoute`
+requests the code on mount, `requestCode` throws on the 400, and the route's catch sets
+`isAvailable: false` — whose copy is `mfaUnavailableTitle`, *"We can't check your code yet"*.
+That message is for a capability the app does not have (AUTH-2's transport, `R-01`), and here
+it was shown for a blank text box.
+
+**The screen that owns the field is the one that can say what is missing**, and the only one
+that can put the cursor back in it. The address is now validated before navigating, using
+`EmailValidator` — the same rule ONB-5 applies — and refused with the same two messages ONB-5
+uses for the same two mistakes, so one problem does not get two vocabularies.
+
+The snackbar's title was briefly the button's own label, which reads as the app repeating what
+the user just pressed. It names the field instead.
+
+### The shape
+
+`WN-089` removed a control that could not succeed. This is the same rule one level down: **a
+control that can only succeed under a condition must check the condition, not discover it
+downstream.** By the time the code screen has the 400 it knows only that something failed —
+it has no field to focus and no way to tell "no address" from "the server is down", so it says
+the honest thing available to it, which is the wrong thing.
