@@ -203,6 +203,43 @@ void main() {
     });
   });
 
+  group('WIR10-T04 — the camera failing is not the server failing', () {
+    test('the observed camera code is told apart from any other failure', () async {
+      // Observed on a device: `code=107, message="Error setting up camera"`, which reached
+      // the user as QL90 — "something went wrong on our side". Wrong twice: it is not our
+      // side, and unlike every other `unknown` the person reading it can usually fix it by
+      // allowing camera access (`WN-131`).
+      QFailure? caught;
+      try {
+        await run(
+          sdkThat(HyperKycResult(status: HyperKycStatus.error, errorCode: 107)),
+        );
+      } on QFailure catch (failure) {
+        caught = failure;
+      }
+
+      expect(caught, isNotNull);
+      expect(IdCaptureCameraTrouble.matches(caught), isTrue);
+    });
+
+    test('an unrelated provider error is still a general failure', () async {
+      // The list holds only the code actually observed. Guessing a range would silently
+      // reclassify failures nobody has seen as "check your camera permission".
+      QFailure? caught;
+      try {
+        await run(
+          sdkThat(HyperKycResult(status: HyperKycStatus.error, errorCode: 104)),
+        );
+      } on QFailure catch (failure) {
+        caught = failure;
+      }
+
+      expect(caught, isNotNull);
+      expect(IdCaptureCameraTrouble.matches(caught), isFalse);
+      expect(IdCaptureCameraTrouble.matches(null), isFalse);
+    });
+  });
+
   group('WIR10-T03 — a server with no credentials draws no shutter', () {
     test('availability is assumed until the server says otherwise', () {
       expect(

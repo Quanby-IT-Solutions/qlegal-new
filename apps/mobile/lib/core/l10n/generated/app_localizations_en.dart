@@ -801,6 +801,13 @@ class AppL10nEn extends AppL10n {
       'Someone from our team is taking a look. We\'ll let you know as soon as it\'s done — you don\'t need to wait here.';
 
   @override
+  String get onbIdCameraBlockedTitle => 'We can\'t open the camera';
+
+  @override
+  String get onbIdCameraBlockedBody =>
+      'The ID check needs your camera. Check that camera access is allowed for Q-Legal in your device settings, then try again.';
+
+  @override
   String get onbIdUnavailableTitle => 'We can\'t open the ID check yet';
 
   @override
@@ -3825,6 +3832,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get onbIdNeedsReviewBody =>
       '«Šôméôñé fřôm ôûř ţéám îš ţáķîñğ á ļôôķ. Ŵé\'ļļ ļéţ ÿôû ķñôŵ áš šôôñ áš îţ\'š ðôñé — ÿôû ðôñ\'ţ ñééð ţô ŵáîţ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbIdCameraBlockedTitle =>
+      '«Ŵé çáñ\'ţ ôpéñ ţĥé çáméřá ng ang mga»';
+
+  @override
+  String get onbIdCameraBlockedBody =>
+      '«Ţĥé ÎÐ çĥéçķ ñééðš ÿôûř çáméřá. Çĥéçķ ţĥáţ çáméřá áççéšš îš áļļôŵéð fôř Q-Ļéğáļ îñ ÿôûř ðévîçé šéţţîñğš, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get onbIdUnavailableTitle =>

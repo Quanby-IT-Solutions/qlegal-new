@@ -1506,6 +1506,18 @@ abstract class AppL10n {
   /// **'Someone from our team is taking a look. We\'ll let you know as soon as it\'s done — you don\'t need to wait here.'**
   String get onbIdNeedsReviewBody;
 
+  /// ONB-8 — the ID check could not start because the camera would not open. Not a server fault and not a rejected ID: the user can usually fix it.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t open the camera'**
+  String get onbIdCameraBlockedTitle;
+
+  /// ONB-8 — what to do when the camera will not open. Names the one action that resolves it in the common case, which is a denied permission.
+  ///
+  /// In en, this message translates to:
+  /// **'The ID check needs your camera. Check that camera access is allowed for Q-Legal in your device settings, then try again.'**
+  String get onbIdCameraBlockedBody;
+
   /// ONB-8 — shown when the KYC provider is not configured on this build (INT-03, R-04). States the situation without blaming the user or pretending. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

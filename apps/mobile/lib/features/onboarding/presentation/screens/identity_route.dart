@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/onboarding/data/http_id_capture.dart';
+import 'package:mobile/shared/widgets/q_button.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
@@ -122,7 +125,16 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
     // roll, backed up to iCloud and readable by every app with photo access.
     return QProtectedSurface(
       surfaceId: 'id_capture',
-      child: failure != null
+      child: IdCaptureCameraTrouble.matches(failure)
+          // **The camera, not the server, and not the ID** (`WN-131`). `QErrorView` would
+          // read this failure's kind and say "something went wrong on our side", which is
+          // untrue and leaves the one person who can fix it — by allowing camera access —
+          // with nothing to do.
+          ? _CameraBlocked(
+              onRetry: _verify,
+              onBack: () => context.go(AppRoutes.identityIntro),
+            )
+          : failure != null
           // Both recoveries are supplied because the kind decides which one applies and an
           // offline failure resolves to `alternative`: `QErrorView` asserts SF-26 rather
           // than rendering a dead end, so a missing handler is a crash, not a bad screen.
@@ -163,4 +175,56 @@ class LivenessRoute extends ConsumerWidget {
       feedback: ref.watch(feedbackServiceProvider),
     ),
   );
+}
+
+/// The camera would not open (`WN-131`).
+///
+/// Kept apart from `QErrorView` because the shell's vocabulary has no kind for "your device
+/// would not give us the camera": every candidate resolves to blaming the server or
+/// contacting support, and the action that actually resolves this is neither.
+class _CameraBlocked extends StatelessWidget {
+  const _CameraBlocked({required this.onRetry, required this.onBack});
+
+  final VoidCallback onRetry;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.onbIdCameraBlockedTitle,
+            style: Theme.of(context).textTheme.titleLarge,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            l10n.onbIdCameraBlockedBody,
+            style: Theme.of(context).textTheme.bodyMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          // SF-26: a way forward and a way out, both present.
+          // The shell's own retry wording and analytics vocabulary, so this screen does
+          // not invent a second way to say the same thing.
+          QButton.primary(
+            label: l10n.shellRetryAction,
+            onPressed: onRetry,
+            analyticsAction: 'retry_after_failure',
+          ),
+          const SizedBox(height: AppSizing.minNeighbourSpacing),
+          QButton.secondary(
+            label: l10n.commonBack,
+            onPressed: onBack,
+            analyticsAction: 'failure_alternative',
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -10,6 +10,27 @@ import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 
+/// The provider codes that mean *the camera would not open*, not *your ID was refused*
+/// (`WN-131`).
+///
+/// Observed on a device as `code=107, message="Error setting up camera"`. It reached the
+/// user as `QL90` — "something went wrong on our side" — which is wrong twice over: it is
+/// not our side, and unlike every other `unknown` it is usually the user's to fix. A denied
+/// camera permission is the common real-device case and produces exactly this.
+///
+/// Only the code actually observed is listed. A guessed list would silently reclassify
+/// failures nobody has seen, and the diagnostic line names any new one.
+abstract final class IdCaptureCameraTrouble {
+  static const Set<int> providerCodes = <int>{107};
+
+  static String codeFor(int code) => 'hyperkyc_$code';
+
+  /// Whether [failure] is the camera refusing rather than the check failing.
+  static bool matches(QFailure? failure) =>
+      failure != null &&
+      providerCodes.any((int code) => failure.serverCode == codeFor(code));
+}
+
 /// Launches the provider's own flow. A seam, so the status mapping is testable.
 typedef HyperKycLaunch = Future<HyperKycResult> Function(HyperKycConfig config);
 
@@ -173,7 +194,7 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
         FailureKind.unknown,
         serverCode: result.errorCode == null
             ? null
-            : 'hyperkyc_${result.errorCode}',
+            : IdCaptureCameraTrouble.codeFor(result.errorCode!),
       );
     }
 

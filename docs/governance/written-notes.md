@@ -6061,3 +6061,38 @@ A source guard asserts neither screen returns to inferring from onboarding progr
 shape `route_background_test` already uses — because the defect is invisible to a widget
 test. Both screens rendered perfectly. What was wrong was **which question they asked**, and
 no assertion about output catches that.
+
+## WN-131 — The camera failing, reported as the server failing
+
+`WN-129` added the diagnostic; one device run spent it well:
+
+```
+[kyc] no verdict: status=error code=107 [redacted] message=Error setting up camera
+```
+
+**That single line closed all three hypotheses.** The SDK *launched*. So the token was
+accepted, `workflow_onboarding` resolved against the provider's dashboard, and the `Bearer `
+prefix `WN-127` passed through verbatim is correct — the token is not web-scoped in any way
+that matters. None of the three guesses was right, and guessing at any of them would have
+changed working code.
+
+The failure is a camera that would not open, on an emulator. Android AVDs are commonly
+configured with no camera, and the SDK cannot initialise against an emulated one. **Capture
+cannot be tested without a physical device**, and no client change alters that.
+
+**The second defect the line exposed is the one worth fixing.** A camera problem reached the
+user as `QL90` — "something went wrong on our side" — which is wrong twice. It is not our
+side. And unlike every other `unknown`, the person reading it can usually fix it: a denied
+camera permission is the common real-device case and produces exactly this code. The one
+failure in this flow the user *can* act on was the one telling them there was nothing to do.
+
+It now says so, with a retry and a way back (SF-26). Kept out of `QErrorView` deliberately:
+the shell's vocabulary has no kind for "your device would not give us the camera", and every
+candidate resolves to blaming the server or routing to support, neither of which is the
+action that resolves it.
+
+**Only code 107 is classified this way** — the one observed. A guessed range would silently
+relabel failures nobody has seen as "check your camera permission", which is the same error
+as `R-22`'s invented rejection reasons in a new place. The diagnostic names any new code the
+way it named this one, and the set is one line to extend once a real device produces
+evidence.

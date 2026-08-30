@@ -236,6 +236,8 @@
   "onbIdRejectUnclear": "«Ţĥáţ ôñé ðîðñ'ţ çômé ţĥřôûğĥ. Ļéţ'š ţáķé îţ áğáîñ îñ ğôôð ļîğĥţ. ng ang mga sa ay at ito para»",
   "onbIdNeedsReviewTitle": "«Ŵé'řé çĥéçķîñğ ÿôûř ÎÐ ng ang mga»",
   "onbIdNeedsReviewBody": "«Šôméôñé fřôm ôûř ţéám îš ţáķîñğ á ļôôķ. Ŵé'ļļ ļéţ ÿôû ķñôŵ áš šôôñ áš îţ'š ðôñé — ÿôû ðôñ'ţ ñééð ţô ŵáîţ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "onbIdCameraBlockedTitle": "«Ŵé çáñ'ţ ôpéñ ţĥé çáméřá ng ang mga»",
+  "onbIdCameraBlockedBody": "«Ţĥé ÎÐ çĥéçķ ñééðš ÿôûř çáméřá. Çĥéçķ ţĥáţ çáméřá áççéšš îš áļļôŵéð fôř Q-Ļéğáļ îñ ÿôûř ðévîçé šéţţîñğš, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at»",
   "onbIdUnavailableTitle": "«Ŵé çáñ'ţ ôpéñ ţĥé ÎÐ çĥéçķ ÿéţ ng ang mga sa»",
   "onbIdUnavailableBody": "«Ţĥîš pářţ ôf véřîfîçáţîôñ îšñ'ţ řéáðÿ ôñ ţĥîš véřšîôñ ôf ţĥé ápp. Ôûř ţéám çáñ ţéļļ ÿôû ŵĥáţ ţô ðô ñéxţ. ng ang mga sa ay at ito para ng ang mga sa»",
   "onbStepIdVerification": "«ÎÐ véřîfîçáţîôñ ng ang»",
