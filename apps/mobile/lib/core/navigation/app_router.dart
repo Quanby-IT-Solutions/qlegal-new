@@ -162,6 +162,22 @@ class AppRoutes {
   static const help = '/help';
 }
 
+/// Remembers a guarded location so FR-AU-04 can return the user to it.
+///
+/// Skips the ways in and Annex A: sign-in is not somewhere to come back to, and onboarding
+/// resumes by step through ONB-11 rather than by path.
+void _recordReturnPath(Ref ref, String location) {
+  if (!ref.read(hasValidSessionProvider)) return;
+  if (RouteRules.isAuthRoute(location)) return;
+  if (RouteRules.isOnboardingScreen(location) ||
+      RouteRules.isSuccess(location)) {
+    return;
+  }
+  ref
+      .read(sessionControllerProvider)
+      .markLocation(ReturnPath(route: RouteRules.path(location)));
+}
+
 /// Provides the [GoRouter] instance configured with redirect logic
 /// based on onboarding and authentication state.
 ///
@@ -210,18 +226,44 @@ GoRouter appRouter(Ref ref) {
       // place, and the forgetting is invisible until someone's battery dies.
       _recordOnboardingStep(ref, state.matchedLocation);
 
+      // FR-AU-04 — where to come back to if the session ends mid-task (`WN-120`).
+      //
+      // Recorded here for the reason `SessionController.markLocation` gives: "a screen that
+      // forgets is a user who signs back in and lands on the home page having lost their
+      // place". Its own doc said the route shell would call it and nothing did, so the
+      // whole return path was dead.
+      //
+      // Only guarded routes, and only while signed in. A way-in screen is not a place to
+      // return to — recording `/login` would send the user back to sign-in after signing
+      // in — and Annex A has its own resume (ONB-11) which knows about steps rather than
+      // paths.
+      _recordReturnPath(ref, state.matchedLocation);
+
       // The rules themselves live in `RouteRules.resolve`, a pure function (`WN-083`).
       // This closure keeps only what it must: reading the providers, and latching the
       // one-shot resume jump. Everything that *decides* is testable without an app.
+      // Peeked rather than taken: `resolve` is a pure function and may decide not to use
+      // it, and a value consumed by a decision that did not happen is a return the user
+      // never got.
+      final String? returnTo = ref
+          .read(sessionControllerProvider)
+          .returnPath
+          ?.route;
+
       final RouteDecision decision = RouteRules.resolve(
         location: state.matchedLocation,
         isOnboardingDone: ref.read(hasCompletedOnboardingProvider),
         // AUTH-1's session layer, and the only thing the rules consult (D-02, `WN-107`).
         hasSession: ref.read(hasValidSessionProvider),
+        returnTo: returnTo,
         resume: ref.read(onboardingResumeControllerProvider).value,
         resumeApplied: resumeApplied,
       );
       if (decision.applyResume) resumeApplied = true;
+      // Spent only when it is actually used, so one interruption buys exactly one return.
+      if (returnTo != null && decision.redirect == returnTo) {
+        ref.read(sessionControllerProvider).takeReturnPath();
+      }
       return decision.redirect;
     },
     routes: [

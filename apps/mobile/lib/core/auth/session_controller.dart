@@ -113,8 +113,23 @@ class SessionController extends ChangeNotifier {
   Future<void> adopt(Session session) async {
     await _store.write(session);
     _session = session;
-    _returnPath = null;
+    // **The return path deliberately survives this** (`WN-120`). FR-AU-04's whole promise is
+    // that signing in again puts the user back where expiry interrupted them, and the only
+    // moment that can happen is immediately after a session is adopted. Clearing it here
+    // discarded the answer one instruction before it was needed; [takeReturnPath] clears it
+    // when it is used instead.
     _set(_statusFor(session));
+  }
+
+  /// Where to resume, **once**.
+  ///
+  /// Returns the recorded place and forgets it, so one interruption buys one return: a user
+  /// who signs in, wanders off and signs in again a week later is not silently teleported
+  /// into last week's half-finished form.
+  ReturnPath? takeReturnPath() {
+    final ReturnPath? path = _returnPath;
+    _returnPath = null;
+    return path;
   }
 
   /// Remembers where the user was, so expiry can return them (FR-AU-04).

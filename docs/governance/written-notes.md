@@ -5513,3 +5513,49 @@ tests. Nothing called `restore`, and no test asked whether anything did — the 
 
 **A capability that exists and is never invoked passes every test of the capability.** Both
 were found by a person using the app, and both are one line: the missing call site.
+
+---
+
+## WN-120 — FR-AU-04's second half was declared, documented, and never called
+
+`WN-109` and `WN-119` were both "a capability that exists and is never invoked": the bearer
+token implemented in three places and attached in none; `restore` written, tested, and called
+by nothing. Two instances is a pattern, so rather than wait for a third to be reported, the
+question was asked directly — which public capabilities have no call site?
+
+`grep` over `lib`, excluding each symbol's own file:
+
+```
+refresh(        9
+revoke(         0   (called by signOut, in the excluded file — a false positive)
+markLocation(   0
+returnPath      0
+```
+
+`markLocation` is declared, carries a doc comment saying *"Called by the route shell as
+navigation happens, not by screens"*, and **the route shell never called it**. `returnPath` was
+read only inside its own file.
+
+So FR-AU-04's second half — *"after success, back to the prior context with in-progress data
+preserved"* — did nothing. A session ending mid-task returned the user to the front page,
+which is the exact outcome `markLocation`'s own comment says it exists to prevent.
+
+Three things were needed and none of them existed:
+
+* **Recording.** The router now marks guarded locations, which is where the doc always said
+  it should happen. Not the ways in — returning a user to `/login` after they sign in is a
+  loop — and not Annex A, which resumes by *step* through ONB-11 rather than by path.
+* **Surviving.** `adopt` cleared the path, one instruction before the only moment it could be
+  used. It survives now, and `takeReturnPath` spends it: one interruption, one return.
+* **Using.** Rule 4 said `home` unconditionally. It returns the user to where they were, and
+  falls back to home when there is nowhere — which is the ordinary deliberate sign-in.
+
+### A test asserted the defect
+
+`AUTH1-T08` contained *"adopting a fresh session clears the return path"* — inside a group
+named **"expiry returns the user where they were (FR-AU-04)"**. The criterion and its own test
+contradicted each other, and the test won for months because nothing consumed the value either
+way, so neither behaviour was observable.
+
+That is the shape worth remembering. **A test can pin the wrong half of a feature in place when
+the other half does not exist yet** — and it looks like coverage the whole time.

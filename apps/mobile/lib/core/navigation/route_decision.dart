@@ -77,6 +77,10 @@ abstract final class RouteRules {
     required String location,
     required bool isOnboardingDone,
     required bool hasSession,
+
+    /// Where expiry interrupted the user, if it did (FR-AU-04, `WN-120`). Null when there
+    /// is nothing to return to, which is the ordinary case.
+    String? returnTo,
     required ResumePoint? resume,
     required bool resumeApplied,
   }) {
@@ -181,8 +185,15 @@ abstract final class RouteRules {
       );
     }
 
-    // 4. Authenticated but on a way-in screen → home.
-    if (onAuthRoute) return (redirect: AppRoutes.home, applyResume: false);
+    // 4. Authenticated but on a way-in screen → back to where they were, or home.
+    //
+    // **FR-AU-04's second half.** The criterion is "after success, back to the prior context
+    // with in-progress data preserved" — and until `WN-120` this always said `home`, so a
+    // session that expired mid-task returned the user to the front page having lost their
+    // place, which is the outcome the criterion exists to prevent.
+    if (onAuthRoute) {
+      return (redirect: returnTo ?? AppRoutes.home, applyResume: false);
+    }
 
     return allow;
   }

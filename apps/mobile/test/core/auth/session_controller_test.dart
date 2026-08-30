@@ -138,15 +138,32 @@ void main() {
       );
     });
 
-    test('adopting a fresh session clears the return path', () async {
+    test('adopting a fresh session keeps the return path (WN-120)', () async {
+      // **This asserted the opposite, and that is what made FR-AU-04 dead.** Signing in
+      // again is the *only* moment the recorded place can be used, and `adopt` discarded it
+      // one instruction earlier — inside a group named "expiry returns the user where they
+      // were". The criterion and its own test disagreed, and the test won for months
+      // because nothing consumed the value either way.
       final SessionController auth = controller();
       await auth.restore();
       auth.markLocation(const ReturnPath(route: '/somewhere'));
 
       await auth.adopt(sessionExpiringIn(const Duration(hours: 1)));
 
-      expect(auth.returnPath, isNull);
+      expect(auth.returnPath?.route, '/somewhere');
       expect(auth.status, SessionStatus.active);
+    });
+
+    test('and it is spent when it is used, not before', () async {
+      // The invariant the old test was reaching for, in the place it actually holds: one
+      // interruption buys one return.
+      final SessionController auth = controller();
+      await auth.restore();
+      auth.markLocation(const ReturnPath(route: '/somewhere'));
+      await auth.adopt(sessionExpiringIn(const Duration(hours: 1)));
+
+      expect(auth.takeReturnPath()?.route, '/somewhere');
+      expect(auth.returnPath, isNull);
     });
 
     test('an expired session stops recording new locations', () async {
