@@ -144,6 +144,50 @@ void main() {
     });
   });
 
+  group('NAV1-T27 — a way in is somewhere you leave (WN-117)', () {
+    test('signing in moves the user off the sign-in screen', () {
+      // The reported defect: sign-in succeeded and the screen did not change. Rule 1's
+      // allowance exists so a way-in screen is *reachable* (`WN-083`); without a session
+      // test it also pinned the user there once they had used it, because rule 4 — which
+      // sends a signed-in user home — was never reached.
+      //
+      // `isOnboardingDone` is false on both paths that reach this: "Sign Up" clears it
+      // (`WN-111`), and a fresh install has never set it.
+      press(
+        'sign in, mid-onboarding',
+        to: AppRoutes.login,
+        onboardingDone: false,
+        hasSession: true,
+        expected: AppRoutes.home,
+      );
+      press(
+        'sign in, having finished before',
+        to: AppRoutes.login,
+        onboardingDone: true,
+        hasSession: true,
+        expected: AppRoutes.home,
+      );
+      // The same holds for the code screen, which is the other way in.
+      press(
+        'code accepted',
+        to: AppRoutes.loginCode,
+        onboardingDone: false,
+        hasSession: true,
+        expected: AppRoutes.home,
+      );
+    });
+
+    test('and the way in is still reachable before that', () {
+      // The protection `WN-083` added must survive the fix to it.
+      press(
+        'Sign in',
+        to: AppRoutes.login,
+        onboardingDone: false,
+        hasSession: false,
+      );
+    });
+  });
+
   group('NAV1-T26 — and the guards that must still hold', () {
     test('no session means no app', () {
       press(

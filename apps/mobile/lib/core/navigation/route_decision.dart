@@ -96,7 +96,17 @@ abstract final class RouteRules {
       // must not be pulled back to their furthest onboarding step either. Without this the
       // sign-in entry on screen 1, ONB-5's "Sign in instead", AUTH-3's recovery and INV-1's
       // invitation link all bounce silently to Welcome — the tap appearing to do nothing.
-      if (onAuthRoute) return allow;
+      // **Only while they still need one** (`WN-117`).
+      //
+      // `hasSession` is the difference between "on the way in" and "already in". Without
+      // it this allowance, which exists so a way-in screen is reachable, also pinned the
+      // user to it the moment they succeeded: signing in on `/login` left them on `/login`,
+      // because rule 4 — the rule that sends a signed-in user off a way-in screen — was
+      // never reached.
+      //
+      // Reachable via any path that clears the completion flag, which "Sign Up" now does
+      // (`WN-111`), and on a fresh install signing in from Annex A screen 1.
+      if (onAuthRoute && !hasSession) return allow;
 
       if (!hasSession) {
         // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.

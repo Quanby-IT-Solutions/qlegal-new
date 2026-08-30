@@ -5395,3 +5395,43 @@ to read — permanent, genuine, and unrelated — and its permanence is what mad
 person who wrote the code that emits it.
 
 The fix is one condition. The value is a log where a new line means something new.
+
+---
+
+## WN-117 — a way in is somewhere you leave
+
+Reported: signing in succeeds and the screen does not change.
+
+Traced in one call, which is what `RouteRules.resolve` being a pure function is for:
+
+```
+signed in, on /login, onboardingDone=true   ->  /
+signed in, on /login, onboardingDone=false  ->  STAYS ON /login
+```
+
+Rule 1 opens with an allowance `WN-083` added so a way-in screen is **reachable** while
+onboarding is unfinished — the fix for "the tap does nothing" on the sign-in entry, the code
+screen and ONB-5's duplicate routing. It had no session test, so it also pinned the user to
+that screen the moment they succeeded: rule 4, which sends a signed-in user off a way-in
+screen, was never reached.
+
+`hasSession` is exactly the difference between *on the way in* and *already in*, and the
+allowance now carries it.
+
+### Why it appeared today and not in March
+
+`isOnboardingDone` is false on both paths that reach this, and one of them is new: **"Sign Up"
+clears the flag** (`WN-111`, yesterday), so anyone who tapped it and then signed in was stuck.
+The other has always been there — a fresh install signing in from Annex A screen 1 — and had
+simply never been walked.
+
+### The gate caught its own blind spot
+
+`NAV1-T24..T26` (`WN-113`) is the table built two hours ago for exactly this class, and it did
+**not** catch this. Every row asked *"can the user get **to** this screen?"* and none asked
+*"can they get **away** from it?"* — the table encoded half the question, which is the same
+half `WN-083` fixed and the same half its own fix then broke.
+
+`NAV1-T27` is the other half: signing in must move you off `/login`, a code must move you off
+`/login/code`, and the way in must still be reachable before that. **A destination is not a
+place you can only arrive at.**
