@@ -6096,3 +6096,37 @@ relabel failures nobody has seen as "check your camera permission", which is the
 as `R-22`'s invented rejection reasons in a new place. The diagnostic names any new code the
 way it named this one, and the set is one line to extend once a real device produces
 evidence.
+
+## WN-132 — Settings had no way out
+
+Reported from a device: *"after i press the settings page there seems no way to go back to
+the dashboard or last page, no back"*. Three things had to line up, and all three were
+individually defensible:
+
+1. **SET-1 is `isFullScreen`**, deliberately — the registry cannot say "inside a tab but not
+   its root" (`WN-056`) and Annex A-2's binding four-tab bar has no Profile destination for
+   these screens to belong to (`WN-059`). So the tab bar is not underneath it.
+2. **The router arrives by `context.go`**, which replaces the stack rather than pushing. So
+   there was no system back gesture either.
+3. **`SettingsScreen` drew no back control** — while its own three children, language,
+   notifications and privacy, have each carried one since SET-1.
+
+`SettingsRoute` already declared an `onBack` that goes home. It was called in exactly one
+place: **after sign-out**. The handler existed, was correct, and was never offered to the
+user — the same shape as `WN-126`'s unreachable route and `WN-127`'s empty `onCapture`, which
+is now three in this codebase. A capability that exists and is never surfaced is
+indistinguishable from one that was never built.
+
+Fixed with the control its children already use, in their position. The parameter is
+**required**, not optional: an optional way out is one a screen can be built without, which
+is precisely how this one shipped.
+
+Two tests pin it — that it is there and calls back, and that it is **labelled**, because
+`QBackControl` requires a label for the reason its own assertion states: a bare chevron is
+unannounced to a screen reader, and an exit that cannot be announced is not an exit.
+
+**Swept all 30 full-screen routes for the same pattern**, SF-26 forbidding dead-end screens.
+Settings was the only real case. `document_list_screen` matched the crude grep but is the
+documents *tab*, with the nav bar underneath it. `booking_invite_screen` has no back and
+needs none: it is a deep-link landing with three forward actions, and "back" has no meaning
+when the previous screen was an email.

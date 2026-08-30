@@ -141,6 +141,7 @@ class SettingsRoute extends ConsumerWidget {
       releaseVersion: release.version,
       releaseBuild: release.build,
       isVerified: isVerified,
+      onBack: onBack,
       // WIR-11 — real now. Null while loading or when the fetch failed, which the card
       // draws as its neutral heading rather than as an error: a name that did not load is
       // not a reason to interrupt someone changing their text size.

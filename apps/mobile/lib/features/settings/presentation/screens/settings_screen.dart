@@ -20,6 +20,7 @@ class SettingsScreen extends StatelessWidget {
     required this.releaseVersion,
     required this.releaseBuild,
     required this.isVerified,
+    required this.onBack,
     required this.onLanguage,
     required this.onNotifications,
     required this.onPrivacy,
@@ -38,6 +39,10 @@ class SettingsScreen extends StatelessWidget {
   final String releaseVersion;
   final String releaseBuild;
   final bool isVerified;
+
+  /// Where the user came from. Required, not optional: an optional way out is one a screen
+  /// can be built without, which is exactly how this one shipped without it.
+  final VoidCallback onBack;
 
   /// Null whenever the account's name cannot be read — which is today, always. The card
   /// falls back to a neutral heading rather than inventing one (`WN-057`).
@@ -80,6 +85,14 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                // **The way out** (`WN-132`). SET-1 is `isFullScreen`, so Annex A-2's
+                // four-tab bar is not underneath it, and the router reaches it with `go`,
+                // which replaces the stack rather than pushing — so there was no system
+                // back either. Its own three child screens have carried this control since
+                // SET-1; the root, which is the only one a user arrives at from elsewhere,
+                // did not. SF-26 prohibits dead-end screens and this was one.
+                QBackControl(label: l10n.commonBack, onPressed: onBack),
+                const SizedBox(height: AppSpacing.xs),
                 Semantics(
                   header: true,
                   child: Text(

@@ -59,11 +59,13 @@ void main() {
     VoidCallback? onContact,
     VoidCallback? onSignOut,
     ValueChanged<bool>? onHaptic,
+    VoidCallback? onBack,
   }) => wrap(
     SettingsScreen(
       releaseVersion: '1.0.0',
       releaseBuild: '42',
       isVerified: isVerified,
+      onBack: onBack ?? () {},
       accountName: accountName,
       onLanguage: onLanguage ?? () {},
       onNotifications: onNotifications ?? () {},
@@ -639,6 +641,47 @@ void main() {
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
+  group('SET1-T19 — every settings screen has a way out (SF-26)', () {
+    testWidgets('the root offers back, and it goes where it was told', (
+      WidgetTester tester,
+    ) async {
+      // Reported from a device: "after i press the settings page there seems no way to go
+      // back to the dashboard". SET-1 is `isFullScreen`, so Annex A-2's four-tab bar is not
+      // underneath it, and the router arrives by `go`, which replaces the stack rather than
+      // pushing — so there was no system back either. Its own three child screens have had
+      // this control since SET-1; the root, the only one reached from another part of the
+      // app, did not (`WN-132`).
+      int left = 0;
+      await tester.pumpWidget(settings(onBack: () => left++));
+      await tester.pumpAndSettle();
+
+      final Finder back = find.byType(QBackControl);
+      expect(back, findsOneWidget, reason: 'no way out of settings');
+
+      await tester.ensureVisible(back);
+      await tester.pumpAndSettle();
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+
+      expect(left, 1);
+    });
+
+    testWidgets('it is announced, not just drawn', (WidgetTester tester) async {
+      // QBackControl requires its label for this reason: a bare chevron is unlabelled to a
+      // screen reader, and "the way out" that cannot be announced is not a way out.
+      await tester.pumpWidget(settings());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(QBackControl),
+          matching: find.text('Back'),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('SET1-T07 — layout: SF-03, DES-20, NFR-LOC-01', () {
     testWidgets('Settings survives 100/150/200% and the guard rail', (
       WidgetTester tester,
@@ -654,6 +697,7 @@ void main() {
             releaseVersion: '1.0.0',
             releaseBuild: '42',
             isVerified: false,
+            onBack: () {},
             onLanguage: () {},
             onNotifications: () {},
             onPrivacy: () {},
