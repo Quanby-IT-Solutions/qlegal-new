@@ -124,10 +124,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
   }
 
+  /// The last refusal, shown **on the form** rather than in a passing overlay.
+  ///
+  /// A `SnackBar` was the only report of a failed sign-in, and three separate reports said
+  /// no error appeared at all (`WN-125`). It renders correctly in a widget test, which is
+  /// exactly why the tests never caught this: `find.text` sees a widget in the tree whether
+  /// or not the user could ever have seen it. On a phone the overlay is transient, floats
+  /// at the bottom where the keyboard and FND-4's help affordance both sit, and is gone
+  /// before a user who was looking at the password field looks down.
+  ///
+  /// SF-08 and FR-GEN-05 both already asked for this: the explanation belongs beside the
+  /// control that caused it, not in something the user has to catch.
+  String? _failureTitle;
+  String? _failureBody;
+
   Future<void> _handleSignIn() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failureTitle = null;
+      _failureBody = null;
+    });
     Object? failed;
     try {
       final Session session = await ref
@@ -194,20 +212,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _ => '${copy.body}\n${copy.supportCode}',
       };
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            elevation: 0,
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Colors.transparent,
-            content: AwesomeSnackbarContent(
-              title: title,
-              message: message,
-              contentType: ContentType.failure,
-            ),
-          ),
-        );
+      setState(() {
+        _failureTitle = title;
+        _failureBody = message;
+      });
     } else {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -317,6 +325,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onFieldSubmitted: (_) => _handleSignIn(),
                   ),
                   const SizedBox(height: 32),
+                  if (_failureTitle != null &&
+                      _failureBody != null) ...<Widget>[
+                    _SignInProblem(title: _failureTitle!, body: _failureBody!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   AppButton(
                     onPressed: isLoading ? null : _handleSignIn,
                     isLoading: isLoading,
@@ -460,6 +473,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Why a sign-in was refused, on the form and staying there (`WN-125`).
+///
+/// A live region, so a screen reader announces it when it appears — the criterion FND-4's
+/// a11y gate makes of anything that reports an outcome. It stays until the next attempt,
+/// which is the difference from the overlay it replaces: a user who looks back at the
+/// screen after the keyboard closes still finds out what happened.
+class _SignInProblem extends StatelessWidget {
+  const _SignInProblem({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(color: colors.error, width: AppSizing.borderWidth),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              Icons.error_outline,
+              color: colors.onErrorContainer,
+              size: AppSizing.iconSm,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: colors.onErrorContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    body,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

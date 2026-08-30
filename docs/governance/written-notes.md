@@ -5744,3 +5744,44 @@ immediately, and `GET /email/verification/status` agrees. If that is the deploye
 configuration rather than a dev convenience, ONB-6's verification step is asking users for a
 code the server does not require. Worth a decision before release; it is a backend
 configuration question, not a client one.
+
+## WN-125 — The error was in the widget tree and never on the screen
+
+Reported four times now: a wrong password produces no visible error. `WN-122` changed the
+words and `WN-123` changed which failures are distinguished, and the report did not change,
+because neither touched what was actually wrong.
+
+The screen has reported a failed sign-in since FND-6, through a `SnackBar`. Pumping the
+**whole app** — the real router, `app.dart`'s builder, `SupportScope`, the real
+`HttpAuthClient` over the real shell against a `401 INVALID_EMAIL_OR_PASSWORD` — shows the
+copy appearing and `AwesomeSnackbarContent` occupying a genuine on-screen rectangle. In a
+headless 800x600 viewport the overlay is fine. On a phone it is transient, it floats at the
+bottom edge where the keyboard and FND-4's help affordance both live, and a user who has
+just typed a password is looking at the field, not the bottom of the screen.
+
+**Every test for this passed throughout.** They asked `find.text`, which finds a widget in
+the tree whether or not a person could ever see it — and finds it just as happily inside an
+overlay that has already animated away. Four rounds of "fixed" against a test that could not
+fail is the real lesson here: presence in the tree was never the property that mattered.
+
+The report now renders **on the form**, immediately above the control that produced it, and
+stays until the next attempt. SF-08 and FR-GEN-05 both asked for exactly this — "the
+explanation belongs beside the control that caused it, not in a dialog the user has to
+memorise and dismiss" — so this is the shell's own stated rule, applied to the one screen
+that had been exempt from it. It is a `Semantics(liveRegion: true)` so a screen reader
+announces it on arrival.
+
+Three assertions now cover what the old ones could not: the report lies **within the
+viewport** with non-zero size, it is **still there sixty seconds later**, and a fresh attempt
+**clears** it so a stale refusal cannot sit under the spinner of the next try.
+
+That third test failed first time round for an instructive reason. With an instant fake
+server the second failure lands in the same frame that cleared the first, so the clearing is
+unobservable; the fake now takes 200ms, like a real one. And the tap missed entirely — the
+banner pushes the button down in an 800x600 viewport — which is worth recording because a
+missed tap makes a "findsNothing" assertion pass for precisely the wrong reason.
+
+**Not established:** that the overlay was invisible *on the reporter's device* specifically.
+It cannot be reproduced headlessly and no screenshot was taken. What is established is that
+the overlay was the only report, that it is transient and bottom-anchored, and that the
+inline form error has none of those properties.

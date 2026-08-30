@@ -68,7 +68,8 @@ void main() {
       // as no error handling at all, because the message was not about what happened.
       await attempt(tester, FailureKind.unauthorized);
 
-      expect(find.byType(SnackBar), findsOneWidget);
+      // On the form, not in an overlay: `WN-125` found the overlay was never seen.
+      expect(find.byType(SnackBar), findsNothing);
       expect(find.text("That didn't match"), findsOneWidget);
       expect(find.textContaining("don't match an account"), findsOneWidget);
       expect(
@@ -127,7 +128,7 @@ void main() {
       // and all, because those failures are genuinely about the server.
       await attempt(tester, FailureKind.server);
 
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
       expect(find.text("That didn't match"), findsNothing);
       expect(find.textContaining('QL20'), findsOneWidget);
     });
