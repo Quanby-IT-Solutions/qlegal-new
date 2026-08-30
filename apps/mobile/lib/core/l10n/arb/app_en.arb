@@ -1399,6 +1399,12 @@
   "signInWithGoogleUnavailable": "We couldn't sign you in with Google just then. Please try again, or use your email.",
   "@signInWithGoogleUnavailable": { "description": "WIR-26 / SF-26 — names the alternative rather than leaving the user with a failed action and nothing else." },
 
+  "signInThrottledTitle": "Too many attempts",
+  "@signInThrottledTitle": { "description": "AUTH-1 — a 429 on sign-in. Distinguished from an outage by `retryAfter`, the same way AUTH-3's recovery screen tells the two apart (WN-123)." },
+
+  "signInThrottledBody": "For your security we've paused sign-in for a moment. Wait a minute and try again — or use the sign-in code instead.",
+  "@signInThrottledBody": { "description": "AUTH-1 / SF-26 — waiting fixes this and retrying does not, so the copy says wait rather than offering an action that will fail again. Names the code path, which is a different route in." },
+
   "signInWrongCredentialsTitle": "That didn't match",
   "@signInWrongCredentialsTitle": { "description": "AUTH-1 — a failed sign-in. A 401 on the call that *creates* a session cannot be an expired one, so the shell's expiry copy is wrong here (WN-122)." },
 

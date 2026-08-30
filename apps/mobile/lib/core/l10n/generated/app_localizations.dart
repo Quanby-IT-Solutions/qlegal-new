@@ -1782,6 +1782,18 @@ abstract class AppL10n {
   /// **'We couldn\'t sign you in with Google just then. Please try again, or use your email.'**
   String get signInWithGoogleUnavailable;
 
+  /// AUTH-1 — a 429 on sign-in. Distinguished from an outage by `retryAfter`, the same way AUTH-3's recovery screen tells the two apart (WN-123).
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts'**
+  String get signInThrottledTitle;
+
+  /// AUTH-1 / SF-26 — waiting fixes this and retrying does not, so the copy says wait rather than offering an action that will fail again. Names the code path, which is a different route in.
+  ///
+  /// In en, this message translates to:
+  /// **'For your security we\'ve paused sign-in for a moment. Wait a minute and try again — or use the sign-in code instead.'**
+  String get signInThrottledBody;
+
   /// AUTH-1 — a failed sign-in. A 401 on the call that *creates* a session cannot be an expired one, so the shell's expiry copy is wrong here (WN-122).
   ///
   /// In en, this message translates to:

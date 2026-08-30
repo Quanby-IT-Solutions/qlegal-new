@@ -165,13 +165,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       //
       // Decided by the call, not by the server's code: any 401 from sign-in means the
       // credentials were refused.
+      //
+      // **And it cannot say which credential was wrong** (`WN-123`). Verified against the
+      // running server: a wrong password, an address with no account, and an address whose
+      // account has no password all answer the identical `401 INVALID_EMAIL_OR_PASSWORD`.
+      // That is deliberate on Better Auth's part and right for this product — an app that
+      // said "no account with that email" would let anyone test addresses to learn who
+      // holds one, and for a notarisation service that discloses who is using legal
+      // services. The message covers both without choosing.
       final bool wrongCredentials = failure.kind == FailureKind.unauthorized;
-      final String title = wrongCredentials
-          ? context.l10n.signInWrongCredentialsTitle
-          : copy.title;
-      final String message = wrongCredentials
-          ? context.l10n.signInWrongCredentialsBody
-          : '${copy.body}\n${copy.supportCode}';
+
+      // A 429 is not an outage. FND-6 carries it as `server` **with a `retryAfter`**, which
+      // is the only thing separating "we are busy" from "we are broken" — the same test
+      // AUTH-3's recovery screen makes. Without it a rate limit read as the server being at
+      // fault, and offered a retry that would fail again.
+      final bool throttled = failure.retryAfter != null;
+
+      final String title = switch ((throttled, wrongCredentials)) {
+        (true, _) => context.l10n.signInThrottledTitle,
+        (_, true) => context.l10n.signInWrongCredentialsTitle,
+        _ => copy.title,
+      };
+      final String message = switch ((throttled, wrongCredentials)) {
+        (true, _) => context.l10n.signInThrottledBody,
+        (_, true) => context.l10n.signInWrongCredentialsBody,
+        // Everything else is FND-6's to describe, support code and all, because those
+        // failures genuinely are about the server.
+        _ => '${copy.body}\n${copy.supportCode}',
+      };
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

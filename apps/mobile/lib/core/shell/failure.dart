@@ -90,7 +90,6 @@ class QFailure {
     required this.recovery,
     required this.supportCode,
     this.fieldErrors = const <String, String>{},
-    this.errorCode,
     this.retryAfter,
     this.serverCode,
   }) : assert(
@@ -119,19 +118,6 @@ class QFailure {
   /// dismiss before they can act on it.
   final Map<String, String> fieldErrors;
 
-  /// The server's own machine-readable code for this failure, when it sent one.
-  ///
-  /// **A token, never copy.** FND-6 strips server *strings* on purpose — SEC-03, and
-  /// because an unrecognised sentence is exactly the one that should not reach a user. A
-  /// code is the opposite: a stable identifier the client can branch on and never displays.
-  ///
-  /// Added because ONB-5 AC 3 depends on one. Better Auth answers an address that already
-  /// has an account with **422** and `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, and 422 maps
-  /// to [FailureKind.validation] like any other rejected input — so without the code, "you
-  /// already have an account" is indistinguishable from "that address is malformed", and
-  /// the door AC 3 requires becomes the wall it forbids (`WN-100`).
-  final String? errorCode;
-
   /// How long the server asked us to wait, when it said so.
   final Duration? retryAfter;
 
@@ -158,12 +144,19 @@ class QFailure {
   ///
   /// Snake-case, bounded, no spaces. A message is not a code, and the difference is what
   /// keeps PII out of a field that gets logged.
+  ///
+  /// **Either case.** This was lower-case only, and Better Auth answers in upper —
+  /// `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, `INVALID_EMAIL_OR_PASSWORD` — so every code it
+  /// sent was rejected, and `WN-100` reached for a second, unfiltered field rather than
+  /// noticing why this one was empty (`WN-123`). Case was never what kept a message out:
+  /// **no spaces, bounded length, and no `@` or `.`** is what does, and an email or a
+  /// sentence fails all three whatever its case.
   static bool isCodeShaped(String? value) {
     if (value == null) return false;
     final String trimmed = value.trim();
     return trimmed.isNotEmpty &&
         trimmed.length <= 64 &&
-        RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(trimmed);
+        RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(trimmed);
   }
 
   /// Whether the app may repeat the request on the user's behalf.

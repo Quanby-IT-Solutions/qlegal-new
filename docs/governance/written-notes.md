@@ -5633,3 +5633,53 @@ message and was corrected long ago. Every gate passed and every layer did its jo
 **Correct handling of the wrong classification is indistinguishable from no handling**, to the
 person reading it. "I don't see any error handling" was an accurate report of a screen that
 had some.
+
+## WN-123 — Two of the three sign-in failures cannot be told apart, and that is the server being right
+
+**Asked:** show the right error for a wrong password, an unregistered email, and so on.
+
+**What the running backend actually answers.** All three cases are byte-identical:
+
+| attempted | status | code |
+| --- | --- | --- |
+| registered address, wrong password | 401 | `INVALID_EMAIL_OR_PASSWORD` |
+| address with no account | 401 | `INVALID_EMAIL_OR_PASSWORD` |
+| account that has no password (OTP-only) | 401 | `INVALID_EMAIL_OR_PASSWORD` |
+
+This is deliberate. Answering "no account with that email" turns the sign-in form into a
+membership oracle: anyone may ask it whether a given person holds a Q-Legal account, and for
+a notarisation service the *existence* of an account is itself disclosure. The app must not
+defeat it, and no amount of client work can — the information is not on the wire.
+
+So the copy names what is shared and true — the pair did not match, check both — and does not
+claim to know which half was wrong.
+
+**What the server does distinguish, and now says.** A 429 carries `Retry-After`. That arrives
+as `retryAfter`, the same test `HttpRecoveryClient` makes, and read `FailureKind.server` —
+"something went wrong on our side" — for a user who had simply tried too fast. It now says
+"Too many attempts" and to wait.
+
+**The defect underneath, which is the part worth keeping.** `QFailure.serverCode` has existed
+since WIR-5 for exactly this — branching on *why* without parsing English — and its own doc
+says it was added once "rather than a fourth time in a feature". `WN-100` needed a duplicate
+signal, found `serverCode` empty, and added a second field, `errorCode`, with **no filter at
+all**. A fourth time, and an unfiltered one: any string in the body's `code` would have
+travelled in it, into logs.
+
+`serverCode` was empty for one reason. Its filter was `^[a-z][a-z0-9_]*$` — lower case only —
+and Better Auth answers in upper. Every code the backend ever sent had been silently discarded,
+including the `mfa_required` one `isMfaRequired` watches for, which could therefore never have
+fired against the real server.
+
+Case was never the property that kept a message out. **No spaces, bounded length, no `@` or
+`.`** is, and an email or a sentence fails those whatever its case. The filter now accepts
+either case, `errorCode` is deleted, and the duplicate-account check reads the filtered field.
+
+`'Forbidden'` came out of the test's prose list rather than being made to pass: a single
+capitalised word is shape-identical to a code and names nobody, so no filter can separate them
+and none needs to. Pretending it could is what cost the real codes.
+
+**Two guesses that a filter had been hiding.** `isMfaRequired` compared exactly against a
+lower-case constant, so it would have missed `MFA_REQUIRED`; it now compares case-insensitively.
+
+**Left alone deliberately:** the 401 copy does not vary by cause, and a test asserts it cannot.

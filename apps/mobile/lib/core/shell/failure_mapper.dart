@@ -146,7 +146,9 @@ class FailureMapper {
         recovery: recoveries[FailureKind.validation]!,
         supportCode: supportCodes[FailureKind.validation]!,
         fieldErrors: readFieldErrors(body),
-        errorCode: readErrorCode(body),
+        // `WN-100`'s duplicate detection: a 422 is both "already registered" and "that
+        // address is malformed", and only the code tells them apart.
+        serverCode: code,
       );
     }
     if (status == 429) {
@@ -179,16 +181,6 @@ class FailureMapper {
   /// forbids reaching the user. So a reason the app does not recognise degrades to
   /// [genericReason] rather than being passed through — the unrecognised shape is
   /// precisely when a raw string would otherwise slip out.
-  /// The server's machine-readable code, when the body carries one.
-  ///
-  /// Only `code`, only a string, and never shown to anyone — see [QFailure.errorCode] for
-  /// why a code is treated differently from the messages this class deliberately drops.
-  static String? readErrorCode(Object? body) {
-    if (body is! Map) return null;
-    final Object? code = body['code'];
-    return code is String && code.isNotEmpty ? code : null;
-  }
-
   static Map<String, String> readFieldErrors(Object? body) {
     if (body is! Map) return const <String, String>{};
     final Object? details =

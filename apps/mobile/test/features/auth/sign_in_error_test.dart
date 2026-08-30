@@ -11,15 +11,16 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 
 class _Rejecting implements AuthClient {
-  _Rejecting(this.kind);
+  _Rejecting(this.kind, {this.retryAfter});
 
   final FailureKind kind;
+  final Duration? retryAfter;
 
   @override
   Future<Session> issue({
     required String email,
     required String password,
-  }) async => throw FailureMapper.of(kind);
+  }) async => throw FailureMapper.of(kind, retryAfter: retryAfter);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -27,10 +28,18 @@ class _Rejecting implements AuthClient {
 
 /// `WN-122` — a wrong password was reported as an expired session.
 void main() {
-  Future<void> attempt(WidgetTester tester, FailureKind kind) async {
+  Future<void> attempt(
+    WidgetTester tester,
+    FailureKind kind, {
+    Duration? retryAfter,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [authClientProvider.overrideWithValue(_Rejecting(kind))],
+        overrides: [
+          authClientProvider.overrideWithValue(
+            _Rejecting(kind, retryAfter: retryAfter),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.light(),
           locale: AppLocale.english,
@@ -67,6 +76,48 @@ void main() {
         findsNothing,
         reason: 'nothing had expired — the user had no session to lose',
       );
+    });
+
+    testWidgets('every refusal reads the same, whatever was wrong with it', (
+      WidgetTester tester,
+    ) async {
+      // **Verified against the running server**: a wrong password, an address with no
+      // account, and an address whose account has no password all answer the identical
+      // `401 INVALID_EMAIL_OR_PASSWORD`. Better Auth will not say which, and the app must
+      // not guess — "no account with that email" lets anyone test addresses to learn who
+      // holds one, which for a notarisation service discloses who is using legal services.
+      //
+      // So the message has to cover all three without choosing, and this asserts it does
+      // not name one.
+      await attempt(tester, FailureKind.unauthorized);
+
+      final String body = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((Text t) => t.data ?? '')
+          .firstWhere((String t) => t.contains("don't match an account"));
+
+      expect(body, isNot(contains('not registered')));
+      expect(body, isNot(contains('no account with')));
+      // And it offers the other way in, which works for an account that has no password.
+      expect(body, contains('sign-in code'));
+    });
+
+    testWidgets('a rate limit says wait, not that the server broke', (
+      WidgetTester tester,
+    ) async {
+      // FND-6 carries a 429 as `server` **with a `retryAfter`** — the only thing separating
+      // "we are busy" from "we are broken", and the same test AUTH-3's recovery screen
+      // makes. Without it a throttle read as the server's fault and offered a retry that
+      // would fail again.
+      await attempt(
+        tester,
+        FailureKind.server,
+        retryAfter: const Duration(minutes: 1),
+      );
+
+      expect(find.text('Too many attempts'), findsOneWidget);
+      expect(find.textContaining('Wait a minute'), findsOneWidget);
+      expect(find.textContaining('QL20'), findsNothing);
     });
 
     testWidgets('a real outage still gets the shell\'s words and its code', (

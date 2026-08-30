@@ -20,7 +20,10 @@ bool isMfaRequired(Object? error) {
   final QFailure? failure = failureOf(error);
   return failure != null &&
       failure.kind == FailureKind.forbidden &&
-      failure.serverCode == mfaRequiredCode;
+      // Case-insensitively: the code is our guess in lower case and Better Auth answers in
+      // upper (`INVALID_EMAIL_OR_PASSWORD`, `USER_ALREADY_EXISTS_...`), so an exact compare
+      // would miss the very code it is watching for (`WN-123`).
+      failure.serverCode?.toLowerCase() == mfaRequiredCode.toLowerCase();
 }
 
 /// The code the backend sends on the MFA 403.

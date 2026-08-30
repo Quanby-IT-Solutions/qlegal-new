@@ -209,11 +209,15 @@ void main() {
     test('prose never reaches serverCode, only code-shaped tokens', () {
       // A provider message may name a user, an email or a document. `isCodeShaped` is what
       // keeps that out of a field that gets logged.
+      // `'Forbidden'` is deliberately **not** here. A single capitalised word is
+      // shape-identical to a code and carries nothing about anyone, so no filter can tell
+      // the two apart and none needs to: what this guards is a *message*, and a message has
+      // spaces, an address, or a length. Pretending otherwise cost the real codes (`WN-123`).
       for (final String prose in <String>[
         'MFA required for maria@example.ph',
-        'Forbidden',
         'mfa required',
-        'MFA_REQUIRED',
+        'User already exists. Use another email.',
+        'maria@example.ph',
         '',
       ]) {
         expect(QFailure.isCodeShaped(prose), isFalse, reason: prose);
@@ -228,6 +232,28 @@ void main() {
       }
       expect(QFailure.isCodeShaped('mfa_required'), isTrue);
       expect(QFailure.isCodeShaped('a' * 65), isFalse);
+
+      // Upper case is a code, not prose. It sat in the list above, which is why every code
+      // the real backend sent was discarded (`WN-123`). An email still fails, which is the
+      // property this filter exists for.
+      expect(QFailure.isCodeShaped('MFA_REQUIRED'), isTrue);
+      expect(
+        QFailure.isCodeShaped('USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'),
+        isTrue,
+      );
+      expect(QFailure.isCodeShaped('maria@example.ph'), isFalse);
+      expect(QFailure.isCodeShaped('Maria Dela Cruz'), isFalse);
+      expect(
+        isMfaRequired(
+          FailureMapper.fromStatus(
+            403,
+            body: <String, Object?>{'code': 'MFA_REQUIRED'},
+          ),
+        ),
+        isTrue,
+        reason:
+            'the backend answers in upper case; the predicate must still match',
+      );
     });
 
     test('the code is read through the wrapper the shell actually throws', () {

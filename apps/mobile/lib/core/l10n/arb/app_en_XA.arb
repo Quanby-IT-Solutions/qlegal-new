@@ -282,6 +282,8 @@
   "mfaUnavailableBody": "«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»",
   "signInWithGoogle": "«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»",
   "signInWithGoogleUnavailable": "«Ŵé çôûļðñ'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»",
+  "signInThrottledTitle": "«Ţôô máñÿ áţţémpţš ng ang»",
+  "signInThrottledBody": "«Fôř ÿôûř šéçûřîţÿ ŵé'vé páûšéð šîğñ-îñ fôř á môméñţ. Ŵáîţ á mîñûţé áñð ţřÿ áğáîñ — ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa ay»",
   "signInWrongCredentialsTitle": "«Ţĥáţ ðîðñ'ţ máţçĥ ng ang»",
   "signInWrongCredentialsBody": "«Ţĥáţ émáîļ áñð páššŵôřð ðôñ'ţ máţçĥ áñ áççôûñţ. Çĥéçķ ţĥém áñð ţřÿ áğáîñ, ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa»",
   "signInCodeNeedsEmailTitle": "«Çĥéçķ ÿôûř émáîļ áððřéšš ng ang mga»",

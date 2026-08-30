@@ -968,6 +968,13 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t sign you in with Google just then. Please try again, or use your email.';
 
   @override
+  String get signInThrottledTitle => 'Too many attempts';
+
+  @override
+  String get signInThrottledBody =>
+      'For your security we\'ve paused sign-in for a moment. Wait a minute and try again — or use the sign-in code instead.';
+
+  @override
   String get signInWrongCredentialsTitle => 'That didn\'t match';
 
   @override
@@ -3990,6 +3997,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get signInWithGoogleUnavailable =>
       '«Ŵé çôûļðñ\'ţ šîğñ ÿôû îñ ŵîţĥ Ğôôğļé ĵûšţ ţĥéñ. Pļéášé ţřÿ áğáîñ, ôř ûšé ÿôûř émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get signInThrottledTitle => '«Ţôô máñÿ áţţémpţš ng ang»';
+
+  @override
+  String get signInThrottledBody =>
+      '«Fôř ÿôûř šéçûřîţÿ ŵé\'vé páûšéð šîğñ-îñ fôř á môméñţ. Ŵáîţ á mîñûţé áñð ţřÿ áğáîñ — ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get signInWrongCredentialsTitle => '«Ţĥáţ ðîðñ\'ţ máţçĥ ng ang»';

@@ -98,7 +98,7 @@ class HttpEmailRegistrar implements EmailRegistrar {
       // account" indistinguishable from "that email is wrong" — the wall ONB-5 AC 3
       // forbids.
       if (failure != null &&
-          DuplicateAccountSignal.matches(errorCode: failure.errorCode)) {
+          DuplicateAccountSignal.matches(errorCode: failure.serverCode)) {
         return EmailSubmission.alreadyRegistered(details.email);
       }
       return EmailSubmission.failed(
