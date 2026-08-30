@@ -1,6 +1,8 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/auth/auth_provider.dart';
+
 import 'package:mobile/core/shell/draft_store.dart';
 import 'package:mobile/features/onboarding/data/onboarding_progress_store.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
@@ -44,13 +46,27 @@ class OnboardingResumeController extends _$OnboardingResumeController {
     final OnboardingStep? local = await store.readFurthestStep();
 
     ServerOnboardingStage? stage;
-    try {
-      stage = await ref.read(onboardingProgressSourceProvider).stage();
-    } on Object {
-      // Deliberately swallowed. Falling back is the designed behaviour, not a recovery:
-      // see the class comment. Surfacing it would put an error in front of every user on
-      // every launch for a transport that is known to be missing.
-      stage = null;
+    // **Only asked when there is somebody to ask about** (`WN-116`).
+    //
+    // `GET /onboarding/progress` is per-user, so without a session there is no question to
+    // put — the server can only answer "who?". This ran on every launch regardless, so a
+    // signed-out start made a round trip that could not succeed and left
+    // `EmailVerifiedGuard: Session context missing` in the backend log, on every launch,
+    // for ever.
+    //
+    // That line is worth more than the round trip it cost: it is genuine and permanent, so
+    // it reads as background noise — and during `WN-102`, `WN-108` and `WN-109` it was in
+    // every log and was skimmed past each time as context rather than read as a finding.
+    // A warning that is always there teaches people not to look at warnings.
+    if (ref.read(hasValidSessionProvider)) {
+      try {
+        stage = await ref.read(onboardingProgressSourceProvider).stage();
+      } on Object {
+        // Deliberately swallowed. Falling back is the designed behaviour, not a recovery:
+        // see the class comment. Surfacing it would put an error in front of every user on
+        // every launch for a transport that is known to be missing.
+        stage = null;
+      }
     }
 
     return OnboardingResume.resolve(

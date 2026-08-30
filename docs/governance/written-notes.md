@@ -5362,3 +5362,36 @@ control that can only succeed under a condition must check the condition, not di
 downstream.** By the time the code screen has the 400 it knows only that something failed —
 it has no field to focus and no way to tell "no address" from "the server is down", so it says
 the honest thing available to it, which is the wrong thing.
+
+---
+
+## WN-116 — a warning that was always there, and therefore invisible
+
+Asked why a fresh backend start always logs:
+
+```
+WARN [EmailVerifiedGuard] Session context missing; request denied
+     method=GET path=/api/v1/onboarding/progress
+```
+
+Because the app asked. `OnboardingResumeController` resolves the resume point on **every**
+launch, and it asked the server for onboarding progress unconditionally — before sign-in,
+with no session to identify anybody. `GET /onboarding/progress` is per-user, so the only
+answer available is "who?", which the guard gives correctly.
+
+Nothing was broken. The request could never succeed, the client already swallowed the failure
+by design, and the warning was the backend truthfully reporting a question it could not
+answer. It is now asked only when there is a session to ask about.
+
+### Why this is worth more than one wasted request
+
+**That line was in every backend log sent during this session**, and I read it as background
+each time. It sat directly above `MISSING_OR_NULL_ORIGIN` in the log that produced `WN-108`,
+and above the sign-in failure that produced `WN-110`. Three notes went past it.
+
+It was never the cause of those. But it was noise of exactly the kind that makes a log harder
+to read — permanent, genuine, and unrelated — and its permanence is what made it unreadable.
+**A warning that is always there teaches people not to look at warnings**, including the
+person who wrote the code that emits it.
+
+The fix is one condition. The value is a log where a new line means something new.
