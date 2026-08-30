@@ -76,6 +76,7 @@ dependencies:
   # (`sessions.service.ts` — `guest_requires_google`), so without this a guest on a phone
   # cannot attend their own appointment.
   google_sign_in: ^7.2.0
+  hyperkyc_flutter: ^3.2.0
 
 dev_dependencies:
   flutter_test:

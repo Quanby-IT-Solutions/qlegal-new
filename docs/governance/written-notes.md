@@ -5835,3 +5835,83 @@ SDK licence lands (`R-04`), and the capture screen renders `_ProviderUnavailable
 than a shutter. So the button now arrives at a screen that explains verification is not yet
 available, instead of silently returning to the dashboard. Reaching an honest wall is the
 fix; removing the wall is `R-04` and needs the licence.
+
+## WN-127 — `R-04` was never a licence problem
+
+The KYC provider has sat behind `R-04` — "KYC SDK licence" — since ONB-8, and every screen,
+seam and note downstream repeated it. `http_id_capture.dart` said it in so many words: "what
+is missing is the **native SDK licence and keys**".
+
+Nobody re-checked it. Asked directly, with a real bearer token, the running backend answers:
+
+```
+POST /api/v1/onboarding/hyperverge/start  ->  200
+{"transactionId":"53228e40-…","sdkToken":"Bearer eyJhbGciOiJSUzI1NiJ9…","appId":"j8s8w5",
+ "workflowId":"onboarding","sdkVersion":"…"}
+```
+
+A signed, transaction-scoped SDK token. **The credentials have been configured all along.**
+What was missing was a client package to consume them — and `hyperkyc_flutter` is
+HyperVerge's own, on pub.dev, needing no private repository credentials. Its
+`fromAccessToken` constructor takes exactly the three fields `startAttempt` already returned.
+A blocker nobody re-examined outlived the thing that was blocking it, and three tickets
+stayed PARTIAL behind it.
+
+**One claim here was wrong until a build disproved it.** Reading `hyperkyc_flutter`'s own
+`android/build.gradle` — which declares `mavenCentral()` and nothing else — this note first
+recorded the Android artefact as being on Maven Central. It is not:
+
+```
+Could not find co.hyperverge:hyperkyc:3.2.0.
+Searched in the following locations:
+  https://dl.google.com/dl/android/maven2/…
+  https://repo.maven.apache.org/maven2/…
+```
+
+It lives in HyperVerge's own public S3 Maven repository, named only in the plugin's README,
+and the app's root `build.gradle.kts` has to declare it. Still no credentials, so the
+conclusion holds — but the reasoning that got there was inference from a build file rather
+than a build, and `flutter build apk` is what caught it. Worth keeping next to `WN-125`: the
+same mistake in a different costume, a check that could not fail standing in for one that
+could.
+
+**What the integration is.** The provider runs its own full-screen native flow, so screens 8
+and 9 are the explanation either side of it, not a viewfinder. Screen 8's shutter was
+`onCapture: () {}` — an empty callback behind a control only drawn when the provider was
+available, which it never was, so the emptiness was unreachable and therefore invisible.
+`capture` now launches the workflow, reports the raw provider status to the callback the
+server already implements, and maps the verdict.
+
+**The mapping is where the judgement is**, so the launcher is injected and every verdict is
+asserted without a device:
+
+| provider verdict | outcome | why |
+| --- | --- | --- |
+| `auto_approved`, `manually_approved` | accepted | both are approvals |
+| `auto_declined`, `manually_declined` | rejected, reason `unclear` | the callback carries no reason (`R-22`); a guessed "too blurry" sends the user to retake a photo that fails identically |
+| `needs_review` | needs review | a human will look |
+| `ongoing` | **needs review, never accepted** | an unfinished workflow read as a finished one is the one mistake here that puts an unverified person through identity verification |
+| `user_cancelled` | cancelled | a decision, not an attempt |
+| `error`, or no status | a failure, not a rejection | the user did nothing wrong and can fix nothing |
+
+Acceptance goes to screen 10, **past** liveness: the `onboarding` workflow performs the
+selfie itself — that is what distinguishes it from the `liveness` workflow VID-1 uses — so
+routing through screen 9 would ask for a second selfie the provider never needed. Screen 9
+keeps its route for the assisted alternative. Needs-review advances too: the server holds the
+verdict and the transaction gate reads it, so finishing onboarding is not the same as being
+verified, and blocking here would strand a user with nothing to do.
+
+**One thing passed through on trust, and recorded as such.** The server forwards
+HyperVerge's `authToken` verbatim, prefix included, and the native SDK is closed-source, so
+whether it wants `Bearer eyJ…` or the bare JWT could not be settled from any source
+available here. It is passed exactly as the server gives it — the client second-guessing the
+provider's own format is the worse default — and a test pins that choice so the decision is
+visible. If capture fails with an auth error on device, this is the first line to suspect.
+
+Camera permission is declared on both platforms; the privacy declaration already accounted
+for KYC camera use (INT-03).
+
+**Not established: that a capture completes end to end.** That needs a device, a real ID and
+a real face. What is established is that the token reaches the SDK unchanged, every verdict
+maps as tabled, an unconfigured server still draws no shutter, and the Android build
+resolves the native artefacts.

@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Awesome Notifications: vibration support -->
+    <!-- INT-03 / FR-ON-08: HyperVerge photographs a government ID and a face. Declared
+         here because the SDK's flow is the only camera use in the app, and the privacy
+         declaration already accounts for it (`WN-127`). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Awesome Notifications: exact alarms for scheduled notifications (Android 12+) -->

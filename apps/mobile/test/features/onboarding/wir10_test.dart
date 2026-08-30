@@ -172,20 +172,26 @@ void main() {
     });
   });
 
-  group('WIR10-T02 — R-04: capture still refuses, and says so', () {
-    test(
-      'the SDK reports itself unavailable even when the server is configured',
-      () async {
-        final HttpIdCaptureSdk sdk = HttpIdCaptureSdk(
-          shellLike(_Adapter(body: configured)),
-        );
-        await sdk.startAttempt(IdCaptureSide.front);
-        // The server holds credentials; nothing on the device consumes them. A shutter that
-        // cannot take a photo has the user conclude the app is broken rather than unfinished.
-        expect(sdk.isProviderConfigured, isTrue);
-        expect(sdk.isAvailable, isFalse);
-      },
-    );
+  // **The refusal test, become the wiring test** (`WN-127`). The build order's second
+  // sequencing rule requires exactly this — "a refusing seam is deleted only when its
+  // replacement is tested against the real route; the refusal test becomes the wiring test,
+  // it is never simply removed". What it asserted was true while no native SDK existed, and
+  // asserting it now would pin `R-04` open after the thing it recorded had gone.
+  group('WIR10-T02 — capture runs, and refuses only when it must', () {
+    test('a configured server makes the provider available', () async {
+      final HttpIdCaptureSdk sdk = HttpIdCaptureSdk(
+        shellLike(_Adapter(body: configured)),
+      );
+      await sdk.startAttempt(IdCaptureSide.front);
+      expect(sdk.isProviderConfigured, isTrue);
+      expect(
+        sdk.isAvailable,
+        isTrue,
+        reason:
+            'the server mints tokens and `hyperkyc_flutter` now consumes them; `R-04` was '
+            'recorded as a missing licence and was never one',
+      );
+    });
 
     test('capture throws rather than fabricating an outcome', () async {
       // Returning a fabricated outcome would let an unverified user through identity

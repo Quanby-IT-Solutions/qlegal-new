@@ -88,6 +88,11 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<!-- INT-03 / FR-ON-08. Shown verbatim in the iOS permission prompt, so it says what
+	     the camera is for rather than that one is wanted: App Review rejects a bare
+	     "needs camera access", and so should a user. -->
+	<key>NSCameraUsageDescription</key>
+	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

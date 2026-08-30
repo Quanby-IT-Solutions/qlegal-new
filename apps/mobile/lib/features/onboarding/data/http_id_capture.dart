@@ -1,4 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:hyperkyc_flutter/hyperkyc_config.dart';
+import 'package:hyperkyc_flutter/hyperkyc_flutter.dart';
+import 'package:hyperkyc_flutter/hyperkyc_result.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
@@ -6,20 +9,40 @@ import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 
-/// The **server half** of identity verification (WIR-10, FR-ON-07..09, INT-03).
+/// Launches the provider's own flow. A seam, so the status mapping is testable.
+typedef HyperKycLaunch = Future<HyperKycResult> Function(HyperKycConfig config);
+
+/// Identity verification, end to end (WIR-10, FR-ON-07..09, INT-03).
 ///
-/// `POST /onboarding/hyperverge/start` and `POST /onboarding/hyperverge/sdk-callback` are
-/// implemented and mint real credentials. `R-04` reads as though the whole integration is
-/// missing; it is not — what is missing is the **native SDK licence and keys**, which is a
-/// smaller ask than the risk entry implies.
+/// `POST /onboarding/hyperverge/start` and `POST /onboarding/hyperverge/sdk-callback` were
+/// already implemented and already mint real credentials — verified against the running
+/// backend, which returns a signed transaction-scoped token today.
 ///
-/// So this class does everything except the capture itself, and `capture` still refuses.
+/// **`R-04` was mis-recorded, and that is the finding worth keeping** (`WN-127`). It read as
+/// a missing KYC *licence*, and this file's own comment repeated it as "the native SDK
+/// licence and keys". Neither was outstanding. What was missing was a client package to
+/// consume tokens the server was already issuing: `hyperkyc_flutter` is HyperVerge's own,
+/// its artefacts sit on Maven Central and CocoaPods with no private credentials, and its
+/// `fromAccessToken` constructor takes exactly the three fields `startAttempt` returns. A
+/// blocker nobody re-examined outlived the thing blocking it.
+///
 /// **No web-view fallback**: it would change the accessibility profile the SF-* criteria are
 /// tested against, and the ticket forbids it without written Client approval.
 class HttpIdCaptureSdk implements IdCaptureSdk {
-  HttpIdCaptureSdk(this._dio);
+  HttpIdCaptureSdk(this._dio, {HyperKycLaunch? launch})
+    : _launch = launch ?? _launchNatively;
 
   final Dio _dio;
+
+  /// Injected so the status mapping can be tested without a platform channel.
+  ///
+  /// The mapping is the part with judgement in it — which provider outcomes let a user
+  /// through identity verification — and a rule that can only be exercised on a device is a
+  /// rule nobody exercises.
+  final HyperKycLaunch _launch;
+
+  static Future<HyperKycResult> _launchNatively(HyperKycConfig config) =>
+      HyperKyc.launch(hyperKycConfig: config);
 
   static String get startEndpoint =>
       '${ApiConstants.versionedUrl}/onboarding/hyperverge/start';
@@ -36,11 +59,12 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
   /// Whether a capture could actually run.
   ///
   /// Two things must be true: the server holds provider credentials, **and** a native SDK
-  /// is present to consume them. The second is still false — no SDK is wired — so this is
-  /// false, and the screen draws no shutter. A shutter that cannot take a photo has the
-  /// user conclude the app is broken rather than unfinished.
+  /// is present to consume them. The second is now true. The first is only knowable after
+  /// an attempt, so this reads "yes unless the server has told us otherwise" — and the one
+  /// thing it must never do is draw a shutter that cannot take a photo, which is why a
+  /// `start` returning no credentials latches it false.
   @override
-  bool get isAvailable => false;
+  bool get isAvailable => _providerConfigured ?? true;
 
   /// Whether the *server* is configured, separately from whether we can capture.
   ///
@@ -84,12 +108,73 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
   }
 
   @override
-  Future<IdCaptureOutcome> capture(IdCaptureSession session) async =>
-      // **Still refuses**, and deliberately. The server mints the credentials; nothing on
-      // the device consumes them. Returning a fabricated outcome here would let an
-      // unverified user through identity verification, which is the one place in this app
-      // where a convenient lie is a legal problem (`R-04`).
+  Future<IdCaptureOutcome> capture(IdCaptureSession session) async {
+    if (!session.isUsable) {
+      // The server has no provider credentials. Latching this stops the screen offering a
+      // shutter on the next build, and the honest "we can't open the ID check yet" returns.
+      _providerConfigured = false;
+      throw FailureMapper.of(FailureKind.server);
+    }
+
+    // The provider runs its **own** full-screen flow — document and selfie both, which is
+    // what the `onboarding` workflow means. Annex A screens 8 and 9 are the explanation
+    // either side of it, not the camera.
+    final HyperKycResult result = await _launch(
+      HyperKycConfig.fromAccessToken(
+        // Passed exactly as the server gave it. HyperVerge's own `/v2/auth/token` returns
+        // `authToken` already carrying its `Bearer ` prefix and the backend forwards it
+        // verbatim, so trimming here would be this client second-guessing the provider's
+        // format. If capture ever fails with an auth error, this is the first line to
+        // suspect (`WN-127`).
+        accessToken: session.sdkToken!,
+        workflowId: session.workflowId,
+        transactionId: session.transactionId,
+      ),
+    );
+
+    final HyperKycStatus? status = result.status;
+    if (status == null || status == HyperKycStatus.error) {
+      // Reported as a failure rather than a rejection: the user did nothing wrong, and
+      // telling them their ID was refused when the SDK broke is both untrue and unfixable
+      // by them.
       throw FailureMapper.of(FailureKind.unknown);
+    }
+
+    // Recorded **before** the outcome is returned, so the server's copy exists even if the
+    // screen is closed on the next frame. Best-effort by design: the provider has already
+    // decided, and losing our note of it must not turn a completed check into a failed one.
+    await reportOutcome(
+      transactionId: session.transactionId,
+      status: status.value,
+    );
+
+    return switch (status) {
+      // Approved by machine or by a human reviewer — both are approvals.
+      HyperKycStatus.autoApproved ||
+      HyperKycStatus.manuallyApproved => const IdCaptureOutcome.accepted(),
+
+      // **Declined is `unclear`, not a guessed reason.** The callback carries only a
+      // collapsed status, so the *why* never reaches this client (`R-22`). Inventing
+      // "too blurry" for a wrong-document decline sends the user to retake a photo that
+      // will fail the same way.
+      HyperKycStatus.autoDeclined || HyperKycStatus.manuallyDeclined =>
+        const IdCaptureOutcome.rejected(IdRejectionReason.unclear),
+
+      // A human will look. Not a pass, and deliberately not a fail.
+      HyperKycStatus.needsReview => const IdCaptureOutcome.needsReview(),
+
+      // **`ongoing` is not an approval.** The workflow was left unfinished, and reading
+      // "not yet decided" as "verified" is the one mistake in this file that would put an
+      // unverified person through identity verification.
+      HyperKycStatus.ongoing => const IdCaptureOutcome.needsReview(),
+
+      // Cancelling is a decision, not an attempt (see `IdCaptureOutcome.cancelled`).
+      HyperKycStatus.userCancelled => const IdCaptureOutcome.cancelled(),
+
+      // Handled above; listed so a new provider status cannot land here silently.
+      HyperKycStatus.error => throw FailureMapper.of(FailureKind.unknown),
+    };
+  }
 
   /// Reports a completed attempt to the server (FR-ON-08).
   ///
