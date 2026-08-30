@@ -9,6 +9,19 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+} from "../shared/schemas.js"
+
+export {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+}
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -86,6 +99,10 @@ export const DocumentReviewRequestSchema = z.object({
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -120,6 +137,9 @@ export const CreateDocumentReviewRequestSchema = z.object({
 		.max(10),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
 	proposedSlots: z.array(z.string()).max(3).optional().default([]),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
 })
 
 export const DocumentReviewRequestIdSchema = z.object({

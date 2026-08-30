@@ -15,6 +15,7 @@ import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import type { NotaryDirectoryEntry, SigningMode, UserProfile } from "@repo/contracts"
+import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
@@ -39,6 +40,7 @@ import {
 	resolveUploadedDocumentType,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 
@@ -162,6 +164,9 @@ export function PrincipalUploadDocumentForm({
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
@@ -204,6 +209,7 @@ export function PrincipalUploadDocumentForm({
 					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
+				expectedSessionSignerCount,
 			})
 			toast.success(
 				isFirmClient
@@ -376,6 +382,11 @@ export function PrincipalUploadDocumentForm({
 							/>
 						</div>
 					)}
+					<ExpectedSessionSignerCountField
+						value={expectedSessionSignerCount}
+						onChange={setExpectedSessionSignerCount}
+						disabled={isFirmClient && !notary}
+					/>
 				</section>
 			</div>
 			<div

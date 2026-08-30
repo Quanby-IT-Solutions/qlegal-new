@@ -296,6 +296,7 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1280,6 +1281,7 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
 				canStart: true,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2313,6 +2315,7 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteNotes: row.quoteNotes,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2791,6 +2794,7 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

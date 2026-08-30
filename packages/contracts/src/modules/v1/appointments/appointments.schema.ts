@@ -8,6 +8,8 @@ import {
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	BoundedJsonRecordSchema,
+	ExpectedSessionSignerCountSchema,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
 	TimestampFields,
@@ -98,6 +100,10 @@ export const AppointmentSchema = z.object({
 	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
 	/** Present when this appointment was paid using saved credit from a cancelled booking. */
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
 	...TimestampFields,
 })
 
@@ -128,6 +134,9 @@ export const CreateAppointmentSchema = z.object({
 		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).max(128).optional(),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
 })
 
 export const AppointmentIdSchema = z.object({

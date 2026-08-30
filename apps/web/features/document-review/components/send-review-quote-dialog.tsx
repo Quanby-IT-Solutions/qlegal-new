@@ -32,6 +32,7 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { DocumentReviewQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
 import {
@@ -372,6 +373,12 @@ export function SendReviewQuoteDialog({
 									})}
 								</div>
 							</section>
+
+							<DocumentReviewQreditEstimate
+								reviewRequestId={request.id}
+								expectedSessionSignerCount={request.expectedSessionSignerCount}
+								enabled={open}
+							/>
 
 							{requireSlots ? (
 								<QuoteAvailabilitySlotsFields

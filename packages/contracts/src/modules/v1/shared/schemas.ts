@@ -1,5 +1,16 @@
 import { z } from "zod"
 
+/** Client-declared session signers (includes ENP + principal + co-signers). */
+export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
+
+export const ExpectedSessionSignerCountSchema = z
+	.number()
+	.int()
+	.min(EXPECTED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
 /** `YYYY-MM-DD` calendar date string pattern */
 export const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
 

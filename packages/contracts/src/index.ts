@@ -269,6 +269,10 @@ export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"

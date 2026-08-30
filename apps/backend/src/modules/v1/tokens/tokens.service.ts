@@ -17,6 +17,8 @@ import {
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
@@ -54,11 +56,13 @@ import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-set
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
+	estimateSessionTokenCharge,
 	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
@@ -896,6 +900,8 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -904,26 +910,120 @@ export class TokensService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP or client can view session token charges",
-			})
+			const canAct =
+				row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
+			if (!canAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or client can view session token charges",
+				})
+			}
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		const wallet = await this.loadWalletState(ctx.userId)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const actualParticipantCount = computed.summary.livenessTokens
+		const previewParticipantCount = Math.max(declaredCount, actualParticipantCount)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: previewParticipantCount,
+			documentCount: computed.documentCount,
+			sessionMode: row.sessionMode,
+			enpUserId: row.enpUserId,
+		})
+		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
+		const wallet = await this.loadWalletState(walletUserId)
+
 		return {
 			appointmentId,
-			livenessTokens: computed.summary.livenessTokens,
-			documentTokens: computed.summary.documentTokens,
-			livekitTokens: computed.summary.livekitTokens,
-			kycTokens: computed.summary.kycTokens,
-			totalTokens: computed.summary.totalTokens,
-			participantCount: computed.summary.payerCount,
-			documentCount: computed.documentCount,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
 			alreadyCharged: computed.alreadyCharged,
+			isEstimate: previewParticipantCount > actualParticipantCount || !computed.alreadyCharged,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
 		}
+	}
+
+	async getDocumentReviewTokenEstimate(
+		ctx: QlegalSessionContext | null,
+		reviewRequestId: string
+	): Promise<SessionTokenChargePreview> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				sessionMode: documentReviewRequests.sessionMode,
+				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
+				status: documentReviewRequests.status,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewRequestId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: "Document review request not found" })
+		}
+
+		const enpUserId = row.enpUserId ?? ctx.userId
+		const canView =
+			ctx.userId === enpUserId ||
+			(row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) ||
+			(row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId)))
+		if (!canView) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can view session Qredit estimates",
+			})
+		}
+
+		const [fileCountRow] = await db
+			.select({ n: count() })
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
+		const documentCount = Number(fileCountRow?.n ?? 0)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			documentCount,
+			sessionMode: row.sessionMode,
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+
+		return {
+			reviewRequestId,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
+			alreadyCharged: false,
+			isEstimate: true,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
+			availableTokens: wallet.availableTokens,
+			tokenDebt: wallet.tokenDebt,
+		}
+	}
+
+	private async userIsCertifiedEnp(userId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.certificateStatus, "certified")))
+			.limit(1)
+		return Boolean(row)
 	}
 
 	/**

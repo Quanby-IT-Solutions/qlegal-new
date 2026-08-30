@@ -118,6 +118,131 @@ export function buildSessionTokenDebits(input: {
 	return debits
 }
 
+/**
+ * Build session debits from a declared participant count (includes ENP + all signers).
+ * Used for pre-session Qredit estimates before guest users are registered.
+ */
+export function buildSessionTokenDebitsFromParticipantCount(input: {
+	enpUserId: string
+	participantCount: number
+	documentCount: number
+}): SessionTokenDebit[] {
+	const enpId = input.enpUserId.trim()
+	if (!enpId) return []
+
+	const participantCount = Math.max(0, Math.floor(input.participantCount))
+	const docs = Math.max(0, Math.floor(input.documentCount))
+	const debits: SessionTokenDebit[] = []
+
+	if (participantCount > 0) {
+		debits.push({
+			userId: enpId,
+			entryType: "session_liveness",
+			amountTokens: participantCount,
+		})
+		debits.push({
+			userId: enpId,
+			entryType: "session_livekit",
+			amountTokens: participantCount,
+		})
+	}
+	if (docs > 0) {
+		debits.push({
+			userId: enpId,
+			entryType: "session_documents",
+			amountTokens: docs,
+		})
+	}
+	debits.push({
+		userId: enpId,
+		entryType: "session_kyc",
+		amountTokens: 1,
+	})
+
+	return debits
+}
+
+export type SessionTokenChargeEstimateInput = {
+	expectedSessionSignerCount: number
+	documentCount: number
+	sessionMode: "remote" | "in_person" | "hybrid"
+	enpUserId: string
+}
+
+export type SessionTokenChargeEstimate = {
+	expectedSessionSignerCount: number
+	participantCount: number
+	documentCount: number
+	livenessTokens: number
+	documentTokens: number
+	livekitTokens: number
+	kycTokens: number
+	totalTokens: number
+	breakdown: { label: string; tokens: number }[]
+	meetingTimeNote: string | null
+}
+
+/** Pre-session Qredit estimate from client-declared signer count (ENP included). */
+export function estimateSessionTokenCharge(
+	input: SessionTokenChargeEstimateInput
+): SessionTokenChargeEstimate {
+	const expectedSessionSignerCount = Math.max(
+		2,
+		Math.floor(Number(input.expectedSessionSignerCount) || 2)
+	)
+	const documentCount = Math.max(0, Math.floor(Number(input.documentCount) || 0))
+	const participantCount = expectedSessionSignerCount
+
+	const debits = buildSessionTokenDebitsFromParticipantCount({
+		enpUserId: input.enpUserId,
+		participantCount,
+		documentCount,
+	})
+	const summary = summarizeSessionTokenDebits(debits)
+
+	const breakdown: { label: string; tokens: number }[] = []
+	if (summary.livenessTokens > 0) {
+		breakdown.push({
+			label: `Session liveness (${participantCount} participant${participantCount === 1 ? "" : "s"})`,
+			tokens: summary.livenessTokens,
+		})
+	}
+	if (summary.livekitTokens > 0) {
+		breakdown.push({
+			label: `LiveKit (${participantCount} participant${participantCount === 1 ? "" : "s"})`,
+			tokens: summary.livekitTokens,
+		})
+	}
+	if (summary.documentTokens > 0) {
+		breakdown.push({
+			label: `Documents (${documentCount} document${documentCount === 1 ? "" : "s"})`,
+			tokens: summary.documentTokens,
+		})
+	}
+	if (summary.kycTokens > 0) {
+		breakdown.push({ label: "Session KYC", tokens: summary.kycTokens })
+	}
+
+	const isRen =
+		input.sessionMode !== "in_person"
+	const meetingTimeNote = isRen
+		? `+${REN_MEETING_TOKEN_PER_BLOCK} Qredit per 30 minutes during the session (not included above).`
+		: null
+
+	return {
+		expectedSessionSignerCount,
+		participantCount,
+		documentCount,
+		livenessTokens: summary.livenessTokens,
+		documentTokens: summary.documentTokens,
+		livekitTokens: summary.livekitTokens,
+		kycTokens: summary.kycTokens,
+		totalTokens: summary.totalTokens,
+		breakdown,
+		meetingTimeNote,
+	}
+}
+
 /** REN meetings: 1 ENP token per 30-minute block. */
 export const REN_MEETING_TOKEN_BLOCK_MS = 30 * 60_000
 export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const

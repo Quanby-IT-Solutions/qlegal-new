@@ -2,6 +2,8 @@ import {
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
+	buildSessionTokenDebitsFromParticipantCount,
+	estimateSessionTokenCharge,
 	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
@@ -151,6 +153,79 @@ describe("session token charge formula (ENP-only payer)", () => {
 			kycTokens: 0,
 			totalTokens: 0,
 			payerCount: 0,
+		})
+	})
+})
+
+describe("estimateSessionTokenCharge", () => {
+	it("estimates platform tokens for default two signers and one document", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate).toMatchObject({
+			expectedSessionSignerCount: 2,
+			participantCount: 2,
+			documentCount: 1,
+			livenessTokens: 2,
+			livekitTokens: 2,
+			documentTokens: 1,
+			kycTokens: 1,
+			totalTokens: 6,
+			meetingTimeNote: null,
+		})
+		expect(estimate.breakdown).toEqual([
+			{ label: "Session liveness (2 participants)", tokens: 2 },
+			{ label: "LiveKit (2 participants)", tokens: 2 },
+			{ label: "Documents (1 document)", tokens: 1 },
+			{ label: "Session KYC", tokens: 1 },
+		])
+	})
+
+	it("scales liveness and LiveKit with declared signer count", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 4,
+			documentCount: 2,
+			sessionMode: "remote",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(11)
+		expect(estimate.participantCount).toBe(4)
+		expect(estimate.meetingTimeNote).toContain("+1 Qredit per 30 minutes")
+	})
+
+	it("floors invalid signer counts to minimum of two", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 0,
+			documentCount: 1,
+			sessionMode: "hybrid",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.expectedSessionSignerCount).toBe(2)
+		expect(estimate.participantCount).toBe(2)
+	})
+})
+
+describe("buildSessionTokenDebitsFromParticipantCount", () => {
+	it("maps participant count directly without synthesizing witness user ids", () => {
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: "enp-1",
+			participantCount: 4,
+			documentCount: 3,
+		})
+
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 4,
+			documentTokens: 3,
+			livekitTokens: 4,
+			kycTokens: 1,
+			totalTokens: 12,
+			payerCount: 1,
 		})
 	})
 })

@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import type { UserProfile } from "@repo/contracts"
+import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -17,6 +18,7 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	DocumentsUploadStep,
@@ -76,6 +78,9 @@ export function AppointmentRequestForm({
 	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
 	const createAppointment = useCreateAppointmentMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -111,6 +116,7 @@ export function AppointmentRequestForm({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
 				})),
+				expectedSessionSignerCount,
 			},
 			{
 				onSuccess: () => onSubmitted(),
@@ -232,6 +238,11 @@ export function AppointmentRequestForm({
 							onUploadingChange={setDocsUploading}
 						/>
 					</div>
+
+					<ExpectedSessionSignerCountField
+						value={expectedSessionSignerCount}
+						onChange={setExpectedSessionSignerCount}
+					/>
 
 					{createAppointment.isError && (
 						<p className="text-destructive text-xs">

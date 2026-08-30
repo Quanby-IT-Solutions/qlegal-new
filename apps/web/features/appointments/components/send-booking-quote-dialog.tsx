@@ -49,6 +49,7 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -405,6 +406,14 @@ export function SendBookingQuoteDialog({
 									placeholder="Any clarifications about acts or fees…"
 								/>
 							</div>
+
+							{appointment ? (
+								<AppointmentQreditEstimate
+									appointmentId={appointment.id}
+									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
+									enabled={open}
+								/>
+							) : null}
 
 							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
 						</form>

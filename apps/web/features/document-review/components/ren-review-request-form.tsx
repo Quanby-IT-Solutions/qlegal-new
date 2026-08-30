@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
+import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -29,6 +30,7 @@ import {
 	resolveUploadedDocumentType,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
@@ -65,6 +67,9 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
 
 	React.useEffect(() => {
 		if (!sessionModeOptions.some(option => option.value === sessionMode)) {
@@ -101,6 +106,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
+				expectedSessionSignerCount,
 			})
 			toast.success("Document sent for review")
 			onSubmitted?.()
@@ -179,6 +185,11 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							onUploadingChange={setDocsUploading}
 						/>
 					</div>
+
+					<ExpectedSessionSignerCountField
+						value={expectedSessionSignerCount}
+						onChange={setExpectedSessionSignerCount}
+					/>
 
 					<div className="flex justify-end gap-2 pt-2">
 						<Button type="button" variant="outline" onClick={onCancel}>

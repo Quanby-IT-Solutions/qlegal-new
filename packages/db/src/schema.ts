@@ -2133,6 +2133,11 @@ export const appointments = createTable(
 		enbSigningCompletedAt: t.timestamp("enb_signing_completed_at"),
 		/** IEN ENB: witness signing-link emails sent after principal ENB entries are signed. */
 		enbWitnessInvitesSentAt: t.timestamp("enb_witness_invites_sent_at"),
+		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t
+			.integer("expected_session_signer_count")
+			.notNull()
+			.default(2),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2877,6 +2882,11 @@ export const documentReviewRequests = createTable(
 		activeQuicksignProjectId: t
 			.text("active_quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t
+			.integer("expected_session_signer_count")
+			.notNull()
+			.default(2),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
