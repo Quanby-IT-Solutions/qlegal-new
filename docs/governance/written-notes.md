@@ -5240,3 +5240,55 @@ handset the second person is a first-time user even though the device is not —
 the same point about the sign-in entry. They arrive at screen 3 rather than screen 1 and lose
 the introduction they might have wanted. That is the cost of the only signal available, and
 it is recorded rather than hidden.
+
+---
+
+## WN-113 — the test that spans the screen and the router
+
+Three defects have had one shape: **a control navigates, and the redirect undoes it in the
+same frame.** `WN-083` (Annex A screen 1's sign-in entry, and every auth route behind it),
+`WN-089` (`/login/code`), `WN-111` ("Sign Up"). Each was found by a person tapping something
+and saying nothing happened. **None was found by a test**, and each time the screen's own tests
+were green.
+
+They could not have been. A widget test pumps a screen and asserts its callback fired; the
+callback calls `go`; the router's redirect runs somewhere else entirely. Both halves are
+covered and the seam between them is not — the same gap `WN-094` and `WN-103` fell through.
+
+`NAV1-T24..T26` is that seam, written as a table: **a control someone can press, the state
+they are in when they press it, and where they must end up.** A row that fails is a button that
+looks alive and is not.
+
+### It was checked by breaking things, not by passing
+
+A gate is worth what it catches, so both rule-level defects were reintroduced and the table
+was watched to see what it said:
+
+Removing `loginCode` from `isAuthRoute` (`WN-089`):
+
+```
+"Email me a sign-in code" goes to /login/code and the rules send it to /login — the tap does nothing
+```
+
+Removing rule 1's `if (onAuthRoute) return allow` (`WN-083`) — three rows at once, including
+one nothing else guards:
+
+```
+"Sign in" goes to /login and the rules send it to /onboarding/welcome — the tap does nothing
+"Sign in instead" goes to /login and the rules send it to /onboarding/welcome — the tap does nothing
+```
+
+That second row is ONB-5 AC 3's duplicate routing. It had exactly one thing standing between
+it and silently breaking, and that thing was a comment.
+
+### What it still does not cover
+
+`WN-111`'s fix lives in the *screen* — clearing the device flag before navigating — so the
+table asserts the state after that reset and would not notice the reset being removed.
+`sign_up_entry_test.dart` covers the ordering instead. **A table of destinations cannot check
+the state a screen sets up before it departs**, and the two tests are complementary rather than
+overlapping.
+
+The rows are also hand-written, so a control added tomorrow is not covered until someone adds
+it. That is the honest limit of this shape: it makes the seam *testable* and it does not make
+it *automatic*.
