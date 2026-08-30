@@ -4,6 +4,7 @@ import 'package:hyperkyc_flutter/hyperkyc_flutter.dart';
 import 'package:hyperkyc_flutter/hyperkyc_result.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
@@ -43,6 +44,20 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
 
   static Future<HyperKycResult> _launchNatively(HyperKycConfig config) =>
       HyperKyc.launch(hyperKycConfig: config);
+
+  /// Launches, and makes a throw as legible as a returned error.
+  ///
+  /// A `PlatformException` from the channel maps to the same `FailureKind.unknown` as a
+  /// returned `error` status, so without this the two are indistinguishable on the one
+  /// screen where knowing which is everything (`WN-129`).
+  Future<HyperKycResult> _launchOrReport(HyperKycConfig config) async {
+    try {
+      return await _launch(config);
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[kyc] launch threw before any verdict: $error');
+      rethrow;
+    }
+  }
 
   static String get startEndpoint =>
       '${ApiConstants.versionedUrl}/onboarding/hyperverge/start';
@@ -119,7 +134,7 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
     // The provider runs its **own** full-screen flow — document and selfie both, which is
     // what the `onboarding` workflow means. Annex A screens 8 and 9 are the explanation
     // either side of it, not the camera.
-    final HyperKycResult result = await _launch(
+    final HyperKycResult result = await _launchOrReport(
       HyperKycConfig.fromAccessToken(
         // Passed exactly as the server gave it. HyperVerge's own `/v2/auth/token` returns
         // `authToken` already carrying its `Bearer ` prefix and the backend forwards it
@@ -134,10 +149,32 @@ class HttpIdCaptureSdk implements IdCaptureSdk {
 
     final HyperKycStatus? status = result.status;
     if (status == null || status == HyperKycStatus.error) {
+      // **The provider's own diagnosis, or this is unfixable** (`WN-129`).
+      //
+      // `HyperKycResult` carries `errorCode`, `errorMessage` and `latestModule`, and the
+      // first version of this method dropped all three — so a failed verification reached
+      // the user as "something went wrong, reference QL90" and reached the developer as
+      // exactly the same thing. There was nothing to act on. An integration whose failures
+      // are indistinguishable from one another cannot be debugged, only guessed at.
+      QDiagnostics.debugPrint(
+        '[kyc] no verdict: status=${status?.value ?? 'none'} '
+        'code=${result.errorCode} module=${result.latestModule} '
+        'message=${result.errorMessage}',
+      );
+
       // Reported as a failure rather than a rejection: the user did nothing wrong, and
       // telling them their ID was refused when the SDK broke is both untrue and unfixable
       // by them.
-      throw FailureMapper.of(FailureKind.unknown);
+      //
+      // The provider's numeric code travels in `serverCode` — code-shaped, so it survives
+      // the PII filter that field exists for, and branchable if a particular failure ever
+      // deserves its own recovery.
+      throw FailureMapper.of(
+        FailureKind.unknown,
+        serverCode: result.errorCode == null
+            ? null
+            : 'hyperkyc_${result.errorCode}',
+      );
     }
 
     // Recorded **before** the outcome is returned, so the server's copy exists even if the

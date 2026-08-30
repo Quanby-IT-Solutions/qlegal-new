@@ -164,6 +164,30 @@ void main() {
       );
     });
 
+    test("the provider's own error code survives to be acted on", () async {
+      // `WN-129`: the first version dropped errorCode, errorMessage and latestModule, so a
+      // failed verification reached the user as "reference QL90" and reached the developer
+      // as exactly the same thing. Code-shaped, so it passes the filter `serverCode` exists
+      // for and can never carry a provider message naming a person.
+      final HttpIdCaptureSdk sdk = sdkThat(
+        HyperKycResult(status: HyperKycStatus.error, errorCode: 101),
+      );
+
+      await expectLater(
+        run(sdk),
+        throwsA(
+          isA<QFailure>()
+              .having((QFailure f) => f.kind, 'kind', FailureKind.unknown)
+              .having(
+                (QFailure f) => f.serverCode,
+                'serverCode',
+                'hyperkyc_101',
+              ),
+        ),
+      );
+      expect(QFailure.isCodeShaped('hyperkyc_101'), isTrue);
+    });
+
     test('an SDK error is a failure, not a rejected ID', () async {
       // Telling a user their ID was refused when the SDK broke is untrue, and nothing they
       // do can fix it.

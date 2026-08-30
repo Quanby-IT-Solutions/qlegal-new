@@ -5969,3 +5969,39 @@ carry rather than have every screen guess at.
 
 **Five of nine poses are now delivered.** Four remain: `sent`, `headTurn`, `celebration`
 and `neutral` — the last of which NAV-1 uses for home and empty states.
+
+## WN-129 — A verification failure that said nothing to anyone
+
+Reported from a device: "something went wrong on the verification, reference QL90". `QL90`
+is `FailureKind.unknown`, and in `capture` it means one of two things — the SDK returned an
+`error` status, or it threw before returning a status at all.
+
+**Both arrived indistinguishable, and both discarded the only evidence there was.**
+`HyperKycResult` carries `errorCode`, `errorMessage` and `latestModule`; `WN-127`'s
+implementation read `status` and dropped the rest. So the failure reached the user as
+"reference QL90" and reached the developer as precisely the same string. An integration
+whose failures are all the same failure cannot be debugged, only guessed at — and guessing
+at a closed-source SDK across a device boundary is how a day disappears.
+
+The provider's diagnosis is now logged through `QDiagnostics` — debug-only, the same seam
+OBS-1's analytics sink uses — and a throw is logged separately from a returned error, since
+those have different causes and different owners. The numeric code also travels in
+`serverCode` as `hyperkyc_<n>`: code-shaped by construction, so it passes the PII filter that
+field exists for (`WN-123`) and can be branched on if a particular failure ever earns its own
+recovery.
+
+**Deliberately not guessed at.** Three causes are live and the log line separates them:
+
+1. **The token may be web-scoped.** The backend's own client calls its endpoint "HyperVerge
+   **Web SDK** auth: POST /v2/auth/token", the callback schema documents "raw status from
+   HyperVerge **Web SDK** callback", and `start` answers `sdkVersion: 10.3.0` — the web SDK's
+   version line. The client links the **native** SDK (Android 3.2.0, iOS 1.8.0). If a
+   web-scoped token is not valid for the native SDK, the fix is the backend's and no client
+   change reaches it.
+2. **The `Bearer ` prefix**, passed through verbatim by `WN-127`'s deliberate choice.
+3. **Something ordinary** — Android runtime camera permission, or `workflow_onboarding` not
+   matching a workflow configured in the provider's dashboard.
+
+Changing the token handling on a hunch would have swapped one silent failure for another and
+returned a different reference code, which is why the diagnostic landed first and alone.
+`WN-125` is the same lesson from the other end: the fix that cannot fail teaches nothing.
