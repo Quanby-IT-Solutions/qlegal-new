@@ -5435,3 +5435,42 @@ half `WN-083` fixed and the same half its own fix then broke.
 `NAV1-T27` is the other half: signing in must move you off `/login`, a code must move you off
 `/login/code`, and the way in must still be reachable before that. **A destination is not a
 place you can only arrive at.**
+
+---
+
+## WN-118 — what can be checked exhaustively, and what cannot
+
+`WN-117` was caught by `NAV1-T24..T27`, a table of controls somebody thought to write down —
+and it was **missed** by that same table two hours earlier, because every row asked whether a
+user can get *to* a screen and none asked whether they can get *away*. That is a poor
+foundation for a class of defect now at four instances (`WN-083`, `WN-089`, `WN-111`,
+`WN-117`), so the obvious next move was to replace the list with a property.
+
+`NAV1-T28` is that property, over **every** published route × every auth state: follow the
+redirects and you must stop, and a route the rules send you to must not itself redirect. No
+cycles, and placement is idempotent.
+
+### It does not catch the thing it was written for, and that is the finding
+
+Reintroducing `WN-117` — removing the session test from rule 1's allowance — leaves
+`NAV1-T28` **passing**. The contract table fails, as it should.
+
+The reason is worth keeping. In all four defects the loop does not run through the rules; it
+runs through a **person**. `/login` settles perfectly well — it just settles on `/login` when
+the user has already signed in, or Welcome settles on Welcome when the user has just asked for
+sign-in. Nothing cycles. The rules place the user exactly where they say, and where they say
+is wrong.
+
+**A property can prove the rules are consistent. It cannot know where a user meant to go.**
+That is intent, it lives in the controls a screen offers, and it has to be written down by
+someone who knows what the button is for.
+
+So both stay, with the division stated rather than implied:
+
+* `NAV1-T28` — exhaustive over routes, checks the invariant, needs no maintenance, and would
+  catch a redirect loop the day one is introduced.
+* `NAV1-T24..T27` — hand-written, covers intent, and is the only one that has ever caught
+  anything in this class. **A control added tomorrow is uncovered until someone adds a row.**
+
+The honest reading is that the table is load-bearing and the property is a safety net, which
+is the opposite of what I expected when I started writing the property.
