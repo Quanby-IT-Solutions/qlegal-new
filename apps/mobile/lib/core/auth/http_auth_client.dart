@@ -55,7 +55,37 @@ class HttpAuthClient implements AuthClient {
       ApiConstants.signIn,
       data: <String, String>{'email': email, 'password': password},
     );
-    return _sessionFrom(response);
+
+    // **Sign-in issues a token, not a session** (`WN-110`).
+    //
+    // `POST /sign-in/email` answers `{redirect, token, user}` — no `session.expiresAt`. This
+    // used to hand that body straight to `_sessionFrom`, whose `_expiry` refuses to invent
+    // an expiry and throws `FailureKind.server`, which the user reads as "something went
+    // wrong on our side". So this path had never once produced a session; nothing called it
+    // until `WN-107` pointed the sign-in screen here.
+    //
+    // The expiry comes from `get-session`, exactly as `refresh` above already asks for it.
+    // FR-AU-04 and SF-23 warn *before* a session ends, and a warning timed from a guessed
+    // expiry is worse than none.
+    final String? token = _header(response, tokenHeader);
+    if (token == null || token.isEmpty) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return _sessionForToken(token);
+  }
+
+  /// Reads the full session for a token the server has just issued.
+  ///
+  /// Shared by sign-in and by the email-verification exchange, which need the same thing:
+  /// a token in hand and no expiry to go with it.
+  Future<Session> _sessionForToken(String token) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      ApiConstants.getSession,
+      options: Options(
+        headers: <String, Object?>{'Authorization': 'Bearer $token'},
+      ),
+    );
+    return _sessionFrom(response, fallbackToken: token);
   }
 
   @override
@@ -87,17 +117,8 @@ class HttpAuthClient implements AuthClient {
   }
 
   @override
-  Future<Session> exchangeEmailVerification(String verificationToken) async {
-    final Response<Object?> response = await _dio.get<Object?>(
-      ApiConstants.getSession,
-      options: Options(
-        headers: <String, Object?>{
-          'Authorization': 'Bearer $verificationToken',
-        },
-      ),
-    );
-    return _sessionFrom(response, fallbackToken: verificationToken);
-  }
+  Future<Session> exchangeEmailVerification(String verificationToken) =>
+      _sessionForToken(verificationToken);
 
   @override
   Future<Session> exchangeGoogleIdToken(String idToken) async {

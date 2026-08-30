@@ -11,10 +11,14 @@ import 'package:mobile/core/shell/failure_mapper.dart';
 
 /// Replies with a stated body, status and headers, recording what was sent.
 class _Adapter implements HttpClientAdapter {
-  _Adapter({this.body = '{}', this.status = 200, this.token});
+  _Adapter({this.body = '{}', this.status = 200, this.token, this.signInBody});
   final String body;
   final int status;
   final String? token;
+
+  /// The sign-in response, when it differs from [body] — which it does on the real server:
+  /// sign-in carries a token and no session, `get-session` carries the expiry (`WN-110`).
+  final String? signInBody;
   final List<RequestOptions> sent = <RequestOptions>[];
 
   @override
@@ -27,8 +31,12 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     sent.add(options);
+    final String payload =
+        signInBody != null && options.path.endsWith('/sign-in/email')
+        ? signInBody!
+        : body;
     return ResponseBody.fromString(
-      body,
+      payload,
       status,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[Headers.jsonContentType],
@@ -41,8 +49,20 @@ class _Adapter implements HttpClientAdapter {
 /// WIR-6 — FR-AU-01..05, SEC-02, INT-02.
 void main() {
   const String issued = 'sess_tok_abcdef123456';
+
+  /// What `GET /auth/get-session` answers — the shape that carries an expiry.
   final String okBody =
       '{"user":{"id":"user-1"},"session":{"expiresAt":"2026-09-30T00:00:00Z"}}';
+
+  /// What `POST /auth/sign-in/email` **actually** answers: a token and a user, and no
+  /// session at all.
+  ///
+  /// This used to be `okBody` too, and that is why `WIR6-T01` passed for months while
+  /// sign-in could not produce a session: the fake server was more generous than the real
+  /// one, so `_expiry` never had to face a body without an expiry (`WN-110`). Transcribed
+  /// from the running backend.
+  final String signInBody =
+      '{"redirect":false,"token":"issued-token","user":{"id":"user-1"}}';
 
   HttpAuthClient clientWith(_Adapter a) =>
       HttpAuthClient(Dio()..httpClientAdapter = a);
@@ -54,13 +74,21 @@ void main() {
     test('the token comes from the header the bearer plugin sets', () async {
       // From the **header**, not the body: a client reading the body would pass in tests
       // and silently fail against the real server.
-      final _Adapter a = _Adapter(body: okBody, token: issued);
+      // Two calls, not one: sign-in issues a token and `get-session` is where the expiry
+      // lives (`WN-110`). FR-AU-04 and SF-23 warn before a session ends, and a warning
+      // timed from a guessed expiry is worse than none.
+      final _Adapter a = _Adapter(
+        body: okBody,
+        signInBody: signInBody,
+        token: issued,
+      );
       final Session s = await clientWith(
         a,
       ).issue(email: 'maria@example.ph', password: 'secret');
       expect(s.accessToken, issued);
       expect(HttpAuthClient.tokenHeader, 'set-auth-token');
-      expect(a.sent.single.path, ApiConstants.signIn);
+      expect(a.sent.first.path, ApiConstants.signIn);
+      expect(a.sent.last.path, ApiConstants.getSession);
     });
 
     test('a 2xx with no token is not a session', () async {
@@ -68,7 +96,7 @@ void main() {
       // request failing with no explanation.
       await expectLater(
         clientWith(
-          _Adapter(body: okBody),
+          _Adapter(body: okBody, signInBody: signInBody),
         ).issue(email: 'maria@example.ph', password: 'secret'),
         throwsA(isA<Object>()),
       );

@@ -5097,3 +5097,50 @@ jar**, which is what the app has.
 **Reproduce the client, not the request.** A `200` from a shape the app never sends is not
 evidence about the app. The cheapest correct step — one `-c/-b` flag — was available from the
 beginning and would have skipped two notes and two wrong fixes.
+
+---
+
+## WN-110 — sign-in issues a token, not a session
+
+Reported: *"something went wrong on our side."* That copy is `shellErrorServerTitle`, which
+`FailureMapper` produces for `FailureKind.server` — and the backend log showed no 5xx at all.
+It was not the server. The app produced it.
+
+`HttpAuthClient.issue` posted to `/sign-in/email` and handed the response to `_sessionFrom`.
+The real server answers:
+
+```json
+{ "redirect": false, "token": "…", "user": { … } }
+```
+
+**No `session.expiresAt`.** `_expiry` refuses to invent one — deliberately, because FR-AU-04
+and SF-23 warn *before* a session ends and a warning timed from a guess is worse than none —
+so it threw `FailureKind.server`, which reads to a user as the server being broken.
+
+That path had **never once produced a session**. Nothing called it until `WN-107` pointed the
+sign-in screen at AUTH-1, which is why a two-month-old defect surfaced as a regression from a
+change made yesterday. The expiry comes from `get-session`, exactly as `refresh` above it
+already asks for it; sign-in now exchanges its token the same way, and
+`exchangeEmailVerification` shares the method rather than duplicating it.
+
+### The test that passed all along
+
+`WIR6-T01` asserts sign-in returns a session, and it passed. Its fake server answered sign-in
+with
+
+```json
+{ "user": {…}, "session": { "expiresAt": "…" } }
+```
+
+— a body the real server does not send. **The fake was more generous than the thing it
+stood for**, so `_expiry` was never asked to face the case that actually occurs. The fixture
+now carries both shapes, and the test asserts sign-in makes *two* calls.
+
+This is `WN-109`'s lesson from the other side. There, a verification omitted what the client
+carries; here, a fixture invented what the server sends. Both are the same error: **a test is
+only worth what its imitation of the other side is worth**, and neither imitation had ever
+been checked against the running system.
+
+Every step of the flow has now been exercised against the real backend in the app's exact
+shape — bearer, `Origin`, no cookie — including `onboarding/progress`, sign-out, and sign-in
+again.
