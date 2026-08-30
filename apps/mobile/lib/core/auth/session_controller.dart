@@ -168,6 +168,27 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  /// The server rejected the credential we hold, so the session is over (`WN-124`).
+  ///
+  /// Distinct from [signOut] in the two ways that matter to the user. The return path
+  /// **survives**, because they did not ask for this and are coming back to the screen
+  /// they were on. And the device is **not** purged: SEC-05's purge is the consequence of
+  /// a deliberate sign-out, and wiping a user's drafts because their session timed out
+  /// while they made coffee would destroy work they never chose to abandon. The token
+  /// itself is cleared, so the next launch cannot resurrect a credential the server has
+  /// already refused.
+  ///
+  /// Idempotent. A screen that fires five requests at once gets five 401s back.
+  Future<void> expire() async {
+    if (_status == SessionStatus.expired ||
+        _status == SessionStatus.signedOut) {
+      return;
+    }
+    _session = null;
+    await _store.clear();
+    _set(SessionStatus.expired);
+  }
+
   /// Signs out and purges (FR-AU-05, SEC-05).
   ///
   /// **The local purge runs whether or not the server call succeeds**, and the server call

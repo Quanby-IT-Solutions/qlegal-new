@@ -5683,3 +5683,64 @@ and none needs to. Pretending it could is what cost the real codes.
 lower-case constant, so it would have missed `MFA_REQUIRED`; it now compares case-insensitively.
 
 **Left alone deliberately:** the 401 copy does not vary by cause, and a test asserts it cannot.
+
+## WN-124 — Nothing in the app reacted to a 401
+
+`FailureKind.unauthorized`'s own documentation reads "The session is no longer valid.
+AUTH-1 owns what happens next." Nothing owned it. A repository-wide search for that value
+found three uses: the copy deck, the sign-in screen's wrong-password branch, and one throw
+inside the realtime socket. No handler, no redirect, no sign-out.
+
+**Verified against the running backend**, in the app's exact shape — bearer token, `Origin`,
+no cookie. Sign up, sign out to revoke, then present the same token:
+
+| route | with a revoked token |
+| --- | --- |
+| `GET /profile/me` | `401 UnauthorizedException` |
+| `GET /appointments` | `401 Authentication required` |
+| `GET /onboarding/progress` | `401 Authentication required` |
+
+The router decides on `hasValidSession`, which reads the **locally stored** session. So a
+user whose session had been revoked or had expired stayed inside the signed-in shell, every
+screen failing, and nothing telling them why or sending them to sign in. Worse on the
+document list, which by design turns any error into an empty list (`_safely`, so that one of
+its two sources failing does not take the other down): a dead session read as **"you have no
+documents"** — the app confidently reporting an empty account.
+
+Relaunching did not clear it either. `restore()` reads the vault and believes what it finds,
+so the dead credential came back every launch.
+
+**Fixed** with the shape WIR-7's MFA interceptor already established: an interceptor after
+FND-6's shell, observing the *mapped* failure so the mapping stays the shell's (FR-GEN-05),
+that calls a new `SessionController.expire()`.
+
+`expire()` is deliberately not `signOut()`. The return path **survives**, because the user
+did not ask for this and FR-AU-04's second half is to put them back where they were. The
+device is **not** purged: SEC-05's purge is the consequence of a deliberate sign-out, and
+wiping someone's drafts because their session lapsed while they made coffee would destroy
+work they never chose to abandon. The token alone is cleared, so the next launch cannot
+resurrect a credential the server has already refused.
+
+**No refresh is attempted, and the reason is worth recording.** `renew()` is documented as
+"401 recovery", and against Better Auth's `bearer()` plugin it cannot be: `HttpAuthClient`
+builds its `Session` with `refreshToken: issued` — the refresh token *is* the access token.
+Renewing re-presents the credential the server just rejected. Doubling the requests on a
+dead session to arrive at the same place is not recovery.
+
+**Every `/auth/` route is excluded.** A 401 from sign-in is a wrong password, and the trap
+this guards is a signed-in user re-authenticating, mistyping once, and being signed out by
+their own typo. A 403 is excluded too: `/quicksign` answers `403 "Only ENPs can use
+QuickSign"` to every ordinary client on a perfectly valid session.
+
+**Swept the other authenticated routes while a real token was in hand.** Two 403s are the
+backend being right and the client already coping: `/quicksign` as above, tolerated by
+`_safely`; `/files/uploads` answers `403 "Sub-organization access denied"` to a freshly
+registered client even after `ensure-client`, which is WIR-12's question and not this one's.
+`GET /push/devices` 404s, and the client only ever POSTs there — an artefact of the sweep,
+not a defect.
+
+**Noticed, not acted on:** `POST /auth/sign-up/email` returns `emailVerified: true`
+immediately, and `GET /email/verification/status` agrees. If that is the deployed
+configuration rather than a dev convenience, ONB-6's verification step is asking users for a
+code the server does not require. Worth a decision before release; it is a backend
+configuration question, not a client one.

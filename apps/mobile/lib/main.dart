@@ -6,6 +6,7 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/session_expiry.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -75,6 +76,18 @@ Future<void> main() async {
       connectivityMonitorProvider.overrideWithValue(connectivity),
     ],
   );
+  // **The server's word on the session outranks ours** (`WN-124`).
+  //
+  // Wired here, after the container, for the same reason the connectivity monitor is built
+  // before it: the interceptor needs the controller and the client needs to exist before
+  // the container does. Appended last, so it runs after FND-6's shell and reads a mapped
+  // failure rather than a raw status.
+  dio.interceptors.add(
+    SessionExpiryInterceptor(
+      onExpired: () => container.read(sessionControllerProvider).expire(),
+    ),
+  );
+
   CrashReporter(() => container.read(analyticsServiceProvider)).install();
 
   // **FR-AU-01 — "the app simply opens"** (`WN-119`).
