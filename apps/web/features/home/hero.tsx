@@ -2,33 +2,19 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import dynamic from "next/dynamic"
 import Image from "next/image"
 import Link from "next/link"
-import {
-	CheckmarkCircle02Icon,
-	Mail01Icon,
-	UserAdd01Icon,
-	UserIcon,
-} from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { motion } from "motion/react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
-import {
-	Carousel,
-	CarouselContent,
-	CarouselItem,
-	CarouselNext,
-	CarouselPrevious,
-	type CarouselApi,
-} from "@/core/components/ui/carousel"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { HeroLoginQr } from "@/features/home/components/hero-login-qr"
+import { HeroVisualStage } from "@/features/home/components/hero-visual-stage"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
 	"Supreme Court–aligned workflows",
@@ -36,36 +22,6 @@ const proofPoints = [
 	"Secured and Encrypted Records",
 	"24/7 Access",
 ]
-
-/**
- * Account setup only. The ENP-commission steps that used to live here described a different
- * audience's journey and contradicted the client flow in the "How it works" section.
- */
-const onboardingCards = [
-	{
-		step: "1",
-		icon: UserAdd01Icon,
-		title: "Create your account",
-		image: "/home/onboarding/01-create-account.png",
-	},
-	{
-		step: "2",
-		icon: Mail01Icon,
-		title: "Verify your email",
-		image: "/home/onboarding/02-verify-email.png",
-	},
-	{
-		step: "3",
-		icon: UserIcon,
-		title: "Get started",
-		image: "/home/onboarding/03-get-started.png",
-	},
-]
-
-const HeroCardStack = dynamic(
-	() => import("@/features/home/components/hero-card-stack").then(mod => mod.HeroCardStack),
-	{ ssr: false, loading: () => <div className="min-h-[560px]" aria-hidden /> }
-)
 
 export function Hero({
 	isLoggedIn = false,
@@ -76,8 +32,6 @@ export function Hero({
 	user?: LandingAccountUser | null
 	homeHref?: HomeHref
 }) {
-	const [carouselApi, setCarouselApi] = React.useState<CarouselApi>()
-	const [selectedSlide, setSelectedSlide] = React.useState(0)
 	const [showDesktopStack, setShowDesktopStack] = React.useState(false)
 
 	React.useEffect(() => {
@@ -87,30 +41,6 @@ export function Hero({
 		media.addEventListener("change", sync)
 		return () => media.removeEventListener("change", sync)
 	}, [])
-
-	React.useEffect(() => {
-		if (!carouselApi) return
-
-		const syncSelected = () => setSelectedSlide(carouselApi.selectedScrollSnap())
-		syncSelected()
-		carouselApi.on("select", syncSelected)
-		carouselApi.on("reInit", syncSelected)
-
-		return () => {
-			carouselApi.off("select", syncSelected)
-			carouselApi.off("reInit", syncSelected)
-		}
-	}, [carouselApi])
-
-	React.useEffect(() => {
-		if (!carouselApi) return
-
-		const id = window.setInterval(() => {
-			carouselApi.scrollNext()
-		}, 5000)
-
-		return () => window.clearInterval(id)
-	}, [carouselApi])
 
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
@@ -254,82 +184,9 @@ export function Hero({
 					</ul>
 				</MotionEffect>
 
-				{/* Mobile-first carousel for readability. */}
-				<div className="mt-2 w-full max-w-full min-w-0 lg:hidden">
-					<Carousel
-						setApi={setCarouselApi}
-						opts={{ loop: true }}
-						className="mx-auto w-full max-w-xl min-w-0"
-						aria-label="How onboarding works"
-					>
-						<CarouselContent>
-							{onboardingCards.map(card => (
-								<CarouselItem key={card.step}>
-									<div className="border-primary/35 bg-card shadow-primary/10 ring-primary/15 overflow-hidden rounded-xl border-2 shadow-lg ring-1">
-										<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-4 py-3">
-											<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
-												{card.step}
-											</span>
-											<HugeiconsIcon
-												icon={card.icon}
-												strokeWidth={2}
-												className="text-primary size-4"
-											/>
-											<span className="text-foreground text-sm font-semibold sm:text-base">
-												{card.title}
-											</span>
-										</div>
-										<div className="relative aspect-16/10 w-full overflow-hidden bg-[#f3e8f5]">
-											<Image
-												src={card.image}
-												alt={card.title}
-												fill
-												sizes="(min-width: 640px) 600px, 100vw"
-												className="object-cover object-center"
-											/>
-										</div>
-									</div>
-								</CarouselItem>
-							))}
-						</CarouselContent>
-						<CarouselPrevious
-							className="top-1/2 left-2 -translate-y-1/2"
-							aria-label="Previous onboarding panel"
-						/>
-						<CarouselNext
-							className="top-1/2 right-2 -translate-y-1/2"
-							aria-label="Next onboarding panel"
-						/>
-					</Carousel>
-					<div className="mt-3 flex items-center justify-center gap-2" aria-hidden>
-						{onboardingCards.map((card, index) => (
-							<span
-								key={card.step}
-								className={cn(
-									"bg-primary/25 h-1.5 rounded-full transition-all",
-									selectedSlide === index ? "bg-primary w-6" : "w-2"
-								)}
-							/>
-						))}
-					</div>
-				</div>
+				<HeroVisualStage variant="mobile" className="mt-2 lg:hidden" />
 
-				{/* Desktop visual stack — only mounted at lg+ so the fixed 860px cards
-				    cannot widen the page and clip the headline on phones. */}
-				{showDesktopStack ? (
-					<div className="relative h-[min(78vh,780px)] min-h-[460px] w-full min-w-0 overflow-visible pl-3 lg:pl-6 xl:pl-8 2xl:pl-10" aria-hidden>
-						<motion.div
-							initial={{ opacity: 0, scale: 0.94 }}
-							animate={{ opacity: 1, scale: 1 }}
-							transition={{ duration: 0.7, delay: 0.1 }}
-							className="absolute top-0 left-0 origin-top-left scale-[0.62] xl:scale-[0.78] 2xl:scale-[0.92]"
-						>
-							<div className="pt-4 xl:pt-6">
-								<HeroCardStack />
-							</div>
-						</motion.div>
-					</div>
-				) : null}
+				{showDesktopStack ? <HeroVisualStage variant="desktop" /> : null}
 			</div>
 		</section>
 	)

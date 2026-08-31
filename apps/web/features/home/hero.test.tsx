@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Hero } from "./hero"
+
+vi.mock("@/features/home/components/hero-visual-stage", () => ({
+	HeroVisualStage: () => <div data-testid="hero-visual-stage" />,
+}))
 
 describe("Hero", () => {
 	it("keeps first-viewport headline and primary CTA server-visible", () => {
