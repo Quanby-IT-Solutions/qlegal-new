@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/auth/sign_out_purge.dart';
 import 'package:mobile/core/auth/token_store.dart';
 
@@ -227,6 +228,15 @@ class SessionController extends ChangeNotifier {
     _session = null;
     _returnPath = null;
     _set(SessionStatus.signedOut);
+
+    // **Legible, because the last report could not be read** (`WN-153`). A sign-out that
+    // half-completes looks exactly like one that worked: the dialog closes either way. This
+    // says which, and the `[messages] channel closed` line that follows it says the rest of
+    // the app noticed. Debug-only, through the SEC-03 seam — no identifier, no token.
+    QDiagnostics.debugPrint(
+      '[session] signed out'
+      '${purgeError == null ? '' : ' — purge failed, reporting after'}',
+    );
 
     if (purgeError != null) {
       Error.throwWithStackTrace(purgeError, purgeStack ?? StackTrace.current);
