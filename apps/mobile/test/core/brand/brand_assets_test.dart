@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
@@ -144,6 +146,52 @@ void main() {
               'scripts/design/measure-qee-geometry.py over its bundled .json',
         );
       }
+    });
+
+    testWidgets('the lockup gets its own ground on the dark appearance', (
+      WidgetTester tester,
+    ) async {
+      // **Measured, not judged** (`WN-138`). Sampling every opaque pixel of the delivered
+      // file against the dark surface `#2C0D46`: half the ink is rgb(72,0,96) at 1.15:1
+      // and a fifth rgb(72,0,144) at 1.34:1. WCAG asks 3:1 of a graphic and 4.5:1 of text,
+      // and "QUANBY LEGAL" is text — on dark it all but disappears.
+      //
+      // The artwork is untouched: DES-10 forbids recolouring it and a dark lockup is the
+      // Client's to supply. Only what sits behind it changes.
+      Future<void> pump(ThemeData theme) => tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Center(
+            child: QBrandLockup(
+              height: 28,
+              semantics: QImageSemantics.decorative(),
+            ),
+          ),
+        ),
+      );
+
+      bool hasLightBacking() => find
+          .byType(DecoratedBox)
+          .evaluate()
+          .map((Element e) => (e.widget as DecoratedBox).decoration)
+          .whereType<BoxDecoration>()
+          .any((BoxDecoration d) => d.color == AppPalette.white);
+
+      await pump(AppTheme.light());
+      await tester.pumpAndSettle();
+      expect(
+        hasLightBacking(),
+        isFalse,
+        reason: 'the light appearance is what the file was drawn for',
+      );
+
+      await pump(AppTheme.dark());
+      await tester.pumpAndSettle();
+      expect(
+        hasLightBacking(),
+        isTrue,
+        reason: 'dark ink on a dark surface is the wordmark disappearing',
+      );
     });
 
     test('no Qee asset has been invented (DES-10, open item #13)', () {

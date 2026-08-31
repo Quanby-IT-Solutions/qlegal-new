@@ -59,11 +59,10 @@ void main() {
       expect(AppTheme.dark().colorScheme.surface, AppPalette.deepPurple);
     });
 
-    test('the appearance switch is off until #11 is confirmed', () {
-      // WN-008. Flipping this constant is the whole of the change when the Client
-      // answers; if this test starts failing, the answer arrived — record it in
-      // open-items.md before changing the expectation.
-      expect(darkAppearanceEnabled, isFalse);
+    test('the appearance switch is on, #11 having been confirmed', () {
+      // WN-008, answered on 2026-08-31 (`WN-138`). Flipping the constant was the whole of
+      // the change, exactly as this test's predecessor predicted it would be.
+      expect(darkAppearanceEnabled, isTrue);
     });
   });
 }

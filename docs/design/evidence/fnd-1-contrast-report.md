@@ -38,9 +38,9 @@ The contractual set. Annex A and Annex A-2 are light-only and binding under DES-
 | `royalPurple on lavenderTint` | 12.56:1 | 3.0:1 | nonText | PASS | Icons inside tinted icon wells |
 | `borderSubtle on white` | 1.33:1 | 1.0:1 | decorative | PASS | Decorative divider only — carries no meaning, so SF-06 does not apply (SF-07) |
 
-## Dark appearance — legibility check only, not shipped
+## Dark appearance — shipped, approved 2026-08-31 (WN-138)
 
-Annex E open item **#11** (dark-mode scope) is unconfirmed and no dark design is approved, so the app is pinned to light appearance (`darkAppearanceEnabled`, WN-008). `open-items.md` records that FND-1 owes the legibility check either way; this is it.
+Annex E open item **#11** (dark-mode scope) was confirmed by the product owner on 2026-08-31, so `darkAppearanceEnabled` is now true and this appearance ships (WN-008, answered in WN-138). The check below predates the answer, which is why flipping the flag was the whole of the change. **It covers token pairings only:** it cannot see a screen that sets a colour of its own on a fixed surface (WN-135), nor a supplied image whose ink is dark (WN-138).
 
 | Pairing | Measured | Required | Class | Result | Used for |
 |---|---|---|---|---|---|

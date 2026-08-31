@@ -1,4 +1,7 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 
@@ -84,7 +87,7 @@ class QBrandLockup extends StatelessWidget {
     // FND-3's own API rather than a second classification mechanism here: `wrap` is what
     // every other image in the app goes through, so the lockup is announced by the same
     // rules as everything else.
-    return semantics.wrap(_image());
+    return semantics.wrap(_onItsOwnBackground(context, _image()));
   }
 
   /// Both dimensions are computed from [height] and the file's own recorded ratio.
@@ -105,7 +108,7 @@ class QBrandLockup extends StatelessWidget {
       BrandLockupVariant.markOnly => BrandAssets.markAspectRatio,
     };
 
-    return SizedBox(
+    final Widget image = SizedBox(
       height: height,
       width: height * ratio,
       child: Image.asset(
@@ -114,6 +117,49 @@ class QBrandLockup extends StatelessWidget {
         // Excluded from Flutter's own semantics because this widget has already
         // classified it above; leaving both on produces two nodes for one image.
         excludeFromSemantics: true,
+      ),
+    );
+
+    return image;
+  }
+
+  /// The supplied lockup, on the background it was drawn for (`WN-138`).
+  ///
+  /// **Measured, not judged.** Sampling every opaque pixel of the delivered file against
+  /// the dark surface `#2C0D46`: half the ink is `rgb(72,0,96)` at **1.15:1** and another
+  /// fifth `rgb(72,0,144)` at **1.34:1**. WCAG asks 3:1 of a non-text graphic and 4.5:1 of
+  /// text, and "QUANBY LEGAL" is text. On the dark appearance the wordmark all but
+  /// disappears.
+  ///
+  /// The artwork is **not** altered — DES-10 forbids redrawing or recolouring it, and a
+  /// dark-appearance lockup is the Client's to supply. What changes is what sits behind it:
+  /// the file is placed on the light surface it was drawn against, which is the ordinary
+  /// treatment for a logo with no dark variant and touches not one pixel of it.
+  ///
+  /// Reverts to nothing the day a dark lockup arrives: delete this and pass the variant.
+  static Widget _onItsOwnBackground(BuildContext context, Widget image) {
+    if (Theme.of(context).brightness != Brightness.dark) return image;
+    // **Hugs the artwork.** Both call sites hand this tight constraints — the sign-in
+    // column stretches its children and the dashboard header puts it in an `Expanded` —
+    // so without this the backing paints a white bar the width of the screen. The
+    // alignment is start-relative, which leaves the dashboard header exactly where it was
+    // and lets a centred caller centre the whole chip.
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppPalette.white,
+          borderRadius: AppRadius.smAll,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xxs,
+          ),
+          child: image,
+        ),
       ),
     );
   }

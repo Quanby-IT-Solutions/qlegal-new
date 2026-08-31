@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -234,16 +235,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   // `BrandAssets.lockup` was declared, shipped at all three densities and
                   // asserted by ONB1-T01, and rendered by nothing: the app's own identity
                   // was in the bundle and on no screen.
-                  Image.asset(
-                    BrandAssets.lockup,
-                    height: AppSizing.brandLockupHeight,
-                    fit: BoxFit.contain,
-                    // **Described, not decorative** (DES-11, SF-30). It names which app is
-                    // asking for a password, which is worth announcing on the one screen
-                    // where a user is about to type a credential. Set on the `Image`
-                    // rather than a `Semantics` wrapper: the wrapper announced it twice,
-                    // and the gate reads the classification here for that reason.
-                    semanticLabel: l10n.appTitle,
+                  // **`QBrandLockup`, not a bare `Image`** (`WN-138`). `WN-133` added the
+                  // asset directly here, which was one screen doing for itself what the
+                  // brand widget does for every screen — and when the dark appearance was
+                  // approved, only the widget learned that the supplied lockup is dark ink
+                  // and needs its own ground. A second copy would have stayed invisible.
+                  //
+                  // Described rather than decorative (DES-11, SF-30): it names which app
+                  // is asking for a password, which is worth announcing on the one screen
+                  // where a credential is about to be typed.
+                  // Centred: this column stretches its children, and the lockup's dark
+                  // backing hugs the artwork rather than filling the row.
+                  Center(
+                    child: QBrandLockup(
+                      height: AppSizing.brandLockupHeight,
+                      semantics: QImageSemantics.informative(l10n.appTitle),
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.xxl),
                   Text(

@@ -6336,3 +6336,51 @@ Together with `WN-136`'s icon approval, **there are now no unapproved design dev
 outstanding.** The remaining blocked items are not design ones: `BEN-7` needs Google OAuth
 clients and a real application id, `WN-092` needs a rate-limiting deployment answer, and
 `R-04`'s successor — the KYC capture — needs a physical device rather than a decision.
+
+## WN-138 — Dark appearance, approved and shipped
+
+Annex E open item #11 — the dark-mode scope question `WN-008` raised — **confirmed by the
+product owner on 2026-08-31**. `darkAppearanceEnabled` is now `true`.
+
+**Flipping the constant really was the whole of the code change**, exactly as its own comment
+predicted. `AppTheme.dark()` had been built and contrast-checked throughout, because
+`open-items.md` #11 records that FND-1 owed the legibility check whichever way the scope
+question went. The two tests that pinned the flag now assert the answer instead of the wait.
+
+**But the token check is not the whole check, and enabling it proved that twice.**
+
+`WN-135` was the first: token pairings prove the *palette* legible and cannot see a screen
+that sets a colour of its own on a fixed surface. The second is the brand.
+
+**The lockup is dark ink, and there is no dark variant.** Sampling every opaque pixel of the
+delivered file against the dark surface `#2C0D46`:
+
+| ink | share | contrast |
+| --- | --- | --- |
+| `rgb(72,0,96)` | 50.3% | **1.15:1** |
+| `rgb(72,0,144)` | 20.3% | **1.34:1** |
+| `rgb(168,24,120)` | 12.5% | 2.45:1 |
+| `rgb(192,0,168)` | 7.0% | 3.04:1 |
+
+WCAG asks 3:1 of a non-text graphic and 4.5:1 of text. "QUANBY LEGAL" is text. Seventy per
+cent of the mark would have been all but invisible — on the dashboard header and the sign-in
+screen both, and no contrast test in this repository looks at an image.
+
+**The artwork is untouched.** DES-10 forbids redrawing or recolouring it and a dark-appearance
+lockup is the Client's to supply. What changed is what sits behind it: on dark the file is
+placed on the light surface it was drawn against, which is the ordinary treatment for a logo
+with no dark variant. `QBrandLockup` does it once, for every screen, and it reverts to nothing
+the day a dark lockup arrives — delete the helper.
+
+**It also caught a duplication `WN-133` had created.** That note put the lockup on the sign-in
+screen as a bare `Image.asset` — one screen doing for itself what the brand widget does for
+all of them. Only the widget learned about dark, so the copy would have stayed invisible.
+Sign-in now uses `QBrandLockup`, and the second copy is gone.
+
+**Swept for the rest.** Settings and sign-in were rendered in dark and read correctly; the
+hero card is right since `WN-135`; and the only other place setting a colour on a coloured
+surface is the support affordance, which pairs `onPrimary` with `colorScheme.primary` — the
+correct pairing, and one the token check does cover.
+
+**Outstanding, and the Client's:** a dark-appearance lockup. Until it exists the backing is a
+deliberate interim, recorded here rather than settled quietly.

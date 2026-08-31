@@ -197,11 +197,14 @@ String _render() {
     'The contractual set. Annex A and Annex A-2 are light-only and binding under DES-01.',
   );
   table(
-    'Dark appearance — legibility check only, not shipped',
+    'Dark appearance — shipped, approved 2026-08-31 (WN-138)',
     darkTokenPairings,
-    'Annex E open item **#11** (dark-mode scope) is unconfirmed and no dark design is '
-        'approved, so the app is pinned to light appearance (`darkAppearanceEnabled`, WN-008). '
-        '`open-items.md` records that FND-1 owes the legibility check either way; this is it.',
+    'Annex E open item **#11** (dark-mode scope) was confirmed by the product owner on '
+        '2026-08-31, so `darkAppearanceEnabled` is now true and this appearance ships '
+        '(WN-008, answered in WN-138). The check below predates the answer, which is why '
+        'flipping the flag was the whole of the change. **It covers token pairings only:** '
+        'it cannot see a screen that sets a colour of its own on a fixed surface (WN-135), '
+        'nor a supplied image whose ink is dark (WN-138).',
   );
 
   buffer

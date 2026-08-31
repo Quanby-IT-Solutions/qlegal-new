@@ -117,10 +117,11 @@ void main() {
   });
 
   group('open item #11 — the appearance switch', () {
-    test('setThemeMode is refused while dark appearance is unapproved', () {
-      // The negative branch: a control that silently does nothing is worse than no
-      // control (SF-26), so the call asserts rather than no-ops quietly in debug.
-      expect(darkAppearanceEnabled, isFalse);
+    test('the appearance switch is live, because #11 was answered', () {
+      // `WN-138`: confirmed by the product owner on 2026-08-31. While this was false,
+      // `setThemeMode` asserted rather than no-opping quietly — a control that silently
+      // does nothing is worse than no control (SF-26). It now does what it says.
+      expect(darkAppearanceEnabled, isTrue);
     });
   });
 }
