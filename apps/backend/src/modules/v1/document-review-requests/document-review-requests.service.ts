@@ -65,6 +65,7 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { TokensService } from "../tokens/tokens.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
 	normalizeQuoteProposedSlots,
@@ -171,7 +172,8 @@ export class DocumentReviewRequestsService {
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly files: FilesService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly quicksign: QuicksignService
+		private readonly quicksign: QuicksignService,
+		private readonly tokens: TokensService
 	) {}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -395,15 +397,37 @@ export class DocumentReviewRequestsService {
 		}
 
 		const [openRow] = await db
-			.select({ clientUserId: documentReviewRequests.clientUserId })
+			.select({
+				clientUserId: documentReviewRequests.clientUserId,
+				sessionMode: documentReviewRequests.sessionMode,
+				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
+				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
-		if (openRow && (await firmSubOrgIdForClientUser(openRow.clientUserId))) {
+		if (!openRow) {
+			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		}
+		if (await firmSubOrgIdForClientUser(openRow.clientUserId)) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "This upload is limited to the client's law firm",
 			})
 		}
+
+		const fileRows = await db
+			.select({ fileObjectId: documentReviewRequestFiles.fileObjectId })
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.reviewRequestId, id))
+		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
+		await this.tokens.assertSufficientSessionQredits({
+			enpUserId: ctx.userId,
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles:
+				openRow.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount),
+			documentCount: fileRows.length,
+			sessionMode: openRow.sessionMode,
+		})
 
 		const now = new Date()
 		const [updated] = await db
@@ -486,6 +510,16 @@ export class DocumentReviewRequestsService {
 				message: "Quote must include exactly one line item per uploaded document",
 			})
 		}
+
+		const quoteSignerCount = deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
+		const quoteSignerRoles = deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		await this.tokens.assertSufficientSessionQredits({
+			enpUserId: requireAssignedEnpUserId(row),
+			expectedSessionSignerCount: quoteSignerCount,
+			sessionSignerRoles: quoteSignerRoles,
+			documentCount: fileLinks.length,
+			sessionMode: row.sessionMode,
+		})
 
 		const bookedTypes = await db
 			.select({ enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId })
@@ -578,8 +612,6 @@ export class DocumentReviewRequestsService {
 		const primaryNotarizationType =
 			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
 		const quoteSigningMode = deriveReviewSigningModeFromQuoteLineItems(input.lineItems)
-		const quoteSignerCount = deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const quoteSignerRoles = deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
 
 		const [updated] = await db
 			.update(documentReviewRequests)

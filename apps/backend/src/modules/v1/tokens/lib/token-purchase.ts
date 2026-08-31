@@ -75,7 +75,7 @@ export type SessionTokenDebit = {
 
 /**
  * Build session debits charged only to the ENP wallet after a meeting ends.
- * Per participant: 1.5 Liveness + KYC, 1 Recorded Live Session, 1 Blockchain storage.
+ * Per participant: 1.5 Liveness + KYC, 1 Recorded Live Session (REN only), 1 Blockchain storage.
  * Ledger uses whole Qredits for the liveness+KYC bundle.
  */
 export function buildSessionTokenDebits(input: {
@@ -83,6 +83,7 @@ export function buildSessionTokenDebits(input: {
 	clientUserId: string
 	witnessUserIds: string[]
 	documentCount: number
+	sessionMode?: "remote" | "in_person" | "hybrid"
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
@@ -97,6 +98,7 @@ export function buildSessionTokenDebits(input: {
 
 	const participantCount = payers.size
 	const debits: SessionTokenDebit[] = []
+	const includeRecordedLive = input.sessionMode !== "in_person"
 
 	if (participantCount > 0) {
 		debits.push({
@@ -104,11 +106,13 @@ export function buildSessionTokenDebits(input: {
 			entryType: "session_liveness",
 			amountTokens: sessionLivenessKycLedgerQredits(participantCount),
 		})
-		debits.push({
-			userId: enpId,
-			entryType: "session_livekit",
-			amountTokens: participantCount,
-		})
+		if (includeRecordedLive) {
+			debits.push({
+				userId: enpId,
+				entryType: "session_livekit",
+				amountTokens: participantCount,
+			})
+		}
 		debits.push({
 			userId: enpId,
 			entryType: "session_documents",
@@ -127,12 +131,14 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	enpUserId: string
 	participantCount: number
 	documentCount: number
+	sessionMode?: "remote" | "in_person" | "hybrid"
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
 
 	const participantCount = Math.max(0, Math.floor(input.participantCount))
 	const debits: SessionTokenDebit[] = []
+	const includeRecordedLive = input.sessionMode !== "in_person"
 
 	if (participantCount > 0) {
 		debits.push({
@@ -140,11 +146,13 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 			entryType: "session_liveness",
 			amountTokens: sessionLivenessKycLedgerQredits(participantCount),
 		})
-		debits.push({
-			userId: enpId,
-			entryType: "session_livekit",
-			amountTokens: participantCount,
-		})
+		if (includeRecordedLive) {
+			debits.push({
+				userId: enpId,
+				entryType: "session_livekit",
+				amountTokens: participantCount,
+			})
+		}
 		debits.push({
 			userId: enpId,
 			entryType: "session_documents",
@@ -230,10 +238,14 @@ function sessionParticipantRoles(participantCount: number): SessionParticipantRo
 	}
 }
 
-function buildRenSessionTokenBreakdown(roles: SessionParticipantRoles): {
+function buildRenSessionTokenBreakdown(
+	roles: SessionParticipantRoles,
+	options?: { includeRecordedLive?: boolean }
+): {
 	label: string
 	tokens: number
 }[] {
+	const includeRecordedLive = options?.includeRecordedLive !== false
 	const breakdown: { label: string; tokens: number }[] = []
 	const livenessLabel = "Liveness + KYC & ID Verification"
 	const recordedLabel = "Recorded Live Session"
@@ -258,23 +270,25 @@ function buildRenSessionTokenBreakdown(roles: SessionParticipantRoles): {
 		})
 	}
 
-	for (let i = 0; i < roles.principalCount; i++) {
-		breakdown.push({
-			label: `1 Principal ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	for (let i = 0; i < roles.witnessCount; i++) {
-		breakdown.push({
-			label: `1 Witness ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	if (roles.enpCount > 0) {
-		breakdown.push({
-			label: `ENP ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
+	if (includeRecordedLive) {
+		for (let i = 0; i < roles.principalCount; i++) {
+			breakdown.push({
+				label: `1 Principal ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		for (let i = 0; i < roles.witnessCount; i++) {
+			breakdown.push({
+				label: `1 Witness ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		if (roles.enpCount > 0) {
+			breakdown.push({
+				label: `ENP ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
 	}
 
 	for (let i = 0; i < roles.principalCount; i++) {
@@ -334,14 +348,15 @@ export function estimateSessionTokenCharge(
 		? sessionParticipantRolesFromSignerRoles(signerRoles)
 		: sessionParticipantRoles(participantCount)
 
+	const isRen = input.sessionMode !== "in_person"
 	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens =
-		participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+	const livekitTokens = isRen
+		? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+		: 0
 	const documentTokens =
 		participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
 	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
 
-	const isRen = input.sessionMode !== "in_person"
 	const meetingTimeNote = isRen
 		? `+${REN_MEETING_TOKEN_PER_BLOCK} Qredit per 30 minutes during the session (not included above).`
 		: null
@@ -355,7 +370,7 @@ export function estimateSessionTokenCharge(
 		livekitTokens,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildRenSessionTokenBreakdown(roles),
+		breakdown: buildRenSessionTokenBreakdown(roles, { includeRecordedLive: isRen }),
 		meetingTimeNote,
 	}
 }

@@ -100,7 +100,9 @@ export function SessionQreditEstimateCard({
 				</p>
 				{shortfall > 0 ? (
 					<p className="text-destructive text-xs font-medium">
-						You may need {formatQreditsLabel(shortfall)} more before this session ends.
+						{preview.isEstimate
+							? `You need ${formatQreditsLabel(shortfall)} more before you can approve or send a quote.`
+							: `You may need ${formatQreditsLabel(shortfall)} more before this session ends.`}
 					</p>
 				) : null}
 			</CardContent>

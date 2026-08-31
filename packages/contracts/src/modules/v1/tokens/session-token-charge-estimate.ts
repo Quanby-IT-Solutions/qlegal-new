@@ -63,10 +63,14 @@ export function sessionParticipantRoles(participantCount: number): SessionPartic
  * REN transaction breakdown: one line per role component (not combined totals).
  * Order matches the pricing sheet: Liveness+KYC, Recorded Live, Blockchain — Principal, Witness(es), ENP.
  */
-export function buildRenSessionTokenBreakdown(roles: SessionParticipantRoles): {
+export function buildRenSessionTokenBreakdown(
+	roles: SessionParticipantRoles,
+	options?: { includeRecordedLive?: boolean }
+): {
 	label: string
 	tokens: number
 }[] {
+	const includeRecordedLive = options?.includeRecordedLive !== false
 	const breakdown: { label: string; tokens: number }[] = []
 	const livenessLabel = "Liveness + KYC & ID Verification"
 	const recordedLabel = "Recorded Live Session"
@@ -91,23 +95,25 @@ export function buildRenSessionTokenBreakdown(roles: SessionParticipantRoles): {
 		})
 	}
 
-	for (let i = 0; i < roles.principalCount; i++) {
-		breakdown.push({
-			label: `1 Principal ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	for (let i = 0; i < roles.witnessCount; i++) {
-		breakdown.push({
-			label: `1 Witness ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
-	}
-	if (roles.enpCount > 0) {
-		breakdown.push({
-			label: `ENP ${recordedLabel}`,
-			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-		})
+	if (includeRecordedLive) {
+		for (let i = 0; i < roles.principalCount; i++) {
+			breakdown.push({
+				label: `1 Principal ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		for (let i = 0; i < roles.witnessCount; i++) {
+			breakdown.push({
+				label: `1 Witness ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		if (roles.enpCount > 0) {
+			breakdown.push({
+				label: `ENP ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
 	}
 
 	for (let i = 0; i < roles.principalCount; i++) {
@@ -164,15 +170,17 @@ export function estimateSessionTokenCharge(
 		? sessionParticipantRolesFromSignerRoles(signerRoles)
 		: sessionParticipantRoles(participantCount)
 
+	const isRen = input.sessionMode !== "in_person"
 	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens =
-		participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+	const livekitTokens = isRen
+		? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+		: 0
 	const documentTokens =
 		participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
 	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
-	const breakdown = buildRenSessionTokenBreakdown(roles)
-
-	const isRen = input.sessionMode !== "in_person"
+	const breakdown = buildRenSessionTokenBreakdown(roles, {
+		includeRecordedLive: isRen,
+	})
 	const meetingTimeNote = isRen
 		? `+${REN_MEETING_TOKEN_PER_BLOCK} Qredit per 30 minutes during the session (not included above).`
 		: null

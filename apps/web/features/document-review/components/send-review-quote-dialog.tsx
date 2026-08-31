@@ -39,7 +39,8 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { DocumentReviewQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { DocumentReviewQreditEstimate, useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import {
 	isDocumentInstrumentSelectionValid,
@@ -275,6 +276,13 @@ export function SendReviewQuoteDialog({
 				: null,
 		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request]
 	)
+	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
+		enabled: open && Boolean(request),
+	})
+	const qreditGateTitle =
+		qreditPreviewQ.insufficientQredits && qreditPreviewQ.shortfall > 0
+			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
+			: undefined
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -535,7 +543,15 @@ export function SendReviewQuoteDialog({
 						>
 							Cancel
 						</Button>
-						<Button type="submit" form="send-review-quote-form" disabled={sendQuote.isPending}>
+						<Button
+							type="submit"
+							form="send-review-quote-form"
+							disabled={
+								sendQuote.isPending ||
+								Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
+							}
+							title={qreditGateTitle}
+						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}
 						</Button>
 					</div>

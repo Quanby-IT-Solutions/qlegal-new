@@ -34,6 +34,21 @@ export function formatQreditsLabel(n: number): string {
 	return `${display} ${qreditWord(n)}`
 }
 
+export function sessionQreditShortfall(
+	preview: { totalTokens: number; availableTokens: number } | undefined
+): number {
+	if (!preview) return 0
+	return preview.totalTokens > preview.availableTokens
+		? preview.totalTokens - preview.availableTokens
+		: 0
+}
+
+export function hasInsufficientSessionQredits(
+	preview: { totalTokens: number; availableTokens: number } | undefined
+): boolean {
+	return sessionQreditShortfall(preview) > 0
+}
+
 /** @deprecated Prefer {@link formatQreditsLabel}. */
 export function formatTokensLabel(n: number): string {
 	return formatQreditsLabel(n)

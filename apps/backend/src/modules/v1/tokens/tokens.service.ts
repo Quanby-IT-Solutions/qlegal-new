@@ -680,6 +680,40 @@ export class TokensService {
 		}
 	}
 
+	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
+	async assertSufficientSessionQredits(input: {
+		enpUserId: string
+		expectedSessionSignerCount: number
+		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
+		documentCount: number
+		sessionMode: "remote" | "in_person" | "hybrid"
+	}): Promise<void> {
+		const enpUserId = input.enpUserId.trim()
+		if (!enpUserId) return
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: input.expectedSessionSignerCount,
+			sessionSignerRoles: input.sessionSignerRoles,
+			documentCount: input.documentCount,
+			sessionMode: input.sessionMode,
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+		if (wallet.availableTokens >= estimate.totalTokens) return
+
+		const shortfall = estimate.totalTokens - wallet.availableTokens
+		const shortfallLabel = Number.isInteger(shortfall)
+			? `${shortfall} Qredit${shortfall === 1 ? "" : "s"}`
+			: `${shortfall.toFixed(1)} Qredits`
+		const totalLabel = Number.isInteger(estimate.totalTokens)
+			? `${estimate.totalTokens} Qredit${estimate.totalTokens === 1 ? "" : "s"}`
+			: `${estimate.totalTokens.toFixed(1)} Qredits`
+
+		throw new ORPCError("FORBIDDEN", {
+			message: `You need at least ${totalLabel} for this session. Buy ${shortfallLabel} more on Profile before approving this upload.`,
+		})
+	}
+
 	/**
 	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds for an ENP.
 	 * Clients are not charged (Profile KYC is free). Idempotent on hypervergeTransactionId.
@@ -1051,8 +1085,8 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit the ENP for Liveness + KYC, Recorded Live Session, and Blockchain storage
-	 * (each per registered participant). Ledger stores whole Qredits for liveness+KYC.
+	 * Debit the ENP for Liveness + KYC and Blockchain storage (each per registered participant).
+	 * Recorded Live Session is charged only for REN/hybrid sessions, not in-person (IEN).
 	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
@@ -1076,6 +1110,7 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1804,7 +1839,7 @@ export class TokensService {
 
 	private async computeSessionChargeInputs(
 		appointmentId: string,
-		row: { enpUserId: string; clientUserId: string }
+		row: { enpUserId: string; clientUserId: string; sessionMode: "remote" | "in_person" | "hybrid" }
 	): Promise<{
 		alreadyCharged: boolean
 		legacyCharged: boolean
@@ -1874,6 +1909,7 @@ export class TokensService {
 			clientUserId: row.clientUserId,
 			witnessUserIds,
 			documentCount,
+			sessionMode: row.sessionMode,
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 

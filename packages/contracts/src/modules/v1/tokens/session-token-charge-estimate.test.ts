@@ -37,7 +37,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toContain("+1 Qredit per 30 minutes")
 	})
 
-	it("lists Principal and ENP individually for default two signers", () => {
+	it("omits Recorded Live Session for in-person (IEN) sessions", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -45,12 +45,11 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(7)
+		expect(estimate.totalTokens).toBe(5)
+		expect(estimate.livekitTokens).toBe(0)
 		expect(estimate.breakdown).toEqual([
 			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
 			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
-			{ label: "1 Principal Recorded Live Session", tokens: 1 },
-			{ label: "ENP Recorded Live Session", tokens: 1 },
 			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
 			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
 		])
@@ -95,7 +94,7 @@ describe("estimateSessionTokenCharge", () => {
 
 		expect(estimate.documentCount).toBe(5)
 		expect(estimate.documentTokens).toBe(3)
-		expect(estimate.totalTokens).toBe(10.5)
+		expect(estimate.totalTokens).toBe(7.5)
 	})
 
 	it("uses explicit signer roles in the breakdown", () => {
@@ -107,9 +106,10 @@ describe("estimateSessionTokenCharge", () => {
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(10.5)
-		expect(estimate.breakdown.filter(line => line.label.includes("Principal"))).toHaveLength(6)
-		expect(estimate.breakdown.filter(line => line.label.startsWith("ENP"))).toHaveLength(3)
+		expect(estimate.totalTokens).toBe(7.5)
+		expect(estimate.breakdown.filter(line => line.label.includes("Principal"))).toHaveLength(4)
+		expect(estimate.breakdown.filter(line => line.label.startsWith("ENP"))).toHaveLength(2)
+		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
 	})
 })
 

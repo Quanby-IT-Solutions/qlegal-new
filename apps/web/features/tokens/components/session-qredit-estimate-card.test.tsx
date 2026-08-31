@@ -66,10 +66,23 @@ describe("SessionQreditEstimateCard", () => {
 		expect(screen.getByText(/You may need .* more before this session ends/)).toBeInTheDocument()
 	})
 
+	it("shows approve gate copy on estimate shortfall", () => {
+		render(
+			<SessionQreditEstimateCard
+				preview={preview({ isEstimate: true, availableTokens: 2, totalTokens: 5 })}
+				signerCountLabel="2 signers for this session (including you and the principal)."
+			/>
+		)
+
+		expect(
+			screen.getByText(/You need .* more before you can approve or send a quote/)
+		).toBeInTheDocument()
+	})
+
 	it("shows estimate copy before quote is finalized", () => {
 		render(
 			<SessionQreditEstimateCard
-				preview={preview({ isEstimate: true })}
+				preview={preview({ isEstimate: true, availableTokens: 20, totalTokens: 5 })}
 				signerCountLabel="2 signers for this session (including you and the principal)."
 			/>
 		)

@@ -21,7 +21,8 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 
-import { DocumentReviewQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { DocumentReviewQreditEstimate, useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -293,6 +294,14 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
+	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
+		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
+	})
+	const qreditGateTitle =
+		qreditGateQ.insufficientQredits && qreditGateQ.shortfall > 0
+			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+			: undefined
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
@@ -374,7 +383,15 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && r.status === "open" && onClaim && (
-				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
+				<Button
+					size="sm"
+					onClick={() => onClaim(r.id)}
+					disabled={
+						claimPending ||
+						Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
+					}
+					title={qreditGateTitle}
+				>
 					{claimPending ? "Claiming…" : "Approve"}
 				</Button>
 			)}
@@ -383,7 +400,12 @@ export function DocumentReviewCard({
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 						Reject
 					</Button>
-					<Button size="sm" onClick={() => onSendQuote?.(r)}>
+					<Button
+						size="sm"
+						onClick={() => onSendQuote?.(r)}
+						disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+						title={qreditGateTitle}
+					>
 						Send quote
 					</Button>
 				</>

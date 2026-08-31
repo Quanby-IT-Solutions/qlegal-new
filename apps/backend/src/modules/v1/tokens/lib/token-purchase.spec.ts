@@ -98,6 +98,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 			clientUserId: "client-1",
 			witnessUserIds: ["wit-1", "wit-2"],
 			documentCount: 3,
+			sessionMode: "remote",
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
 			livenessTokens: 6,
@@ -121,6 +122,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 			clientUserId: "same",
 			witnessUserIds: ["same", "wit-1"],
 			documentCount: 0,
+			sessionMode: "remote",
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
 			livenessTokens: 3,
@@ -161,7 +163,7 @@ describe("estimateSessionTokenCharge", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
-			sessionMode: "in_person",
+			sessionMode: "remote",
 			enpUserId: "enp-1",
 		})
 
@@ -174,7 +176,6 @@ describe("estimateSessionTokenCharge", () => {
 			documentTokens: 2,
 			kycTokens: 0,
 			totalTokens: 7,
-			meetingTimeNote: null,
 		})
 		expect(estimate.breakdown).toEqual([
 			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
@@ -184,6 +185,19 @@ describe("estimateSessionTokenCharge", () => {
 			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
 			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
 		])
+	})
+
+	it("omits Recorded Live Session for in-person (IEN) sessions", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(5)
+		expect(estimate.livekitTokens).toBe(0)
+		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
 	})
 
 	it("scales all per-participant components with declared signer count", () => {
@@ -218,6 +232,7 @@ describe("buildSessionTokenDebitsFromParticipantCount", () => {
 			enpUserId: "enp-1",
 			participantCount: 4,
 			documentCount: 3,
+			sessionMode: "remote",
 		})
 
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
@@ -228,6 +243,25 @@ describe("buildSessionTokenDebitsFromParticipantCount", () => {
 			totalTokens: 14,
 			payerCount: 1,
 		})
+	})
+
+	it("skips Recorded Live Session debits for in-person sessions", () => {
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: "enp-1",
+			participantCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+		})
+
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 3,
+			documentTokens: 2,
+			livekitTokens: 0,
+			kycTokens: 0,
+			totalTokens: 5,
+			payerCount: 1,
+		})
+		expect(debits.some(d => d.entryType === "session_livekit")).toBe(false)
 	})
 })
 

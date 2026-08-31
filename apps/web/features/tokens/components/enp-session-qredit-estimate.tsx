@@ -13,6 +13,10 @@ import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
 } from "@/features/tokens/api/session-token-estimate.hooks"
+import {
+	hasInsufficientSessionQredits,
+	sessionQreditShortfall,
+} from "@/features/tokens/lib/token-display"
 
 function sessionSignerCountLabel(count: number, isEstimate: boolean): string {
 	const base = `${count} signer${count === 1 ? "" : "s"} for this session (including you and the principal).`
@@ -51,6 +55,27 @@ function mergeLiveDraftPreview(
 		breakdown: computed.breakdown,
 		meetingTimeNote: computed.meetingTimeNote,
 		isEstimate: true,
+	}
+}
+
+export function useDocumentReviewQreditPreview(
+	reviewRequestId: string | null | undefined,
+	liveDraft?: DocumentReviewQreditLiveDraft | null,
+	opts?: { enabled?: boolean }
+) {
+	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, opts)
+
+	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
+		if (!estimateQ.data) return undefined
+		if (!liveDraft || !estimateQ.data.isEstimate) return estimateQ.data
+		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
+	}, [estimateQ.data, liveDraft])
+
+	return {
+		...estimateQ,
+		preview,
+		shortfall: sessionQreditShortfall(preview),
+		insufficientQredits: hasInsufficientSessionQredits(preview),
 	}
 }
 
