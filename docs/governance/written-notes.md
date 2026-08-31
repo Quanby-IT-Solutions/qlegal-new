@@ -6178,3 +6178,40 @@ typed.
 form's validation — a real change to the sign-in path, days after `WN-107` and `WN-110` got it
 working, and not something to bundle into a visual pass. The field styling therefore still
 differs from the rest of the app, and that is the remaining gap on this screen.
+
+## WN-134 — The sign-in code entry, removed by request
+
+Asked to hide "Email me a sign-in code" on the sign-in screen. Done, and it took two other
+things with it that would have been quietly wrong had only the button gone.
+
+**The copy pointed at it.** `signInWrongCredentialsBody` ended "…or use the sign-in code
+instead" and `signInThrottledBody` said the same — both written three days ago in `WN-123`.
+Advice naming a control the screen no longer draws is the dead end SF-26 prohibits, worded
+politely. Wrong-credentials now says "or reset your password", which exists; the throttle copy
+just says to wait.
+
+**Two tests were pinned to it.** `WN089-T01` asserted the entry was present and `WN115-T01`
+that it validated the address first; both are gone with the control. `WIR26-T02` used it as
+its example of "the ways in that do work are still offered" when Google is unconfigured, and
+now names the two that remain.
+
+**One test survives, because the route does.** `/login/code` is still registered and still
+reachable by deep link, and `isAuthRoute` is an exact-equality list — `/login/code` being
+nested under `/login` buys it nothing. That exact distinction has produced a silently dead
+control three times (`WN-083`, `WN-089`, `WN-126`), so the redirect rule keeps its test even
+though nothing in the app now links to the screen.
+
+**What was given up, and when it will matter.** The control's own comment records why it
+existed: BEN-6 created accounts passwordlessly, so its owner reinstalling reaches sign-in and
+finds only a password field they never set.
+
+That is safe **today**, and only today. Registration now collects a password, and Google
+sign-in is not drawn while `BEN-7` is unconfigured, so no account without a password can
+exist. The moment Google accounts do exist, one of them will reach this screen with no
+password, no code entry, and no working reset — Better Auth answers `Credential account not
+found` for a reset against an account with no credential, observed earlier in this session.
+That is a lockout, and it is the dead end this control was added to prevent.
+
+**So this is not "removed", it is "removed until `BEN-7`".** Recorded here rather than left to
+be rediscovered by the first Google user, and the route, the copy key and the redirect rule
+are all still in place so restoring it is one widget.

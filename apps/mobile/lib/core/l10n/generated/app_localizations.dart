@@ -1839,7 +1839,7 @@ abstract class AppL10n {
   /// AUTH-1 / SF-26 — waiting fixes this and retrying does not, so the copy says wait rather than offering an action that will fail again. Names the code path, which is a different route in.
   ///
   /// In en, this message translates to:
-  /// **'For your security we\'ve paused sign-in for a moment. Wait a minute and try again — or use the sign-in code instead.'**
+  /// **'For your security we\'ve paused sign-in for a moment. Wait a minute and try again.'**
   String get signInThrottledBody;
 
   /// AUTH-1 — a failed sign-in. A 401 on the call that *creates* a session cannot be an expired one, so the shell's expiry copy is wrong here (WN-122).
@@ -1851,7 +1851,7 @@ abstract class AppL10n {
   /// AUTH-1 / SF-19 — what happened, then what to do. Points at the code option because someone whose password is wrong may never have set one (WN-089).
   ///
   /// In en, this message translates to:
-  /// **'That email and password don\'t match an account. Check them and try again, or use the sign-in code instead.'**
+  /// **'That email and password don\'t match an account. Check them and try again, or reset your password.'**
   String get signInWrongCredentialsBody;
 
   /// WN-115 — tapping the code entry with an empty or incomplete address. The title names the field; the body carries ONB-5's plain pattern, so the two screens say the same thing about the same mistake. Not the button's own label, which would repeat what the user just pressed.

@@ -997,14 +997,14 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get signInThrottledBody =>
-      'For your security we\'ve paused sign-in for a moment. Wait a minute and try again — or use the sign-in code instead.';
+      'For your security we\'ve paused sign-in for a moment. Wait a minute and try again.';
 
   @override
   String get signInWrongCredentialsTitle => 'That didn\'t match';
 
   @override
   String get signInWrongCredentialsBody =>
-      'That email and password don\'t match an account. Check them and try again, or use the sign-in code instead.';
+      'That email and password don\'t match an account. Check them and try again, or reset your password.';
 
   @override
   String get signInCodeNeedsEmailTitle => 'Check your email address';
@@ -4056,14 +4056,14 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get signInThrottledBody =>
-      '«Fôř ÿôûř šéçûřîţÿ ŵé\'vé páûšéð šîğñ-îñ fôř á môméñţ. Ŵáîţ á mîñûţé áñð ţřÿ áğáîñ — ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Fôř ÿôûř šéçûřîţÿ ŵé\'vé páûšéð šîğñ-îñ fôř á môméñţ. Ŵáîţ á mîñûţé áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get signInWrongCredentialsTitle => '«Ţĥáţ ðîðñ\'ţ máţçĥ ng ang»';
 
   @override
   String get signInWrongCredentialsBody =>
-      '«Ţĥáţ émáîļ áñð páššŵôřð ðôñ\'ţ máţçĥ áñ áççôûñţ. Çĥéçķ ţĥém áñð ţřÿ áğáîñ, ôř ûšé ţĥé šîğñ-îñ çôðé îñšţéáð. ng ang mga sa ay at ito para ng ang mga sa»';
+      '«Ţĥáţ émáîļ áñð páššŵôřð ðôñ\'ţ máţçĥ áñ áççôûñţ. Çĥéçķ ţĥém áñð ţřÿ áğáîñ, ôř řéšéţ ÿôûř páššŵôřð. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get signInCodeNeedsEmailTitle =>

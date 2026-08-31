@@ -137,8 +137,11 @@ void main() {
       await tester.pump();
 
       expect(find.text('Continue with Google'), findsNothing);
-      // The ways in that do work are still offered.
-      expect(find.text('Email me a sign-in code'), findsOneWidget);
+      // The ways in that do work are still offered. The code entry used to stand for this
+      // and was removed by request (`WN-134`), so the assertion moves to the two that
+      // remain — the password sign-in itself and AUTH-3's recovery.
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text("Can't get in?"), findsOneWidget);
     });
 
     test(

@@ -139,7 +139,10 @@ void main() {
       expect(body, isNot(contains('not registered')));
       expect(body, isNot(contains('no account with')));
       // And it offers the other way in, which works for an account that has no password.
-      expect(body, contains('sign-in code'));
+      // Was 'sign-in code' until that entry was removed (`WN-134`). The copy must name a
+      // way forward that exists — advice pointing at a control the screen no longer draws
+      // is the dead end SF-26 prohibits, worded politely.
+      expect(body, contains('reset your password'));
     });
 
     testWidgets('a rate limit says wait, not that the server broke', (

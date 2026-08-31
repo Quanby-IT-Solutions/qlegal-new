@@ -12,7 +12,6 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/shared/widgets/app_text_field.dart';
@@ -102,29 +101,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// every operation that had to keep them in step became its own defect: `WN-094` locked
   /// users out by reading the wrong one, `WN-106` failed to sign them out by clearing the
   /// other. There is one now, and D-02 always said which it should be.
-  /// Says what is missing, in the words ONB-5 already uses for the same two problems.
-  void _showEmailNeeded(EmailProblem problem) {
-    final AppL10n l10n = context.l10n;
-    final String message = switch (problem) {
-      EmailProblem.empty => l10n.onbEmailErrorEmpty,
-      EmailProblem.incomplete => l10n.onbEmailErrorIncomplete,
-    };
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          elevation: 0,
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.transparent,
-          content: AwesomeSnackbarContent(
-            title: l10n.signInCodeNeedsEmailTitle,
-            message: message,
-            contentType: ContentType.warning,
-          ),
-        ),
-      );
-  }
-
   /// The last refusal, shown **on the form** rather than in a passing overlay.
   ///
   /// A `SnackBar` was the only report of a failed sign-in, and three separate reports said
@@ -370,52 +346,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.md),
-                  // **The way in for an account that has no password** (`WN-089`).
-                  //
-                  // BEN-6 creates accounts passwordlessly, because AUTH-1 specifies
-                  // onboarding that way and FR-AU-08 forbids a credential on the device.
-                  // Without this, such a user reinstalling is told they already have an
-                  // account and then shown a password field they never set — a dead end,
-                  // which SF-26 prohibits.
-                  //
-                  // Above recovery: someone who never had a password is not trying to
-                  // reset one, and "email me a code" is the shorter path for them. It
-                  // carries whatever they typed so the next screen does not ask again.
-                  Center(
-                    child: QTapTarget(
-                      child: TextButton(
-                        // **Checked here, because the code screen cannot ask** (`WN-115`).
-                        //
-                        // It used to navigate with whatever was in the field, empty
-                        // included. The send route answers `400 INVALID_EMAIL`, the code
-                        // screen catches that as "this is unavailable" and says *"We can't
-                        // check your code yet"* — blaming the app for a blank box. The
-                        // screen that owns the field is the one that can say what is
-                        // missing, and the only one that can put the cursor back in it.
-                        onPressed: () {
-                          final EmailProblem? problem = EmailValidator.validate(
-                            _emailController.text,
-                          );
-                          if (problem != null) {
-                            _showEmailNeeded(problem);
-                            return;
-                          }
-                          context.push(
-                            Uri(
-                              path: AppRoutes.loginCode,
-                              queryParameters: <String, String>{
-                                'email': EmailValidator.normalise(
-                                  _emailController.text,
-                                ),
-                              },
-                            ).toString(),
-                          );
-                        },
-                        child: Text(context.l10n.signInWithCodeEntry),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
                   // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
                   // above the sign-up line rather than below it: someone who cannot get in
                   // is not looking for a way to make a second account, and the TOR names
