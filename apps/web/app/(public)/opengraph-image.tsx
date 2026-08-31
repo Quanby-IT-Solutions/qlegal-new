@@ -82,7 +82,7 @@ export default async function OpengraphImage() {
 						color: "transparent",
 					}}
 				>
-					anywhere in the Philippines
+					Anytime, Anywhere within the Philippines
 				</div>
 				<div style={{ display: "flex", marginTop: 28, fontSize: 30, color: "#52525b" }}>
 					Supreme Court–accredited ENF · Secure · Trusted
