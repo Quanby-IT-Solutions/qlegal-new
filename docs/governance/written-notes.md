@@ -7123,6 +7123,20 @@ a delegate is wiring; `requestAuthorization` is the prompt. The prompt stays exa
 prepared for, never at launch (SEC-10, ONB-1 AC 3). The lazy initialisation in
 `DeviceNotificationPresenter` is unchanged and still never runs at startup.
 
+**The delegate is assigned, not cast, and that correction is the point.** The plugin's README
+writes it `self as? UNUserNotificationCenterDelegate`. Checking whether that cast actually
+resolves turned up `FlutterAppDelegate`'s declaration —
+`UIResponder <UIApplicationDelegate, FlutterPluginRegistry, FlutterAppLifeCycleProvider>` —
+with no mention of the notification delegate, which read as *the cast yields nil and my fix
+does nothing*. **That reading was wrong**: `FlutterAppLifeCycleProvider` itself inherits from
+`UNUserNotificationCenterDelegate`, so the conformance is real, transitively.
+
+Wrong conclusion, right instinct. An `as?` that fails sets nothing and says nothing, which is
+the exact failure mode of everything else in this sequence. A direct assignment compiles only
+while the conformance holds and **stops compiling on the day it does not** — the same reason
+`QFailure`'s recovery is a required field rather than a convention. The build is the proof:
+it compiles.
+
 **Six device round trips to reach one line of Swift**, and the diagnostics are what made each
 one narrow the search rather than restate it: `WN-151` found the namespace, `WN-152` a crash
 on every route change, `WN-154` a log that deleted itself, `WN-155` a log that claimed more

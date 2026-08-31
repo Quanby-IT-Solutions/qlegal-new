@@ -18,9 +18,13 @@ import UserNotifications
     // app. Assigning a delegate is wiring; `requestAuthorization` is the prompt, and it
     // stays where `WN-026` put it — behind `NotificationPermissionPolicy`, at a moment the
     // user has been prepared for, never at launch (SEC-10, ONB-1 AC 3).
-    if #available(iOS 10.0, *) {
-      UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-    }
+    // **Assigned, not cast.** The plugin's README writes this as
+    // `self as? UNUserNotificationCenterDelegate`, and an `as?` that fails yields nil and
+    // sets nothing — silently, which is the one failure mode this whole investigation has
+    // been made of. `FlutterAppDelegate` conforms transitively
+    // (`FlutterAppLifeCycleProvider: UNUserNotificationCenterDelegate`), so a direct
+    // assignment compiles today and stops compiling on the day that stops being true.
+    UNUserNotificationCenter.current().delegate = self
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
