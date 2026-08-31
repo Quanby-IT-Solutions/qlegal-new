@@ -6551,3 +6551,45 @@ Recorded rather than deleted because the reasoning is the point: an empty-lookin
 read as a broken build, and the thing that settled it was **building**, not looking harder at
 the file. `WN-127` learned the same lesson from the other direction, where a build file said
 Maven Central and the artefact was not there.
+
+## WN-142 — What still refuses, and what is actually stopping it
+
+An audit of the refusing seams, prompted by `WN-141` landing one of them. Forty-two
+`Unavailable*` classes exist; most are the test double for a seam whose real implementation
+now ships. **Nine are still bound** in `lib`, and they are not blocked by the same thing —
+which is the point of separating them.
+
+### Genuinely blocked, and not on us
+
+| seam | blocker |
+| --- | --- |
+| `GoogleIdentityProvider` | `BEN-7` — the OAuth clients, and an application id that is not `com.example.mobile`. The real implementation exists and is bound *when configured*; it refuses only because the build is not. |
+| `PushTokenSource` | `INT-08` — FCM/APNs credentials, plus a backend with no sender (`WN-141`). |
+| `InvitationClient` | A real backend gap (`WN-048`), re-checked and still real: `GET /doconchain-invite/{token}` answers "join this organisation" and `POST /appointments/booking-invite/resolve` answers "book this notary". **Neither answers "you have been invited to sign this document"**, which is what FR-INV-01..06 need. |
+
+### Blocked on a stale claim, which is the finding worth having
+
+`IntentSync` refuses "until the contract exists", and gives two reasons. **One is
+definitively obsolete:** "every `/api/v1` route authenticates by cookie, so a native client
+could not call it yet" — `BEN-1` landed bearer authentication, and every call this session has
+used it. The other has moved too: `POST /onboarding/step` is live (400, not 404), its schema
+is `{ step, data }` with `data` a free-form bounded record, and `OnboardingStepEnum` has
+gained `client_profile`. What remains is a small question — does the Annex A screen 3 intent
+belong in `client_profile`'s `data`? — rather than a missing capability.
+
+That is `R-04` again (`WN-127`): a blocker recorded once, correct when written, and never
+re-read while the world moved. **The seams state their blockers in prose, and prose does not
+expire.** Nothing re-checks these, and nothing can — which is why this note exists rather than
+a test.
+
+### Not blocked at all — a plugin nobody has chosen
+
+`WakeLock`, `BatteryProbe`, `MediaDeviceProbe` and `RecordingDisclosureRecorder`, and
+`BiometricAuthenticator` whose own comment says "until a platform plugin is chosen". No
+external dependency, no credential, no contract: a package decision and the wiring, exactly
+what `WN-141` was for notifications.
+
+**And one of those is now unblocked by `WN-141` itself.** `UnavailableMediaDeviceProbe` says
+"no permission plugin is wired" — `permission_handler` is wired, as of this session, and camera
+and microphone are precisely what it would ask for. That claim was true when written and is
+not any more.
