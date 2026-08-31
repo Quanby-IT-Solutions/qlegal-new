@@ -158,9 +158,7 @@ export function EnbSigningModal({
 				showCloseButton={false}
 			>
 				<DialogHeader className="text-left">
-					<DialogTitle>
-						{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}
-					</DialogTitle>
+					<DialogTitle>{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs

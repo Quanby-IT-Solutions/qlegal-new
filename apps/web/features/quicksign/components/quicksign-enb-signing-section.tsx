@@ -15,7 +15,6 @@ import {
 
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	asAttestationTemplateList,
@@ -37,6 +36,7 @@ import { NotarialAttestationDialog } from "@/features/appointments/components/me
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 
 import type { NotarizationType } from "../lib/fixtures"
 
