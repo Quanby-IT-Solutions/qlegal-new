@@ -6686,3 +6686,42 @@ rather than failed when the contracts package is not checked out, since a partia
 not evidence about the backend.
 
 That is the shape the other prose blockers want, and none of them has it yet.
+
+## WN-145 — IntentSync's blocker was half false, and is now a tripwire
+
+`WN-142` found that `IntentSync` gives two reasons for refusing and one of them is obsolete.
+Both are now dealt with, differently.
+
+**The false half is deleted.** It read: "every `/api/v1` route authenticates by cookie, so a
+native client could not call it yet regardless (INT-02, `R-01`)". BEN-1 landed the bearer
+plugin an epic ago; every call this app makes carries a bearer token, and this session has
+made dozens of them. It was true when written. Nothing re-read it.
+
+**The true half is now a test.** `OnboardingStepEnum` still has no step for what Annex A
+screen 3 captures — `notarize`, `sign`, `invited`, `explore` — and `BEN3-T02` asserts exactly
+that, failing when one appears with a message naming the seam to wire.
+
+**Both tripwires were proved to trip**, which is the part that matters and the part `WN-125`
+would otherwise have repeated here. A test asserting an absence passes just as happily when
+it is looking in the wrong place, so each was run against a deliberately altered contract:
+
+* adding `"explore"` to `OnboardingStepEnum` → `BEN3-T02` fails with *"OnboardingStepEnum
+  gained \"explore\" — the step ONB-3 AC 2 needs now exists. Wire IntentSync…"*
+* renaming the withdrawal route to `/privacy/consents/record` → `BEN3-T01` fails with *"a
+  consent route appeared that is neither the list nor the withdrawal — BEN-3 has landed…"*
+
+Both contract files were restored byte-identically afterwards, verified with `diff`.
+`BEN3-T02` also carries a positive control — it asserts the slice really did capture the enum
+by finding `"client_profile"` in it — because without one, a renamed enum would make every
+absence assertion pass vacuously and report a blocker that had lifted.
+
+**The open question, recorded because it is not a blocker.** `SubmitOnboardingStepSchema` is
+`{ step, data }` with `data` a free-form bounded record, so the intent could ride there under
+some existing step. Whether it should, and under which, is a contract decision for the backend
+owner — this client must not pick a representation unilaterally and file the user's intent
+under a name the server does not know it by.
+
+Two seams now report their own unblocking. Three do not: `GoogleIdentityProvider` (`BEN-7`),
+`PushTokenSource` (`INT-08`) and `InvitationClient`. The first two are configuration this
+repository cannot see, so a tripwire would have nothing to read; the third could have one
+against the contract, the same way these do.
