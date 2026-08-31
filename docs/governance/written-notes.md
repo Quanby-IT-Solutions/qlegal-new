@@ -6938,3 +6938,42 @@ doing its job.
 Android and iOS both build. **A message sent to a signed-in user now raises a notification on
 the phone**, with the app open or backgrounded — and there is finally something for
 `PushGateway`'s quiet hours and category switches to act on.
+
+## WN-151 — The realtime channel has never connected
+
+Reported: no notification appeared on the simulator. The cause is one line, it is older than
+the feature that surfaced it, and it silenced WIR-18 as well.
+
+**Socket.IO reads a URI's path as the *namespace*.** Both channels built theirs as
+`'${ApiConstants.baseUrl}/events'`, and `baseUrl` ends in `/api` — so the client asked for
+namespace `/api/events` while `EventsGateway` declares `namespace: "/events"` at the root.
+An unknown namespace is refused, quietly, as a connection that never completes.
+
+Verified against the running server rather than reasoned about:
+
+```
+GET http://localhost:3080/socket.io/?EIO=4&transport=polling      200  0{"sid":"B_tko6…"}
+GET http://localhost:3080/api/socket.io/?EIO=4&transport=polling  404
+```
+
+**`SocketSessionEvents` carried the same line**, so VID-2's live session channel — join
+state, reconnection, the notary ending a session — has never connected on any build. It was
+written before anything could exercise it end to end, and nothing since has.
+
+Both now derive from the **origin**, which is the derivation
+`ApiConstants.passwordResetRedirect` already used, seven lines above where this went wrong:
+"Derived from the API origin rather than configured separately, so it cannot drift from the
+environment the app is pointed at." The same sentence would have prevented this.
+
+A test pins the namespace to `/events` and asserts it shares the API's origin but not its
+path.
+
+**Two things this does not fix, stated so the next report is not a surprise.**
+
+* **The permission.** Android 13+ and iOS both drop notifications from an app that has not
+  been granted one, and the only route to the OS dialog is the pre-prompt on the notification
+  centre screen (FR-NOT-02 requires exactly that — contextual, never at launch). A user who
+  has not opened that tab and tapped *allow* will see nothing, correctly.
+* **The simulator.** A booted iOS Simulator was the device here, and it does support local
+  notifications — but the app must be running, signed in, and a message must actually be sent
+  to that account for anything to arrive.

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
@@ -103,6 +104,31 @@ void main() {
         containsPair('Authorization', 'Bearer tok'),
       );
       expect(socket.options.toString(), isNot(contains('?token')));
+    });
+
+    test('the namespace is the gateway\'s, not the API path', () async {
+      // **The defect that made this silent** (`WN-151`). `ApiConstants.baseUrl` ends in
+      // `/api`, and Socket.IO reads a URI\'s path as the **namespace** — so
+      // `'$baseUrl/events'` asked for `/api/events` while the gateway declares `/events`
+      // at the root, and every connection was refused as an unknown namespace. Verified
+      // against the running server: `/socket.io/` handshakes with 200, `/api/socket.io/`
+      // is a 404.
+      //
+      // `SocketSessionEvents` had the same line, so WIR-18\'s session channel had never
+      // connected either.
+      final Uri namespace = Uri.parse(MessageAlerts.namespaceUrl);
+
+      expect(namespace.path, '/events');
+      expect(
+        namespace.path,
+        isNot(contains('/api')),
+        reason: 'the API path is not a Socket.IO namespace',
+      );
+      expect(
+        namespace.origin,
+        Uri.parse(ApiConstants.baseUrl).origin,
+        reason: 'same host and port as the API, only without its path',
+      );
     });
 
     test('a conversation update raises one notification', () async {

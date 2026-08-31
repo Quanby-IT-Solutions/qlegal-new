@@ -54,7 +54,18 @@ class MessageAlerts {
 
   io.Socket? _socket;
 
-  static String get namespaceUrl => '${ApiConstants.baseUrl}/events';
+  /// The realtime namespace, built from the API **origin** rather than its base URL.
+  ///
+  /// **`baseUrl` ends in `/api`, and Socket.IO reads a URI's path as the namespace**
+  /// (`WN-151`). `'$baseUrl/events'` therefore asked for `/api/events`, and the gateway
+  /// declares `namespace: '/events'` at the root — so every connection was refused as an
+  /// unknown namespace. Verified against the running server: `/socket.io/` handshakes with
+  /// `200`, `/api/socket.io/` is a `404`.
+  ///
+  /// The origin is the same derivation `ApiConstants.passwordResetRedirect` already uses,
+  /// two lines from where this went wrong.
+  static String get namespaceUrl =>
+      '${Uri.parse(ApiConstants.baseUrl).origin}/events';
 
   /// The server's own event name, emitted per participant rather than per conversation.
   static const String conversationUpdated = 'dm:conversation-updated';
