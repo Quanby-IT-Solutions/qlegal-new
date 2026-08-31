@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
@@ -174,6 +175,32 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(presenter.shown, isEmpty);
+    });
+
+    test('closing the channel says so, whatever the transport does', () async {
+      // **The defect this pins** (`WN-154`). The closure was first reported from the
+      // socket's `onDisconnect`, and `stop` removes every handler before disposing — so a
+      // channel that closed correctly printed nothing. A device log then showed
+      // `[session] signed out` with no closure after it, which reads exactly like the
+      // sign-out listener never firing, and sent the investigation at the wrong half of
+      // the app.
+      //
+      // Whether *we* closed the channel is `stop`'s own fact, not something to learn from
+      // a callback it has just deleted.
+      final List<String> printed = <String>[];
+      final DebugPrintCallback original = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) =>
+          printed.add(message ?? '');
+      addTearDown(() => debugPrint = original);
+
+      await alerts.start();
+      await alerts.stop();
+
+      expect(
+        printed,
+        contains('[messages] channel closed'),
+        reason: 'a closure nobody can observe is how WN-151 hid for two epics',
+      );
     });
 
     test('signing out closes the channel', () async {

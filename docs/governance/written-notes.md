@@ -7016,3 +7016,41 @@ implementation was protecting against, kept rather than discarded.
 
 **And the report confirmed `WN-151`.** The same log opens with `[messages] channel open`: the
 realtime channel connects on a device now, which it had never done.
+
+## WN-154 — The diagnostic could not report the thing it was for
+
+`WN-153` made sign-out legible, and the next device log read:
+
+```
+[session] signed out
+```
+
+…with **no `[messages] channel closed` after it.** By the rubric written the previous turn,
+that meant the session ended and the listener never fired — a defect in the wiring.
+
+**It meant nothing of the sort.** `stop()` calls `clearListeners()` and then `dispose()`, and
+the closure was reported from the socket's `onDisconnect` — a handler `clearListeners` had
+just removed. A channel closing correctly printed nothing. The diagnostic added to make a
+failure legible had a failure mode of exactly the same shape, and it pointed the next
+investigation at the wrong half of the app.
+
+Whether *we* closed the channel is `stop`'s own fact. It says so directly now, and
+`onDisconnect` says **"dropped"** — a different event with a different meaning: the transport
+going away on its own, which `reconnection: true` will retry. Conflating a deliberate close
+with an unexpected drop is why one line was made to serve both.
+
+`NOT1-T15` pins it, and was checked against the original rather than assumed: restoring the
+`onDisconnect` version turns it red, with the reason it exists — *"a closure nobody can
+observe is how WN-151 hid for two epics"*.
+
+**Fourth instance this session of a check that could not fail**, and worth listing together
+because the shape repeats and the surface changes each time: `WN-125`'s `find.text` that saw
+widgets the user could not; `WN-135`'s token pairings that could not see a caller's own
+colour; `WN-147`'s tripwire watching one of two doors; and now a log line deleted before it
+could print. **The question is never "does the check pass" but "what would make it fail" —**
+and the only reliable way to answer it is to break the thing on purpose and watch, which is
+now done for every tripwire and regression test added since `WN-144`.
+
+**What the log does establish.** `[session] signed out` with no purge failure means sign-out
+completed: the server revoke, the local purge, and the status change. The one open question
+is whether the channel closed with it, and the next run answers that in one line.

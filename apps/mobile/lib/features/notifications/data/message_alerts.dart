@@ -102,8 +102,12 @@ class MessageAlerts {
       ..onConnectError(
         (Object? e) => QDiagnostics.debugPrint('[messages] cannot open: $e'),
       )
+      // **"Dropped", not "closed"** (`WN-154`). This fires when the transport goes away on
+      // its own — a lost network, a server restart — and `reconnection: true` will try
+      // again. A deliberate close is reported by `stop`, because `stop` removes this
+      // handler before disposing and could never have reported itself through it.
       ..onDisconnect(
-        (Object? _) => QDiagnostics.debugPrint('[messages] channel closed'),
+        (Object? _) => QDiagnostics.debugPrint('[messages] channel dropped'),
       );
     socket.connect();
   }
@@ -119,6 +123,12 @@ class MessageAlerts {
     // exactly that the channel is finished.
     socket.clearListeners();
     socket.dispose();
+    // **Said here, not by a disconnect handler.** The first version logged this from
+    // `onDisconnect`, which `clearListeners` above has just removed — so a channel that
+    // closed correctly reported nothing, and a device log showed `[session] signed out`
+    // with no closure after it, which reads exactly like the listener never firing
+    // (`WN-154`). Whether we closed the channel is this method's own fact.
+    QDiagnostics.debugPrint('[messages] channel closed');
   }
 
   void _onConversationUpdated(Object? data) {
