@@ -130,9 +130,7 @@ export function ApplyAsEnpButton({
 				router.push("/onboarding")
 			})
 			.catch(e => {
-				toast.error(
-					getOrpcMutationErrorMessage(e, "Could not start ENP setup. Try again.")
-				)
+				toast.error(getOrpcMutationErrorMessage(e, "Could not start ENP setup. Try again."))
 			})
 	}, [bootstrap, subOrgId, subOrgLocked, router])
 

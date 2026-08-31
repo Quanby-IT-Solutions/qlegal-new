@@ -197,7 +197,12 @@ function SecretaryAccountMenu({ user }: { user: SecretarySidebarShellProps["user
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
 				</div>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onSelect={() => signOut.mutate()} disabled={signOut.isPending}>
+				<DropdownMenuItem
+					variant="destructive"
+					className="gap-2"
+					onClick={() => signOut.mutate()}
+					disabled={signOut.isPending}
+				>
 					<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
 					{signOut.isPending ? "Signing out..." : "Sign out"}
 				</DropdownMenuItem>

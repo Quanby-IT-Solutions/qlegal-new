@@ -730,7 +730,9 @@ export function TokensContent({
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
 						<DialogTitle>Buy Qredits</DialogTitle>
-						<DialogDescription>Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.</DialogDescription>
+						<DialogDescription>
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.
+						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">
