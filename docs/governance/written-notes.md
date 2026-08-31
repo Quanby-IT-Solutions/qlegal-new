@@ -6795,3 +6795,40 @@ could not see a caller's own colour, and now this.
 Four tripwires now stand, over three needs. Two seams still cannot have one —
 `GoogleIdentityProvider` and `PushTokenSource` are blocked on configuration this repository
 never sees (`WN-146`).
+
+## WN-148 — What is actually notifying anybody: nothing, and four leftovers
+
+Asked whether `awesome_notifications` or in-app notifications are in use. Four surfaces exist
+and the answer differs for each.
+
+**`awesome_notifications` — gone, and its scar tissue with it.** Not in `pubspec.yaml`, not in
+the lockfile; removed at ONB-1 for the reason `WN-026` records. But `ios/Podfile` still
+carried a `post_install` block stripping `BUILD_LIBRARY_FOR_DISTRIBUTION` from the app target,
+whose comment opens "IosAwnCore (pulled in by awesome_notifications)". The package it works
+around has not existed for epics.
+
+Removed, and **not on the reasoning — on two builds.** iOS release and debug both compile
+without it, and nothing writes `BUILD_LIBRARY_FOR_DISTRIBUTION` into
+`Pods-Runner`'s xcconfigs any more, because HyperKYC is now the only CocoaPods dependency and
+it does not set the flag. This is the second inert iOS block found this session, after
+`WN-141`'s `PERMISSION_*` macros that a Swift Package Manager integration never read.
+
+**`toastification` — mounted, never used.** `ToastificationWrapper` wraps the whole app in
+`app.dart` and **not one toast is raised anywhere**. A dependency, an overlay in every frame's
+widget tree, and no caller. Left in place rather than removed here: it is a decision about
+which in-app surface the product wants, and NOT-1's own delivery rules may want it. Recorded
+so the decision is made rather than inherited.
+
+**`awesome_snackbar_content` — one use, and it is the survivor of `WN-125`.** It appears in a
+single file, `login_screen.dart`, on the sign-in *success* path. The failure path used it too
+until `WN-125` moved that report onto the form, having found the overlay was never seen.
+
+**The notification centre — reachable, and permanently empty.** It has a tab in Annex A-2's
+nav bar, it renders, and it can mark items read. Nothing ever puts an item in it: the only
+writer is `PushGateway.saveInbox`, and **`PushGateway` has no caller**, because there is no
+message source. There cannot be one until `PushTokenSource` has a token (`INT-08`) and the
+backend has a sender (`WN-141`).
+
+So: **no notification, in-app or otherwise, is delivered to anyone today.** The permission
+seam is real since `WN-141`, the preferences are real, the centre is real and the routes are
+real. The message is the missing piece, and it is missing at both ends.

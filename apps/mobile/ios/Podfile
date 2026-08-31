@@ -41,16 +41,4 @@ post_install do |installer|
     flutter_additional_ios_build_settings(target)
   end
 
-  # IosAwnCore (pulled in by awesome_notifications) declares
-  # BUILD_LIBRARY_FOR_DISTRIBUTION = YES, and CocoaPods propagates it to the app
-  # target through the aggregate xcconfig. That makes Swift emit a module
-  # interface, which cannot coexist with Runner-Bridging-Header.h:
-  #   "Using bridging headers with module interfaces is unsupported"
-  # Strip it from the app target; the pods themselves keep their own setting.
-  installer.aggregate_targets.each do |aggregate_target|
-    aggregate_target.xcconfigs.each do |config_name, config_file|
-      config_file.attributes.delete('BUILD_LIBRARY_FOR_DISTRIBUTION')
-      config_file.save_as(aggregate_target.xcconfig_path(config_name))
-    end
-  end
 end
