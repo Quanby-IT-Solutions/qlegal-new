@@ -15,8 +15,8 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
-import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 import { GuestUploadDocumentForm } from "./guest-upload-document-form"
+import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 interface UploadDocumentDialogProps {
 	open: boolean

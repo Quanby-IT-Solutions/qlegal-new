@@ -20,13 +20,13 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import {
-	LANDING_PENDING_UPLOAD_RESUME_PATH,
-	saveLandingPendingUploadDraft,
-} from "../lib/landing-pending-upload-draft"
-import {
 	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import {
+	LANDING_PENDING_UPLOAD_RESUME_PATH,
+	saveLandingPendingUploadDraft,
+} from "../lib/landing-pending-upload-draft"
 import {
 	DocumentsUploadStep,
 	type LocalPendingDocument,
@@ -258,11 +258,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						Cancel
 					</Button>
 				) : null}
-				<Button
-					type="submit"
-					disabled={!isValid || isSaving || docsUploading}
-					className="min-w-28"
-				>
+				<Button type="submit" disabled={!isValid || isSaving || docsUploading} className="min-w-28">
 					{isSaving ? "Saving…" : docsUploading ? "Preparing…" : "Continue to sign up"}
 				</Button>
 			</div>

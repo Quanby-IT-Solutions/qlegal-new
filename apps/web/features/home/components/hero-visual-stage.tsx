@@ -187,7 +187,7 @@ export function HeroVisualStage({
 						<motion.div key="hero-demo-video-mobile" {...phaseTransition}>
 							<HeroDemoVideoPanel
 								onEnded={handleDemoEnded}
-								className="mx-auto w-full max-w-xl shadow-primary/10"
+								className="shadow-primary/10 mx-auto w-full max-w-xl"
 							/>
 						</motion.div>
 					) : (
@@ -213,7 +213,10 @@ export function HeroVisualStage({
 					{phase === "video" ? (
 						<motion.div key="hero-demo-video-desktop" {...phaseTransition}>
 							<div className="pt-4 xl:pt-6">
-								<HeroDemoVideoPanel onEnded={handleDemoEnded} className="w-[860px] shadow-primary/15" />
+								<HeroDemoVideoPanel
+									onEnded={handleDemoEnded}
+									className="shadow-primary/15 w-[860px]"
+								/>
 							</div>
 						</motion.div>
 					) : (

@@ -357,11 +357,7 @@ export function DocumentsUploadStep({
 					<div
 						className={cn(
 							"h-full rounded-full transition-all duration-300",
-							atUploadLimit
-								? "bg-destructive"
-								: nearUploadLimit
-									? "bg-amber-500"
-									: "bg-primary"
+							atUploadLimit ? "bg-destructive" : nearUploadLimit ? "bg-amber-500" : "bg-primary"
 						)}
 						style={{ width: `${uploadUsagePercent}%` }}
 					/>

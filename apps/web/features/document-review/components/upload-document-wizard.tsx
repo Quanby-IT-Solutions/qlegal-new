@@ -13,6 +13,7 @@ import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
 import {
@@ -146,10 +147,7 @@ export function UploadDocumentWizard() {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{currentStep.key === "notary" && (
-						<NotaryPickerStep
-							selectedId={notary?.id ?? null}
-							onSelect={setNotary}
-						/>
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
 					)}
 					{currentStep.key === "documents" && (
 						<DocumentsUploadStep

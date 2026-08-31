@@ -43,7 +43,8 @@ function canUseIndexedDb(): boolean {
 function openDb(): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
 		const request = indexedDB.open(DB_NAME, DB_VERSION)
-		request.onerror = () => reject(request.error ?? new Error("Could not open landing upload storage"))
+		request.onerror = () =>
+			reject(request.error ?? new Error("Could not open landing upload storage"))
 		request.onsuccess = () => resolve(request.result)
 		request.onupgradeneeded = () => {
 			const db = request.result
@@ -140,8 +141,9 @@ export async function loadLandingPendingUploadDraftFiles(
 
 	const records: LandingPendingUploadFileRecord[] = []
 	for (const fileMeta of meta.files) {
-		const record = await runTransaction<LandingPendingUploadFileRecord | undefined>("readonly", store =>
-			store.get(fileMeta.id)
+		const record = await runTransaction<LandingPendingUploadFileRecord | undefined>(
+			"readonly",
+			store => store.get(fileMeta.id)
 		)
 		if (record?.blob) {
 			records.push(record)

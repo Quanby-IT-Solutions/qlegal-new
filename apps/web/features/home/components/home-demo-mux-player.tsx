@@ -98,10 +98,10 @@ export function HomeDemoMuxPlayer({
 				nohotkeys
 				className={cn("aspect-video w-full bg-black", playerClassName)}
 				style={{
-					width: "100%",
-					aspectRatio: "16 / 9",
+					"width": "100%",
+					"aspectRatio": "16 / 9",
 					"--controls": "none",
-					pointerEvents: "none",
+					"pointerEvents": "none",
 				}}
 			/>
 			{showMuteToggle ? (

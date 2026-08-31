@@ -2,8 +2,7 @@
 
 import * as React from "react"
 
-import type { UserProfile } from "@repo/contracts"
-import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT } from "@repo/contracts"
+import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT, type UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"

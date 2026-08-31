@@ -1,10 +1,10 @@
 import {
-	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
 	normalizeSessionSignerRoles,
-	type SessionSignerRole,
+	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
 	sessionLivenessKycLedgerQredits,
 	sessionLivenessKycQredits,
 	sessionParticipantRolesFromSignerRoles,
+	type SessionSignerRole,
 } from "../shared/schemas.js"
 
 /** REN meetings: 1 ENP token per 30-minute block. */
@@ -172,11 +172,8 @@ export function estimateSessionTokenCharge(
 
 	const isRen = input.sessionMode !== "in_person"
 	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens = isRen
-		? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
-		: 0
-	const documentTokens =
-		participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
+	const livekitTokens = isRen ? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT : 0
+	const documentTokens = participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
 	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
 	const breakdown = buildRenSessionTokenBreakdown(roles, {
 		includeRecordedLive: isRen,

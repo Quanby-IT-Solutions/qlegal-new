@@ -11,10 +11,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { HeroLoginQr } from "@/features/home/components/hero-login-qr"
 import { HeroVisualStage } from "@/features/home/components/hero-visual-stage"
 import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
+import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
@@ -106,15 +106,13 @@ export function Hero({
 
 					<div className="flex w-full min-w-0 flex-col items-center gap-4 xl:items-start xl:gap-y-4">
 						<div className="flex w-full min-w-0 flex-col items-center gap-4 xl:flex-row xl:items-start xl:gap-2">
-							<h1 className="min-w-0 w-full text-3xl leading-[1.15] font-bold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-5xl xl:w-auto xl:max-w-[34rem] xl:text-5xl 2xl:max-w-[38rem] 2xl:text-6xl">
+							<h1 className="w-full min-w-0 text-3xl leading-[1.15] font-bold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-5xl xl:w-auto xl:max-w-[34rem] xl:text-5xl 2xl:max-w-[38rem] 2xl:text-6xl">
 								<span className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
 									24/7 Electronic Notarization
 								</span>{" "}
 								<span className="text-foreground">— Anytime, Anywhere within the Philippines</span>
 							</h1>
-							{!isLoggedIn ? (
-								<HeroLoginQr className="mx-auto shrink-0 xl:mx-0" />
-							) : null}
+							{!isLoggedIn ? <HeroLoginQr className="mx-auto shrink-0 xl:mx-0" /> : null}
 						</div>
 						<p className="text-muted-foreground mx-auto w-full max-w-full text-justify text-base leading-relaxed text-pretty sm:text-lg lg:mx-0 lg:text-lg xl:max-w-none xl:text-xl">
 							Need a document notarized? Upload your document, verify your identity, and complete

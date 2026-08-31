@@ -19,8 +19,8 @@ import {
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 import { LandingNotarizeLinkButton } from "@/features/home/components/landing-notarize-button"
+import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
 export type NavbarItem = {
 	label: string

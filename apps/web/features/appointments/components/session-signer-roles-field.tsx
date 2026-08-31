@@ -5,8 +5,8 @@ import {
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,
-	type SessionSignerRole,
 	validateSessionSignerRoles,
+	type SessionSignerRole,
 } from "@repo/contracts"
 
 import { Label } from "@/core/components/ui/label"
@@ -54,7 +54,8 @@ export function SessionSignerRolesField({
 	onChange: (next: SessionSignerRole[]) => void
 	disabled?: boolean
 }) {
-	const roles = value.length >= EXPECTED_SESSION_SIGNER_COUNT_MIN ? value : defaultSessionSignerRoles()
+	const roles =
+		value.length >= EXPECTED_SESSION_SIGNER_COUNT_MIN ? value : defaultSessionSignerRoles()
 	const validationMessage = validateSessionSignerRoles(roles)
 
 	return (
@@ -68,9 +69,7 @@ export function SessionSignerRolesField({
 					disabled={disabled}
 					onValueChange={next => {
 						if (!next) return
-						onChange(
-							withFixedEnpRole(resizeSessionSignerRoles(roles, Number.parseInt(next, 10)))
-						)
+						onChange(withFixedEnpRole(resizeSessionSignerRoles(roles, Number.parseInt(next, 10))))
 					}}
 				>
 					<SelectTrigger id={`${id}-count`} className="w-full max-w-xs">
@@ -85,8 +84,8 @@ export function SessionSignerRolesField({
 					</SelectContent>
 				</Select>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one
-					client are required.
+					Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least
+					one client are required.
 				</p>
 			</div>
 

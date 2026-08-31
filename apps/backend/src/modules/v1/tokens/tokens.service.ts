@@ -13,10 +13,6 @@ import type {
 	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
-	defaultSessionSignerRoles,
-	pickSessionSignerRolesForEstimate,
-} from "./lib/session-signer-roles"
-import {
 	appointmentDocuments,
 	appointments,
 	clientTokenLedger,
@@ -59,10 +55,14 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
-import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
+import {
+	defaultSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+} from "./lib/session-signer-roles"
 import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
@@ -949,8 +949,7 @@ export class TokensService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
-			const canAct =
-				row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
+			const canAct = row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
 			if (!canAct) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Only the assigned ENP or client can view session token charges",
@@ -960,8 +959,7 @@ export class TokensService {
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
-		const declaredRoles =
-			row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
@@ -1035,9 +1033,7 @@ export class TokensService {
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
-		const quotedSignerCounts = quotedFiles.map(f =>
-			Math.max(2, f.expectedSessionSignerCount ?? 2)
-		)
+		const quotedSignerCounts = quotedFiles.map(f => Math.max(2, f.expectedSessionSignerCount ?? 2))
 		const declaredCount =
 			quotedSignerCounts.length > 0
 				? Math.max(...quotedSignerCounts)
@@ -1045,7 +1041,7 @@ export class TokensService {
 		const declaredRoles =
 			quotedFiles.length > 0
 				? pickSessionSignerRolesForEstimate(quotedFiles)
-				: row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
 		const quoteFinalized = quotedSignerCounts.length > 0
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,

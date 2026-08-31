@@ -12,13 +12,13 @@ import { useCreateDocumentReviewRequestMutation } from "@/features/document-revi
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
 import {
 	clearLandingPendingUploadDraft,
 	hasLandingPendingUploadDraft,
 	loadLandingPendingUploadDraftFiles,
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
-import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."

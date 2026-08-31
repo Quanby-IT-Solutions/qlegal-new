@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest"
+
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
@@ -57,6 +58,8 @@ describe("AttestationTemplateProfileCard", () => {
 		const editButtons = within(document.body).getAllByRole("button", { name: "Edit" })
 		await user.click(editButtons[1]!)
 
-		expect(screen.getByRole("dialog")).toHaveTextContent("Set attestation template for jurat / hybrid")
+		expect(screen.getByRole("dialog")).toHaveTextContent(
+			"Set attestation template for jurat / hybrid"
+		)
 	})
 })

@@ -46,7 +46,10 @@ function normalizeSessionSignerRoles(
 	input: SessionSignerRole[] | undefined,
 	count?: number
 ): SessionSignerRole[] {
-	return resizeSessionSignerRoles(input, count ?? input?.length ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	return resizeSessionSignerRoles(
+		input,
+		count ?? input?.length ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
 }
 
 export function pickSessionSignerRolesForEstimate(
