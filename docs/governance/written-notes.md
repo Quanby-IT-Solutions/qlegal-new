@@ -7143,3 +7143,43 @@ on every route change, `WN-154` a log that deleted itself, `WN-155` a log that c
 than it knew, and this. The pattern worth keeping is that each round trip ended with the app
 saying something more precise than the last — the alternative was guessing at a closed-source
 platform across a simulator boundary, which is how the first three turns went.
+
+## WN-157 — The notification was branded Flutter
+
+**It works** — `WN-156`'s delegate was the last obstacle, and the banner appears. The next
+request was that it carry Q-Legal's branding, and the answer turned out to be bigger than
+notifications.
+
+**The app icon was still Flutter's default blue logo.** On iOS a notification shows the app
+icon and nothing else — there is no per-notification icon — so the banner was branded Flutter,
+as were the home screen, the app switcher, Settings and the App Store listing. Nobody had
+looked, because until `WN-149` no notification existed to draw attention to it.
+
+Fifteen iOS sizes and five Android densities are now generated from
+`assets/brand/quanby-legal-mark.png`, composited onto white — the surface the mark was drawn
+against — with 14% padding, since iOS crops to its own shape and a mark against the edge looks
+wrong in every rounded rect.
+
+**Two platform rules that bite quietly, both handled:**
+
+* **iOS rejects an icon with an alpha channel** at submission, and `sips` keeps one however
+  the file is padded or re-encoded. The icons are decoded, composited over white and
+  re-encoded as RGB — `hasAlpha: no`, verified.
+* **Android draws a notification's small icon from its alpha channel alone**: every visible
+  pixel is forced white and only the silhouette survives. The presenter pointed at
+  `@mipmap/ic_launcher`, so the full-colour mark would have rendered as a **solid white
+  blob**. `ic_stat_notify` is the mark reduced to its silhouette, which is what the platform
+  was going to draw regardless. The accent colour is `AppPalette.royalPurple`, the one colour
+  Android lets a notification carry.
+
+**A real asset gap, recorded rather than papered over.** The largest brand mark in the
+repository is **288×288**. Every on-device size is ≤180px and is therefore crisp, but the App
+Store icon is 1024×1024 and is upscaled 3.5×. It will look soft in the one place Apple
+displays it largest. **A high-resolution mark is needed before submission** — the same class
+of gap as `WN-138`'s missing dark-appearance lockup, and the same answer: the Client supplies
+brand artwork, this repository does not invent it.
+
+**What is not brandable, so nobody expects it.** iOS allows no colour, no custom small icon
+and no layout on a local notification — the app icon, the title and the body are the whole
+surface. The body stays the redacted line (FR-NOT-06): once a notification is handed to the
+OS the app no longer decides who reads it.

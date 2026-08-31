@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -43,9 +44,15 @@ class DeviceNotificationPresenter implements NotificationPresenter {
         requestBadgePermission: false,
       );
 
-  /// Android needs an icon that exists in the app's own resources.
+  /// **A dedicated monochrome icon, not the launcher icon** (`WN-157`).
+  ///
+  /// Android draws a notification's small icon from its **alpha channel alone** — every
+  /// visible pixel is forced white and only the silhouette survives. Pointing it at
+  /// `@mipmap/ic_launcher`, as this did, renders the full-colour mark as a solid white
+  /// blob. `ic_stat_notify` is the same mark reduced to its silhouette, which is what the
+  /// platform is going to draw either way.
   static const AndroidInitializationSettings androidSettings =
-      AndroidInitializationSettings('@mipmap/ic_launcher');
+      AndroidInitializationSettings('@drawable/ic_stat_notify');
 
   /// Initialised on first use, not at startup.
   ///
@@ -75,6 +82,10 @@ class DeviceNotificationPresenter implements NotificationPresenter {
     category.name,
     importance: Importance.high,
     priority: Priority.high,
+    // The one colour Android lets a notification carry: it tints the small icon and the
+    // app name in the shade. FND-1's token, so the shade matches the app rather than
+    // approximating it (`WN-157`).
+    color: AppPalette.royalPurple,
     // FR-NOT-06: the banner carries the redacted preview, and nothing else. No big
     // text, no inbox style — both would expand to show more than the lock screen may.
     styleInformation: null,
