@@ -84,6 +84,78 @@ void main() {
     });
   });
 
+  group('INV1-T09 — the invitation gap reports its own closure', () {
+    final Directory contracts = Directory('../../packages/contracts/src');
+
+    /// Every invitation-shaped route the API publishes today.
+    ///
+    /// Fourteen exist and **not one of them is an invitation to sign a document**, which is
+    /// what FR-INV-01..06 need and what `ResolvedInvitation` is shaped for — it carries a
+    /// `documentTitle` and a `senderName`. They resolve organisation membership, admin
+    /// access, a booking with a notary, a guest seat in a session, a firm-client
+    /// relationship. `WN-048` records the gap; this is it, re-checked.
+    const Set<String> known = <String>{
+      '/admin/firm-clients/invites',
+      '/admin/sub-orgs/doconchain/admin-invite/resend',
+      '/admin/sub-orgs/doconchain/invite',
+      '/appointments/booking-invite',
+      '/appointments/booking-invite/resolve',
+      '/commission-hearings/{id}/invite',
+      '/doconchain-invite/submit',
+      '/doconchain-invite/{token}',
+      '/firm-client-invite/accept',
+      '/firm-client-invite/{token}',
+      '/sessions/invite-guest',
+      '/sessions/{id}/guest-invite',
+      '/sub-org-admin-invite/accept',
+      '/sub-org-admin-invite/{token}',
+    };
+
+    test('no route resolves an invitation to sign a document', () {
+      if (!contracts.existsSync()) {
+        markTestSkipped('contracts package not checked out');
+        return;
+      }
+
+      final Set<String> found = <String>{};
+      for (final File file
+          in contracts
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((File f) => f.path.endsWith('.contract.ts'))) {
+        for (final RegExpMatch m in RegExp(
+          r'path: "([^"]+)"',
+        ).allMatches(file.readAsStringSync())) {
+          final String path = m.group(1)!;
+          if (path.contains('invite') || path.contains('invitation')) {
+            found.add(path);
+          }
+        }
+      }
+
+      // The control: without it, a moved or renamed contract directory would yield an
+      // empty set, the comparison below would still be a comparison, and a lifted blocker
+      // would report as intact (`WN-125`).
+      expect(
+        found,
+        isNotEmpty,
+        reason: 'no contract files were read, so nothing below is checked',
+      );
+
+      expect(
+        found,
+        known,
+        reason:
+            'the set of invitation routes changed. **Deliberately noisy**: this trips on any '
+            'new invite route, not only the one INV-1 needs, because a tripwire that can '
+            'stay silent is the failure mode WN-142 recorded. Check whether the new route '
+            'resolves an invitation to sign a document — carrying a document title and a '
+            'sender. If it does, wire InvitationClient against it; UnavailableInvitationClient '
+            'refuses today and the screen already says why. If it does not, add it here.',
+      );
+    });
+  });
+
   group('BEN3-T01 — the consent gap reports its own closure', () {
     final File contract = File(
       '../../packages/contracts/src/modules/v1/privacy/privacy.contract.ts',

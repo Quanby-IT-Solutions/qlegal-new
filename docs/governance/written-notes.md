@@ -6725,3 +6725,42 @@ Two seams now report their own unblocking. Three do not: `GoogleIdentityProvider
 `PushTokenSource` (`INT-08`) and `InvitationClient`. The first two are configuration this
 repository cannot see, so a tripwire would have nothing to read; the third could have one
 against the contract, the same way these do.
+
+## WN-146 — The invitation gap, pinned
+
+The third tripwire, and the last one this repository can hold.
+
+`InvitationClient` refuses because **no route resolves an invitation to sign a document**.
+Fourteen invitation-shaped routes exist across the contracts — organisation membership, admin
+access, a booking with a notary, a guest seat in a session, a firm-client relationship — and
+not one carries what `ResolvedInvitation` is shaped for: a `documentTitle` and a `senderName`.
+`WN-048` recorded the gap; `INV1-T09` re-checks it on every run.
+
+**Deliberately noisier than the other two, and the message says so.** It compares the whole
+set of invitation routes against the fourteen known today, so it trips on *any* new one rather
+than only the one INV-1 needs. A narrower rule — matching a path containing both "invite" and
+"document", say — would be quieter and could miss the real route entirely if it were named
+`/signing-invitation/{token}` or `/invitations/{id}`. **A tripwire that can stay silent is the
+failure it exists to prevent**, so this one asks a human to look and tells them exactly what to
+decide: wire the seam, or add the route to the list.
+
+Proved to trip, like the others: inserting `/signing-invitation/{token}` fails it, and the
+contract was restored byte-identically afterwards (`diff`). It carries the same positive
+control — that contract files were actually read — because a moved directory would otherwise
+yield an empty set, still compare cleanly against nothing, and report a lifted blocker as
+intact (`WN-125`).
+
+### Where the refusing seams now stand
+
+| seam | blocker | self-reporting |
+| --- | --- | --- |
+| `ConsentRecorder`, `RecordingDisclosureRecorder` | no consent-recording route (BEN-3) | `BEN3-T01` |
+| `IntentSync` | no intent step in `OnboardingStepEnum` | `BEN3-T02` |
+| `InvitationClient` | no document-signing invitation route | `INV1-T09` |
+| `GoogleIdentityProvider` | `BEN-7` — OAuth clients, application id | **no** |
+| `PushTokenSource` | `INT-08` — FCM/APNs credentials | **no** |
+
+The last two cannot have one. Their blockers are configuration this repository never sees —
+a Google Cloud console and a set of credentials — so there is nothing here for a test to read.
+They are answered by someone doing the configuration and saying so, which is the ordinary way,
+and the reason the other three needed tripwires is that nobody was going to say.
