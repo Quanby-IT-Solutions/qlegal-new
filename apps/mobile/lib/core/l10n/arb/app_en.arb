@@ -1401,6 +1401,30 @@
   "mfaUnavailableBody": "Signing in on this app isn't finished yet, so we can't send or check codes here. Get help and we'll sort it out with you.",
   "@mfaUnavailableBody": { "description": "AUTH-2 — the honest unavailable state. Routes to FND-4 support rather than to a retry that cannot succeed." },
 
+  "signInTitle": "Welcome back",
+  "@signInTitle": {
+    "description": "AUTH-1 sign-in screen heading. Sentence case, matching every other screen title in the app."
+  },
+  "signInSubtitle": "Sign in to continue",
+  "@signInSubtitle": {
+    "description": "AUTH-1 sign-in screen sub-heading."
+  },
+  "signInAction": "Sign in",
+  "@signInAction": {
+    "description": "AUTH-1 — the primary sign-in button. Matches onbWelcomeSignInAction, which is the same act named on Annex A screen 1."
+  },
+  "signInPasswordLabel": "Password",
+  "@signInPasswordLabel": {
+    "description": "AUTH-1 — the password field label on the sign-in screen."
+  },
+  "signInPasswordRequired": "Please enter your password.",
+  "@signInPasswordRequired": {
+    "description": "AUTH-1 — the password field is empty."
+  },
+  "signInPasswordTooShort": "Passwords are at least 8 characters.",
+  "@signInPasswordTooShort": {
+    "description": "AUTH-1 — below the server's real minimum. Verified against the running backend: 7 characters answers PASSWORD_TOO_SHORT, 8 succeeds."
+  },
   "signInWithGoogle": "Continue with Google",
   "@signInWithGoogle": { "description": "WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim." },
 

@@ -6130,3 +6130,51 @@ Settings was the only real case. `document_list_screen` matched the crude grep b
 documents *tab*, with the nav bar underneath it. `booking_invite_screen` has no back and
 needs none: it is a deep-link landing with three forward actions, and "back" has no meaning
 when the previous screen was an email.
+
+## WN-133 — The sign-in screen was still the template's
+
+Asked to improve the sign-in interface. The constraint first: **there is no approved design
+for this screen.** `mock_signin.png` is unapproved under DES-02, and the record says in so
+many words that "nothing built here draws it". So this is not a redesign — drawing an
+unapproved mock is forbidden, and inventing one is worse. It is the screen being brought onto
+the design system that every other screen already uses.
+
+What was there was Turbo Template scaffolding, and it showed in four ways.
+
+**It led with `Icons.rocket_launch_rounded`** — a startup-launch metaphor on the sign-in page
+of a notarial service. It is now `BrandAssets.lockup`. That asset was declared, shipped at all
+three densities and asserted by `ONB1-T01` since ONB-1, and **rendered by no screen in the
+app**: the brand was in the bundle and nowhere on it.
+
+**Every string was hardcoded English** — the heading, the sub-heading, both field labels, the
+button, and all four validator messages — bypassing l10n entirely on a screen that NFR-LOC-01
+covers like any other. The email field now uses ONB-5's existing copy for the same field
+rather than a second vocabulary for the same mistake on a different screen.
+
+**Spacing was raw literals**, which is what the DES-12 baseline for this file was carrying.
+
+**And the password rule was a lie.** The field required six characters. Against the running
+backend:
+
+```
+7 characters -> 400 PASSWORD_TOO_SHORT
+8 characters -> 200
+```
+
+So the form accepted a password, told the user it was fine, and the server then refused it.
+**A client validating to a boundary the server does not have is worse than one that does not
+validate**: it teaches a rule that is not real, and the user learns it by being wrong twice.
+Registration already said "At least 8 characters" (`onbPasswordHint`); sign-in was the only
+screen disagreeing with both the server and its own sibling.
+
+**The a11y gate earned its place here.** The lockup was first wrapped in `Semantics`, which
+announced it twice, and the gate rejected it for not being classified where it reads — on the
+`Image`. It is now `semanticLabel`, described rather than decorative: naming which app is
+asking for a password is worth announcing on the one screen where a credential is about to be
+typed.
+
+**Deliberately not done:** swapping `AppTextField`/`AppButton` for `QTextField`/`QButton`.
+`QTextField` is `errorText`-driven and has no `validator`, so adopting it means rewriting this
+form's validation — a real change to the sign-in path, days after `WN-107` and `WN-110` got it
+working, and not something to bundle into a visual pass. The field styling therefore still
+differs from the rest of the app, and that is the remaining gap on this screen.

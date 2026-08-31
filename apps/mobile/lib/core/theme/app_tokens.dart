@@ -101,6 +101,10 @@ class AppSizing {
   /// Icon paired with body text.
   static const double iconSm = 20;
 
+  /// The brand lockup, where a screen leads with the app's identity rather than a title
+  /// alone — the sign-in screen (`WN-133`). Tall enough to read the wordmark at 1x.
+  static const double brandLockupHeight = 48;
+
   /// Icon in a list row or nav bar.
   static const double iconMd = 24;
 

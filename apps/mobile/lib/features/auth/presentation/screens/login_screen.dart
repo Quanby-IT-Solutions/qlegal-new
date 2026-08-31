@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -238,57 +239,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final isLoading = _busy;
     final theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.rocket_launch_rounded,
-                    size: 64,
-                    color: theme.colorScheme.primary,
+                  // **The brand, not a rocket** (`WN-133`). This screen shipped as Turbo
+                  // Template scaffolding and still led with `Icons.rocket_launch_rounded`
+                  // — a startup-launch metaphor on the sign-in page of a notarial service.
+                  // `BrandAssets.lockup` was declared, shipped at all three densities and
+                  // asserted by ONB1-T01, and rendered by nothing: the app's own identity
+                  // was in the bundle and on no screen.
+                  Image.asset(
+                    BrandAssets.lockup,
+                    height: AppSizing.brandLockupHeight,
+                    fit: BoxFit.contain,
+                    // **Described, not decorative** (DES-11, SF-30). It names which app is
+                    // asking for a password, which is worth announcing on the one screen
+                    // where a user is about to type a credential. Set on the `Image`
+                    // rather than a `Semantics` wrapper: the wrapper announced it twice,
+                    // and the gate reads the classification here for that reason.
+                    semanticLabel: l10n.appTitle,
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: AppSpacing.xxl),
                   Text(
-                    'Welcome Back',
+                    l10n.signInTitle,
                     style: theme.textTheme.headlineLarge?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
-                      letterSpacing: -0.5,
-                      height: 1.1,
+                      color: theme.colorScheme.onSurface,
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Sign in to continue',
+                    l10n.signInSubtitle,
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      height: 1.47,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: AppSpacing.huge),
                   AppTextField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.email],
-                    labelText: 'Email',
+                    labelText: l10n.onbEmailLabel,
                     prefixIcon: const Icon(Icons.email_outlined),
+                    // ONB-5's words for the same field, rather than a second vocabulary for
+                    // the same mistake on a different screen.
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Email is required';
+                        return l10n.onbEmailErrorEmpty;
                       }
                       if (!value.contains('@')) {
-                        return 'Enter a valid email';
+                        return l10n.onbEmailErrorIncomplete;
                       }
                       return null;
                     },
@@ -299,7 +312,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     obscureText: _obscurePassword,
                     textInputAction: TextInputAction.done,
                     autofillHints: const [AutofillHints.password],
-                    labelText: 'Password',
+                    labelText: l10n.signInPasswordLabel,
                     prefixIcon: const Icon(Icons.lock_outlined),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -313,12 +326,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         });
                       },
                     ),
+                    // **Eight, not six** (`WN-133`). Verified against the running backend:
+                    // seven characters answers `PASSWORD_TOO_SHORT`, eight succeeds. The
+                    // screen accepted six, so the field said a password was fine and the
+                    // server then refused it — the client validating to a rule the server
+                    // does not have is worse than not validating, because it teaches the
+                    // user a boundary that is not real.
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return 'Password is required';
+                        return l10n.signInPasswordRequired;
                       }
-                      if (value.length < 6) {
-                        return 'Password must be at least 6 characters';
+                      if (value.length < 8) {
+                        return l10n.signInPasswordTooShort;
                       }
                       return null;
                     },
@@ -333,7 +352,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   AppButton(
                     onPressed: isLoading ? null : _handleSignIn,
                     isLoading: isLoading,
-                    child: const Text('Sign In'),
+                    child: Text(l10n.signInAction),
                   ),
                   // WIR-26 — Google sign-in, **only when this build is configured**.
                   //

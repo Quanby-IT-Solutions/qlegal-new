@@ -968,6 +968,24 @@ class AppL10nEn extends AppL10n {
       'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.';
 
   @override
+  String get signInTitle => 'Welcome back';
+
+  @override
+  String get signInSubtitle => 'Sign in to continue';
+
+  @override
+  String get signInAction => 'Sign in';
+
+  @override
+  String get signInPasswordLabel => 'Password';
+
+  @override
+  String get signInPasswordRequired => 'Please enter your password.';
+
+  @override
+  String get signInPasswordTooShort => 'Passwords are at least 8 characters.';
+
+  @override
   String get signInWithGoogle => 'Continue with Google';
 
   @override
@@ -4005,6 +4023,26 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get mfaUnavailableBody =>
       '«Šîğñîñğ îñ ôñ ţĥîš ápp îšñ\'ţ fîñîšĥéð ÿéţ, šô ŵé çáñ\'ţ šéñð ôř çĥéçķ çôðéš ĥéřé. Ğéţ ĥéļp áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get signInTitle => '«Ŵéļçômé báçķ ng ang»';
+
+  @override
+  String get signInSubtitle => '«Šîğñ îñ ţô çôñţîñûé ng ang mga»';
+
+  @override
+  String get signInAction => '«Šîğñ îñ ng»';
+
+  @override
+  String get signInPasswordLabel => '«Páššŵôřð ng ang»';
+
+  @override
+  String get signInPasswordRequired =>
+      '«Pļéášé éñţéř ÿôûř páššŵôřð. ng ang mga»';
+
+  @override
+  String get signInPasswordTooShort =>
+      '«Páššŵôřðš ářé áţ ļéášţ 8 çĥářáçţéřš. ng ang mga sa ay»';
 
   @override
   String get signInWithGoogle => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';

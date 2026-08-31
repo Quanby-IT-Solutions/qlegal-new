@@ -92,9 +92,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextFormField).first, 'juan@example.ph');
-    await tester.enterText(find.byType(TextFormField).at(1), 'wrongpassword');
+    await tester.enterText(find.byType(TextFormField).at(1), 'wrongpassword8');
     await tester.pump();
-    await tester.tap(find.text('Sign In'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
   }
 
@@ -151,9 +151,9 @@ void main() {
       // The banner pushes the button down in an 800x600 viewport, so scroll it back into
       // reach — otherwise the tap lands on nothing and the assertion below passes for the
       // wrong reason.
-      await tester.ensureVisible(find.text('Sign In'));
+      await tester.ensureVisible(find.text('Sign in'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pump();
 
       expect(find.text("That didn't match"), findsNothing);

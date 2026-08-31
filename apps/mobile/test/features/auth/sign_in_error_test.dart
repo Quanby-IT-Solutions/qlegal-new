@@ -53,10 +53,49 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
     await tester.enterText(find.byType(TextField).last, 'wrongpassword');
-    await tester.tap(find.text('Sign In'));
+    await tester.tap(find.text('Sign in'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  group('AUTH1-T28 — the form does not invent a rule the server lacks', () {
+    testWidgets('a seven-character password is refused before it is sent', (
+      WidgetTester tester,
+    ) async {
+      // Verified against the running backend: seven characters answers
+      // `PASSWORD_TOO_SHORT`, eight succeeds. The screen accepted six, so the field said a
+      // password was acceptable and the server then refused it. A client validating to a
+      // boundary the server does not have is worse than one that does not validate: it
+      // teaches the user a rule that is not real (`WN-133`).
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'juan@example.ph',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'abc1234');
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+
+      // At least one: the field renders the message and the semantics tree carries it too,
+      // which is the point — an error a screen reader cannot announce is not an error.
+      expect(
+        find.textContaining('at least 8 characters'),
+        findsAtLeastNWidgets(1),
+      );
+    });
+  });
 
   group('AUTH1-T24 — a refused sign-in says what was refused', () {
     testWidgets('a 401 is about the credentials, not about a session', (

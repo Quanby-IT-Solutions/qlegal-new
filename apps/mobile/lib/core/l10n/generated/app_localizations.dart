@@ -1782,6 +1782,42 @@ abstract class AppL10n {
   /// **'Signing in on this app isn\'t finished yet, so we can\'t send or check codes here. Get help and we\'ll sort it out with you.'**
   String get mfaUnavailableBody;
 
+  /// AUTH-1 sign-in screen heading. Sentence case, matching every other screen title in the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get signInTitle;
+
+  /// AUTH-1 sign-in screen sub-heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue'**
+  String get signInSubtitle;
+
+  /// AUTH-1 — the primary sign-in button. Matches onbWelcomeSignInAction, which is the same act named on Annex A screen 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signInAction;
+
+  /// AUTH-1 — the password field label on the sign-in screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get signInPasswordLabel;
+
+  /// AUTH-1 — the password field is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your password.'**
+  String get signInPasswordRequired;
+
+  /// AUTH-1 — below the server's real minimum. Verified against the running backend: 7 characters answers PASSWORD_TOO_SHORT, 8 succeeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords are at least 8 characters.'**
+  String get signInPasswordTooShort;
+
   /// WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim.
   ///
   /// In en, this message translates to:
