@@ -7094,3 +7094,38 @@ and it should say exactly what it knows and nothing further.**
 `PushGateway` allowed it against the user's categories and quiet hours, the presenter was
 called, and the inbox entry the user saw is `FR-NOT-04` working. What remains unproven is the
 last hop, and the next run names it in one line.
+
+## WN-156 — Handed to an OS with nobody listening
+
+`WN-155`'s diagnostics did their job on the first run. The device log:
+
+```
+[messages] update for conversation …
+[messages] handed to the OS
+[messages] passed to the presenter for …
+```
+
+No "the OS will drop this" warning, so authorization was granted; no "could not present", so
+`show` completed. **The app had done everything correctly and no banner appeared**, which
+narrowed it to the one place left: iOS itself.
+
+**`AppDelegate` never set a `UNUserNotificationCenter` delegate.** iOS asks a delegate whether
+to present a notification while the app is in the foreground, and with none assigned the
+answer is no. It is `flutter_local_notifications`' documented iOS setup step and this app has
+never had it — there was no notification plugin until `WN-149`, so nothing had ever needed it.
+
+It also has to be assigned during launch rather than lazily: a notification tapped on a cold
+start has nobody to route to otherwise, which is FR-NOT-03's terminated case.
+
+**And it is not a permission request**, which is the distinction that matters here. Assigning
+a delegate is wiring; `requestAuthorization` is the prompt. The prompt stays exactly where
+`WN-026` put it — behind `NotificationPermissionPolicy`, at a moment the user has been
+prepared for, never at launch (SEC-10, ONB-1 AC 3). The lazy initialisation in
+`DeviceNotificationPresenter` is unchanged and still never runs at startup.
+
+**Six device round trips to reach one line of Swift**, and the diagnostics are what made each
+one narrow the search rather than restate it: `WN-151` found the namespace, `WN-152` a crash
+on every route change, `WN-154` a log that deleted itself, `WN-155` a log that claimed more
+than it knew, and this. The pattern worth keeping is that each round trip ended with the app
+saying something more precise than the last — the alternative was guessing at a closed-source
+platform across a simulator boundary, which is how the first three turns went.
