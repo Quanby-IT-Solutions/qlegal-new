@@ -6422,3 +6422,20 @@ copy on the dark surface, the hero card correct since `WN-135`, the lockup on it
 full-width box. They are evidence about colour, structure and placement and **not** about text
 metrics — `WN-136` records the false alarm that came of forgetting it. Nothing here rests on
 reading text out of an image.
+
+### And the light appearance, for completeness
+
+Passes 1 and 2 answer for both appearances at once: the contrast report's light table is
+green, and "no hardcoded colours in feature code" is a statement about the code, not about a
+theme. Only the third pass is per-appearance, so it was repeated.
+
+Six screens rendered together in one image — welcome, sign-in, home, identity intro, ID
+capture and the document list. All read correctly: dark purple copy on the pale surface,
+white on purple in the hero card and the primary buttons, the notarial seal legible on the
+gradient, and the sign-in lockup correctly showing **no** backing chip, since that is the dark
+appearance's and light is what the file was drawn for.
+
+This is the expected result rather than a surprising one — light is what has shipped all
+along, and every defect this session found in it (`WN-125`, `WN-132`, `WN-133`) was found by a
+person using the app, not by a contrast check. Recording it so the question is closed rather
+than open.
