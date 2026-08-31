@@ -6215,3 +6215,43 @@ That is a lockout, and it is the dead end this control was added to prevent.
 **So this is not "removed", it is "removed until `BEN-7`".** Recorded here rather than left to
 be rediscovered by the first Google user, and the route, the copy key and the redirect rule
 are all still in place so restoring it is one widget.
+
+## WN-135 — The home screen's dominant action was unreadable in dark mode
+
+Asked to improve the dashboard. Unlike `WN-133`'s sign-in screen, this one is **Annex A-2
+screen 1, binding under DES-01**, and already fully on the design system — tokens, l10n,
+semantics, `QGuidanceSlot`, `QMascotSlot`. Its own comment states the visual hierarchy *is*
+the requirement, not decoration. So the job was to find what was broken, not to restructure
+what is approved.
+
+**Found by rendering the screen to an image and looking at it**, which none of the twenty-three
+tests on this screen had ever done. In the dark theme the hero card — the single dominant
+action, FR-NAV-01 and SF-12's whole point — was painted near-black on a dark purple gradient.
+
+`QCard` already defends against this. Its hero tone wraps children in a white
+`DefaultTextStyle` and `IconTheme`, "because its background is fixed by the gradient rather
+than by the theme". `_PrimaryCard` overrode that with `theme.colorScheme.onPrimary`, which
+is white in the light scheme and **dark** in the dark one. The card's guarantee was correct
+and the caller defeated it.
+
+**The first fix broke the light theme, and that is the part worth keeping.** Removing the
+colour so the card's default would apply does not work: `theme.textTheme.titleLarge` carries
+its *own* colour, and a non-null colour in a widget's style beats an inherited
+`DefaultTextStyle`. The guarantee can only be inherited by text that sets no style at all —
+which is not how any of these screens are written.
+
+So the contract is named rather than implied. `QCard.heroForeground` is public, the card
+paints from it, and a caller that must set a text style sets that colour with it instead of
+`onPrimary` — which tracks the theme, and this surface does not.
+
+Two tests pin it, one per theme, by reading the **resolved paint colour** through
+`RenderParagraph` rather than `Text.style`. That distinction matters: `Text.style` answers
+what the widget asked for, not what the user sees, and it would have passed for both the
+original defect and my broken fix. It is `WN-125`'s lesson again — presence and intent are
+not the same as what is on the screen.
+
+**Two things deliberately not done.** No SVG icons: `flutter_svg` is not a dependency, and
+introducing icons on a binding annex screen is a design deviation needing DSG-1 sign-off,
+which `WN-100`'s two are still waiting on. And the empty-state gap is not mine to close —
+it asks for `QeePose.neutral`, undelivered, so `QMascotSlot` holds a 72x72 blank on purpose
+(a placeholder reads as a failed load). It fills itself when that pose arrives.

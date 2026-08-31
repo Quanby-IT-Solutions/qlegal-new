@@ -218,11 +218,17 @@ class _PrimaryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                // **No colour here** (`WN-135`). `QCard`'s hero tone already wraps its
+                // children in a `DefaultTextStyle` of white, "because its background is
+                // fixed by the gradient rather than by the theme" — and this overrode it
+                // with `onPrimary`, which is *dark* in the dark scheme. The result was
+                // near-black copy on a dark purple gradient: the one dominant action on
+                // the home screen, unreadable, in the theme half the users pick.
                 Text(
                   l10n.homePrimaryTitle,
                   style: theme.textTheme.titleLarge?.copyWith(
-                    color: theme.colorScheme.onPrimary,
                     fontWeight: FontWeight.w600,
+                    color: QCard.heroForeground,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -232,15 +238,16 @@ class _PrimaryCard extends StatelessWidget {
                       child: Text(
                         l10n.homePrimaryAction,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onPrimary,
+                          color: QCard.heroForeground,
                         ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
-                    Icon(
+                    // The card's `IconTheme` colours this, for the same reason.
+                    const Icon(
                       Icons.arrow_forward,
-                      color: theme.colorScheme.onPrimary,
-                      size: 20,
+                      size: AppSizing.iconSm,
+                      color: QCard.heroForeground,
                     ),
                   ],
                 ),

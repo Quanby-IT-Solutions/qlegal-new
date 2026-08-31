@@ -48,6 +48,18 @@ class QCard extends StatelessWidget {
   /// separate nodes that read poorly one at a time.
   final String? semanticLabel;
 
+  /// What the hero surface paints its content in, whatever the ambient theme.
+  ///
+  /// **Public because a caller cannot always inherit it** (`WN-135`). The
+  /// `DefaultTextStyle` below covers text that takes its colour from above, but a `Text`
+  /// given `theme.textTheme.titleLarge` carries that style's *own* colour, and a non-null
+  /// colour in the widget's style beats the default. The home screen's dominant action did
+  /// exactly that and was painted near-black on this gradient in the dark theme.
+  ///
+  /// So a caller that must set a text style on a hero card sets this colour with it,
+  /// rather than `onPrimary` — which tracks the theme, and this surface does not.
+  static const Color heroForeground = AppPalette.white;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -69,9 +81,9 @@ class QCard extends StatelessWidget {
           // The hero surface carries white copy regardless of the ambient text colour,
           // because its background is fixed by the gradient rather than by the theme.
           ? DefaultTextStyle.merge(
-              style: const TextStyle(color: AppPalette.white),
+              style: const TextStyle(color: heroForeground),
               child: IconTheme.merge(
-                data: const IconThemeData(color: AppPalette.white),
+                data: const IconThemeData(color: heroForeground),
                 child: content,
               ),
             )

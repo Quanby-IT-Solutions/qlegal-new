@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
@@ -56,8 +57,9 @@ void main() {
     VoidCallback? onSeeAll,
     VoidCallback? onHelp,
     DateTime? at,
+    ThemeData? theme,
   }) => MaterialApp(
-    theme: AppTheme.light(),
+    theme: theme ?? AppTheme.light(),
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
@@ -76,6 +78,50 @@ void main() {
       ),
     ),
   );
+
+  group('NAV1-T15 — the hero card is readable in both themes', () {
+    /// The colour a `Text` is actually painted in, after `DefaultTextStyle` and any
+    /// inherited theme have been resolved. `Text.style` alone does not answer this: the
+    /// hero card supplies its colour from above, which is the whole mechanism at issue.
+    Color? paintedColour(WidgetTester tester, String text) =>
+        tester.renderObject<RenderParagraph>(find.text(text)).text.style?.color;
+
+    for (final (String name, ThemeData data) in <(String, ThemeData)>[
+      ('light', AppTheme.light()),
+      ('dark', AppTheme.dark()),
+    ]) {
+      testWidgets('$name: the dominant action is light on its gradient', (
+        WidgetTester tester,
+      ) async {
+        // **The defect this pins.** `QCard`'s hero tone wraps its children in a white
+        // `DefaultTextStyle`, "because its background is fixed by the gradient rather
+        // than by the theme". `_PrimaryCard` overrode that with `onPrimary`, which is
+        // *dark* in the dark scheme — so the one dominant action on the home screen was
+        // near-black copy on a dark purple gradient (`WN-135`). Found by rendering the
+        // screen and looking at it, which no assertion here had ever done.
+        await tester.pumpWidget(home(theme: data));
+        await tester.pumpAndSettle();
+
+        final AppL10n l10n = AppL10n.of(
+          tester.element(find.byType(HomeDashboard)),
+        );
+        for (final String copy in <String>[
+          l10n.homePrimaryTitle,
+          l10n.homePrimaryAction,
+        ]) {
+          final Color? colour = paintedColour(tester, copy);
+          expect(colour, isNotNull, reason: '$copy has no resolved colour');
+          expect(
+            colour!.computeLuminance(),
+            greaterThan(0.5),
+            reason:
+                '"$copy" is painted $colour on the hero gradient in the $name theme — '
+                'the gradient is fixed, so the copy on it must be too',
+          );
+        }
+      });
+    }
+  });
 
   group('NAV1-T01 — Home matches Annex A-2 screen 1 (AC 2)', () {
     testWidgets('greeting, hero, documents section and help row', (
