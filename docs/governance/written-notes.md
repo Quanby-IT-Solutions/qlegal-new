@@ -6764,3 +6764,34 @@ The last two cannot have one. Their blockers are configuration this repository n
 a Google Cloud console and a set of credentials — so there is nothing here for a test to read.
 They are answered by someone doing the configuration and saying so, which is the ordinary way,
 and the reason the other three needed tripwires is that nobody was going to say.
+
+## WN-147 — The disclosure gap has two doors, and only one was watched
+
+Asked for a tripwire on `RecordingDisclosureRecorder`. The first answer looked like "already
+covered": `BEN3-T01` names it in its failure message, since a consent-recording route would
+unblock it along with ONB-7's recorder.
+
+**It is not covered, and the reason is worth the note.** That seam can be unblocked **two
+ways**, by two different teams, and `BEN3-T01` sees only one of them:
+
+* BEN-3's generic consent-create route under `/privacy/consents` — watched.
+* A **session-scoped** route: `/sessions/{id}/recording/disclosure`, or anything like it.
+  VID-2 owns the session module and could land that without BEN-3 touching the consent
+  table. `BEN3-T01` would stay green straight through it.
+
+Thirty-six `/sessions/*` routes exist, `recording/start` and `recording/stop` among them, and
+**not one records the acknowledgement that must precede them** (FR-VID-09, SEC-08). `VID2-T13`
+now asserts that no route anywhere mentions a disclosure or an acknowledgement, and it trips —
+proved by inserting `/sessions/{id}/recording/disclosure`, which fails it with the seam named,
+after which the contract was restored byte-identically.
+
+**The general lesson, which applies past this seam.** A tripwire watches a *path*, not a
+*need*. When one need can be met by more than one route, one assertion is not enough — and the
+gap is invisible precisely because the test that exists looks like it covers the case. This is
+the third time in this session that a check has been narrower than the thing it appeared to
+check: `WN-125`'s `find.text` that could not see the screen, `WN-135`'s token pairings that
+could not see a caller's own colour, and now this.
+
+Four tripwires now stand, over three needs. Two seams still cannot have one —
+`GoogleIdentityProvider` and `PushTokenSource` are blocked on configuration this repository
+never sees (`WN-146`).

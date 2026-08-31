@@ -84,6 +84,62 @@ void main() {
     });
   });
 
+  group('VID2-T13 — the disclosure gap has a second door, and it is watched', () {
+    final Directory contracts = Directory('../../packages/contracts/src');
+
+    test('no route records a recording disclosure', () {
+      // **Why this is not a duplicate of `BEN3-T01`.** `RecordingDisclosureRecorder` can be
+      // unblocked two ways: BEN-3's generic consent-create route, which `BEN3-T01` watches,
+      // **or** a session-scoped route — `/sessions/{id}/recording/disclosure` or similar —
+      // which it would not see at all. VID-2 owns the session routes and BEN-3 owns the
+      // consent table, so either team could land this without the other, and the one
+      // tripwire would stay green through it.
+      //
+      // Thirty-six `/sessions/*` routes exist, including `recording/start` and
+      // `recording/stop`. **None records the acknowledgement that must precede them**
+      // (FR-VID-09, SEC-08).
+      if (!contracts.existsSync()) {
+        markTestSkipped('contracts package not checked out');
+        return;
+      }
+
+      final List<String> paths = <String>[];
+      for (final File file
+          in contracts
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((File f) => f.path.endsWith('.contract.ts'))) {
+        for (final RegExpMatch m in RegExp(
+          r'path: "([^"]+)"',
+        ).allMatches(file.readAsStringSync())) {
+          paths.add(m.group(1)!);
+        }
+      }
+
+      // The control: an empty list would satisfy every assertion below by having nothing
+      // to violate them (`WN-125`).
+      expect(
+        paths.where((String p) => p.startsWith('/sessions/')),
+        isNotEmpty,
+        reason: 'no session routes were read, so nothing below is checked',
+      );
+
+      final Iterable<String> disclosure = paths.where(
+        (String p) => p.contains('disclosure') || p.contains('acknowledg'),
+      );
+      expect(
+        disclosure,
+        isEmpty,
+        reason:
+            'a disclosure route appeared: $disclosure. Wire RecordingDisclosureRecorder '
+            '(VID-2, FR-VID-09) against it — it needs SEC-08\'s shape, purpose and '
+            'timestamp and notice version, and UnavailableRecordingDisclosureRecorder '
+            'refuses today rather than no-opping, because a recording that begins without '
+            'a recorded acknowledgement is the one this cannot pretend about.',
+      );
+    });
+  });
+
   group('INV1-T09 — the invitation gap reports its own closure', () {
     final Directory contracts = Directory('../../packages/contracts/src');
 
