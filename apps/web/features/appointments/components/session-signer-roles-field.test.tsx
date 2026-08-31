@@ -25,7 +25,8 @@ describe("SessionSignerRolesField", () => {
 		render(<SessionSignerRolesField value={["enp", "principal"]} onChange={onChange} />)
 
 		await user.click(screen.getByRole("combobox", { name: /How many people will sign/i }))
-		await user.click(screen.getByRole("option", { name: "3 signers" }))
+		await user.click(await screen.findByRole("option", { name: "3 signers" }))
+		await user.keyboard("{Escape}")
 
 		expect(onChange).toHaveBeenCalledWith(["enp", "principal", "witness"])
 	})
@@ -53,9 +54,10 @@ describe("SessionSignerRolesField", () => {
 			/>
 		)
 
-		await user.click(screen.getByRole("combobox", { name: "Signer 3" }))
-		await user.click(screen.getByRole("option", { name: "Client (principal)" }))
+		await user.click(screen.getByRole("combobox", { name: "Signer 2" }))
+		await user.click(await screen.findByRole("option", { name: "Witness" }))
+		await user.keyboard("{Escape}")
 
-		expect(onChange).toHaveBeenCalledWith(["enp", "principal", "principal"])
+		expect(onChange).toHaveBeenCalledWith(["enp", "witness", "witness"])
 	})
 })

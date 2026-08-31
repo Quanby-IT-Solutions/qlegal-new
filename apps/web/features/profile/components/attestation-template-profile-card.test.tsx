@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react"
+import "@testing-library/jest-dom/vitest"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -37,7 +38,7 @@ vi.mock(
 		}) =>
 			open ? (
 				<div role="dialog">
-					Set attestation text for {initialNotarizationType} / {initialSessionMode}
+					Set attestation template for {initialNotarizationType} / {initialSessionMode}
 				</div>
 			) : null,
 	})
@@ -49,16 +50,13 @@ describe("AttestationTemplateProfileCard", () => {
 
 		render(<AttestationTemplateProfileCard />)
 
-		expect(screen.getByText("Attestation Text")).toBeInTheDocument()
+		expect(screen.getByText("Attestation Template")).toBeInTheDocument()
 		expect(screen.getByText("Acknowledgment")).toBeInTheDocument()
 
 		await user.click(screen.getByRole("tab", { name: "Hybrid" }))
-		await user.click(
-			screen.getAllByRole("button", {
-				name: "Edit",
-			})[1]!
-		)
+		const editButtons = within(document.body).getAllByRole("button", { name: "Edit" })
+		await user.click(editButtons[1]!)
 
-		expect(screen.getByRole("dialog")).toHaveTextContent("Set attestation text for jurat / hybrid")
+		expect(screen.getByRole("dialog")).toHaveTextContent("Set attestation template for jurat / hybrid")
 	})
 })
