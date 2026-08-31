@@ -12,10 +12,22 @@ export function tokensCreditedFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
+export const QREDIT_SINGULAR = "Qredit"
+export const QREDITS_PLURAL = "Qredits"
+
 export function formatTokenCount(n: number): string {
 	return n.toLocaleString("en-PH")
 }
 
+export function qreditWord(count: number): typeof QREDIT_SINGULAR | typeof QREDITS_PLURAL {
+	return count === 1 ? QREDIT_SINGULAR : QREDITS_PLURAL
+}
+
+export function formatQreditsLabel(n: number): string {
+	return `${formatTokenCount(n)} ${qreditWord(n)}`
+}
+
+/** @deprecated Prefer {@link formatQreditsLabel}. */
 export function formatTokensLabel(n: number): string {
-	return `${formatTokenCount(n)} token${n === 1 ? "" : "s"}`
+	return formatQreditsLabel(n)
 }

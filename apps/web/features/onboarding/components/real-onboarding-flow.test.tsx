@@ -27,6 +27,10 @@ vi.mock("@/features/onboarding/components/enp-cert-exam-step", () => ({
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
 	useCancelEnpOnboardingMutation: () => ({
 		isPending: false,
 		mutateAsync: vi.fn(),
@@ -34,6 +38,16 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useUpdateAuthProfileMutation: () => ({
 		isPending: false,
 		mutateAsync: updateProfileMutateAsync,
+	}),
+}))
+
+vi.mock("@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks", () => ({
+	useEnpOnboardingSubOrgsQuery: () => ({
+		isPending: false,
+		isError: false,
+		data: {
+			items: [{ id: "suborg_quanby", name: "Quanby Legal" }],
+		},
 	}),
 }))
 
