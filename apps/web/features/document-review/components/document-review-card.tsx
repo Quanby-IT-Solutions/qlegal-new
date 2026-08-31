@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -20,6 +20,8 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+
+import { DocumentReviewQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -58,6 +60,10 @@ interface DocumentReviewCardProps {
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
+}
+
+function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
+	return enpCanMessageClient(status)
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -193,17 +199,17 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-0.5">
+									<div className="flex shrink-0 items-center gap-1">
 										<Button
 											type="button"
-											size="icon-sm"
-											variant="ghost"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
 											onClick={() => onView(f.fileObjectId)}
 											disabled={anyBusy}
-											aria-label={`View ${f.displayName ?? "document"}`}
-											title="View"
+											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
 										<Button
 											type="button"
@@ -220,9 +226,7 @@ function ReviewRequestFilesList({
 												strokeWidth={2}
 											/>
 										</Button>
-										<span className="sr-only">
-											{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
-										</span>
+										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
 								</li>
 							)
@@ -499,6 +503,13 @@ export function DocumentReviewCard({
 						</div>
 					) : null}
 
+					{isEnp && enpShowsTokenEstimate(r.status) ? (
+						<DocumentReviewQreditEstimate
+							reviewRequestId={r.id}
+							expectedSessionSignerCount={r.expectedSessionSignerCount}
+						/>
+					) : null}
+
 					{r.status === "open" ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{isEnp
@@ -652,6 +663,13 @@ export function DocumentReviewCard({
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>
 				)}
+
+				{isEnp && enpShowsTokenEstimate(r.status) ? (
+					<DocumentReviewQreditEstimate
+						reviewRequestId={r.id}
+						expectedSessionSignerCount={r.expectedSessionSignerCount}
+					/>
+				) : null}
 
 				{r.note ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">

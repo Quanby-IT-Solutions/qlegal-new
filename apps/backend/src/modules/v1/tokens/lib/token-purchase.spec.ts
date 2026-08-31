@@ -2,6 +2,8 @@ import {
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
+	buildSessionTokenDebitsFromParticipantCount,
+	estimateSessionTokenCharge,
 	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
@@ -90,7 +92,7 @@ describe("token purchase credit idempotency", () => {
 })
 
 describe("session token charge formula (ENP-only payer)", () => {
-	it("aggregates liveness, LiveKit, documents, and KYC onto the ENP wallet", () => {
+	it("aggregates liveness + KYC, recorded live, and blockchain onto the ENP wallet", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",
 			clientUserId: "client-1",
@@ -98,23 +100,22 @@ describe("session token charge formula (ENP-only payer)", () => {
 			documentCount: 3,
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
-			livenessTokens: 4,
-			documentTokens: 3,
+			livenessTokens: 6,
+			documentTokens: 4,
 			livekitTokens: 4,
-			kycTokens: 1,
-			totalTokens: 12,
+			kycTokens: 0,
+			totalTokens: 14,
 			payerCount: 1,
 		})
 		expect(debits.every(d => d.userId === "enp-1")).toBe(true)
 		expect(debits).toEqual([
-			{ userId: "enp-1", entryType: "session_liveness", amountTokens: 4 },
+			{ userId: "enp-1", entryType: "session_liveness", amountTokens: 6 },
 			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 4 },
-			{ userId: "enp-1", entryType: "session_documents", amountTokens: 3 },
-			{ userId: "enp-1", entryType: "session_kyc", amountTokens: 1 },
+			{ userId: "enp-1", entryType: "session_documents", amountTokens: 4 },
 		])
 	})
 
-	it("dedupes overlapping user ids and skips zero documents", () => {
+	it("dedupes overlapping user ids and still charges blockchain per participant", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "same",
 			clientUserId: "same",
@@ -122,16 +123,16 @@ describe("session token charge formula (ENP-only payer)", () => {
 			documentCount: 0,
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
-			livenessTokens: 2,
-			documentTokens: 0,
+			livenessTokens: 3,
+			documentTokens: 2,
 			livekitTokens: 2,
-			kycTokens: 1,
-			totalTokens: 5,
+			kycTokens: 0,
+			totalTokens: 7,
 			payerCount: 1,
 		})
 		expect(debits.every(d => d.userId === "same")).toBe(true)
-		expect(debits.some(d => d.entryType === "session_documents")).toBe(false)
-		expect(debits.some(d => d.entryType === "session_kyc")).toBe(true)
+		expect(debits.some(d => d.entryType === "session_documents")).toBe(true)
+		expect(debits.some(d => d.entryType === "session_kyc")).toBe(false)
 	})
 
 	it("returns no charges without an ENP (fail closed)", () => {
@@ -151,6 +152,81 @@ describe("session token charge formula (ENP-only payer)", () => {
 			kycTokens: 0,
 			totalTokens: 0,
 			payerCount: 0,
+		})
+	})
+})
+
+describe("estimateSessionTokenCharge", () => {
+	it("estimates REN components for default two signers", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate).toMatchObject({
+			expectedSessionSignerCount: 2,
+			participantCount: 2,
+			documentCount: 1,
+			livenessTokens: 3,
+			livekitTokens: 2,
+			documentTokens: 2,
+			kycTokens: 0,
+			totalTokens: 7,
+			meetingTimeNote: null,
+		})
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Principal Liveness + KYC & ID Verification", tokens: 1.5 },
+			{ label: "ENP Liveness + KYC & ID Verification", tokens: 1.5 },
+			{ label: "1 Principal Recorded Live Session", tokens: 1 },
+			{ label: "ENP Recorded Live Session", tokens: 1 },
+			{ label: "1 Principal Blockchain doc storage & security", tokens: 1 },
+			{ label: "ENP Blockchain doc storage & security", tokens: 1 },
+		])
+	})
+
+	it("scales all per-participant components with declared signer count", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 4,
+			documentCount: 2,
+			sessionMode: "remote",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(14)
+		expect(estimate.participantCount).toBe(4)
+		expect(estimate.meetingTimeNote).toContain("+1 Qredit per 30 minutes")
+	})
+
+	it("floors invalid signer counts to minimum of two", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 0,
+			documentCount: 1,
+			sessionMode: "hybrid",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.expectedSessionSignerCount).toBe(2)
+		expect(estimate.participantCount).toBe(2)
+	})
+})
+
+describe("buildSessionTokenDebitsFromParticipantCount", () => {
+	it("maps participant count directly without synthesizing witness user ids", () => {
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: "enp-1",
+			participantCount: 4,
+			documentCount: 3,
+		})
+
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 6,
+			documentTokens: 4,
+			livekitTokens: 4,
+			kycTokens: 0,
+			totalTokens: 14,
+			payerCount: 1,
 		})
 	})
 })

@@ -74,6 +74,10 @@ export type SignerManagementModalProps = {
 	signerAppearances?: Record<string, SignerAppearance>
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	/** Max signers for this document (includes notary), from the quote. */
+	maxSignerCount?: number
+	/** Max participants for the session (includes notary and principal), from the quote. */
+	sessionSignerCap?: number
 	isOpen: boolean
 	onOpenChange: (open: boolean) => void
 	isEnp: boolean
@@ -92,6 +96,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	signerAppearances = {},
 	sessionMode,
 	clientUserId,
+	maxSignerCount = 99,
+	sessionSignerCap = 99,
 	isOpen,
 	onOpenChange,
 	isEnp,
@@ -113,6 +119,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		() => participants.find(p => p.role === "enp")?.userId,
 		[participants]
 	)
+	const atSessionInviteCap = participants.length >= sessionSignerCap
 
 	React.useEffect(() => {
 		if (!isOpen) {
@@ -156,7 +163,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			return
 		}
 
-		setStep("invite")
+		setStep(atSessionInviteCap ? "select" : "invite")
 		setInviteDialogOpen(false)
 		const initialSelected = [...signerUserIds]
 		if (enpUserId && !initialSelected.includes(enpUserId)) {
@@ -166,7 +173,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setRoles(seedRoles(signerRoles))
 		setAppearances(seedAppearances(signerAppearances))
 		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
-	}, [isOpen, signerUserIds, signerRoles, signerAppearances, enpUserId, participants, queryClient])
+	}, [isOpen, signerUserIds, signerRoles, signerAppearances, enpUserId, participants, queryClient, atSessionInviteCap])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
@@ -185,11 +192,23 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			if (enpUserId && userId === enpUserId) return
 			if (participants.find(p => p.userId === userId)?.pendingJoin) return
 			setSelectedUserIds(prev => {
-				if (checked) return prev.includes(userId) ? prev : [...prev, userId]
+				if (checked) {
+					if (prev.includes(userId)) return prev
+					const next = [...prev, userId]
+					const total =
+						enpUserId && !next.includes(enpUserId) ? next.length + 1 : next.length
+					if (total > maxSignerCount) {
+						toast.error(
+							`This document allows up to ${maxSignerCount} signers (set when you sent the quote).`
+						)
+						return prev
+					}
+					return next
+				}
 				return prev.filter(id => id !== userId)
 			})
 		},
-		[enpUserId, participants]
+		[enpUserId, participants, maxSignerCount]
 	)
 
 	const goNextFromSelect = React.useCallback(() => {
@@ -313,9 +332,11 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 	const stepDescription =
 		step === "invite"
-			? "Invite anyone who must sign as Witness or Principal before you select them on this document."
+			? atSessionInviteCap
+				? `This session is capped at ${sessionSignerCap} participants from your quote. Select who signs this document.`
+				: "Invite anyone who must sign as Witness or Principal before you select them on this document."
 			: step === "select"
-				? "Choose who must sign this instrument."
+				? `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
 				: step === "roles"
 					? isHybrid
 						? "Confirm Principal or Witness, and whether each signer appears in person or on video."
@@ -340,7 +361,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
 					</DialogHeader>
 
-					{step === "invite" ? (
+					{step === "invite" && !atSessionInviteCap ? (
 						<div className="space-y-3">
 							<Alert className="border-primary/30 bg-primary/5">
 								<AlertTitle className="text-sm">Set the role when you invite</AlertTitle>
@@ -389,14 +410,24 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 					{step === "select" ? (
 						<div className="space-y-3">
-							<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
-								<AlertTitle className="text-sm">Need someone who is missing?</AlertTitle>
-								<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
-									Go back to invite them as Witness or Principal. Invited people appear here
-									immediately. If they do not have an account yet, they are listed as waiting to
-									join and cannot be assigned until then.
-								</AlertDescription>
-							</Alert>
+							{!atSessionInviteCap ? (
+								<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
+									<AlertTitle className="text-sm">Need someone who is missing?</AlertTitle>
+									<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
+										Go back to invite them as Witness or Principal. Invited people appear here
+										immediately. If they do not have an account yet, they are listed as waiting to
+										join and cannot be assigned until then.
+									</AlertDescription>
+								</Alert>
+							) : (
+								<Alert className="border-border bg-muted/40">
+									<AlertTitle className="text-sm">Signer count is locked</AlertTitle>
+									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
+										Participant count was set when you sent the quote. You cannot invite additional
+										signers during the session.
+									</AlertDescription>
+								</Alert>
+							)}
 							<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
 								{participants.map(p => {
 									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
@@ -588,10 +619,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 						) : null}
 						{step === "select" ? (
 							<>
-								<Button type="button" variant="outline" onClick={() => setStep("invite")}>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-									Back
-								</Button>
+								{atSessionInviteCap ? (
+									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+										Cancel
+									</Button>
+								) : (
+									<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+										<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+										Back
+									</Button>
+								)}
 								<Button type="button" onClick={goNextFromSelect}>
 									Next
 									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />

@@ -1,5 +1,124 @@
 import { z } from "zod"
 
+/** Client-declared session signers (includes ENP + principal + co-signers). */
+export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
+
+/** Liveness + KYC & ID verification are always billed together per participant. */
+export const SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT = 1.5 as const
+
+export function sessionLivenessKycQredits(participantCount: number): number {
+	const count = Math.max(0, Math.floor(participantCount))
+	return count * SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT
+}
+
+/** Whole Qredits debited to the ENP wallet (ledger stores integers only). */
+export function sessionLivenessKycLedgerQredits(participantCount: number): number {
+	return Math.ceil(sessionLivenessKycQredits(participantCount))
+}
+
+export const ExpectedSessionSignerCountSchema = z
+	.number()
+	.int()
+	.min(EXPECTED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Session participant role chosen by the ENP when sending a quote. */
+export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
+export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
+
+export const SessionSignerRolesSchema = z
+	.array(SessionSignerRoleSchema)
+	.min(EXPECTED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+export function clampExpectedSessionSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	return Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
+	)
+}
+
+/** Default roles: ENP + principal, then witnesses for additional signers. */
+export function defaultSessionSignerRoles(
+	count: number = EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const roles: SessionSignerRole[] = ["enp", "principal"]
+	while (roles.length < target) roles.push("witness")
+	return roles
+}
+
+export function resizeSessionSignerRoles(
+	current: SessionSignerRole[] | undefined,
+	count: number
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const base =
+		current?.length && current.length >= EXPECTED_SESSION_SIGNER_COUNT_MIN
+			? [...current]
+			: defaultSessionSignerRoles(target)
+	if (base.length === target) return base
+	if (base.length < target) {
+		return [
+			...base,
+			...Array.from({ length: target - base.length }, () => "witness" as SessionSignerRole),
+		]
+	}
+	return base.slice(0, target)
+}
+
+export function normalizeSessionSignerRoles(
+	input: SessionSignerRole[] | undefined,
+	count?: number
+): SessionSignerRole[] {
+	return resizeSessionSignerRoles(input, count ?? input?.length ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+}
+
+export function validateSessionSignerRoles(roles: SessionSignerRole[]): string | null {
+	if (roles.length < EXPECTED_SESSION_SIGNER_COUNT_MIN) {
+		return `At least ${EXPECTED_SESSION_SIGNER_COUNT_MIN} signers are required.`
+	}
+	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
+		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
+	}
+	const enpCount = roles.filter(role => role === "enp").length
+	const principalCount = roles.filter(role => role === "principal").length
+	if (enpCount !== 1) return "Exactly one ENP is required."
+	if (principalCount < 1) return "At least one client (principal) is required."
+	return null
+}
+
+export function sessionParticipantRolesFromSignerRoles(roles: SessionSignerRole[]): {
+	principalCount: number
+	witnessCount: number
+	enpCount: number
+} {
+	return {
+		enpCount: roles.filter(role => role === "enp").length,
+		principalCount: roles.filter(role => role === "principal").length,
+		witnessCount: roles.filter(role => role === "witness").length,
+	}
+}
+
+export function pickSessionSignerRolesForEstimate(
+	lines: { expectedSessionSignerCount?: number; sessionSignerRoles?: SessionSignerRole[] }[]
+): SessionSignerRole[] {
+	if (!lines.length) return defaultSessionSignerRoles()
+	let best = lines[0]!
+	let bestCount = clampExpectedSessionSignerCount(best.expectedSessionSignerCount)
+	for (const line of lines) {
+		const count = clampExpectedSessionSignerCount(line.expectedSessionSignerCount)
+		if (count > bestCount) {
+			best = line
+			bestCount = count
+		}
+	}
+	return normalizeSessionSignerRoles(best.sessionSignerRoles, bestCount)
+}
+
 /** `YYYY-MM-DD` calendar date string pattern */
 export const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
 

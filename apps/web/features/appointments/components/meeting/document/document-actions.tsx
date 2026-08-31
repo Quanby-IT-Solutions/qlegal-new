@@ -75,6 +75,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	presignedEnpDoconchain = false,
 	sessionMode,
 	clientUserId,
+	expectedSessionSignerCount,
+	documentExpectedSessionSignerCount,
 }: {
 	meetingId: string
 	documentId: string
@@ -101,6 +103,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	presignedEnpDoconchain?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	/** Session-level signer cap from the quote. */
+	expectedSessionSignerCount?: number
+	/** Per-document signer cap from the quote. */
+	documentExpectedSessionSignerCount?: number
 }) {
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
@@ -324,8 +330,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<div className="space-y-1.5">
 					{isEnp ? (
 						<p className="text-muted-foreground text-[11px] leading-snug">
-							Invite Witness or Principal first (Add Signers walks you through this), then select
-							who must sign this document.
+							Select who must sign from participants already in this session. Signer count was set
+							when you sent the quote.
 						</p>
 					) : null}
 					<Button
@@ -416,6 +422,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 					signerAppearances={signerAppearances}
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
+					maxSignerCount={
+						documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99
+					}
+					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={isEnp}

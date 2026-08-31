@@ -3,9 +3,13 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+	defaultSessionSignerRoles,
 	normalizeEdstCount,
+	normalizeSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
+	validateSessionSignerRoles,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
 	type AdvanceDocumentReviewQuicksignResponse,
@@ -78,6 +82,36 @@ function normalizeReviewSigningMode(
 ): "live" | "pre_signed" {
 	void sessionMode
 	return signingMode === "pre_signed" ? "pre_signed" : "live"
+}
+
+function deriveReviewSigningModeFromQuoteLineItems(
+	lineItems: { signingMode?: "live" | "pre_signed" }[]
+): "live" | "pre_signed" {
+	return lineItems.some(item => item.signingMode === "pre_signed") ? "pre_signed" : "live"
+}
+
+function normalizeQuoteLineSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || 2)
+	return Math.min(10, Math.max(2, parsed))
+}
+
+function deriveReviewSignerCountFromQuoteLineItems(
+	lineItems: { expectedSessionSignerCount?: number; sessionSignerRoles?: string[] }[]
+): number {
+	if (!lineItems.length) return 2
+	return Math.max(
+		...lineItems.map(item =>
+			normalizeQuoteLineSignerCount(
+				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount
+			)
+		)
+	)
+}
+
+function deriveReviewSignerRolesFromQuoteLineItems(
+	lineItems: { expectedSessionSignerCount?: number; sessionSignerRoles?: ("enp" | "principal" | "witness")[] }[]
+): ("enp" | "principal" | "witness")[] {
+	return pickSessionSignerRolesForEstimate(lineItems)
 }
 
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
@@ -296,6 +330,7 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -309,7 +344,7 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: inserted.id,
 			fileObjectId: doc.fileObjectId,
 			displayName: doc.displayName?.trim() || null,
-			documentType: doc.documentType.trim(),
+			documentType: doc.documentType?.trim() || null,
 			sortOrder: index,
 			createdAt: now,
 		}))
@@ -472,9 +507,16 @@ export class DocumentReviewRequestsService {
 			: []
 		const enpCatalogTypeIds = new Set(catalogRows.map(t => t.id))
 
+		const catalogById = new Map(catalogRows.map(row => [row.id, row.name]))
 		const now = new Date()
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
+			const freeTextDocumentType = item.documentType?.trim()
+			if (!enpDocTypeId && !freeTextDocumentType) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Each document in the quote must have a document type",
+				})
+			}
 			if (enpDocTypeId) {
 				if (bookedTypeIds.size > 0 && !bookedTypeIds.has(enpDocTypeId)) {
 					throw new ORPCError("BAD_REQUEST", {
@@ -487,12 +529,27 @@ export class DocumentReviewRequestsService {
 					})
 				}
 			}
+			const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
+			const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
+			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
+			const lineSignerCount = normalizeQuoteLineSignerCount(
+				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount
+			)
+			const lineSignerRoles = normalizeSessionSignerRoles(item.sessionSignerRoles, lineSignerCount)
+			const roleError = validateSessionSignerRoles(lineSignerRoles)
+			if (roleError) {
+				throw new ORPCError("BAD_REQUEST", { message: roleError })
+			}
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
 					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					signingMode: lineSigningMode,
+					expectedSessionSignerCount: lineSignerCount,
+					sessionSignerRoles: lineSignerRoles,
+					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
 					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
@@ -520,12 +577,18 @@ export class DocumentReviewRequestsService {
 
 		const primaryNotarizationType =
 			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
+		const quoteSigningMode = deriveReviewSigningModeFromQuoteLineItems(input.lineItems)
+		const quoteSignerCount = deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
+		const quoteSignerRoles = deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
 
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
 				status: "quote_sent",
 				...(primaryNotarizationType ? { notarizationType: primaryNotarizationType } : {}),
+				signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
+				expectedSessionSignerCount: quoteSignerCount,
+				sessionSignerRoles: quoteSignerRoles,
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
@@ -1280,6 +1343,8 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
 				canStart: true,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1300,6 +1365,11 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+					expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+					sessionSignerRoles:
+						f.sessionSignerRoles ??
+						row.sessionSignerRoles ??
+						defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
 					createdAt: now,
 				}))
 			)
@@ -1435,16 +1505,19 @@ export class DocumentReviewRequestsService {
 		}
 
 		const notarizationType = input.notarizationType
+		const firstFile = fileLinks[0]!
 		await this.ienAttestation.assertSelectedTemplatesReady(
 			requireAssignedEnpUserId(row),
 			(["enp", "principal", "witness"] as const).map(role => ({
 				notarizationType,
 				sessionMode: row.sessionMode,
-				signingMode: row.signingMode,
+				signingMode: resolveQuicksignSigningModeFromReview(
+					firstFile.signingMode ?? row.signingMode,
+					notarizationType
+				),
 				role,
 			}))
 		)
-		const firstFile = fileLinks[0]!
 		const bootstrap = await this.bootstrapQuicksignForReviewFile(ctx, {
 			review: row,
 			fileLink: firstFile,
@@ -1643,6 +1716,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
 				edstCount: documentReviewRequestFiles.edstCount,
+				signingMode: documentReviewRequestFiles.signingMode,
+				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
@@ -1797,17 +1872,20 @@ export class DocumentReviewRequestsService {
 			fileObjectId: string
 			displayName: string | null
 			notarizationType?: ApproveDocumentReviewRequest["notarizationType"] | null
+			signingMode?: "live" | "pre_signed" | null
 		}[],
 		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"],
 		appointmentId?: string | null
 	): Promise<string | null> {
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") return null
-		if (row.signingMode !== "pre_signed") return null
 
 		let firstProjectId: string | null = null
 		for (const link of meetingFileLinks) {
 			const notarizationType = link.notarizationType ?? defaultNotarizationType
-			const signingMode = resolveQuicksignSigningModeFromReview(row.signingMode, notarizationType)
+			const signingMode = resolveQuicksignSigningModeFromReview(
+				link.signingMode ?? row.signingMode,
+				notarizationType
+			)
 			if (signingMode !== "pre_signed") continue
 
 			const documentTitle = link.displayName?.trim() || row.title
@@ -1843,7 +1921,6 @@ export class DocumentReviewRequestsService {
 		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
 	): Promise<string | null> {
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") return null
-		if (row.signingMode !== "pre_signed") return null
 
 		const reviewFiles = await this.loadOrderedReviewFiles(row.id)
 		const apptDocs = await db
@@ -1865,6 +1942,7 @@ export class DocumentReviewRequestsService {
 				notarizationType: (reviewFile.notarizationType ??
 					apptDoc?.documentType ??
 					defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
+				signingMode: reviewFile.signingMode ?? row.signingMode,
 			}
 		})
 
@@ -1884,6 +1962,7 @@ export class DocumentReviewRequestsService {
 			fileLink: {
 				fileObjectId: string
 				displayName: string | null
+				signingMode?: "live" | "pre_signed" | null
 			}
 			notarizationType: ApproveDocumentReviewRequest["notarizationType"]
 			fileIndex: number
@@ -1906,7 +1985,7 @@ export class DocumentReviewRequestsService {
 		})
 		const clientSigner = await this.loadClientSignerInfo(args.review.clientUserId)
 		const signingMode = resolveQuicksignSigningModeFromReview(
-			args.review.signingMode,
+			args.fileLink.signingMode ?? args.review.signingMode,
 			args.notarizationType
 		)
 
@@ -2313,6 +2392,8 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteNotes: row.quoteNotes,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2332,6 +2413,11 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+					expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+					sessionSignerRoles:
+						f.sessionSignerRoles ??
+						row.sessionSignerRoles ??
+						defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
 					createdAt: now,
 				}))
 			)
@@ -2445,6 +2531,11 @@ export class DocumentReviewRequestsService {
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+				expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles:
+					f.sessionSignerRoles ??
+					row.sessionSignerRoles ??
+					defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
 				createdAt: now,
 			})
 
@@ -2699,6 +2790,9 @@ export class DocumentReviewRequestsService {
 						notarizationType: documentReviewRequestFiles.notarizationType,
 						feePhp: documentReviewRequestFiles.feePhp,
 						edstCount: documentReviewRequestFiles.edstCount,
+						signingMode: documentReviewRequestFiles.signingMode,
+						expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+						sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
 						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
@@ -2735,6 +2829,9 @@ export class DocumentReviewRequestsService {
 				notarizationType: f.notarizationType ?? null,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				edstCount: normalizeEdstCount(f.edstCount),
+				signingMode: f.signingMode ?? "live",
+				expectedSessionSignerCount: f.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: f.sessionSignerRoles ?? defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),
@@ -2791,6 +2888,8 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

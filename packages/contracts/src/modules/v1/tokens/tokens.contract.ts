@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract"
 import {
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	GetDocumentReviewTokenEstimateInputSchema,
 	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
 	SessionTokenChargePreviewSchema,
@@ -94,5 +95,15 @@ export const tokensContract = {
 			tags: ["Tokens"],
 		})
 		.input(GetSessionTokenChargePreviewInputSchema)
+		.output(SessionTokenChargePreviewSchema),
+
+	getDocumentReviewTokenEstimate: oc
+		.route({
+			method: "GET",
+			path: "/tokens/review-request-estimate/{reviewRequestId}",
+			summary: "Preview ENP session Qredits from a document review request before appointment",
+			tags: ["Tokens"],
+		})
+		.input(GetDocumentReviewTokenEstimateInputSchema)
 		.output(SessionTokenChargePreviewSchema),
 }
