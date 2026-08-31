@@ -22,6 +22,7 @@ class QOptionTile extends StatelessWidget {
     required this.semanticLabel,
     this.description,
     this.icon,
+    this.leadingIcon,
     this.trailing,
   }) : assert(title != '', 'An option needs a name.');
 
@@ -39,6 +40,13 @@ class QOptionTile extends StatelessWidget {
 
   /// Optional leading icon. Always paired with [title] — never alone (DES-27).
   final IconData? icon;
+
+  /// A leading icon that is not a Material glyph — `QIcon`, for the domain set (`WN-136`).
+  ///
+  /// Separate from [icon] rather than replacing it: most rows in this app lead with a
+  /// platform glyph and should keep doing so, and a single `Widget` parameter would invite
+  /// arbitrary widgets into a slot whose size and colour this row controls.
+  final Widget? leadingIcon;
 
   /// Defaults to a forward chevron; pass a [QStatusBadge] or similar to replace it.
   final Widget? trailing;
@@ -72,7 +80,11 @@ class QOptionTile extends StatelessWidget {
       ],
     );
 
-    final Widget? leading = icon == null
+    // One container for both kinds, so a domain icon and a platform glyph are the same
+    // size, tint and tile — the difference between them is what they depict, and nothing
+    // else (`WN-136`).
+    final Widget? glyph = leadingIcon ?? (icon == null ? null : Icon(icon));
+    final Widget? leading = glyph == null
         ? null
         : DecoratedBox(
             decoration: BoxDecoration(
@@ -81,10 +93,12 @@ class QOptionTile extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.xs),
-              child: Icon(
-                icon,
-                size: AppSizing.iconMd,
-                color: theme.colorScheme.primary,
+              child: IconTheme.merge(
+                data: IconThemeData(
+                  size: AppSizing.iconMd,
+                  color: theme.colorScheme.primary,
+                ),
+                child: glyph,
               ),
             ),
           );

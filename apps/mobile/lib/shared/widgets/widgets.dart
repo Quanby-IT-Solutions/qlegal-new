@@ -17,6 +17,7 @@ export 'package:mobile/shared/widgets/q_confirmation_dialog.dart';
 export 'package:mobile/shared/widgets/q_form_layout.dart';
 export 'package:mobile/shared/widgets/q_guidance_slot.dart';
 export 'package:mobile/shared/widgets/q_nav_bar.dart';
+export 'package:mobile/shared/widgets/q_icon.dart';
 export 'package:mobile/shared/widgets/q_option_tile.dart';
 export 'package:mobile/shared/widgets/q_otp_field.dart';
 export 'package:mobile/shared/widgets/q_progress_bar.dart';

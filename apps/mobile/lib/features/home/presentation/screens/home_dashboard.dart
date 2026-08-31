@@ -244,9 +244,9 @@ class _PrimaryCard extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     // The card's `IconTheme` colours this, for the same reason.
-                    const Icon(
-                      Icons.arrow_forward,
-                      size: AppSizing.iconSm,
+                    const QIcon(
+                      QIcons.notarialSeal,
+                      size: AppSizing.iconMd,
                       color: QCard.heroForeground,
                     ),
                   ],
@@ -282,7 +282,9 @@ class _DocumentRow extends StatelessWidget {
     return QOptionTile(
       title: document.title,
       description: detail == null ? status : '$status\n$detail',
-      icon: Icons.description_outlined,
+      // `Icons.description_outlined` is a file. Every document in this app has been
+      // signed and sealed by a notary, which is the product (`WN-136`).
+      leadingIcon: const QIcon(QIcons.signedDocument),
       // One node: name, state, and what is happening. Three fragments read separately is
       // how a screen-reader user loses track of which document they are on.
       semanticLabel: <String>[document.title, status, ?detail].join('. '),

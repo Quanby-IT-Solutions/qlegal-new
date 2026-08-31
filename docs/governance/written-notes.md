@@ -6255,3 +6255,47 @@ introducing icons on a binding annex screen is a design deviation needing DSG-1 
 which `WN-100`'s two are still waiting on. And the empty-state gap is not mine to close —
 it asks for `QeePose.neutral`, undelivered, so `QMascotSlot` holds a 72x72 blank on purpose
 (a placeholder reads as a failed load). It fills itself when that pose arrives.
+
+## WN-136 — A domain icon set, and the rule that keeps it small
+
+`WN-135` recorded that introducing icons on a binding Annex A-2 screen is a design deviation
+needing sign-off. **Sign-off given by the product owner on 2026-08-31**, in session, for the
+scope described here: two SVG icons on Annex A-2 screen 1, and `flutter_svg` as the renderer.
+It does **not** extend to `WN-100`'s two outstanding deviations — the middle-name and suffix
+fields on ONB-4, and the second field on ONB-5 — which remain unapproved and separate.
+
+**The rule, which matters more than the two files.** A concept the whole world shares keeps
+the platform's glyph: a chevron is a chevron, a gear is a gear, and redrawing them buys
+unfamiliarity at the price of having drawn them. A concept that is *ours* has no platform
+glyph and the nearest one misdescribes it. `Icons.description_outlined` is a file; every
+document in this app has been signed and sealed by a notary, which is the product.
+
+The app uses roughly forty distinct Material icons. Replacing them wholesale would need a
+designed set, not forty glyphs invented here, and a half-migrated icon system reads as an
+unfinished one — so the set grows only when a domain concept has no honest platform
+equivalent, never to restyle one that does. Today that is two:
+
+* `notarial-seal.svg` — an impressed disc and ribbon, for the hero card. The dominant action
+  is "notarize", which is a seal, not an arrow.
+* `signed-document.svg` — a page with ruled lines and a signature stroke, for document rows.
+
+**`QIcon` behaves as `Icon` does, and that is load-bearing.** Size and colour come from the
+ambient `IconTheme`, which is what lets the seal sit on `QCard`'s hero gradient and take
+`heroForeground` rather than a scheme colour — an icon reading `colorScheme` would repeat
+`WN-135` one commit after it was fixed. A test asserts every asset paints `currentColor` for
+that reason, and another asserts the folder is declared in `pubspec.yaml`, because asset
+directories are not recursive and a missing entry fails silently at runtime (`WN-084`).
+
+`QOptionTile` gained `leadingIcon` beside its existing `icon` rather than replacing it: most
+rows in this app lead with a platform glyph and should keep doing so. Both go through one
+container, so a domain icon and a Material one are the same size, tint and tile — the only
+difference between them is what they depict.
+
+**A caveat on how this was checked, worth keeping.** The screen was rendered to an image and
+looked at, which is how `WN-135` was found. But the document rows *appeared* broken in that
+render — the title squeezed to 50px and wrapped 250px tall — and measuring showed the cause
+is the **test font**, which draws every glyph as a full-width box and inflates text several
+times over. No defect existed. So these renders are evidence about colour, structure and
+placement, and **not** about text metrics; `WN-135`'s finding was a colour one and stands.
+Reading a golden as though it were a device screenshot would have produced a confident fix
+to nothing.

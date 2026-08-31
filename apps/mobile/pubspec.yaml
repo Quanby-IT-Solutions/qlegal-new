@@ -77,6 +77,7 @@ dependencies:
   # cannot attend their own appointment.
   google_sign_in: ^7.2.0
   hyperkyc_flutter: ^3.2.0
+  flutter_svg: ^2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -133,4 +134,6 @@ flutter:
     - assets/brand/qee/images/qee-thinking/
     - assets/brand/qee/images/qee-writing/
     - assets/brand/qee/images/qee-holding_id/
+    # DES-11 — the two domain icons. Flat directory, so one entry bundles it.
+    - assets/icons/
     - assets/brand/qee/images/qee-envelope/
