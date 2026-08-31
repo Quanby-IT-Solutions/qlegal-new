@@ -10,6 +10,7 @@ import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
+	MEETING_DOCUMENT_MAX_BYTES,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import {
 	uploadDocumentReviewFile,
@@ -90,6 +91,8 @@ function FileChip({ document, onRemove }: { document: UploadedDocument; onRemove
 	)
 }
 
+const NEAR_UPLOAD_LIMIT_RATIO = 0.8
+
 export function DocumentsUploadStep({
 	notaryId,
 	uploaded,
@@ -99,6 +102,13 @@ export function DocumentsUploadStep({
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+
+	const totalBytes = uploaded.reduce((sum, doc) => sum + doc.sizeBytes, 0)
+	const uploadUsageRatio = totalBytes / MEETING_DOCUMENT_MAX_BYTES
+	const uploadUsagePercent = Math.min(100, uploadUsageRatio * 100)
+	const nearUploadLimit = uploadUsageRatio >= NEAR_UPLOAD_LIMIT_RATIO
+	const atUploadLimit = totalBytes >= MEETING_DOCUMENT_MAX_BYTES
+	const uploadRoomBytes = Math.max(0, MEETING_DOCUMENT_MAX_BYTES - totalBytes)
 
 	React.useEffect(() => {
 		onUploadingChange?.(busy !== null)
@@ -112,13 +122,26 @@ export function DocumentsUploadStep({
 			toast.error(`You can upload at most ${MAX_DOCUMENT_FILES} files per request.`)
 			return
 		}
+		if (uploadRoomBytes <= 0) {
+			toast.error(
+				`Total upload size cannot exceed ${formatBytes(MEETING_DOCUMENT_MAX_BYTES)}. Remove a file to add another.`
+			)
+			return
+		}
 		const files = Array.from(fileList).slice(0, remaining)
+		let runningTotalBytes = totalBytes
 
 		for (const file of files) {
 			const sourceName = file.name
 			setBusy({ name: sourceName, progress: 5 })
 			try {
 				const pdf = await ensureMeetingDocumentPdf(file)
+				const remainingBytes = MEETING_DOCUMENT_MAX_BYTES - runningTotalBytes
+				if (pdf.size > remainingBytes) {
+					throw new Error(
+						`Adding ${pdf.name} would exceed the ${formatBytes(MEETING_DOCUMENT_MAX_BYTES)} total limit.`
+					)
+				}
 				setBusy({ name: pdf.name, progress: 15 })
 				const bump = setInterval(() => {
 					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
@@ -137,6 +160,7 @@ export function DocumentsUploadStep({
 						mimeType: "application/pdf",
 					},
 				])
+				runningTotalBytes += pdf.size
 				toast.success(
 					pdf.name !== sourceName ? `Converted ${sourceName} → PDF and added` : `Added ${pdf.name}`
 				)
@@ -188,7 +212,7 @@ export function DocumentsUploadStep({
 					variant="outline"
 					size="sm"
 					className="mt-3"
-					disabled={Boolean(busy) || uploaded.length >= MAX_DOCUMENT_FILES}
+					disabled={Boolean(busy) || uploaded.length >= MAX_DOCUMENT_FILES || atUploadLimit}
 					onClick={() => fileInputRef.current?.click()}
 				>
 					Choose files
@@ -218,9 +242,55 @@ export function DocumentsUploadStep({
 				</div>
 			) : null}
 
-			<p className="text-muted-foreground text-xs">
-				{MEETING_DOCUMENT_HINT} {uploaded.length}/{MAX_DOCUMENT_FILES} files
-			</p>
+			<div className="space-y-2">
+				<div className="flex items-center justify-between gap-3 text-xs">
+					<span className="text-muted-foreground">Total upload size</span>
+					<span
+						className={cn(
+							"font-medium tabular-nums",
+							atUploadLimit && "text-destructive",
+							nearUploadLimit && !atUploadLimit && "text-amber-600 dark:text-amber-500"
+						)}
+					>
+						{formatBytes(totalBytes)} / {formatBytes(MEETING_DOCUMENT_MAX_BYTES)}
+					</span>
+				</div>
+				<div
+					className="bg-muted h-1.5 w-full overflow-hidden rounded-full"
+					role="progressbar"
+					aria-valuemin={0}
+					aria-valuemax={MEETING_DOCUMENT_MAX_BYTES}
+					aria-valuenow={totalBytes}
+					aria-label="Total upload size used"
+				>
+					<div
+						className={cn(
+							"h-full rounded-full transition-all duration-300",
+							atUploadLimit
+								? "bg-destructive"
+								: nearUploadLimit
+									? "bg-amber-500"
+									: "bg-primary"
+						)}
+						style={{ width: `${uploadUsagePercent}%` }}
+					/>
+				</div>
+				{nearUploadLimit ? (
+					<p
+						className={cn(
+							"text-xs leading-relaxed",
+							atUploadLimit ? "text-destructive font-medium" : "text-amber-700 dark:text-amber-500"
+						)}
+					>
+						{atUploadLimit
+							? "Upload limit reached. Remove a file before adding another."
+							: "You're close to the 25MB upload limit."}
+					</p>
+				) : null}
+				<p className="text-muted-foreground text-xs">
+					{MEETING_DOCUMENT_HINT} {uploaded.length}/{MAX_DOCUMENT_FILES} files
+				</p>
+			</div>
 
 			{busy ? (
 				<div className="bg-muted/30 space-y-2 rounded-lg border px-3 py-2.5">
