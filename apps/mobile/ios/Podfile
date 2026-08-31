@@ -39,33 +39,6 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-
-    # permission_handler compiles **every** permission handler in unless told otherwise
-    # (NOT-1, `WN-141`). Left at its default the binary would contain code for location,
-    # contacts, calendars and the rest, and App Store review asks for a usage-description
-    # key for each capability the binary appears to want — for permissions this app never
-    # requests. Only notifications is enabled; everything else is compiled out.
-    target.build_configurations.each do |config|
-      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
-        '$(inherited)',
-        'PERMISSION_EVENTS=0',
-        'PERMISSION_EVENTS_FULL_ACCESS=0',
-        'PERMISSION_REMINDERS=0',
-        'PERMISSION_CONTACTS=0',
-        'PERMISSION_CAMERA=0',
-        'PERMISSION_MICROPHONE=0',
-        'PERMISSION_SPEECH_RECOGNIZER=0',
-        'PERMISSION_PHOTOS=0',
-        'PERMISSION_LOCATION=0',
-        'PERMISSION_NOTIFICATIONS=1',
-        'PERMISSION_MEDIA_LIBRARY=0',
-        'PERMISSION_SENSORS=0',
-        'PERMISSION_BLUETOOTH=0',
-        'PERMISSION_APP_TRACKING_TRANSPARENCY=0',
-        'PERMISSION_CRITICAL_ALERTS=0',
-        'PERMISSION_ASSISTANT=0',
-      ]
-    end
   end
 
   # IosAwnCore (pulled in by awesome_notifications) declares

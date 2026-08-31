@@ -6501,10 +6501,19 @@ caller of `request`, so we are the one component that knows. The flag is written
 dialog opens: written afterwards it never lands when a user dismisses the app while the system
 prompt is on screen.
 
-**iOS is narrowed.** `permission_handler` compiles in every permission handler unless told
-otherwise — location, contacts, calendars, microphone — and App Store review asks for a
-usage-description key for each capability a binary appears to want. The Podfile now enables
-`PERMISSION_NOTIFICATIONS` and compiles the rest out.
+**iOS narrows itself, and my attempt to narrow it was inert.** `permission_handler`'s
+CocoaPods integration does compile in every handler unless told otherwise, so a Podfile
+`post_install` setting `PERMISSION_NOTIFICATIONS=1` and the rest to `0` was added — the
+documented fix, for the wrong integration. **Flutter integrates iOS plugins through Swift
+Package Manager now**, and a `post_install` hook only reaches CocoaPods targets, so the block
+did nothing at all.
+
+The SPM package resolves it itself, and better: enabled by default only for permissions that
+need no Info.plist key — notifications and critical alerts — disabled for everything else, and
+enabled for any whose key the app actually declares. This app declares
+`NSCameraUsageDescription` for KYC, so camera is compiled in, correctly and with the key
+review will ask for. The block is removed rather than left as a comment claiming a protection
+it does not provide.
 
 **Pinned to 12.0.3, by a build rather than a preference.** 13.0.1 resolved first and
 `flutter build apk` refused it: `permission_handler_android` requires `compileSdk 37`, this
@@ -6526,14 +6535,19 @@ SDK for one plugin is a larger decision than this ticket; 12.0.3 builds today.
 "nothing exists" is stale for the association half. What is missing is a token to associate
 and a sender to send.
 
-### A pre-existing iOS finding, surfaced by this work
+### An iOS "finding" that was my misreading
 
-`pod install` would not add `permission_handler_apple`, and looking at why turned up something
-larger: `ios/Podfile.lock` contains **only** Flutter and HyperKYC, while
-`ios/.symlinks/plugins/` holds eight plugins — `google_sign_in_ios`, `share_plus`,
-`shared_preferences_foundation`, `flutter_secure_storage_darwin` among them. CocoaPods also
-reports that it "did not set the base configuration of your project because your project
-already has a custom config set", so even installed pods would not link.
+`pod install` would not add `permission_handler_apple`, and `ios/Podfile.lock` contains only
+Flutter and HyperKYC while `ios/.symlinks/plugins/` holds eight plugins. That was written up
+as a pre-existing integration defect. **It is not one.**
 
-That predates this ticket and is not notification-specific; it is recorded here because this
-is where it was found, and it is checked in the next commit rather than assumed.
+`flutter build ios` succeeds — `Runner.app`, 42.2 MB — and says why: Flutter integrates iOS
+plugins through **Swift Package Manager**, which took all eight including
+`permission_handler_apple`. The one plugin that does *not* support SPM is `hyperkyc_flutter`,
+which falls back to CocoaPods — which is exactly, and only, what `Podfile.lock` contains. The
+lockfile is right. The symlinks are a leftover mechanism, not evidence.
+
+Recorded rather than deleted because the reasoning is the point: an empty-looking lockfile
+read as a broken build, and the thing that settled it was **building**, not looking harder at
+the file. `WN-127` learned the same lesson from the other direction, where a build file said
+Maven Central and the artefact was not there.
