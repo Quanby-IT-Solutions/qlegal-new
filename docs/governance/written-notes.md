@@ -6643,3 +6643,46 @@ Android and iOS both build. Five seams still refuse, and none of them for want o
 `GoogleIdentityProvider` (`BEN-7`), `PushTokenSource` (`INT-08`), `InvitationClient` (a real
 backend gap), `IntentSync` (a stale blocker and a small contract question, `WN-142`) and
 `RecordingDisclosureRecorder` (above).
+
+## WN-144 — The consent recorders cannot be wired, and now they say so
+
+Asked to proceed with the two consent recorders. **Neither can be**, and the reason is one
+missing route rather than two missing implementations.
+
+`ConsentRecorder` (ONB-7's identity consent) and `RecordingDisclosureRecorder` (VID-2's
+recording disclosure) both need SEC-08's shape — purpose, timestamp, notice version.
+`/privacy/consents` offers `GET` (list) and `POST /privacy/consents/withdraw`. **There is no
+route that records one.** Verified against the running backend rather than inferred from the
+contract, because the contract has been stale twice this session:
+
+```
+POST /privacy/consents   404
+PUT  /privacy/consents   404
+GET  /privacy/consents   200  []
+```
+
+BEN-3 says it plainly in its own problem statement: consent is "a single
+`users.termsAcceptedAt` timestamp, not a set of records, so *view your consents* has nothing
+granular to show and *withdraw one* has nothing to withdraw. SEC-08 and ONB-7 are written as
+though per-purpose records exist." Its first acceptance criterion is the missing half. So the
+list and withdraw routes shipped ahead of the thing they list and withdraw.
+
+**Nothing was faked.** Recording a consent locally and reporting success would be the
+convenient lie these seams exist to refuse — and the one place it would surface is a
+regulator asking to see a consent record that was never sent.
+
+### What was built instead: a blocker that fails when it clears
+
+`WN-142`'s finding was that every seam states its blocker in a doc comment, and **a doc
+comment cannot notice when the world changes**. `IntentSync` still says "every `/api/v1` route
+authenticates by cookie" a whole epic after BEN-1 landed bearer tokens. `R-04` read as a
+missing licence for months after the credentials were configured (`WN-127`). Prose does not
+expire, nothing re-reads it, and the cost is real work sitting available and unnoticed.
+
+So this blocker is written as a **test that goes red when it lifts**: it reads the privacy
+contract and asserts the only `/privacy/consents*` routes are the list and the withdrawal. A
+create route appearing fails it, and the failure message names both seams to wire. Skipped
+rather than failed when the contracts package is not checked out, since a partial checkout is
+not evidence about the backend.
+
+That is the shape the other prose blockers want, and none of them has it yet.
