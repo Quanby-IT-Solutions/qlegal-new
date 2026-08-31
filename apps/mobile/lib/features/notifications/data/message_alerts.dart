@@ -91,7 +91,20 @@ class MessageAlerts {
     });
     _socket = socket;
 
-    socket.on(conversationUpdated, _onConversationUpdated);
+    socket
+      ..on(conversationUpdated, _onConversationUpdated)
+      // **Legible on a device, because nothing else here is** (`WN-129`'s lesson). A
+      // channel that silently fails to connect looks identical to one with nothing to say,
+      // and `WN-151` was exactly that for two epics. Debug-only, through the SEC-03 seam.
+      ..onConnect(
+        (Object? _) => QDiagnostics.debugPrint('[messages] channel open'),
+      )
+      ..onConnectError(
+        (Object? e) => QDiagnostics.debugPrint('[messages] cannot open: $e'),
+      )
+      ..onDisconnect(
+        (Object? _) => QDiagnostics.debugPrint('[messages] channel closed'),
+      );
     socket.connect();
   }
 
@@ -100,7 +113,11 @@ class MessageAlerts {
     final io.Socket? socket = _socket;
     _socket = null;
     if (socket == null) return;
-    socket.off(conversationUpdated);
+    // **All of them, not just the message one.** `dispose` tears the socket down anyway,
+    // but leaving three lifecycle handlers attached to something we consider finished is
+    // how a "closed" channel goes on logging — and the test that caught this was asserting
+    // exactly that the channel is finished.
+    socket.clearListeners();
     socket.dispose();
   }
 
@@ -109,6 +126,9 @@ class MessageAlerts {
     final Object? conversationId = data['conversationId'];
     if (conversationId is! String || conversationId.isEmpty) return;
 
+    QDiagnostics.debugPrint(
+      '[messages] update for conversation $conversationId',
+    );
     unawaited(_raise(conversationId));
   }
 
@@ -127,6 +147,7 @@ class MessageAlerts {
         locked: true,
         redacted: _redacted(),
       );
+      QDiagnostics.debugPrint('[messages] alert raised for $conversationId');
     } on Object catch (error) {
       QDiagnostics.debugPrint('[messages] could not raise an alert: $error');
     }

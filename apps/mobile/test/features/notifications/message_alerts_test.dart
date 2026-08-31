@@ -54,6 +54,9 @@ class _FakeSocket implements io.Socket {
       handlers.remove(event);
 
   @override
+  void clearListeners() => handlers.clear();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
