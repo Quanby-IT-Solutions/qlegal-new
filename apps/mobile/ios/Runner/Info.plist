@@ -91,6 +91,13 @@
 	<!-- INT-03 / FR-ON-08. Shown verbatim in the iOS permission prompt, so it says what
 	     the camera is for rather than that one is wanted: App Review rejects a bare
 	     "needs camera access", and so should a user. -->
+	<!-- VID-1 / FR-VID-01 — the notarial session is a video call, and the lobby checks
+	     the microphone before the user is in front of a notary. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>QLegal uses the microphone so you can speak with your notary during a notarization session.</string>
+	<!-- FR-AU-06 — optional biometric unlock. Shown verbatim in the Face ID prompt. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>QLegal uses Face ID to unlock the app, so you do not have to type your password each time.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
 	<key>UISupportedInterfaceOrientations</key>

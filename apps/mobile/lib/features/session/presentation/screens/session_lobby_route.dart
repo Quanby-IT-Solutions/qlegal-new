@@ -7,6 +7,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
@@ -16,11 +17,10 @@ part 'session_lobby_route.g.dart';
 /// Camera and microphone, for the lobby. Separate from ONB-7's KYC permission seam — see
 /// [MediaDeviceProbe] for why.
 @Riverpod(keepAlive: true)
-MediaDeviceProbe mediaDeviceProbe(Ref ref) =>
-    const UnavailableMediaDeviceProbe();
+MediaDeviceProbe mediaDeviceProbe(Ref ref) => const DeviceMediaDeviceProbe();
 
 @Riverpod(keepAlive: true)
-BatteryProbe batteryProbe(Ref ref) => const UnavailableBatteryProbe();
+BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 
 /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
 ///

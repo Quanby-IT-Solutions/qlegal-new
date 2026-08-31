@@ -3,6 +3,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
+import 'package:mobile/core/auth/device_biometric_unlock.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/http_mfa_client.dart';
@@ -164,7 +165,7 @@ GoogleIdentityProvider googleIdentityProvider(Ref ref) =>
 
 @Riverpod(keepAlive: true)
 BiometricAuthenticator biometricAuthenticator(Ref ref) =>
-    const UnavailableBiometricAuthenticator();
+    DeviceBiometricAuthenticator();
 
 /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
 @Riverpod(keepAlive: true)

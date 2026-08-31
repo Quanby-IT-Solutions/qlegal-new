@@ -8,6 +8,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
+import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
@@ -16,7 +17,7 @@ part 'notarial_session_route.g.dart';
 
 /// Keeps the screen awake for the session (FR-VID-08).
 @Riverpod(keepAlive: true)
-WakeLock wakeLock(Ref ref) => const UnavailableWakeLock();
+WakeLock wakeLock(Ref ref) => const DeviceWakeLock();
 
 /// Records the SEC-08 acknowledgement of the recording disclosure.
 @Riverpod(keepAlive: true)

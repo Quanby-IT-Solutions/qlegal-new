@@ -9,6 +9,17 @@
          declaration already accounts for it (`WN-127`). -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- VID-1 / FR-VID-01: the lobby probes the microphone before a notarial session,
+         and a probe for a permission the manifest never declares reports "denied"
+         forever (`WN-143`). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- FR-VID-08: the screen stays awake for the duration of a session. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- FR-AU-06: optional biometric unlock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Awesome Notifications: exact alarms for scheduled notifications (Android 12+) -->

@@ -6593,3 +6593,53 @@ what `WN-141` was for notifications.
 "no permission plugin is wired" — `permission_handler` is wired, as of this session, and camera
 and microphone are precisely what it would ask for. That claim was true when written and is
 not any more.
+
+## WN-143 — Four plugin seams, wired
+
+`WN-142` found five seams blocked on nothing but a package decision. **It is four.**
+`RecordingDisclosureRecorder` is not a plugin seam: it returns a `DisclosureReceipt`, which
+is a server record in SEC-08's shape — purpose, timestamp, notice version. No session route
+carries it, and while `/privacy/consents` exists in the right shape, ONB-7's own
+`ConsentRecorder` is **bound nowhere either**, so there is no precedent to mirror. That
+miscount was mine, and the two consent recorders are one coherent piece of work rather than
+part of this one.
+
+The four that were: `BiometricAuthenticator` (`local_auth`), `MediaDeviceProbe`
+(`permission_handler`, already present from `WN-141`), `BatteryProbe` (`battery_plus`) and
+`WakeLock` (`wakelock_plus`).
+
+**Every one fails in the safe direction, and the direction differs per seam** — which is why
+they were separate interfaces rather than one:
+
+* **Biometrics resolve to `unsupported`, never `available`.** FR-AU-06 makes the unlock
+  optional, so an app without it conforms; one offering a switch that does nothing does not.
+* **The media and battery probes resolve to `unknown`, never `passed`.** `unknown` does not
+  block joining — a user whose equipment is fine must not be stranded by a probe that could
+  not run — but a `passed` invented here sends someone into a notarial session on a device
+  the app has never been allowed to open the camera on.
+* **The wake lock stays silent.** A session whose screen dims is a nuisance; a session that
+  will not start because a wake lock could not be taken is a notarisation that did not
+  happen. `release` swallows hardest: a throw there pins the screen awake for the rest of the
+  app's life.
+
+**The platform work is where this ticket actually lived.**
+
+* **`MainActivity` is now a `FlutterFragmentActivity`.** The biometric prompt is a fragment,
+  and against a plain `FlutterActivity` `local_auth` throws `no_fragment_activity` the first
+  time a user taps unlock — at runtime, on a device, never at build time.
+* **Android gains `RECORD_AUDIO`, `WAKE_LOCK` and `USE_BIOMETRIC`.** A probe for a permission
+  the manifest never declares reports "denied" forever, which would have read as a broken
+  microphone rather than a missing line of XML.
+* **iOS gains `NSMicrophoneUsageDescription` and `NSFaceIDUsageDescription`**, both written as
+  the sentence the prompt shows rather than as a reason for the reviewer.
+
+Two decisions worth their reasons. `biometricOnly: true`, because the default lets a device
+PIN satisfy the prompt and FR-AU-06's unlock sits over a session the user already holds — a
+PIN fallback makes the app's lock weaker than the phone's rather than equal to it. And the
+low-battery line is **20%**, the conventional figure both platforms already warn at, so the
+app agrees with the device in the user's hand instead of introducing a second opinion.
+
+Android and iOS both build. Five seams still refuse, and none of them for want of a package:
+`GoogleIdentityProvider` (`BEN-7`), `PushTokenSource` (`INT-08`), `InvitationClient` (a real
+backend gap), `IntentSync` (a stale blocker and a small contract question, `WN-142`) and
+`RecordingDisclosureRecorder` (above).
