@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -74,11 +76,29 @@ class _QBottomObstructionReporterState
     // The bar goes away with the route, so the affordance must drop back down — otherwise
     // it floats in mid-air on every screen outside the shell.
     //
-    // **Synchronously, not on the next frame.** A post-frame callback outlives the
-    // container that owns the provider — in a test the container is torn down first and
-    // the callback throws `UnmountedRefException`; in an app it is a write to a scope that
-    // may already be gone. Here the container is still alive by construction.
-    _notifier?.report(0);
+    // **Deferred by a microtask, and that is a correction** (`WN-152`). This used to write
+    // synchronously, reasoning that a post-frame callback could outlive the container. The
+    // reasoning was sound and the conclusion was wrong: `dispose` runs inside
+    // `finalizeTree`, Riverpod forbids modifying a provider while the tree is being built
+    // or unmounted, and every navigation away from the shell threw *"Tried to modify a
+    // provider while the widget tree was building"* — reported on a device, caught by
+    // OBS-1, and covered by no test.
+    //
+    // A microtask lands after the unmount and long before the container would be torn
+    // down in an app, which is the case the old comment was protecting. The `catch` covers
+    // the case it was protecting *against* — a container disposed before the microtask
+    // runs, which happens in tests — and there, a provider nobody can read no longer needs
+    // resetting. Both failure modes are now handled instead of one being traded for the
+    // other.
+    final BottomObstruction? notifier = _notifier;
+    _notifier = null;
+    scheduleMicrotask(() {
+      try {
+        notifier?.report(0);
+      } on Object {
+        // The scope is already gone; there is nothing left to tell.
+      }
+    });
     super.dispose();
   }
 

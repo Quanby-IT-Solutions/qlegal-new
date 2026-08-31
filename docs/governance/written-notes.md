@@ -6977,3 +6977,42 @@ path.
 * **The simulator.** A booted iOS Simulator was the device here, and it does support local
   notifications — but the app must be running, signed in, and a message must actually be sent
   to that account for anything to arrive.
+
+## WN-152 — Every route change threw, and nothing watched
+
+Reported from a device while signing out, in the log `WN-151`'s diagnostics were added for:
+
+```
+Tried to modify a provider while the widget tree was building.
+#10  BottomObstruction.report      (bottom_obstruction.dart:30:5)
+#11  _QBottomObstructionReporterState.dispose (bottom_obstruction.dart:81:16)
+#12  StatefulElement.unmount
+```
+
+`dispose` wrote to a provider synchronously, and `dispose` runs inside `finalizeTree` —
+Riverpod forbids modifying a provider while the tree is building or unmounting. So **every
+navigation away from a shell route threw**, non-fatally, and OBS-1 dutifully recorded a
+`[crash]` for each one.
+
+**The old comment reasoned well and concluded wrongly**, which is worth preserving because
+the reasoning is still half right:
+
+> **Synchronously, not on the next frame.** A post-frame callback outlives the container
+> that owns the provider — in a test the container is torn down first and the callback
+> throws `UnmountedRefException`… Here the container is still alive by construction.
+
+Both options have a failure mode and it traded one for the other. A microtask lands after the
+unmount and long before an app tears its container down, which covers the first; a `catch`
+covers the second, because a provider nobody can read no longer needs resetting. The reset
+itself still happens, or FND-4's affordance floats in mid-air on every screen outside the
+shell.
+
+**No test covered this widget at all** — the thing that caught it was a person signing out.
+Three now do, and they were checked against the old implementation rather than assumed:
+reverting the fix turns `FND4-T10` red with the exact device message, and restoring it turns
+it green. One asserts the crash is gone, one that the obstruction still returns to zero, and
+one that a container disposed before the microtask is not an error — the case the previous
+implementation was protecting against, kept rather than discarded.
+
+**And the report confirmed `WN-151`.** The same log opens with `[messages] channel open`: the
+realtime channel connects on a device now, which it had never done.
