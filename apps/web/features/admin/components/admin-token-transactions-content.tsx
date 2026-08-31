@@ -42,9 +42,9 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	purchase: "Purchase",
 	signup_bonus: "Signup bonus",
 	kyc: "KYC",
-	session_liveness: "Liveness",
-	session_documents: "Documents",
-	session_livekit: "LiveKit",
+	session_liveness: "Liveness + KYC & ID Verification",
+	session_documents: "Blockchain doc storage & security",
+	session_livekit: "Recorded Live Session",
 	session_kyc: "Session KYC",
 	session_time: "Meeting time",
 	debt_repay: "Debt repay",
@@ -59,18 +59,18 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
-	if (row.sessionPart === "liveness") return "Liveness"
-	if (row.sessionPart === "documents") return "Documents"
-	if (row.sessionPart === "livekit") return "LiveKit"
+	if (row.sessionPart === "liveness") return "Liveness + KYC & ID Verification"
+	if (row.sessionPart === "documents") return "Blockchain doc storage & security"
+	if (row.sessionPart === "livekit") return "Recorded Live Session"
 	if (row.sessionPart === "time") return "Meeting time"
 	if (row.entryType === "purchase") return "Purchase"
 	if (row.entryType === "signup_bonus") return "Signup bonus"
 	if (row.entryType === "kyc") return "KYC"
 	if (row.entryType === "debt_repay") return "Debt repay"
 	if (row.entryType === "wallet_migration") return "Wallet migration"
-	if (row.entryType === "session_liveness") return "Liveness"
-	if (row.entryType === "session_documents") return "Documents"
-	if (row.entryType === "session_livekit") return "LiveKit"
+	if (row.entryType === "session_liveness") return "Liveness + KYC & ID Verification"
+	if (row.entryType === "session_documents") return "Blockchain doc storage & security"
+	if (row.entryType === "session_livekit") return "Recorded Live Session"
 	if (row.entryType === "session_kyc") return "Session KYC"
 	if (row.entryType === "session_time") return "Meeting time"
 	if (row.entryType === "session_fee") return "Session fee"

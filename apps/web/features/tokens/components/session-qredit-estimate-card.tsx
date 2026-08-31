@@ -12,14 +12,16 @@ import {
 import { cn } from "@/core/lib/utils"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
-function EstimateSkeleton({ className }: { className?: string }) {
+function QreditSkeleton({ className, isEstimate }: { className?: string; isEstimate: boolean }) {
 	return (
 		<Card className={cn("border-border/80", className)}>
 			<CardHeader className="pb-2">
-				<CardTitle className="text-sm">Estimated session Qredits</CardTitle>
+				<CardTitle className="text-sm">
+					{isEstimate ? "Estimated session Qredits" : "Session Qredits"}
+				</CardTitle>
 			</CardHeader>
 			<CardContent>
-				<p className="text-muted-foreground text-xs">Loading estimate…</p>
+				<p className="text-muted-foreground text-xs">Loading…</p>
 			</CardContent>
 		</Card>
 	)
@@ -36,10 +38,12 @@ export function SessionQreditEstimateCard({
 	isLoading?: boolean
 	isError?: boolean
 	className?: string
-	/** e.g. "Client declared 4 signers (including you and the principal)." */
+	/** e.g. "4 signers for this session (including you and the principal)." */
 	signerCountLabel?: string | null
 }) {
-	if (isLoading) return <EstimateSkeleton className={className} />
+	const isEstimate = preview?.isEstimate ?? true
+
+	if (isLoading) return <QreditSkeleton className={className} isEstimate={isEstimate} />
 
 	if (isError || !preview) {
 		return null
@@ -53,11 +57,13 @@ export function SessionQreditEstimateCard({
 	return (
 		<Card className={cn("border-border/80", className)}>
 			<CardHeader className="space-y-1 pb-2">
-				<CardTitle className="text-sm">Estimated session Qredits</CardTitle>
+				<CardTitle className="text-sm">
+					{preview.isEstimate ? "Estimated session Qredits" : "Session Qredits"}
+				</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">
 					{signerCountLabel ??
-						`${preview.expectedSessionSignerCount} signer${preview.expectedSessionSignerCount === 1 ? "" : "s"} expected (includes notary).`}
-					{preview.isEstimate ? " This is an estimate before the session starts." : null}
+						`${preview.expectedSessionSignerCount} signer${preview.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`}
+					{preview.isEstimate ? " This is an estimate before the quote is finalized." : null}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3 text-sm">
@@ -78,9 +84,16 @@ export function SessionQreditEstimateCard({
 				{preview.meetingTimeNote ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">{preview.meetingTimeNote}</p>
 				) : null}
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					Final Qredits may increase if additional signers join the session.
-				</p>
+				{preview.isEstimate ? (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Final Qredits may change when you send the quote with signer counts per document.
+					</p>
+				) : (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Based on signer counts you set when sending the quote. Additional participants cannot
+						be added during the session.
+					</p>
+				)}
 				<p className="text-muted-foreground text-xs">
 					Your balance: {formatQreditsLabel(preview.availableTokens)}
 					{preview.tokenDebt > 0 ? ` · ${formatQreditsLabel(preview.tokenDebt)} debt` : null}

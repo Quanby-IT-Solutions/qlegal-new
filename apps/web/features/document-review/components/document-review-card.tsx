@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -199,17 +199,17 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-0.5">
+									<div className="flex shrink-0 items-center gap-1">
 										<Button
 											type="button"
-											size="icon-sm"
-											variant="ghost"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
 											onClick={() => onView(f.fileObjectId)}
 											disabled={anyBusy}
-											aria-label={`View ${f.displayName ?? "document"}`}
-											title="View"
+											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
 										<Button
 											type="button"
@@ -226,9 +226,7 @@ function ReviewRequestFilesList({
 												strokeWidth={2}
 											/>
 										</Button>
-										<span className="sr-only">
-											{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
-										</span>
+										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
 								</li>
 							)

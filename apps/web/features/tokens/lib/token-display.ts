@@ -24,7 +24,14 @@ export function qreditWord(count: number): typeof QREDIT_SINGULAR | typeof QREDI
 }
 
 export function formatQreditsLabel(n: number): string {
-	return `${formatTokenCount(n)} ${qreditWord(n)}`
+	const rounded = Math.round(n * 10) / 10
+	const display = Number.isInteger(rounded)
+		? formatTokenCount(rounded)
+		: rounded.toLocaleString("en-PH", {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 1,
+			})
+	return `${display} ${qreditWord(n)}`
 }
 
 /** @deprecated Prefer {@link formatQreditsLabel}. */

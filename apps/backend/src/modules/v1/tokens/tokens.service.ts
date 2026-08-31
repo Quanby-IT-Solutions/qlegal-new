@@ -13,6 +13,10 @@ import type {
 	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
+	defaultSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+} from "@repo/contracts"
+import {
 	appointmentDocuments,
 	appointments,
 	clientTokenLedger,
@@ -132,11 +136,11 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 function outstandingDebtLabel(entryType: string): string {
 	switch (entryType) {
 		case "session_liveness":
-			return "Session liveness"
+			return "Liveness + KYC & ID Verification"
 		case "session_livekit":
-			return "Session LiveKit"
+			return "Recorded Live Session"
 		case "session_documents":
-			return "Session documents"
+			return "Blockchain doc storage & security"
 		case "session_kyc":
 			return "Session KYC"
 		case "session_time":
@@ -902,6 +906,7 @@ export class TokensService {
 				clientUserId: appointments.clientUserId,
 				sessionMode: appointments.sessionMode,
 				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -921,10 +926,11 @@ export class TokensService {
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
-		const actualParticipantCount = computed.summary.livenessTokens
-		const previewParticipantCount = Math.max(declaredCount, actualParticipantCount)
+		const declaredRoles =
+			row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
 		const estimate = estimateSessionTokenCharge({
-			expectedSessionSignerCount: previewParticipantCount,
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
 			documentCount: computed.documentCount,
 			sessionMode: row.sessionMode,
 			enpUserId: row.enpUserId,
@@ -943,7 +949,7 @@ export class TokensService {
 			participantCount: estimate.participantCount,
 			documentCount: estimate.documentCount,
 			alreadyCharged: computed.alreadyCharged,
-			isEstimate: previewParticipantCount > actualParticipantCount || !computed.alreadyCharged,
+			isEstimate: false,
 			breakdown: estimate.breakdown,
 			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
@@ -965,6 +971,7 @@ export class TokensService {
 				sessionMode: documentReviewRequests.sessionMode,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				status: documentReviewRequests.status,
+				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
@@ -984,14 +991,31 @@ export class TokensService {
 			})
 		}
 
-		const [fileCountRow] = await db
-			.select({ n: count() })
+		const fileRows = await db
+			.select({
+				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+				feePhp: documentReviewRequestFiles.feePhp,
+			})
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
-		const documentCount = Number(fileCountRow?.n ?? 0)
-		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const documentCount = fileRows.length
+		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
+		const quotedSignerCounts = quotedFiles.map(f =>
+			Math.max(2, f.expectedSessionSignerCount ?? 2)
+		)
+		const declaredCount =
+			quotedSignerCounts.length > 0
+				? Math.max(...quotedSignerCounts)
+				: Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const declaredRoles =
+			quotedFiles.length > 0
+				? pickSessionSignerRolesForEstimate(quotedFiles)
+				: row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const quoteFinalized = quotedSignerCounts.length > 0
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
 			documentCount,
 			sessionMode: row.sessionMode,
 			enpUserId,
@@ -1009,7 +1033,7 @@ export class TokensService {
 			participantCount: estimate.participantCount,
 			documentCount: estimate.documentCount,
 			alreadyCharged: false,
-			isEstimate: true,
+			isEstimate: !quoteFinalized,
 			breakdown: estimate.breakdown,
 			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
@@ -1027,7 +1051,8 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit the ENP for liveness + LiveKit (per registered participant), documents,
+	 * Debit the ENP for Liveness + KYC, Recorded Live Session, and Blockchain storage
+	 * (each per registered participant). Ledger stores whole Qredits for liveness+KYC.
 	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */

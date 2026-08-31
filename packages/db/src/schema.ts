@@ -2138,6 +2138,12 @@ export const appointments = createTable(
 			.integer("expected_session_signer_count")
 			.notNull()
 			.default(2),
+		/** ENP-assigned role for each expected session signer (enp, principal, witness). */
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2788,6 +2794,16 @@ export const appointmentDocuments = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** ENP sets per document when sending a quote. */
+		expectedSessionSignerCount: t
+			.integer("expected_session_signer_count")
+			.notNull()
+			.default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -2887,6 +2903,11 @@ export const documentReviewRequests = createTable(
 			.integer("expected_session_signer_count")
 			.notNull()
 			.default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2925,6 +2946,18 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
+		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t
+			.integer("expected_session_signer_count")
+			.notNull()
+			.default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),

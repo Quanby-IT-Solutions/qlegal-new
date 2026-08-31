@@ -272,10 +272,22 @@ export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+	sessionLivenessKycLedgerQredits,
+	sessionLivenessKycQredits,
+	defaultSessionSignerRoles,
+	normalizeSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+	resizeSessionSignerRoles,
+	sessionParticipantRolesFromSignerRoles,
+	validateSessionSignerRoles,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
+export type { SessionSignerRole } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -649,6 +661,16 @@ export {
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
+export {
+	buildRenSessionTokenBreakdown,
+	estimateSessionTokenCharge,
+	REN_MEETING_TOKEN_PER_BLOCK,
+	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+	sessionParticipantRoles,
+	type SessionTokenChargeEstimate,
+	type SessionTokenChargeEstimateInput,
+} from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
 	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,

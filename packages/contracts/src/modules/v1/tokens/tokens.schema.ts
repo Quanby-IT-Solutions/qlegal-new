@@ -162,7 +162,7 @@ export const GetDocumentReviewTokenEstimateInputSchema = z.object({
 
 export const SessionTokenChargeBreakdownLineSchema = z.object({
 	label: z.string(),
-	tokens: z.number().int().nonnegative(),
+	tokens: z.number().nonnegative(),
 })
 
 /** Live estimate of multi-payer session token charges. */
@@ -170,11 +170,11 @@ export const SessionTokenChargePreviewSchema = z.object({
 	appointmentId: z.string().optional(),
 	reviewRequestId: z.string().optional(),
 	expectedSessionSignerCount: z.number().int().nonnegative().default(2),
-	livenessTokens: z.number().int().nonnegative(),
-	documentTokens: z.number().int().nonnegative(),
-	livekitTokens: z.number().int().nonnegative().default(0),
-	kycTokens: z.number().int().nonnegative().default(0),
-	totalTokens: z.number().int().nonnegative(),
+	livenessTokens: z.number().nonnegative(),
+	documentTokens: z.number().nonnegative(),
+	livekitTokens: z.number().nonnegative().default(0),
+	kycTokens: z.number().nonnegative().default(0),
+	totalTokens: z.number().nonnegative(),
 	participantCount: z.number().int().nonnegative(),
 	documentCount: z.number().int().nonnegative(),
 	alreadyCharged: z.boolean().default(false),

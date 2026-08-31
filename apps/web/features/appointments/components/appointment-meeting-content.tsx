@@ -81,6 +81,7 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
+	useMeetingSignerParticipantsQuery,
 	usePauseMeetingMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
@@ -277,6 +278,12 @@ export function AppointmentMeetingContent({
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
+	const participantsQ = useMeetingSignerParticipantsQuery(
+		apt?.status === "in_session" && isEnp ? appointmentId : undefined
+	)
+	const sessionSignerCap = Math.max(2, apt?.expectedSessionSignerCount ?? 2)
+	const atSessionSignerCap =
+		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
@@ -1332,7 +1339,7 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
-	const showInviteGuestAction = isEnp
+	const showInviteGuestAction = isEnp && !atSessionSignerCap
 	const showEnbSignAction =
 		myEnbPending.length > 0 &&
 		enbSigningStatus === "active" &&

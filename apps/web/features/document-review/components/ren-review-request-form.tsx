@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
-import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -26,11 +25,9 @@ import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
 import {
-	allUploadedDocumentsHaveTypes,
-	resolveUploadedDocumentType,
+	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
-import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
@@ -67,9 +64,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
-	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState(
-		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-	)
 
 	React.useEffect(() => {
 		if (!sessionModeOptions.some(option => option.value === sessionMode)) {
@@ -86,7 +80,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	const title = resolveUploadRequestTitle(uploadedDocs)
-	const isValid = allUploadedDocumentsHaveTypes(uploadedDocs)
+	const isValid = hasUploadedDocuments(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -103,10 +97,8 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
-					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
-				expectedSessionSignerCount,
 			})
 			toast.success("Document sent for review")
 			onSubmitted?.()
@@ -174,10 +166,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 					<div className="space-y-1.5">
 						<Label>Documents</Label>
-						<p className="text-muted-foreground text-xs">
-							Choose a document type, then drop matching PDFs into that box. Add another box for a
-							different type.
-						</p>
 						<DocumentsUploadStep
 							notaryId={notary.id}
 							uploaded={uploadedDocs}
@@ -185,11 +173,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							onUploadingChange={setDocsUploading}
 						/>
 					</div>
-
-					<ExpectedSessionSignerCountField
-						value={expectedSessionSignerCount}
-						onChange={setExpectedSessionSignerCount}
-					/>
 
 					<div className="flex justify-end gap-2 pt-2">
 						<Button type="button" variant="outline" onClick={onCancel}>

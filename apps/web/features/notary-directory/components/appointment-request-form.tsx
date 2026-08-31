@@ -78,7 +78,7 @@ export function AppointmentRequestForm({
 	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
-	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState(
+	const [expectedSessionSignerCount, setExpectedSessionSignerCount] = React.useState<number>(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 	)
 	const createAppointment = useCreateAppointmentMutation()
@@ -227,10 +227,6 @@ export function AppointmentRequestForm({
 
 					<div className="space-y-1.5">
 						<Label>Documents to notarize</Label>
-						<p className="text-muted-foreground text-xs">
-							Upload the PDFs your notary will review. They will propose the notarial act and fee
-							for each file.
-						</p>
 						<DocumentsUploadStep
 							notaryId={notary.id}
 							uploaded={uploadedDocs}

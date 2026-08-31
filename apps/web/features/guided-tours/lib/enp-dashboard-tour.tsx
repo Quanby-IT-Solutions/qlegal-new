@@ -41,7 +41,7 @@ export const enpDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.book,
-			title: "Notarial Book",
+			title: "Notarial Book (ENB)",
 			content:
 				"Your Electronic Notarial Book (ENB) — the official register of every notarial act you perform, with entries and signatures kept for the record.",
 			selector: `#${tourAnchors.enpSidebarNotarialBook}`,
@@ -57,7 +57,7 @@ export const enpDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.note,
-			title: "Legal Templates",
+			title: "Templates",
 			content:
 				"Browse ready-made legal document templates you can share with clients or use to speed up preparing documents for notarization.",
 			selector: `#${tourAnchors.enpSidebarLegalTemplates}`,

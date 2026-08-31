@@ -581,7 +581,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<div className="grid gap-4 xl:grid-cols-3">
 					<VizBentoTile
 						fillHeight
-						label={lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
+						label={lmsEnabled ? "Your QLegal ENP Certificate" : "Your Certificate"}
 						icon={LicenseFreeIcons}
 						className="min-h-[360px]"
 					>
@@ -664,7 +664,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 												rel="noopener noreferrer"
 												className={buttonVariants({ variant: "outline", size: "sm" })}
 											>
-												QLearn
+												QLegal ENP Course
 											</Link>
 										) : null}
 										{lmsEnabled ? (

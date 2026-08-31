@@ -2,108 +2,47 @@ import { describe, expect, it } from "vitest"
 
 import type { UploadedDocument } from "../components/documents-upload-step"
 import {
-	allUploadedDocumentsHaveTypes,
-	groupUploadedDocumentsByType,
+	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "./group-uploaded-documents-by-type"
 
-function doc(
-	partial: Pick<UploadedDocument, "fileObjectId" | "instrumentSelected" | "instrumentCustomTitle">
-): UploadedDocument {
+function doc(partial: Pick<UploadedDocument, "fileObjectId" | "displayName">): UploadedDocument {
 	return {
-		displayName: `${partial.fileObjectId}.pdf`,
 		sizeBytes: 100,
 		mimeType: "application/pdf",
 		...partial,
 	}
 }
 
-describe("groupUploadedDocumentsByType", () => {
-	it("groups files that share the same document type", () => {
-		const grouped = groupUploadedDocumentsByType([
-			doc({
-				fileObjectId: "1",
-				instrumentSelected: "Affidavit of Loss",
-				instrumentCustomTitle: "",
-			}),
-			doc({
-				fileObjectId: "2",
-				instrumentSelected: "Special Power of Attorney",
-				instrumentCustomTitle: "",
-			}),
-			doc({
-				fileObjectId: "3",
-				instrumentSelected: "Affidavit of Loss",
-				instrumentCustomTitle: "",
-			}),
-			doc({
-				fileObjectId: "4",
-				instrumentSelected: "Deed of Absolute Sale",
-				instrumentCustomTitle: "",
-			}),
-			doc({
-				fileObjectId: "5",
-				instrumentSelected: "Affidavit of Loss",
-				instrumentCustomTitle: "",
-			}),
-		])
-
-		expect(grouped).toHaveLength(3)
-		expect(grouped[0]?.documentType).toBe("Affidavit of Loss")
-		expect(grouped[0]?.documents.map(d => d.fileObjectId)).toEqual(["1", "3", "5"])
-		expect(grouped[1]?.documentType).toBe("Special Power of Attorney")
-		expect(grouped[1]?.documents).toHaveLength(1)
-		expect(grouped[2]?.documentType).toBe("Deed of Absolute Sale")
-		expect(grouped[2]?.documents).toHaveLength(1)
+describe("hasUploadedDocuments", () => {
+	it("returns false when no files are attached", () => {
+		expect(hasUploadedDocuments([])).toBe(false)
 	})
 
-	it("requires every file to have a type before submit", () => {
-		expect(
-			allUploadedDocumentsHaveTypes([
-				doc({
-					fileObjectId: "1",
-					instrumentSelected: "Affidavit of Loss",
-					instrumentCustomTitle: "",
-				}),
-				doc({ fileObjectId: "2", instrumentSelected: "", instrumentCustomTitle: "" }),
-			])
-		).toBe(false)
+	it("returns true when at least one file is attached", () => {
+		expect(hasUploadedDocuments([doc({ fileObjectId: "1", displayName: "contract.pdf" })])).toBe(
+			true
+		)
+	})
+})
 
-		expect(
-			allUploadedDocumentsHaveTypes([
-				doc({
-					fileObjectId: "1",
-					instrumentSelected: "Affidavit of Loss",
-					instrumentCustomTitle: "",
-				}),
-				doc({
-					fileObjectId: "2",
-					instrumentSelected: "Affidavit of Loss",
-					instrumentCustomTitle: "",
-				}),
-			])
-		).toBe(true)
+describe("resolveUploadRequestTitle", () => {
+	it("returns empty string when no files are attached", () => {
+		expect(resolveUploadRequestTitle([])).toBe("")
 	})
 
-	it("builds a request title from unique document types", () => {
+	it("uses the filename for a single upload", () => {
+		expect(
+			resolveUploadRequestTitle([doc({ fileObjectId: "1", displayName: "Affidavit of Loss.pdf" })])
+		).toBe("Affidavit of Loss")
+	})
+
+	it("summarizes multiple uploads from the first filename", () => {
 		expect(
 			resolveUploadRequestTitle([
-				doc({
-					fileObjectId: "1",
-					instrumentSelected: "Affidavit of Loss",
-					instrumentCustomTitle: "",
-				}),
-				doc({
-					fileObjectId: "2",
-					instrumentSelected: "Affidavit of Loss",
-					instrumentCustomTitle: "",
-				}),
-				doc({
-					fileObjectId: "3",
-					instrumentSelected: "Special Power of Attorney",
-					instrumentCustomTitle: "",
-				}),
+				doc({ fileObjectId: "1", displayName: "contract.pdf" }),
+				doc({ fileObjectId: "2", displayName: "annex-a.pdf" }),
 			])
-		).toBe("Affidavit of Loss · Special Power of Attorney")
+		).toBe("contract + 1 more")
 	})
 })
