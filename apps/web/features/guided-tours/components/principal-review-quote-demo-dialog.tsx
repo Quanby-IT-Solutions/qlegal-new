@@ -9,8 +9,8 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { cn } from "@/core/lib/utils"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { QuoteLineSessionDetails } from "@/features/document-review/components/quote-line-session-details"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isPrincipalDemoActive,

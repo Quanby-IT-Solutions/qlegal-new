@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { UploadedDocument } from "../components/documents-upload-step"
-import {
-	hasUploadedDocuments,
-	resolveUploadRequestTitle,
-} from "./group-uploaded-documents-by-type"
+import { hasUploadedDocuments, resolveUploadRequestTitle } from "./group-uploaded-documents-by-type"
 
 function doc(partial: Pick<UploadedDocument, "fileObjectId" | "displayName">): UploadedDocument {
 	return {

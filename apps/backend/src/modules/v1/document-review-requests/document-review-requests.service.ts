@@ -65,8 +65,8 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
-import { TokensService } from "../tokens/tokens.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import { TokensService } from "../tokens/tokens.service"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -110,7 +110,10 @@ function deriveReviewSignerCountFromQuoteLineItems(
 }
 
 function deriveReviewSignerRolesFromQuoteLineItems(
-	lineItems: { expectedSessionSignerCount?: number; sessionSignerRoles?: ("enp" | "principal" | "witness")[] }[]
+	lineItems: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
+	}[]
 ): ("enp" | "principal" | "witness")[] {
 	return pickSessionSignerRolesForEstimate(lineItems)
 }
@@ -423,8 +426,7 @@ export class DocumentReviewRequestsService {
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
 			expectedSessionSignerCount: declaredCount,
-			sessionSignerRoles:
-				openRow.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount),
+			sessionSignerRoles: openRow.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount),
 			documentCount: fileRows.length,
 			sessionMode: openRow.sessionMode,
 		})
@@ -1397,7 +1399,8 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
-					expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+					expectedSessionSignerCount:
+						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
 					sessionSignerRoles:
 						f.sessionSignerRoles ??
 						row.sessionSignerRoles ??
@@ -2445,7 +2448,8 @@ export class DocumentReviewRequestsService {
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
-					expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+					expectedSessionSignerCount:
+						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
 					sessionSignerRoles:
 						f.sessionSignerRoles ??
 						row.sessionSignerRoles ??
@@ -2563,7 +2567,8 @@ export class DocumentReviewRequestsService {
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
-				expectedSessionSignerCount: f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
+				expectedSessionSignerCount:
+					f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles:
 					f.sessionSignerRoles ??
 					row.sessionSignerRoles ??
@@ -2863,7 +2868,8 @@ export class DocumentReviewRequestsService {
 				edstCount: normalizeEdstCount(f.edstCount),
 				signingMode: f.signingMode ?? "live",
 				expectedSessionSignerCount: f.expectedSessionSignerCount ?? 2,
-				sessionSignerRoles: f.sessionSignerRoles ?? defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
+				sessionSignerRoles:
+					f.sessionSignerRoles ?? defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),

@@ -48,13 +48,9 @@ describe("SessionQreditEstimateCard", () => {
 		expect(
 			screen.getByText(/3 signers for this session \(including you and the principal\)/)
 		).toBeInTheDocument()
-		expect(
-			screen.getByText("1 Principal Liveness + KYC & ID Verification")
-		).toBeInTheDocument()
+		expect(screen.getByText("1 Principal Liveness + KYC & ID Verification")).toBeInTheDocument()
 		expect(screen.getByText("ENP Recorded Live Session")).toBeInTheDocument()
-		expect(
-			screen.getByText("1 Witness Blockchain doc storage & security")
-		).toBeInTheDocument()
+		expect(screen.getByText("1 Witness Blockchain doc storage & security")).toBeInTheDocument()
 		expect(screen.getByText("Total")).toBeInTheDocument()
 		expect(screen.getByText("10.5 Qredits")).toBeInTheDocument()
 		expect(
@@ -89,7 +85,9 @@ describe("SessionQreditEstimateCard", () => {
 
 		expect(screen.getByText("Estimated session Qredits")).toBeInTheDocument()
 		expect(
-			screen.getByText(/Final Qredits may change when you send the quote with signer counts per document/)
+			screen.getByText(
+				/Final Qredits may change when you send the quote with signer counts per document/
+			)
 		).toBeInTheDocument()
 	})
 

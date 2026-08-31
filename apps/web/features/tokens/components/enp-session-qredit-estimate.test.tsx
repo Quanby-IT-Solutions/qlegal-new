@@ -56,16 +56,10 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 		)
 
 		expect(screen.getByText("Estimated session Qredits")).toBeInTheDocument()
-		expect(
-			screen.getByText("1 Principal Liveness + KYC & ID Verification")
-		).toBeInTheDocument()
-		expect(
-			screen.getByText("1 Witness Liveness + KYC & ID Verification")
-		).toBeInTheDocument()
+		expect(screen.getByText("1 Principal Liveness + KYC & ID Verification")).toBeInTheDocument()
+		expect(screen.getByText("1 Witness Liveness + KYC & ID Verification")).toBeInTheDocument()
 		expect(screen.getByText("ENP Recorded Live Session")).toBeInTheDocument()
-		expect(
-			screen.getByText("1 Witness Blockchain doc storage & security")
-		).toBeInTheDocument()
+		expect(screen.getByText("1 Witness Blockchain doc storage & security")).toBeInTheDocument()
 		expect(screen.getByText("10.5 Qredits")).toBeInTheDocument()
 	})
 })

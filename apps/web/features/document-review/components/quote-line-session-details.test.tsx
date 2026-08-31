@@ -23,12 +23,7 @@ describe("QuoteLineSessionDetails", () => {
 	})
 
 	it("hides signing details for consultation quotes", () => {
-		render(
-			<QuoteLineSessionDetails
-				documentType="Affidavit of Loss"
-				showSigningDetails={false}
-			/>
-		)
+		render(<QuoteLineSessionDetails documentType="Affidavit of Loss" showSigningDetails={false} />)
 
 		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
 		expect(screen.queryByText("Signing status")).not.toBeInTheDocument()

@@ -26,12 +26,26 @@ export interface UploadedDocument {
 	mimeType: string
 }
 
+export interface LocalPendingDocument {
+	localId: string
+	displayName: string
+	sizeBytes: number
+	mimeType: string
+	file: File
+}
+
 interface DocumentsUploadStepProps {
 	/** When omitted, files upload to the open principal pool (no notary picked yet). */
 	notaryId?: string | null
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
 	onUploadingChange?: (uploading: boolean) => void
+	/** Guest landing flow — keep PDFs in memory until the user signs up. */
+	guestMode?: boolean
+	localUploaded?: LocalPendingDocument[]
+	onLocalChange?: (
+		next: LocalPendingDocument[] | ((prev: LocalPendingDocument[]) => LocalPendingDocument[])
+	) => void
 }
 
 function PdfFileIcon({ className }: { className?: string }) {
@@ -93,17 +107,64 @@ function FileChip({ document, onRemove }: { document: UploadedDocument; onRemove
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.8
 
+function LocalFileChip({
+	document,
+	onRemove,
+}: {
+	document: LocalPendingDocument
+	onRemove: () => void
+}) {
+	return (
+		<div className="bg-background flex items-center gap-2 rounded-md border px-2.5 py-2">
+			<div className="text-destructive flex size-8 shrink-0 items-center justify-center rounded border">
+				<PdfFileIcon className="size-3.5" />
+			</div>
+			<div className="min-w-0 flex-1">
+				<p className="truncate text-sm font-medium" title={document.displayName}>
+					{document.displayName}
+				</p>
+				<p className="text-muted-foreground text-xs">{formatBytes(document.sizeBytes)}</p>
+			</div>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				className="text-muted-foreground hover:text-destructive shrink-0"
+				onClick={onRemove}
+				aria-label={`Remove ${document.displayName}`}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2"
+					strokeLinecap="round"
+					className="size-4"
+					aria-hidden
+				>
+					<path d="M18 6 6 18M6 6l12 12" />
+				</svg>
+			</Button>
+		</div>
+	)
+}
+
 export function DocumentsUploadStep({
 	notaryId,
 	uploaded,
 	onChange,
 	onUploadingChange,
+	guestMode = false,
+	localUploaded = [],
+	onLocalChange,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
-	const totalBytes = uploaded.reduce((sum, doc) => sum + doc.sizeBytes, 0)
+	const activeUploaded = guestMode ? localUploaded : uploaded
+	const totalBytes = activeUploaded.reduce((sum, doc) => sum + doc.sizeBytes, 0)
 	const uploadUsageRatio = totalBytes / MEETING_DOCUMENT_MAX_BYTES
 	const uploadUsagePercent = Math.min(100, uploadUsageRatio * 100)
 	const nearUploadLimit = uploadUsageRatio >= NEAR_UPLOAD_LIMIT_RATIO
@@ -117,7 +178,7 @@ export function DocumentsUploadStep({
 	async function uploadFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
 
-		const remaining = MAX_DOCUMENT_FILES - uploaded.length
+		const remaining = MAX_DOCUMENT_FILES - activeUploaded.length
 		if (remaining <= 0) {
 			toast.error(`You can upload at most ${MAX_DOCUMENT_FILES} files per request.`)
 			return
@@ -143,23 +204,41 @@ export function DocumentsUploadStep({
 					)
 				}
 				setBusy({ name: pdf.name, progress: 15 })
-				const bump = setInterval(() => {
-					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
-				}, 200)
-				const { fileObjectId } = notaryId
-					? await uploadDocumentReviewFile({ file: pdf, notaryId })
-					: await uploadOpenDocumentFile({ file: pdf })
-				clearInterval(bump)
-				setBusy({ name: pdf.name, progress: 100 })
-				onChange(prev => [
-					...prev,
-					{
-						fileObjectId,
-						displayName: pdf.name,
-						sizeBytes: pdf.size,
-						mimeType: "application/pdf",
-					},
-				])
+				let bump: ReturnType<typeof setInterval> | null = null
+				if (!guestMode) {
+					bump = setInterval(() => {
+						setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
+					}, 200)
+				}
+				if (guestMode) {
+					if (!onLocalChange) throw new Error("Guest upload handler is unavailable.")
+					setBusy({ name: pdf.name, progress: 100 })
+					onLocalChange(prev => [
+						...prev,
+						{
+							localId: crypto.randomUUID(),
+							displayName: pdf.name,
+							sizeBytes: pdf.size,
+							mimeType: "application/pdf",
+							file: pdf,
+						},
+					])
+				} else {
+					const { fileObjectId } = notaryId
+						? await uploadDocumentReviewFile({ file: pdf, notaryId })
+						: await uploadOpenDocumentFile({ file: pdf })
+					setBusy({ name: pdf.name, progress: 100 })
+					onChange(prev => [
+						...prev,
+						{
+							fileObjectId,
+							displayName: pdf.name,
+							sizeBytes: pdf.size,
+							mimeType: "application/pdf",
+						},
+					])
+				}
+				if (bump) clearInterval(bump)
 				runningTotalBytes += pdf.size
 				toast.success(
 					pdf.name !== sourceName ? `Converted ${sourceName} → PDF and added` : `Added ${pdf.name}`
@@ -176,6 +255,10 @@ export function DocumentsUploadStep({
 
 	function removeFile(fileObjectId: string) {
 		onChange(uploaded.filter(f => f.fileObjectId !== fileObjectId))
+	}
+
+	function removeLocalFile(localId: string) {
+		onLocalChange?.(localUploaded.filter(f => f.localId !== localId))
 	}
 
 	return (
@@ -212,7 +295,7 @@ export function DocumentsUploadStep({
 					variant="outline"
 					size="sm"
 					className="mt-3"
-					disabled={Boolean(busy) || uploaded.length >= MAX_DOCUMENT_FILES || atUploadLimit}
+					disabled={Boolean(busy) || activeUploaded.length >= MAX_DOCUMENT_FILES || atUploadLimit}
 					onClick={() => fileInputRef.current?.click()}
 				>
 					Choose files
@@ -230,15 +313,23 @@ export function DocumentsUploadStep({
 				/>
 			</section>
 
-			{uploaded.length > 0 ? (
+			{activeUploaded.length > 0 ? (
 				<div className="grid gap-2 sm:grid-cols-2">
-					{uploaded.map(doc => (
-						<FileChip
-							key={doc.fileObjectId}
-							document={doc}
-							onRemove={() => removeFile(doc.fileObjectId)}
-						/>
-					))}
+					{guestMode
+						? localUploaded.map(doc => (
+								<LocalFileChip
+									key={doc.localId}
+									document={doc}
+									onRemove={() => removeLocalFile(doc.localId)}
+								/>
+							))
+						: uploaded.map(doc => (
+								<FileChip
+									key={doc.fileObjectId}
+									document={doc}
+									onRemove={() => removeFile(doc.fileObjectId)}
+								/>
+							))}
 				</div>
 			) : null}
 
@@ -266,11 +357,7 @@ export function DocumentsUploadStep({
 					<div
 						className={cn(
 							"h-full rounded-full transition-all duration-300",
-							atUploadLimit
-								? "bg-destructive"
-								: nearUploadLimit
-									? "bg-amber-500"
-									: "bg-primary"
+							atUploadLimit ? "bg-destructive" : nearUploadLimit ? "bg-amber-500" : "bg-primary"
 						)}
 						style={{ width: `${uploadUsagePercent}%` }}
 					/>
@@ -288,7 +375,7 @@ export function DocumentsUploadStep({
 					</p>
 				) : null}
 				<p className="text-muted-foreground text-xs">
-					{MEETING_DOCUMENT_HINT} {uploaded.length}/{MAX_DOCUMENT_FILES} files
+					{MEETING_DOCUMENT_HINT} {activeUploaded.length}/{MAX_DOCUMENT_FILES} files
 				</p>
 			</div>
 

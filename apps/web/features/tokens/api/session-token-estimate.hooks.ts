@@ -27,7 +27,9 @@ export function useSessionTokenChargePreviewQuery(
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: 30_000,
 		queryFn: async () =>
-			tokensApi().getSessionChargePreview({ appointmentId: id }) as Promise<SessionTokenChargePreview>,
+			tokensApi().getSessionChargePreview({
+				appointmentId: id,
+			}) as Promise<SessionTokenChargePreview>,
 	})
 }
 

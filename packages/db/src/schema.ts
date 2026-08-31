@@ -2134,10 +2134,7 @@ export const appointments = createTable(
 		/** IEN ENB: witness signing-link emails sent after principal ENB entries are signed. */
 		enbWitnessInvitesSentAt: t.timestamp("enb_witness_invites_sent_at"),
 		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
-		expectedSessionSignerCount: t
-			.integer("expected_session_signer_count")
-			.notNull()
-			.default(2),
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		/** ENP-assigned role for each expected session signer (enp, principal, witness). */
 		sessionSignerRoles: t
 			.jsonb("session_signer_roles")
@@ -2795,10 +2792,7 @@ export const appointmentDocuments = createTable(
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** ENP sets per document when sending a quote. */
-		expectedSessionSignerCount: t
-			.integer("expected_session_signer_count")
-			.notNull()
-			.default(2),
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
 			.jsonb("session_signer_roles")
 			.notNull()
@@ -2899,10 +2893,7 @@ export const documentReviewRequests = createTable(
 			.text("active_quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
 		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
-		expectedSessionSignerCount: t
-			.integer("expected_session_signer_count")
-			.notNull()
-			.default(2),
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
 			.jsonb("session_signer_roles")
 			.notNull()
@@ -2949,10 +2940,7 @@ export const documentReviewRequestFiles = createTable(
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
-		expectedSessionSignerCount: t
-			.integer("expected_session_signer_count")
-			.notNull()
-			.default(2),
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
 			.jsonb("session_signer_roles")
 			.notNull()

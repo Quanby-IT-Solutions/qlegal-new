@@ -422,9 +422,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					signerAppearances={signerAppearances}
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
-					maxSignerCount={
-						documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99
-					}
+					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}

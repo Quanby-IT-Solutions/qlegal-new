@@ -23,7 +23,10 @@ const SIGNER_COUNT_OPTIONS = Array.from(
 function clampSignerCount(value: number): number {
 	return Math.min(
 		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, Math.floor(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+		Math.max(
+			EXPECTED_SESSION_SIGNER_COUNT_MIN,
+			Math.floor(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		)
 	)
 }
 

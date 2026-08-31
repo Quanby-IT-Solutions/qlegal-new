@@ -6,9 +6,7 @@ import { SessionSignerRolesField } from "./session-signer-roles-field"
 
 describe("SessionSignerRolesField", () => {
 	it("renders signer count and role pickers", () => {
-		render(
-			<SessionSignerRolesField value={["enp", "principal"]} onChange={() => {}} />
-		)
+		render(<SessionSignerRolesField value={["enp", "principal"]} onChange={() => {}} />)
 
 		expect(screen.getByText("Signer roles")).toBeInTheDocument()
 		expect(screen.getByText("Signer 1")).toBeInTheDocument()
@@ -32,12 +30,7 @@ describe("SessionSignerRolesField", () => {
 	})
 
 	it("disables signer 1 ENP role", () => {
-		render(
-			<SessionSignerRolesField
-				value={["enp", "principal", "witness"]}
-				onChange={() => {}}
-			/>
-		)
+		render(<SessionSignerRolesField value={["enp", "principal", "witness"]} onChange={() => {}} />)
 
 		expect(screen.getByRole("combobox", { name: "Signer 1" })).toBeDisabled()
 		expect(screen.getByRole("combobox", { name: "Signer 2" })).not.toBeDisabled()
@@ -47,12 +40,7 @@ describe("SessionSignerRolesField", () => {
 		const user = userEvent.setup()
 		const onChange = vi.fn()
 
-		render(
-			<SessionSignerRolesField
-				value={["enp", "principal", "witness"]}
-				onChange={onChange}
-			/>
-		)
+		render(<SessionSignerRolesField value={["enp", "principal", "witness"]} onChange={onChange} />)
 
 		await user.click(screen.getByRole("combobox", { name: "Signer 2" }))
 		await user.click(await screen.findByRole("option", { name: "Witness" }))

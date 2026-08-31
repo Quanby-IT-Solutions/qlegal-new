@@ -196,7 +196,9 @@ type SessionParticipantRoles = {
 	enpCount: number
 }
 
-function sessionParticipantRolesFromSignerRoles(roles: ("enp" | "principal" | "witness")[]): SessionParticipantRoles {
+function sessionParticipantRolesFromSignerRoles(
+	roles: ("enp" | "principal" | "witness")[]
+): SessionParticipantRoles {
 	return {
 		enpCount: roles.filter(role => role === "enp").length,
 		principalCount: roles.filter(role => role === "principal").length,
@@ -219,10 +221,7 @@ function normalizeSessionSignerRolesLocal(
 				})()
 	if (base.length === target) return base
 	if (base.length < target) {
-		return [
-			...base,
-			...Array.from({ length: target - base.length }, () => "witness" as const),
-		]
+		return [...base, ...Array.from({ length: target - base.length }, () => "witness" as const)]
 	}
 	return base.slice(0, target)
 }
@@ -350,11 +349,8 @@ export function estimateSessionTokenCharge(
 
 	const isRen = input.sessionMode !== "in_person"
 	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens = isRen
-		? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
-		: 0
-	const documentTokens =
-		participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
+	const livekitTokens = isRen ? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT : 0
+	const documentTokens = participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
 	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
 
 	const meetingTimeNote = isRen

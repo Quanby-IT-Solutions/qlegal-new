@@ -8,11 +8,11 @@ import {
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
 
-import { SessionQreditEstimateCard } from "@/features/tokens/components/session-qredit-estimate-card"
 import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
 } from "@/features/tokens/api/session-token-estimate.hooks"
+import { SessionQreditEstimateCard } from "@/features/tokens/components/session-qredit-estimate-card"
 import {
 	hasInsufficientSessionQredits,
 	sessionQreditShortfall,
@@ -115,9 +115,7 @@ export function DocumentReviewQreditEstimate({
 			preview={preview}
 			isLoading={estimateQ.isLoading}
 			isError={estimateQ.isError}
-			signerCountLabel={
-				signerCountLabel ?? sessionSignerCountLabel(count, isEstimate)
-			}
+			signerCountLabel={signerCountLabel ?? sessionSignerCountLabel(count, isEstimate)}
 		/>
 	)
 }
@@ -134,8 +132,7 @@ export function AppointmentQreditEstimate({
 	className?: string
 }) {
 	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, { enabled })
-	const count =
-		expectedSessionSignerCount ?? previewQ.data?.expectedSessionSignerCount ?? 2
+	const count = expectedSessionSignerCount ?? previewQ.data?.expectedSessionSignerCount ?? 2
 	const isEstimate = previewQ.data?.isEstimate ?? false
 
 	return (

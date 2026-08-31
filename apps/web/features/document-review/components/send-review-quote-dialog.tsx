@@ -9,8 +9,8 @@ import {
 	adjustQuotedFeePhpForEdstCount,
 	defaultSessionSignerRoles,
 	EDST_COUNT_DEFAULT,
-	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
@@ -22,8 +22,8 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
-import { Button } from "@/core/components/ui/button"
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
+import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -35,31 +35,34 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { DocumentReviewQreditEstimate, useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
-import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
+import {
+	DocumentReviewQreditEstimate,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
-import { QuoteSigningModeField } from "./quote-signing-mode-field"
 import {
 	emptyQuoteAvailabilitySlotValues,
 	parseRequiredQuoteAvailabilitySlots,
 	QuoteAvailabilitySlotsFields,
 } from "./quote-availability-slots-fields"
+import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 

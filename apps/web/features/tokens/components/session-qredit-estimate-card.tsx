@@ -90,8 +90,8 @@ export function SessionQreditEstimateCard({
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Based on signer counts you set when sending the quote. Additional participants cannot
-						be added during the session.
+						Based on signer counts you set when sending the quote. Additional participants cannot be
+						added during the session.
 					</p>
 				)}
 				<p className="text-muted-foreground text-xs">

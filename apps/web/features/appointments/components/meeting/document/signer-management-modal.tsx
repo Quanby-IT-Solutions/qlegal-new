@@ -173,7 +173,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setRoles(seedRoles(signerRoles))
 		setAppearances(seedAppearances(signerAppearances))
 		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
-	}, [isOpen, signerUserIds, signerRoles, signerAppearances, enpUserId, participants, queryClient, atSessionInviteCap])
+	}, [
+		isOpen,
+		signerUserIds,
+		signerRoles,
+		signerAppearances,
+		enpUserId,
+		participants,
+		queryClient,
+		atSessionInviteCap,
+	])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
@@ -195,8 +204,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				if (checked) {
 					if (prev.includes(userId)) return prev
 					const next = [...prev, userId]
-					const total =
-						enpUserId && !next.includes(enpUserId) ? next.length + 1 : next.length
+					const total = enpUserId && !next.includes(enpUserId) ? next.length + 1 : next.length
 					if (total > maxSignerCount) {
 						toast.error(
 							`This document allows up to ${maxSignerCount} signers (set when you sent the quote).`

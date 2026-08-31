@@ -20,8 +20,10 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-
-import { DocumentReviewQreditEstimate, useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
+import {
+	DocumentReviewQreditEstimate,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
@@ -386,10 +388,7 @@ export function DocumentReviewCard({
 				<Button
 					size="sm"
 					onClick={() => onClaim(r.id)}
-					disabled={
-						claimPending ||
-						Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)
-					}
+					disabled={claimPending || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
 					title={qreditGateTitle}
 				>
 					{claimPending ? "Claiming…" : "Approve"}

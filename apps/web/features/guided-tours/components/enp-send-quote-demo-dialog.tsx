@@ -18,8 +18,8 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { QuoteSigningModeField } from "@/features/document-review/components/quote-signing-mode-field"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -65,7 +65,8 @@ export function EnpSendQuoteDemoDialog() {
 					<div className="space-y-2 pb-1 text-left">
 						<h2 className="text-lg font-medium">Send quote</h2>
 						<p className="text-muted-foreground leading-relaxed">
-						Review each document and send quote for client to review. EDST is non-refundable. Once completed go to Appointments for plotting of signatures.
+							Review each document and send quote for client to review. EDST is non-refundable. Once
+							completed go to Appointments for plotting of signatures.
 						</p>
 					</div>
 

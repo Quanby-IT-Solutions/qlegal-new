@@ -310,10 +310,10 @@ export function PrincipalUploadDocumentForm({
 						</p>
 					) : (
 						<DocumentsUploadStep
-								notaryId={notary?.id ?? null}
-								uploaded={uploadedDocs}
-								onChange={setUploadedDocs}
-								onUploadingChange={setDocsUploading}
+							notaryId={notary?.id ?? null}
+							uploaded={uploadedDocs}
+							onChange={setUploadedDocs}
+							onUploadingChange={setDocsUploading}
 						/>
 					)}
 				</section>

@@ -31,15 +31,6 @@ const HowItWorks = dynamic(
 		loading: () => <SectionFallback id="how-it-works" className="min-h-[760px]" />,
 	}
 )
-const DeferredDemoVideo = dynamic(
-	() => import("@/features/home/components/deferred-demo-video").then(mod => mod.DeferredDemoVideo),
-	{
-		ssr: false,
-		loading: () => (
-			<SectionFallback id="demo" className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" />
-		),
-	}
-)
 const Features = dynamic(() => import("@/features/home/features").then(mod => mod.Features), {
 	ssr: false,
 	loading: () => <SectionFallback id="solutions" className="min-h-[760px]" />,
@@ -79,7 +70,6 @@ export function LandingDeferredSections({
 			<TrustedBy />
 			<Problem />
 			<HowItWorks />
-			<DeferredDemoVideo />
 			<Features />
 			<Availability />
 			<CTA />
