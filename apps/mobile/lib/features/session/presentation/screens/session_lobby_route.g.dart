@@ -60,7 +60,7 @@ final class MediaDeviceProbeProvider
   }
 }
 
-String _$mediaDeviceProbeHash() => r'1d564d3988d7e337d2e95b8a2dae9e32fe250e94';
+String _$mediaDeviceProbeHash() => r'4d4fedb1b18ce488e588ad7046cfbb7e38f9db16';
 
 @ProviderFor(batteryProbe)
 const batteryProbeProvider = BatteryProbeProvider._();
@@ -101,7 +101,7 @@ final class BatteryProbeProvider
   }
 }
 
-String _$batteryProbeHash() => r'e6730d5e875f1362d6ca0e8f1665f74393c730f9';
+String _$batteryProbeHash() => r'd2c8f4177388c6a3c65b8e86b8b6d74c5cc66b86';
 
 /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
 ///

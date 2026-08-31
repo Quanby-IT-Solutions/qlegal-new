@@ -6832,3 +6832,60 @@ backend has a sender (`WN-141`).
 So: **no notification, in-app or otherwise, is delivered to anyone today.** The permission
 seam is real since `WN-141`, the preferences are real, the centre is real and the routes are
 real. The message is the missing piece, and it is missing at both ends.
+
+## WN-149 — Local notifications, and a blocker that misquoted its own source
+
+Asked for notifications that appear on the phone — the tray, not an in-app widget. Two
+findings, and the first is why this was possible at all.
+
+**`pubspec.yaml` blocked `awesome_notifications` on a reason `WN-026` explicitly disclaims.**
+The comment read: "merely registering it prompts for iOS notification authorization, because
+its constructor syncs the app badge... **No Dart-side configuration avoids it — see WN-026**."
+`WN-026` says the opposite, under its own heading *One thing not proven, stated as such*:
+that conclusion "is **not supported**", the observation was confounded by a stuck simulator
+alert nobody had dismissed, and "whether registration alone would have prompted was never
+isolated".
+
+So a package was excluded for an epic on a claim its citation refuses to make. `WN-142`
+found blockers that had gone stale; this one was never true. The comment is corrected.
+
+**What was actually established** is that *our own code* called
+`requestPermissionToSendNotifications` before `runApp`. That is a usage defect, and
+`NotificationPermissionPolicy` has since made it structurally impossible — the permitted
+moments are an enum and first launch is not a member.
+
+### The package choice, decided on one verifiable property
+
+`flutter_local_notifications`, not because the other is disqualified — it is not — but
+because **its prompting behaviour can be proved rather than trusted**.
+`DarwinInitializationSettings` defaults `requestAlertPermission`, `requestSoundPermission`
+and `requestBadgePermission` to **`true`**, so a bare `initialize()` shows the iOS dialog
+then and there. All three are set false, exposed as a constant, and `NOT1-T13` asserts them —
+with a control asserting the defaults really are `true`, so the assertion is doing work
+rather than passing vacuously. On a product where SEC-10 is a hard criterion, that is the
+difference that matters, and it is exactly what `WN-026` could not isolate.
+
+### What was built
+
+* `NotificationPresenter` — the seam that raises an OS notification, with the refusing
+  implementation kept for a build without a plugin. **Silent rather than throwing**: a
+  missing banner must not fail whatever produced the event.
+* `DeviceNotificationPresenter` — the plugin, initialised **lazily on first use**, never at
+  startup. One Android channel per category, so silencing "your notary is ready" in the OS
+  settings cannot also silence a document update.
+* `PushDelivery` — **the join `PushGateway` never had.** The gateway has been able to rule on
+  a message since it was written and nothing acted on the ruling: it had no caller. Decision
+  and display are now paired in one place, so a suppression cannot drift from its reason.
+  The inbox is written either way — FR-NOT-05 suppresses the *interruption*, FR-NOT-04 lists
+  what *happened*, and a quiet-hours message that vanished entirely would leave nothing to
+  find in the morning.
+
+Android needed core library desugaring, which fails the build outright rather than
+misbehaving at runtime — the good kind of requirement. Android and iOS both build.
+
+**What still cannot produce one.** A notification needs a producer, and the app has none
+app-wide. `dm:message` exists on the Socket.IO gateway but `SocketSessionEvents` is scoped to
+a notarial session, so it only arrives while the user is in one. Delivery when the app is
+closed needs push — `INT-08`'s credentials and a backend sender, neither of which exists
+(`WN-141`). **The machinery is now complete and unfed**, which is a better place than before,
+and the honest description of it.

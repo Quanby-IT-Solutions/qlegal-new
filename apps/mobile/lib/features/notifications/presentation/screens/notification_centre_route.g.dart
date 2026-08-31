@@ -166,12 +166,28 @@ final class PushRegistrarProvider
 
 String _$pushRegistrarHash() => r'419346a513d649d6ea2eaafd8502815dc0348013';
 
-/// The OS permission seam (SEC-10).
+/// The OS permission seam (SEC-10) — **real since `WN-141`**.
+///
+/// The refusing implementation stays in the tree and stays tested: it is what a build with
+/// no plugin must do, and `WN-026` is the reason that case has a name. What changed is that
+/// this build has one.
+///
+/// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
+/// secret, and putting it behind the vault would make a notification question wait on a
+/// biometric one.
 
 @ProviderFor(notificationPermission)
 const notificationPermissionProvider = NotificationPermissionProvider._();
 
-/// The OS permission seam (SEC-10).
+/// The OS permission seam (SEC-10) — **real since `WN-141`**.
+///
+/// The refusing implementation stays in the tree and stays tested: it is what a build with
+/// no plugin must do, and `WN-026` is the reason that case has a name. What changed is that
+/// this build has one.
+///
+/// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
+/// secret, and putting it behind the vault would make a notification question wait on a
+/// biometric one.
 
 final class NotificationPermissionProvider
     extends
@@ -181,7 +197,15 @@ final class NotificationPermissionProvider
           NotificationPermission
         >
     with $Provider<NotificationPermission> {
-  /// The OS permission seam (SEC-10).
+  /// The OS permission seam (SEC-10) — **real since `WN-141`**.
+  ///
+  /// The refusing implementation stays in the tree and stays tested: it is what a build with
+  /// no plugin must do, and `WN-026` is the reason that case has a name. What changed is that
+  /// this build has one.
+  ///
+  /// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
+  /// secret, and putting it behind the vault would make a notification question wait on a
+  /// biometric one.
   const NotificationPermissionProvider._()
     : super(
         from: null,
@@ -217,7 +241,7 @@ final class NotificationPermissionProvider
 }
 
 String _$notificationPermissionHash() =>
-    r'467a1696b623c78d93c2a9ab2ca7b5bfd4ef0327';
+    r'4af187aa4bd3fb80c962a73f49ab3df851bb1617';
 
 @ProviderFor(pushGateway)
 const pushGatewayProvider = PushGatewayProvider._();
@@ -259,6 +283,117 @@ final class PushGatewayProvider
 }
 
 String _$pushGatewayHash() => r'f154f38d7c006c5b7ce00c7ab861e52d2d11c9bc';
+
+/// Raises the OS notification (NOT-1, `WN-149`).
+
+@ProviderFor(notificationPresenter)
+const notificationPresenterProvider = NotificationPresenterProvider._();
+
+/// Raises the OS notification (NOT-1, `WN-149`).
+
+final class NotificationPresenterProvider
+    extends
+        $FunctionalProvider<
+          NotificationPresenter,
+          NotificationPresenter,
+          NotificationPresenter
+        >
+    with $Provider<NotificationPresenter> {
+  /// Raises the OS notification (NOT-1, `WN-149`).
+  const NotificationPresenterProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'notificationPresenterProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$notificationPresenterHash();
+
+  @$internal
+  @override
+  $ProviderElement<NotificationPresenter> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  NotificationPresenter create(Ref ref) {
+    return notificationPresenter(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(NotificationPresenter value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<NotificationPresenter>(value),
+    );
+  }
+}
+
+String _$notificationPresenterHash() =>
+    r'5443020036427d636bad13d860ca1d06357160f2';
+
+/// **The join `PushGateway` never had** (`WN-149`).
+///
+/// The gateway could rule on a message and nothing acted on the ruling — it has had no
+/// caller since it was written. This pairs the decision with the display, so a suppressed
+/// notification is suppressed in one place rather than in each caller's discretion.
+
+@ProviderFor(pushDelivery)
+const pushDeliveryProvider = PushDeliveryProvider._();
+
+/// **The join `PushGateway` never had** (`WN-149`).
+///
+/// The gateway could rule on a message and nothing acted on the ruling — it has had no
+/// caller since it was written. This pairs the decision with the display, so a suppressed
+/// notification is suppressed in one place rather than in each caller's discretion.
+
+final class PushDeliveryProvider
+    extends $FunctionalProvider<PushDelivery, PushDelivery, PushDelivery>
+    with $Provider<PushDelivery> {
+  /// **The join `PushGateway` never had** (`WN-149`).
+  ///
+  /// The gateway could rule on a message and nothing acted on the ruling — it has had no
+  /// caller since it was written. This pairs the decision with the display, so a suppressed
+  /// notification is suppressed in one place rather than in each caller's discretion.
+  const PushDeliveryProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pushDeliveryProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pushDeliveryHash();
+
+  @$internal
+  @override
+  $ProviderElement<PushDelivery> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  PushDelivery create(Ref ref) {
+    return pushDelivery(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(PushDelivery value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<PushDelivery>(value),
+    );
+  }
+}
+
+String _$pushDeliveryHash() => r'025a04d6f674df5fe1578ed00fc64f2c7f680318';
 
 /// The deep link a terminated-state launch arrived with (FR-NOT-03).
 ///

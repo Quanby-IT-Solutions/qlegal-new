@@ -58,11 +58,25 @@ dependencies:
 
   # Feature tour / showcase
 
-  # NOT-1 will reintroduce a notification plugin. `awesome_notifications` was removed at
-  # ONB-1: merely registering it prompts for iOS notification authorization, because its
-  # constructor syncs the app badge and setting a badge requires that permission. That put
-  # a system dialog over a blank app on first launch, which SEC-10 and ONB-1's third
-  # acceptance criterion both forbid. No Dart-side configuration avoids it — see WN-026.
+  # NOT-1's notification plugin. **The comment this replaces misstated its own source**
+  # (`WN-149`). It said `awesome_notifications` "merely registering it prompts... No
+  # Dart-side configuration avoids it — see WN-026", and WN-026 says the opposite in as
+  # many words: that conclusion "is not supported", the observation was confounded by a
+  # stuck simulator alert nobody dismissed, and "whether registration alone would have
+  # prompted was never isolated".
+  #
+  # What is established is that **our own code** called requestPermissionToSendNotifications
+  # before runApp, putting an iOS dialog over a blank first launch — which SEC-10 and
+  # ONB-1's third criterion forbid. That is a usage defect, and NotificationPermissionPolicy
+  # now makes it structurally impossible: the permitted moments are an enum and first launch
+  # is not a member.
+  #
+  # `flutter_local_notifications` is chosen over `awesome_notifications` for one reason:
+  # its iOS prompt behaviour is three explicit flags — requestAlertPermission,
+  # requestSoundPermission, requestBadgePermission, all defaulting to **true** — which we
+  # set false and a test asserts. On a product where SEC-10 is a hard criterion, "the plugin
+  # does not prompt at launch" must be provable rather than trusted, and that is exactly
+  # what WN-026 could not isolate for the other package.
   url_launcher: ^6.3.2
   # WIR-18 / INT-05 — the `/events` gateway is Socket.IO, and its handshake resolves the
   # session with the same call the HTTP layer uses, so BEN-1's bearer token authenticates
@@ -82,6 +96,7 @@ dependencies:
   local_auth: ^3.0.2
   wakelock_plus: ^1.7.0
   battery_plus: ^7.1.1
+  flutter_local_notifications: ^22.3.0
 
 dev_dependencies:
   flutter_test:

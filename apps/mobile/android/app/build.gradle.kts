@@ -38,6 +38,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+
+        // NOT-1 / `WN-149`. `flutter_local_notifications` schedules against java.time, which
+        // does not exist below API 26 in the platform itself — desugaring back-ports it.
+        // The build fails outright without this rather than misbehaving at runtime, which
+        // is the good kind of requirement.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlinOptions {
@@ -92,4 +98,10 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // The back-port the line above switches on. Version tracks the plugin's documented
+    // minimum; Gradle fails the build if it is too old, so this cannot rot silently.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

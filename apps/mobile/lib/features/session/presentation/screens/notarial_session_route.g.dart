@@ -52,7 +52,7 @@ final class WakeLockProvider
   }
 }
 
-String _$wakeLockHash() => r'dc07d0d8070942344cab2b47d5bb46550fbb6d0b';
+String _$wakeLockHash() => r'9db5cbca6db9eaf5532c0393802f50e92e98ddd2';
 
 /// Records the SEC-08 acknowledgement of the recording disclosure.
 

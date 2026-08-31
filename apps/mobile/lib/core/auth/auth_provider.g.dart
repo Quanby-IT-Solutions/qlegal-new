@@ -217,7 +217,7 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'248f3bb201e6768af44088d34fa6618b9edde3af';
+String _$signOutPurgeHash() => r'cd4f25c62173936e770b7b4d9ea42cedfb04e0b9';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
@@ -607,7 +607,7 @@ final class BiometricAuthenticatorProvider
 }
 
 String _$biometricAuthenticatorHash() =>
-    r'3433c8093f73571e3b4c422e51a484754abb420d';
+    r'70960c6456bf3607773c953b852d1664e8e97ee0';
 
 /// The user's biometric-unlock preference. **Default off** (FR-AU-06). SET-1 surfaces it.
 

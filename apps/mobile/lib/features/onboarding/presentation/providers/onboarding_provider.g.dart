@@ -53,7 +53,7 @@ final class OnboardingStateProvider
   }
 }
 
-String _$onboardingStateHash() => r'01e9bb879864890e25b665b7725bd65ab31b45d7';
+String _$onboardingStateHash() => r'fa5070bcf66043271a313b3e005f476e5e093c7a';
 
 /// Provider that manages onboarding completion state.
 ///

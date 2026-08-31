@@ -5,6 +5,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/device_notification_permission.dart';
+import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
+import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
@@ -64,6 +66,22 @@ NotificationPermission notificationPermission(Ref ref) =>
 @Riverpod(keepAlive: true)
 PushGateway pushGateway(Ref ref) =>
     PushGateway(ref.watch(notificationStoreProvider));
+
+/// Raises the OS notification (NOT-1, `WN-149`).
+@Riverpod(keepAlive: true)
+NotificationPresenter notificationPresenter(Ref ref) =>
+    DeviceNotificationPresenter();
+
+/// **The join `PushGateway` never had** (`WN-149`).
+///
+/// The gateway could rule on a message and nothing acted on the ruling — it has had no
+/// caller since it was written. This pairs the decision with the display, so a suppressed
+/// notification is suppressed in one place rather than in each caller's discretion.
+@Riverpod(keepAlive: true)
+PushDelivery pushDelivery(Ref ref) => PushDelivery(
+  gateway: ref.watch(pushGatewayProvider),
+  presenter: ref.watch(notificationPresenterProvider),
+);
 
 /// The deep link a terminated-state launch arrived with (FR-NOT-03).
 ///
