@@ -32,6 +32,7 @@ import {
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
+import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -85,6 +86,7 @@ export function DocumentReviewQuoteDialog({
 	const offeredSlots = request?.quoteProposedSlots ?? []
 	const requiresSlot = offeredSlots.length > 0
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
+	const showSigningDetails = request?.appointmentPurpose !== "consultation"
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 
@@ -334,18 +336,30 @@ export function DocumentReviewQuoteDialog({
 								{quotedLines.map(line => (
 									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
 										<div className="flex items-start justify-between gap-3">
-											<div className="min-w-0">
-												<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
-												<p className="text-muted-foreground text-xs">
-													{line.notarizationType
-														? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-															line.notarizationType)
-														: "Notarial act"}
-												</p>
+											<div className="min-w-0 space-y-2">
+												<div>
+													<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
+													<p className="text-muted-foreground text-xs">
+														{line.notarizationType
+															? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
+																line.notarizationType)
+															: "Notarial act"}
+													</p>
+												</div>
+												<QuoteLineSessionDetails
+													documentType={line.documentType}
+													signingMode={line.signingMode ?? request?.signingMode}
+													expectedSessionSignerCount={line.expectedSessionSignerCount}
+													sessionSignerRoles={line.sessionSignerRoles}
+													showSigningDetails={showSigningDetails}
+												/>
 											</div>
 											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 										</div>
-										<EdstQuoteAttach count={line.edstCount ?? 0} documentType={line.displayName} />
+										<EdstQuoteAttach
+											count={line.edstCount ?? 0}
+											documentType={line.documentType ?? line.displayName}
+										/>
 									</li>
 								))}
 							</ul>

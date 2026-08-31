@@ -1,0 +1,202 @@
+import {
+	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+	normalizeSessionSignerRoles,
+	type SessionSignerRole,
+	sessionLivenessKycLedgerQredits,
+	sessionLivenessKycQredits,
+	sessionParticipantRolesFromSignerRoles,
+} from "../shared/schemas.js"
+
+/** REN meetings: 1 ENP token per 30-minute block. */
+export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
+
+export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
+export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
+
+export type SessionTokenChargeEstimateInput = {
+	expectedSessionSignerCount: number
+	/** When set, breakdown uses explicit ENP / client / witness roles. */
+	sessionSignerRoles?: SessionSignerRole[]
+	documentCount: number
+	sessionMode: "remote" | "in_person" | "hybrid"
+	/** Required for backend parity; estimates skip debits when empty. */
+	enpUserId: string
+}
+
+export type SessionTokenChargeEstimate = {
+	expectedSessionSignerCount: number
+	participantCount: number
+	documentCount: number
+	/** Liveness + KYC & ID Verification (1.5 Qredits per participant). */
+	livenessTokens: number
+	/** Blockchain doc storage & security (1 Qredit per participant). */
+	documentTokens: number
+	/** Recorded Live Session (1 Qredit per participant). */
+	livekitTokens: number
+	/** Legacy field; always 0 — KYC is included in `livenessTokens`. */
+	kycTokens: number
+	totalTokens: number
+	breakdown: { label: string; tokens: number }[]
+	meetingTimeNote: string | null
+}
+
+export type SessionParticipantRoles = {
+	principalCount: number
+	witnessCount: number
+	/** Always 0 or 1 for session estimates. */
+	enpCount: number
+}
+
+/** Map declared signer count (includes ENP) to Principal / Witness / ENP roles. */
+export function sessionParticipantRoles(participantCount: number): SessionParticipantRoles {
+	const count = Math.max(0, Math.floor(participantCount))
+	if (count <= 0) return { principalCount: 0, witnessCount: 0, enpCount: 0 }
+	if (count === 1) return { principalCount: 0, witnessCount: 0, enpCount: 1 }
+	return {
+		enpCount: 1,
+		principalCount: 1,
+		witnessCount: count - 2,
+	}
+}
+
+/**
+ * REN transaction breakdown: one line per role component (not combined totals).
+ * Order matches the pricing sheet: Liveness+KYC, Recorded Live, Blockchain — Principal, Witness(es), ENP.
+ */
+export function buildRenSessionTokenBreakdown(
+	roles: SessionParticipantRoles,
+	options?: { includeRecordedLive?: boolean }
+): {
+	label: string
+	tokens: number
+}[] {
+	const includeRecordedLive = options?.includeRecordedLive !== false
+	const breakdown: { label: string; tokens: number }[] = []
+	const livenessLabel = "Liveness + KYC & ID Verification"
+	const recordedLabel = "Recorded Live Session"
+	const blockchainLabel = "Blockchain doc storage & security"
+
+	for (let i = 0; i < roles.principalCount; i++) {
+		breakdown.push({
+			label: `1 Principal ${livenessLabel}`,
+			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+		})
+	}
+	for (let i = 0; i < roles.witnessCount; i++) {
+		breakdown.push({
+			label: `1 Witness ${livenessLabel}`,
+			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+		})
+	}
+	if (roles.enpCount > 0) {
+		breakdown.push({
+			label: `ENP ${livenessLabel}`,
+			tokens: SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+		})
+	}
+
+	if (includeRecordedLive) {
+		for (let i = 0; i < roles.principalCount; i++) {
+			breakdown.push({
+				label: `1 Principal ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		for (let i = 0; i < roles.witnessCount; i++) {
+			breakdown.push({
+				label: `1 Witness ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+		if (roles.enpCount > 0) {
+			breakdown.push({
+				label: `ENP ${recordedLabel}`,
+				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+			})
+		}
+	}
+
+	for (let i = 0; i < roles.principalCount; i++) {
+		breakdown.push({
+			label: `1 Principal ${blockchainLabel}`,
+			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+		})
+	}
+	for (let i = 0; i < roles.witnessCount; i++) {
+		breakdown.push({
+			label: `1 Witness ${blockchainLabel}`,
+			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+		})
+	}
+	if (roles.enpCount > 0) {
+		breakdown.push({
+			label: `ENP ${blockchainLabel}`,
+			tokens: SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+		})
+	}
+
+	return breakdown
+}
+
+/** Pre-session Qredit estimate from declared signer count (ENP included). */
+export function estimateSessionTokenCharge(
+	input: SessionTokenChargeEstimateInput
+): SessionTokenChargeEstimate {
+	if (!input.enpUserId.trim()) {
+		return {
+			expectedSessionSignerCount: 2,
+			participantCount: 0,
+			documentCount: 0,
+			livenessTokens: 0,
+			documentTokens: 0,
+			livekitTokens: 0,
+			kycTokens: 0,
+			totalTokens: 0,
+			breakdown: [],
+			meetingTimeNote: null,
+		}
+	}
+
+	const expectedSessionSignerCount = Math.max(
+		2,
+		Math.floor(Number(input.expectedSessionSignerCount) || 2)
+	)
+	const documentCount = Math.max(0, Math.floor(Number(input.documentCount) || 0))
+	const signerRoles = input.sessionSignerRoles?.length
+		? normalizeSessionSignerRoles(input.sessionSignerRoles, expectedSessionSignerCount)
+		: undefined
+	const participantCount = signerRoles?.length ?? expectedSessionSignerCount
+	const roles = signerRoles
+		? sessionParticipantRolesFromSignerRoles(signerRoles)
+		: sessionParticipantRoles(participantCount)
+
+	const isRen = input.sessionMode !== "in_person"
+	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
+	const livekitTokens = isRen
+		? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+		: 0
+	const documentTokens =
+		participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
+	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
+	const breakdown = buildRenSessionTokenBreakdown(roles, {
+		includeRecordedLive: isRen,
+	})
+	const meetingTimeNote = isRen
+		? `+${REN_MEETING_TOKEN_PER_BLOCK} Qredit per 30 minutes during the session (not included above).`
+		: null
+
+	return {
+		expectedSessionSignerCount,
+		participantCount,
+		documentCount,
+		livenessTokens: livenessKycTokens,
+		documentTokens,
+		livekitTokens,
+		kycTokens: 0,
+		totalTokens,
+		breakdown,
+		meetingTimeNote,
+	}
+}
+
+export { sessionLivenessKycLedgerQredits, sessionLivenessKycQredits }

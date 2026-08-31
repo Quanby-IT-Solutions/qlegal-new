@@ -9,6 +9,24 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+} from "../shared/schemas.js"
+
+export {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+}
+export type { SessionSignerRole } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -36,6 +54,14 @@ export const DocumentReviewRequestFileSchema = z.object({
 	feePhp: z.number().int().nonnegative().nullable(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.default(0),
+	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.default("live"),
+	/** ENP sets per document when sending a quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
@@ -86,6 +112,12 @@ export const DocumentReviewRequestSchema = z.object({
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** Role for each expected session signer across the quoted session. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -112,14 +144,17 @@ export const CreateDocumentReviewRequestSchema = z.object({
 			z.object({
 				fileObjectId: z.string().min(1),
 				displayName: z.string().min(1).max(255).optional(),
-				/** Instrument / document type for this file (same label → same Document Type group). */
-				documentType: z.string().min(1).max(255),
+				/** Instrument / document type — set by the ENP when sending a quote. */
+				documentType: z.string().min(1).max(255).optional(),
 			})
 		)
 		.min(1)
 		.max(10),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
 	proposedSlots: z.array(z.string()).max(3).optional().default([]),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
 })
 
 export const DocumentReviewRequestIdSchema = z.object({
@@ -163,6 +198,8 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
+	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
 })

@@ -462,6 +462,7 @@ function DocumentInstrumentCard({
 	documentFeesEditable,
 	sessionMode,
 	clientUserId,
+	expectedSessionSignerCount,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -490,6 +491,7 @@ function DocumentInstrumentCard({
 	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	expectedSessionSignerCount?: number
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -1091,6 +1093,8 @@ function DocumentInstrumentCard({
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 								sessionMode={sessionMode}
 								clientUserId={clientUserId}
+								expectedSessionSignerCount={expectedSessionSignerCount}
+								documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
 							/>
 						) : null}
 					</>
@@ -1409,6 +1413,7 @@ export function SessionDocumentsPanel({
 				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
+				expectedSessionSignerCount={appointment?.expectedSessionSignerCount}
 			/>
 		))
 	}

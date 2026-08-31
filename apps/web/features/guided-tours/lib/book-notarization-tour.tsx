@@ -20,9 +20,9 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.compass,
-			title: "Book Appointment",
+			title: "Notarize",
 			content:
-				"Open Book Appointment from the sidebar whenever you need to upload documents or track notarization requests.",
+				"Open Notarize from the sidebar whenever you need to upload documents or track notarization requests.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
 			side: "bottom",
 		},
@@ -46,15 +46,6 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.clipboard,
-			title: "Select document type",
-			content:
-				"Choose the type of document you are submitting so the notary knows what they are reviewing.",
-			selector: `#${tourAnchors.documentType}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.note,
 			title: "Notes (optional)",
 			content:
@@ -64,19 +55,10 @@ export const bookNotarizationTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.signature,
-			title: "Pre-signed document",
-			content:
-				"For live IEN signing, leave this unchecked. Only check it if you already signed and are uploading a scanned copy.",
-			selector: `#${tourAnchors.preSignedCheckbox}`,
-			side: "top",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
-				"Drag and drop PDF files here or use Select files. You can upload up to 10 PDFs, 20 MB each.",
+				"Drag and drop PDF files here or use Choose files. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
 		},

@@ -81,6 +81,7 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
+	useMeetingSignerParticipantsQuery,
 	usePauseMeetingMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
@@ -94,6 +95,7 @@ import { useDocumentSigning } from "@/features/appointments/api/use-document-sig
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import {
 	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
@@ -276,6 +278,12 @@ export function AppointmentMeetingContent({
 
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
+	const participantsQ = useMeetingSignerParticipantsQuery(
+		apt?.status === "in_session" && isEnp ? appointmentId : undefined
+	)
+	const sessionSignerCap = Math.max(2, apt?.expectedSessionSignerCount ?? 2)
+	const atSessionSignerCap =
+		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
@@ -580,6 +588,7 @@ export function AppointmentMeetingContent({
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
+	const enbSignLabel = enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
@@ -1330,7 +1339,7 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
-	const showInviteGuestAction = isEnp
+	const showInviteGuestAction = isEnp && !atSessionSignerCap
 	const showEnbSignAction =
 		myEnbPending.length > 0 &&
 		enbSigningStatus === "active" &&
@@ -1408,7 +1417,7 @@ export function AppointmentMeetingContent({
 									) : null}
 									{showEnbSignAction ? (
 										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
-											Sign notarial book
+											{enbSignLabel}
 											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 										</DropdownMenuItem>
 									) : null}
@@ -1489,9 +1498,9 @@ export function AppointmentMeetingContent({
 								variant="default"
 								size="sm"
 								onClick={() => setEnbModalOpen(true)}
-								title="Open the notarial book signing pad"
+								title={`Open the ${enbSignLabel.toLowerCase()} pad`}
 							>
-								Sign notarial book
+								{enbSignLabel}
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
@@ -1882,7 +1891,7 @@ export function AppointmentMeetingContent({
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
 					<DialogContent className="max-w-sm">
 						<DialogHeader>
-							<DialogTitle>Principal notarial book signing</DialogTitle>
+							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
 								Share this with principals who are in the room — no need to open email.
 							</DialogDescription>

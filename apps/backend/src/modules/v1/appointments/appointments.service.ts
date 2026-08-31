@@ -1319,6 +1319,7 @@ export class AppointmentsService {
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1416,6 +1417,7 @@ export class AppointmentsService {
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
+				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -2611,6 +2613,7 @@ export class AppointmentsService {
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -6056,6 +6059,7 @@ export class AppointmentsService {
 				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
 				releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
 				appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

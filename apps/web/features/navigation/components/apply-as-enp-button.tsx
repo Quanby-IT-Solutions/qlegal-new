@@ -23,6 +23,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
@@ -129,11 +130,7 @@ export function ApplyAsEnpButton({
 				router.push("/onboarding")
 			})
 			.catch(e => {
-				const msg =
-					e && typeof e === "object" && "message" in e && typeof e.message === "string"
-						? e.message
-						: "Could not start ENP setup. Try again."
-				toast.error(msg)
+				toast.error(getOrpcMutationErrorMessage(e, "Could not start ENP setup. Try again."))
 			})
 	}, [bootstrap, subOrgId, subOrgLocked, router])
 

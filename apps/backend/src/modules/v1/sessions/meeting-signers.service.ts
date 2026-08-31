@@ -311,6 +311,43 @@ export class MeetingSignersService {
 		}
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const [apptDoc] = await db
+			.select({ expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, apt.id),
+					eq(appointmentDocuments.fileObjectId, documentId)
+				)
+			)
+			.limit(1)
+		const maxSigners = Math.max(
+			2,
+			apptDoc?.expectedSessionSignerCount ?? apt.expectedSessionSignerCount ?? 2
+		)
+
+		const existingSignerRows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+		if (existingSignerRows.length > 0) {
+			const existingSignerIds = new Set(existingSignerRows.map(r => r.signerUserId))
+			for (const s of signers) {
+				if (!existingSignerIds.has(s.userId)) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"You cannot add signers during the session. Signer count was set when you sent the quote.",
+					})
+				}
+			}
+		}
+
 		let qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
 		if (!qs?.id) {
 			await ensurePreSignedMeetingQuicksignRow(apt.enpUserId, apt.id, documentId)
@@ -372,6 +409,12 @@ export class MeetingSignersService {
 						appearanceMode: undefined as SignerAppearanceMode | undefined,
 					},
 				]
+
+		if (orderedSigners.length > maxSigners) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This document allows up to ${maxSigners} signers (set when you sent the quote).`,
+			})
+		}
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
 		for (const s of orderedSigners) {

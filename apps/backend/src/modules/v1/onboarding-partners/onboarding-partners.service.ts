@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	Injectable,
+	Logger,
+	NotFoundException,
+	OnModuleInit,
+} from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { and, asc, count, eq, or } from "drizzle-orm"
 
@@ -6,13 +12,75 @@ import { enpPartnerApplications, enpProfiles, onboardingPartners } from "@repo/d
 
 import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
-import { publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
+
+const DEFAULT_ONBOARDING_PARTNERS = [
+	{
+		id: "op_quanbylegal",
+		slug: "quanbylegal",
+		displayName: "Quanby Legal",
+		joinToken: "enp-partner-quanbylegal",
+		sortOrder: 0,
+	},
+	{
+		id: "op_notarioph",
+		slug: "notario.ph",
+		displayName: "NotarioPH",
+		joinToken: "enp-partner-notarioph",
+		sortOrder: 1,
+	},
+	{
+		id: "op_juanpay",
+		slug: "juanpay",
+		displayName: "JuanPay",
+		joinToken: "enp-partner-juanpay",
+		sortOrder: 2,
+	},
+	{
+		id: "op_sbma",
+		slug: "sbma",
+		displayName: "SBMA",
+		joinToken: "enp-partner-sbma",
+		sortOrder: 3,
+	},
+] as const
 
 type CreateInput = V1Inputs["onboardingPartners"]["adminCreate"]
 type UpdateInput = V1Inputs["onboardingPartners"]["adminUpdate"]
 
 @Injectable()
-export class OnboardingPartnersService {
+export class OnboardingPartnersService implements OnModuleInit {
+	private readonly logger = new Logger(OnboardingPartnersService.name)
+
+	async onModuleInit() {
+		if (env.NODE_ENV !== "development") return
+		await this.ensureDefaultPartners()
+	}
+
+	private async ensureDefaultPartners() {
+		const [{ n }] = await db.select({ n: count() }).from(onboardingPartners)
+		if (Number(n) > 0) return
+
+		const now = new Date()
+		await db
+			.insert(onboardingPartners)
+			.values(
+				DEFAULT_ONBOARDING_PARTNERS.map(partner => ({
+					id: partner.id,
+					slug: partner.slug,
+					displayName: partner.displayName,
+					joinToken: partner.joinToken,
+					isActive: true,
+					sortOrder: partner.sortOrder,
+					createdAt: now,
+					updatedAt: now,
+				}))
+			)
+			.onConflictDoNothing({ target: onboardingPartners.slug })
+
+		this.logger.log("Seeded default onboarding partners for local development")
+	}
+
 	async listActive() {
 		const rows = await db
 			.select({

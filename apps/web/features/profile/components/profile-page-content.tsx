@@ -22,10 +22,6 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import {
-	downloadLmsCertificate,
-	isLmsCertificateDownloadAvailable,
-} from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
@@ -424,7 +420,6 @@ export function ProfilePageContent({
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
 		profile.role === "sub_org_admin"
-	const isCertified = isEnp && profile.certificateStatus === "active"
 	const showPersonalAddress = isClient || isEnp
 
 	const accountTypeCard = (
@@ -912,35 +907,6 @@ export function ProfilePageContent({
 		</div>
 	) : null
 
-	const certificateCard =
-		isEnp && isCertified ? (
-			<Card className="border-border/80 shadow-sm">
-				<CardHeader>
-					<CardTitle>Certificate</CardTitle>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<p className="text-muted-foreground text-sm">
-						Your ENP certificate is available for download.
-					</p>
-					<Button
-						variant="outline"
-						className="w-full"
-						onClick={() => {
-							if (isLmsCertificateDownloadAvailable(profile.certificateId)) {
-								void downloadLmsCertificate()
-								return
-							}
-							toast.message("Certificate PDF", {
-								description: "Download will be available from your certification record.",
-							})
-						}}
-					>
-						Download my certificate
-					</Button>
-				</CardContent>
-			</Card>
-		) : null
-
 	if (isEnp) {
 		return (
 			<div className="flex flex-col gap-5">
@@ -962,7 +928,6 @@ export function ProfilePageContent({
 							onRefetch={refetchProfile}
 							className="flex h-full flex-col"
 						/>
-						{certificateCard}
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
 						</div>

@@ -31,6 +31,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -792,6 +793,15 @@ export function AppointmentLobbyContent({
 								checks above, then start the session when the scheduled time arrives. The applicant
 								will join from their lobby after completing the same checks.
 							</p>
+						) : null}
+
+						{isEnpForAppointment &&
+						meetingApt?.status === "confirmed" &&
+						!isCommissionHearing ? (
+							<AppointmentQreditEstimate
+								appointmentId={appointmentId}
+								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}
+							/>
 						) : null}
 
 						{hearingOutsideStartWindow ? (

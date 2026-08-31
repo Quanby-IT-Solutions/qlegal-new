@@ -6,7 +6,6 @@ import {
 	Building02Icon,
 	File01Icon,
 	NoteIcon,
-	SignatureIcon,
 	UserMultiple02Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -14,10 +13,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { NotaryDirectoryEntry, SigningMode, UserProfile } from "@repo/contracts"
+import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
@@ -35,8 +33,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import {
-	allUploadedDocumentsHaveTypes,
-	resolveUploadedDocumentType,
+	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
@@ -64,7 +61,7 @@ function SectionHeading({
 }: {
 	icon: typeof File01Icon
 	title: string
-	description: string
+	description?: string
 }) {
 	return (
 		<div className="flex items-start gap-3">
@@ -73,7 +70,9 @@ function SectionHeading({
 			</div>
 			<div className="min-w-0">
 				<h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-				<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{description}</p>
+				{description ? (
+					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{description}</p>
+				) : null}
 			</div>
 		</div>
 	)
@@ -158,7 +157,6 @@ export function PrincipalUploadDocumentForm({
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose | null>(null)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
-	const [signingMode, setSigningMode] = React.useState<SigningMode>("live")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -167,12 +165,10 @@ export function PrincipalUploadDocumentForm({
 
 	const title = resolveUploadRequestTitle(uploadedDocs)
 	const isConsultation = appointmentPurpose === "consultation"
-	const isInPersonUpload = sessionMode === "in_person"
-	const isHybridUpload = sessionMode === "hybrid"
 	const isValid =
 		appointmentPurpose !== null &&
 		sessionMode !== null &&
-		allUploadedDocumentsHaveTypes(uploadedDocs) &&
+		hasUploadedDocuments(uploadedDocs) &&
 		(!isFirmClient || Boolean(notary))
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -194,14 +190,13 @@ export function PrincipalUploadDocumentForm({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
-				signingMode: appointmentPurpose === "consultation" ? "live" : signingMode,
+				signingMode: "live",
 				appointmentPurpose,
 				documentTypeIds: [],
 				enpId: notary?.id,
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
-					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
 			})
@@ -264,10 +259,7 @@ export function PrincipalUploadDocumentForm({
 										? "Electronic notarization with an available notary."
 										: "Document review and legal consultation."
 								}
-								onClick={() => {
-									setAppointmentPurpose(option.value)
-									if (option.value === "consultation") setSigningMode("live")
-								}}
+								onClick={() => setAppointmentPurpose(option.value)}
 							/>
 						))}
 					</div>
@@ -310,71 +302,19 @@ export function PrincipalUploadDocumentForm({
 					</div>
 				</section>
 
-				{!isConsultation ? (
-					<section
-						id={tourAnchors.preSignedCheckbox}
-						className="via-background to-background space-y-3 rounded-xl border-2 border-amber-500/35 bg-linear-to-br from-amber-500/10 p-4"
-					>
-						<p className="inline-flex items-center rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-950 uppercase dark:text-amber-100">
-							For pre-signed documents only
-						</p>
-						<div className="flex items-start gap-3">
-							<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-200">
-								<HugeiconsIcon icon={SignatureIcon} strokeWidth={1.75} className="size-4" />
-							</div>
-							<div className="min-w-0 space-y-2">
-								<div className="flex gap-3">
-									<Checkbox
-										id="upload-pre-signed"
-										checked={signingMode === "pre_signed"}
-										onCheckedChange={checked =>
-											setSigningMode(checked === true ? "pre_signed" : "live")
-										}
-										className="mt-0.5"
-									/>
-									<Label htmlFor="upload-pre-signed" className="text-sm leading-snug font-semibold">
-										I am uploading a scanned copy of a document I already signed (pre-signed).
-									</Label>
-								</div>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									Only check this if the PDF already has your wet-ink or scanned signature. Do not
-									use this for documents you still need to sign live.{" "}
-									{isInPersonUpload
-										? "During the in-person session, your notary will confirm the signature already affixed instead of signing on screen."
-										: isHybridUpload
-											? "During the hybrid session, your notary will confirm the signature already affixed. Some parties may appear in person and others on video."
-											: "During the remote video session, your notary will confirm the signature already affixed instead of signing on screen."}{" "}
-									By checking this box, I confirm that I signed voluntarily and was not coerced,
-									threatened, or unduly influenced to sign.
-								</p>
-							</div>
-						</div>
-					</section>
-				) : null}
-
 				<section id={tourAnchors.documentUpload} className="space-y-3">
-					<SectionHeading
-						icon={File01Icon}
-						title="Attach documents"
-						description={
-							isFirmClient && !notary
-								? "Choose a firm notary first, then put each kind of document in its own box and drop the PDFs in (max 20 MB each)."
-								: "Put each kind of document in its own box, then drop the matching PDFs in. Max 20 MB each."
-						}
-					/>
+					<SectionHeading icon={File01Icon} title="Attach documents" />
 					{isFirmClient && !notary ? (
 						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
 							Select one of your firm’s notaries above before attaching files.
 						</p>
 					) : (
-						<div id={tourAnchors.documentType}>
-							<DocumentsUploadStep
+						<DocumentsUploadStep
 								notaryId={notary?.id ?? null}
 								uploaded={uploadedDocs}
 								onChange={setUploadedDocs}
 								onUploadingChange={setDocsUploading}
-							/>
-						</div>
+						/>
 					)}
 				</section>
 			</div>
