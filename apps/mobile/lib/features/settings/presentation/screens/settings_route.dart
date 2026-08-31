@@ -6,6 +6,8 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/theme_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -102,6 +104,7 @@ class NotificationPreferencesController
 class SettingsRoute extends ConsumerWidget {
   const SettingsRoute({
     super.key,
+    required this.onAppearance,
     required this.onLanguage,
     required this.onNotifications,
     required this.onPrivacy,
@@ -110,6 +113,7 @@ class SettingsRoute extends ConsumerWidget {
     required this.onBack,
   });
 
+  final VoidCallback onAppearance;
   final VoidCallback onLanguage;
   final VoidCallback onNotifications;
   final VoidCallback onPrivacy;
@@ -147,6 +151,7 @@ class SettingsRoute extends ConsumerWidget {
       // not a reason to interrupt someone changing their text size.
       accountName: ref.watch(currentProfileProvider).value?.name,
       accountEmail: ref.watch(currentProfileProvider).value?.email,
+      onAppearance: onAppearance,
       onLanguage: onLanguage,
       onNotifications: onNotifications,
       onPrivacy: onPrivacy,
@@ -200,6 +205,23 @@ class SettingsRoute extends ConsumerWidget {
 }
 
 /// Language selection, wired (FR-SET-02).
+/// Appearance, wired to the controller open item #11 unlocked (`WN-140`).
+class AppearanceRoute extends ConsumerWidget {
+  const AppearanceRoute({super.key, required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppearanceScreen(
+    selected: ref.watch(themeControllerProvider),
+    // `setThemeMode` persists and rebuilds the app; nothing else to do here. It asserted
+    // while the appearance was unapproved, which is why this screen did not exist.
+    onSelect: (ThemeMode mode) =>
+        ref.read(themeControllerProvider.notifier).setThemeMode(mode),
+    onBack: onBack,
+  );
+}
+
 class LanguageRoute extends ConsumerWidget {
   const LanguageRoute({super.key, required this.onBack});
 

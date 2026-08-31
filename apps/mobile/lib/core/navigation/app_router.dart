@@ -119,6 +119,7 @@ class AppRoutes {
 
   /// SET-1 — Settings, and the three screens it leads to.
   static const settings = '/settings';
+  static const settingsAppearance = '/settings/appearance';
   static const settingsLanguage = '/settings/language';
   static const settingsNotifications = '/settings/notifications';
   static const settingsPrivacy = '/settings/privacy';
@@ -428,6 +429,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.settings,
         name: AppRoutes.settings,
         builder: (context, state) => SettingsRoute(
+          onAppearance: () => context.go(AppRoutes.settingsAppearance),
           onLanguage: () => context.go(AppRoutes.settingsLanguage),
           onNotifications: () => context.go(AppRoutes.settingsNotifications),
           onPrivacy: () => context.go(AppRoutes.settingsPrivacy),
@@ -438,6 +440,12 @@ GoRouter appRouter(Ref ref) {
           onVerifyIdentity: () => context.go(AppRoutes.identityIntro),
           onBack: () => context.go(AppRoutes.home),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsAppearance,
+        name: AppRoutes.settingsAppearance,
+        builder: (context, state) =>
+            AppearanceRoute(onBack: () => context.go(AppRoutes.settings)),
       ),
       GoRoute(
         path: AppRoutes.settingsLanguage,

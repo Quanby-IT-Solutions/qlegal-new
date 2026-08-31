@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/a11y/feedback_service.dart';
@@ -60,12 +61,14 @@ void main() {
     VoidCallback? onSignOut,
     ValueChanged<bool>? onHaptic,
     VoidCallback? onBack,
+    VoidCallback? onAppearance,
   }) => wrap(
     SettingsScreen(
       releaseVersion: '1.0.0',
       releaseBuild: '42',
       isVerified: isVerified,
       onBack: onBack ?? () {},
+      onAppearance: onAppearance ?? () {},
       accountName: accountName,
       onLanguage: onLanguage ?? () {},
       onNotifications: onNotifications ?? () {},
@@ -641,6 +644,76 @@ void main() {
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
+  group('SET1-T22 — the appearance can actually be changed (WN-140)', () {
+    testWidgets('Settings offers the control, and it leads somewhere', (
+      WidgetTester tester,
+    ) async {
+      // Open item #11 gated the appearance itself, so no control was drawn — correctly,
+      // since `setThemeMode` asserted. #11 was answered on 2026-08-31 and the setting
+      // became real; a setting nothing can reach is `WN-089`, `WN-126` and `WN-132` again.
+      int opened = 0;
+      await tester.pumpWidget(settings(onAppearance: () => opened++));
+      await tester.pumpAndSettle();
+
+      final Finder row = find.text('Appearance');
+      expect(row, findsOneWidget, reason: 'no way to change the appearance');
+
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+
+      expect(opened, 1);
+    });
+
+    testWidgets('the chooser offers all three, and reports the current one', (
+      WidgetTester tester,
+    ) async {
+      final List<ThemeMode> chosen = <ThemeMode>[];
+      await tester.pumpWidget(
+        wrap(
+          AppearanceScreen(
+            selected: ThemeMode.light,
+            onSelect: chosen.add,
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Named for what they do. "Match my device" rather than "System", which is jargon
+      // on a screen a senior user is expected to manage unaided.
+      for (final String label in <String>['Match my device', 'Light', 'Dark']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+
+      await tester.tap(find.text('Dark'));
+      await tester.pumpAndSettle();
+      expect(chosen, <ThemeMode>[ThemeMode.dark]);
+    });
+
+    testWidgets('the current appearance is spoken, not only ticked', (
+      WidgetTester tester,
+    ) async {
+      // SF-07 and SF-30: a check mark alone tells a screen-reader user nothing about
+      // which of three is in use. LanguageScreen states the same rule; this mirrors it.
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        wrap(
+          AppearanceScreen(
+            selected: ThemeMode.dark,
+            onSelect: (ThemeMode _) {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel(RegExp('Dark. Selected')), findsOneWidget);
+      handle.dispose();
+    });
+  });
+
   group('SET1-T19 — every settings screen has a way out (SF-26)', () {
     testWidgets('the root offers back, and it goes where it was told', (
       WidgetTester tester,
@@ -698,6 +771,7 @@ void main() {
             releaseBuild: '42',
             isVerified: false,
             onBack: () {},
+            onAppearance: () {},
             onLanguage: () {},
             onNotifications: () {},
             onPrivacy: () {},

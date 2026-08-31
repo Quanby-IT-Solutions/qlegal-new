@@ -4440,6 +4440,48 @@ abstract class AppL10n {
   /// **'About this app'**
   String get setSectionAbout;
 
+  /// SET-1 — the light/dark appearance row in the Display section.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get setAppearance;
+
+  /// SET-1 — what the appearance row offers, so the choice is clear before opening it.
+  ///
+  /// In en, this message translates to:
+  /// **'Light, dark, or follow your device'**
+  String get setAppearanceSubtitle;
+
+  /// SET-1 — heading of the appearance screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an appearance'**
+  String get setAppearanceChoose;
+
+  /// SET-1 — mirrors setLanguageApplies: says the change is immediate and app-wide.
+  ///
+  /// In en, this message translates to:
+  /// **'This changes how the app looks everywhere, straight away.'**
+  String get setAppearanceApplies;
+
+  /// SET-1 — ThemeMode.system. Named for what it does rather than the word 'system', which is jargon.
+  ///
+  /// In en, this message translates to:
+  /// **'Match my device'**
+  String get setAppearanceSystem;
+
+  /// SET-1 — ThemeMode.light.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get setAppearanceLight;
+
+  /// SET-1 — ThemeMode.dark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get setAppearanceDark;
+
   /// SET-1 / FR-SET-02 — verbatim from the proposed design.
   ///
   /// In en, this message translates to:

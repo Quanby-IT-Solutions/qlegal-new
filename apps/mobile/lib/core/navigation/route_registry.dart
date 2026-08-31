@@ -326,6 +326,15 @@ class RouteRegistry {
       isFullScreen: true,
     ),
     AppRoute(
+      name: 'settingsAppearance',
+      path: AppRoutes.settingsAppearance,
+      // A session, not verification — the same reasoning as Settings itself: a
+      // browse-only user must still be able to change how the app looks (FR-SET-01).
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
+    AppRoute(
       name: 'settingsLanguage',
       path: AppRoutes.settingsLanguage,
       gate: RouteGate.session,

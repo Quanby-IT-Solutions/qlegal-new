@@ -2541,6 +2541,28 @@ class AppL10nEn extends AppL10n {
   String get setSectionAbout => 'About this app';
 
   @override
+  String get setAppearance => 'Appearance';
+
+  @override
+  String get setAppearanceSubtitle => 'Light, dark, or follow your device';
+
+  @override
+  String get setAppearanceChoose => 'Choose an appearance';
+
+  @override
+  String get setAppearanceApplies =>
+      'This changes how the app looks everywhere, straight away.';
+
+  @override
+  String get setAppearanceSystem => 'Match my device';
+
+  @override
+  String get setAppearanceLight => 'Light';
+
+  @override
+  String get setAppearanceDark => 'Dark';
+
+  @override
   String get setLanguage => 'Language';
 
   @override
@@ -5641,6 +5663,29 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setSectionAbout => '«Ábôûţ ţĥîš ápp ng ang»';
+
+  @override
+  String get setAppearance => '«Áppéářáñçé ng ang»';
+
+  @override
+  String get setAppearanceSubtitle =>
+      '«Ļîğĥţ, ðářķ, ôř fôļļôŵ ÿôûř ðévîçé ng ang mga sa»';
+
+  @override
+  String get setAppearanceChoose => '«Çĥôôšé áñ áppéářáñçé ng ang mga»';
+
+  @override
+  String get setAppearanceApplies =>
+      '«Ţĥîš çĥáñğéš ĥôŵ ţĥé ápp ļôôķš évéřÿŵĥéřé, šţřáîğĥţ áŵáÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get setAppearanceSystem => '«Máţçĥ mÿ ðévîçé ng ang»';
+
+  @override
+  String get setAppearanceLight => '«Ļîğĥţ ng»';
+
+  @override
+  String get setAppearanceDark => '«Ðářķ ng»';
 
   @override
   String get setLanguage => '«Ļáñğûáğé ng ang»';

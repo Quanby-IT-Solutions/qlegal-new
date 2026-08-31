@@ -2862,6 +2862,34 @@
   "setSectionAbout": "About this app",
   "@setSectionAbout": { "description": "SET-1 / FR-SET-05 — groups legal documents, version and contact." },
 
+  "setAppearance": "Appearance",
+  "@setAppearance": {
+    "description": "SET-1 — the light/dark appearance row in the Display section."
+  },
+  "setAppearanceSubtitle": "Light, dark, or follow your device",
+  "@setAppearanceSubtitle": {
+    "description": "SET-1 — what the appearance row offers, so the choice is clear before opening it."
+  },
+  "setAppearanceChoose": "Choose an appearance",
+  "@setAppearanceChoose": {
+    "description": "SET-1 — heading of the appearance screen."
+  },
+  "setAppearanceApplies": "This changes how the app looks everywhere, straight away.",
+  "@setAppearanceApplies": {
+    "description": "SET-1 — mirrors setLanguageApplies: says the change is immediate and app-wide."
+  },
+  "setAppearanceSystem": "Match my device",
+  "@setAppearanceSystem": {
+    "description": "SET-1 — ThemeMode.system. Named for what it does rather than the word 'system', which is jargon."
+  },
+  "setAppearanceLight": "Light",
+  "@setAppearanceLight": {
+    "description": "SET-1 — ThemeMode.light."
+  },
+  "setAppearanceDark": "Dark",
+  "@setAppearanceDark": {
+    "description": "SET-1 — ThemeMode.dark."
+  },
   "setLanguage": "Language",
   "@setLanguage": { "description": "SET-1 / FR-SET-02 — verbatim from the proposed design." },
 

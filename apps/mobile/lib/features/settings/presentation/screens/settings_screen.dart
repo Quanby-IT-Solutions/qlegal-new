@@ -21,6 +21,7 @@ class SettingsScreen extends StatelessWidget {
     required this.releaseBuild,
     required this.isVerified,
     required this.onBack,
+    required this.onAppearance,
     required this.onLanguage,
     required this.onNotifications,
     required this.onPrivacy,
@@ -39,6 +40,9 @@ class SettingsScreen extends StatelessWidget {
   final String releaseVersion;
   final String releaseBuild;
   final bool isVerified;
+
+  /// Opens the appearance chooser (`WN-140`).
+  final VoidCallback onAppearance;
 
   /// Where the user came from. Required, not optional: an optional way out is one a screen
   /// can be built without, which is exactly how this one shipped without it.
@@ -130,6 +134,18 @@ class SettingsScreen extends StatelessWidget {
                               total,
                             ),
                   ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                // **The control for a setting that now exists** (`WN-140`). Open item #11
+                // gated the appearance itself, so no switch was drawn — a control that
+                // cannot do its job is worse than none (SF-26). #11 was answered, so this
+                // is here, in Display, beside the other thing that changes how the app
+                // looks.
+                _NavigationRow(
+                  icon: Icons.brightness_6_outlined,
+                  title: l10n.setAppearance,
+                  subtitle: l10n.setAppearanceSubtitle,
+                  onTap: onAppearance,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 _NavigationRow(

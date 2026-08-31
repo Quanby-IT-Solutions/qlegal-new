@@ -6439,3 +6439,40 @@ This is the expected result rather than a surprising one — light is what has s
 along, and every defect this session found in it (`WN-125`, `WN-132`, `WN-133`) was found by a
 person using the app, not by a contrast check. Recording it so the question is closed rather
 than open.
+
+## WN-140 — The appearance had no switch
+
+Asked where dark mode is toggled. **Nowhere** — `ThemeController.setThemeMode` was called by
+nothing, and Settings' Display section offered only Language.
+
+That was right while it lasted. `WN-008` gated the appearance itself, `setThemeMode` asserted
+rather than no-opping quietly, and no control was drawn: a switch that cannot switch is worse
+than no switch (SF-26). What `WN-138` changed was the setting, not its control — so approving
+dark left a real setting with no way to reach it. **That is `WN-089`, `WN-126` and `WN-132`
+again**, and the fourth time this session a capability existed with nothing leading to it.
+Approving a gated feature does not draw its control; the two are separate pieces of work and
+only one of them was done.
+
+**Settings → Display → Appearance**, above Language, offering *Match my device*, *Light* and
+*Dark*. "Match my device" rather than "System", which is jargon on a screen a senior user is
+expected to manage unaided (SF-16's audience).
+
+It mirrors `LanguageScreen` deliberately — same tile, same tick, same spoken selection — and
+the screen says so. Two ways to choose one thing from a list, on adjacent rows of one screen,
+is how a settings page stops feeling like one product.
+
+Three tests: the row exists and leads somewhere, all three options are offered and report the
+choice back, and the current one is **announced** as well as ticked (SF-07, SF-30) — a check
+mark alone tells a screen-reader user nothing about which of three is in use.
+
+**The notification question, answered in the same breath.** Asked whether notifications can be
+tested in-app: **no, and deliberately not.** There is no notification plugin in `pubspec.yaml`
+at all, and it records why — `awesome_notifications` was removed at ONB-1 because merely
+registering it prompts for iOS notification authorization, its constructor syncing the app
+badge, which put a system dialog over a blank first-launch screen that SEC-10 and ONB-1's
+third acceptance criterion both forbid (`WN-026`). So `NotificationPermission`,
+`PushTokenSource` and `PushRegistrar` all refuse.
+
+What exists is the preferences UI and `POST /push/devices` on the server, both real. What does
+not exist is anything on the device to deliver to. **NOT-1 reintroduces a plugin**, and its
+binding constraint is already recorded: it must not be constructed at launch.
