@@ -27,6 +27,7 @@ import {
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
+import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
@@ -212,12 +213,7 @@ export function Hero({
 							</>
 						) : (
 							<>
-								<Link
-									href={"/register" as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
-								>
-									Notarize now
-								</Link>
+								<LandingNotarizeButton className="h-12 w-full px-6 sm:w-auto" />
 								<a
 									href="/talk-to-sales"
 									className={cn(
