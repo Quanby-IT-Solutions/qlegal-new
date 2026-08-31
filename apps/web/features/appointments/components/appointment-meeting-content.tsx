@@ -1891,7 +1891,7 @@ export function AppointmentMeetingContent({
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
 					<DialogContent className="max-w-sm">
 						<DialogHeader>
-							<DialogTitle>Principal notarial book signing</DialogTitle>
+							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
 								Share this with principals who are in the room — no need to open email.
 							</DialogDescription>

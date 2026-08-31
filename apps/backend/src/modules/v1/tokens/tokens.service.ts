@@ -15,7 +15,7 @@ import type {
 import {
 	defaultSessionSignerRoles,
 	pickSessionSignerRolesForEstimate,
-} from "@repo/contracts/src/modules/v1/shared/schemas"
+} from "./lib/session-signer-roles"
 import {
 	appointmentDocuments,
 	appointments,
