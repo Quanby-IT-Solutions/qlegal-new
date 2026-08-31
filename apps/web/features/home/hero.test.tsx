@@ -10,7 +10,7 @@ describe("Hero", () => {
 		expect(
 			screen.getByRole("heading", { name: /24\/7 electronic notarization/i })
 		).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /notarize now/i })).toHaveAttribute("href", "/register")
+		expect(screen.getByRole("link", { name: /free account/i })).toHaveAttribute("href", "/register")
 		expect(screen.getByText(/supreme court accredited enf/i)).toBeInTheDocument()
 	})
 })

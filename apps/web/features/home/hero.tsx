@@ -28,6 +28,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+import { HeroLoginQr } from "@/features/home/components/hero-login-qr"
 
 const proofPoints = [
 	"Supreme Court–aligned workflows",
@@ -116,12 +117,12 @@ export function Hero({
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto grid w-full max-w-full min-w-0 grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:min-h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pr-10 xl:pl-20 2xl:pl-28">
+			<div className="relative z-10 mx-auto grid w-full max-w-full min-w-0 grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:min-h-[calc(100dvh-7rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-7 lg:px-8 xl:gap-8 xl:px-10 xl:pl-14 2xl:pl-16">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="relative z-20 mx-auto w-full max-w-xl min-w-0 text-center lg:mx-0 lg:max-w-none lg:pr-2 lg:text-left"
+					className="relative z-20 mx-auto w-full max-w-xl min-w-0 text-center lg:mx-0 lg:max-w-none lg:pr-0 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -172,87 +173,79 @@ export function Hero({
 						</div>
 					</div>
 
-					<h1 className="max-w-full text-3xl leading-[1.15] font-bold tracking-tight text-balance wrap-break-word sm:text-4xl md:text-5xl lg:text-5xl xl:text-6xl">
-						<span className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 Electronic Notarization
-						</span>{" "}
-						<span className="text-foreground">— Anywhere in the Philippines</span>
-					</h1>
-
-					<p className="text-muted-foreground mx-auto mt-6 max-w-full text-justify text-base leading-relaxed text-pretty sm:max-w-2xl sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Need a document notarized? Upload your document, verify your identity, and complete your
-						notarization securely with a commissioned Electronic Notary Public anytime from the
-						comfort of your home.
-					</p>
+					<div className="flex w-full min-w-0 flex-col items-center gap-4 xl:items-start xl:gap-y-4">
+						<div className="flex w-full min-w-0 flex-col items-center gap-4 xl:flex-row xl:items-start xl:gap-2">
+							<h1 className="min-w-0 w-full text-3xl leading-[1.15] font-bold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-5xl xl:w-auto xl:max-w-[34rem] xl:text-5xl 2xl:max-w-[38rem] 2xl:text-6xl">
+								<span className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
+									24/7 Electronic Notarization
+								</span>{" "}
+								<span className="text-foreground">— Anytime, Anywhere within the Philippines</span>
+							</h1>
+							{!isLoggedIn ? (
+								<HeroLoginQr className="mx-auto shrink-0 xl:mx-0" />
+							) : null}
+						</div>
+						<p className="text-muted-foreground mx-auto w-full max-w-full text-justify text-base leading-relaxed text-pretty sm:text-lg lg:mx-0 lg:text-lg xl:max-w-none xl:text-xl">
+							Need a document notarized? Upload your document, verify your identity, and complete
+							your notarization securely with a commissioned Electronic Notary Public anytime from
+							the comfort of your home.
+						</p>
+					</div>
 
 					<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">
 						{isLoggedIn ? (
-							<>
-								<Link
-									href={homeHref as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
-								>
-									{homeHref === "/admin"
-										? "Go to admin"
-										: homeHref === "/secretary"
-											? "Go to secretary"
-											: homeHref === "/warehouse"
-												? "Go to warehouse"
-												: "Go to dashboard"}
-								</Link>
-								<a
-									href="#demo"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "lg" }),
-										"h-12 w-full px-6 sm:w-auto"
-									)}
-								>
-									View demo
-								</a>
-							</>
+							<Link
+								href={homeHref as Route}
+								className={cn(
+									buttonVariants({ size: "lg" }),
+									"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
+								)}
+							>
+								{homeHref === "/admin"
+									? "Go to admin"
+									: homeHref === "/secretary"
+										? "Go to secretary"
+										: homeHref === "/warehouse"
+											? "Go to warehouse"
+											: "Go to dashboard"}
+							</Link>
 						) : (
 							<>
 								<Link
 									href={"/register" as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
+									className={cn(
+										buttonVariants({ size: "lg" }),
+										"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
+									)}
 								>
-									Notarize now
+									Free Account
 								</Link>
 								<a
 									href="/talk-to-sales"
 									className={cn(
 										buttonVariants({ variant: "outline", size: "lg" }),
-										"h-12 w-full px-6 sm:w-auto"
+										"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
 									)}
 								>
 									Talk to sales
-								</a>
-								<a
-									href="#demo"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "lg" }),
-										"h-12 w-full px-6 sm:w-auto"
-									)}
-								>
-									View demo
 								</a>
 							</>
 						)}
 					</div>
 
 					{!isLoggedIn ? (
-						<p className="text-primary mt-3 text-sm font-semibold tracking-wide sm:text-base">
+						<p className="text-primary mt-3 text-base font-semibold tracking-wide sm:text-lg">
 							Free Account · No Credit Card to Sign Up
 						</p>
 					) : null}
 
-					<ul className="text-muted-foreground mx-auto mt-8 grid w-full max-w-md grid-cols-1 gap-x-8 gap-y-3 text-sm sm:max-w-lg sm:grid-cols-2 lg:mx-0">
+					<ul className="text-muted-foreground mx-auto mt-8 grid w-full max-w-lg grid-cols-1 gap-x-8 gap-y-3.5 text-base sm:max-w-xl sm:grid-cols-2 sm:text-lg lg:mx-0">
 						{proofPoints.map(point => (
-							<li key={point} className="flex items-center justify-center gap-2 sm:justify-start">
+							<li key={point} className="flex items-center justify-center gap-2.5 sm:justify-start">
 								<HugeiconsIcon
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
-									className="size-4 shrink-0 text-emerald-600"
+									className="size-5 shrink-0 text-emerald-600 sm:size-[1.375rem]"
 									aria-hidden
 								/>
 								<span className="text-left leading-snug">{point}</span>
@@ -324,14 +317,14 @@ export function Hero({
 				{/* Desktop visual stack — only mounted at lg+ so the fixed 860px cards
 				    cannot widen the page and clip the headline on phones. */}
 				{showDesktopStack ? (
-					<div className="relative h-[min(78vh,780px)] min-h-[460px] w-full min-w-0" aria-hidden>
+					<div className="relative h-[min(78vh,780px)] min-h-[460px] w-full min-w-0 overflow-visible pl-3 lg:pl-6 xl:pl-8 2xl:pl-10" aria-hidden>
 						<motion.div
 							initial={{ opacity: 0, scale: 0.94 }}
 							animate={{ opacity: 1, scale: 1 }}
 							transition={{ duration: 0.7, delay: 0.1 }}
-							className="absolute top-0 right-0 origin-top-right scale-[0.68] xl:scale-[0.86] 2xl:scale-[1.02]"
+							className="absolute top-0 left-0 origin-top-left scale-[0.62] xl:scale-[0.78] 2xl:scale-[0.92]"
 						>
-							<div className="translate-x-[8%] pt-6 xl:translate-x-[10%] xl:pt-8">
+							<div className="pt-4 xl:pt-6">
 								<HeroCardStack />
 							</div>
 						</motion.div>
