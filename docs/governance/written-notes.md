@@ -4675,6 +4675,11 @@ column.
 Both need DSG-1 sign-off like any other change to an approved screen. They are recorded here so
 that sign-off is a decision rather than a discovery.
 
+> **Signed off by the product owner on 2026-08-31** (`WN-137`), both deviations, as described
+> above. The screens ship as built; ONB-4 carries optional middle name and suffix, and ONB-5
+> carries email and password. No code changed on approval — the point of recording them was
+> that this moment would be a decision, and it was.
+
 ### Two things only the running server could have told me
 
 **The password may not be a field.** `RegistrationDetails` held one, and AUTH-1's storage audit
@@ -6228,6 +6233,12 @@ what is approved.
 tests on this screen had ever done. In the dark theme the hero card — the single dominant
 action, FR-NAV-01 and SF-12's whole point — was painted near-black on a dark purple gradient.
 
+> **Correction, same day.** This note first described that as affecting users. It does not, yet:
+> `darkAppearanceEnabled` is `false` and `themeMode` therefore returns `ThemeMode.light`
+> unconditionally, so no user can reach the dark theme while open item #11 is unanswered
+> (`WN-008`). The defect was real and the fix is right — it is what makes dark correct on the
+> day it ships — but it was latent, not live, and saying otherwise overstated it.
+
 `QCard` already defends against this. Its hero tone wraps children in a white
 `DefaultTextStyle` and `IconTheme`, "because its background is fixed by the gradient rather
 than by the theme". `_PrimaryCard` overrode that with `theme.colorScheme.onPrimary`, which
@@ -6299,3 +6310,29 @@ times over. No defect existed. So these renders are evidence about colour, struc
 placement, and **not** about text metrics; `WN-135`'s finding was a colour one and stands.
 Reading a golden as though it were a device screenshot would have produced a confident fix
 to nothing.
+
+## WN-137 — The two open design deviations, signed off
+
+`WN-100` recorded two departures from approved criteria and left them explicitly unresolved,
+"so that sign-off is a decision rather than a discovery". **Both approved by the product
+owner on 2026-08-31**, in session, on being shown what each one was:
+
+* **ONB-4 — optional middle name and suffix.** The ticket excludes them: *"Out of scope:
+  Optional middle name/suffix unless present in Annex A (they are not — excluded)."* They are
+  built, because a Philippine middle name is part of the legal name and this flow goes on to
+  check a government ID against it. A name that cannot match the document defeats the check it
+  precedes.
+* **ONB-5 AC 1 — "single email field".** The screen has two: email and password. `WN-100`
+  established why against the running backend — `apps/web` offers only `signIn.email` and
+  `signIn.social`, so an account created without a credential cannot sign in to the web app
+  *ever*. A registration that produces accounts half the product cannot admit is not a
+  registration.
+
+**No code changed.** Both screens already ship as described; what changed is that they now do
+so with approval rather than pending it. The tests that assert the deviated behaviour —
+ONB-4's, which asserts the fields' *presence* and states why, and ONB-5's — stand as written.
+
+Together with `WN-136`'s icon approval, **there are now no unapproved design deviations
+outstanding.** The remaining blocked items are not design ones: `BEN-7` needs Google OAuth
+clients and a real application id, `WN-092` needs a rate-limiting deployment answer, and
+`R-04`'s successor — the KYC capture — needs a physical device rather than a decision.

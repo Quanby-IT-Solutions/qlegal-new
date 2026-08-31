@@ -187,8 +187,8 @@ void main() {
       // `apps/web` collects both, so the two clients were producing different records for
       // the same person — and this flow goes on to check a government ID where a Philippine
       // middle name is part of the legal name. The deviation is deliberate and is recorded
-      // rather than absorbed; it needs DSG-1 sign-off like any other change to an approved
-      // screen.
+      // rather than absorbed. It needed DSG-1 sign-off like any other change to an approved
+      // screen, and has it: signed off by the product owner on 2026-08-31 (`WN-137`).
       await tester.pumpWidget(screen());
       await tester.pump();
 
