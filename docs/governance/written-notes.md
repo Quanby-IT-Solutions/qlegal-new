@@ -6384,3 +6384,41 @@ correct pairing, and one the token check does cover.
 
 **Outstanding, and the Client's:** a dark-appearance lockup. Until it exists the backing is a
 deliberate interim, recorded here rather than settled quietly.
+
+## WN-139 — The dark appearance, swept
+
+`WN-138` shipped the dark appearance and found two defects doing it. This is the sweep for
+the rest, recorded so it is not repeated from scratch.
+
+**The method, because it is the part that transfers.** Three passes, each catching what the
+others cannot:
+
+1. **The token pairings** (`contrast_report_test`) — already green, and they prove the
+   *palette* legible. They see nothing else.
+2. **A source sweep for colours the theme does not supply.** Every `color:` in
+   `lib/features` resolves through `colorScheme` or `context.semanticColors`; **there are no
+   hardcoded colours in feature code at all** — no `Colors.*`, no `Color(0x…)`, no
+   `AppPalette.*`, save one `Colors.transparent` on a snack bar. The semantic extension has a
+   dark variant (`AppDarkColors`), so it tracks the appearance too.
+3. **Rendering screens and looking at them**, which is how both `WN-138` defects were found.
+
+**What the sweep looked for specifically.** `WN-135`'s defect is a screen setting a colour of
+its own on a surface the theme does not control. Two `colorScheme.onPrimary` usages remain in
+feature code, both in `id_capture_screen`'s capture button, whose `Material` colour is
+`colorScheme.primary` — that is the correct pairing, theme-driven, and covered by pass 1.
+**No instance of the `WN-135` class survives.**
+
+**Images, which no contrast test in this repository looks at.** Three are rendered:
+`QBrandLockup` on the dashboard, sign-in and welcome — all one widget now, fixed in `WN-138`
+— and the welcome backdrop. The backdrop is RGBA with a fully transparent field and pale
+lavender foliage, so on dark it reads as light-on-dark and is `ExcludeSemantics` decoration
+either way. No third image exists.
+
+**Screens rendered in dark and read:** home, settings, sign-in, welcome. All legible — light
+copy on the dark surface, the hero card correct since `WN-135`, the lockup on its ground since
+`WN-138`.
+
+**A limit worth stating.** These renders use the test font, which draws every glyph as a
+full-width box. They are evidence about colour, structure and placement and **not** about text
+metrics — `WN-136` records the false alarm that came of forgetting it. Nothing here rests on
+reading text out of an image.
