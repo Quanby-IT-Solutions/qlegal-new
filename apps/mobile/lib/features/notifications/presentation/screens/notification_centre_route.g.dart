@@ -342,24 +342,80 @@ String _$notificationPresenterHash() =>
 /// The gateway could rule on a message and nothing acted on the ruling — it has had no
 /// caller since it was written. This pairs the decision with the display, so a suppressed
 /// notification is suppressed in one place rather than in each caller's discretion.
+/// Tells the user a message arrived, wherever they are (`WN-150`).
+///
+/// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
+/// no token to open with, and one left open after sign-out keeps telling a signed-out
+/// device things.
 
-@ProviderFor(pushDelivery)
-const pushDeliveryProvider = PushDeliveryProvider._();
+@ProviderFor(messageAlerts)
+const messageAlertsProvider = MessageAlertsProvider._();
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
 /// The gateway could rule on a message and nothing acted on the ruling — it has had no
 /// caller since it was written. This pairs the decision with the display, so a suppressed
 /// notification is suppressed in one place rather than in each caller's discretion.
+/// Tells the user a message arrived, wherever they are (`WN-150`).
+///
+/// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
+/// no token to open with, and one left open after sign-out keeps telling a signed-out
+/// device things.
 
-final class PushDeliveryProvider
-    extends $FunctionalProvider<PushDelivery, PushDelivery, PushDelivery>
-    with $Provider<PushDelivery> {
+final class MessageAlertsProvider
+    extends $FunctionalProvider<MessageAlerts, MessageAlerts, MessageAlerts>
+    with $Provider<MessageAlerts> {
   /// **The join `PushGateway` never had** (`WN-149`).
   ///
   /// The gateway could rule on a message and nothing acted on the ruling — it has had no
   /// caller since it was written. This pairs the decision with the display, so a suppressed
   /// notification is suppressed in one place rather than in each caller's discretion.
+  /// Tells the user a message arrived, wherever they are (`WN-150`).
+  ///
+  /// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
+  /// no token to open with, and one left open after sign-out keeps telling a signed-out
+  /// device things.
+  const MessageAlertsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'messageAlertsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$messageAlertsHash();
+
+  @$internal
+  @override
+  $ProviderElement<MessageAlerts> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  MessageAlerts create(Ref ref) {
+    return messageAlerts(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MessageAlerts value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MessageAlerts>(value),
+    );
+  }
+}
+
+String _$messageAlertsHash() => r'254a4a8735eee686d6b528ecd9faf03916bd9084';
+
+@ProviderFor(pushDelivery)
+const pushDeliveryProvider = PushDeliveryProvider._();
+
+final class PushDeliveryProvider
+    extends $FunctionalProvider<PushDelivery, PushDelivery, PushDelivery>
+    with $Provider<PushDelivery> {
   const PushDeliveryProvider._()
     : super(
         from: null,

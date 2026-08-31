@@ -6889,3 +6889,52 @@ a notarial session, so it only arrives while the user is in one. Delivery when t
 closed needs push — `INT-08`'s credentials and a backend sender, neither of which exists
 (`WN-141`). **The machinery is now complete and unfed**, which is a better place than before,
 and the honest description of it.
+
+## WN-150 — The notification finally has a producer
+
+`WN-149` left NOT-1's machinery complete and unfed: a presenter that could raise a
+notification, a gateway that could rule on one, and nothing that ever produced a message.
+This is the producer, and it needs **no push credentials at all**.
+
+**The mechanism, read from the backend rather than assumed.** `messages.service.ts` emits
+twice for one message: `emitToDm(conv.id, "dm:message", …)` to the conversation's room, and
+`emitToUser(participantId, "dm:conversation-updated", …)` to each participant. And
+`events.gateway.ts` calls `client.join(userRoom(userId))` in its connection handler. So a
+client that merely **connects** — joining no room — already receives every message addressed
+to its user. `INT-08` is needed to reach a *closed* app; a running one needs a socket it
+already knows how to open.
+
+That is why `SocketSessionEvents` could not be reused: it joins a notarial session's room and
+hears only what happens inside it, so a message arriving while the user is anywhere else was
+never delivered.
+
+**What the notification does not say.** The event carries `lastMessagePreview`, and it is
+dropped. `PushPayload.lockScreen` redacts to the app's name and a neutral sentence because a
+preview "tells everyone in the jeepney what the user is doing" (FR-NOT-06) — and `locked:
+true` is passed unconditionally, because once a notification is handed to the OS the app no
+longer decides who reads it. The unlocked variant exists for a screen this class never has.
+
+**Three boundaries kept.**
+
+* The channel decides *when*, never *what*: the words come from a `buildPayload` supplied by
+  the wiring layer, resolved through `lookupAppL10n` — the generated **synchronous** lookup —
+  because this fires while the user is on another tab, in the background, or nowhere, and
+  there is no `BuildContext` to read the catalogue from. A socket listener with hardcoded
+  English would put it on a lock screen in the one place NFR-LOC-01 cannot reach.
+* The token travels as a header, never a query parameter (SEC-03), the rule
+  `SocketSessionEvents` already follows.
+* It follows the **session**, not the app: opened when `hasValidSession` turns true and closed
+  when it turns false, listened to rather than started once, because a session begins and ends
+  many times over an install.
+
+**`NotificationCategory.message` is new**, and its own category rather than folded into
+`account`: a message is a person writing and expecting a reply; an account notice is the
+system telling you something, and someone who silences security notices has not asked to stop
+hearing from their notary. Safe to add because preferences store the categories switched
+**off** — it arrives on for everyone who saved theirs before it existed. The exhaustive switch
+in the notification centre refused to compile until it was given an icon, which is the enum
+doing its job.
+
+Android and iOS both build. **A message sent to a signed-in user now raises a notification on
+the phone**, with the app open or backgrounded — and there is finally something for
+`PushGateway`'s quiet hours and category switches to act on.

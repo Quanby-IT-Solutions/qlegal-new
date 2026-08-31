@@ -18,13 +18,25 @@ enum NotificationCategory {
   invitation,
 
   /// Sign-in and security notices.
-  account;
+  account,
+
+  /// A direct message from the Q-Legal team (`WN-150`).
+  ///
+  /// **Its own category, not folded into [account].** A message is a person writing to this
+  /// user and expecting a reply; an account notice is the system telling them something.
+  /// Someone who silences security notices has not asked to stop hearing from their notary,
+  /// and FR-NOT-05's switches only mean anything if they separate what a user would.
+  ///
+  /// Safe to add: preferences store the categories switched **off**, so this arrives on for
+  /// everyone who saved theirs before it existed.
+  message;
 
   String labelOf(AppL10n l10n) => switch (this) {
     NotificationCategory.session => l10n.notCategorySession,
     NotificationCategory.document => l10n.notCategoryDocument,
     NotificationCategory.invitation => l10n.notCategoryInvitation,
     NotificationCategory.account => l10n.notCategoryAccount,
+    NotificationCategory.message => l10n.notCategoryMessage,
   };
 
   /// Whether a message in this category may be delivered inside quiet hours.

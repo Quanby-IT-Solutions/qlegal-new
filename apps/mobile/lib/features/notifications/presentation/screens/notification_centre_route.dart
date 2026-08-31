@@ -7,6 +7,10 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/device_notification_permission.dart';
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/data/message_alerts.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
@@ -77,6 +81,39 @@ NotificationPresenter notificationPresenter(Ref ref) =>
 /// The gateway could rule on a message and nothing acted on the ruling — it has had no
 /// caller since it was written. This pairs the decision with the display, so a suppressed
 /// notification is suppressed in one place rather than in each caller's discretion.
+/// Tells the user a message arrived, wherever they are (`WN-150`).
+///
+/// Started and stopped by the session, in `main.dart`: a channel opened before sign-in has
+/// no token to open with, and one left open after sign-out keeps telling a signed-out
+/// device things.
+@Riverpod(keepAlive: true)
+MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
+  delivery: ref.watch(pushDeliveryProvider),
+  readToken: () async => (await createTokenStore().read())?.accessToken,
+  // **Resolved without a `BuildContext`, deliberately.** This fires while the user is
+  // anywhere — another tab, the background, no screen at all — so there is no widget to
+  // read the catalogue from. `lookupAppL10n` is the generated synchronous lookup, and
+  // watching the locale controller means a language change rebuilds this provider rather
+  // than leaving the notifications in the old language.
+  redactedPreview: () {
+    final AppL10n l10n = lookupAppL10n(ref.watch(localeControllerProvider));
+    return LockScreenPreview(
+      title: l10n.notLockScreenTitle,
+      body: l10n.notLockScreenBody,
+    );
+  },
+  buildPayload: (String conversationId, DateTime at) {
+    final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
+    return PushPayload(
+      id: 'dm:$conversationId',
+      category: NotificationCategory.message,
+      title: l10n.notMessageArrivedTitle,
+      body: l10n.notMessageArrivedBody,
+      sentAt: at,
+    );
+  },
+);
+
 @Riverpod(keepAlive: true)
 PushDelivery pushDelivery(Ref ref) => PushDelivery(
   gateway: ref.watch(pushGatewayProvider),

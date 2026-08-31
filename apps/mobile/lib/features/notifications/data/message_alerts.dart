@@ -1,0 +1,123 @@
+import 'dart:async';
+
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+
+/// Tells the user a message arrived, wherever they are in the app (NOT-1, `WN-150`).
+///
+/// **Why this exists separately from `SocketSessionEvents`.** That class joins a notarial
+/// session's room and reports what happens inside it, so it only hears anything while the
+/// user is in a session. The backend emits `dm:conversation-updated` with
+/// `emitToUser(participantId, …)`, and its gateway calls `client.join(userRoom(userId))` on
+/// connect — so a client that merely connects, joining no room at all, receives every
+/// message addressed to its user. That is the whole mechanism, and it needs no push
+/// credentials: `INT-08` is required to reach a **closed** app, not a running one.
+///
+/// **What it deliberately does not carry.** The event's `lastMessagePreview` is not put in
+/// the notification. `PushPayload.lockScreen` redacts to the app name and a neutral
+/// sentence because a preview "tells everyone in the jeepney what the user is doing"
+/// (FR-NOT-06) — and a preview that only appears when unlocked would still have been sent
+/// to the OS, where the app no longer controls it. The notification says a message arrived;
+/// the message is in the app.
+class MessageAlerts {
+  MessageAlerts({
+    required PushDelivery delivery,
+    required Future<String?> Function() readToken,
+    required LockScreenPreview Function() redactedPreview,
+    required PushPayload Function(String conversationId, DateTime at)
+    buildPayload,
+    io.Socket Function(String uri, Map<String, Object?> options)? connect,
+    DateTime Function()? now,
+  }) : _delivery = delivery,
+       _readToken = readToken,
+       _redacted = redactedPreview,
+       _buildPayload = buildPayload,
+       _connect = connect ?? io.io,
+       _now = now ?? DateTime.now;
+
+  final PushDelivery _delivery;
+  final Future<String?> Function() _readToken;
+  final LockScreenPreview Function() _redacted;
+
+  /// What the notification *says*, supplied by a caller that has the string catalogue.
+  ///
+  /// **This class decides when, never what.** The words are LOC-1's and live in the ARB;
+  /// a socket listener that hardcoded English would put it on a lock screen in the one
+  /// place NFR-LOC-01 cannot reach.
+  final PushPayload Function(String conversationId, DateTime at) _buildPayload;
+  final io.Socket Function(String uri, Map<String, Object?> options) _connect;
+  final DateTime Function() _now;
+
+  io.Socket? _socket;
+
+  static String get namespaceUrl => '${ApiConstants.baseUrl}/events';
+
+  /// The server's own event name, emitted per participant rather than per conversation.
+  static const String conversationUpdated = 'dm:conversation-updated';
+
+  /// Opens the channel. Safe to call twice.
+  ///
+  /// **Silent when there is no session.** This is started by the session's own lifecycle,
+  /// and a signed-out user having no channel is the ordinary case rather than a fault.
+  Future<void> start() async {
+    if (_socket != null) return;
+
+    final String? token = await _readToken();
+    if (token == null || token.isEmpty) return;
+
+    final io.Socket socket = _connect(namespaceUrl, <String, Object?>{
+      'path': '/socket.io',
+      'transports': <String>['websocket'],
+      'autoConnect': false,
+      // A header, never a query parameter: this token is a session capability and a query
+      // string lands in access logs (SEC-03) — the same rule `SocketSessionEvents` follows.
+      'extraHeaders': <String, String>{'Authorization': 'Bearer $token'},
+      'reconnection': true,
+    });
+    _socket = socket;
+
+    socket.on(conversationUpdated, _onConversationUpdated);
+    socket.connect();
+  }
+
+  /// Closes it. Called on sign-out, so a signed-out device stops being told things.
+  Future<void> stop() async {
+    final io.Socket? socket = _socket;
+    _socket = null;
+    if (socket == null) return;
+    socket.off(conversationUpdated);
+    socket.dispose();
+  }
+
+  void _onConversationUpdated(Object? data) {
+    if (data is! Map<Object?, Object?>) return;
+    final Object? conversationId = data['conversationId'];
+    if (conversationId is! String || conversationId.isEmpty) return;
+
+    unawaited(_raise(conversationId));
+  }
+
+  Future<void> _raise(String conversationId) async {
+    try {
+      final DateTime at = _now();
+      await _delivery.deliver(
+        // Keyed on the conversation, not the message: a second message in a thread the
+        // user has not opened replaces the first rather than stacking, which is what a
+        // person expects of a conversation.
+        _buildPayload(conversationId, at),
+        at: at,
+        // **Always the redacted preview.** Treated as locked whatever the device is doing:
+        // once a notification is handed to the OS the app no longer decides who sees it,
+        // and the unlocked variant exists for a screen this class never has (FR-NOT-06).
+        locked: true,
+        redacted: _redacted(),
+      );
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[messages] could not raise an alert: $error');
+    }
+  }
+}

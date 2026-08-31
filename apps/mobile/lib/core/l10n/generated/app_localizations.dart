@@ -4146,6 +4146,12 @@ abstract class AppL10n {
   /// **'Invitations to sign'**
   String get notCategoryInvitation;
 
+  /// NOT-1 / FR-NOT-05 — a notification category, for direct messages from the Q-Legal team.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get notCategoryMessage;
+
   /// NOT-1 / FR-NOT-05 — a notification category, for security and sign-in notices.
   ///
   /// In en, this message translates to:
@@ -4169,6 +4175,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'ll still tell you when your notary is ready — that one can\'t wait.'**
   String get notQuietHoursOverride;
+
+  /// NOT-1 — the notification-centre entry when a direct message arrives. The banner itself uses the redacted lock-screen copy (FR-NOT-06).
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get notMessageArrivedTitle;
+
+  /// NOT-1 — the notification-centre entry's body. Names no document and quotes no message.
+  ///
+  /// In en, this message translates to:
+  /// **'The Q-Legal team sent you a message.'**
+  String get notMessageArrivedBody;
 
   /// NOT-1 / FR-NOT-06 — the lock-screen title when previews are hidden. The app's name and nothing else.
   ///

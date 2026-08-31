@@ -275,5 +275,6 @@ class _NotificationRow extends StatelessWidget {
     NotificationCategory.document => Icons.description_outlined,
     NotificationCategory.invitation => Icons.mail_outline,
     NotificationCategory.account => Icons.person_outline,
+    NotificationCategory.message => Icons.chat_bubble_outline,
   };
 }

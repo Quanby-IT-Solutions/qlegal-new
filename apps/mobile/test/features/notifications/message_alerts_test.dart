@@ -1,0 +1,181 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+import 'package:mobile/features/notifications/data/message_alerts.dart';
+import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/data/notification_store.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+
+import '../../core/shell/in_memory_secure_store.dart';
+
+class _Presenter implements NotificationPresenter {
+  final List<LockScreenPreview> shown = <LockScreenPreview>[];
+
+  @override
+  Future<void> show(PushPayload payload, LockScreenPreview preview) async =>
+      shown.add(preview);
+
+  @override
+  Future<void> dismiss(String payloadId) async {}
+}
+
+/// A socket that records what it was asked, and can deliver an event on demand.
+class _FakeSocket implements io.Socket {
+  final Map<String, void Function(Object?)> handlers =
+      <String, void Function(Object?)>{};
+  Map<String, Object?> options = <String, Object?>{};
+
+  @override
+  bool connected = false;
+  bool disposed = false;
+
+  void deliver(String event, Object? data) => handlers[event]?.call(data);
+
+  @override
+  Function() on(String event, dynamic Function(dynamic) handler) {
+    handlers[event] = (Object? data) => handler(data);
+    return () => off(event);
+  }
+
+  @override
+  io.Socket connect() {
+    connected = true;
+    return this;
+  }
+
+  @override
+  void dispose() => disposed = true;
+
+  @override
+  void off(String event, [dynamic Function(dynamic)? handler]) =>
+      handlers.remove(event);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// `WN-150` — a message arriving anywhere in the app.
+void main() {
+  late _Presenter presenter;
+  late _FakeSocket socket;
+  late MessageAlerts alerts;
+  late NotificationStore store;
+
+  const LockScreenPreview redacted = LockScreenPreview(
+    title: 'QLegal',
+    body: 'You have a new message.',
+  );
+
+  setUp(() {
+    presenter = _Presenter();
+    socket = _FakeSocket();
+    store = NotificationStore(InMemorySecureStore());
+    alerts = MessageAlerts(
+      delivery: PushDelivery(gateway: PushGateway(store), presenter: presenter),
+      readToken: () async => 'tok',
+      redactedPreview: () => redacted,
+      buildPayload: (String id, DateTime at) => PushPayload(
+        id: 'dm:$id',
+        category: NotificationCategory.message,
+        title: 'New message',
+        body: 'The Q-Legal team sent you a message.',
+        sentAt: at,
+      ),
+      connect: (String uri, Map<String, Object?> options) {
+        socket.options = options;
+        return socket;
+      },
+      now: () => DateTime.utc(2026, 8, 31, 10),
+    );
+  });
+
+  group('NOT1-T15 — a message reaches the phone without push', () {
+    test('the channel opens with the token in a header, never a query', () async {
+      // SEC-03: a query string lands in access logs and this token is a session
+      // capability — the same rule SocketSessionEvents follows.
+      await alerts.start();
+
+      expect(socket.connected, isTrue);
+      expect(
+        socket.options['extraHeaders'],
+        containsPair('Authorization', 'Bearer tok'),
+      );
+      expect(socket.options.toString(), isNot(contains('?token')));
+    });
+
+    test('a conversation update raises one notification', () async {
+      await alerts.start();
+      socket.deliver(MessageAlerts.conversationUpdated, <Object?, Object?>{
+        'conversationId': 'c1',
+        'lastMessagePreview': 'Your documents are ready to sign',
+        'lastMessageAt': '2026-08-31T10:00:00Z',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presenter.shown, hasLength(1));
+    });
+
+    test('the preview never carries the message (FR-NOT-06)', () async {
+      // The server sends `lastMessagePreview` and this deliberately drops it. Once a
+      // notification is handed to the OS the app no longer decides who reads it, and a
+      // preview on a lock screen tells the room what the user is doing.
+      await alerts.start();
+      socket.deliver(MessageAlerts.conversationUpdated, <Object?, Object?>{
+        'conversationId': 'c1',
+        'lastMessagePreview': 'Deed of Sale — 14 Mabini St is ready',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presenter.shown.single.body, redacted.body);
+      expect(presenter.shown.single.body, isNot(contains('Mabini')));
+    });
+
+    test('an event with no conversation is ignored, not guessed at', () async {
+      await alerts.start();
+      for (final Object? junk in <Object?>[
+        null,
+        'nonsense',
+        <Object?, Object?>{},
+        <Object?, Object?>{'conversationId': ''},
+      ]) {
+        socket.deliver(MessageAlerts.conversationUpdated, junk);
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presenter.shown, isEmpty);
+    });
+
+    test('signing out closes the channel', () async {
+      // A signed-out device must stop being told things.
+      await alerts.start();
+      await alerts.stop();
+
+      expect(socket.disposed, isTrue);
+      expect(socket.handlers, isEmpty);
+    });
+
+    test('no session means no channel, and that is not a fault', () async {
+      final _FakeSocket unused = _FakeSocket();
+      await MessageAlerts(
+        delivery: PushDelivery(
+          gateway: PushGateway(store),
+          presenter: presenter,
+        ),
+        readToken: () async => null,
+        redactedPreview: () => redacted,
+        buildPayload: (String id, DateTime at) => PushPayload(
+          id: id,
+          category: NotificationCategory.message,
+          title: 't',
+          body: 'b',
+          sentAt: at,
+        ),
+        connect: (String uri, Map<String, Object?> options) => unused,
+      ).start();
+
+      expect(unused.connected, isFalse);
+    });
+  });
+}

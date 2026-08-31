@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
@@ -7,6 +9,8 @@ import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -112,6 +116,20 @@ Future<void> main() async {
     // The controller stays at `unknown`, which `hasValidSession` reads as false, so the
     // user is placed at sign-in exactly as they would be with no session at all.
   }
+
+  // **Message alerts follow the session, not the app** (`WN-150`).
+  //
+  // Opened when there is a session to open it with and closed when there is not: a channel
+  // opened before sign-in has no token, and one left open after sign-out keeps telling a
+  // signed-out device things. Listened to rather than started once, because the session
+  // begins and ends many times over an install.
+  //
+  // This is the producer NOT-1 has never had. It needs no push credentials — `INT-08` is
+  // required to reach a **closed** app, and this reaches a running one.
+  container.listen<bool>(hasValidSessionProvider, (bool? had, bool has) {
+    final MessageAlerts alerts = container.read(messageAlertsProvider);
+    unawaited(has ? alerts.start() : alerts.stop());
+  }, fireImmediately: true);
 
   runApp(UncontrolledProviderScope(container: container, child: const App()));
 }

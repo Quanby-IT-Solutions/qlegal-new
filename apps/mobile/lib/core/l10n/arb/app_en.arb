@@ -2706,6 +2706,8 @@
   "notCategoryInvitation": "Invitations to sign",
   "@notCategoryInvitation": { "description": "NOT-1 / FR-NOT-05 — a notification category." },
 
+  "notCategoryMessage": "Messages",
+  "@notCategoryMessage": { "description": "NOT-1 / FR-NOT-05 — a notification category, for direct messages from the Q-Legal team." },
   "notCategoryAccount": "Your account",
   "@notCategoryAccount": { "description": "NOT-1 / FR-NOT-05 — a notification category, for security and sign-in notices." },
 
@@ -2721,6 +2723,10 @@
   "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
   "@notQuietHoursOverride": { "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented." },
 
+  "notMessageArrivedTitle": "New message",
+  "@notMessageArrivedTitle": { "description": "NOT-1 — the notification-centre entry when a direct message arrives. The banner itself uses the redacted lock-screen copy (FR-NOT-06)." },
+  "notMessageArrivedBody": "The Q-Legal team sent you a message.",
+  "@notMessageArrivedBody": { "description": "NOT-1 — the notification-centre entry's body. Names no document and quotes no message." },
   "notLockScreenTitle": "QLegal",
   "@notLockScreenTitle": { "description": "NOT-1 / FR-NOT-06 — the lock-screen title when previews are hidden. The app's name and nothing else." },
 

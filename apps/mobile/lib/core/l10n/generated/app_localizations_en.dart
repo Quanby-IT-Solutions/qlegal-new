@@ -2376,6 +2376,9 @@ class AppL10nEn extends AppL10n {
   String get notCategoryInvitation => 'Invitations to sign';
 
   @override
+  String get notCategoryMessage => 'Messages';
+
+  @override
   String get notCategoryAccount => 'Your account';
 
   @override
@@ -2389,6 +2392,12 @@ class AppL10nEn extends AppL10n {
   @override
   String get notQuietHoursOverride =>
       'We\'ll still tell you when your notary is ready — that one can\'t wait.';
+
+  @override
+  String get notMessageArrivedTitle => 'New message';
+
+  @override
+  String get notMessageArrivedBody => 'The Q-Legal team sent you a message.';
 
   @override
   String get notLockScreenTitle => 'QLegal';
@@ -5496,6 +5505,9 @@ class AppL10nEnXa extends AppL10nEn {
   String get notCategoryInvitation => '«Îñvîţáţîôñš ţô šîğñ ng ang mga»';
 
   @override
+  String get notCategoryMessage => '«Méššáğéš ng ang»';
+
+  @override
   String get notCategoryAccount => '«Ÿôûř áççôûñţ ng ang»';
 
   @override
@@ -5509,6 +5521,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notQuietHoursOverride =>
       '«Ŵé\'ļļ šţîļļ ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ — ţĥáţ ôñé çáñ\'ţ ŵáîţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notMessageArrivedTitle => '«Ñéŵ méššáğé ng ang»';
+
+  @override
+  String get notMessageArrivedBody =>
+      '«Ţĥé Q-Ļéğáļ ţéám šéñţ ÿôû á méššáğé. ng ang mga sa ay»';
 
   @override
   String get notLockScreenTitle => '«QĻéğáļ ng»';
