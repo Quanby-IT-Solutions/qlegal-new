@@ -78,6 +78,7 @@ dependencies:
   google_sign_in: ^7.2.0
   hyperkyc_flutter: ^3.2.0
   flutter_svg: ^2.3.0
+  permission_handler: ^12.0.3
 
 dev_dependencies:
   flutter_test:

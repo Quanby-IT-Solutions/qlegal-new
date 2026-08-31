@@ -6476,3 +6476,64 @@ third acceptance criterion both forbid (`WN-026`). So `NotificationPermission`,
 What exists is the preferences UI and `POST /push/devices` on the server, both real. What does
 not exist is anything on the device to deliver to. **NOT-1 reintroduces a plugin**, and its
 binding constraint is already recorded: it must not be constructed at launch.
+
+## WN-141 — NOT-1's permission seam, made real
+
+Asked to proceed with NOT-1. Its client layer was already built — permission policy, delivery
+rules, notification centre, categories, quiet hours, lock-screen redaction — behind three
+seams that refuse. This lands **one** of them, and the boundaries matter more than the code.
+
+**`NotificationPermission` is real.** `permission_handler`, chosen for a property rather than
+a feature: **it has no constructor to misuse.** `WN-026` records what went wrong last time —
+`awesome_notifications` was removed at ONB-1 because merely *registering* it prompted for iOS
+authorization, its constructor syncing the app badge and a badge needing that permission,
+which put a system dialog over a blank first-launch screen that SEC-10 and ONB-1's third
+criterion both forbid. This package is static calls that do nothing until one is made, so
+"never on first launch" becomes a property of the API rather than of everyone's restraint.
+The *moment* remains `NotificationPermissionPolicy`'s to decide; the seam only obeys.
+
+**"Never asked" is recorded, not inferred, and that is the subtle part.** The enum's
+`notDetermined` means "the prompt may still appear", and neither platform reports it cleanly:
+iOS collapses not-determined and refused into one `denied`, and Android 13 reports `denied`
+both before the first ask and between asks. Guessing either way is wrong somewhere — pestering
+someone whose prompt is spent, or never asking someone who was never asked. We are the only
+caller of `request`, so we are the one component that knows. The flag is written **before** the
+dialog opens: written afterwards it never lands when a user dismisses the app while the system
+prompt is on screen.
+
+**iOS is narrowed.** `permission_handler` compiles in every permission handler unless told
+otherwise — location, contacts, calendars, microphone — and App Store review asks for a
+usage-description key for each capability a binary appears to want. The Podfile now enables
+`PERMISSION_NOTIFICATIONS` and compiles the rest out.
+
+**Pinned to 12.0.3, by a build rather than a preference.** 13.0.1 resolved first and
+`flutter build apk` refused it: `permission_handler_android` requires `compileSdk 37`, this
+project compiles against 36, and platform 37 is not installed. Bumping the whole project's
+SDK for one plugin is a larger decision than this ticket; 12.0.3 builds today.
+
+### What NOT-1 still does not have, and why
+
+* **FR-NOT-01, device registration and token lifecycle.** Needs an FCM/APNs token.
+  `PushTokenSource` still refuses, deliberately: a fabricated token has every caller believe
+  the device is registered, and that surfaces months later as "I never got the notification"
+  (`R-24`). The credentials are INT-08's and unset, and adding `firebase_messaging` without a
+  Firebase project breaks the Android build outright.
+* **The definition of done — the three-state delivery test.** Needs a push to actually arrive.
+  The backend has **no sender**: no `firebase-admin`, no APNs dependency, no `FCM_*`/`APNS_*`
+  configuration.
+
+`POST /push/devices` **does** work — verified, `200 {"ok":true}`. BEN-2's ticket text saying
+"nothing exists" is stale for the association half. What is missing is a token to associate
+and a sender to send.
+
+### A pre-existing iOS finding, surfaced by this work
+
+`pod install` would not add `permission_handler_apple`, and looking at why turned up something
+larger: `ios/Podfile.lock` contains **only** Flutter and HyperKYC, while
+`ios/.symlinks/plugins/` holds eight plugins — `google_sign_in_ios`, `share_plus`,
+`shared_preferences_foundation`, `flutter_secure_storage_darwin` among them. CocoaPods also
+reports that it "did not set the base configuration of your project because your project
+already has a custom config set", so even installed pods would not link.
+
+That predates this ticket and is not notification-specific; it is recorded here because this
+is where it was found, and it is checked in the next commit rather than assumed.

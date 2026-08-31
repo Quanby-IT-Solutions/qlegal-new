@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/notifications/data/device_notification_permission.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
@@ -45,10 +46,20 @@ PushRegistrar pushRegistrar(Ref ref) => HttpPushRegistrar(
   ),
 );
 
-/// The OS permission seam (SEC-10).
+/// The OS permission seam (SEC-10) — **real since `WN-141`**.
+///
+/// The refusing implementation stays in the tree and stays tested: it is what a build with
+/// no plugin must do, and `WN-026` is the reason that case has a name. What changed is that
+/// this build has one.
+///
+/// Backed by preferences rather than the Keychain: "have we shown the OS prompt" is not a
+/// secret, and putting it behind the vault would make a notification question wait on a
+/// biometric one.
 @Riverpod(keepAlive: true)
 NotificationPermission notificationPermission(Ref ref) =>
-    const UnavailableNotificationPermission();
+    DeviceNotificationPermission(
+      PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
+    );
 
 @Riverpod(keepAlive: true)
 PushGateway pushGateway(Ref ref) =>
