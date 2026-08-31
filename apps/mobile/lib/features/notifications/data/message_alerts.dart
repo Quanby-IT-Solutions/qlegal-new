@@ -157,7 +157,14 @@ class MessageAlerts {
         locked: true,
         redacted: _redacted(),
       );
-      QDiagnostics.debugPrint('[messages] alert raised for $conversationId');
+      // **"Delivered to the presenter", not "the user saw it"** (`WN-155`). This line used
+      // to read `alert raised`, which sounded like a banner had appeared — and a device log
+      // showing it beside no banner sent the search to the wrong place. What this knows is
+      // that the gateway allowed it and the presenter was called; the presenter says what
+      // the OS then did.
+      QDiagnostics.debugPrint(
+        '[messages] passed to the presenter for $conversationId',
+      );
     } on Object catch (error) {
       QDiagnostics.debugPrint('[messages] could not raise an alert: $error');
     }

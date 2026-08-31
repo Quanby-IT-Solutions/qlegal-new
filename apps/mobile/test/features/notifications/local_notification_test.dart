@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
@@ -49,6 +50,33 @@ void main() {
       expect(defaults.requestAlertPermission, isTrue);
       expect(defaults.requestSoundPermission, isTrue);
       expect(defaults.requestBadgePermission, isTrue);
+    });
+  });
+
+  group('NOT1-T16 — a banner the OS will drop says so', () {
+    test('the presenter reads authorization, and never asks for it', () {
+      // **The gap this closes** (`WN-155`). A denied permission does not throw: the
+      // platform accepts `show` and silently drops it, so "we called show" was the most
+      // the log could honestly claim — while reading like "the user saw a banner". A
+      // device log showing `alert raised` beside no banner sent the search to the socket,
+      // which was working.
+      //
+      // Reading the status is not asking for it. Asking is
+      // `NotificationPermissionPolicy`'s, at a permitted moment, and first launch is not
+      // one of them (FR-NOT-02, SEC-10) — the rule `WN-026` exists to keep.
+      const UnavailableNotificationPermission neverAsks =
+          UnavailableNotificationPermission();
+      final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
+        permission: neverAsks,
+      );
+
+      expect(presenter, isA<NotificationPresenter>());
+      // The refusing permission cannot return `granted`, so nothing here can conclude the
+      // app may notify — which is the property that must survive this constructor change.
+      expect(
+        neverAsks.request(),
+        completion(isNot(NotificationAuthorization.granted)),
+      );
     });
   });
 

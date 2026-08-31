@@ -74,7 +74,9 @@ PushGateway pushGateway(Ref ref) =>
 /// Raises the OS notification (NOT-1, `WN-149`).
 @Riverpod(keepAlive: true)
 NotificationPresenter notificationPresenter(Ref ref) =>
-    DeviceNotificationPresenter();
+    DeviceNotificationPresenter(
+      permission: ref.watch(notificationPermissionProvider),
+    );
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///

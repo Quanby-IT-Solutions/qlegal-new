@@ -7054,3 +7054,43 @@ now done for every tripwire and regression test added since `WN-144`.
 **What the log does establish.** `[session] signed out` with no purge failure means sign-out
 completed: the server revoke, the local purge, and the status change. The one open question
 is whether the channel closed with it, and the next run answers that in one line.
+
+## WN-155 — "Alert raised" was not a banner
+
+Reported: the message appeared in the notification centre, but no banner on the phone. The
+device log read:
+
+```
+[messages] update for conversation …
+[messages] alert raised for …
+```
+
+Which, by the rubric written two turns earlier, meant the gateway had allowed it and the OS
+had been given it — leaving the permission as the only suspect. **That line could not have
+told us either way**, and the wording invited the wrong reading.
+
+`alert raised` was logged after `PushDelivery.deliver` returned, and `deliver` awaits
+`presenter.show`, which caught and swallowed every error. So it meant *"we called show"*. And
+the failure that actually matters here does not throw at all: **a denied permission is
+accepted by the platform and silently dropped.** No exception, no signal, nothing to catch.
+
+Three changes, and only one is a fix:
+
+* The presenter now reads the authorization and, when it is not `granted`, says the OS will
+  drop this and names the one route to the dialog. **Reading is not asking** — asking remains
+  `NotificationPermissionPolicy`'s at a permitted moment, which is the whole of `WN-026`.
+* `show` logs `handed to the OS` on success and `could not present: …` on error, rather than
+  swallowing silently. The caller still never fails: a missing banner must not break whatever
+  produced the event.
+* The over-claiming line now reads `passed to the presenter`, which is what it knows.
+
+**This is the fifth check this session that could not fail**, and the first where the flaw was
+in wording rather than logic — the assertion was true and its English was not, which is worse,
+because a true-but-misleading line is trusted. `WN-154` was the same instrument one turn
+earlier. The instruments now need the same scepticism as the code: **a log line is a claim,
+and it should say exactly what it knows and nothing further.**
+
+**What the log did establish**, and it is most of the chain: the socket delivered the event,
+`PushGateway` allowed it against the user's categories and quiet hours, the presenter was
+called, and the inbox entry the user saw is `FR-NOT-04` working. What remains unproven is the
+last hop, and the next run names it in one line.

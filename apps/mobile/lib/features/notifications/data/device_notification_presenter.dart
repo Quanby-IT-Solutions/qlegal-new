@@ -1,13 +1,27 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
 
 /// The device's own notification, via `flutter_local_notifications` (NOT-1, `WN-149`).
 class DeviceNotificationPresenter implements NotificationPresenter {
-  DeviceNotificationPresenter({FlutterLocalNotificationsPlugin? plugin})
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  DeviceNotificationPresenter({
+    required NotificationPermission permission,
+    FlutterLocalNotificationsPlugin? plugin,
+  }) : _permission = permission,
+       _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  /// Read only to **report** — never to decide (`WN-155`).
+  ///
+  /// Asking is `NotificationPermissionPolicy`'s, at a permitted moment. This presenter must
+  /// not prompt and does not; it reads the status so a banner that will be dropped says so.
+  /// **A denied permission does not throw**: the platform accepts `show` and silently drops
+  /// it, so without this the only honest report is "we called show", which is what
+  /// `[messages] alert raised` was actually saying while reading like "the user saw it".
+  final NotificationPermission _permission;
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _ready = false;
@@ -70,6 +84,16 @@ class DeviceNotificationPresenter implements NotificationPresenter {
   Future<void> show(PushPayload payload, LockScreenPreview preview) async {
     try {
       await _ensureReady();
+
+      final NotificationAuthorization auth = await _permission.status();
+      if (auth != NotificationAuthorization.granted) {
+        QDiagnostics.debugPrint(
+          '[messages] the OS will drop this — notifications are ${auth.name}. '
+          'Open the notifications tab and allow, which is the only route to the system '
+          'dialog (FR-NOT-02).',
+        );
+      }
+
       await _plugin.show(
         id: payload.id.hashCode,
         title: preview.title,
@@ -80,9 +104,11 @@ class DeviceNotificationPresenter implements NotificationPresenter {
         ),
         payload: payload.id,
       );
-    } on Object {
-      // Silent, like `UnavailableNotificationPresenter` — a missing banner must not fail
-      // whatever produced the event.
+      QDiagnostics.debugPrint('[messages] handed to the OS');
+    } on Object catch (error) {
+      // Still silent to the caller — a missing banner must not fail whatever produced the
+      // event — but no longer silent to the log.
+      QDiagnostics.debugPrint('[messages] could not present: $error');
     }
   }
 
