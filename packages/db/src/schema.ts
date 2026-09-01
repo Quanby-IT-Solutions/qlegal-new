@@ -2252,6 +2252,8 @@ export const quicksignProjects = createTable(
 			.text("notarized_file_object_id")
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		plotCompletedAt: t.timestamp("plot_completed_at"),
+		/** IEN live signing: principal turn email/DM sent after ENP anchor capture. */
+		principalSigningInviteSentAt: t.timestamp("principal_signing_invite_sent_at"),
 		/** IEN live signing: witness turn emails sent after principal signs. */
 		witnessSigningInvitesSentAt: t.timestamp("witness_signing_invites_sent_at"),
 		/** IEN live signing: ENP turn email sent after principal and witnesses sign. */
