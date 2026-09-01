@@ -96,7 +96,7 @@ function EnpOnboardingComplete() {
 			<CardHeader className="space-y-1 pb-2 text-center sm:text-left">
 				<CardTitle className="text-xl md:text-2xl">ENP setup complete</CardTitle>
 				<CardDescription className="text-base leading-relaxed">
-					Compliance steps are on file. Use the dashboard for appointments, QuickSign,
+					Compliance steps are on file. Use the dashboard for appointments, IEN sessions,
 					certification, and registry.
 				</CardDescription>
 			</CardHeader>

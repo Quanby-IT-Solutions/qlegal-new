@@ -18,7 +18,7 @@ export type DocusignEmbeddedReturnMessage = {
 
 /**
  * Landing page after DocuSign embedded Send / Finish.
- * Posts a same-origin message to the opener QuickSign tab, then tries to close.
+ * Posts a same-origin message to the opener IEN session tab, then tries to close.
  */
 export function DocusignEmbeddedReturnClient() {
 	const searchParams = useSearchParams()

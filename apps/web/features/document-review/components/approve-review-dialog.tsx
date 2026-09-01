@@ -65,7 +65,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 				notes: notes.trim() || undefined,
 			})
 			if (!result.quicksign) {
-				throw new Error("QuickSign bootstrap was not returned")
+				throw new Error("IEN session bootstrap was not returned")
 			}
 			clearPersistedQuicksignSession()
 			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
@@ -142,7 +142,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 						Cancel
 					</Button>
 					<Button onClick={() => void submit()} disabled={!request || approve.isPending}>
-						{approve.isPending ? "Approving…" : "Approve & Open QuickSign"}
+						{approve.isPending ? "Approving…" : "Approve & Open IEN Session"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
