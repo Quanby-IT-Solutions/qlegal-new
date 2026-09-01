@@ -18,6 +18,9 @@ class AppL10nEn extends AppL10n {
   String get commonContinue => 'Continue';
 
   @override
+  String get commonRefresh => 'Refresh';
+
+  @override
   String get commonCancel => 'Cancel';
 
   @override
@@ -3138,6 +3141,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get commonContinue => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get commonRefresh => '«Řéfřéšĥ ng»';
 
   @override
   String get commonCancel => '«Çáñçéļ ng»';

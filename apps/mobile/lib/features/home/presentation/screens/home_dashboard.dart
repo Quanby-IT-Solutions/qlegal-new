@@ -26,6 +26,7 @@ class HomeDashboard extends StatelessWidget {
     required this.onOpenDocument,
     required this.onGetHelp,
     required this.onOpenSettings,
+    this.onRefresh,
     this.now,
   });
 
@@ -42,6 +43,9 @@ class HomeDashboard extends StatelessWidget {
   /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
   /// Profile tab for Settings to live in — see `WN-059`.
   final VoidCallback onOpenSettings;
+
+  /// Fetches the dashboard again (`WN-183`).
+  final Future<void> Function()? onRefresh;
 
   /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
   /// that renders differently depending on when the test runs.
@@ -70,123 +74,132 @@ class HomeDashboard extends StatelessWidget {
       count: 1,
       child: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              // SET-1's entry point. **Here, not in a fifth tab.** Annex A-2's four-tab
-              // bar is binding under DES-01 and has no Profile destination; the proposed
-              // settings design shows a different bar entirely, which is a change to a
-              // binding annex and the Client's to make (`WN-059`). A header control is
-              // the least invasive place that reaches Settings from the app's home.
-              Row(
-                children: <Widget>[
-                  const Expanded(
-                    child: QBrandLockup(
-                      height: 28,
-                      // DES-11: the lockup names the product, so it is not decorative.
-                      semantics: QImageSemantics.informative('Quanby Legal'),
-                    ),
-                  ),
-                  QTapTarget(
-                    child: IconButton(
-                      onPressed: onOpenSettings,
-                      icon: const Icon(Icons.settings_outlined),
-                      tooltip: l10n.setTitle,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // Greeting and its subtitle read as one sentence — two nodes would make a
-              // screen reader pause between "Good morning, Maria" and being told why.
-              Semantics(
-                header: true,
-                label:
-                    '${greeting(l10n, summary.firstName, now ?? DateTime.now())} '
-                    '${l10n.homeGreetingSubtitle}',
-                excludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: QRefreshable(
+          onRefresh: onRefresh ?? () async {},
+          child: SingleChildScrollView(
+            // Always scrollable, or a short dashboard cannot be pulled.
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                // SET-1's entry point. **Here, not in a fifth tab.** Annex A-2's four-tab
+                // bar is binding under DES-01 and has no Profile destination; the proposed
+                // settings design shows a different bar entirely, which is a change to a
+                // binding annex and the Client's to make (`WN-059`). A header control is
+                // the least invasive place that reaches Settings from the app's home.
+                Row(
                   children: <Widget>[
-                    Text(
-                      greeting(l10n, summary.firstName, now ?? DateTime.now()),
-                      style: theme.textTheme.headlineSmall,
+                    const Expanded(
+                      child: QBrandLockup(
+                        height: 28,
+                        // DES-11: the lockup names the product, so it is not decorative.
+                        semantics: QImageSemantics.informative('Quanby Legal'),
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.homeGreetingSubtitle,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    QTapTarget(
+                      child: IconButton(
+                        onPressed: onOpenSettings,
+                        icon: const Icon(Icons.settings_outlined),
+                        tooltip: l10n.setTitle,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.lg),
 
-              _PrimaryCard(onPressed: onStartNotarization),
-              const SizedBox(height: AppSpacing.xl),
-
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.homeDocumentsTitle,
-                      style: theme.textTheme.titleLarge,
-                    ),
+                // Greeting and its subtitle read as one sentence — two nodes would make a
+                // screen reader pause between "Good morning, Maria" and being told why.
+                Semantics(
+                  header: true,
+                  label:
+                      '${greeting(l10n, summary.firstName, now ?? DateTime.now())} '
+                      '${l10n.homeGreetingSubtitle}',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        greeting(
+                          l10n,
+                          summary.firstName,
+                          now ?? DateTime.now(),
+                        ),
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.homeGreetingSubtitle,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                  if (summary.documents.isNotEmpty)
-                    QTapTarget(
-                      child: TextButton(
-                        onPressed: onSeeAllDocuments,
-                        child: Text(l10n.homeDocumentsSeeAll),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                _PrimaryCard(onPressed: onStartNotarization),
+                const SizedBox(height: AppSpacing.xl),
+
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        l10n.homeDocumentsTitle,
+                        style: theme.textTheme.titleLarge,
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
+                    if (summary.documents.isNotEmpty)
+                      QTapTarget(
+                        child: TextButton(
+                          onPressed: onSeeAllDocuments,
+                          child: Text(l10n.homeDocumentsSeeAll),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
 
-              if (summary.documents.isEmpty)
-                // FR-NAV-06 / FR-GEN-09 — never a blank area. Qee names the first action
-                // rather than the absence.
-                QGuidanceSlot(
-                  title: l10n.homeEmptyDocumentsTitle,
-                  message: l10n.homeEmptyDocumentsBody,
-                  tone: QCardTone.tinted,
-                  mascot: const QMascotSlot(
-                    pose: QeePose.neutral,
-                    height: 72,
-                    semantics: QImageSemantics.decorative(),
-                  ),
-                )
-              else
-                for (final HomeDocument document in summary.documents)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: _DocumentRow(
-                      document: document,
-                      onTap: () => onOpenDocument(document),
+                if (summary.documents.isEmpty)
+                  // FR-NAV-06 / FR-GEN-09 — never a blank area. Qee names the first action
+                  // rather than the absence.
+                  QGuidanceSlot(
+                    title: l10n.homeEmptyDocumentsTitle,
+                    message: l10n.homeEmptyDocumentsBody,
+                    tone: QCardTone.tinted,
+                    mascot: const QMascotSlot(
+                      pose: QeePose.neutral,
+                      height: 72,
+                      semantics: QImageSemantics.decorative(),
                     ),
-                  ),
+                  )
+                else
+                  for (final HomeDocument document in summary.documents)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: _DocumentRow(
+                        document: document,
+                        onTap: () => onOpenDocument(document),
+                      ),
+                    ),
 
-              const SizedBox(height: AppSpacing.md),
-              QOptionTile(
-                title: l10n.homeHelpTitle,
-                description: l10n.homeHelpSubtitle,
-                icon: Icons.support_agent_outlined,
-                semanticLabel:
-                    '${l10n.homeHelpTitle}. ${l10n.homeHelpSubtitle}',
-                onTap: onGetHelp,
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                QOptionTile(
+                  title: l10n.homeHelpTitle,
+                  description: l10n.homeHelpSubtitle,
+                  icon: Icons.support_agent_outlined,
+                  semanticLabel:
+                      '${l10n.homeHelpTitle}. ${l10n.homeHelpSubtitle}',
+                  onTap: onGetHelp,
+                ),
+              ],
+            ),
           ),
         ),
       ),

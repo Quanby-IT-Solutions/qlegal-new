@@ -48,6 +48,10 @@ class HomeRoute extends ConsumerWidget {
     return HomeDashboard(
       summary: data,
       now: clock?.call(),
+      // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
+      // greeting and whether the notarisation card lets the user through, so a stale one is
+      // the difference between being admitted and being sent to verify again.
+      onRefresh: () async => ref.invalidate(currentProfileProvider),
       onStartNotarization: () => _startNotarization(context, ref, data),
       onSeeAllDocuments: () => context.go(AppRoutes.documents),
       onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),

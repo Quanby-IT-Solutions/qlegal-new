@@ -17,6 +17,7 @@ class NotificationCentreScreen extends StatelessWidget {
     required this.onOpen,
     required this.onMarkAllRead,
     required this.now,
+    this.onRefresh,
     this.prePromptMoment,
     this.onAllowNotifications,
     this.onDeclineNotifications,
@@ -26,6 +27,9 @@ class NotificationCentreScreen extends StatelessWidget {
              (onAllowNotifications != null && onDeclineNotifications != null),
          'FR-NOT-02: a pre-prompt with no answers is a notice, not a choice.',
        );
+
+  /// Fetches the inbox again (`WN-183`).
+  final Future<void> Function()? onRefresh;
 
   final NotificationInbox inbox;
 
@@ -62,83 +66,88 @@ class NotificationCentreScreen extends StatelessWidget {
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          l10n.notCentreTitle,
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ),
-                    ),
-                    // "Mark all as read" appears only when something is unread. Annex A-2
-                    // draws it always, but a control that provably does nothing is worse
-                    // than an absent one: a user taps it, nothing changes, and the app
-                    // looks broken. Divergence recorded in WN-052.
-                    if (inbox.unreadCount > 0)
-                      // `Flexible`, not a bare child: at 200% "Mark all as read" is wider
-                      // than the space left beside the heading, and an unconstrained
-                      // button overflows the row by 29px rather than wrapping its label.
-                      // Found by the 200% pass, not by looking at it (SF-03).
-                      Flexible(
-                        child: QTapTarget(
-                          child: TextButton(
-                            onPressed: onMarkAllRead,
-                            child: Text(l10n.notMarkAllRead),
+          child: QRefreshable(
+            onRefresh: onRefresh ?? () async {},
+            child: SingleChildScrollView(
+              // Always scrollable, or a short list cannot be pulled.
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: AppLayout.pagePadding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            l10n.notCentreTitle,
+                            style: theme.textTheme.headlineMedium,
                           ),
                         ),
                       ),
+                      // "Mark all as read" appears only when something is unread. Annex A-2
+                      // draws it always, but a control that provably does nothing is worse
+                      // than an absent one: a user taps it, nothing changes, and the app
+                      // looks broken. Divergence recorded in WN-052.
+                      if (inbox.unreadCount > 0)
+                        // `Flexible`, not a bare child: at 200% "Mark all as read" is wider
+                        // than the space left beside the heading, and an unconstrained
+                        // button overflows the row by 29px rather than wrapping its label.
+                        // Found by the 200% pass, not by looking at it (SF-03).
+                        Flexible(
+                          child: QTapTarget(
+                            child: TextButton(
+                              onPressed: onMarkAllRead,
+                              child: Text(l10n.notMarkAllRead),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  if (prePromptMoment != null) ...<Widget>[
+                    NotificationPrePrompt(
+                      moment: prePromptMoment!,
+                      onAllow: onAllowNotifications!,
+                      onDecline: onDeclineNotifications!,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.md),
 
-                if (prePromptMoment != null) ...<Widget>[
-                  NotificationPrePrompt(
-                    moment: prePromptMoment!,
-                    onAllow: onAllowNotifications!,
-                    onDecline: onDeclineNotifications!,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                if (isPushUnavailable) ...<Widget>[
-                  QGuidanceSlot(
-                    title: l10n.notUnavailableTitle,
-                    message: l10n.notUnavailableBody,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                if (inbox.isEmpty)
-                  QGuidanceSlot(
-                    title: l10n.notEmptyTitle,
-                    message: l10n.notEmptyBody,
-                  )
-                else ...<Widget>[
-                  if (today.isNotEmpty)
-                    _Section(
-                      title: l10n.notSectionToday,
-                      notifications: today,
-                      now: now,
-                      onOpen: onOpen,
+                  if (isPushUnavailable) ...<Widget>[
+                    QGuidanceSlot(
+                      title: l10n.notUnavailableTitle,
+                      message: l10n.notUnavailableBody,
                     ),
-                  if (earlier.isNotEmpty)
-                    _Section(
-                      title: l10n.notSectionEarlier,
-                      notifications: earlier,
-                      now: now,
-                      onOpen: onOpen,
-                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  if (inbox.isEmpty)
+                    QGuidanceSlot(
+                      title: l10n.notEmptyTitle,
+                      message: l10n.notEmptyBody,
+                    )
+                  else ...<Widget>[
+                    if (today.isNotEmpty)
+                      _Section(
+                        title: l10n.notSectionToday,
+                        notifications: today,
+                        now: now,
+                        onOpen: onOpen,
+                      ),
+                    if (earlier.isNotEmpty)
+                      _Section(
+                        title: l10n.notSectionEarlier,
+                        notifications: earlier,
+                        now: now,
+                        onOpen: onOpen,
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

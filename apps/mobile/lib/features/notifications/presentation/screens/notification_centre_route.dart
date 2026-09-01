@@ -310,6 +310,8 @@ class NotificationCentreRoute extends ConsumerWidget {
         onRetry: () => ref.invalidate(notificationCentreProvider),
       ),
       data: (NotificationInbox value) => NotificationCentreScreen(
+        // The refetch the tabs used to get by accident (`WN-183`).
+        onRefresh: () async => ref.invalidate(notificationCentreProvider),
         inbox: value,
         now: DateTime.now(),
         // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so

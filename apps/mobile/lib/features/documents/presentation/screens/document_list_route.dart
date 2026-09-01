@@ -189,6 +189,11 @@ class DocumentListRoute extends ConsumerWidget {
       ),
       data: (DocumentList value) => DocumentListScreen(
         list: value,
+        // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
+        // tab alive, which removed the rebuild that happened to refetch on every switch;
+        // this is the deliberate replacement.
+        onRefresh: () =>
+            ref.read(documentListControllerProvider.notifier).refresh(),
         onOpen: (DocumentSummary document) {
           // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
           // a quoted row opens the price, because that is the thing the row is telling the

@@ -18,6 +18,9 @@
     "description": "Annex A screens 2, 5, 7 — the primary action label."
   },
 
+  "commonRefresh": "Refresh",
+  "@commonRefresh": { "description": "WN-183 — spoken when the pull-to-refresh gesture starts, so the action is announced rather than inferred from a spinner (SF-06)." },
+
   "commonCancel": "Cancel",
   "@commonCancel": { "description": "Shared — abandons an in-progress edit without saving. Added at DOC-3; every later ticket with a two-button form uses it rather than adding its own." },
 

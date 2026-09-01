@@ -14,10 +14,15 @@ class DocumentListScreen extends StatefulWidget {
     required this.list,
     required this.onOpen,
     required this.onGetHelp,
+    this.onRefresh,
     this.now,
   });
 
   final DocumentList list;
+
+  /// Fetches the list again (`WN-183`). Null where there is nothing to fetch — the error
+  /// branch already offers its own way forward.
+  final Future<void> Function()? onRefresh;
 
   /// Called only for a row that is actionable (FR-DOC-05).
   final void Function(DocumentSummary document) onOpen;
@@ -77,73 +82,79 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.docListTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
-                // is read before the rows it qualifies rather than after them.
-                if (widget.list.isStale) ...<Widget>[
-                  _StaleNotice(
-                    retrievedAt: widget.list.retrievedAt,
-                    now: widget.now ?? DateTime.now(),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                if (!widget.list.isEmpty) ...<Widget>[
-                  QTextField(
-                    label: l10n.docListSearchHint,
-                    controller: _search,
-                    keyboardType: TextInputType.text,
-                    autocorrect: false,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                if (widget.list.isEmpty)
-                  QGuidanceSlot(
-                    title: l10n.docListEmptyTitle,
-                    message: l10n.docListEmptyBody,
-                    tone: QCardTone.tinted,
-                  )
-                else if (shown.isEmpty)
-                  // Not the same state as having no documents, and saying so matters: one
-                  // is "you have nothing", the other is "your search found nothing".
-                  QCard(
-                    tone: QCardTone.tinted,
+          child: QRefreshable(
+            onRefresh: widget.onRefresh ?? () async {},
+            child: SingleChildScrollView(
+              // Always scrollable, or a list shorter than the viewport cannot be pulled and
+              // the gesture silently does nothing.
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: AppLayout.pagePadding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
                     child: Text(
-                      l10n.docListNoMatches(query),
-                      style: theme.textTheme.bodyMedium,
+                      l10n.docListTitle,
+                      style: theme.textTheme.headlineMedium,
                     ),
-                  )
-                else ...<Widget>[
-                  if (shown.inProgress.isNotEmpty)
-                    _Section(
-                      title: l10n.docListSectionInProgress,
-                      documents: shown.inProgress,
-                      onOpen: widget.onOpen,
-                      onGetHelp: widget.onGetHelp,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
+                  // is read before the rows it qualifies rather than after them.
+                  if (widget.list.isStale) ...<Widget>[
+                    _StaleNotice(
+                      retrievedAt: widget.list.retrievedAt,
+                      now: widget.now ?? DateTime.now(),
                     ),
-                  if (shown.completed.isNotEmpty)
-                    _Section(
-                      title: l10n.docListSectionCompleted,
-                      documents: shown.completed,
-                      onOpen: widget.onOpen,
-                      onGetHelp: widget.onGetHelp,
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  if (!widget.list.isEmpty) ...<Widget>[
+                    QTextField(
+                      label: l10n.docListSearchHint,
+                      controller: _search,
+                      keyboardType: TextInputType.text,
+                      autocorrect: false,
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  if (widget.list.isEmpty)
+                    QGuidanceSlot(
+                      title: l10n.docListEmptyTitle,
+                      message: l10n.docListEmptyBody,
+                      tone: QCardTone.tinted,
+                    )
+                  else if (shown.isEmpty)
+                    // Not the same state as having no documents, and saying so matters: one
+                    // is "you have nothing", the other is "your search found nothing".
+                    QCard(
+                      tone: QCardTone.tinted,
+                      child: Text(
+                        l10n.docListNoMatches(query),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    )
+                  else ...<Widget>[
+                    if (shown.inProgress.isNotEmpty)
+                      _Section(
+                        title: l10n.docListSectionInProgress,
+                        documents: shown.inProgress,
+                        onOpen: widget.onOpen,
+                        onGetHelp: widget.onGetHelp,
+                      ),
+                    if (shown.completed.isNotEmpty)
+                      _Section(
+                        title: l10n.docListSectionCompleted,
+                        documents: shown.completed,
+                        onOpen: widget.onOpen,
+                        onGetHelp: widget.onGetHelp,
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

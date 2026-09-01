@@ -8209,3 +8209,35 @@ document stays and can be quoted again. It now reads *"Decline this price"*.
 The 24 gates cover a great deal — every screen is rendered at 100/150/200% and pseudo-localised
 — but they render into a viewport with no notch, so nothing in the suite could have seen
 this. It took a device and a person looking at it.
+
+## WN-183 — Nothing in the app could ask for fresh data
+
+Reported as "the interface is not updated sometimes". There was no `RefreshIndicator`
+anywhere: every list fetched once and then held what it had.
+
+**And the cause is partly `WN-161`.** Keeping the four tabs alive was the right fix — it
+removed the delay of rebuilding a screen on every switch — but the rebuild it removed had
+been quietly refetching. Nothing replaced it, so a document quoted while the app was open
+stayed "waiting for a notary" until the app was killed and reopened. A fix that removes an
+accidental behaviour owes a deliberate one in its place; this is that debt, paid three days
+late.
+
+**A shared widget, not a `RefreshIndicator` per screen**, so the gesture, its distance and
+its spoken label are identical on all three tabs. A refresh that behaves differently in two
+places is two things to learn.
+
+**`AlwaysScrollableScrollPhysics` is the part that is easy to miss.** Without it a list
+shorter than the viewport cannot be dragged at all — and an empty or nearly-empty list is
+exactly the state a user most wants to refresh out of. Removing it fails three of the four
+tests here, which is why they pull an empty list as well as a full one.
+
+**Each tab refreshes the thing that goes stale**: Documents re-runs the list controller,
+Notifications invalidates the inbox, Home invalidates the profile — the profile decides the
+greeting *and* whether the notarisation card admits the user, so a stale one is the
+difference between being let through and being sent to verify again.
+
+**This adds a way to refresh; it must not become the only one.** A drag is a gesture, and
+SF-05's audience includes people who find gestures difficult. Every screen keeps the explicit
+controls it already had and the error branch keeps its Retry. **A visible refresh control on
+each tab is still owed** — recorded here rather than assumed to be unnecessary because a
+gesture exists.

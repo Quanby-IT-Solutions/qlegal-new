@@ -114,6 +114,12 @@ abstract class AppL10n {
   /// **'Continue'**
   String get commonContinue;
 
+  /// WN-183 — spoken when the pull-to-refresh gesture starts, so the action is announced rather than inferred from a spinner (SF-06).
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get commonRefresh;
+
   /// Shared — abandons an in-progress edit without saving. Added at DOC-3; every later ticket with a two-button form uses it rather than adding its own.
   ///
   /// In en, this message translates to:
