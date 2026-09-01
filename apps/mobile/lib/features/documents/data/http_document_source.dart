@@ -74,8 +74,47 @@ class HttpDocumentSource implements DocumentSource {
   }
 
   Future<List<DocumentSummary>> _appointments() async {
-    final List<Map<String, Object?>> rows = await _list(appointmentsEndpoint);
+    final List<Map<String, Object?>> rows = await _paged(appointmentsEndpoint);
     return rows.map(_fromAppointment).nonNulls.toList();
+  }
+
+  /// The largest page the contract allows (`PaginationInputSchema`, max 100).
+  ///
+  /// **Asked for explicitly, because the server's fallback is ten.** `appointment.list`
+  /// defaults to `{page: 1, limit: 10}` when no input arrives, so a request with no query
+  /// silently truncates the user's own document list at ten rows.
+  static const int _pageSize = 100;
+
+  /// Stops a malformed `meta` turning paging into an unbounded loop. 20 pages is 2,000
+  /// documents; a user with more than that has a list problem this class cannot fix, and
+  /// the ceiling is a backstop rather than a limit anyone should reach.
+  static const int _maxPages = 20;
+
+  /// Reads every page of a paginated route rather than only the first (`WN-189`).
+  ///
+  /// Follows `meta.totalPages`, and stops early on a page that comes back empty so a
+  /// server disagreeing with its own `meta` ends the loop instead of spinning.
+  Future<List<Map<String, Object?>>> _paged(String url) async {
+    final List<Map<String, Object?>> all = <Map<String, Object?>>[];
+    int page = 1;
+    while (page <= _maxPages) {
+      final Response<Object?> response = await _dio.get<Object?>(
+        url,
+        queryParameters: <String, Object?>{'page': page, 'limit': _pageSize},
+      );
+      final Object? body = response.data;
+      final List<Map<String, Object?>> rows = _rowsOf(body);
+      if (rows.isEmpty) break;
+      all.addAll(rows);
+
+      final Object? meta = body is Map<String, Object?> ? body['meta'] : null;
+      final Object? totalPages = meta is Map<String, Object?>
+          ? meta['totalPages']
+          : null;
+      if (totalPages is! num || page >= totalPages) break;
+      page++;
+    }
+    return all;
   }
 
   Future<List<DocumentSummary>> _quicksign() async {
@@ -90,10 +129,26 @@ class HttpDocumentSource implements DocumentSource {
 
   Future<List<Map<String, Object?>>> _list(String url) async {
     final Response<Object?> response = await _dio.get<Object?>(url);
-    final Object? body = response.data;
-    // Both routes return an array. A paginated envelope would arrive as a map, so that
-    // shape is read too rather than silently yielding nothing.
-    final Object? rows = body is Map<String, Object?> ? body['data'] : body;
+    return _rowsOf(response.data);
+  }
+
+  /// The rows in a response body, whichever envelope it arrived in (`WN-189`).
+  ///
+  /// **`items` first, because that is what the server sends.** `/appointments` answers
+  /// `{items, meta, statusCounts}` — `AppointmentListResponseSchema` is the contract it is
+  /// validated against — and this method used to read `data` and nothing else. It found
+  /// null, returned empty, and `_safely` had nothing to catch because nothing failed: every
+  /// booked notarisation the user had was dropped in silence. A document the user had paid
+  /// for and accepted appeared nowhere, because `_fromReviewRequest` correctly skips an
+  /// approved request on the grounds that `/appointments` returns it — and it did, to a
+  /// reader that could not see it.
+  ///
+  /// `data` and the bare array are still read: `/document-review-requests` and `/quicksign`
+  /// return arrays, and reading all three shapes costs nothing.
+  static List<Map<String, Object?>> _rowsOf(Object? body) {
+    final Object? rows = body is Map<String, Object?>
+        ? body['items'] ?? body['data']
+        : body;
     if (rows is! List) return const <Map<String, Object?>>[];
     return rows.whereType<Map<String, Object?>>().toList();
   }

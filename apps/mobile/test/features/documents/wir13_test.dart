@@ -16,8 +16,16 @@ class _Router implements HttpClientAdapter {
     this.quicksign = '[]',
     this.reviewRequests = '[]',
     this.failPath,
+    this.rawAppointments,
   });
+
+  /// The rows `/appointments` holds, written as the bare array the fixtures read most
+  /// clearly — wrapped in the server's real envelope by [_envelope] before it is sent.
   final String appointments;
+
+  /// The body to send for `/appointments` verbatim, bypassing [_envelope]. For pinning
+  /// the envelope itself, and for the shapes a fixture cannot express as an array.
+  final String? rawAppointments;
   final String quicksign;
 
   /// What the open pool holds — sent, and not yet claimed by any ENP (`WN-176`).
@@ -42,9 +50,74 @@ class _Router implements HttpClientAdapter {
         ? quicksign
         : options.path.contains('document-review-requests')
         ? reviewRequests
-        : appointments;
+        : rawAppointments ?? _envelope(appointments);
     return ResponseBody.fromString(
       payload,
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+}
+
+/// Wraps appointment rows the way the server actually answers (`WN-189`).
+///
+/// **`GET /appointments` returns `{items, meta, statusCounts}`, never a bare array** —
+/// `AppointmentListResponseSchema` in `packages/contracts` is the contract the server is
+/// validated against. These fixtures used to send `[...]`, so every appointment assertion
+/// below was testing a shape that does not exist and the reader was free to be wrong about
+/// the real one. It was.
+String _envelope(String rows) {
+  final int total = rows.trim() == '[]'
+      ? 0
+      : ','.allMatches(rows).length +
+            1; // close enough for `meta`; nothing reads it
+  return '{"items":$rows,"meta":{"page":1,"limit":100,"total":$total,'
+      '"totalPages":${total == 0 ? 0 : 1}},"statusCounts":{"all":$total,"pending":0,'
+      '"quote_sent":0,"confirmed":0,"in_session":0,"ended":0,"declined":0}}';
+}
+
+/// Answers `/appointments` with as many pages as it is told to have.
+class _Paged implements HttpClientAdapter {
+  _Paged({required this.totalPages, required this.perPage, this.emptyFrom});
+  final int totalPages;
+  final int perPage;
+
+  /// The first page to answer with no rows, whatever `meta` claims.
+  final int? emptyFrom;
+  final List<String> pages = <String>[];
+  final List<String> limits = <String>[];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (!options.path.contains('appointments')) {
+      return ResponseBody.fromString(
+        '[]',
+        200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        },
+      );
+    }
+    final String page = '${options.queryParameters['page']}';
+    pages.add(page);
+    limits.add('${options.queryParameters['limit']}');
+    final int n = int.parse(page);
+    final String rows = emptyFrom != null && n >= emptyFrom!
+        ? '[]'
+        : '[${List<String>.generate(perPage, (int i) => '{"id":"p$n-$i","title":"D","status":"confirmed"}').join(',')}]';
+    return ResponseBody.fromString(
+      '{"items":$rows,"meta":{"page":$n,"limit":100,"total":${totalPages * perPage},'
+      '"totalPages":$totalPages},"statusCounts":{"all":0,"pending":0,'
+      '"quote_sent":0,"confirmed":0,"in_session":0,"ended":0,"declined":0}}',
       200,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[Headers.jsonContentType],
@@ -189,18 +262,60 @@ void main() {
       expect(list.documents.single.id, 'a1');
     });
 
-    test('a paginated envelope is read too', () async {
-      // Both routes return arrays today. A future envelope would arrive as a map, and
-      // silently yielding nothing is the failure mode worth pre-empting.
+    test('the envelope the server actually sends is read (`WN-189`)', () async {
+      // This test used to invent `{"data": [...]}` — a shape no route sends — and pass,
+      // while `{"items": ...}`, the shape `/appointments` really answers with, went unread.
+      // Every booked notarisation was dropped in silence.
       final DocumentList list = await HttpDocumentSource(
         shellLike(
           _Router(
-            appointments:
-                '{"data":[{"id":"a1","title":"Deed","status":"confirmed"}]}',
+            rawAppointments:
+                '{"items":[{"id":"a1","title":"Deed","status":"confirmed"}],'
+                '"meta":{"page":1,"limit":100,"total":1,"totalPages":1},'
+                '"statusCounts":{"all":1,"pending":0,"quote_sent":0,'
+                '"confirmed":1,"in_session":0,"ended":0,"declined":0}}',
           ),
         ),
       ).fetch();
       expect(list.documents.single.id, 'a1');
+    });
+
+    test('a `data` envelope and a bare array are still read', () async {
+      for (final String body in <String>[
+        '{"data":[{"id":"a1","title":"Deed","status":"confirmed"}]}',
+        '[{"id":"a1","title":"Deed","status":"confirmed"}]',
+      ]) {
+        final DocumentList list = await HttpDocumentSource(
+          shellLike(_Router(rawAppointments: body)),
+        ).fetch();
+        expect(list.documents.single.id, 'a1', reason: body);
+      }
+    });
+
+    test('every page is read, not just the first (`WN-189`)', () async {
+      // The server's own fallback is ten rows per page. A user with more documents than
+      // that would lose the rest, and nothing would say so.
+      final _Paged adapter = _Paged(totalPages: 3, perPage: 2);
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(adapter),
+      ).fetch();
+      expect(list.documents, hasLength(6));
+      expect(adapter.pages, <String>['1', '2', '3']);
+      expect(
+        adapter.limits,
+        everyElement('100'),
+        reason: 'the largest page the contract allows, so paging is rare',
+      );
+    });
+
+    test('a server disagreeing with its own meta does not spin', () async {
+      // `totalPages` says ten; page two comes back empty. The loop must end there.
+      final _Paged adapter = _Paged(totalPages: 10, perPage: 2, emptyFrom: 2);
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(adapter),
+      ).fetch();
+      expect(list.documents, hasLength(2));
+      expect(adapter.pages, <String>['1', '2']);
     });
   });
 

@@ -8410,3 +8410,47 @@ that carries the actual outcome. Meaning still rides on more than the heading (S
 
 Proved by breaking it: putting "Completed" back fails `DOC2-T09` and the section-order
 assertion in `DOC2-T02`, and nothing else.
+
+## WN-189 — The Documents list has never shown a booked notarisation
+
+The client had accepted a quote and paid for it. The document was not in their list.
+
+`GET /appointments` answers `{items, meta, statusCounts}` —
+`AppointmentListResponseSchema` in `packages/contracts` is the contract the server is
+validated against. `HttpDocumentSource._list` read `body['data']`, found null, and returned
+an empty list. Nothing threw, so `_safely` had nothing to catch and the merge added zero rows
+to the union. **Every booked notarisation this app has ever had was dropped in silence.**
+
+It surfaced now because of how the two halves interlock. `_fromReviewRequest` deliberately
+skips an approved request on the grounds that approving it creates the appointment
+`/appointments` already returns (`WN-176`). That reasoning is right, and it depended on a
+reader that could not see. Before a user ever accepted a quote, nothing had reached the
+appointment half, so the gap had no symptom.
+
+**The comment above the bug said "Both routes return an array."** It was written when there
+were two routes, it was never checked against the contract, and it was wrong about the one
+route that is paginated. A comment asserting a server's behaviour is a claim, and this one
+had never been asked of the server.
+
+**The test could not fail.** Every appointment fixture in `wir13_test.dart` sent a bare
+array, so nine passing tests were asserting against a shape that does not exist. There was
+even a test named *"a paginated envelope is read too"* that invented `{"data": [...]}` — a
+shape no route in this API sends — and passed. Making the fixtures truthful turned nine tests
+red before a line of the fix was written; that is the whole proof.
+
+**A second defect on the same line.** `appointment.list` falls back to `{page: 1, limit: 10}`
+when no input arrives, so even a corrected reader would have truncated the user's own document
+list at ten rows with nothing saying so. It now asks for 100 — the contract's maximum — and
+follows `meta.totalPages`, stopping early if a page comes back empty so a server disagreeing
+with its own `meta` ends the loop rather than spinning.
+
+**I audited the other six.** Every remaining `body['data']` reader in `lib/` — privacy
+consents, maintenance notices, support peers, conversations, ENP document types, session chat
+— hits a route the contract declares as `z.array(...)`. `/messages/conversations/{id}` already
+read `items`, because someone checked. `/appointments` was the only one wrong.
+
+Proved against staging: appointment `dbf864a8` is `title: "Test"`, `status: confirmed`, owned
+by the client — it maps to "Waiting for notary" under In Progress.
+
+Proved by breaking it: stopping after page one fails two tests, and dropping the page size
+back to ten fails one. Reverting `items` to `data` fails nine.
