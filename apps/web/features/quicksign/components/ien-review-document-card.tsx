@@ -107,14 +107,20 @@ type FinalizeResult = Pick<
 			signedAt: string | null
 			signDocumentUrl?: string
 		}>
+		signingLinksSent?: boolean
 	},
 	| "appointmentId"
 	| "documentFileId"
 	| "clientSignDocumentUrl"
 	| "enpSignDocumentUrl"
 	| "witnessSignerStatuses"
+	| "signingLinksSent"
 > & {
 	signDocumentUrl: string
+}
+
+type QuicksignProjectWithInviteState = QuicksignProject & {
+	principalSigningInviteSentAt?: string | null
 }
 
 interface IenReviewDocumentCardProps {
@@ -151,7 +157,7 @@ export function IenReviewDocumentCard({
 	const presignedAutoSessionRef = React.useRef(false)
 
 	const projectQ = useQuicksignProjectQuery(projectId)
-	const project = projectQ.data as QuicksignProject | undefined
+	const project = projectQ.data as QuicksignProjectWithInviteState | undefined
 	const initiateSigning = useInitiateQuicksignSigningMutation()
 	const plotting = useQuicksignPlotting(projectId)
 	const finalizeMeeting = useFinalizeQuicksignMutation()
@@ -159,13 +165,18 @@ export function IenReviewDocumentCard({
 
 	const witnessesAllowed = witnessAttestationApplies(notarizationType)
 	const plotDone = Boolean(project?.plotCompletedAt)
-	const linksSent = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const isPreSigned = project?.signingMode === "pre_signed"
+	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
+	const liveSigningLinksSent = Boolean(
+		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
+	)
+	const linksSent = isPreSigned ? appointmentPrepared : liveSigningLinksSent
 	const showWitnessEditor = true
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
-		Boolean(project?.doconchainProjectUuid?.trim()) && (project?.status === "draft" || plotDone)
+		Boolean(project?.doconchainProjectUuid?.trim()) &&
+		(project?.status === "draft" || project?.status === "pending_signatures" || plotDone)
 	const savedWitnessCount = witnessesFromProject(project).length
 
 	const principalLabel =
@@ -173,12 +184,7 @@ export function IenReviewDocumentCard({
 
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
-	const anchorReturnPath = React.useMemo(() => {
-		if (!appointmentId) return "/quicksign"
-		const params = new URLSearchParams({ role: "enp" })
-		if (documentFileId) params.set("documentFileId", documentFileId)
-		return `/appointments/${appointmentId}/ien-sign?${params.toString()}`
-	}, [appointmentId, documentFileId])
+	const anchorReturnPath = "/quicksign"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
@@ -558,13 +564,15 @@ export function IenReviewDocumentCard({
 			return
 		}
 		if (linksSent) {
-			if (!isPreSigned && appointmentId && !enpAnchorReady) {
-				toast.error("Set the ENP signing location before sharing signing links.")
-			}
+			return
+		}
+		if (!isPreSigned && appointmentId && !enpAnchorReady) {
+			toast.error("Set the ENP signing location before sending signing links.")
 			return
 		}
 
 		try {
+			const prepareOnly = !isPreSigned && !appointmentId
 			const result = (await finalizeMeeting.mutateAsync({
 				id: projectId,
 				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
@@ -572,6 +580,7 @@ export function IenReviewDocumentCard({
 				notarizationType,
 				sessionMode: "in_person",
 				notes: meeting.notes.trim() || undefined,
+				prepareOnly,
 			})) as unknown as FinalizeResult
 
 			setFinalizeResult({
@@ -581,12 +590,17 @@ export function IenReviewDocumentCard({
 				clientSignDocumentUrl: result.clientSignDocumentUrl,
 				enpSignDocumentUrl: result.enpSignDocumentUrl,
 				witnessSignerStatuses: result.witnessSignerStatuses ?? [],
+				signingLinksSent: result.signingLinksSent,
 			})
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (isPreSigned) {
 				toast.success(
 					`Session created for document ${documentIndex}. You can now sign & seal as ENP.`
+				)
+			} else if (!result.signingLinksSent) {
+				toast.success(
+					`Session prepared for document ${documentIndex}. Capture your ENP signing location before sending links.`
 				)
 			} else {
 				const witnessCount = result.witnessSignerStatuses?.length ?? savedWitnessCount
@@ -602,7 +616,7 @@ export function IenReviewDocumentCard({
 			// forcing a second click.
 			try {
 				const refreshed = await projectQ.refetch()
-				const refreshedProject = refreshed.data as QuicksignProject | undefined
+				const refreshedProject = refreshed.data as QuicksignProjectWithInviteState | undefined
 				const appointmentId = refreshedProject?.appointmentId?.trim()
 				const documentFileId = refreshedProject?.documentFileId?.trim()
 				if (appointmentId && documentFileId) {
@@ -613,12 +627,15 @@ export function IenReviewDocumentCard({
 						clientSignDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
 						enpSignDocumentUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
 						witnessSignerStatuses: [],
+						signingLinksSent: Boolean(refreshedProject?.principalSigningInviteSentAt),
 					})
 					onStatusChange?.()
 					toast.success(
 						isPreSigned
 							? `Session is ready for document ${documentIndex}.`
-							: `Signing links are ready for document ${documentIndex}.`
+							: refreshedProject?.principalSigningInviteSentAt
+								? `Signing links are ready for document ${documentIndex}.`
+								: `Session is ready for document ${documentIndex}. Capture your ENP signing location before sending links.`
 					)
 					return
 				}
@@ -710,7 +727,7 @@ export function IenReviewDocumentCard({
 
 	return (
 		<>
-			{!isPreSigned && appointmentId ? (
+			{!isPreSigned && appointmentId && !linksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
 					returnPath={anchorReturnPath}
@@ -897,11 +914,21 @@ export function IenReviewDocumentCard({
 							size="sm"
 							variant="default"
 							className="sm:flex-1"
-							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
+							disabled={
+								!plotDone ||
+								linksSent ||
+								sendLoading ||
+								witnessesDirty ||
+								(appointmentPrepared && !enpAnchorReady)
+							}
 							onClick={() => void handleSendSignLink()}
 						>
 							{sendLoading && <Spinner className="mr-2" />}
-							{linksSent ? "Links sent" : "Send sign links"}
+							{linksSent
+								? "Links sent"
+								: appointmentPrepared
+									? "Send sign links"
+									: "Prepare signing session"}
 						</Button>
 					)}
 				</div>

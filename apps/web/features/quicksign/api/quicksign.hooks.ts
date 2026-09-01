@@ -27,6 +27,7 @@ type QuicksignFinalizeInput = {
 		| "signature_witnessing"
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	notes?: string
+	prepareOnly?: boolean
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
