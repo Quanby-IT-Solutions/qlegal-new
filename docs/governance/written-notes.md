@@ -8178,3 +8178,34 @@ stored with.
 
 Proved by breaking it: restoring the `FeeBreakdown`-only gate fails the test that pins this,
 and only that one.
+
+## WN-182 — The Back control was behind the Dynamic Island
+
+Reported on the quote screen; a screenshot showed "Back" half-hidden under the camera
+housing. **It was true of every screen built on `QFormLayout`** — 21 of them — and the quote
+screen was simply the one being walked through.
+
+A full-screen route carries no `Scaffold` chrome above it and nothing else inserts the top
+inset, so the layout's first child began at y=0. On a device with a notch that child is
+unreachable, which for a Back control means the screen has no way out but the gesture.
+
+**Fixed in the layout rather than the screen.** One `SafeArea` there covers all 21; fixing
+the reported screen alone would have left twenty in the same state and made the next report
+identical.
+
+**Top only.** The pinned action already handles the keyboard inset and its own spacing, and
+taking the bottom inset here would shift every one of those screens to solve a problem nobody
+has reported.
+
+**Nesting is not a hazard**, which is what makes this safe: `SafeArea` removes the padding it
+consumes from the `MediaQuery` it passes down, so a caller that already wraps in one gets
+nothing added rather than twice the inset.
+
+**And the screenshot showed a second thing.** The secondary action read *"Cancel this
+request"* — accurate when it called the appointment cancellation flow, and wrong since
+`WN-179` made it decline the quote. Declining a price does not cancel the request; the
+document stays and can be quoted again. It now reads *"Decline this price"*.
+
+The 24 gates cover a great deal — every screen is rendered at 100/150/200% and pseudo-localised
+— but they render into a viewport with no notch, so nothing in the suite could have seen
+this. It took a device and a person looking at it.

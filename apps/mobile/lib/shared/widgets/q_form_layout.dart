@@ -58,78 +58,95 @@ class QFormLayout extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        return Column(
-          children: <Widget>[
-            Expanded(
-              child: SingleChildScrollView(
-                // Always scrollable: a screen that fits at 100% and not at 200% should
-                // not change its interaction model between the two.
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: padding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: children,
-                ),
-              ),
-            ),
-
-            // The pinned region: a **non-flex** child, so the Column gives it its natural
-            // height and hands the remainder to the content above.
-            //
-            // It was briefly a `Flexible`, which looked equivalent and was not: `Expanded`
-            // and `Flexible` both default to flex 1, so the two split the viewport evenly
-            // and the action landed halfway down the screen, behind the keyboard. Caught
-            // by this file's own SF-13 tests.
-            //
-            // The cap and the internal scroll are what ONB-1 needed at the 3.1× guard
-            // rail: a primary button whose label wraps to three lines, above a two-line
-            // subordinate action, is taller than the viewport, and the Column then
-            // overflowed with nothing left for the content. Pinning the action is what
-            // SF-13 asks for; pinning it at any height is what breaks.
-            // The keyboard inset is applied *outside* the cap, and the cap is computed
-            // from what remains above the keyboard. Putting the inset inside the cap
-            // makes the keyboard eat the room the button needs — the region stays within
-            // its budget and the action sits just below the fold, which is the defect
-            // this whole layout exists to prevent.
-            Padding(
-              padding: EdgeInsets.only(bottom: keyboardInset),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight:
-                      (constraints.maxHeight - keyboardInset) *
-                      maxPinnedFraction,
-                ),
+        // **Below the notch, on every screen that uses this** (`WN-182`).
+        //
+        // A full-screen route has no `Scaffold` chrome above it and nothing else inserts
+        // the top inset, so the first child — usually the Back control — rendered under the
+        // Dynamic Island and could not be tapped. It was reported on the quote screen and
+        // was true of all 21 screens built on this layout.
+        //
+        // Top only. The pinned action already handles the keyboard inset and its own
+        // spacing, and taking the bottom inset here as well would shift every one of those
+        // screens for a problem nobody has.
+        //
+        // Safe to add even where a caller already wraps in `SafeArea`: the outer one
+        // removes the padding it consumes from the `MediaQuery` it hands down, so a nested
+        // one contributes nothing rather than doubling it.
+        return SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Expanded(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.only(
-                    left: padding.left,
-                    right: padding.right,
-                    // FND-4's persistent affordance floats bottom-right over every route.
-                    // Without this reservation it lands on top of the pinned action —
-                    // covering the one control the screen exists to offer. FND-4 owns the
-                    // number; this consumes it, so no screen has to know.
-                    // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
-                    // adds it to the bottom inset for every screen it wraps (`WN-097`).
-                    // Adding it a second time here reserved it twice and left a visible
-                    // gap under the pinned action.
-                    bottom: padding.bottom,
-                    top: AppSpacing.md,
-                  ),
+                  // Always scrollable: a screen that fits at 100% and not at 200% should
+                  // not change its interaction model between the two.
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: padding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      primaryAction,
-                      if (secondaryAction != null) ...<Widget>[
-                        const SizedBox(height: AppSizing.minNeighbourSpacing),
-                        secondaryAction!,
-                      ],
-                    ],
+                    children: children,
                   ),
                 ),
               ),
-            ),
-          ],
+
+              // The pinned region: a **non-flex** child, so the Column gives it its natural
+              // height and hands the remainder to the content above.
+              //
+              // It was briefly a `Flexible`, which looked equivalent and was not: `Expanded`
+              // and `Flexible` both default to flex 1, so the two split the viewport evenly
+              // and the action landed halfway down the screen, behind the keyboard. Caught
+              // by this file's own SF-13 tests.
+              //
+              // The cap and the internal scroll are what ONB-1 needed at the 3.1× guard
+              // rail: a primary button whose label wraps to three lines, above a two-line
+              // subordinate action, is taller than the viewport, and the Column then
+              // overflowed with nothing left for the content. Pinning the action is what
+              // SF-13 asks for; pinning it at any height is what breaks.
+              // The keyboard inset is applied *outside* the cap, and the cap is computed
+              // from what remains above the keyboard. Putting the inset inside the cap
+              // makes the keyboard eat the room the button needs — the region stays within
+              // its budget and the action sits just below the fold, which is the defect
+              // this whole layout exists to prevent.
+              Padding(
+                padding: EdgeInsets.only(bottom: keyboardInset),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        (constraints.maxHeight - keyboardInset) *
+                        maxPinnedFraction,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.only(
+                      left: padding.left,
+                      right: padding.right,
+                      // FND-4's persistent affordance floats bottom-right over every route.
+                      // Without this reservation it lands on top of the pinned action —
+                      // covering the one control the screen exists to offer. FND-4 owns the
+                      // number; this consumes it, so no screen has to know.
+                      // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
+                      // adds it to the bottom inset for every screen it wraps (`WN-097`).
+                      // Adding it a second time here reserved it twice and left a visible
+                      // gap under the pinned action.
+                      bottom: padding.bottom,
+                      top: AppSpacing.md,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        primaryAction,
+                        if (secondaryAction != null) ...<Widget>[
+                          const SizedBox(height: AppSizing.minNeighbourSpacing),
+                          secondaryAction!,
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

@@ -198,6 +198,25 @@ void main() {
     });
   });
 
+  group('REQ2-T15 — nothing is drawn under the notch', () {
+    test('the shared form layout takes the top inset', () {
+      // A full-screen route has no Scaffold chrome above it, so the first child — usually
+      // the Back control — rendered under the Dynamic Island and could not be tapped. It
+      // was reported on the quote screen and was true of all 21 screens on this layout
+      // (`WN-182`).
+      final String layout = read('lib/shared/widgets/q_form_layout.dart');
+      expect(layout, contains('SafeArea('));
+      expect(
+        layout,
+        contains('bottom: false'),
+        reason:
+            'top only — the pinned action already handles the keyboard inset and its own '
+            'spacing, and taking the bottom inset would shift every one of those screens '
+            'for a problem nobody has',
+      );
+    });
+  });
+
   group('REQ2-T12 — the screen is reachable', () {
     test('something navigates to the quote route', () {
       // `AppRoutes.requestQuoteFor` was defined and called from nowhere: the screen and its

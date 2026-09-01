@@ -1881,7 +1881,7 @@ class AppL10nEn extends AppL10n {
       'Price accepted. We will take you to payment next.';
 
   @override
-  String get reqQuoteCancel => 'Cancel this request';
+  String get reqQuoteCancel => 'Decline this price';
 
   @override
   String get reqCancelTitle => 'Cancel this request?';
@@ -5067,7 +5067,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Přîçé áççépţéð. Ŵé ŵîļļ ţáķé ÿôû ţô páÿméñţ ñéxţ. ng ang mga sa ay at»';
 
   @override
-  String get reqQuoteCancel => '«Çáñçéļ ţĥîš řéqûéšţ ng ang mga»';
+  String get reqQuoteCancel => '«Ðéçļîñé ţĥîš přîçé ng ang mga»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';

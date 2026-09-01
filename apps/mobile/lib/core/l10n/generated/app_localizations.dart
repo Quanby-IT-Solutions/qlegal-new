@@ -3282,10 +3282,10 @@ abstract class AppL10n {
   /// **'Price accepted. We will take you to payment next.'**
   String get reqQuoteAccepted;
 
-  /// WIR-14 — the way out. Never a dead end (SF-26).
+  /// REQ-2 — declines the ENP quote. The label used to read Cancel this request, which described the appointment flow it once called; declining a price does not cancel the request, and the document can be quoted again (WN-182).
   ///
   /// In en, this message translates to:
-  /// **'Cancel this request'**
+  /// **'Decline this price'**
   String get reqQuoteCancel;
 
   /// WIR-14 / SF-24 — the consequence is stated before the action.
