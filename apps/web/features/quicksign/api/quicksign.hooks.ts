@@ -212,6 +212,9 @@ export function useFinalizeQuicksignMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+			})
+			await queryClient.invalidateQueries({
 				queryKey: api.quicksign.listInPersonSessions.key(),
 			})
 		},
