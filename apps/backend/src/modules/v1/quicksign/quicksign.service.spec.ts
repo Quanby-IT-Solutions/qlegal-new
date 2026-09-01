@@ -26,6 +26,16 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
+jest.mock("@repo/contracts", () => {
+	const schemas = jest.requireActual(
+		"../../../../../../packages/contracts/src/modules/v1/shared/schemas.ts"
+	)
+	return {
+		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
+		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
+	}
+})
+
 jest.mock("@repo/db/schema", () => {
 	const table = (name: string, columns: string[]) =>
 		Object.fromEntries(columns.map(column => [column, `${name}.${column}`]))
@@ -411,6 +421,7 @@ function createService() {
 		registrySynced: false,
 	})
 	jest.spyOn(service as any, "resolveSignDocumentUrl").mockResolvedValue("https://app.test/sign")
+	jest.spyOn(service as any, "resolveSessionSignerQuoteForProject").mockResolvedValue(null)
 
 	return {
 		service,
