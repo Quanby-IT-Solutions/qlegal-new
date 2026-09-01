@@ -1,6 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
 
@@ -114,6 +119,84 @@ void main() {
         isFalse,
         reason: 'MotionPolicy is the one place that reads the OS setting',
       );
+    });
+  });
+
+  /// `WN-160` — the tabs cross-faded, so switching them read as a cut rather than a move.
+  ///
+  /// Measured rather than asserted from the source: the question is where the arriving
+  /// screen actually is partway through, which only a pumped frame can answer.
+  group('a tab change slides, and slides the right way', () {
+    /// Drives one tab change and reports where the arriving screen starts.
+    Future<double> arrivalX(
+      WidgetTester tester, {
+      required String from,
+      required String to,
+      required String label,
+    }) async {
+      final GoRouter router = GoRouter(
+        initialLocation: from,
+        routes: <RouteBase>[
+          for (final String path in <String>[from, to])
+            GoRoute(
+              path: path,
+              pageBuilder: (BuildContext c, GoRouterState s) => QPage.lateral(
+                s,
+                child: Text(s.matchedLocation == to ? label : 'other'),
+              ),
+            ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      router.go(to);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      final double x = tester.getTopLeft(find.text(label)).dx;
+      await tester.pumpAndSettle();
+      return x;
+    }
+
+    testWidgets('moving along the bar brings the screen in from the right', (
+      WidgetTester tester,
+    ) async {
+      final double x = await arrivalX(
+        tester,
+        from: AppRoutes.home,
+        to: AppRoutes.documents,
+        label: 'documents',
+      );
+      expect(
+        x,
+        greaterThan(100),
+        reason:
+            'Home -> Documents moves right along the bar, so the arriving screen '
+            'must start off-screen to the right and travel left. A cross-fade '
+            'would start it at 0.',
+      );
+      expect(QPage.lateralIsForward, isTrue);
+    });
+
+    testWidgets('moving back brings the screen in from the left', (
+      WidgetTester tester,
+    ) async {
+      final double x = await arrivalX(
+        tester,
+        from: AppRoutes.documents,
+        to: AppRoutes.home,
+        label: 'home',
+      );
+      expect(
+        x,
+        lessThan(-100),
+        reason:
+            'Documents -> Home moves back along the bar. A single fixed direction '
+            'would start this on the right too, saying "forward" when the user went '
+            'back.',
+      );
+      expect(QPage.lateralIsForward, isFalse);
     });
   });
 }

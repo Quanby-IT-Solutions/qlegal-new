@@ -7259,3 +7259,47 @@ made.
 **Reduce Motion keeps a fade** rather than a `CupertinoPage`: its animation is not the
 policy's to shorten, SF-31 asks for exactly that substitution, and the gesture is lost only in
 the configuration where sliding was refused anyway.
+
+## WN-160 — The tabs were the screens being changed, and they cross-faded
+
+Reported twice: changing pages is not smooth, and it should slide. `WN-159` gave the slide to
+Settings and its four sub-pages — six routes. The screens actually being changed are the four
+tabs, and `WN-158` had deliberately made those cross-fade.
+
+**Measured before changing anything.** A pumped transition puts the arriving page at
+x = 662 → 218 → 12 → 0 of 800, and the departing page at −83 → −227 → −266, identically for
+`go` and for `push`. So the hierarchical transition was already a correct iOS push in both
+directions, and no amount of work there would have answered the report. The fault was in the
+routes nobody had measured.
+
+**`WN-158`'s reasoning was sound and its conclusion was wrong.** It refused a direction for
+lateral moves on the grounds that siblings have none and inventing one implies a hierarchy the
+user does not have. But the tabs *are* ordered — `RouteRegistry.navigationOrder` is that
+order, drawn left to right in the bar the user is looking at. Direction is not invented here;
+it is read from the thing already on screen. Moving right along the bar now moves the screen
+left, so the bar and the screen agree, and moving back slides back.
+
+**The direction is read per frame, not captured per build.** The outgoing tab is not rebuilt
+when a new one arrives, so a direction stored at build time would leave it sliding the way it
+travelled last time while the incoming tab slid the other way — one movement, two disagreeing
+halves. Both `transitionsBuilder`s run every frame, after `lateral` has updated the field, so
+both read the same answer.
+
+**Both pages move.** Animating only the arrival leaves the old screen sitting still
+underneath, which is the half-movement that reads as a jump.
+
+`AppMotion.slow` rather than `fast`: at 150 ms a full-width slide is a flicker. This is a whole
+surface entering and leaving, which is what that token is for, and it is the DES-29 ceiling
+rather than a number chosen to feel nice.
+
+**What smoothness could not be established.** Flutter refuses both release and profile mode on
+the iOS simulator — `flutter build ios --simulator --release` prints *"Release mode is not
+supported for simulators"* and returns 0 having built debug anyway, which is worth knowing
+before trusting that exit code. Debug is the only mode that simulator runs and it is the mode
+that janks, so frame rate cannot be judged there at all. The app itself is clear of the usual
+causes: no `BackdropFilter`, no `ImageFiltered`, no `ShaderMask`, three `Opacity` and two
+`BoxShadow` in the whole of `lib/`. Judging real smoothness needs the Pixel 8 Pro emulator in
+profile mode or a physical device.
+
+**Proved by breaking it.** Forcing a single fixed direction fails the backward test alone;
+restoring the cross-fade fails both. Restored byte-identically, green.

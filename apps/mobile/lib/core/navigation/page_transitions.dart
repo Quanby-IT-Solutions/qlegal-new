@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
+import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// How a route arrives (NAV-1, DES-29, SF-31, `WN-158`).
@@ -15,41 +16,101 @@ import 'package:mobile/core/theme/app_tokens.dart';
 /// Reduce Motion is honoured here once rather than per route (SF-31: "non-essential
 /// transitions MUST be disabled or replaced with fades").
 abstract final class QPage {
+  /// Which way the next lateral transition travels.
+  ///
+  /// **Read inside `transitionsBuilder`, not captured when the page is built**, and that
+  /// placement is the whole trick. The outgoing tab is not rebuilt when a new one arrives,
+  /// so a direction captured at build time would leave it sliding the way it travelled
+  /// *last* time while the incoming tab slid the other way — the two halves of one
+  /// movement disagreeing. Both builders run on every frame of the transition, after
+  /// [lateral] has already updated this, so both read the same answer.
+  static bool _forward = true;
+  static int _lastLateralIndex = 0;
+
+  /// Visible so a test can assert the direction rather than infer it from pixels.
+  static bool get lateralIsForward => _forward;
+
   /// A destination at the same level — the four tabs.
   ///
-  /// **A cross-fade, never a slide.** There is no direction between siblings, and picking
-  /// one invents a hierarchy the user does not have. Fast, because a tab is a place the
-  /// user already decided to be: `AppMotion.fast` is the token for a state change inside a
-  /// control, which is what switching tabs is.
-  static Page<void> lateral(
-    GoRouterState state, {
-    required Widget child,
-  }) => CustomTransitionPage<void>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: AppMotion.fast,
-    reverseTransitionDuration: AppMotion.fast,
-    transitionsBuilder:
-        (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondary,
-          Widget child,
-        ) => FadeTransition(
-          // Essential rather than decorative: the fade is the only thing telling the
-          // user the screen changed, so Reduce Motion shortens it instead of removing
-          // it. A tab switch with no feedback at all reads as a tap that missed.
-          opacity: CurvedAnimation(
-            parent: animation,
-            curve: MotionPolicy.curveFor(
-              context,
-              AppMotion.standardCurve,
-              kind: MotionKind.essential,
-            ),
-          ),
-          child: child,
-        ),
-  );
+  /// **A directional slide, and that is a correction to `WN-158`.** That note chose a
+  /// cross-fade, reasoning that siblings have no direction and that inventing one implies a
+  /// hierarchy the user does not have. The reasoning is sound and the conclusion was wrong:
+  /// the tabs *are* ordered — `RouteRegistry.navigationOrder` is that order, drawn left to
+  /// right in the bar the user is looking at — so direction is not invented here, it is
+  /// read from the thing the user already sees. Moving right along the bar moves the screen
+  /// left, which is what makes the bar and the screen agree.
+  ///
+  /// Travelling back to an earlier tab slides the other way. A single fixed direction would
+  /// mean Help → Home slid the same way as Home → Help, which says "forward" when the user
+  /// went back.
+  ///
+  /// `AppMotion.slow` rather than `fast`: at 150 ms a full-width slide is a flicker rather
+  /// than a movement, and this is a whole surface entering and leaving, which is the case
+  /// that token exists for. It is the DES-29 ceiling, not a number picked to feel nice.
+  static Page<void> lateral(GoRouterState state, {required Widget child}) {
+    final NavDestination? destination = RouteRegistry.destinationFor(
+      state.matchedLocation,
+    );
+    final int index = destination == null
+        ? -1
+        : RouteRegistry.navigationOrder.indexOf(destination);
+    if (index >= 0 && index != _lastLateralIndex) {
+      _forward = index > _lastLateralIndex;
+      _lastLateralIndex = index;
+    }
+
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      child: child,
+      transitionDuration: AppMotion.slow,
+      reverseTransitionDuration: AppMotion.slow,
+      transitionsBuilder:
+          (
+            BuildContext context,
+            Animation<double> animation,
+            Animation<double> secondary,
+            Widget child,
+          ) {
+            // SF-31. Under Reduce Motion the movement is refused outright and the
+            // cross-fade `WN-158` chose is exactly right — it is the only thing left
+            // telling the user the screen changed, so it is essential, not decorative.
+            if (!MotionPolicy.allowsTranslation(context)) {
+              return FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: animation,
+                  curve: MotionPolicy.curveFor(
+                    context,
+                    AppMotion.standardCurve,
+                    kind: MotionKind.essential,
+                  ),
+                ),
+                child: child,
+              );
+            }
+            final double sign = _forward ? 1 : -1;
+            // Two slides, not one: the arriving tab travels in under `animation` and the
+            // departing tab travels out under `secondary`. A transition that only animates
+            // the arrival leaves the old screen sitting still underneath, which is the
+            // half-movement that reads as a jump.
+            return SlideTransition(
+              position: Tween<Offset>(begin: Offset(sign, 0), end: Offset.zero)
+                  .animate(
+                    CurvedAnimation(parent: animation, curve: AppMotion.enter),
+                  ),
+              child: SlideTransition(
+                position:
+                    Tween<Offset>(
+                      begin: Offset.zero,
+                      end: Offset(-sign, 0),
+                    ).animate(
+                      CurvedAnimation(parent: secondary, curve: AppMotion.exit),
+                    ),
+                child: child,
+              ),
+            );
+          },
+    );
+  }
 
   /// A destination one level deeper, or a step in a flow.
   ///
