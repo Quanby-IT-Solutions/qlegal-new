@@ -11,9 +11,17 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 
 /// Answers each path with its own body, so the two halves can be failed independently.
 class _Router implements HttpClientAdapter {
-  _Router({this.appointments = '[]', this.quicksign = '[]', this.failPath});
+  _Router({
+    this.appointments = '[]',
+    this.quicksign = '[]',
+    this.reviewRequests = '[]',
+    this.failPath,
+  });
   final String appointments;
   final String quicksign;
+
+  /// What the open pool holds — sent, and not yet claimed by any ENP (`WN-176`).
+  final String reviewRequests;
   final String? failPath;
   final List<String> requested = <String>[];
 
@@ -27,12 +35,16 @@ class _Router implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requested.add(options.path);
-    final bool isQuicksign = options.path.contains('quicksign');
     if (failPath != null && options.path.contains(failPath!)) {
       return ResponseBody.fromString('{}', 500);
     }
+    final String payload = options.path.contains('quicksign')
+        ? quicksign
+        : options.path.contains('document-review-requests')
+        ? reviewRequests
+        : appointments;
     return ResponseBody.fromString(
-      isQuicksign ? quicksign : appointments,
+      payload,
       200,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[Headers.jsonContentType],
@@ -64,13 +76,53 @@ Dio shellLike(HttpClientAdapter a) {
 
 /// WIR-13 — FR-DOC-05, FR-DOC-06, FR-DOC-09, SF-07.
 void main() {
-  group('WIR13-T01 — two lists, one screen', () {
-    test('both routes are the published ones', () {
+  group('WIR13-T01 — three lists, one screen', () {
+    test('all three routes are the published ones', () {
       expect(
         HttpDocumentSource.appointmentsEndpoint,
         endsWith('/appointments'),
       );
       expect(HttpDocumentSource.quicksignEndpoint, endsWith('/quicksign'));
+      expect(
+        HttpDocumentSource.reviewRequestsEndpoint,
+        endsWith('/document-review-requests'),
+        reason:
+            'a request becomes an appointment only when an ENP approves it, so between '
+            'sending and being claimed this is the only route that holds it (`WN-176`)',
+      );
+    });
+
+    test('a document sent to the pool appears immediately', () async {
+      // The defect this pins: the Documents tab said "No documents yet" to a user who had
+      // just watched a document send, because nothing read the pool.
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(
+          _Router(
+            reviewRequests:
+                '[{"id":"r1","title":"Deed of Sale","status":"open",'
+                '"createdAt":"2026-09-01T00:00:00Z"}]',
+          ),
+        ),
+      ).fetch();
+      expect(list.documents.map((DocumentSummary d) => d.id), <String>['r1']);
+      expect(list.documents.single.status, PlainStatus.waitingForNotary);
+    });
+
+    test('an approved request is not listed twice', () async {
+      // Approving it creates the appointment /appointments already returns; showing both
+      // would list one document twice, under two different statuses.
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(
+          _Router(
+            appointments:
+                '[{"id":"a1","title":"Deed of Sale","status":"confirmed"}]',
+            reviewRequests:
+                '[{"id":"r1","title":"Deed of Sale","status":"approved",'
+                '"approvedAppointmentId":"a1"}]',
+          ),
+        ),
+      ).fetch();
+      expect(list.documents.map((DocumentSummary d) => d.id), <String>['a1']);
     });
 
     test(
@@ -91,7 +143,13 @@ void main() {
           'q1',
           'a1',
         ]);
-        expect(r.requested, hasLength(2));
+        expect(
+          r.requested,
+          hasLength(3),
+          reason:
+              'appointments, quicksign and the open pool — no route alone answers "what '
+              'have I sent you?" (`WN-176`)',
+        );
       },
     );
 

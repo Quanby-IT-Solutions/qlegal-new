@@ -11,11 +11,18 @@ abstract interface class DocumentSource {
 
 /// The shipped implementation, reachable because of BEN-1.
 ///
-/// **Two lists, one screen.** `GET /appointments` holds notarisation requests and
-/// `GET /quicksign` holds signing projects; a user's documents are the union, and neither
-/// route alone answers "what have I sent you?". They are fetched together and merged, and a
-/// failure in one does not lose the other — showing half a list is better than showing none,
-/// so long as the list says it is incomplete.
+/// **Three lists, one screen.** `GET /appointments` holds booked notarisations,
+/// `GET /quicksign` holds signing projects, and `GET /document-review-requests` holds what
+/// the user has sent to the open pool and no ENP has claimed yet. A user's documents are
+/// the union, and no route alone answers "what have I sent you?".
+///
+/// **The third was missing, and it is the one a new upload lands in** (`WN-176`). A request
+/// becomes an appointment only when an ENP approves it, so between sending and being
+/// claimed the document existed on the server and appeared nowhere in the app: the
+/// Documents tab said "No documents yet" to a user who had just watched one send.
+///
+/// Fetched together and merged, and a failure in one does not lose the others — showing
+/// part of a list is better than showing none, so long as the list says it is incomplete.
 class HttpDocumentSource implements DocumentSource {
   const HttpDocumentSource(this._dio);
 
@@ -25,14 +32,17 @@ class HttpDocumentSource implements DocumentSource {
       '${ApiConstants.versionedUrl}/appointments';
   static String get quicksignEndpoint =>
       '${ApiConstants.versionedUrl}/quicksign';
+  static String get reviewRequestsEndpoint =>
+      '${ApiConstants.versionedUrl}/document-review-requests';
 
   @override
   Future<DocumentList> fetch() async {
     final List<DocumentSummary> appointments = await _safely(_appointments);
     final List<DocumentSummary> projects = await _safely(_quicksign);
+    final List<DocumentSummary> waiting = await _safely(_reviewRequests);
 
     return DocumentList(
-      documents: <DocumentSummary>[...appointments, ...projects]
+      documents: <DocumentSummary>[...appointments, ...projects, ...waiting]
         // Newest first, and a document with no date sorts last rather than first: an
         // unknown date is not "just now".
         ..sort((DocumentSummary a, DocumentSummary b) {
@@ -73,6 +83,11 @@ class HttpDocumentSource implements DocumentSource {
     return rows.map(_fromQuicksign).nonNulls.toList();
   }
 
+  Future<List<DocumentSummary>> _reviewRequests() async {
+    final List<Map<String, Object?>> rows = await _list(reviewRequestsEndpoint);
+    return rows.map(_fromReviewRequest).nonNulls.toList();
+  }
+
   Future<List<Map<String, Object?>>> _list(String url) async {
     final Response<Object?> response = await _dio.get<Object?>(url);
     final Object? body = response.data;
@@ -111,6 +126,42 @@ class HttpDocumentSource implements DocumentSource {
       ),
       reference: json['referenceNumber'] as String?,
       updatedAt: _time(json['updatedAt']) ?? _time(json['scheduledAt']),
+    );
+  }
+
+  /// A document sent to the open pool, before any ENP has claimed it (`WN-176`).
+  ///
+  /// **Mapped here rather than through the appointment mapper**, because this is a
+  /// different lifecycle: `DocumentReviewRequestStatusEnum` has `open` and `approved`,
+  /// which no notarisation stage does. Routing it through a mapper that does not know
+  /// those words would render them as `unknown` — "we don't know what's happening to your
+  /// document" — for the two states that are least uncertain of all.
+  ///
+  /// **An approved request is skipped**, because approving it creates the appointment that
+  /// `/appointments` already returns. Showing both would list one document twice, under two
+  /// different statuses.
+  static DocumentSummary? _fromReviewRequest(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    if (id is! String || id.isEmpty) return null;
+    if (json['approvedAppointmentId'] is String) return null;
+
+    final String? status = json['status'] as String?;
+    final PlainStatus plain = switch (status) {
+      // The server needs three words for "nobody has picked this up yet"; the user needs
+      // one, and it is the same one an appointment awaiting its notary already shows.
+      'open' || 'pending' || 'quote_sent' => PlainStatus.waitingForNotary,
+      'rejected' || 'declined' || 'cancelled' => PlainStatus.cancelled,
+      // `approved` is handled above by the appointment it created. Anything else is a
+      // status this build does not know, which is exactly what `unknown` is for.
+      _ => PlainStatus.unknown,
+    };
+
+    final Object? title = json['title'];
+    return DocumentSummary(
+      id: id,
+      title: title is String && title.trim().isNotEmpty ? title.trim() : id,
+      status: plain,
+      updatedAt: _time(json['updatedAt']) ?? _time(json['createdAt']),
     );
   }
 

@@ -7970,3 +7970,38 @@ this one did not, and the second attempt reported success while changing nothing
 
 Proved by breaking it: restoring the `documentTypeIds` gate fails five tests, two of them
 the new ones that press the button.
+
+## WN-176 — Sent, stored, and shown nowhere
+
+The request sent. The Documents tab said **"No documents yet"** to a user who had just
+watched it go.
+
+`HttpDocumentSource` reads `/appointments` and `/quicksign`. `WN-174` moved submission to
+`/document-review-requests`, and a request becomes an appointment only when an ENP approves
+it — so between sending and being claimed, the document existed on the server and appeared
+in no list the app reads. Nothing failed. The screen was answering a question about two
+routes while the document sat in a third.
+
+**This is the third time in this flow that two correct halves did not meet.** `WN-170`: the
+upload stack was complete and nothing called it. `WN-175`: the send button was gated on a
+list the flow had stopped collecting. Now: the list reads every source except the one a new
+document lands in. Each half was internally consistent, each passed its own tests, and the
+seam between them was owned by nobody.
+
+**Mapped here rather than through the appointment mapper.** `DocumentReviewRequestStatusEnum`
+has `open` and `approved`, which no notarisation stage has; routing them through a mapper
+that does not know those words renders them `unknown` — "we don't know what is happening to
+your document" — for the two states that are least uncertain of all. `open`, `pending` and
+`quote_sent` all read as *waiting for a notary*, which is the same single word an appointment
+awaiting its notary already shows: the server needs three words for waiting, the user needs
+one.
+
+**An approved request is skipped**, because approving it creates the appointment
+`/appointments` already returns. Listing both would show one document twice, under two
+different statuses, which is worse than showing it once under the wrong one.
+
+**A failure in one source still does not lose the others.** That was already true of two and
+is now true of three: part of a list, honestly marked stale, beats none.
+
+Proved by breaking it: dropping the pool from the merge fails the test that pins it, and only
+that one.
