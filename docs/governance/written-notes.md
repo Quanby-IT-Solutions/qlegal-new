@@ -7740,3 +7740,50 @@ help entry, and a stated sixth route.
 **Proved by breaking it.** Removing the draft write fails the wiring test; removing the route
 fails it too. Those two assertions are the ones that would have caught the original defect,
 and they test the *joins* — which is precisely what unit tests of correct parts cannot see.
+
+## WN-171 — A development backend rewrote production credentials
+
+The Client pointed `DATABASE_URL` at the production database to work against the real
+userbase. Two things happened, and only one of them was the error they asked about.
+
+**`DevAdminBootstrapService` ran against production and reset two operator passwords.** It
+upserts `admin@qlegal.local` and `superadmin@qlegal.local`, and `password: passwordHash` is
+in its `onConflictDoUpdate` set — so the credentials of two pre-existing production accounts
+(created 2026-07-02) were overwritten with the values in a developer's local `.env`, and
+`emailMfaEnabled` set to false. Confirmed by reading the rows: `updated_at`
+2026-08-31T21:13, `created_at` 2026-07-02.
+
+**There was no guard at all.** The only mention of the environment was:
+
+```ts
+if (operatorAccounts.length === 0) {
+  if (env.NODE_ENV !== "production") { /* warn */ }
+  return
+}
+```
+
+`NODE_ENV` gated a *warning about absent passwords*, nothing else. If `DEV_*_PASSWORD` is
+set, it seeds — in any environment, against any database. Production was protected only by
+nobody setting those variables there: a convention, not a check.
+
+**The guard is now on the database, not the environment.** `NODE_ENV` cannot answer this
+question — it describes the *process*, and the incident is a development process reaching a
+production database. The connection string is the only thing that knows where the writes are
+going, so the service refuses unless the host is local and says so loudly when it refuses.
+
+**Two further findings, both from reading the database rather than assuming:**
+
+*The production database has no drizzle journal table.* Migrations have never been applied
+there through `drizzle-kit`, so `pnpm migrate` would attempt to replay the entire history
+against 670 live users. The pending `20260828120000_minimum_app_version.sql` must be applied
+as its two additive `ADD COLUMN IF NOT EXISTS` statements instead. **How schema changes reach
+that database is an open process question**, not just this one migration.
+
+*The 500s were that missing migration.* `maintenance_mode` lacks `minimum_ios_version`, the
+`MaintenanceGuard` reads it before nearly every route, so every guarded request failed. The
+repeated stack traces were one cause, not many.
+
+**The write was refused by tooling, and that was correct.** Applying the columns was blocked
+as a production schema change; the statements were handed to the Client to run instead. A
+development session should not be the thing that alters a production schema, even when the
+change is additive and the intent is right.
