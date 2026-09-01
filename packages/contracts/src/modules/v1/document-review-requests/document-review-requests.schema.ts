@@ -149,7 +149,7 @@ export const CreateDocumentReviewRequestSchema = z.object({
 			})
 		)
 		.min(1)
-		.max(10),
+		.max(100),
 	/** Optional ISO timestamps the client suggests (0–3 allowed) */
 	proposedSlots: z.array(z.string()).max(3).optional().default([]),
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
