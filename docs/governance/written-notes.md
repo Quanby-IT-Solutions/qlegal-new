@@ -7566,3 +7566,39 @@ A second thing this exposed: `LogRedaction` reduces an OAuth client id to `[reda
 diagnostic that prints one reports nothing useful. Print the *decision* — `configured=true` —
 not the credential. That is the redactor working as designed, and worth knowing before writing
 the next probe.
+
+## WN-167 — A build that is unconfigured should say so
+
+"I ran `flutter run` and still no Google button." The command was the defect, and nothing in
+the app could have told the user that.
+
+A bare `flutter run` compiles `AppConfig`'s built-in defaults: no Google client, and the
+template API host. `isGoogleSignInConfigured` is then false, so the control is not drawn —
+**correct behaviour, and indistinguishable from a bug.** `WN-089`'s rule ("never draw a
+control that cannot succeed") is right, and its cost is that a misconfigured build looks
+exactly like a working one with a missing feature.
+
+**This is normal Flutter, and deliberate.** `--dart-define-from-file` is the standard
+mechanism, and the alternative — bundling a `.env` as a Flutter asset — places the file
+verbatim inside the shipped `.ipa`/`.apk` where `unzip` reaches it. TS-08 forbids exactly
+that, which is why configuration is compiled in per environment rather than read at runtime.
+What was missing was not a mechanism but a **statement of which one was used**.
+
+So startup now reports it, in debug only, through `QDiagnostics`:
+
+```
+[config] env=development api=http://localhost:3080/api googleSignIn=off — if you expected it
+on, this build had no --dart-define-from-file; run: pnpm --filter @repo/mobile dev:mobile
+```
+
+It reports the **decision, not the credential** — `LogRedaction` reduces an OAuth client id to
+`[redacted]`, so printing one would have said nothing (`WN-166`). Checked against the redactor
+before being written, rather than after being disbelieved.
+
+**Proved by running the failing command**: `flutter run` with no defines, and the line appears
+naming its own remedy.
+
+`.vscode/launch.json` now carries development, staging and profile entries, so pressing Run
+cannot produce a differently-configured app from `pnpm dev:mobile`. The profile entry is also
+the only honest way to judge animation smoothness on Android — `WN-160` records that the iOS
+simulator refuses profile mode entirely.

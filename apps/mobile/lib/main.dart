@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
@@ -37,6 +38,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// device that has already answered the dialog never shows it again.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // **What this build was actually configured with** (`WN-167`).
+  //
+  // `flutter run` on its own compiles the defaults in `AppConfig`: no Google client, and the
+  // template API host. Nothing says so — `isGoogleSignInConfigured` is false, so the control
+  // simply is not drawn, which is correct behaviour and indistinguishable from a bug. That
+  // cost a round trip of "the button is missing" when the button was fine and the command
+  // was missing `--dart-define-from-file`.
+  //
+  // Debug builds only, through `QDiagnostics`, so it cannot reach a release log (SEC-03).
+  // It reports the *decision*, not the credential: `LogRedaction` reduces an OAuth client id
+  // to `[redacted]`, so printing one would say nothing (`WN-166`).
+  QDiagnostics.debugPrint(
+    '[config] env=${AppConfig.environment} api=${AppConfig.apiBaseUrl} '
+    'googleSignIn=${AppConfig.isGoogleSignInConfigured ? 'on' : 'off'}'
+    '${AppConfig.isGoogleSignInConfigured ? '' : ' — if you expected it on, this build had no '
+              '--dart-define-from-file; run: pnpm --filter @repo/mobile dev:mobile'}',
+  );
 
   // Initialize services in parallel for faster startup
   final results = await Future.wait([
