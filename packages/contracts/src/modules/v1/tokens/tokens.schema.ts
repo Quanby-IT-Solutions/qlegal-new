@@ -117,6 +117,8 @@ export const CreateTokenPurchaseInputSchema = z.object({
 			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
 		}),
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Required on an ENP's first Qredit purchase — confirms they read the QLegal Supplement PDF. */
+	acknowledgedSupplement: z.literal(true).optional(),
 })
 
 export const CreateTokenPurchaseResultSchema = z.object({

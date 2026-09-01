@@ -1101,6 +1101,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	/** ENP certification course (read-through modules) marked complete. */
 	courseCompletedAt: t.timestamp("course_completed_at"),
+	/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
+	tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))

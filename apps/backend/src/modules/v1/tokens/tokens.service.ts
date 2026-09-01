@@ -82,6 +82,7 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
+import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
@@ -317,13 +318,18 @@ export class TokensService {
 
 	async createPurchase(
 		ctx: QlegalSessionContext | null,
-		input: { amountPhp: number; paymentOptionCode?: string }
+		input: { amountPhp: number; paymentOptionCode?: string; acknowledgedSupplement?: true }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		await assertFirmEnpCannotSelfPurchase(ctx.userId)
 
 		await assertTokenPurchaseModuleEnabled()
+
+		await assertAndRecordTokenPurchaseSupplementAcknowledgement(
+			ctx.userId,
+			input.acknowledgedSupplement
+		)
 
 		const amountPhp = Math.floor(input.amountPhp)
 		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {

@@ -38,7 +38,7 @@ describe("AttestationTemplateEditorDialog", () => {
 			/>
 		)
 
-		expect(screen.getByText("Jurat attestation text")).toBeInTheDocument()
+		expect(screen.getByText("Jurat attestation template")).toBeInTheDocument()
 		expect(screen.getByText("Hybrid")).toBeInTheDocument()
 		expect(screen.getAllByText("Principal").length).toBeGreaterThan(1)
 		expect(screen.getAllByText("Pre-signed document").length).toBeGreaterThan(1)

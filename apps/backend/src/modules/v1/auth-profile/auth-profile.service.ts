@@ -67,6 +67,7 @@ import {
 	firmSubOrgIdForOwner,
 	loadFirmBranding,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -678,6 +679,10 @@ export class AuthProfileService {
 			isPaymentsModuleEnabled(),
 		])
 		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
+		const requiresTokenPurchaseSupplementAcknowledgement =
+			enpRow && !tokenGrantFromSubOrg
+				? await enpRequiresTokenPurchaseSupplementAcknowledgement(userId)
+				: false
 		const brandingOrgId =
 			role === "sub_org_admin"
 				? await firmSubOrgIdForOwner(userId)
@@ -734,6 +739,7 @@ export class AuthProfileService {
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
+				requiresTokenPurchaseSupplementAcknowledgement,
 				firmBranding,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),

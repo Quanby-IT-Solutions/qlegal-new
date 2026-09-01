@@ -773,7 +773,7 @@ export class IenAttestationService {
 		if (text) return text
 
 		throw new ORPCError("BAD_REQUEST", {
-			message: `No notarial attestation text is configured for role ${args.role}`,
+			message: `No attestation template is configured for role ${args.role}`,
 		})
 	}
 
