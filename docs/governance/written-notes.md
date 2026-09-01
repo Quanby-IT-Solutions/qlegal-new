@@ -7478,3 +7478,45 @@ deliberately, noted so it is not mistaken for an oversight.
 Verified as before: `aapt2` reports the APK package as `com.quanbyit.qlegal`, the built
 `Runner.app` reports the same `CFBundleIdentifier`, and the interim `ph.qlegal.app` install
 was removed by its own id before the new one was installed and launched.
+
+## WN-165 — BEN-7 wired, and the project moved with it
+
+DevOps delivered the iOS client from project `530689628523`, then the web client and secret
+from the same project. That settles `WN-164`'s open question: the Google project **is**
+migrating, so the old `364893056857` web client is retired rather than the new clients being
+recreated beside it.
+
+**Four places, and each is necessary alone:**
+
+| | Value | Where |
+| --- | --- | --- |
+| Backend audience | web client + secret | `apps/backend/.env` — untracked, never committed |
+| Mobile `serverClientId` | web client | `config/dev.json` |
+| Mobile iOS client | iOS client | `config/dev.json` |
+| iOS return address | **reversed** iOS client | `ios/Runner/Info.plist` |
+
+**The fourth is the one that gets forgotten, and it fails silently.** `Info.plist` is read by
+the platform before any Dart runs, so `GOOGLE_IOS_CLIENT_ID` being set is necessary and not
+sufficient — `AppConfig` has said so in a doc comment since WIR-26 and nothing enforced it.
+Set the dart-define without the scheme and the sheet opens, the user signs in, and nothing
+comes back: a hang, not an error, with no build failure anywhere. There is now a test that
+reads both files and compares, and a second that fails on a *stale* scheme — a reversed id
+left behind for a client the build no longer uses. Proved by drifting the scheme: both fail.
+
+**The secret never enters the repository.** `apps/backend/.env` is gitignored and was checked
+against the whole history rather than assumed — `git log --all -- apps/backend/.env` is empty.
+`WN-164`'s companion commit ignores the console's download filenames by shape, because the
+plist and the secret-bearing JSON are told apart only by opening them.
+
+**Dev only, deliberately.** `staging.json` and `production.json` keep empty Google ids, so
+`isGoogleSignInConfigured` leaves the control undrawn there rather than offering a button
+backed by a development OAuth client. They need their own clients, or an explicit decision to
+reuse this one.
+
+**A second iOS environment needs its scheme added to the array, not substituted.** The URL
+scheme is a build-time file rather than a dart-define, so per-environment iOS clients cannot
+be varied the way every other value here can — recorded in the plist beside the entry.
+
+Verified on the device rather than in the source: built with `--dart-define-from-file`, and
+the *installed* `Runner.app` carries the reversed scheme. Every earlier build in this session
+used the defaults, which is why the control had been correctly invisible until now.

@@ -113,5 +113,28 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- WIR-26 / BEN-7 — where Google's sign-in sheet comes back to.
+
+	     The reversed iOS OAuth client id, which is what the browser redirects to when the
+	     user finishes. Without it the sheet opens, the user signs in, and nothing returns:
+	     a hang rather than an error.
+
+	     Hardcoded rather than a dart-define because Info.plist is read by the platform
+	     before any Dart runs, so `GOOGLE_IOS_CLIENT_ID` being set is necessary and not
+	     sufficient — the two have to be changed together. A second environment with its own
+	     iOS client needs its scheme added to this array, not a replacement.
+
+	     Project 530689628523 (`WN-165`). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.530689628523-14m0hu2cen8k1kndo4k6r8h9oahdiqor</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
