@@ -8381,3 +8381,32 @@ provider configured, which is DevOps'.
 
 Proved by breaking it: removing the simulate short-circuit fails the test that pins it, and
 only that one.
+
+## WN-188 — A cancelled document was filed under "Completed"
+
+The screenshot showed `Test.docx` sitting under **Completed**, and its own status line read
+**Cancelled**. The row was right. The heading above it was not.
+
+Annex A-2 screen 10 names two sections, "In Progress" and "Completed", and the list divides
+documents on one question: is this still moving? That question has three answers the annex
+never separates — notarised, expired, cancelled — and all three fall into the second section.
+The annex's word is correct for the case the annex drew; the application put two further cases
+underneath it.
+
+**Why this is not a wording preference.** "Completed" is what a user checks to confirm their
+document went through. A deed that was cancelled did not, and a heading claiming otherwise is
+wrong in the direction that costs the user something. The section is now **"Finished"**, which
+is true of all three end states and claims success for none of them.
+
+**It is a deviation from approved copy, so it is recorded as one.** `DES-34` sets it out with
+the two alternatives — leave the annex's word, or add a third section — and says plainly that
+the Client has to confirm it. If Annex A-2's wording is contractual rather than descriptive,
+the answer is a third section, and that is a larger change to an approved screen than one word.
+I have not made that call on the Client's behalf; I have made the list stop lying in the
+meantime.
+
+**What I did not change.** The two-section structure, the ordering, and the per-row status line
+that carries the actual outcome. Meaning still rides on more than the heading (SF-07).
+
+Proved by breaking it: putting "Completed" back fails `DOC2-T09` and the section-order
+assertion in `DOC2-T02`, and nothing else.

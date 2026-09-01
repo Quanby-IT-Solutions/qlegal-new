@@ -2388,10 +2388,10 @@ abstract class AppL10n {
   /// **'In Progress'**
   String get docListSectionInProgress;
 
-  /// DOC-2 — section heading, verbatim from Annex A-2 screen 10.
+  /// DOC-2 — section heading. Annex A-2 screen 10 says Completed; this section also holds cancelled and expired documents, and calling those completed tells the user their notarisation went through when it did not. Recorded as a deviation in docs/governance/decisions/DES-34-finished-section.md (WN-188).
   ///
   /// In en, this message translates to:
-  /// **'Completed'**
+  /// **'Finished'**
   String get docListSectionCompleted;
 
   /// DOC-2 — the document's reference, verbatim from Annex A-2 screen 10. Shown because it is what a support agent will ask for.

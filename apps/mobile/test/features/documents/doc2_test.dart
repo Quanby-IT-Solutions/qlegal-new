@@ -336,10 +336,37 @@ void main() {
       );
       await tester.pump();
 
+      // "Finished", not "Completed" (`DES-34`, `WN-188`): the section also holds cancelled
+      // and expired documents, and calling those completed tells the user their
+      // notarisation went through when it did not.
       expect(
         tester.getTopLeft(find.text('In Progress')).dy,
-        lessThan(tester.getTopLeft(find.text('Completed')).dy),
+        lessThan(tester.getTopLeft(find.text('Finished')).dy),
       );
+    });
+  });
+
+  group('DOC2-T09 — a cancelled document is not called completed (`DES-34`)', () {
+    test('the heading covers every end state it actually holds', () async {
+      // The row's own status line still carries the specific outcome; the heading must not
+      // contradict it. Observed on a device: a declined request listed as
+      // "Completed · Cancelled" (`WN-188`).
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      expect(l10n.docListSectionCompleted, 'Finished');
+      expect(
+        l10n.docListSectionCompleted,
+        isNot('Completed'),
+        reason:
+            'a legal instrument that was cancelled did not complete, and "Completed" is '
+            'what a user checks to confirm it went through',
+      );
+      for (final PlainStatus status in <PlainStatus>[
+        PlainStatus.notarized,
+        PlainStatus.expired,
+        PlainStatus.cancelled,
+      ]) {
+        expect(status.isFinished, isTrue, reason: status.name);
+      }
     });
   });
 

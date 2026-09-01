@@ -1335,7 +1335,7 @@ class AppL10nEn extends AppL10n {
   String get docListSectionInProgress => 'In Progress';
 
   @override
-  String get docListSectionCompleted => 'Completed';
+  String get docListSectionCompleted => 'Finished';
 
   @override
   String docListReference(String reference) {
@@ -4541,7 +4541,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get docListSectionInProgress => '«Îñ Přôğřéšš ng ang»';
 
   @override
-  String get docListSectionCompleted => '«Çômpļéţéð ng ang»';
+  String get docListSectionCompleted => '«Fîñîšĥéð ng ang»';
 
   @override
   String docListReference(String reference) {
