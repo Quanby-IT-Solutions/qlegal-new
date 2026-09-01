@@ -7520,3 +7520,49 @@ be varied the way every other value here can — recorded in the plist beside th
 Verified on the device rather than in the source: built with `--dart-define-from-file`, and
 the *installed* `Runner.app` carries the reversed scheme. Every earlier build in this session
 used the defaults, which is why the control had been correctly invisible until now.
+
+## WN-166 — A build that reported success and shipped the previous configuration
+
+Reported as "the Google button is missing on iOS". The button was correct, the gate was
+correct, and the configuration was correct. **The binary was not.**
+
+`flutter build ios --simulator --debug --dart-define-from-file=config/dev.json` exited 0 and
+produced an app containing none of the values in that file. Flutter's incremental build did
+not invalidate on a **dart-define change alone**: the previous build in this session had run
+without defines, and its kernel was reused. Every signal available said the build had worked
+— exit code, the flag on the command line, the file on disk.
+
+**Nothing in the toolchain reports this.** A stale kernel is not a warning; it is a
+successful build of the wrong inputs. `WN-165` was written and committed on the strength of
+that build, so the note claimed a wiring that was not in the binary it described.
+
+**The check that found it was a control, not the search itself.** Grepping the bundle for the
+client id returned nothing, which looked like proof of absence — but grepping for a value
+known to be present (`10.0.2.2`, the compiled-in default) *also* returned nothing. The search
+method was broken, not the build. Only after locating the kernel at
+`Frameworks/App.framework/flutter_assets/kernel_blob.bin` did the control pass and the real
+absence become visible. **A search that finds nothing has proved nothing until a known-present
+value proves the search works.**
+
+Confirmed by building the same config with one distinctive value changed: the probe value and
+both Google ids all appeared, because changing a *value already read by code* invalidated what
+a new define alone had not.
+
+**The rule.** After changing only `config/*.json`, do not trust an incremental build. Force it
+through — touch a source file or `flutter clean` — and verify against the kernel rather than
+the command line:
+
+```
+grep -a "<expected value>" build/ios/iphonesimulator/Runner.app/Frameworks/App.framework/flutter_assets/kernel_blob.bin
+grep -a "<expected value>" <(unzip -p build/app/outputs/flutter-apk/app-debug.apk assets/flutter_assets/kernel_blob.bin)
+```
+
+**Verified at runtime, finally, rather than by inspection.** A temporary probe in `main.dart`
+reported `isIOS=true configured=true` through `flutter run`, and a simulator screenshot shows
+"Continue with Google" on the onboarding email screen. The probe was removed and `main.dart`
+restored byte-identically — `git diff` on it is empty.
+
+A second thing this exposed: `LogRedaction` reduces an OAuth client id to `[redacted]`, so a
+diagnostic that prints one reports nothing useful. Print the *decision* — `configured=true` —
+not the credential. That is the redactor working as designed, and worth knowing before writing
+the next probe.
