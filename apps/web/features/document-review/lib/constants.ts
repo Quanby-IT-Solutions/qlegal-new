@@ -47,7 +47,6 @@ export const REVIEW_SESSION_MODES = [
 	// },
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
-export const MAX_DOCUMENT_FILES = 10
 export const MAX_PROPOSED_SLOTS = 3
 
 export function formatBytes(bytes: number): string {

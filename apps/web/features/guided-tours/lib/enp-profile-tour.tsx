@@ -158,7 +158,7 @@ export const enpProfileTour: Tour = {
 		{
 			...sectionStepOptions,
 			icon: tourIcon.document,
-			title: "Attestation text",
+			title: "Attestation template",
 			content:
 				"Manage the checkbox statements shown during notarial signing. Use the session tabs and act cards to edit the exact statement for each scenario.",
 			selector: `#${tourAnchors.profileAttestationText}`,

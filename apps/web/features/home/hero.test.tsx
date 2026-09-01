@@ -7,6 +7,10 @@ vi.mock("@/features/home/components/hero-visual-stage", () => ({
 	HeroVisualStage: () => <div data-testid="hero-visual-stage" />,
 }))
 
+vi.mock("@/features/document-review/components/upload-document-dialog", () => ({
+	UploadDocumentDialog: () => null,
+}))
+
 describe("Hero", () => {
 	it("keeps first-viewport headline and primary CTA server-visible", () => {
 		render(<Hero />)

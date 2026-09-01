@@ -13,6 +13,26 @@ const partners = [
 		url: "https://notario.ph/",
 		logo: "/partners/notarioph-logo-clean.png",
 	},
+	{
+		name: "JuanPay",
+		url: "https://juanpay.com.ph/",
+		logo: "/partners/juanpay-logo-clean.png",
+	},
+	{
+		name: "AltPayNet",
+		url: "https://altpaynet.com/",
+		logo: "/partners/altpaynet-logo-clean.png",
+	},
+	{
+		name: "DocOnChain",
+		url: "https://doconchain.com/home",
+		logo: "/partners/doconchain-logo-clean.png",
+	},
+	{
+		name: "HyperVerge",
+		url: "https://hyperverge.co/us/",
+		logo: "/partners/hyperverge-logo-clean.png",
+	},
 ]
 
 function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {

@@ -1,45 +1,147 @@
 "use client"
 
-import {
-	Calendar03Icon,
-	CheckmarkBadge01Icon,
-	File02Icon,
-	SignatureIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import * as React from "react"
+import Image from "next/image"
 
+import { HowItWorksLottie } from "@/features/home/components/how-it-works-lottie"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
  * Four steps, mirroring the client workflow described in the FAQ.
  * CTA lives in pricing / final CTA — this section is the product story only.
  */
-const steps = [
+type HowItWorksStep = {
+	title: string
+	lottieSrc: string | null
+	imageSrc: string | null
+	imageAlt: string | null
+	items: readonly string[]
+}
+
+const steps: HowItWorksStep[] = [
 	{
-		icon: File02Icon,
-		title: "Upload Your Document",
-		description:
-			"Upload your signed or unsigned document. Select if In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN). Select the type of document for notarization. Click submit and an available Electronic Notary Public will review the document and provide you a quote.",
+		title: "Upload Document",
+		lottieSrc: "/home/lottie/upload_a_document_2.json",
+		imageSrc: null,
+		imageAlt: null,
+		items: [
+			"Upload Signed or Unsigned Document",
+			"Select In Person (IEN) or Remote (REN) Notarization",
+			"Select Type of Notarial Document",
+			"Submit for Online ENP Review",
+		],
 	},
 	{
-		icon: Calendar03Icon,
-		title: "Review and Pay",
-		description:
-			"Review the quotation provided by the Electronic Notary Public. If you have any questions, send a message to the Electronic Notary Public. Once you are satisfied with the quoted fees, accept the quotation and proceed to payment. Fund your transaction by cash or online payment options.",
+		title: "Review & Pay",
+		lottieSrc: "/home/lottie/review_and_pay.json",
+		imageSrc: null,
+		imageAlt: null,
+		items: ["Review ENP Quote", "Pay Online or in Cash"],
 	},
 	{
-		icon: SignatureIcon,
-		title: "Verify and Sign",
-		description:
-			"Once your payment is confirmed, complete the identity verification process including eKTC and a liveness check. After verification, you'll recieve a link to sign the designated fields during your In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN) session. Before signing, ensure you have read, understood and agree to the contents of the document.",
+		title: "Verify & Sign",
+		lottieSrc: "/home/lottie/review_and_sign.json",
+		imageSrc: null,
+		imageAlt: null,
+		items: [
+			"Liveness and KYC Verification",
+			"Cross checking of location",
+			"Document Contents Acknowledgement",
+			"Sign the Document",
+		],
 	},
 	{
-		icon: CheckmarkBadge01Icon,
-		title: "Recieve Your Notarized Document",
-		description:
-			"After your document has been signed and your identity verified, the Electronic Notary Public will complete the notarization. The notarized document will be securely sync to the SCP registry. once notarization is complete, you can download your notarized document anytime from your account.",
+		title: "Notarize Complete",
+		lottieSrc: null,
+		imageSrc: "/home/gold_seal/qlegal_gold_seal.png",
+		imageAlt: "QLegal gold seal",
+		items: ["Notarization Complete", "View and Download"],
 	},
 ]
+
+function HowItWorksStepCard({
+	step,
+	index,
+}: {
+	step: HowItWorksStep
+	index: number
+}) {
+	const [hovered, setHovered] = React.useState(false)
+	const [toggled, setToggled] = React.useState(false)
+	const playing = hovered || toggled
+	const hasLottie = Boolean(step.lottieSrc)
+	const hasMedia = hasLottie || Boolean(step.imageSrc)
+
+	return (
+		<MotionEffect
+			inView
+			fade
+			slide={{ direction: "up", offset: 20 }}
+			delay={index * 0.06}
+			transition={{ duration: 0.45 }}
+			className="group bg-background/80 hover:border-primary/30 hover:shadow-primary/10 w-full rounded-lg border p-6 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-7"
+			onMouseEnter={() => setHovered(true)}
+			onMouseLeave={() => setHovered(false)}
+			onFocus={() => setHovered(true)}
+			onBlur={() => setHovered(false)}
+		>
+			<div
+				className={`flex w-full flex-col text-left ${hasLottie ? "cursor-pointer" : ""}`}
+				role={hasLottie ? "button" : undefined}
+				tabIndex={hasLottie ? 0 : undefined}
+				aria-pressed={hasLottie ? toggled : undefined}
+				aria-label={
+					hasLottie
+						? `${step.title}. ${playing ? "Animation playing" : "Play animation"}`
+						: undefined
+				}
+				onClick={() => {
+					if (!hasLottie) return
+					setToggled(current => !current)
+				}}
+				onKeyDown={event => {
+					if (!hasLottie) return
+					if (event.key !== "Enter" && event.key !== " ") return
+					event.preventDefault()
+					setToggled(current => !current)
+				}}
+			>
+				<div className="mb-5 flex items-start gap-3">
+					<span
+						className="text-muted-foreground/40 group-hover:text-primary/45 text-3xl font-bold tabular-nums transition-colors duration-300"
+						aria-hidden
+					>
+						{index + 1}
+					</span>
+					{hasMedia ? (
+						<div className="ml-auto flex size-24 shrink-0 items-center justify-center sm:size-28 lg:size-32">
+							{step.lottieSrc ? (
+								<HowItWorksLottie src={step.lottieSrc} playing={playing} />
+							) : step.imageSrc ? (
+								<Image
+									src={step.imageSrc}
+									alt={step.imageAlt ?? ""}
+									width={128}
+									height={128}
+									className="size-full object-contain"
+								/>
+							) : null}
+						</div>
+					) : null}
+				</div>
+				<h3 className="text-lg font-semibold">{step.title}</h3>
+				<ul className="text-muted-foreground mt-2 space-y-2 text-sm leading-relaxed">
+					{step.items.map(item => (
+						<li key={item} className="flex gap-2 text-left">
+							<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" aria-hidden />
+							<span>{item}</span>
+						</li>
+					))}
+				</ul>
+			</div>
+		</MotionEffect>
+	)
+}
 
 export function HowItWorks() {
 	return (
@@ -68,35 +170,7 @@ export function HowItWorks() {
 				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
 					{steps.map((step, index) => (
 						<li key={step.title} className="flex">
-							<MotionEffect
-								inView
-								fade
-								slide={{ direction: "up", offset: 20 }}
-								delay={index * 0.06}
-								transition={{ duration: 0.45 }}
-								className="group bg-background/80 hover:border-primary/30 hover:shadow-primary/10 w-full rounded-lg border p-6 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
-							>
-								<div className="mb-5 flex items-center gap-3">
-									<div className="bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-11 items-center justify-center rounded-lg transition-colors duration-300">
-										<HugeiconsIcon
-											icon={step.icon}
-											strokeWidth={2}
-											className="size-5 transition-transform duration-300 group-hover:scale-110"
-											aria-hidden
-										/>
-									</div>
-									<span
-										className="text-muted-foreground/40 group-hover:text-primary/45 text-3xl font-bold tabular-nums transition-colors duration-300"
-										aria-hidden
-									>
-										{index + 1}
-									</span>
-								</div>
-								<h3 className="text-lg font-semibold">{step.title}</h3>
-								<p className="text-muted-foreground mt-2 text-justify text-sm leading-relaxed">
-									{step.description}
-								</p>
-							</MotionEffect>
+							<HowItWorksStepCard step={step} index={index} />
 						</li>
 					))}
 				</ol>
