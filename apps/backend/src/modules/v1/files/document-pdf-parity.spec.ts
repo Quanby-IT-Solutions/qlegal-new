@@ -80,7 +80,16 @@ describe("WIR-12 — a Word document is stored as a PDF, whichever client sent i
 		it("a failed conversion stores the original rather than refusing the upload", () => {
 			// A valid document reaching the notary as a .docx — which the bucket accepts —
 			// beats refusing a file that is perfectly good.
-			expect(service).toMatch(/} catch \{\s*return file\s*\}/)
+			expect(service).toMatch(/} catch \(error: unknown\) \{[\s\S]*?return file\s*\}/)
+		})
+
+		it("it says so, whichever way it goes", () => {
+			// A conversion that succeeds silently and one that fails silently look identical
+			// from outside, and "why is the notary looking at a .docx?" then has no answer
+			// anywhere (`WN-177`).
+			expect(service).toContain("Converted ${file.mimetype} to application/pdf")
+			expect(service).toContain("Storing ${file.mimetype} unconverted")
+			expect(service).toContain("DOCUMENT_CONVERTER_URL is not set")
 		})
 	})
 

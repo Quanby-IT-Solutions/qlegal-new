@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	Inject,
+	Injectable,
+	Logger,
+	NotFoundException,
+} from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { readFile, stat, unlink, writeFile } from "node:fs/promises"
@@ -128,6 +134,8 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 
 @Injectable()
 export class FilesService {
+	private readonly log = new Logger(FilesService.name)
+
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
 		private readonly storage: FileStorageAdapter
@@ -327,10 +335,16 @@ export class FilesService {
 		// and validates this variable at boot, so a malformed URL fails fast; this is the
 		// same value, read where a unit test can still reach the file.
 		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) {
+			this.log.log(
+				`Storing ${file.mimetype} unconverted: DOCUMENT_CONVERTER_URL is not set`
+			)
+		}
 		if (!converter) return file
 
 		try {
 			const source = await readFile(file.path)
+			const started = Date.now()
 			const form = new FormData()
 			form.append(
 				"files",
@@ -351,6 +365,14 @@ export class FilesService {
 			// `uploadMultipart` unlinks the path it is given, which is now the PDF — so the
 			// source is removed here or it accumulates in the temp directory.
 			await unlink(file.path).catch(() => undefined)
+			// **Says so, both ways** (`WN-177`). A conversion that succeeds silently and one
+			// that fails silently look identical from outside, and "why is the notary
+			// looking at a .docx?" is then a question with no answer anywhere. The mime is
+			// the one fact that settles it.
+			this.log.log(
+				`Converted ${file.mimetype} to application/pdf in ${Date.now() - started}ms ` +
+					`(${source.length} -> ${pdf.length} bytes)`
+			)
 			return {
 				...file,
 				path: tmpPath,
@@ -358,7 +380,12 @@ export class FilesService {
 				size: pdf.length,
 				originalname: file.originalname.replace(/\.docx?$/i, "") + ".pdf",
 			} as Express.Multer.File
-		} catch {
+		} catch (error: unknown) {
+			// Still stored, still not fatal — but no longer invisible.
+			this.log.warn(
+				`Storing ${file.mimetype} unconverted: ` +
+					`${error instanceof Error ? error.message : String(error)}`
+			)
 			return file
 		}
 	}

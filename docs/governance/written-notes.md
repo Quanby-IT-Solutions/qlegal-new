@@ -8005,3 +8005,30 @@ is now true of three: part of a list, honestly marked stale, beats none.
 
 Proved by breaking it: dropping the pool from the merge fails the test that pins it, and only
 that one.
+
+## WN-177 — The conversion never said whether it happened
+
+Asked where to see that a Word document had been converted. The honest answer was: nowhere.
+`asPdfIfWord` returned a PDF or returned the original, and logged neither. A conversion that
+succeeded silently and one that failed silently were indistinguishable from outside, so
+*"why is the notary looking at a `.docx`?"* had no answer anywhere in the system.
+
+That is the same shape as `WN-168`'s five swallowed catch blocks, arriving one commit after
+it. The rule is worth stating plainly: **a branch that changes what gets stored must say
+which branch it took.**
+
+Three lines now, each a different fact:
+
+* converted — with the elapsed time and both sizes, so a slow converter is visible before it
+  is a timeout;
+* could not convert — the error, at `warn`, while still storing the original, because a
+  valid document reaching the notary beats refusing it;
+* not configured — at `log`, because that is a deployment decision rather than a fault, and
+  logging it as one would train people to ignore it.
+
+The stored `file_objects.mime` is the fact that settles it either way; the logs say *why* it
+is what it is.
+
+The spec that pinned the old `catch { return file }` shape was matching syntax rather than
+behaviour, so adding a log line broke it while changing nothing it was there to protect. It
+now asserts the original is still returned **and** that both branches announce themselves.
