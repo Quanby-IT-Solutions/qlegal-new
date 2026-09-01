@@ -138,7 +138,33 @@ class AppConfig {
   /// **The control is not drawn when this is false.** A sign-in button that cannot work is
   /// the defect `WN-089` removed from this very screen; an unconfigured build simply does
   /// not offer the option.
-  static bool get isGoogleSignInConfigured => googleServerClientId.isNotEmpty;
+  ///
+  /// **Apple platforms need their own client, so they are asked for more** (`WN-162`).
+  /// Testing the server id alone was true on every platform, but iOS mints its id token
+  /// with the *iOS* client and cannot fall back to the web one — so a build carrying only
+  /// the server id drew the button, opened the sheet and failed. That is WN-089's defect
+  /// again, reintroduced by a condition that was right for Android and assumed for iOS.
+  static bool get isGoogleSignInConfigured => isGoogleSignInConfiguredFor(
+    serverClientId: googleServerClientId,
+    iosClientId: googleIosClientId,
+    // macOS shares the Darwin client, and `Platform` is already how `apiBaseUrl` decides.
+    isApplePlatform: Platform.isIOS || Platform.isMacOS,
+  );
+
+  /// The decision above, with its inputs passed in.
+  ///
+  /// Separated because the getter reads `String.fromEnvironment`, which is fixed at compile
+  /// time and therefore cannot be varied by a test. A rule nothing can exercise is a rule
+  /// nobody has checked — this one is checked in all four combinations.
+  static bool isGoogleSignInConfiguredFor({
+    required String serverClientId,
+    required String iosClientId,
+    required bool isApplePlatform,
+  }) {
+    if (serverClientId.isEmpty) return false;
+    if (isApplePlatform) return iosClientId.isNotEmpty;
+    return true;
+  }
 
   static bool get isProduction => environment == 'production';
   static bool get isDevelopment => environment == 'development';

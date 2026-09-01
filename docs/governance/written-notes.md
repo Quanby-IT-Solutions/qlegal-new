@@ -7352,3 +7352,30 @@ existing shell tests still describe the thing they were written about.
 fails the backward test alone; swapping the `Stack` for an `IndexedStack` — the version that
 does *not* keep branches alive — fails four. Restored, green, and the app launches with no
 Flutter exception in the device log.
+
+## WN-162 — A gate that was right for Android and assumed for iOS
+
+`WN-089` removed a Google sign-in button that could not work. This is the same defect,
+reintroduced by the condition written to prevent it.
+
+`isGoogleSignInConfigured` tested the **web** client id alone, which is correct on Android:
+the app passes it as `serverClientId`, and Android's own OAuth client authorises the
+package-and-certificate pair without ever being read by the app. On iOS it is not correct.
+iOS mints its id token with the **iOS** client and cannot fall back to the web one, so a
+build carrying only the server id drew the button, opened the sheet and failed.
+
+`config/dev.json` carries a server id and an empty iOS id, and `Info.plist` has no
+`CFBundleURLTypes` block at all — so this was live on every iOS development build, not
+hypothetical. It was found while answering a question about the OAuth registration forms,
+which is worth recording: nobody was looking for it.
+
+**The decision is now a function with its inputs passed in.** The getter reads
+`String.fromEnvironment`, which is fixed at compile time and therefore cannot be varied by a
+test — so the original rule was unexercisable, which is the reason a wrong one survived. All
+four combinations are asserted now, plus that the live getter still agrees with the rule.
+
+Proved by breaking it: deleting the Apple-platform clause fails the iOS test alone.
+
+`docs/governance/ben-7-oauth-client-request.md` is the handover for whoever creates the
+clients. Its first section is the blocker — the identifier is still `com.example.mobile`, a
+reserved namespace both stores reject, and both OAuth clients bind to it permanently.
