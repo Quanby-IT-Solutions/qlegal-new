@@ -86,6 +86,9 @@ class BookingQuote {
     required this.isPaymentRequired,
     required this.totalFeePhp,
     required this.isPaid,
+    this.notes,
+    this.offeredSlots = const <DateTime>[],
+    this.isVideoMeeting = false,
     this.breakdown,
     this.status,
   });
@@ -97,6 +100,23 @@ class BookingQuote {
 
   /// Null when the server sent no itemisation — the total is then shown alone rather than
   /// beside a breakdown that does not explain it (FR-REQ-05).
+  /// What the notary said alongside the price (`quoteNotes`).
+  final String? notes;
+
+  /// Times the notary offered (`quoteProposedSlots`).
+  ///
+  /// **When this is not empty the user must pick one.** `resolveAcceptedQuoteSlot` refuses
+  /// an acceptance whose `selectedSlot` is not among them, so an accept sent without one is
+  /// a `BAD_REQUEST` the user cannot act on (`WN-180`). The web client refuses it on the
+  /// client for the same reason.
+  final List<DateTime> offeredSlots;
+
+  /// Whether the session happens over video, which decides what happens next.
+  final bool isVideoMeeting;
+
+  /// Whether accepting needs a time chosen first.
+  bool get requiresSlot => offeredSlots.isNotEmpty;
+
   final FeeBreakdown? breakdown;
 
   final String? status;
@@ -205,7 +225,10 @@ abstract interface class RequestClient {
   Future<BookingQuote?> reviewQuote(String requestId);
 
   /// Accepts it. Payment is deliberately not part of this (`WN-179`).
-  Future<void> acceptReviewQuote(String requestId);
+  ///
+  /// [selectedSlot] is required when the quote offered times — see
+  /// [BookingQuote.requiresSlot].
+  Future<void> acceptReviewQuote(String requestId, {DateTime? selectedSlot});
 
   /// Declines it, with the reason the contract requires (1–2000 characters).
   Future<void> declineReviewQuote(String requestId, {required String reason});
@@ -272,6 +295,8 @@ class HttpRequestClient implements RequestClient {
     // is simply still reading.
     if (body['quoteSentAt'] is! String) return null;
     final Object? total = body['quoteTotalPhp'];
+    final Object? slots = body['quoteProposedSlots'];
+    final Object? mode = body['sessionMode'];
     return BookingQuote(
       appointmentId: requestId,
       // Accepting is its own request and carries no payment (`WN-179`).
@@ -279,12 +304,35 @@ class HttpRequestClient implements RequestClient {
       totalFeePhp: total is num ? total.toInt() : 0,
       isPaid: false,
       status: body['status'] as String?,
+      notes: body['quoteNotes'] as String?,
+      offeredSlots: <DateTime>[
+        if (slots is List)
+          for (final Object? slot in slots)
+            if (slot is String)
+              if (DateTime.tryParse(slot) case final DateTime at) at,
+      ],
+      // `remote` and `hybrid` both meet over video; `in_person` does not. The distinction
+      // decides what the user is told to do next, which is the one thing they need from
+      // this screen after they have agreed to the price.
+      isVideoMeeting: mode == 'remote' || mode == 'hybrid',
     );
   }
 
   @override
-  Future<void> acceptReviewQuote(String requestId) async {
-    await _dio.post<Object?>(acceptReviewQuoteEndpoint(requestId));
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async {
+    await _dio.post<Object?>(
+      acceptReviewQuoteEndpoint(requestId),
+      data: <String, Object?>{
+        // Sent only when there is one to send: the server resolves the time itself when no
+        // slots were offered, and an unexpected key is a validation error rather than a
+        // helpful hint.
+        if (selectedSlot != null)
+          'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+      },
+    );
   }
 
   @override
@@ -525,8 +573,10 @@ class UnavailableRequestClient implements RequestClient {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<void> acceptReviewQuote(String requestId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<void> declineReviewQuote(

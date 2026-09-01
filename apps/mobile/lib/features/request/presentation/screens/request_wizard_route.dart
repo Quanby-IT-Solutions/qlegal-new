@@ -344,7 +344,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
           quote: value,
           isBusy: _isBusy,
           isAccepted: _isAccepted,
-          onAccept: _accept,
+          onAccept: (DateTime? slot) => _accept(slot),
           onCancel: _cancel,
           onBack: widget.onBack,
         ),
@@ -352,12 +352,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
     );
   }
 
-  Future<void> _accept() async {
+  Future<void> _accept(DateTime? selectedSlot) async {
     setState(() => _isBusy = true);
     try {
       await ref
           .read(requestClientProvider)
-          .acceptReviewQuote(widget.appointmentId);
+          .acceptReviewQuote(widget.appointmentId, selectedSlot: selectedSlot);
       if (mounted) setState(() => _isAccepted = true);
     } finally {
       if (mounted) setState(() => _isBusy = false);

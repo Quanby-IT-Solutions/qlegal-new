@@ -632,7 +632,7 @@ void main() {
         chrome: PumpChrome.page,
         builder: (BuildContext context) => const BookingQuoteScreen(
           quote: quoted,
-          onAccept: _noop,
+          onAccept: _noopAccept,
           onCancel: _noop,
           onBack: _noop,
         ),
@@ -648,7 +648,7 @@ void main() {
         chrome: PumpChrome.page,
         builder: (BuildContext context) => const BookingQuoteScreen(
           quote: null,
-          onAccept: _noop,
+          onAccept: _noopAccept,
           onCancel: _noop,
           onBack: _noop,
         ),
@@ -676,3 +676,6 @@ void main() {
 }
 
 void _noop() {}
+
+/// The quote screen now hands back the time the user chose (`WN-180`).
+void _noopAccept(DateTime? _) {}

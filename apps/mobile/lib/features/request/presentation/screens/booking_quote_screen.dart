@@ -13,7 +13,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// no full breakdown, no accept. The review step cannot enforce it — a quote does not
 /// exist until the notary sends one, which cannot happen before the appointment is created
 /// (`WN-078`).
-class BookingQuoteScreen extends StatelessWidget {
+class BookingQuoteScreen extends StatefulWidget {
   const BookingQuoteScreen({
     super.key,
     required this.quote,
@@ -27,17 +27,28 @@ class BookingQuoteScreen extends StatelessWidget {
   /// Null while the notary has not quoted. Not an error — see [l10n.reqQuoteWaiting].
   final BookingQuote? quote;
 
-  final VoidCallback onAccept;
+  /// Called with the time the user chose, or null when none was offered.
+  final void Function(DateTime? selectedSlot) onAccept;
   final VoidCallback onCancel;
   final VoidCallback onBack;
   final bool isBusy;
   final bool isAccepted;
 
   @override
+  State<BookingQuoteScreen> createState() => _BookingQuoteScreenState();
+}
+
+class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
+  /// The time the user picked, when the notary offered any.
+  DateTime? _slot;
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final BookingQuote? value = quote;
+    final BookingQuote? value = widget.quote;
+    final bool needsSlot = value?.requiresSlot ?? false;
+    final bool slotMissing = needsSlot && _slot == null;
 
     return QAnalyticsStep(
       flow: 'request',
@@ -51,21 +62,31 @@ class BookingQuoteScreen extends StatelessWidget {
           // before any payment step, and a price whose parts do not add up has not been
           // shown in full — so it cannot be accepted, only queried.
           onPressed:
-              value == null || isBusy || isAccepted || !value.isItemisable
+              value == null ||
+                  widget.isBusy ||
+                  widget.isAccepted ||
+                  !value.isItemisable ||
+                  slotMissing
               ? null
-              : onAccept,
+              : () => widget.onAccept(_slot),
           disabledReason: value == null
               ? l10n.reqQuoteWaiting
-              : (!value.isItemisable ? l10n.reqReviewFeeUnavailable : null),
+              : !value.isItemisable
+              ? l10n.reqReviewFeeUnavailable
+              // Refused here rather than by the server: accepting without one of the
+              // offered times is a BAD_REQUEST the user cannot act on (`WN-180`).
+              : slotMissing
+              ? l10n.reqQuoteSlotRequired
+              : null,
           analyticsAction: 'request_quote_accepted',
         ),
         secondaryAction: QButton.tertiary(
           label: l10n.reqQuoteCancel,
-          onPressed: isBusy ? null : onCancel,
+          onPressed: widget.isBusy ? null : widget.onCancel,
           analyticsAction: 'request_cancel_started',
         ),
         children: <Widget>[
-          QBackControl(label: l10n.commonBack, onPressed: onBack),
+          QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
           const SizedBox(height: AppSpacing.xs),
           Semantics(
             header: true,
@@ -86,14 +107,42 @@ class BookingQuoteScreen extends StatelessWidget {
           else ...<Widget>[
             if (value.breakdown case final breakdown?)
               RequestFeeCard(fee: breakdown),
-            if (isAccepted) ...<Widget>[
+            if (value.notes case final String note
+                when note.trim().isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(l10n.reqQuoteNotesTitle, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xxs),
+              QCard(child: Text(note.trim(), style: theme.textTheme.bodyLarge)),
+            ],
+            if (needsSlot && !widget.isAccepted) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(l10n.reqQuoteSlotsTitle, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(l10n.reqQuoteSlotsIntro, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: AppSpacing.sm),
+              for (final DateTime slot in value.offeredSlots)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: QOptionTile(
+                    title: PhFormats.dateTime(slot),
+                    semanticLabel: PhFormats.dateTime(slot),
+                    trailing: _slot == slot ? const Icon(Icons.check) : null,
+                    onTap: () => setState(() => _slot = slot),
+                  ),
+                ),
+            ],
+            if (widget.isAccepted) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
               Semantics(
                 liveRegion: true,
                 child: QCard(
                   tone: QCardTone.tinted,
                   child: Text(
-                    l10n.reqQuoteAccepted,
+                    // The two outcomes are genuinely different and one sentence cannot
+                    // cover both — the same distinction the web client draws.
+                    value.isVideoMeeting
+                        ? l10n.reqQuoteAcceptedVideo
+                        : l10n.reqQuoteAcceptedInPerson,
                     style: theme.textTheme.bodyLarge,
                   ),
                 ),
@@ -103,32 +152,6 @@ class BookingQuoteScreen extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// What cancelling costs, in one sentence per consequence (SF-24).
-  ///
-  /// Built here rather than in the dialog so it can be asserted without pumping a screen,
-  /// and so "free" is never assumed — the caller must have a [CancelPreview] to say
-  /// anything at all.
-  static String consequenceOf(AppL10n l10n, CancelPreview preview) {
-    final List<String> lines = <String>[];
-    if (preview.isFree) {
-      lines.add(l10n.reqCancelFree);
-    } else {
-      // The fee is deferred to the next quote, so the sentence says *when* as well as how
-      // much. "You will be charged ₱75" would be wrong about the part the user plans
-      // around.
-      final int amount = preview.deferFeeToNextQuotePhp > 0
-          ? preview.deferFeeToNextQuotePhp
-          : preview.cancellationFeePhp;
-      lines.add(l10n.reqCancelFee(PhFormats.currency(amount)));
-    }
-    if (preview.creditToTokenPhp > 0) {
-      lines.add(
-        l10n.reqCancelCredit(PhFormats.currency(preview.creditToTokenPhp)),
-      );
-    }
-    return lines.join('\n\n');
   }
 }
 

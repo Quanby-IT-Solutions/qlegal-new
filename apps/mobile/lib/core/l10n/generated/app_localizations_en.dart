@@ -1354,6 +1354,27 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.';
 
   @override
+  String get reqQuoteSlotsTitle => 'Choose a time';
+
+  @override
+  String get reqQuoteSlotsIntro =>
+      'Your notary is free at these times. Pick the one that suits you.';
+
+  @override
+  String get reqQuoteSlotRequired => 'Choose one of the times above first.';
+
+  @override
+  String get reqQuoteNotesTitle => 'From your notary';
+
+  @override
+  String get reqQuoteAcceptedVideo =>
+      'Accepted. Your online meeting will be ready at the time you chose — we\'ll tell you when to join.';
+
+  @override
+  String get reqQuoteAcceptedInPerson =>
+      'Accepted. Please visit your notary at the agreed time to sign in person.';
+
+  @override
   String get reqQuoteDeclineTitle => 'Decline this quote?';
 
   @override
@@ -4501,6 +4522,28 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docStatusNeedsAnotherCopyDetail =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuoteSlotsTitle => '«Çĥôôšé á ţîmé ng ang»';
+
+  @override
+  String get reqQuoteSlotsIntro =>
+      '«Ÿôûř ñôţářÿ îš fřéé áţ ţĥéšé ţîméš. Pîçķ ţĥé ôñé ţĥáţ šûîţš ÿôû. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteSlotRequired =>
+      '«Çĥôôšé ôñé ôf ţĥé ţîméš ábôvé fîřšţ. ng ang mga sa ay»';
+
+  @override
+  String get reqQuoteNotesTitle => '«Fřôm ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqQuoteAcceptedVideo =>
+      '«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ ŵîļļ bé řéáðÿ áţ ţĥé ţîmé ÿôû çĥôšé — ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get reqQuoteAcceptedInPerson =>
+      '«Áççépţéð. Pļéášé vîšîţ ÿôûř ñôţářÿ áţ ţĥé áğřééð ţîmé ţô šîğñ îñ péřšôñ. ng ang mga sa ay at ito para»';
 
   @override
   String get reqQuoteDeclineTitle => '«Ðéçļîñé ţĥîš qûôţé? ng ang mga»';

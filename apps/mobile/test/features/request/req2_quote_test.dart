@@ -74,6 +74,70 @@ void main() {
     });
   });
 
+  group('REQ2-T13 — a quote that offers times cannot be accepted without one', () {
+    BookingQuote quote({List<DateTime> slots = const <DateTime>[]}) =>
+        BookingQuote(
+          appointmentId: 'r1',
+          isPaymentRequired: false,
+          totalFeePhp: 1500,
+          isPaid: false,
+          offeredSlots: slots,
+        );
+
+    test('offered times make a choice required', () {
+      // `resolveAcceptedQuoteSlot` refuses an acceptance whose selectedSlot is not one of
+      // the offered times, so sending none is a BAD_REQUEST the user cannot act on
+      // (`WN-180`). The web client refuses it client-side for the same reason.
+      expect(quote().requiresSlot, isFalse);
+      expect(
+        quote(slots: <DateTime>[DateTime.utc(2026, 9, 2, 1)]).requiresSlot,
+        isTrue,
+      );
+    });
+
+    test('the accept call carries the chosen time', () {
+      final String source = read(
+        'lib/features/request/data/request_client.dart',
+      );
+      expect(
+        source,
+        contains("'selectedSlot': selectedSlot.toUtc().toIso8601String()"),
+      );
+      expect(
+        source,
+        contains("if (selectedSlot != null)"),
+        reason:
+            'omitted when none was offered — the server resolves the time itself, and an '
+            'unexpected key is a validation error rather than a helpful hint',
+      );
+    });
+
+    test('the screen refuses before the server does', () {
+      final String screen = read(
+        'lib/features/request/presentation/screens/booking_quote_screen.dart',
+      );
+      expect(screen, contains('slotMissing'));
+      expect(
+        screen,
+        contains('l10n.reqQuoteSlotRequired'),
+        reason:
+            'SF-08 — a disabled control says why, and this one can be fixed on screen',
+      );
+    });
+
+    test('what happens next depends on how the session meets', () {
+      // "Your online meeting will be ready" and "visit your notary in person" are genuinely
+      // different outcomes; one sentence cannot cover both, and the web client draws the
+      // same distinction.
+      final String screen = read(
+        'lib/features/request/presentation/screens/booking_quote_screen.dart',
+      );
+      expect(screen, contains('value.isVideoMeeting'));
+      expect(screen, contains('reqQuoteAcceptedVideo'));
+      expect(screen, contains('reqQuoteAcceptedInPerson'));
+    });
+  });
+
   group('REQ2-T12 — the screen is reachable', () {
     test('something navigates to the quote route', () {
       // `AppRoutes.requestQuoteFor` was defined and called from nowhere: the screen and its

@@ -2418,6 +2418,42 @@ abstract class AppL10n {
   /// **'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.'**
   String get docStatusNeedsAnotherCopyDetail;
 
+  /// REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time'**
+  String get reqQuoteSlotsTitle;
+
+  /// REQ-2 — says the list is the notary's availability, not a general calendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is free at these times. Pick the one that suits you.'**
+  String get reqQuoteSlotsIntro;
+
+  /// REQ-2 / SF-08 — why Accept is unavailable until a time is chosen. Refused here rather than by the server, which answers a validation error the user cannot act on (WN-076).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of the times above first.'**
+  String get reqQuoteSlotRequired;
+
+  /// REQ-2 — the note the ENP sent with the quote (quoteNotes).
+  ///
+  /// In en, this message translates to:
+  /// **'From your notary'**
+  String get reqQuoteNotesTitle;
+
+  /// REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. Your online meeting will be ready at the time you chose — we\'ll tell you when to join.'**
+  String get reqQuoteAcceptedVideo;
+
+  /// REQ-2 — what happens next for an in-person session. The two outcomes are genuinely different and one sentence cannot cover both.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. Please visit your notary at the agreed time to sign in person.'**
+  String get reqQuoteAcceptedInPerson;
+
   /// REQ-2 — declining an ENP quote on a pooled request. A question, because it is a decision and not a confirmation of something already begun.
   ///
   /// In en, this message translates to:

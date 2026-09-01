@@ -8102,3 +8102,45 @@ checkout; both belong with the payments feature flag and real money, in their ow
 
 Proved by breaking it: removing the row's branch to the quote fails two tests, one of them
 the reachability check.
+
+## WN-180 — Auditing the client journey against the two implementations that define it
+
+Asked to check the whole client notarisation experience against `apps/backend` and
+`apps/web`. Walked it stage by stage. Three defects and three gaps.
+
+**Defect 1 — accepting a quote could not work when the notary offered times.**
+`resolveAcceptedQuoteSlot` throws `BAD_REQUEST` unless `selectedSlot` is one of
+`quoteProposedSlots`, and `WN-179`'s accept sent no body at all. Firm quotes *always* offer
+times — `requiresQuoteAvailabilitySlots` — so that path was broken on arrival, one commit
+old. The web client refuses this on the client (*"Select one of the notary's offered meeting
+times"*), and now so does this one: the screen lists the times, Accept states why it is
+unavailable until one is chosen (SF-08), and the chosen time is sent. A server validation
+error the user cannot act on is `WN-076`'s rule, and this was a fresh instance of it.
+
+**Defect 2 — the quote showed a number and nothing else.** `quoteNotes` — what the notary
+actually said — was fetched and dropped. It is shown now.
+
+**Defect 3 — "accepted" said the same thing to everyone.** The web client distinguishes
+*"your REN meeting is ready"* from *"visit your notary for in-person signing"*, because
+`sessionMode` decides what the user must physically do next. One sentence cannot carry both.
+`remote` and `hybrid` meet over video; `in_person` does not.
+
+**Three gaps recorded rather than closed**, because each is its own change:
+
+* nothing routes from a document to `sessionLobby` — reachable only from the live session's
+  own "rejoin";
+* nothing routes to `signing`;
+* `notarizedDocument` is reachable only from the delivery screen.
+
+So after accepting, the app tells the user what will happen and then offers no way to do it.
+That is the same seam that has now failed six times in this flow (`WN-170`, `WN-175`,
+`WN-176`, `WN-178`, `WN-179`, and this) — screens built, tested, and never connected. The
+reachability test added in `WN-179` covers one route; the others need the same treatment when
+their stages are wired.
+
+**Payment stays out**, at the Client's direction: `accept-quote` takes an optional
+`paymentMethod` and `ensureQuoteAppointment` exists for online checkout, both belonging with
+the payments flag and real money.
+
+Proved by breaking it: removing the `selectedSlot` from the request fails the test that pins
+it, and only that one.
