@@ -172,3 +172,12 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # END Ruler Generated Files
 .worktrees/
 apps/web/public/home/demo.mp4
+
+# TS-08 — Google OAuth client files land in the repo root by download default.
+# The iOS plist carries only public ids, but a web or desktop client's JSON carries a
+# client_secret, and the two are told apart only by opening them. Ignore the shape, not the
+# one that happens to be safe.
+client_secret*.json
+client_*.apps.googleusercontent.com*.plist
+GoogleService-Info.plist
+google-services.json
