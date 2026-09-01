@@ -442,7 +442,7 @@ export function TermsAcceptanceModal({
 				</div>
 
 				{/* ── Footer ── */}
-				<div className="pb-safe-area-inset-bottom shrink-0 border-t border-white/10 bg-[#120d1f] px-4 pt-2 pb-4 sm:px-6">
+				<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 dark:border-white/10 dark:bg-[#120d1f] sm:px-6">
 					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
 						<TermsIdentityVerificationSection
 							initialIdentityStatus={initialIdentityStatus}
@@ -455,9 +455,9 @@ export function TermsAcceptanceModal({
 					{isFinalStep && !termsAlreadyAccepted ? (
 						<label
 							className={cn(
-								"mb-3 flex items-start gap-3 rounded-xl border border-[#6d18d8] bg-[#8b5cf6]/12 p-3 transition-colors sm:p-3.5",
+								"border-primary bg-primary/10 mb-3 flex items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
 								kycVerified
-									? "cursor-pointer hover:border-[#c084fc] hover:bg-[#8b5cf6]/18"
+									? "hover:border-primary/80 hover:bg-primary/15 cursor-pointer"
 									: "cursor-not-allowed opacity-70"
 							)}
 						>
@@ -465,19 +465,19 @@ export function TermsAcceptanceModal({
 								checked={checked}
 								disabled={!kycVerified}
 								onCheckedChange={v => setChecked(v === true)}
-								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-[#221735] disabled:opacity-50 data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8]"
+								className="border-primary bg-background data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 rounded-md disabled:opacity-50 dark:bg-[#221735]"
 								aria-label={
 									kycVerified
 										? "I have read and accept the terms"
 										: "Accept the terms after identity verification is complete"
 								}
 							/>
-							<span className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] select-none sm:text-xs">
+							<span className="text-muted-foreground font-montserrat text-[11px] leading-relaxed select-none dark:text-[#d8cdef] sm:text-xs">
 								By clicking, I have read and understood all three documents. I consent to the
 								collection and processing of my personal information under{" "}
-								<strong className="font-bold text-white">RA 10173</strong> and agree to transmission
-								of notarial records to the Supreme Court per the{" "}
-								<strong className="font-bold text-[#d8b4fe]">
+								<strong className="text-foreground font-bold dark:text-white">RA 10173</strong> and
+								agree to transmission of notarial records to the Supreme Court per the{" "}
+								<strong className="text-primary font-bold dark:text-[#d8b4fe]">
 									Electronic Notarization Data Sharing Guidelines
 								</strong>
 								.
@@ -486,7 +486,7 @@ export function TermsAcceptanceModal({
 					) : null}
 
 					{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
-						<p className="font-montserrat mb-2 text-[10px] leading-relaxed text-[#b9aecf] sm:text-[11px]">
+						<p className="text-muted-foreground font-montserrat mb-2 text-[10px] leading-relaxed dark:text-[#b9aecf] sm:text-[11px]">
 							Complete identity verification above to unlock the acknowledgement checkbox and{" "}
 							{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
 						</p>
