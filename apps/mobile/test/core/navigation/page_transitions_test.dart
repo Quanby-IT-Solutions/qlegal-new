@@ -40,6 +40,49 @@ void main() {
       );
     });
 
+    test('drilling down is pushed, so it can be swiped back', () {
+      // **The gesture is a property of the route, not of the animation** (`WN-159`). A
+      // `CustomTransitionPage` has no back-swipe however it is animated, and `go` leaves
+      // nothing beneath to swipe back to. Both halves are needed, so both are asserted.
+      final String transitions = File(
+        'lib/core/navigation/page_transitions.dart',
+      ).readAsStringSync();
+      expect(
+        transitions.contains('CupertinoPage'),
+        isTrue,
+        reason: 'the swipe-back comes from the page type',
+      );
+
+      // Settings and its four sub-pages are the drill-downs: screens with a Back control,
+      // which `WN-132` had to add because there was no way out at all.
+      expect(
+        RegExp(r'context\.push\(AppRoutes\.settings').allMatches(router).length,
+        4,
+        reason: 'the four settings sub-pages are pushed from Settings',
+      );
+      final String home = File(
+        'lib/features/home/presentation/screens/home_route.dart',
+      ).readAsStringSync();
+      expect(home.contains('context.push(AppRoutes.settings)'), isTrue);
+    });
+
+    test('the Back control and the gesture agree', () {
+      // A control that navigates sideways while the gesture pops would leave two different
+      // ideas of "back" in one screen. `_leave` pops when there is something to pop and
+      // falls back to a stated route when the screen was reached cold — by a deep link or
+      // a notification tap — so the control is never dead (SF-26).
+      expect(
+        router.contains('void _leave(BuildContext context, String fallback)'),
+        isTrue,
+      );
+      expect(router.contains('context.canPop()'), isTrue);
+      expect(
+        RegExp(r'onBack: \(\) => _leave\(context').allMatches(router).length,
+        5,
+        reason: 'Settings and its four sub-pages',
+      );
+    });
+
     test('durations come from FND-1, not from this file', () {
       // DES-29 caps a transition at 300ms and the tokens already encode it. A transition
       // with its own number drifts from every other animation in the app.

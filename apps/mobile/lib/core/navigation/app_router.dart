@@ -273,6 +273,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.welcome,
         name: AppRoutes.welcome,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: WelcomeScreen(
             onGetStarted: () => context.go(AppRoutes.howItWorks),
@@ -300,6 +301,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.howItWorks,
         name: AppRoutes.howItWorks,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: HowItWorksScreen(
             onContinue: () => context.go(AppRoutes.chooseOption),
@@ -313,6 +315,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.chooseOption,
         name: AppRoutes.chooseOption,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: Consumer(
             builder: (context, ref, _) => ChooseOptionScreen(
@@ -332,19 +335,19 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.yourName,
         name: AppRoutes.yourName,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const YourNameRoute()),
+            QPage.hierarchical(context, state, child: const YourNameRoute()),
       ),
       GoRoute(
         path: AppRoutes.yourEmail,
         name: AppRoutes.yourEmail,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const YourEmailRoute()),
+            QPage.hierarchical(context, state, child: const YourEmailRoute()),
       ),
       GoRoute(
         path: AppRoutes.verifyEmail,
         name: AppRoutes.verifyEmail,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const VerifyEmailRoute()),
+            QPage.hierarchical(context, state, child: const VerifyEmailRoute()),
       ),
       // REQ-1 — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
       // Outside the tabbed shell: the wizard is a task with its own progress indicator,
@@ -356,6 +359,7 @@ GoRouter appRouter(Ref ref) {
         // NFR-REL-05 — `/platform-modules/notarize` pauses new notarizations without a
         // store release. Anything already in progress is untouched, and the copy says so.
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: FeatureGate(
             flag: FeatureFlag.notarize,
@@ -368,6 +372,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.sessionLive,
         name: AppRoutes.sessionLive,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: FeatureGate(
             flag: FeatureFlag.sessions,
@@ -383,6 +388,7 @@ GoRouter appRouter(Ref ref) {
         // honest one, since no LiveKit flag exists and with bookings off there is no
         // session to join (`WN-063`).
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: FeatureGate(
             flag: FeatureFlag.sessions,
@@ -395,6 +401,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.invitationWithToken,
         name: AppRoutes.invitationWithToken,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: InvitationRoute(token: state.pathParameters['token'] ?? ''),
         ),
@@ -404,18 +411,22 @@ GoRouter appRouter(Ref ref) {
         name: AppRoutes.invitation,
         // No token: the user reached the invitation entry without one — usually a
         // truncated link. Resolved as invalid rather than left blank.
-        pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const InvitationRoute(token: '')),
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const InvitationRoute(token: ''),
+        ),
       ),
       GoRoute(
         path: AppRoutes.signing,
         name: AppRoutes.signing,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: SigningHoldingScreen(
             onNotarizeInstead: () => context.go(AppRoutes.requestWizard),
             onGetHelp: () => context.go(AppRoutes.help),
-            onBack: () => context.go(AppRoutes.home),
+            onBack: () => _leave(context, AppRoutes.home),
           ),
         ),
       ),
@@ -425,6 +436,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.requestQuote,
         name: AppRoutes.requestQuote,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: FeatureGate(
             flag: FeatureFlag.notarize,
@@ -442,6 +454,7 @@ GoRouter appRouter(Ref ref) {
         // NFR-REL-05 — the payment provider is a risk-bearing feature the platform can
         // switch off without a store release (`/platform-modules/payments`).
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: FeatureGate(
             flag: FeatureFlag.payments,
@@ -454,6 +467,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.bookingInvite,
         name: AppRoutes.bookingInvite,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: BookingInviteRoute(
             token: state.pathParameters['token'],
@@ -466,12 +480,14 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.settings,
         name: AppRoutes.settings,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: SettingsRoute(
-            onAppearance: () => context.go(AppRoutes.settingsAppearance),
-            onLanguage: () => context.go(AppRoutes.settingsLanguage),
-            onNotifications: () => context.go(AppRoutes.settingsNotifications),
-            onPrivacy: () => context.go(AppRoutes.settingsPrivacy),
+            onAppearance: () => context.push(AppRoutes.settingsAppearance),
+            onLanguage: () => context.push(AppRoutes.settingsLanguage),
+            onNotifications: () =>
+                context.push(AppRoutes.settingsNotifications),
+            onPrivacy: () => context.push(AppRoutes.settingsPrivacy),
             // FND-4's channel, not a second one: SET-1's "Contact us" and the persistent
             // support affordance must reach the same place, or the hotline changes in one
             // and not the other.
@@ -485,25 +501,32 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.settingsAppearance,
         name: AppRoutes.settingsAppearance,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
-          child: AppearanceRoute(onBack: () => context.go(AppRoutes.settings)),
+          child: AppearanceRoute(
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.settingsLanguage,
         name: AppRoutes.settingsLanguage,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
-          child: LanguageRoute(onBack: () => context.go(AppRoutes.settings)),
+          child: LanguageRoute(
+            onBack: () => _leave(context, AppRoutes.settings),
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.settingsNotifications,
         name: AppRoutes.settingsNotifications,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: NotificationPreferencesRoute(
-            onBack: () => context.go(AppRoutes.settings),
+            onBack: () => _leave(context, AppRoutes.settings),
           ),
         ),
       ),
@@ -511,10 +534,11 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.settingsPrivacy,
         name: AppRoutes.settingsPrivacy,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: PrivacyRoute(
             onContact: () => context.go(AppRoutes.help),
-            onBack: () => context.go(AppRoutes.settings),
+            onBack: () => _leave(context, AppRoutes.settings),
           ),
         ),
       ),
@@ -522,6 +546,7 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.deliveryCompleted,
         name: AppRoutes.deliveryCompleted,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: CompletionRoute(
             onViewDocument: () => context.go(AppRoutes.notarizedDocument),
@@ -536,6 +561,7 @@ GoRouter appRouter(Ref ref) {
         // delivered list when a notification deep-linked here across a cold start, where
         // no object can travel with the route (FR-NOT-03).
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: NotarizedDocumentLanding(
             document: state.extra is NotarizedDocument
@@ -548,25 +574,29 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.identityIntro,
         name: AppRoutes.identityIntro,
-        pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const IdentityIntroRoute()),
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const IdentityIntroRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.idCapture,
         name: AppRoutes.idCapture,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const IdCaptureRoute()),
+            QPage.hierarchical(context, state, child: const IdCaptureRoute()),
       ),
       GoRoute(
         path: AppRoutes.liveness,
         name: AppRoutes.liveness,
         pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const LivenessRoute()),
+            QPage.hierarchical(context, state, child: const LivenessRoute()),
       ),
       GoRoute(
         path: AppRoutes.onboardingSuccess,
         name: AppRoutes.onboardingSuccess,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: SuccessRoute(
             outcome:
@@ -580,19 +610,26 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.recovery,
         name: AppRoutes.recovery,
-        pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const RecoveryRouteScreen()),
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const RecoveryRouteScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.recoveryEmail,
         name: AppRoutes.recoveryEmail,
-        pageBuilder: (context, state) =>
-            QPage.hierarchical(state, child: const RecoveryEmailRoute()),
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const RecoveryEmailRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.mfaOtp,
         name: AppRoutes.mfaOtp,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: OtpRoute(email: state.uri.queryParameters['email']),
         ),
@@ -600,6 +637,7 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.login,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: LoginScreen(
             initialEmail: state.uri.queryParameters['email'] ?? '',
@@ -609,6 +647,7 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.loginCode,
         pageBuilder: (context, state) => QPage.hierarchical(
+          context,
           state,
           child: SignInCodeRoute(
             email: state.uri.queryParameters['email'] ?? '',
@@ -742,4 +781,22 @@ class _SupportContextObserver extends NavigatorObserver {
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
       _report(newRoute);
+}
+
+/// Leaves a pushed screen the way it arrived (`WN-159`).
+///
+/// **Pop when there is something to pop.** These screens are reached by `push`, so the
+/// route beneath is the one the user came from and popping returns them there — the same
+/// thing the back-swipe does, so the control and the gesture agree.
+///
+/// The fallback matters as much: a screen can also be arrived at cold, by a deep link or a
+/// notification tap, and there is then nothing beneath it. `go` to the stated home is what
+/// makes the Back control honest in that case rather than dead — SF-26 again, which
+/// `WN-132` had to fix on this very screen.
+void _leave(BuildContext context, String fallback) {
+  if (context.canPop()) {
+    context.pop();
+    return;
+  }
+  context.go(fallback);
 }

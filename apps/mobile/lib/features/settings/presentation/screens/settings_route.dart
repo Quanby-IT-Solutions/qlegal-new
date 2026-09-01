@@ -5,6 +5,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
@@ -188,7 +190,11 @@ class SettingsRoute extends ConsumerWidget {
             )?.showSnackBar(SnackBar(content: Text(l10n.setSignOutPartial)));
           }
         }
-        onBack();
+        // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
+        // popping after a sign-out returns the user to the signed-in screen they came from
+        // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
+        // what that flash costs. Signing out is not a way back; it replaces the stack.
+        if (context.mounted) context.go(AppRoutes.login);
       },
     );
   }

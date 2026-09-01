@@ -7222,3 +7222,40 @@ judgements made in one pass.
 Four tests pin the shape: no route may fall back to `builder:`, exactly four are lateral,
 durations come from FND-1 rather than from the transition file, and Reduce Motion is read
 through `MotionPolicy` rather than a second `MediaQuery` call.
+
+## WN-159 — The back-swipe needed two things, and the app had neither
+
+`WN-158` made the motion match the movement and said the larger cause was untouched. This is
+that cause.
+
+**A back-swipe is a property of the route type, not of the animation.** A
+`CustomTransitionPage` has no gesture however it is animated. Hierarchical routes are now
+`CupertinoPage`, which carries the platform's own transition *and* its edge-drag — and the
+platform's timing, parallax and interruptibility are what the gesture tracks, so a
+hand-written slide would have to reimplement all three to feel like the phone in the user's
+hand.
+
+**And there must be something to go back to.** `go` replaces the stack, so a screen reached
+that way has nothing beneath it and nothing to swipe to. Settings and its four sub-pages are
+now `push`ed. Their Back controls call `_leave`, which pops when there is something to pop —
+so the control and the gesture do the same thing rather than holding two ideas of "back" — and
+falls back to a stated route when the screen was reached cold, by a deep link or a
+notification tap. A Back control that is dead in that case is `WN-132` again, on the screen
+`WN-132` was about.
+
+**Sign-out no longer calls the Back handler.** With Settings pushed, "back" means *pop*, and
+popping after signing out returns the user to the signed-in screen they came from — briefly,
+until the redirect notices. `WN-107` records what that flash costs. Signing out is not a way
+back; it replaces the stack, so it says so.
+
+**Scoped deliberately, and the rest is a rule rather than a sweep.** The app has 86 `go`
+calls; five became pushes. The others are lateral or replacing by nature — tab switches,
+onboarding steps, authentication moves — and `go` is correct for every one of them. The rule
+worth applying to anything added later: **`push` what the user comes back from, `go` what
+replaces where they are.** Converting the rest would mean re-deciding each of eighty
+navigations in one pass, which is how the three defects this session already repaired got
+made.
+
+**Reduce Motion keeps a fade** rather than a `CupertinoPage`: its animation is not the
+policy's to shorten, SF-31 asks for exactly that substitution, and the gesture is lost only in
+the configuration where sliding was refused anyway.

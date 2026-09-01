@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
@@ -53,51 +53,38 @@ abstract final class QPage {
 
   /// A destination one level deeper, or a step in a flow.
   ///
-  /// Keeps the platform's own transition — the iOS slide-and-parallax, the Android
-  /// fade-through — because a drill-down *is* hierarchical and the platform's gesture
-  /// vocabulary is built around it. Under Reduce Motion it collapses to a fade, which is
-  /// what SF-31 asks for and what `MotionPolicy` already encodes.
+  /// **A `CupertinoPage`, which is what carries the back-swipe** (`WN-159`). The gesture is
+  /// not a transition — it is a property of the route type, and a `CustomTransitionPage`
+  /// however it is animated has none. Paired with `push` rather than `go`, this is what
+  /// makes a screen dismissable by dragging from the left edge.
+  ///
+  /// The platform's own transition is kept for the same reason: its timing, its parallax
+  /// and its interruptibility are what the gesture tracks, and a hand-written slide would
+  /// have to reimplement all three to feel like the phone the user is holding.
+  ///
+  /// Under Reduce Motion it falls back to a fade, because a `CupertinoPage`'s animation is
+  /// not the policy's to shorten — SF-31 asks for exactly that substitution, and the
+  /// gesture is lost only in the configuration where sliding was refused anyway.
   static Page<void> hierarchical(
+    BuildContext context,
     GoRouterState state, {
     required Widget child,
-  }) => CustomTransitionPage<void>(
-    key: state.pageKey,
-    child: child,
-    transitionDuration: AppMotion.standard,
-    reverseTransitionDuration: AppMotion.standard,
-    transitionsBuilder:
-        (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondary,
-          Widget child,
-        ) {
-          final Widget faded = FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: MotionPolicy.curveFor(
-                context,
-                AppMotion.enter,
-                kind: MotionKind.essential,
-              ),
-            ),
-            child: child,
-          );
-          if (MotionPolicy.reduceMotionOf(context)) return faded;
-
-          // A short travel rather than a full-width slide: the screens in this app are
-          // single-column and mostly text, and a full sweep of body copy is exactly the
-          // vestibular cost DES-29 caps at 300ms.
-          return SlideTransition(
-            position:
-                Tween<Offset>(
-                  begin: const Offset(0.06, 0),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(parent: animation, curve: AppMotion.enter),
-                ),
-            child: faded,
-          );
-        },
-  );
+  }) {
+    if (MotionPolicy.reduceMotionOf(context)) {
+      return CustomTransitionPage<void>(
+        key: state.pageKey,
+        child: child,
+        transitionDuration: AppMotion.fast,
+        reverseTransitionDuration: AppMotion.fast,
+        transitionsBuilder:
+            (
+              BuildContext context,
+              Animation<double> animation,
+              Animation<double> secondary,
+              Widget child,
+            ) => FadeTransition(opacity: animation, child: child),
+      );
+    }
+    return CupertinoPage<void>(key: state.pageKey, child: child);
+  }
 }
