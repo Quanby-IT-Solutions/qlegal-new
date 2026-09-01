@@ -5,7 +5,6 @@ import dynamic from "next/dynamic"
 import Image from "next/image"
 import { Mail01Icon, UserAdd01Icon, UserIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { AnimatePresence, motion } from "motion/react"
 
 import {
 	Carousel,
@@ -20,8 +19,18 @@ import { HomeDemoMuxPlayer } from "@/features/home/components/home-demo-mux-play
 
 const HeroCardStack = dynamic(
 	() => import("@/features/home/components/hero-card-stack").then(mod => mod.HeroCardStack),
-	{ ssr: false, loading: () => <div className="min-h-[560px]" aria-hidden /> }
+	{
+		ssr: false,
+		loading: () => (
+			<div
+				className="border-border/60 bg-muted/40 min-h-[560px] w-full rounded-2xl border motion-safe:animate-[hero-stage-pulse_1.4s_ease-in-out_infinite]"
+				aria-hidden
+			/>
+		),
+	}
 )
+
+const stageEnterClass = "motion-safe:animate-[hero-stage-enter_520ms_cubic-bezier(0.22,1,0.36,1)_both]"
 
 const onboardingCards = [
 	{
@@ -44,59 +53,25 @@ const onboardingCards = [
 	},
 ]
 
-const phaseTransition = {
-	initial: { opacity: 0, scale: 0.96 },
-	animate: { opacity: 1, scale: 1 },
-	exit: { opacity: 0, scale: 0.98 },
-	transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const },
-}
-
-const DESKTOP_ARTBOARD_WIDTH = 860
-const DESKTOP_VIDEO_ARTBOARD_HEIGHT = 508
-const DESKTOP_CARDS_ARTBOARD_HEIGHT = 644
-
-function useContainerFitScale(
-	containerRef: React.RefObject<HTMLDivElement | null>,
-	artboardWidth: number
-) {
-	const [scale, setScale] = React.useState(1)
-
-	React.useLayoutEffect(() => {
-		const container = containerRef.current
-		if (!container) return
-
-		const updateScale = () => {
-			const width = container.getBoundingClientRect().width
-			if (width <= 0) return
-			setScale(Math.min(1, width / artboardWidth))
-		}
-
-		updateScale()
-		const observer = new ResizeObserver(updateScale)
-		observer.observe(container)
-		return () => observer.disconnect()
-	}, [artboardWidth])
-
-	return scale
-}
-
 function HeroDemoVideoPanel({
 	onEnded,
 	className,
 	playerClassName,
+	loop = true,
 }: {
 	onEnded: () => void
 	className?: string
 	playerClassName?: string
+	loop?: boolean
 }) {
 	return (
 		<div
 			className={cn(
-				"border-border/80 bg-card ring-primary/15 shadow-primary/10 overflow-hidden rounded-2xl border shadow-2xl ring-1",
+				"border-border/80 bg-card overflow-hidden rounded-2xl border shadow-lg",
 				className
 			)}
 		>
-			<HomeDemoMuxPlayer loop={false} onEnded={onEnded} playerClassName={playerClassName} />
+			<HomeDemoMuxPlayer loop={loop} onEnded={onEnded} playerClassName={playerClassName} />
 		</div>
 	)
 }
@@ -203,73 +178,48 @@ export function HeroVisualStage({
 	className?: string
 }) {
 	const [phase, setPhase] = React.useState<"video" | "onboarding">("video")
-	const desktopStageRef = React.useRef<HTMLDivElement>(null)
-	const desktopScale = useContainerFitScale(desktopStageRef, DESKTOP_ARTBOARD_WIDTH)
 
 	const handleDemoEnded = React.useCallback(() => {
 		setPhase("onboarding")
 	}, [])
 
-	const desktopArtboardHeight =
-		phase === "video" ? DESKTOP_VIDEO_ARTBOARD_HEIGHT : DESKTOP_CARDS_ARTBOARD_HEIGHT
-
 	if (variant === "mobile") {
 		return (
 			<div className={cn("w-full max-w-full min-w-0", className)}>
-				<AnimatePresence mode="wait">
+				<div key={phase} className={stageEnterClass}>
 					{phase === "video" ? (
-						<motion.div key="hero-demo-video-mobile" {...phaseTransition}>
-							<HeroDemoVideoPanel
-								onEnded={handleDemoEnded}
-								className="shadow-primary/10 mx-auto w-full max-w-xl"
-							/>
-						</motion.div>
+						<HeroDemoVideoPanel
+							onEnded={handleDemoEnded}
+							className="shadow-primary/10 mx-auto w-full max-w-xl"
+						/>
 					) : (
-						<motion.div key="hero-onboarding-mobile" {...phaseTransition}>
-							<HeroMobileOnboardingCarousel />
-						</motion.div>
+						<HeroMobileOnboardingCarousel />
 					)}
-				</AnimatePresence>
+				</div>
 			</div>
 		)
 	}
 
 	return (
 		<div
-			ref={desktopStageRef}
-			className={cn("relative w-full min-w-0 overflow-visible", className)}
+			className={cn(
+				"relative h-[clamp(300px,32vw,520px)] w-full min-w-0 overflow-visible",
+				className
+			)}
 			aria-hidden
 		>
-			<div
-				className="relative overflow-visible"
-				style={{
-					width: DESKTOP_ARTBOARD_WIDTH * desktopScale,
-					height: desktopArtboardHeight * desktopScale,
-				}}
-			>
-				<div
-					className="absolute top-0 left-0 origin-top-left overflow-visible"
-					style={{
-						width: DESKTOP_ARTBOARD_WIDTH,
-						transform: `scale(${desktopScale})`,
-					}}
-				>
-					<AnimatePresence mode="wait">
-						{phase === "video" ? (
-							<motion.div key="hero-demo-video-desktop" {...phaseTransition}>
-								<div className="pt-4 xl:pt-6">
-									<HeroDemoVideoPanel
-										onEnded={handleDemoEnded}
-										className="shadow-primary/15 w-[860px]"
-									/>
-								</div>
-							</motion.div>
-						) : (
-							<motion.div key="hero-onboarding-desktop" {...phaseTransition}>
-								<HeroDesktopOnboardingStack />
-							</motion.div>
-						)}
-					</AnimatePresence>
+			<div className="absolute top-0 right-0 origin-top-right scale-[0.62] xl:scale-[0.78] 2xl:scale-[0.92]">
+				<div key={phase} className={stageEnterClass}>
+					{phase === "video" ? (
+						<div className="pt-4 xl:pt-6">
+							<HeroDemoVideoPanel
+								onEnded={handleDemoEnded}
+								className="shadow-primary/15 w-[860px]"
+							/>
+						</div>
+					) : (
+						<HeroDesktopOnboardingStack />
+					)}
 				</div>
 			</div>
 		</div>
