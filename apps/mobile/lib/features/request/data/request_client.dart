@@ -80,6 +80,28 @@ class SubmittedRequest {
 ///
 /// Transcribed from `MeetingPaymentStatusSchema`, of which this reads the part FR-REQ-06
 /// needs. The rest of that schema is the payment mechanics WIR-15 owns.
+/// Where a quote's payment has got to (`WN-186`).
+class QuotePayment {
+  const QuotePayment({
+    required this.appointmentId,
+    required this.isPaid,
+    required this.totalFeePhp,
+    this.checkoutUrl,
+  });
+
+  /// The staging appointment the payment belongs to — created by `ensureQuoteAppointment`
+  /// and the id every payment route is keyed on.
+  final String appointmentId;
+  final bool isPaid;
+  final int totalFeePhp;
+
+  /// The provider's hosted checkout. Null when there is nothing to open — already paid, or
+  /// the provider has not issued one.
+  final String? checkoutUrl;
+
+  bool get isReadyToPay => (checkoutUrl ?? '').isNotEmpty;
+}
+
 /// One document in an ENP's per-document quote (`WN-181`).
 class QuotedDocument {
   const QuotedDocument({required this.label, required this.feePhp});
@@ -263,10 +285,31 @@ abstract interface class RequestClient {
   ///
   /// [selectedSlot] is required when the quote offered times — see
   /// [BookingQuote.requiresSlot].
-  Future<void> acceptReviewQuote(String requestId, {DateTime? selectedSlot});
+  Future<void> acceptReviewQuote(
+    String requestId, {
+    DateTime? selectedSlot,
+    bool wasPaidOnline = false,
+  });
 
   /// Declines it, with the reason the contract requires (1–2000 characters).
   Future<void> declineReviewQuote(String requestId, {required String reason});
+
+  /// Opens a checkout for a priced quote (`WN-186`).
+  ///
+  /// Two calls behind one method, because they are one step to the user and neither is
+  /// useful alone: `quote-appointment` creates the staging appointment the payment routes
+  /// are keyed on, and `booking-quote/payment` asks the provider for a checkout.
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  });
+
+  /// Whether that payment has landed yet.
+  ///
+  /// **Asked, never assumed.** The user pays on the provider's own page, so nothing tells
+  /// the app when they are done — returning from the browser is not evidence of payment,
+  /// only of leaving it.
+  Future<QuotePayment> quotePaymentStatus(String appointmentId);
 
   /// Accepts the quote. Explicit and separate — never folded into submission.
   Future<void> acceptQuote(String appointmentId);
@@ -296,6 +339,11 @@ class HttpRequestClient implements RequestClient {
       '${reviewRequestEndpoint(id)}/accept-quote';
   static String declineReviewQuoteEndpoint(String id) =>
       '${reviewRequestEndpoint(id)}/decline-quote';
+
+  static String quoteAppointmentEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/quote-appointment';
+  static String quotePaymentEndpoint(String appointmentId) =>
+      '$appointmentsEndpoint/$appointmentId/booking-quote/payment';
 
   static String get legalTemplateFormsEndpoint =>
       '${ApiConstants.versionedUrl}/legal-templates/forms';
@@ -379,10 +427,15 @@ class HttpRequestClient implements RequestClient {
   Future<void> acceptReviewQuote(
     String requestId, {
     DateTime? selectedSlot,
+    bool wasPaidOnline = false,
   }) async {
     await _dio.post<Object?>(
       acceptReviewQuoteEndpoint(requestId),
       data: <String, Object?>{
+        // The server checks the payment itself; this states which route was taken, and
+        // `cash` is not one of them here — `bookingQuoteCashAllowed` permits it only for
+        // an in-person session (`WN-185`).
+        if (wasPaidOnline) 'paymentMethod': 'online',
         // Sent only when there is one to send: the server resolves the time itself when no
         // slots were offered, and an unexpected key is a validation error rather than a
         // helpful hint.
@@ -400,6 +453,58 @@ class HttpRequestClient implements RequestClient {
     await _dio.post<Object?>(
       declineReviewQuoteEndpoint(requestId),
       data: <String, Object?>{'declineReason': reason},
+    );
+  }
+
+  @override
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async {
+    final Response<Object?> staged = await _dio.post<Object?>(
+      quoteAppointmentEndpoint(requestId),
+      data: <String, Object?>{
+        if (selectedSlot != null)
+          'selectedSlot': selectedSlot.toUtc().toIso8601String(),
+      },
+    );
+    final Object? stagedBody = staged.data;
+    final Object? appointmentId = stagedBody is Map<String, Object?>
+        ? stagedBody['appointmentId']
+        : null;
+    if (appointmentId is! String || appointmentId.isEmpty) {
+      // Without it there is nothing to pay against, and a checkout opened on a guess would
+      // take money for an appointment nobody can find.
+      throw FailureMapper.of(FailureKind.server);
+    }
+
+    final Response<Object?> created = await _dio.post<Object?>(
+      quotePaymentEndpoint(appointmentId),
+    );
+    return _paymentFrom(created.data, fallbackId: appointmentId);
+  }
+
+  @override
+  Future<QuotePayment> quotePaymentStatus(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      quotePaymentEndpoint(appointmentId),
+    );
+    return _paymentFrom(response.data, fallbackId: appointmentId);
+  }
+
+  static QuotePayment _paymentFrom(Object? body, {required String fallbackId}) {
+    final Map<String, Object?> json = body is Map<String, Object?>
+        ? body
+        : const <String, Object?>{};
+    final Object? total = json['totalFeePhp'];
+    final Object? url = json['checkoutUrl'];
+    return QuotePayment(
+      appointmentId: (json['appointmentId'] as String?) ?? fallbackId,
+      // Absent reads as unpaid: treating an unreadable answer as settled would let the app
+      // accept a quote nobody has paid for.
+      isPaid: json['paid'] == true,
+      totalFeePhp: total is num ? total.toInt() : 0,
+      checkoutUrl: url is String && url.trim().isNotEmpty ? url.trim() : null,
     );
   }
 
@@ -633,6 +738,7 @@ class UnavailableRequestClient implements RequestClient {
   Future<void> acceptReviewQuote(
     String requestId, {
     DateTime? selectedSlot,
+    bool wasPaidOnline = false,
   }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -640,6 +746,16 @@ class UnavailableRequestClient implements RequestClient {
     String requestId, {
     required String reason,
   }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<QuotePayment> startQuotePayment(
+    String requestId, {
+    DateTime? selectedSlot,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<QuotePayment> quotePaymentStatus(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<SubmittedRequest> submit(RequestDraft draft) async =>

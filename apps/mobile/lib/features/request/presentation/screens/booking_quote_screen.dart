@@ -22,6 +22,9 @@ class BookingQuoteScreen extends StatefulWidget {
     required this.onBack,
     this.isBusy = false,
     this.isAccepted = false,
+    this.onPay,
+    this.onCheckPayment,
+    this.isAwaitingPayment = false,
   });
 
   /// Null while the notary has not quoted. Not an error — see [l10n.reqQuoteWaiting].
@@ -29,6 +32,17 @@ class BookingQuoteScreen extends StatefulWidget {
 
   /// Called with the time the user chose, or null when none was offered.
   final void Function(DateTime? selectedSlot) onAccept;
+
+  /// Opens the provider's checkout for a priced quote (`WN-186`). Null where payment is
+  /// unavailable — the feature flag is off — and the control then says so instead.
+  final void Function(DateTime? selectedSlot)? onPay;
+
+  /// Asks the server whether the payment has landed.
+  final VoidCallback? onCheckPayment;
+
+  /// True once the checkout has been opened, so the screen offers the check rather than
+  /// the pay action.
+  final bool isAwaitingPayment;
   final VoidCallback onCancel;
   final VoidCallback onBack;
   final bool isBusy;
@@ -60,11 +74,10 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuoteAcceptedAlready
         : widget.isBusy
         ? l10n.shellLoadingBody
-        // **A control that cannot succeed is not offered** (`WN-089`). The server refuses an
-        // unpaid priced quote, and paying is not built here yet, so this says so and names
-        // the ways forward rather than letting the user tap into a validation error
-        // (`WN-185`).
-        : value.isPaymentRequired
+        // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
+        // unpaid one, so the primary action becomes Pay rather than Accept — and where
+        // payment cannot run at all, the control still says why instead of failing.
+        : value.isPaymentRequired && widget.onPay == null
         ? l10n.reqQuotePaymentNotInApp
         // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
         // can be queried but not accepted.
@@ -83,7 +96,10 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
       count: 1,
       child: QFormLayout(
         primaryAction: QButton.primary(
-          label: l10n.reqQuoteAccept,
+          label:
+              value != null && value.isPaymentRequired && widget.onPay != null
+              ? l10n.reqQuotePayAction(PhFormats.currency(value.totalFeePhp))
+              : l10n.reqQuoteAccept,
           // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
           // before any payment step, and a price whose parts do not add up has not been
           // shown in full — so it cannot be accepted, only queried.
@@ -93,7 +109,13 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
           // moment the user tapped Accept. Derived from a single value they cannot fall out
           // of step.
-          onPressed: blocked == null ? () => widget.onAccept(_slot) : null,
+          onPressed: blocked != null
+              ? null
+              : (value != null &&
+                    value.isPaymentRequired &&
+                    widget.onPay != null)
+              ? () => widget.onPay!(_slot)
+              : () => widget.onAccept(_slot),
           disabledReason: blocked,
           analyticsAction: 'request_quote_accepted',
         ),
@@ -188,6 +210,37 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     onTap: () => setState(() => _slot = slot),
                   ),
                 ),
+            ],
+            if (widget.isAwaitingPayment && !widget.isAccepted) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
+                child: QCard(
+                  tone: QCardTone.tinted,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        l10n.reqQuotePayReturned,
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      // **Asked, never assumed** (`WN-186`). The user pays on the
+                      // provider's page and nothing tells the app when they are done;
+                      // returning from the browser is evidence of leaving it, not of
+                      // paying. So this asks the server.
+                      QButton.secondary(
+                        label: l10n.reqQuotePayCheck,
+                        onPressed: widget.isBusy ? null : widget.onCheckPayment,
+                        disabledReason: widget.isBusy
+                            ? l10n.shellLoadingBody
+                            : null,
+                        analyticsAction: 'request_quote_payment_checked',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (widget.isAccepted) ...<Widget>[
               const SizedBox(height: AppSpacing.md),

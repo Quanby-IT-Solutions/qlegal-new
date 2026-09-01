@@ -8311,3 +8311,41 @@ convenient, is what surfaced the zero-fee gap.
 payment path — `ensureQuoteAppointment` and the TLPE checkout the web client runs — behind
 NFR-REL-05's payments flag. That is now a blocker for the flow rather than an enhancement,
 and it is the Client's to schedule.
+
+## WN-186 — Paying in the app, because sending a user to the website is not a flow
+
+`WN-185` left mobile able to accept only zero-fee quotes and pointed everyone else at the
+web client. The Client's objection was the right one: the core action of the product cannot
+live somewhere else.
+
+**The path was already there and nothing was using it.** `ensureQuoteAppointment` creates the
+staging appointment the payment routes are keyed on; `POST
+/appointments/{id}/booking-quote/payment` asks the provider for a checkout and answers with a
+`checkoutUrl`; `GET` on the same path says whether it has been paid. The web client walks
+exactly this, and `url_launcher` was already a dependency here.
+
+**The checkout opens in the browser, not in a webview, and that is a deliberate choice.**
+Card details never enter this process, so the PCI surface stays with the provider — and the
+user sees the real domain and padlock, which for a payment inside a legal product is the
+difference between trusting the page and being asked to.
+
+**Payment is asked about, never assumed.** The user pays on someone else's page; returning to
+the app is evidence of *leaving the browser*, not of paying. So the app asks the server —
+automatically when it resumes, because that is the one moment the answer might have changed,
+and by an explicit control for when the provider is slow. The automatic check is silent about
+"not yet": a user who came back without paying has not made a mistake.
+
+**Two failure directions are not symmetrical**, and the tests say so. An unreadable payment
+status reads as **unpaid** — treating it as settled would accept a quote nobody paid for. And
+a missing `appointmentId` refuses rather than guessing: a checkout opened against a guess
+takes money for an appointment nobody can find. Both are proved by breaking them.
+
+**`paymentMethod: 'online'` is sent only when it was.** Cash is never sent from here —
+`bookingQuoteCashAllowed` permits it for an in-person session alone, and that path also needs
+the staging appointment confirmed as cash, which is its own change.
+
+**Behind NFR-REL-05's payments flag.** With the module paused the pay control is not drawn
+and the screen says why, rather than opening a checkout the platform has switched off.
+
+**Deferred, and stated:** cash for in-person sessions, the brand picker, QR checkout and Visa
+SRC — all of which the web client offers and none of which are needed to pay a quote.

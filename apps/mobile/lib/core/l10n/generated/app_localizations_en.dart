@@ -1373,6 +1373,29 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteNotesTitle => 'From your notary';
 
   @override
+  String reqQuotePayAction(Object amount) {
+    return 'Pay $amount and accept';
+  }
+
+  @override
+  String get reqQuotePayOpening => 'Opening a secure payment page…';
+
+  @override
+  String get reqQuotePayReturned =>
+      'Finished paying? Tap below and we\'ll check.';
+
+  @override
+  String get reqQuotePayCheck => 'I\'ve paid — check now';
+
+  @override
+  String get reqQuotePayNotYet =>
+      'We can\'t see your payment yet. If you\'ve just paid, give it a moment and check again.';
+
+  @override
+  String get reqQuotePayCouldNotOpen =>
+      'We couldn\'t open the payment page. Please try again, or ask us for help.';
+
+  @override
   String get reqQuotePaymentNotInApp =>
       'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we\'ll help.';
 
@@ -4555,6 +4578,30 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteNotesTitle => '«Fřôm ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String reqQuotePayAction(Object amount) {
+    return '«Páÿ $amount áñð áççépţ ng ang»';
+  }
+
+  @override
+  String get reqQuotePayOpening =>
+      '«Ôpéñîñğ á šéçûřé páÿméñţ páğé… ng ang mga sa»';
+
+  @override
+  String get reqQuotePayReturned =>
+      '«Fîñîšĥéð páÿîñğ? Ţáp béļôŵ áñð ŵé\'ļļ çĥéçķ. ng ang mga sa ay at»';
+
+  @override
+  String get reqQuotePayCheck => '«Î\'vé páîð — çĥéçķ ñôŵ ng ang mga»';
+
+  @override
+  String get reqQuotePayNotYet =>
+      '«Ŵé çáñ\'ţ šéé ÿôûř páÿméñţ ÿéţ. Îf ÿôû\'vé ĵûšţ páîð, ğîvé îţ á môméñţ áñð çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuotePayCouldNotOpen =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé páÿméñţ páğé. Pļéášé ţřÿ áğáîñ, ôř ášķ ûš fôř ĥéļp. ng ang mga sa ay at ito para»';
 
   @override
   String get reqQuotePaymentNotInApp =>

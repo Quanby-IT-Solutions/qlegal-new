@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -7,6 +9,8 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
@@ -320,9 +324,43 @@ class BookingQuoteRoute extends ConsumerStatefulWidget {
   ConsumerState<BookingQuoteRoute> createState() => _BookingQuoteRouteState();
 }
 
-class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
+class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
+    with WidgetsBindingObserver {
   bool _isBusy = false;
   bool _isAccepted = false;
+
+  /// The staging appointment a checkout was opened against (`WN-186`).
+  String? _paymentAppointmentId;
+
+  bool get _isAwaitingPayment => _paymentAppointmentId != null && !_isAccepted;
+
+  /// The time chosen when the checkout was opened, carried so acceptance sends the same one.
+  DateTime? _paidSlot;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// **Checks again when the app comes back** (`WN-186`).
+  ///
+  /// The checkout runs in the browser, so returning to the app is the one moment the user
+  /// might have paid. Asking then is what makes the common case require no second tap —
+  /// the explicit "check now" control stays for when the provider is slow, or when the
+  /// answer arrives after they have already returned.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isAwaitingPayment && !_isBusy) {
+      unawaited(_checkPayment(quiet: true));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -344,6 +382,14 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
           quote: value,
           isBusy: _isBusy,
           isAccepted: _isAccepted,
+          isAwaitingPayment: _isAwaitingPayment,
+          // **Only when payments are on** (NFR-REL-05). With the module paused the screen
+          // draws no pay control and says why, rather than opening a checkout the platform
+          // has switched off.
+          onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
+              ? _pay
+              : null,
+          onCheckPayment: () => unawaited(_checkPayment()),
           onAccept: (DateTime? slot) => _accept(slot),
           onCancel: _cancel,
           onBack: widget.onBack,
@@ -352,13 +398,20 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
     );
   }
 
-  Future<void> _accept(DateTime? selectedSlot) async {
+  Future<void> _accept(
+    DateTime? selectedSlot, {
+    bool wasPaidOnline = false,
+  }) async {
     final AppL10n l10n = context.l10n;
     setState(() => _isBusy = true);
     try {
       await ref
           .read(requestClientProvider)
-          .acceptReviewQuote(widget.appointmentId, selectedSlot: selectedSlot);
+          .acceptReviewQuote(
+            widget.appointmentId,
+            selectedSlot: selectedSlot,
+            wasPaidOnline: wasPaidOnline,
+          );
       if (mounted) setState(() => _isAccepted = true);
     } on Object catch (error) {
       // **A refused acceptance is not a crash** (`WN-185`). This had only a `finally`, so a
@@ -374,6 +427,93 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+  }
+
+  /// Opens the provider's checkout for a priced quote (`WN-186`).
+  ///
+  /// **In the browser, not inside the app.** Card details never enter this process, so the
+  /// PCI surface stays with the provider, and the user sees the real domain and padlock —
+  /// which for a payment inside a legal product is the difference between trusting the page
+  /// and being asked to.
+  Future<void> _pay(DateTime? selectedSlot) async {
+    final AppL10n l10n = context.l10n;
+    setState(() => _isBusy = true);
+    try {
+      final QuotePayment payment = await ref
+          .read(requestClientProvider)
+          .startQuotePayment(widget.appointmentId, selectedSlot: selectedSlot);
+      if (!mounted) return;
+
+      // Already settled — the staging appointment can carry a payment made elsewhere, and
+      // sending the user to pay twice would be the worst possible answer.
+      if (payment.isPaid) {
+        setState(() {
+          _paymentAppointmentId = payment.appointmentId;
+          _paidSlot = selectedSlot;
+        });
+        await _accept(selectedSlot, wasPaidOnline: true);
+        return;
+      }
+
+      if (!payment.isReadyToPay) {
+        _say(l10n.reqQuotePayCouldNotOpen);
+        return;
+      }
+
+      final bool opened = await launchUrl(
+        Uri.parse(payment.checkoutUrl!),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        _say(l10n.reqQuotePayCouldNotOpen);
+        return;
+      }
+      setState(() {
+        _paymentAppointmentId = payment.appointmentId;
+        _paidSlot = selectedSlot;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  /// Asks the server whether the payment landed, and accepts when it has.
+  ///
+  /// [quiet] suppresses the "not yet" message, which is for the automatic check on resume:
+  /// a user who returns from the browser without paying has not made a mistake and should
+  /// not be told off for it.
+  Future<void> _checkPayment({bool quiet = false}) async {
+    final String? appointmentId = _paymentAppointmentId;
+    if (appointmentId == null) return;
+    final AppL10n l10n = context.l10n;
+    setState(() => _isBusy = true);
+    try {
+      final QuotePayment payment = await ref
+          .read(requestClientProvider)
+          .quotePaymentStatus(appointmentId);
+      if (!mounted) return;
+      if (!payment.isPaid) {
+        if (!quiet) _say(l10n.reqQuotePayNotYet);
+        return;
+      }
+      await _accept(_paidSlot, wasPaidOnline: true);
+    } on Object catch (error) {
+      if (!mounted || quiet) return;
+      _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Declines the quote, **after** stating what that costs (`WN-179`).

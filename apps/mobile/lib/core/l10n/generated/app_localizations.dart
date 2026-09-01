@@ -2454,6 +2454,42 @@ abstract class AppL10n {
   /// **'From your notary'**
   String get reqQuoteNotesTitle;
 
+  /// REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay {amount} and accept'**
+  String reqQuotePayAction(Object amount);
+
+  /// REQ-2 — the checkout runs on the provider's own page, in the browser, so the user is told where they are going before they get there.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening a secure payment page…'**
+  String get reqQuotePayOpening;
+
+  /// REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished paying? Tap below and we\'ll check.'**
+  String get reqQuotePayReturned;
+
+  /// REQ-2 — asks the server whether the payment landed. Never assumed from the user's word alone; the server is asked.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve paid — check now'**
+  String get reqQuotePayCheck;
+
+  /// REQ-2 — the payment has not landed. Not an error: a provider can take a few seconds, and calling it a failure would tell the user something untrue.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t see your payment yet. If you\'ve just paid, give it a moment and check again.'**
+  String get reqQuotePayNotYet;
+
+  /// REQ-2 — the browser refused to open the checkout. Offers a retry and a human, rather than leaving the user at a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the payment page. Please try again, or ask us for help.'**
+  String get reqQuotePayCouldNotOpen;
+
   /// REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185).
   ///
   /// In en, this message translates to:

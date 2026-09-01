@@ -1791,6 +1791,24 @@
   "reqQuoteNotesTitle": "From your notary",
   "@reqQuoteNotesTitle": { "description": "REQ-2 — the note the ENP sent with the quote (quoteNotes)." },
 
+  "reqQuotePayAction": "Pay {amount} and accept",
+  "@reqQuotePayAction": { "description": "REQ-2 — the primary action for a priced quote. Names the amount, because a button that says only Pay asks for agreement to a number the user has to remember.", "placeholders": { "amount": {} } },
+
+  "reqQuotePayOpening": "Opening a secure payment page…",
+  "@reqQuotePayOpening": { "description": "REQ-2 — the checkout runs on the provider's own page, in the browser, so the user is told where they are going before they get there." },
+
+  "reqQuotePayReturned": "Finished paying? Tap below and we'll check.",
+  "@reqQuotePayReturned": { "description": "REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying." },
+
+  "reqQuotePayCheck": "I've paid — check now",
+  "@reqQuotePayCheck": { "description": "REQ-2 — asks the server whether the payment landed. Never assumed from the user's word alone; the server is asked." },
+
+  "reqQuotePayNotYet": "We can't see your payment yet. If you've just paid, give it a moment and check again.",
+  "@reqQuotePayNotYet": { "description": "REQ-2 — the payment has not landed. Not an error: a provider can take a few seconds, and calling it a failure would tell the user something untrue." },
+
+  "reqQuotePayCouldNotOpen": "We couldn't open the payment page. Please try again, or ask us for help.",
+  "@reqQuotePayCouldNotOpen": { "description": "REQ-2 — the browser refused to open the checkout. Offers a retry and a human, rather than leaving the user at a dead end." },
+
   "reqQuotePaymentNotInApp": "This price has to be paid before your notary can start. Paying isn't in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we'll help.",
   "@reqQuotePaymentNotInApp": { "description": "REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185)." },
 

@@ -1,0 +1,226 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Replies per path, and records what was asked.
+class _Router implements HttpClientAdapter {
+  _Router(this.answers);
+  final Map<String, String> answers;
+  final List<RequestOptions> sent = <RequestOptions>[];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    sent.add(options);
+    final String key = answers.keys.firstWhere(
+      (String k) => options.path.contains(k),
+      orElse: () => '',
+    );
+    return ResponseBody.fromString(
+      key.isEmpty ? '{}' : answers[key]!,
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+}
+
+/// `WN-186` — paying for a quote, without leaving the app for the website.
+void main() {
+  HttpRequestClient clientWith(_Router r) =>
+      HttpRequestClient(Dio()..httpClientAdapter = r);
+
+  group('WN186-T01 — starting a payment', () {
+    test('stages an appointment, then asks for a checkout', () async {
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":false,"totalFeePhp":500,'
+            '"checkoutUrl":"https://pay.example/x"}',
+      });
+      final QuotePayment p = await clientWith(
+        r,
+      ).startQuotePayment('r1', selectedSlot: DateTime.utc(2026, 9, 2, 1));
+
+      expect(
+        r.sent.first.path,
+        endsWith('/document-review-requests/r1/quote-appointment'),
+      );
+      expect(
+        jsonDecode(jsonEncode(r.sent.first.data)),
+        containsPair('selectedSlot', '2026-09-02T01:00:00.000Z'),
+      );
+      expect(
+        r.sent.last.path,
+        endsWith('/appointments/apt_1/booking-quote/payment'),
+        reason:
+            'the payment routes are keyed on the staging appointment, not the request',
+      );
+      expect(p.checkoutUrl, 'https://pay.example/x');
+      expect(p.isReadyToPay, isTrue);
+    });
+
+    test('no appointment id is refused, never guessed at', () async {
+      // A checkout opened on a guess would take money for an appointment nobody can find.
+      await expectLater(
+        clientWith(
+          _Router(<String, String>{'quote-appointment': '{}'}),
+        ).startQuotePayment('r1'),
+        throwsA(isA<Object>()),
+      );
+    });
+  });
+
+  group('WN186-T02 — an unreadable answer is not a paid one', () {
+    test('missing paid reads as unpaid', () async {
+      final QuotePayment p = await clientWith(
+        _Router(<String, String>{'booking-quote/payment': '{}'}),
+      ).quotePaymentStatus('apt_1');
+      expect(
+        p.isPaid,
+        isFalse,
+        reason:
+            'treating an unreadable answer as settled would let the app accept a quote '
+            'nobody has paid for',
+      );
+    });
+
+    test('paid is only true when the server says so', () async {
+      final QuotePayment p = await clientWith(
+        _Router(<String, String>{
+          'booking-quote/payment': '{"paid":true,"totalFeePhp":500}',
+        }),
+      ).quotePaymentStatus('apt_1');
+      expect(p.isPaid, isTrue);
+    });
+  });
+
+  group('WN186-T03 — accepting says which route was taken', () {
+    test('an online payment is declared, and cash never is', () async {
+      final _Router r = _Router(<String, String>{
+        'accept-quote': '{"id":"r1"}',
+      });
+      await clientWith(r).acceptReviewQuote('r1', wasPaidOnline: true);
+      final Map<String, Object?> body =
+          jsonDecode(jsonEncode(r.sent.single.data)) as Map<String, Object?>;
+      expect(body['paymentMethod'], 'online');
+      // bookingQuoteCashAllowed permits cash only for an in-person session (`WN-185`).
+      expect(body['paymentMethod'], isNot('cash'));
+    });
+
+    test('an unpaid acceptance declares nothing', () async {
+      final _Router r = _Router(<String, String>{
+        'accept-quote': '{"id":"r1"}',
+      });
+      await clientWith(r).acceptReviewQuote('r1');
+      final Map<String, Object?> body =
+          jsonDecode(jsonEncode(r.sent.single.data)) as Map<String, Object?>;
+      expect(body.containsKey('paymentMethod'), isFalse);
+    });
+  });
+
+  group('WN186-T04 — the screen offers paying, not a website', () {
+    Widget wrap(Widget child) => MaterialApp(
+      theme: AppTheme.light(),
+      locale: AppLocale.english,
+      localizationsDelegates: AppL10n.localizationsDelegates,
+      supportedLocales: AppLocale.supported,
+      home: Scaffold(body: child),
+    );
+
+    BookingQuote priced() => const BookingQuote(
+      appointmentId: 'r1',
+      isPaymentRequired: true,
+      totalFeePhp: 500,
+      isPaid: false,
+      documentLines: <QuotedDocument>[
+        QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+      ],
+    );
+
+    testWidgets('a priced quote offers to pay, naming the amount', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        wrap(
+          BookingQuoteScreen(
+            quote: priced(),
+            onAccept: (DateTime? _) {},
+            onPay: (DateTime? _) {},
+            onCancel: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // A button that says only "Pay" asks for agreement to a number the user has to
+      // remember from further up the screen.
+      expect(find.text(l10n.reqQuotePayAction('₱500.00')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('without payment available it still says why', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        wrap(
+          BookingQuoteScreen(
+            quote: priced(),
+            onAccept: (DateTime? _) {},
+            onCancel: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final QButton button = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      );
+      expect(button.onPressed, isNull);
+      expect(button.disabledReason, l10n.reqQuotePaymentNotInApp);
+    });
+
+    testWidgets('after opening the checkout it offers to check', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        wrap(
+          BookingQuoteScreen(
+            quote: priced(),
+            isAwaitingPayment: true,
+            onAccept: (DateTime? _) {},
+            onPay: (DateTime? _) {},
+            onCheckPayment: () {},
+            onCancel: () {},
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.reqQuotePayCheck), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
