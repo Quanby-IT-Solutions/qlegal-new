@@ -152,7 +152,7 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 							? ENP_APPLY_COMING_SOON_MESSAGE
 							: inProgress
 								? "Finish practice details, certification course, and exam to perform electronic notarization on qLegal. Identity verification is available anytime from Profile."
-								: "Offer electronic notarization, manage appointments, QuickSign, and registry listing after certification."}
+								: "Offer electronic notarization, manage appointments, IEN sessions, and registry listing after certification."}
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-3">

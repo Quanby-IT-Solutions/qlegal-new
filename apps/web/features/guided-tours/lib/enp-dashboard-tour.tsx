@@ -19,7 +19,7 @@ export const enpDashboardTour: Tour = {
 			icon: tourIcon.home,
 			title: "Dashboard",
 			content:
-				"Your ENP home base. Track certification, KYC, and Supreme Court commission status, plus shortcuts to appointments and QuickSign at a glance.",
+				"Your ENP home base. Track certification, KYC, and Supreme Court commission status, plus shortcuts to appointments and IEN sessions at a glance.",
 			selector: `#${tourAnchors.enpSidebarDashboard}`,
 		},
 		{

@@ -42,9 +42,49 @@ export function UploadDocumentDialog({
 	onOpenChange,
 	guestMode = false,
 }: UploadDocumentDialogProps) {
+	if (guestMode) {
+		return (
+			<UploadDocumentDialogShell
+				open={open}
+				onOpenChange={onOpenChange}
+				guestMode
+				isFirmClient={false}
+				trustPoints={MARKETPLACE_TRUST_POINTS}
+			/>
+		)
+	}
+
+	return <AuthenticatedUploadDocumentDialog open={open} onOpenChange={onOpenChange} />
+}
+
+function AuthenticatedUploadDocumentDialog({
+	open,
+	onOpenChange,
+}: Pick<UploadDocumentDialogProps, "open" | "onOpenChange">) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
 	const trustPoints = isFirmClient ? FIRM_TRUST_POINTS : MARKETPLACE_TRUST_POINTS
+
+	return (
+		<UploadDocumentDialogShell
+			open={open}
+			onOpenChange={onOpenChange}
+			isFirmClient={isFirmClient}
+			trustPoints={trustPoints}
+		/>
+	)
+}
+
+function UploadDocumentDialogShell({
+	open,
+	onOpenChange,
+	guestMode = false,
+	isFirmClient,
+	trustPoints,
+}: UploadDocumentDialogProps & {
+	isFirmClient: boolean
+	trustPoints: typeof MARKETPLACE_TRUST_POINTS | typeof FIRM_TRUST_POINTS
+}) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">

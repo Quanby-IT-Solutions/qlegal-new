@@ -343,9 +343,9 @@ export function DocumentReviewCard({
 		setQuicksignLaunchBusy(true)
 		try {
 			await prepareReviewQuicksignSession(r)
-			router.push("/quicksign")
+			router.push("/ien-session")
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
 		} finally {
 			setQuicksignLaunchBusy(false)
 		}

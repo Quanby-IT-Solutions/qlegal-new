@@ -1,3 +1,5 @@
+import { isDocusignEmbeddedReturnPath } from "./docusign-return-path"
+
 /** DocuSign embedded sender/recipient views — pass through unchanged. */
 function isDocusignEmbeddedViewUrl(link: string): boolean {
 	try {
@@ -10,10 +12,9 @@ function isDocusignEmbeddedViewUrl(link: string): boolean {
 		) {
 			return true
 		}
-		const path = new URL(link.trim()).pathname
-		return path.includes("/quicksign/docusign-return")
+		return isDocusignEmbeddedReturnPath(link)
 	} catch {
-		return false
+		return isDocusignEmbeddedReturnPath(link)
 	}
 }
 

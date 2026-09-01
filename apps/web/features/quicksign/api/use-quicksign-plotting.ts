@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
 import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
@@ -35,7 +36,7 @@ function popupReturnedFromDocusign(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
-			href.includes("/quicksign/docusign-return") ||
+			isDocusignEmbeddedReturnPath(href) ||
 			// Legacy default return before dedicated return page existed.
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)

@@ -40,6 +40,7 @@ import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/p
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
@@ -544,10 +545,11 @@ export class IenAttestationService {
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-			if (!gateOpen && !priorPresence) {
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		} else {
@@ -560,7 +562,7 @@ export class IenAttestationService {
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		}

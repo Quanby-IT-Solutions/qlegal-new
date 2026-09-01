@@ -418,8 +418,8 @@ export function EnpCommissionExpiryNotice({
 							<p className="text-destructive font-semibold">Notarial acts disabled</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
 								{isEnpAccreditationBlock(profile)
-									? "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until the Electronic Notary Administrator grants accreditation."
-									: "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until your commission is renewed."}
+									? "Appointments, IEN sessions, registry sync, and related ENP actions are unavailable until the Electronic Notary Administrator grants accreditation."
+									: "Appointments, IEN sessions, registry sync, and related ENP actions are unavailable until your commission is renewed."}
 							</p>
 						</div>
 					</div>
