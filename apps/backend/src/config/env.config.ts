@@ -466,9 +466,10 @@ export const env = createEnv({
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 
 		/**
-		 * Location verification (lobby gate). Reverse-geocodes the caller's coordinates via Google Maps
-		 * and cross-checks the originating IP via ip-api.com + proxycheck.io. Required in production for
-		 * the session lobby `Enter encrypted meeting` button to unlock.
+		 * Location verification (lobby gate). Reverse-geocodes coordinates via OpenStreetMap Nominatim
+		 * (optional Google Geocoding fallback when `GOOGLE_MAPS_API_KEY` is set) and cross-checks the
+		 * originating IP via ip-api.com + proxycheck.io. Required in production for the session lobby
+		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
 		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
