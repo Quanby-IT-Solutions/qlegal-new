@@ -106,6 +106,11 @@ export const UserProfileSchema = z.object({
 	 */
 	tokenGrantFromSubOrg: z.boolean().default(false),
 	/**
+	 * True when this ENP must read and acknowledge the QLegal Supplement PDF
+	 * before their first self-serve Qredit purchase. ENP-only.
+	 */
+	requiresTokenPurchaseSupplementAcknowledgement: z.boolean().optional(),
+	/**
 	 * White-label colors and logo when this user belongs to a firm (`kind = firm`).
 	 * Null for independent ENPs/clients and platform admins without a firm.
 	 */

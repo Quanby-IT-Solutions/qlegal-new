@@ -45,7 +45,7 @@ export const ienAttestationContract = {
 		.route({
 			method: "GET",
 			path: "/ien-attestations/template-readiness",
-			summary: "Resolve whether selected notarial acts have attestation text",
+			summary: "Resolve whether selected notarial acts have attestation template",
 			tags: ["IEN Attestations"],
 		})
 		.input(TemplateReadinessInputSchema)

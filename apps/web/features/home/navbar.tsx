@@ -68,7 +68,7 @@ export function Navbar({
 						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
-				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+				<Logo href={"/" as Route} text="QLegal" size="default" />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
 					<Link
 						href={"/enp-commission-application" as Route}

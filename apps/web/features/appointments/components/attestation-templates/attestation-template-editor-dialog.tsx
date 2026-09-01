@@ -138,15 +138,15 @@ export function AttestationTemplateEditorDialog({
 	async function onSave() {
 		const next = content.trim()
 		if (!next) {
-			toast.error("Enter attestation text before saving.")
+			toast.error("Enter attestation template before saving.")
 			return
 		}
 		try {
 			await upsert.mutateAsync({ ...key, content: next })
-			toast.success("Attestation text saved.")
+			toast.success("Attestation template saved.")
 			onOpenChange(false)
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not save attestation text."))
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save attestation template."))
 		}
 	}
 
@@ -158,7 +158,7 @@ export function AttestationTemplateEditorDialog({
 			toast.success("Restored the system default text.")
 		} catch (e) {
 			setContent(defaultContent)
-			toast.error(getOrpcMutationErrorMessage(e, "Could not reset attestation text."))
+			toast.error(getOrpcMutationErrorMessage(e, "Could not reset attestation template."))
 		}
 	}
 
@@ -173,7 +173,7 @@ export function AttestationTemplateEditorDialog({
 								<Badge variant="outline">{SIGNING_MODE_LABELS[signingMode]}</Badge>
 								<Badge variant="outline">{ATTESTATION_ROLE_SETUP_LABELS[role]}</Badge>
 							</div>
-							<DialogTitle>{actLabel} attestation text</DialogTitle>
+							<DialogTitle>{actLabel} attestation template</DialogTitle>
 						</div>
 						<DialogDescription>
 							Editing the checkbox statement for {actLabel.toLowerCase()} in a{" "}

@@ -17,7 +17,7 @@ import {
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
-import { formatBytes, MAX_DOCUMENT_FILES } from "../lib/constants"
+import { formatBytes } from "../lib/constants"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -178,21 +178,22 @@ export function DocumentsUploadStep({
 	async function uploadFiles(fileList: FileList | null) {
 		if (!fileList || fileList.length === 0) return
 
-		const remaining = MAX_DOCUMENT_FILES - activeUploaded.length
-		if (remaining <= 0) {
-			toast.error(`You can upload at most ${MAX_DOCUMENT_FILES} files per request.`)
-			return
-		}
 		if (uploadRoomBytes <= 0) {
 			toast.error(
 				`Total upload size cannot exceed ${formatBytes(MEETING_DOCUMENT_MAX_BYTES)}. Remove a file to add another.`
 			)
 			return
 		}
-		const files = Array.from(fileList).slice(0, remaining)
+		const files = Array.from(fileList)
 		let runningTotalBytes = totalBytes
 
 		for (const file of files) {
+			if (runningTotalBytes >= MEETING_DOCUMENT_MAX_BYTES) {
+				toast.error(
+					`Total upload size cannot exceed ${formatBytes(MEETING_DOCUMENT_MAX_BYTES)}. Remove a file to add another.`
+				)
+				break
+			}
 			const sourceName = file.name
 			setBusy({ name: sourceName, progress: 5 })
 			try {
@@ -295,7 +296,7 @@ export function DocumentsUploadStep({
 					variant="outline"
 					size="sm"
 					className="mt-3"
-					disabled={Boolean(busy) || activeUploaded.length >= MAX_DOCUMENT_FILES || atUploadLimit}
+					disabled={Boolean(busy) || atUploadLimit}
 					onClick={() => fileInputRef.current?.click()}
 				>
 					Choose files
@@ -375,7 +376,10 @@ export function DocumentsUploadStep({
 					</p>
 				) : null}
 				<p className="text-muted-foreground text-xs">
-					{MEETING_DOCUMENT_HINT} {activeUploaded.length}/{MAX_DOCUMENT_FILES} files
+					{MEETING_DOCUMENT_HINT}
+					{activeUploaded.length > 0
+						? ` ${activeUploaded.length} file${activeUploaded.length === 1 ? "" : "s"} added.`
+						: null}
 				</p>
 			</div>
 

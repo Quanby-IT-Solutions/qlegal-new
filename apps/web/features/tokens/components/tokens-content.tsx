@@ -71,6 +71,7 @@ import {
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
+import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
 function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
@@ -122,6 +123,8 @@ export function TokensContent({
 	const profileQ = useAuthProfileMeQuery()
 	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
 	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
+	const requiresSupplementAck =
+		profileQ.data?.requiresTokenPurchaseSupplementAcknowledgement === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
@@ -135,7 +138,9 @@ export function TokensContent({
 	const focusTokens = searchParams.get("focus") === "tokens"
 
 	const balanceQ = useTokenBalanceQuery()
+	const [supplementOpen, setSupplementOpen] = React.useState(false)
 	const [buyOpen, setBuyOpen] = React.useState(false)
+	const [supplementAckChecked, setSupplementAckChecked] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
@@ -162,7 +167,11 @@ export function TokensContent({
 		amountPhp % TOKEN_PHP_PER_TOKEN === 0
 
 	const lockedAmountKey = amountValid ? String(amountPhp) : ""
-	const createPayment = useCreateTokenPurchaseMutation(amountValid ? amountPhp : null)
+	const supplementAckReady = !requiresSupplementAck || supplementAckChecked
+	const createPayment = useCreateTokenPurchaseMutation(
+		amountValid ? amountPhp : null,
+		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
+	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
 	const trackIntentId = React.useCallback(
@@ -212,8 +221,20 @@ export function TokensContent({
 			if (!hasPending) setGrantOpen(true)
 			return
 		}
-		if (!tokenPurchaseDisabled) setBuyOpen(true)
-	}, [focusTokens, tokenPurchaseDisabled, grantFromSubOrg, myGrantsQ.data])
+		if (tokenPurchaseDisabled) return
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
+	}, [
+		focusTokens,
+		tokenPurchaseDisabled,
+		grantFromSubOrg,
+		myGrantsQ.data,
+		requiresSupplementAck,
+		supplementAckChecked,
+	])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
 	React.useEffect(() => {
@@ -392,8 +413,17 @@ export function TokensContent({
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setSupplementAckChecked(false)
 		setAmountPhp(DEFAULT_PURCHASE_PHP)
 		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+	}
+
+	function beginPurchaseFlow() {
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
 	}
 
 	function openBuyDialog() {
@@ -401,6 +431,11 @@ export function TokensContent({
 			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
 			return
 		}
+		beginPurchaseFlow()
+	}
+
+	function handleSupplementContinue() {
+		setSupplementAckChecked(true)
 		setBuyOpen(true)
 	}
 
@@ -412,6 +447,7 @@ export function TokensContent({
 		setBuyOpen(open)
 		if (!open) {
 			void balanceQ.refetch()
+			setSupplementAckChecked(false)
 			if (paid) resetPurchaseState()
 		}
 	}
@@ -725,6 +761,12 @@ export function TokensContent({
 					</DialogContent>
 				</Dialog>
 			) : null}
+
+			<TokenPurchaseSupplementDialog
+				open={supplementOpen}
+				onOpenChange={setSupplementOpen}
+				onContinue={handleSupplementContinue}
+			/>
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
