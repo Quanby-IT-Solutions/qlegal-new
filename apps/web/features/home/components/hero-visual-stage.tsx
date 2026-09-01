@@ -92,7 +92,7 @@ function HeroDemoVideoPanel({
 	return (
 		<div
 			className={cn(
-				"border-border/80 bg-card ring-primary/15 overflow-hidden rounded-2xl border shadow-2xl shadow-primary/10 ring-1",
+				"border-border/80 bg-card ring-primary/15 shadow-primary/10 overflow-hidden rounded-2xl border shadow-2xl ring-1",
 				className
 			)}
 		>

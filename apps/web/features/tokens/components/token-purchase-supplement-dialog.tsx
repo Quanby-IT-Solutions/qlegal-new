@@ -93,7 +93,10 @@ export function TokenPurchaseSupplementDialog({
 							onCheckedChange={value => setChecked(value === true)}
 							className="mt-0.5"
 						/>
-						<Label htmlFor="token-purchase-supplement-ack" className="text-sm leading-snug font-normal">
+						<Label
+							htmlFor="token-purchase-supplement-ack"
+							className="text-sm leading-snug font-normal"
+						>
 							I have read and acknowledge the {TOKEN_PURCHASE_SUPPLEMENT_TITLE}.
 						</Label>
 					</div>

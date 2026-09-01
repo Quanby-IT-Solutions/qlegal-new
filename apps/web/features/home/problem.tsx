@@ -7,9 +7,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { PillarsEnpVerifyQr } from "@/features/home/components/pillars-enp-verify-qr"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 
 /**
  * Proof-style outcome pillars — what every notarization must get right —

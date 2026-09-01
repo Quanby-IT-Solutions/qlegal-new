@@ -5,7 +5,7 @@ export const TOKEN_PURCHASE_SUPPLEMENT_TITLE = "QLegal Supplement"
 export const TOKEN_PURCHASE_SUPPLEMENT_EFFECTIVE_DATE = "Aug 06, 2026"
 
 export const TOKEN_PURCHASE_SUPPLEMENT_INTRO =
-	"This Electronic Notary Public Supplement (\"Notary Supplement\") forms an integral part of and is incorporated into the QLegal General Terms of Use (\"General Terms\"). This Notary Supplement governs all commissioned Electronic Notaries Public (\"ENPs\") who access or use the QLegal Platform to perform electronic notarial acts under the Rules on Electronic Notarization issued by the Supreme Court of the Philippines."
+	'This Electronic Notary Public Supplement ("Notary Supplement") forms an integral part of and is incorporated into the QLegal General Terms of Use ("General Terms"). This Notary Supplement governs all commissioned Electronic Notaries Public ("ENPs") who access or use the QLegal Platform to perform electronic notarial acts under the Rules on Electronic Notarization issued by the Supreme Court of the Philippines.'
 
 export type TokenPurchaseSupplementSection = {
 	heading: string
@@ -47,6 +47,6 @@ export const TOKEN_PURCHASE_SUPPLEMENT_SECTIONS: TokenPurchaseSupplementSection[
 	},
 	{
 		heading: "Disclaimers and Governing Law",
-		body: "QLegal provides secure technology \"AS IS\" and \"AS AVAILABLE\" and does not guarantee third-party acceptance or the legal sufficiency of any document. This Notary Supplement is governed by the laws of the Republic of the Philippines. Any litigation arising out of or relating to this Supplement shall be brought exclusively in the proper courts of Legazpi City, Albay, or the City of Manila, subject to applicable procedural law.",
+		body: 'QLegal provides secure technology "AS IS" and "AS AVAILABLE" and does not guarantee third-party acceptance or the legal sufficiency of any document. This Notary Supplement is governed by the laws of the Republic of the Philippines. Any litigation arising out of or relating to this Supplement shall be brought exclusively in the proper courts of Legazpi City, Albay, or the City of Manila, subject to applicable procedural law.',
 	},
 ]

@@ -31,8 +31,7 @@ function CommissionStatusResult({ result }: { result: VerifyEnpCommissionStatusR
 			<Alert variant="destructive">
 				<AlertTitle>{result.headline ?? "Not found"}</AlertTitle>
 				<AlertDescription>
-					{result.message ??
-						"No Electronic Notary Public matches that commission and roll number."}
+					{result.message ?? "No Electronic Notary Public matches that commission and roll number."}
 				</AlertDescription>
 			</Alert>
 		)
@@ -216,8 +215,8 @@ export function VerifyEnpCommissionContent() {
 			{result && !loading ? <CommissionStatusResult result={result} /> : null}
 
 			<p className="text-muted-foreground text-center text-xs">
-				Verification lookups are rate-limited. If you are unable to verify, please wait a few minutes
-				before trying again.
+				Verification lookups are rate-limited. If you are unable to verify, please wait a few
+				minutes before trying again.
 			</p>
 		</div>
 	)
