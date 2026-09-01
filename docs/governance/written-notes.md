@@ -7183,3 +7183,42 @@ brand artwork, this repository does not invent it.
 and no layout on a local notification — the app icon, the title and the body are the whole
 surface. The body stays the redacted line (FR-NOT-06): once a notification is handed to the
 OS the app no longer decides who reads it.
+
+## WN-158 — The tabs animated as though something got deeper
+
+Reported: changing pages does not feel smooth. Two causes, and the first is a mismatch rather
+than a missing animation.
+
+**Every one of the 35 routes used `builder:`, so every one got the same default push
+transition** — including the four tab destinations, which slid in from the right as though the
+user had drilled into them. Lateral movement animated as hierarchy. The motion said *deeper*
+when nothing got deeper, and that contradiction is most of what reads as jank: the eye is told
+to expect a back gesture that is not there.
+
+Routes now declare which they are:
+
+* **`QPage.lateral`** — the four tabs. A **cross-fade, never a slide**: there is no direction
+  between siblings and choosing one invents a hierarchy the user does not have. `AppMotion.fast`,
+  the token for a state change inside a control, which is what switching tabs is.
+* **`QPage.hierarchical`** — everything else. A short travel and a fade rather than a
+  full-width sweep: these screens are single-column and mostly text, and sweeping a page of
+  body copy is exactly the vestibular cost DES-29 caps at 300ms.
+
+**Durations and curves come from `AppMotion` through `MotionPolicy`**, both of which already
+existed. The fade on a tab is `MotionKind.essential` on purpose — under Reduce Motion it
+shortens rather than disappearing, because a tab switch with no feedback at all reads as a tap
+that missed. SF-31 asks for transitions to be "disabled or replaced with fades", and the
+policy is the one place that decides which.
+
+**The second cause is left alone deliberately, and it is the larger one.** The app calls
+`context.go` 86 times and `context.push` once. `go` **replaces** the stack, so nothing is ever
+pushed — which means no paired enter/exit and, on iOS, **no back-swipe gesture anywhere**.
+Converting them is the real fix for "swiping left", but it changes back behaviour on every
+screen it touches, including the three this session has already repaired (`WN-126`, `WN-132`,
+`WN-140`). It wants its own change with its own testing, and a rule — `go` for lateral and
+authentication moves, `push` for anything the user returns from — rather than 86 individual
+judgements made in one pass.
+
+Four tests pin the shape: no route may fall back to `builder:`, exactly four are lateral,
+durations come from FND-1 rather than from the transition file, and Reduce Motion is read
+through `MotionPolicy` rather than a second `MediaQuery` call.
