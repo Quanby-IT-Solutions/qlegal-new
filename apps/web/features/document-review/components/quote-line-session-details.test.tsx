@@ -1,0 +1,32 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+
+import { QuoteLineSessionDetails } from "./quote-line-session-details"
+
+describe("QuoteLineSessionDetails", () => {
+	it("shows document type, signing status, and signer count", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="live"
+				expectedSessionSignerCount={4}
+				sessionSignerRoles={["enp", "principal", "witness", "witness"]}
+			/>
+		)
+
+		expect(screen.getByText("Document type")).toBeInTheDocument()
+		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+		expect(screen.getByText("Signing status")).toBeInTheDocument()
+		expect(screen.getByText("Unsigned")).toBeInTheDocument()
+		expect(screen.getByText("Signers")).toBeInTheDocument()
+		expect(screen.getByText("4 signers")).toBeInTheDocument()
+	})
+
+	it("hides signing details for consultation quotes", () => {
+		render(<QuoteLineSessionDetails documentType="Affidavit of Loss" showSigningDetails={false} />)
+
+		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+		expect(screen.queryByText("Signing status")).not.toBeInTheDocument()
+		expect(screen.queryByText("Signers")).not.toBeInTheDocument()
+	})
+})

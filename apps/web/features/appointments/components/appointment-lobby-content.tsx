@@ -66,6 +66,7 @@ import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
@@ -792,6 +793,13 @@ export function AppointmentLobbyContent({
 								checks above, then start the session when the scheduled time arrives. The applicant
 								will join from their lobby after completing the same checks.
 							</p>
+						) : null}
+
+						{isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing ? (
+							<AppointmentQreditEstimate
+								appointmentId={appointmentId}
+								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}
+							/>
 						) : null}
 
 						{hearingOutsideStartWindow ? (

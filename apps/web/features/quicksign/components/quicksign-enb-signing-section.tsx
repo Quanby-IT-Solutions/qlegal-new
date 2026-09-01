@@ -36,6 +36,7 @@ import { NotarialAttestationDialog } from "@/features/appointments/components/me
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 
 import type { NotarizationType } from "../lib/fixtures"
 
@@ -404,7 +405,7 @@ export function QuicksignEnbSigningSection({
 							<div className="space-y-2">
 								{myEnbPending.length > 0 ? (
 									<Button className="h-10 w-full" onClick={() => setEnbModalOpen(true)}>
-										Sign notarial book
+										{PRESIGNED_ENB_SIGN_BUTTON_LABEL}
 										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 									</Button>
 								) : null}

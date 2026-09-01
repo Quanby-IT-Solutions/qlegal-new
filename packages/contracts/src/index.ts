@@ -274,9 +274,25 @@ export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+	sessionLivenessKycLedgerQredits,
+	sessionLivenessKycQredits,
+	defaultSessionSignerRoles,
+	normalizeSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+	resizeSessionSignerRoles,
+	sessionParticipantRolesFromSignerRoles,
+	validateSessionSignerRoles,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
+export type { SessionSignerRole } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -294,6 +310,7 @@ export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
 	DismissGovernmentIdExpiryWarning,
+	IdentityLatestWorkflowFlags,
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
@@ -315,6 +332,8 @@ export type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncItem,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -385,6 +404,23 @@ export type {
 	EnpPartnerApplicationStatus,
 	EnpPartnerApplicationYesNo,
 } from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
+export {
+	CreateOnboardingPartnerSchema,
+	OnboardingPartnerListResultSchema,
+	OnboardingPartnerPublicSchema,
+	OnboardingPartnerResolveSchema,
+	OnboardingPartnerSchema,
+	OnboardingPartnerVolumeResultSchema,
+	UpdateOnboardingPartnerSchema,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
+export type {
+	CreateOnboardingPartner,
+	OnboardingPartner,
+	OnboardingPartnerPublic,
+	OnboardingPartnerResolve,
+	OnboardingPartnerVolumeRow,
+	UpdateOnboardingPartner,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
@@ -570,7 +606,7 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { UserRole } from "./modules/v1/shared/enums.js"
+export type { IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,
@@ -630,6 +666,16 @@ export {
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
+export {
+	buildRenSessionTokenBreakdown,
+	estimateSessionTokenCharge,
+	REN_MEETING_TOKEN_PER_BLOCK,
+	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+	sessionParticipantRoles,
+	type SessionTokenChargeEstimate,
+	type SessionTokenChargeEstimateInput,
+} from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
 	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,

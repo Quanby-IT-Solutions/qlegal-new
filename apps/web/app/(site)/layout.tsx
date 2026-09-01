@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
+import { needsPlatformEntryModal } from "@/features/auth/lib/terms-platform-entry-gate"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
@@ -33,17 +34,19 @@ export default async function SiteLayout({
 		redirect("/mfa")
 	}
 
-	const needsTermsAcceptance =
-		auth.kind === "authenticated"
-			? bootstrap
-				? Boolean(!bootstrap.termsAcceptedAt)
-				: false
-			: false
+	const needsPlatformEntry =
+		auth.kind === "authenticated" && bootstrap ? needsPlatformEntryModal(bootstrap) : false
 
 	const shell = (
 		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
-			{needsTermsAcceptance && <TermsAcceptanceModal />}
+			{needsPlatformEntry && bootstrap ? (
+				<TermsAcceptanceModal
+					initialTermsAcceptedAt={bootstrap.termsAcceptedAt}
+					initialIdentityStatus={bootstrap.identityStatus}
+					role={bootstrap.role}
+				/>
+			) : null}
 		</SiteChrome>
 	)
 

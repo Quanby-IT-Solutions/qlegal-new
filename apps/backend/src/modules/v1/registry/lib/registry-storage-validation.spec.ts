@@ -46,10 +46,7 @@ describe("deriveRegistryStorageValidation", () => {
 		expect(atExpiry.status).toBe("expired")
 		expect(atExpiry.daysRemaining).toBeLessThanOrEqual(0)
 
-		const after = deriveRegistryStorageValidation(
-			expires,
-			new Date("2026-06-16T12:00:00.000Z")
-		)
+		const after = deriveRegistryStorageValidation(expires, new Date("2026-06-16T12:00:00.000Z"))
 		expect(after.status).toBe("expired")
 		expect(after.daysRemaining).toBeLessThan(0)
 	})

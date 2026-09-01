@@ -9,12 +9,14 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import { pollProfileAfterKycSuccess } from "@/features/kyc/lib/profile-government-id-details-pending"
 import {
 	useDismissIdentityExpiryNoticeMutation,
 	useStartHypervergeAttemptMutation,
@@ -82,6 +84,13 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const [error, setError] = useState<string | null>(null)
 	const busyRef = useRef(false)
 
+	useEffect(() => {
+		const profile = profileQ.data as UserProfile | undefined
+		if (profile?.identityStatus === "verified") {
+			setError(null)
+		}
+	}, [profileQ.data])
+
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
 
@@ -139,7 +148,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			}) => Promise<StartHypervergeAttemptResponse>
 			attempt = await startMutate({ workflow })
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Could not start verification"
+			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false
@@ -220,16 +229,10 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 							const s = raw.toLowerCase().replace(/\s+/g, "_")
 							if (s === "auto_approved" || s === "approved" || s === "success") {
 								toast.success("Identity verification completed.")
+								setError(null)
 								if (workflow === "onboarding") {
-									// Sync already invalidates authProfile.me; refetch until verified
-									// (or give up) so the Profile badge updates immediately.
-									let next: UserProfile | undefined
-									for (let i = 0; i < 5; i++) {
-										const refreshed = await profileQ.refetch()
-										next = refreshed.data as UserProfile | undefined
-										if (next?.identityStatus === "verified") break
-										await new Promise(r => setTimeout(r, 400))
-									}
+									// Refetch until verified and government ID OCR fields are synced (~22s max).
+									const next = await pollProfileAfterKycSuccess(() => profileQ.refetch())
 									const nextDisplayName = next
 										? [
 												next.firstName?.trim() ?? "",
@@ -261,11 +264,23 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 							}
 							resolve(s)
 						})
-						.catch(err => {
-							toast.error(
+						.catch(async err => {
+							const next = await pollProfileAfterKycSuccess(() => profileQ.refetch(), {
+								maxAttempts: 8,
+								intervalMs: 500,
+							})
+							if (next?.identityStatus === "verified") {
+								toast.success("Identity verification completed.")
+								setError(null)
+								resolve(raw.toLowerCase().replace(/\s+/g, "_"))
+								return
+							}
+							const msg = getOrpcMutationErrorMessage(
+								err,
 								"Could not save verification result. Check your connection and try again."
 							)
-							reject(err instanceof Error ? err : new Error("Could not save verification result"))
+							toast.error(msg)
+							reject(new Error(msg))
 						})
 				}).catch((err: unknown) => {
 					reject(err instanceof Error ? err : new Error("Verification failed to open"))
@@ -276,7 +291,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			busyRef.current = false
 			setStatus("done")
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Verification failed to open"
+			const msg = getOrpcMutationErrorMessage(e, "Verification failed to open")
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false

@@ -68,6 +68,14 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
+		DEV_ACCOUNTING_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_SALES_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),

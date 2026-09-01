@@ -693,6 +693,14 @@ export class SessionsService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
+		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
+		const slotsUsed = await this.countSessionSignerSlots(apt.id, apt.enpUserId, apt.clientUserId)
+		if (slotsUsed >= signerCap) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This session allows up to ${signerCap} participants (set when you sent the quote). You cannot invite additional signers during the session.`,
+			})
+		}
+
 		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
 
@@ -1056,6 +1064,53 @@ export class SessionsService {
 			.where(eq(sessionRooms.id, sessionRoomId))
 
 		return { token, expiresAt }
+	}
+
+	private async countSessionSignerSlots(
+		appointmentId: string,
+		enpUserId: string,
+		clientUserId: string
+	): Promise<number> {
+		const slots = new Set<string>([enpUserId, clientUserId])
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room?.id) return slots.size
+
+		const guestRows = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+		for (const guest of guestRows) {
+			if (guest.userId && guest.userId !== enpUserId && guest.userId !== clientUserId) {
+				slots.add(guest.userId)
+			}
+		}
+
+		const inviteRows = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+		for (const invite of inviteRows) {
+			if (
+				invite.inviteeUserId &&
+				invite.inviteeUserId !== enpUserId &&
+				invite.inviteeUserId !== clientUserId
+			) {
+				slots.add(invite.inviteeUserId)
+				continue
+			}
+			const email = invite.inviteeEmail?.trim().toLowerCase()
+			if (email) slots.add(`pending:${email}`)
+		}
+
+		return slots.size
 	}
 
 	private async assertEnpActiveSessionRoom(

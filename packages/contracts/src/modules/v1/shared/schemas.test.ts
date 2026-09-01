@@ -5,6 +5,7 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
+	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
 	normalizePhilippineMobile,
@@ -141,5 +142,18 @@ describe("HexColorSchema", () => {
 		expect(HexColorSchema.safeParse("8B30EC").success).toBe(false)
 		expect(HexColorSchema.safeParse("#fff").success).toBe(false)
 		expect(HexColorSchema.safeParse("purple").success).toBe(false)
+	})
+})
+
+describe("ExpectedSessionSignerCountSchema", () => {
+	it("accepts signer counts between 2 and 10", () => {
+		expect(ExpectedSessionSignerCountSchema.safeParse(2).success).toBe(true)
+		expect(ExpectedSessionSignerCountSchema.safeParse(10).success).toBe(true)
+	})
+
+	it("rejects counts below 2 or above 10", () => {
+		expect(ExpectedSessionSignerCountSchema.safeParse(1).success).toBe(false)
+		expect(ExpectedSessionSignerCountSchema.safeParse(11).success).toBe(false)
+		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
 	})
 })

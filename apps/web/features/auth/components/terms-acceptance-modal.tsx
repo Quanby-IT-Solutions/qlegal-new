@@ -18,6 +18,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useMutation } from "@tanstack/react-query"
 
+import type { IdentityStatus, UserRole } from "@repo/contracts"
+
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -36,6 +38,13 @@ import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
+import {
+	canCompletePlatformEntry,
+	resolveTermsModalIdentityStatus,
+} from "@/features/auth/lib/terms-platform-entry-gate"
+import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
+import { KYC_VERIFICATION_TEMPORARILY_DISABLED } from "@/features/kyc/lib/kyc-verification-gate"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 // ─── Document data ────────────────────────────────────────────────────────────
 
@@ -228,10 +237,25 @@ function WizardStepper({ activeIndex }: { activeIndex: number }) {
 
 // ─── Modal ────────────────────────────────────────────────────────────────────
 
-export function TermsAcceptanceModal() {
+export interface TermsAcceptanceModalProps {
+	initialTermsAcceptedAt: string | null
+	initialIdentityStatus: IdentityStatus
+	role: UserRole
+}
+
+export function TermsAcceptanceModal({
+	initialTermsAcceptedAt,
+	initialIdentityStatus,
+	role,
+}: TermsAcceptanceModalProps) {
 	const router = useRouter()
-	const [activeStep, setActiveStep] = React.useState(0)
+	const termsAlreadyAccepted = Boolean(initialTermsAcceptedAt)
+	const [activeStep, setActiveStep] = React.useState(() =>
+		termsAlreadyAccepted ? TABS.length - 1 : 0
+	)
 	const [checked, setChecked] = React.useState(false)
+	const [liveIdentityStatus, setLiveIdentityStatus] =
+		React.useState<IdentityStatus>(initialIdentityStatus)
 	const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false)
 	const [showScrollHint, setShowScrollHint] = React.useState(true)
 	const scrollRef = React.useRef<HTMLDivElement>(null)
@@ -264,13 +288,22 @@ export function TermsAcceptanceModal() {
 
 	const acceptMutation = useMutation({
 		mutationFn: async () => {
+			if (termsAlreadyAccepted) return { acceptedAt: initialTermsAcceptedAt }
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			await (orpcClient as any).authProfile.acceptTerms()
+			return (orpcClient as any).authProfile.acceptTerms() as Promise<{ acceptedAt: string }>
 		},
 		onSuccess: () => router.refresh(),
 	})
 
-	const canAccept = isFinalStep && checked
+	const identityStatus = resolveTermsModalIdentityStatus(liveIdentityStatus, initialIdentityStatus)
+	const kycVerified = KYC_VERIFICATION_TEMPORARILY_DISABLED || isProfileKycVerified(identityStatus)
+	const canAccept = canCompletePlatformEntry({
+		isFinalStep,
+		kycVerified,
+		termsAlreadyAccepted,
+		acknowledgementChecked: checked,
+	})
+	const kycOnlyMode = termsAlreadyAccepted && !KYC_VERIFICATION_TEMPORARILY_DISABLED
 
 	return (
 		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
@@ -294,9 +327,15 @@ export function TermsAcceptanceModal() {
 							<DialogTitle className="text-foreground font-poppins text-sm leading-tight font-bold tracking-normal sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
-							<p className="text-muted-foreground font-montserrat mt-1 text-[11px] leading-snug sm:text-xs">
-								Read all 3 documents to continue. Check each box, then tap{" "}
-								<strong className="text-primary font-bold">Accept</strong>.
+							<p className="font-montserrat mt-1 text-[11px] leading-snug text-[#c9bfdc] sm:text-xs">
+								{kycOnlyMode ? (
+									"Complete identity verification on the final step, then enter the platform."
+								) : (
+									<>
+										Read all 3 documents, verify your identity on the final step, check the box,
+										then tap <strong className="font-bold text-[#c084fc]">Accept</strong>.
+									</>
+								)}
 							</p>
 						</div>
 					</div>
@@ -403,27 +442,54 @@ export function TermsAcceptanceModal() {
 				</div>
 
 				{/* ── Footer ── */}
-				<div className="pb-safe-area-inset-bottom bg-popover border-border shrink-0 border-t px-4 pt-2 pb-4 sm:px-6">
+				<div className="pb-safe-area-inset-bottom shrink-0 border-t border-white/10 bg-[#120d1f] px-4 pt-2 pb-4 sm:px-6">
+					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
+						<TermsIdentityVerificationSection
+							initialIdentityStatus={initialIdentityStatus}
+							role={role}
+							onIdentityStatusChange={setLiveIdentityStatus}
+						/>
+					) : null}
+
 					{/* Consent checkbox */}
-					{isFinalStep ? (
-						<label className="border-primary bg-primary/10 hover:border-primary/80 hover:bg-primary/15 mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5">
+					{isFinalStep && !termsAlreadyAccepted ? (
+						<label
+							className={cn(
+								"mb-3 flex items-start gap-3 rounded-xl border border-[#6d18d8] bg-[#8b5cf6]/12 p-3 transition-colors sm:p-3.5",
+								kycVerified
+									? "cursor-pointer hover:border-[#c084fc] hover:bg-[#8b5cf6]/18"
+									: "cursor-not-allowed opacity-70"
+							)}
+						>
 							<Checkbox
 								checked={checked}
+								disabled={!kycVerified}
 								onCheckedChange={v => setChecked(v === true)}
-								className="border-primary bg-background data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground mt-0.5 size-5 shrink-0 rounded-md"
-								aria-label="I have read and accept the terms"
+								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-[#221735] disabled:opacity-50 data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8]"
+								aria-label={
+									kycVerified
+										? "I have read and accept the terms"
+										: "Accept the terms after identity verification is complete"
+								}
 							/>
-							<span className="text-muted-foreground font-montserrat text-[11px] leading-relaxed select-none sm:text-xs">
-								I have read and understood all three documents. I consent to the collection and
-								processing of my personal information under{" "}
-								<strong className="text-foreground font-bold">RA 10173</strong> and agree to
-								transmission of notarial records to the Supreme Court per the{" "}
-								<strong className="text-primary font-bold">
+							<span className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] select-none sm:text-xs">
+								By clicking, I have read and understood all three documents. I consent to the
+								collection and processing of my personal information under{" "}
+								<strong className="font-bold text-white">RA 10173</strong> and agree to transmission
+								of notarial records to the Supreme Court per the{" "}
+								<strong className="font-bold text-[#d8b4fe]">
 									Electronic Notarization Data Sharing Guidelines
 								</strong>
 								.
 							</span>
 						</label>
+					) : null}
+
+					{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
+						<p className="font-montserrat mb-2 text-[10px] leading-relaxed text-[#b9aecf] sm:text-[11px]">
+							Complete identity verification above to unlock the acknowledgement checkbox and{" "}
+							{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
+						</p>
 					) : null}
 
 					{/* Action buttons */}
@@ -500,7 +566,9 @@ export function TermsAcceptanceModal() {
 								{isFinalStep
 									? acceptMutation.isPending
 										? "Saving…"
-										: "Accept & Enter Platform"
+										: kycOnlyMode
+											? "Enter Platform"
+											: "Accept & Enter Platform"
 									: "Continue to Next Document"}
 								{!isFinalStep ? (
 									<HugeiconsIcon icon={ArrowRight01Icon} className="size-5" strokeWidth={2} />

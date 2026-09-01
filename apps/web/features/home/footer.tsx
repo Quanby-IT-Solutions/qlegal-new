@@ -42,7 +42,7 @@ const footerGroups = [
 		label: "Platform",
 		items: [
 			{ title: "How it works", href: "/#how-it-works" },
-			{ title: "Solutions", href: "/#solutions" },
+			{ title: "Features", href: "/#solutions" },
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
 		],

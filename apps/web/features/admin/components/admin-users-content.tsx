@@ -82,6 +82,7 @@ import {
 } from "@/features/admin/lib/export-admin-users"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
+import { useEnpOnboardingSubOrgsQuery } from "@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks"
 import { adminLmsCertificateDownloadHref } from "@/features/integration/lib/lms-certificate-download"
 import { env } from "@/env"
 
@@ -105,6 +106,8 @@ const ROLE_LABELS: Record<UserRole, string> = {
 	sub_org_admin: "Sub-org admin",
 	secretary: "Secretary",
 	warehouse: "Warehouse",
+	accounting: "Accounting",
+	sales: "Sales",
 }
 
 function hasBuiltInComplianceAccess(role: UserRole): boolean {
@@ -204,6 +207,7 @@ export function AdminUsersContent() {
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
+	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
@@ -215,6 +219,14 @@ export function AdminUsersContent() {
 		}, 250)
 		return () => window.clearTimeout(timer)
 	}, [searchInput])
+
+	const subOrgsQ = useEnpOnboardingSubOrgsQuery()
+	const subOrgs = subOrgsQ.data?.items ?? []
+	const showPartnerFilter = roleFilter === "all" || roleFilter === "enp"
+	const selectedPartnerLabel =
+		partnerFilter === "all"
+			? "All partners"
+			: (subOrgs.find(subOrg => subOrg.id === partnerFilter)?.name ?? "Partner")
 
 	const summaryQueryInput = React.useMemo(
 		() =>
@@ -237,8 +249,9 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			}) satisfies AdminListUsersInput,
-		[page, search, roleFilter, datePreset, showDeleted]
+		[page, search, roleFilter, partnerFilter, showPartnerFilter, datePreset, showDeleted]
 	)
 	const {
 		data: tableData,
@@ -270,7 +283,12 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [roleFilter, datePreset, showDeleted])
+	}, [roleFilter, partnerFilter, datePreset, showDeleted])
+
+	React.useEffect(() => {
+		if (showPartnerFilter) return
+		setPartnerFilter("all")
+	}, [showPartnerFilter])
 
 	React.useEffect(() => {
 		if (total === 0 || pageOffset < total) return
@@ -281,6 +299,7 @@ export function AdminUsersContent() {
 		setSearchInput("")
 		setSearch("")
 		setRoleFilter("all")
+		setPartnerFilter("all")
 		setDatePreset("all")
 		setShowDeleted(false)
 		setPage(0)
@@ -297,8 +316,9 @@ export function AdminUsersContent() {
 			datePresetLabel: DATE_PRESET_LABELS[datePreset],
 			certificateFilterLabel: "All certificates",
 			showDeactivated: showDeleted,
+			partnerFilterLabel: showPartnerFilter ? selectedPartnerLabel : "N/A",
 		}),
-		[search, roleFilter, datePreset, showDeleted]
+		[search, roleFilter, datePreset, showDeleted, showPartnerFilter, selectedPartnerLabel]
 	)
 
 	function handleExportCsv() {
@@ -416,7 +436,7 @@ export function AdminUsersContent() {
 						</div>
 					)}
 
-					<div className="bg-muted/20 grid w-full gap-2 rounded-lg p-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-stretch">
+					<div className="bg-muted/20 grid w-full gap-2 rounded-lg p-2 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] lg:items-stretch">
 						<AdminUsersFilterSelect
 							label="Access Role"
 							value={roleFilter}
@@ -435,6 +455,24 @@ export function AdminUsersContent() {
 								</AdminUsersFilterSelectItem>
 							))}
 						</AdminUsersFilterSelect>
+						{showPartnerFilter ? (
+							<AdminUsersFilterSelect
+								label="Onboarding partner"
+								value={partnerFilter}
+								displayValue={selectedPartnerLabel}
+								onValueChange={value => {
+									setPartnerFilter(value)
+									setPage(0)
+								}}
+							>
+								<AdminUsersFilterSelectItem value="all">All partners</AdminUsersFilterSelectItem>
+								{subOrgs.map(subOrg => (
+									<AdminUsersFilterSelectItem key={subOrg.id} value={subOrg.id}>
+										{subOrg.name}
+									</AdminUsersFilterSelectItem>
+								))}
+							</AdminUsersFilterSelect>
+						) : null}
 						<AdminUsersFilterSelect
 							label="Joined Date"
 							value={datePreset}
@@ -540,6 +578,7 @@ export function AdminUsersContent() {
 								<TableHead className="min-w-[12rem] px-4">User</TableHead>
 								<TableHead>Role</TableHead>
 								<TableHead>Organization</TableHead>
+								<TableHead>Partner</TableHead>
 								<TableHead>Account</TableHead>
 								<TableHead className="text-center" title="Grants /compliance audit pages only">
 									Audit access
@@ -583,6 +622,13 @@ export function AdminUsersContent() {
 											</TableCell>
 											<TableCell>
 												{user.subOrgName ? (
+													<span className="text-sm">{user.subOrgName}</span>
+												) : (
+													<span className="text-muted-foreground text-sm">—</span>
+												)}
+											</TableCell>
+											<TableCell>
+												{isEnp && user.subOrgName ? (
 													<span className="text-sm">{user.subOrgName}</span>
 												) : (
 													<span className="text-muted-foreground text-sm">—</span>
@@ -706,6 +752,9 @@ function AdminUsersTableSkeleton() {
 					</TableCell>
 					<TableCell>
 						<Skeleton className="h-4 w-28 max-w-full" />
+					</TableCell>
+					<TableCell>
+						<Skeleton className="h-4 w-24 max-w-full" />
 					</TableCell>
 					<TableCell>
 						<div className="flex items-center gap-2">

@@ -24,6 +24,8 @@ import {
 	AdminDoconchainMovedMemberSchema,
 	AdminDoconchainMoveMemberSchema,
 	AdminDoconchainParentOrgSchema,
+	AdminDoconchainParentOrgSyncInputSchema,
+	AdminDoconchainParentOrgSyncResultSchema,
 	AdminDoconchainSubOrgCreateResultSchema,
 	AdminDoconchainSubOrgCreateSchema,
 	AdminDoconchainSubOrgCredentialsInputSchema,
@@ -609,6 +611,17 @@ export const adminContract = {
 		})
 		.input(AdminDoconchainDeleteSubOrgSchema)
 		.output(z.object({ ok: z.literal(true), message: z.string().nullable() })),
+
+	syncDoconchainParentOrgMembers: oc
+		.route({
+			method: "POST",
+			path: "/admin/doconchain/parent-org/sync-members",
+			summary:
+				"Auto-join QLegal users into the configured DocOnChain parent org (super admin; prelive backfill)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainParentOrgSyncInputSchema)
+		.output(AdminDoconchainParentOrgSyncResultSchema),
 
 	createSubOrg: oc
 		.route({

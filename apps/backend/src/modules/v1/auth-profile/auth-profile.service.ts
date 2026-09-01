@@ -12,6 +12,12 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
+import {
+	extractDecisionInputsFromLinkKycResults,
+	HypervergeLivenessService,
+} from "@/services/hyperverge/hyperverge-liveness.service"
+import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
@@ -23,7 +29,10 @@ import {
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
 } from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
-import { assertProfileKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
+import {
+	assertPlatformEntryKycVerified,
+	assertProfileKycVerified,
+} from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
@@ -59,7 +68,6 @@ import {
 	loadFirmBranding,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -218,47 +226,171 @@ function readTxnMeta(raw: unknown): {
 	return { documentType, confidence, reason }
 }
 
+export type DoconchainParentOrgSyncStatus =
+	| "joined"
+	| "already_member"
+	| "skipped_not_configured"
+	| "skipped_no_email"
+	| "failed"
+
+export interface DoconchainParentOrgSyncResult {
+	email: string
+	status: DoconchainParentOrgSyncStatus
+	message: string | null
+	organizationId: string | null
+}
+
 @Injectable()
 export class AuthProfileService {
+	private readonly log = new Logger(AuthProfileService.name)
+	/** Skip repeat successful DocOnChain auto-join for this long per email. */
+	private readonly doconchainAutoJoinSuccessUntil = new Map<string, number>()
+	/** Back off failed auto-join attempts (seat limits, DC outages) without blocking forever. */
+	private readonly doconchainAutoJoinFailureUntil = new Map<string, number>()
+
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly lmsSync: LmsSyncService,
-		private readonly firmClients: FirmClientInviteService
+		private readonly firmClients: FirmClientInviteService,
+		private readonly hypervergeLiveness: HypervergeLivenessService
 	) {}
 
+	async listEnpOnboardingSubOrgs() {
+		const rows = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.name)
+		return { items: rows }
+	}
+
+	private async resolveFirmSubOrgForEnpOnboarding(subOrgId: string | undefined | null) {
+		const trimmed = subOrgId?.trim()
+		if (!trimmed) return null
+		const [row] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, trimmed), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		return row ?? null
+	}
+
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
-		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!organizationId) return
+		await this.syncDoconchainParentOrgMembershipForUser(user)
+	}
+
+	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
+	async syncDoconchainParentOrgMembershipForUser(
+		user: Pick<typeof users.$inferSelect, "email" | "name">,
+		options?: { bypassCooldown?: boolean }
+	): Promise<DoconchainParentOrgSyncResult> {
+		const email = user.email?.trim() ?? ""
+		const emailKey = email.toLowerCase()
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+
+		if (!organizationId || !this.dc.isConfigured()) {
+			return {
+				email,
+				status: "skipped_not_configured",
+				message: "DocOnChain parent org is not configured on this backend",
+				organizationId,
+			}
+		}
+		if (!emailKey) {
+			return {
+				email,
+				status: "skipped_no_email",
+				message: "User email is required",
+				organizationId,
+			}
+		}
+
+		const now = Date.now()
+		if (!options?.bypassCooldown) {
+			const successUntil = this.doconchainAutoJoinSuccessUntil.get(emailKey) ?? 0
+			if (now < successUntil) {
+				return {
+					email,
+					status: "already_member",
+					message: "Skipped — recently synced",
+					organizationId,
+				}
+			}
+			const failureUntil = this.doconchainAutoJoinFailureUntil.get(emailKey) ?? 0
+			if (now < failureUntil) {
+				return {
+					email,
+					status: "failed",
+					message: "Skipped — cooling down after a recent failure",
+					organizationId,
+				}
+			}
+		}
 
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!orgEmail) {
-			this.log.warn(
-				`DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set; skipping auto-join for ${user.email}`
-			)
-			return
+			const message =
+				"DOCONCHAIN_ORGANIZATION_ID is set but neither DOCONCHAIN_ORG_EMAIL nor DOCONCHAIN_EMAIL is set"
+			this.log.warn(`${message}; skipping auto-join for ${email}`)
+			return { email, status: "skipped_not_configured", message, organizationId }
 		}
 
 		const { firstName, lastName } = splitDisplayName(user.name)
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
+			const membership = await this.dc.isEmailMemberOfConfiguredParentOrganization(email)
+			if (membership === true) {
+				this.doconchainAutoJoinSuccessUntil.set(emailKey, now + 24 * 60 * 60_000)
+				this.doconchainAutoJoinFailureUntil.delete(emailKey)
+				this.log.debug(
+					`Doconchain auto-join skipped for ${email}: already a member of org ${organizationId}`
+				)
+				return {
+					email,
+					status: "already_member",
+					message: `Already a member of org ${organizationId}`,
+					organizationId,
+				}
+			}
+
 			const token = await this.dc.getAccessToken(orgEmail, {
 				allowMock: false,
 				forceParentCredentials: true,
 			})
-			await this.dc.autoJoinMemberInOrganization({
+			const result = await this.dc.autoJoinMemberInOrganization({
 				token,
-				email: user.email,
+				email,
 				firstName,
 				lastName,
 				role,
 				organizationId,
 			})
+			this.doconchainAutoJoinSuccessUntil.set(emailKey, now + 24 * 60 * 60_000)
+			this.doconchainAutoJoinFailureUntil.delete(emailKey)
+			if (result.alreadyMember) {
+				this.log.debug(`Doconchain auto-join: ${email} already in org ${organizationId}`)
+				return {
+					email,
+					status: "already_member",
+					message: `Already in org ${organizationId}`,
+					organizationId,
+				}
+			}
+			this.log.log(`Doconchain auto-joined ${email} into org ${organizationId}`)
+			return {
+				email,
+				status: "joined",
+				message: `Joined org ${organizationId}`,
+				organizationId,
+			}
 		} catch (error) {
 			const msg = error instanceof Error ? error.message : String(error)
-			this.log.warn(`Doconchain auto-join failed for ${user.email}: ${msg}`)
+			this.doconchainAutoJoinFailureUntil.set(emailKey, now + 2 * 60_000)
+			this.log.warn(`Doconchain auto-join failed for ${email}: ${msg}`)
+			return { email, status: "failed", message: msg, organizationId }
 		}
 	}
 
@@ -310,6 +442,43 @@ export class AuthProfileService {
 			.where(eq(enpProfiles.userId, userId))
 			.limit(1)
 		if (enpBefore) {
+			const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
+				input.enpOnboardingSubOrgId
+			)
+			if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
+				throw new BadRequestException("Unknown or inactive ENP onboarding group")
+			}
+			if (
+				selectedSubOrg &&
+				!isEnpOnboardingComplete(enpBefore) &&
+				!enpBefore.onboardingPartnerLocked
+			) {
+				const now = new Date()
+				const previousSubOrgId = enpBefore.subOrgId
+				await db.transaction(async tx => {
+					await tx
+						.update(enpProfiles)
+						.set({
+							subOrgId: selectedSubOrg.id,
+							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
+							updatedAt: now,
+						})
+						.where(eq(enpProfiles.userId, userId))
+					if (previousSubOrgId && previousSubOrgId !== selectedSubOrg.id) {
+						await tx
+							.update(subOrgs)
+							.set({ deletedAt: now, updatedAt: now })
+							.where(
+								and(
+									eq(subOrgs.id, previousSubOrgId),
+									eq(subOrgs.ownerId, userId),
+									eq(subOrgs.kind, "personal"),
+									isNull(subOrgs.deletedAt)
+								)
+							)
+					}
+				})
+			}
 			await this.tryAutoJoinDoconchainOrganization(userRow)
 			const [clientRow] = await db
 				.select()
@@ -340,10 +509,18 @@ export class AuthProfileService {
 		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
+		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
+		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
+			throw new BadRequestException("Unknown or inactive ENP onboarding group")
+		}
+		const subOrgLocked = Boolean(input.enpOnboardingSubOrgLocked)
+
 		await db.transaction(async tx => {
 			let subOrgId: string
 			if (firmClaim) {
 				subOrgId = firmClaim.qlegalSubOrgId
+			} else if (selectedSubOrg) {
+				subOrgId = selectedSubOrg.id
 			} else {
 				const [sub] = await tx
 					.insert(subOrgs)
@@ -365,6 +542,7 @@ export class AuthProfileService {
 				firstName,
 				middleName,
 				lastName,
+				onboardingPartnerLocked: subOrgLocked,
 				...(identitySeed ?? {}),
 				createdAt: now,
 				updatedAt: now,
@@ -449,6 +627,11 @@ export class AuthProfileService {
 	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
+		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
+		// are logged only. Never await — keeps GET /me fast (see get-profile.spec).
+		void this.tryAutoJoinDoconchainOrganization(userRow)
 
 		// Google OAuth users should be treated as verified. Persist off the request path.
 		let emailVerified = Boolean(userRow.emailVerified)
@@ -539,6 +722,7 @@ export class AuthProfileService {
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
 				subOrgName,
+				enpOnboardingSubOrgLocked: enpRow.onboardingPartnerLocked,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
@@ -697,7 +881,7 @@ export class AuthProfileService {
 		}
 	}
 
-	/** Read-only shell payload — no invite claims, SC sync, schema mutations, or DocOnChain auto-join. */
+	/** Read-only shell payload — no invite claims, SC sync, or schema mutations. */
 	async getBootstrap(userId: string): Promise<SessionBootstrapDto> {
 		const [userRow] = await db
 			.select({
@@ -714,6 +898,13 @@ export class AuthProfileService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
+		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
+		void this.tryAutoJoinDoconchainOrganization({
+			email: userRow.email,
+			name: userRow.name,
+		} as typeof users.$inferSelect)
 
 		const [
 			[enpRow],
@@ -783,6 +974,11 @@ export class AuthProfileService {
 	}
 
 	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {
+		const kyc = await assertPlatformEntryKycVerified(userId)
+		if (!kyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
+		}
+
 		const now = new Date()
 		await db.update(users).set({ termsAcceptedAt: now, updatedAt: now }).where(eq(users.id, userId))
 		return { acceptedAt: now.toISOString() }
@@ -1352,5 +1548,42 @@ export class AuthProfileService {
 				updatedAt: row.updatedAt,
 			}
 		})
+	}
+
+	async getIdentityLatestWorkflowFlags(
+		userId: string
+	): Promise<V1Outputs["authProfile"]["identityLatestWorkflowFlags"]> {
+		const rows = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), isNull(hypervergeTransactions.deletedAt))
+			)
+			.orderBy(desc(hypervergeTransactions.createdAt))
+			.limit(12)
+
+		for (const row of rows) {
+			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
+			if (row.status !== "fail" && row.status !== "needs_review") continue
+
+			const transactionId = row.hvTransactionId?.trim()
+			if (!transactionId) continue
+
+			try {
+				const logs = await this.hypervergeLiveness.getLinkKycResults(transactionId)
+				const inputs = extractDecisionInputsFromLinkKycResults(logs)
+				const workflowFlags = inputs?.workflowFlags ?? []
+				if (workflowFlags.length > 0) {
+					return { workflowFlags }
+				}
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Could not load HyperVerge workflow flags for user ${userId} transaction ${transactionId}: ${msg}`
+				)
+			}
+		}
+
+		return { workflowFlags: [] }
 	}
 }

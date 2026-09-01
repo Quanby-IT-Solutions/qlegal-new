@@ -12,7 +12,9 @@ describe("AuthProfileService.getProfile", () => {
 
 		expect(method).not.toMatch(/claimPendingInvitesForUser/)
 		expect(method).not.toMatch(/syncEnpScCommissionStatusIfStale/)
-		expect(method).not.toMatch(/tryAutoJoinDoconchainOrganization/)
+		// Allowed fire-and-forget only — must not block GET /me on DocOnChain.
+		expect(method).toMatch(/void this\.tryAutoJoinDoconchainOrganization\(userRow\)/)
+		expect(method).not.toMatch(/await this\.tryAutoJoinDoconchainOrganization/)
 		expect(method).not.toMatch(/ensureMiddleNameColumns/)
 		expect(method).not.toMatch(/ALTER TABLE/)
 		expect(method).not.toMatch(/expireIdentityIfNeeded/)

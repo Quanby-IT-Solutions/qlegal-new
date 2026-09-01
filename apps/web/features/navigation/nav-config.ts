@@ -41,10 +41,10 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
+	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access is for ENA — hidden from ENP sidebar for now.
 	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "Legal Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -74,8 +74,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Sub-Organizations",
-		shortLabel: "Sub-orgs",
+		label: "ENP Onboarding",
+		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
@@ -185,9 +185,9 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "ENP Partner Applications",
-		shortLabel: "ENP Partners",
-		href: "/admin/enp-partner-applications" as Route,
+		label: "DocOnChain Parent Sync",
+		shortLabel: "DC Prelive",
+		href: "/admin/doconchain-parent-org" as Route,
 		roles: ["super_admin"],
 	},
 	{
@@ -214,6 +214,17 @@ export const secretaryNavItems: NavItem[] = [
 ]
 
 export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },

@@ -18,7 +18,16 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse">(),
+		.$type<
+			| "none"
+			| "admin"
+			| "super_admin"
+			| "sub_org_admin"
+			| "secretary"
+			| "warehouse"
+			| "accounting"
+			| "sales"
+		>(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
@@ -284,6 +293,33 @@ export const partnerOrders = createTable("partner_orders", t => ({
 }))
 
 // ============================================================================
+// ENP ONBOARDING PARTNERS (attribution / volume credit)
+// ============================================================================
+
+export const onboardingPartners = createTable(
+	"onboarding_partners",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		slug: t.text("slug").notNull(),
+		displayName: t.text("display_name").notNull(),
+		/** Opaque token for promo QR URLs (`/join/enp-partner/{token}`). */
+		joinToken: t.text("join_token").notNull(),
+		isActive: t.boolean("is_active").notNull().default(true),
+		sortOrder: t.integer("sort_order").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("onboarding_partners_slug_unique").on(t.slug),
+		uniqueIndex("onboarding_partners_join_token_unique").on(t.joinToken),
+		index("onboarding_partners_is_active_sort_idx").on(t.isActive, t.sortOrder),
+	]
+)
+
+// ============================================================================
 // ENP PARTNER NETWORK APPLICATIONS
 // ============================================================================
 
@@ -314,6 +350,12 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 	affiliatedWithEnf: t.text("affiliated_with_enf").notNull().$type<"yes" | "no">(),
 	enfName: t.text("enf_name"),
 	enfAccreditation: t.text("enf_accreditation"),
+	/** Firm sub-organization selected on the lead form. */
+	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+	/** @deprecated Use sub_org_id — legacy partner catalog attribution. */
+	onboardingPartnerId: t
+		.text("onboarding_partner_id")
+		.references(() => onboardingPartners.id, { onDelete: "set null" }),
 	hasElectronicSeal: t.text("has_electronic_seal").notNull().$type<"yes" | "no">(),
 	serviceCoverageJson: t.jsonb("service_coverage_json").notNull().$type<string[]>(),
 	availabilityJson: t.jsonb("availability_json").notNull().$type<string[]>(),
@@ -1049,6 +1091,12 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
+	/** Partner group that referred / owns attribution for this ENP signup. */
+	onboardingPartnerId: t
+		.text("onboarding_partner_id")
+		.references(() => onboardingPartners.id, { onDelete: "set null" }),
+	/** When true, partner was set via promo QR and must not be changed by the ENP. */
+	onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
 	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	/** ENP certification course (read-through modules) marked complete. */
@@ -2085,6 +2133,14 @@ export const appointments = createTable(
 		enbSigningCompletedAt: t.timestamp("enb_signing_completed_at"),
 		/** IEN ENB: witness signing-link emails sent after principal ENB entries are signed. */
 		enbWitnessInvitesSentAt: t.timestamp("enb_witness_invites_sent_at"),
+		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
+		/** ENP-assigned role for each expected session signer (enp, principal, witness). */
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2773,6 +2829,13 @@ export const appointmentDocuments = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** ENP sets per document when sending a quote. */
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -2867,6 +2930,13 @@ export const documentReviewRequests = createTable(
 		activeQuicksignProjectId: t
 			.text("active_quicksign_project_id")
 			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		/** Client-declared total signers in session (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2905,6 +2975,15 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
+		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
+		sessionSignerRoles: t
+			.jsonb("session_signer_roles")
+			.notNull()
+			.default(sql`'["enp","principal"]'::jsonb`)
+			.$type<("enp" | "principal" | "witness")[]>(),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),
@@ -3846,6 +3925,7 @@ export const relations = defineRelations(
 		tickets,
 		salesLeads,
 		partnerOrders,
+		onboardingPartners,
 		enpPartnerApplications,
 		chatbotKnowledgeItems,
 		chatbotConversations,
@@ -4267,6 +4347,26 @@ export const relations = defineRelations(
 			latestHypervergeTxn: r.one.hypervergeTransactions({
 				from: r.enpProfiles.latestHypervergeTxnId,
 				to: r.hypervergeTransactions.id,
+			}),
+			onboardingPartner: r.one.onboardingPartners({
+				from: r.enpProfiles.onboardingPartnerId,
+				to: r.onboardingPartners.id,
+			}),
+		},
+		onboardingPartners: {
+			enpProfiles: r.many.enpProfiles({
+				from: r.onboardingPartners.id,
+				to: r.enpProfiles.onboardingPartnerId,
+			}),
+			enpPartnerApplications: r.many.enpPartnerApplications({
+				from: r.onboardingPartners.id,
+				to: r.enpPartnerApplications.onboardingPartnerId,
+			}),
+		},
+		enpPartnerApplications: {
+			onboardingPartner: r.one.onboardingPartners({
+				from: r.enpPartnerApplications.onboardingPartnerId,
+				to: r.onboardingPartners.id,
 			}),
 		},
 		auditEvents: {
@@ -4958,6 +5058,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		tickets,
 		salesLeads,
 		partnerOrders,
+		onboardingPartners,
 		enpPartnerApplications,
 		chatbotKnowledgeItems,
 		chatbotConversations,

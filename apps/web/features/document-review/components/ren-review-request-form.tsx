@@ -25,8 +25,7 @@ import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
 import {
-	allUploadedDocumentsHaveTypes,
-	resolveUploadedDocumentType,
+	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
@@ -81,7 +80,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	const title = resolveUploadRequestTitle(uploadedDocs)
-	const isValid = allUploadedDocumentsHaveTypes(uploadedDocs)
+	const isValid = hasUploadedDocuments(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -98,7 +97,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
-					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
 			})
@@ -168,10 +166,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 					<div className="space-y-1.5">
 						<Label>Documents</Label>
-						<p className="text-muted-foreground text-xs">
-							Choose a document type, then drop matching PDFs into that box. Add another box for a
-							different type.
-						</p>
 						<DocumentsUploadStep
 							notaryId={notary.id}
 							uploaded={uploadedDocs}

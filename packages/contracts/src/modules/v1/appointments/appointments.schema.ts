@@ -8,8 +8,11 @@ import {
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	BoundedJsonRecordSchema,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	ExpectedSessionSignerCountSchema,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
+	SessionSignerRolesSchema,
 	TimestampFields,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
@@ -98,6 +101,11 @@ export const AppointmentSchema = z.object({
 	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
 	/** Present when this appointment was paid using saved credit from a cancelled booking. */
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	...TimestampFields,
 })
 
@@ -128,6 +136,10 @@ export const CreateAppointmentSchema = z.object({
 		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).max(128).optional(),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 })
 
 export const AppointmentIdSchema = z.object({
@@ -238,6 +250,9 @@ export const AppointmentAttachmentSchema = z.object({
 	feePhp: z.number().int().positive().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
+	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
@@ -439,6 +454,14 @@ export const BookingQuoteLineItemSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	feePhp: z.number().int().positive(),
 	enpDocumentTypeId: z.string().min(1).optional(),
+	/** ENP sets per document: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.optional(),
+	/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Free-text instrument name when ENP classifies without a catalog entry. */
+	documentType: z.string().min(1).max(255).optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
 })

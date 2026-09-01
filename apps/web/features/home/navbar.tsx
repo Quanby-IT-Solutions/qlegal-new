@@ -19,6 +19,7 @@ import {
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { LandingNotarizeLinkButton } from "@/features/home/components/landing-notarize-button"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
 export type NavbarItem = {
@@ -28,7 +29,7 @@ export type NavbarItem = {
 
 export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Solutions", href: "#solutions" },
+	{ label: "Features", href: "#solutions" },
 	{ label: "Pricing", href: "#get-started" },
 	{ label: "FAQs", href: "#faqs" },
 	{ label: "Contact", href: "#contact" },
@@ -110,9 +111,7 @@ export function Navbar({
 							>
 								Log in
 							</Link>
-							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-								Notarize now
-							</Link>
+							<LandingNotarizeLinkButton size="sm" />
 						</>
 					)}
 
@@ -183,6 +182,10 @@ export function Navbar({
 								{!user ? (
 									<>
 										<div className="bg-border my-2 h-px" aria-hidden />
+										<LandingNotarizeLinkButton
+											size="lg"
+											className="h-12 w-full justify-start text-base font-medium"
+										/>
 										<SheetClose
 											render={
 												<Link

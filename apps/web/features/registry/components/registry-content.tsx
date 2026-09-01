@@ -300,7 +300,7 @@ export function RegistryContent({
 			) : null}
 
 			{storageExpiredCount > 0 || storageExpiringCount > 0 ? (
-				<div className="border-amber-500/30 bg-amber-500/5 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm">
+				<div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
 					<p>
 						{storageExpiredCount > 0 ? (
 							<>

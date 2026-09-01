@@ -66,7 +66,7 @@ async function mintSignLinkWithRetry(
 	dc: DoconchainAdapterService,
 	args: { token: string; projectUuid: string; email: string }
 ): Promise<string> {
-	const maxAttempts = 5
+	const maxAttempts = 3
 	let lastError: unknown
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {

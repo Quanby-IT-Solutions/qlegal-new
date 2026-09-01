@@ -18,6 +18,11 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
+import {
+	getStoredEnpOnboardingSubOrgId,
+	isEnpOnboardingSubOrgLocked,
+} from "@/features/enp-onboarding/lib/enp-onboarding-sub-org-cookie"
 
 import {
 	AVAILABILITY_OPTIONS,
@@ -47,6 +52,7 @@ const labelClass = "text-foreground text-sm font-medium leading-snug"
 const TOTAL_STEPS = ENP_PARTNER_STEPS.length
 
 const defaultValues: EnpPartnerNetworkForm = {
+	subOrgId: "",
 	fullName: "",
 	commissionName: "",
 	dateOfBirth: "",
@@ -314,6 +320,7 @@ export function EnpPartnerNetworkContent() {
 	const router = useRouter()
 	const [submitting, setSubmitting] = React.useState(false)
 	const [currentStep, setCurrentStep] = React.useState(0)
+	const [partnerLocked, setPartnerLocked] = React.useState(false)
 	const isLastStep = currentStep === TOTAL_STEPS - 1
 
 	const form = useForm({
@@ -339,6 +346,17 @@ export function EnpPartnerNetworkContent() {
 			}
 		},
 	})
+
+	React.useEffect(() => {
+		const stored = getStoredEnpOnboardingSubOrgId()
+		const locked = Boolean(stored && isEnpOnboardingSubOrgLocked())
+		if (stored) {
+			form.setFieldValue("subOrgId", stored)
+		}
+		setPartnerLocked(locked)
+		// Prefill once on mount from invite cookie.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only
+	}, [])
 
 	const goNext = async () => {
 		const values = form.state.values as EnpPartnerNetworkForm
@@ -420,6 +438,25 @@ export function EnpPartnerNetworkContent() {
 				>
 					{currentStep === 0 ? (
 						<>
+							<Section title="Partner group">
+								<form.Field
+									name="subOrgId"
+									children={(field: PartnerFieldApi) => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field className="gap-1.5">
+												<EnpOnboardingSubOrgSelect
+													value={String(field.state.value ?? "")}
+													onChange={subOrgId => field.handleChange(subOrgId)}
+													locked={partnerLocked}
+												/>
+												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+											</Field>
+										)
+									}}
+								/>
+							</Section>
+
 							<Section title="I. Personal Information">
 								<FieldGroup className="grid gap-4 sm:grid-cols-2">
 									<div className="sm:col-span-2">

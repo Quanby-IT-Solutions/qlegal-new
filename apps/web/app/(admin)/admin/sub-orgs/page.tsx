@@ -4,15 +4,15 @@ import { PageHeader } from "@/core/components/page-header"
 import { AdminSubOrgsContent } from "@/features/admin/components/admin-sub-orgs-content"
 
 export const metadata: Metadata = {
-	title: "Sub-Organizations",
+	title: "ENP Onboarding",
 }
 
 export default function AdminSubOrgsPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Sub-Organizations"
-				description="Manage DocOnChain sub-organizations under the parent organization."
+				title="ENP Onboarding"
+				description="Manage firm sub-organizations, DocOnChain provisioning, invite links, and ENP onboarding volume."
 			/>
 			<AdminSubOrgsContent />
 		</div>

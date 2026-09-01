@@ -18,6 +18,7 @@ import {
 } from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpOnboardingPartnerCard } from "@/features/enp-onboarding/components/enp-onboarding-partner-card"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
@@ -73,6 +74,7 @@ function OnboardingFrame({
 				</div>
 				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
 			</div>
+			<EnpOnboardingPartnerCard profile={profile} />
 			{children}
 			{profile.onboardingStep === "professional_profile" ? null : (
 				<div className="flex justify-center pt-2">

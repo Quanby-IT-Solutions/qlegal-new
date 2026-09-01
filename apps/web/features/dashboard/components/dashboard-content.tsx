@@ -175,6 +175,16 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return null
 	}
 
+	if (profile.role === "accounting") {
+		if (typeof window !== "undefined") window.location.replace("/accounting")
+		return null
+	}
+
+	if (profile.role === "sales") {
+		if (typeof window !== "undefined") window.location.replace("/sales")
+		return null
+	}
+
 	if (profile.role === "enp") {
 		return <EnpDashboard profile={profile} />
 	}
