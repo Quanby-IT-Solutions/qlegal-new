@@ -54,7 +54,6 @@ dependencies:
   awesome_snackbar_content: ^0.1.8
 
   # Toast notifications
-  toastification: ^3.0.3
 
   # Feature tour / showcase
 
