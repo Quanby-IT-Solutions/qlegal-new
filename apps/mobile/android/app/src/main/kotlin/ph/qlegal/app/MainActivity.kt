@@ -1,4 +1,4 @@
-package com.example.mobile
+package ph.qlegal.app
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity

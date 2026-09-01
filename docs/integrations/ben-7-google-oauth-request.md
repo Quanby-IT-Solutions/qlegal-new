@@ -25,23 +25,32 @@ own appointment.
 
 ---
 
-## 0. Blocker before anything else — the app identifiers
+## 0. The app identifiers — **decided, no longer blocking**
 
-**The app still ships the Flutter template's identifiers.** Google will not issue an OAuth
-client for `com.example.*`, and neither the App Store nor Play will accept it:
+Settled on **2026-09-01** as `ph.qlegal.app` — reverse-DNS of the production domain
+`qlegal.ph`, which is also the domain that must serve the Universal Links / App Links
+association files, so the app id and the deep-link domain agree rather than diverging.
 
-| Platform | Current value | Where |
+**Already applied in the repository. Nothing is needed from you on this point** — use the
+value below verbatim on both Google forms.
+
+| Platform | Value | Where it now lives |
 |---|---|---|
-| Android | `com.example.mobile` | `android/app/build.gradle.kts:53` |
-| iOS | `com.example.mobile` | `ios/Runner.xcodeproj/project.pbxproj` |
+| Android | `ph.qlegal.app` | `android/app/build.gradle.kts` — `namespace` and the `applicationId` default |
+| iOS | `ph.qlegal.app` | `ios/Runner.xcodeproj` — `PRODUCT_BUNDLE_IDENTIFIER` |
+| macOS | `ph.qlegal.app` | changed for consistency; not a shipped target |
 
-**We need the real identifiers decided first** — something like `ph.qlegal.app`. They are
-permanent: changing an application id after release means a new listing and every existing
-install stranded, so this is worth five minutes of the right people agreeing.
+Android keeps its `qlegalApplicationId` Gradle property, so CI can still override it per
+environment without a code change.
 
-Android is already parameterised — it reads a `qlegalApplicationId` Gradle property, so it
-can be set from CI without a code change. iOS is hard-coded and needs an Xcode change; that
-one is ours to make once the value is agreed.
+**When this becomes irreversible:** at the **first store submission**, not now. Changing an
+application id after release means a new listing and every existing install stranded. Until
+something is submitted to App Store Connect or Play Console, this is a normal edit. If the
+Client wants a different string, say so before the first upload and it costs one commit.
+
+`WN-006` had recorded the identifier as a Client decision and deliberately kept the Flutter
+placeholder so it could not be mistaken for settled; `WN-163` records it being settled and
+why this value.
 
 ---
 
@@ -54,7 +63,7 @@ involvement.
 | Field | Value |
 |---|---|
 | Type | Android |
-| Package name | the agreed value from §0 — set via the `qlegalApplicationId` Gradle property, no code change |
+| Package name | `ph.qlegal.app` |
 | SHA-1 | `05:51:4B:90:AB:6D:CA:0D:E5:62:CF:13:7A:13:1D:BD:43:3B:31:C0` (this developer's debug keystore) |
 
 That fingerprint is **per machine** — every developer who needs to sign in during development
@@ -74,12 +83,12 @@ backend already holds a working web client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_
 
 ### 1a. iOS client
 - Type: **iOS**
-- Bundle ID: the value agreed in §0
+- Bundle ID: `ph.qlegal.app`
 - **Send back:** the client ID string (`…apps.googleusercontent.com`). There is no secret.
 
 ### 1b. Android client
 - Type: **Android**
-- Package name: the value agreed in §0
+- Package name: `ph.qlegal.app`
 - SHA-1 fingerprints: **both the debug and the release signing certificates**
 
   A release-only fingerprint fails every internal test build, which is the commonest way

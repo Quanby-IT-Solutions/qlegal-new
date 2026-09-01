@@ -31,7 +31,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.mobile"
+    namespace = "ph.qlegal.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -52,11 +52,16 @@ android {
 
     defaultConfig {
         // REL-1: the application ID is a permanent, store-bound identifier tied to the Client's
-        // Google Play account, so it is not a Developer choice. It is supplied at build time
-        // (`-PqlegalApplicationId=...`) and the release pipeline refuses to distribute while it
-        // still reads `com.example.*`, which Google Play rejects outright. Raised in writing as
-        // WN-006 — see docs/governance/written-notes.md.
-        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "com.example.mobile"
+        // Google Play account. `WN-006` raised it as a Client decision and kept the Flutter
+        // placeholder so it could not be mistaken for a settled value; `WN-163` records the
+        // Client settling it as `ph.qlegal.app` — reverse-DNS of the production domain
+        // `qlegal.ph`, which is also where the deep-link association files must be served.
+        //
+        // Still a build-time override (`-PqlegalApplicationId=...`) so CI can vary it per
+        // environment without a code change. It becomes irreversible at the FIRST STORE
+        // SUBMISSION, not now: changing it after release means a new listing and every
+        // existing install stranded.
+        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "ph.qlegal.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // TS-02: Android 8.0 (API 26) is the contractual minimum. Set explicitly rather than

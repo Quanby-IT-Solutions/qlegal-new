@@ -7379,3 +7379,51 @@ Proved by breaking it: deleting the Apple-platform clause fails the iOS test alo
 `docs/governance/ben-7-oauth-client-request.md` is the handover for whoever creates the
 clients. Its first section is the blocker — the identifier is still `com.example.mobile`, a
 reserved namespace both stores reject, and both OAuth clients bind to it permanently.
+
+## WN-163 — The application identifier, settled
+
+`WN-006` raised the identifier at M0 as a Client decision, tracked it as risk **R-15** and
+access item **A-13**, and kept the Flutter placeholder `com.example.mobile` in the build files
+"precisely so it cannot be mistaken for a settled value". It stayed unset for the whole
+engagement, and it was blocking BEN-7: both Google OAuth clients bind permanently to an
+identifier, so neither could be created.
+
+**The Client has now asked for it to be decided. It is `ph.qlegal.app`.**
+
+**Why this value.** Reverse-DNS of `qlegal.ph`, which `config/production.json` already names
+as the production API host. That domain is also where the Universal Links and App Links
+association files have to be served when `WN-029` is answered, so the app identifier and the
+deep-link domain agree rather than diverging — an id under a different domain would leave two
+identities for one product. `ph.qlegal.app` was also the value already floated in
+`docs/integrations/ben-7-google-oauth-request.md`, so it is not a new invention.
+
+**Why this was safe to settle now, which is the part `WN-006` did not separate.** That note
+called the identifier "permanent once published" and then treated it as permanent *always*.
+It is not. Nothing has been submitted to App Store Connect or Play Console, so today this is
+an ordinary edit. It becomes irreversible at the **first store submission**, after which a
+change means a new listing and every existing install stranded. If the Client wants a
+different string, the window is open until the first upload and it costs one commit. That
+distinction is now recorded in `build.gradle.kts` next to the value.
+
+**Applied in four places**, not the one `WN-006` mentioned: the Android `namespace` and the
+`applicationId` default, the iOS `PRODUCT_BUNDLE_IDENTIFIER`, and the macOS project and
+xcconfig — the last for consistency only, since macOS is not a shipped target. The Kotlin
+`MainActivity` moved from `kotlin/com/example/mobile/` to `kotlin/ph/qlegal/app/` with its
+package declaration, because the manifest resolves `.MainActivity` against the namespace and
+the two must agree. `Info.plist` needed nothing: `CFBundleIdentifier` reads
+`$(PRODUCT_BUNDLE_IDENTIFIER)`.
+
+The Gradle property override survives, so CI can still vary the id per environment without a
+code change.
+
+**Verified rather than assumed.** The built `Runner.app` reports `CFBundleIdentifier =
+ph.qlegal.app`; the previous install was uninstalled by its old id and the new one launches
+under the new one, which is the only way to know the change reached the binary rather than
+just the source.
+
+**A duplicate document was removed.** `docs/governance/ben-7-oauth-client-request.md` was
+written this session without first finding `docs/integrations/ben-7-google-oauth-request.md`,
+which already covered the same ground and more — it records that
+`sessions.service.ts` refuses a **guest joining a notarial session** without a linked Google
+account, which is why BEN-7 is not a convenience feature. The existing document is the one
+kept and updated; the duplicate is deleted.
