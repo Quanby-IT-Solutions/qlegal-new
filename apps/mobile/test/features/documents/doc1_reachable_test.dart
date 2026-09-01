@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/navigation/app_router.dart';
+
 /// `WN-170` — the upload stack was complete and joined to nothing at both ends.
 ///
 /// Every piece existed and passed its own tests: the uploader, the queue, the two screens.
@@ -77,6 +79,41 @@ void main() {
             'step one gated Continue on documentId, which nothing set outside a booking '
             'invitation — a dead end for every other user',
       );
+    });
+  });
+
+  group('WN-190 — the live session is reachable from the document list', () {
+    test('the list routes a live session to the lobby, not to the viewer', () {
+      final String route = read(
+        'lib/features/documents/presentation/screens/document_list_route.dart',
+      );
+      expect(
+        route,
+        contains('AppRoutes.sessionLobbyFor'),
+        reason:
+            'the notary had started the meeting and tapping the row opened DOC-3\'s '
+            'document viewer — the user read their own file while the notary sat in an '
+            'empty room',
+      );
+      expect(route, contains('PlainStatus.sessionLive'));
+    });
+
+    test('the router passes the appointment on to the lobby', () {
+      final String router = read('lib/core/navigation/app_router.dart');
+      expect(
+        router,
+        contains("queryParameters['appointmentId']"),
+        reason:
+            'SessionLobbyRoute has always taken an appointmentId and the router built it '
+            'as `const SessionLobbyRoute()`, so its location and readiness checks were '
+            'skipped for everyone who arrived',
+      );
+    });
+
+    test('the built location is one go_router can read back', () {
+      final Uri uri = Uri.parse(AppRoutes.sessionLobbyFor('appt-1'));
+      expect(uri.path, AppRoutes.sessionLobby);
+      expect(uri.queryParameters['appointmentId'], 'appt-1');
     });
   });
 }

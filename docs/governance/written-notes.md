@@ -8454,3 +8454,42 @@ by the client — it maps to "Waiting for notary" under In Progress.
 
 Proved by breaking it: stopping after page one fails two tests, and dropping the page size
 back to ten fails one. Reverting `items` to `data` fails nine.
+
+## WN-190 — The notary was in the room and the app told the client to wait
+
+The attorney had started the meeting. Appointment `86c0e837` on staging is
+`status: in_session`, `can_rejoin: true`. On the client's side the row said **"Waiting for
+notary"**, and tapping it opened DOC-3's document viewer.
+
+So the user read their own file while the notary sat in an empty room.
+
+**Two defects, one cause.** `in_session` was folded into `waitingForNotary` on the reasoning
+recorded in the ARB: *"the server needs four words for waiting and the user needs one."* That
+rule is right for `pending` and `confirmed` and wrong for `in_session`, which is the exact
+inversion `WN-179` already found in `quote_sent`: a status that hands the decision back to
+the user, described as though the user were the one being waited on. I fixed that reasoning
+once for the open pool and left the identical bug in the appointment mapper one line away.
+
+`quote_sent` had it too. `/document-review-requests` mapped it to `quoteReady`;
+`/appointments` mapped it to `waitingForNotary`. **The same document read differently
+depending on which list it arrived in** — and appointment `0910c5cd` is sitting in that state
+right now. Both are fixed here.
+
+**Nothing routed to the session.** `SessionLobbyRoute` has always taken an `appointmentId`,
+and the router built it as `const SessionLobbyRoute()` — so its location check and its
+readiness gate were skipped for everyone who ever arrived. `AppRoutes.sessionLobbyFor` now
+carries the appointment as a query parameter, which leaves the route, its registry entry and
+its full-screen gate untouched.
+
+**This is the seventh time this session that parts were built, tested and never joined**
+(`WN-170` counts six). The pattern is identical every time: each piece passes its own tests,
+and the seam between them has no test because no unit owns it. The pumped test added here
+taps the row and asserts where it goes, rather than reading the source for a symbol.
+
+Proved by breaking it: reverting `in_session` to `waitingForNotary` fails two tests, sending
+the tap anywhere but the lobby fails one, and passing `null` where the router reads the query
+parameter fails one.
+
+**Not fixed here, and worth saying.** The client has no push notification when a session
+starts, so this row is only seen by someone who already has the app open and pulls to
+refresh. That is the next thing this flow needs.

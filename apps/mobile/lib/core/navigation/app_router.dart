@@ -100,6 +100,16 @@ class AppRoutes {
   /// VID-1 — the pre-join lobby for a notarial session.
   static const sessionLobby = '/session/lobby';
 
+  /// The lobby for one appointment (`WN-190`).
+  ///
+  /// **A query parameter rather than a path segment**, because the lobby is reachable
+  /// without an appointment — the route, its registry entry and its gate all predate this
+  /// and stay as they are. `SessionLobbyRoute` has always taken an `appointmentId`; the
+  /// router simply never passed one, so its location and readiness checks were skipped for
+  /// every user who arrived.
+  static String sessionLobbyFor(String appointmentId) =>
+      '$sessionLobby?appointmentId=$appointmentId';
+
   /// VID-2 — the live notarial session.
   static const sessionLive = '/session/live';
 
@@ -419,7 +429,11 @@ GoRouter appRouter(Ref ref) {
           child: FeatureGate(
             flag: FeatureFlag.sessions,
             onGetHelp: () => context.go(AppRoutes.help),
-            child: const SessionLobbyRoute(),
+            child: SessionLobbyRoute(
+              // Null when the lobby is opened on its own, which is the shape it was
+              // written for and still supports.
+              appointmentId: state.uri.queryParameters['appointmentId'],
+            ),
           ),
         ),
       ),

@@ -112,12 +112,7 @@ void main() {
 
     test('all seven notarisation stages, explicitly', () {
       expect(NotarisationStage.values, hasLength(7));
-      for (final String waiting in <String>[
-        'pending',
-        'quote_sent',
-        'confirmed',
-        'in_session',
-      ]) {
+      for (final String waiting in <String>['pending', 'confirmed']) {
         expect(
           DocumentStatusMapper.map(
             scanStatus: 'clean',
@@ -126,10 +121,32 @@ void main() {
           ),
           PlainStatus.waitingForNotary,
           reason:
-              '$waiting: the server needs four words for "we are working on it"; the user '
+              '$waiting: the server needs two words for "we are working on it"; the user '
               'needs one',
         );
       }
+      // **Two stages are not waiting, and used to say they were.** Both hand the decision
+      // back to the user, and a row that says "waiting" about a document waiting for
+      // *them* is a row they will never tap (`WN-179`, `WN-190`).
+      expect(
+        DocumentStatusMapper.map(
+          scanStatus: 'clean',
+          lifecycle: 'draft',
+          notarisationStage: 'quote_sent',
+        ),
+        PlainStatus.quoteReady,
+        reason:
+            'the same state already reads as a quote when it arrives from the pool',
+      );
+      expect(
+        DocumentStatusMapper.map(
+          scanStatus: 'clean',
+          lifecycle: 'draft',
+          notarisationStage: 'in_session',
+        ),
+        PlainStatus.sessionLive,
+        reason: 'the notary is in the room, waiting for the user',
+      );
       expect(
         DocumentStatusMapper.map(
           scanStatus: 'clean',
@@ -343,6 +360,41 @@ void main() {
         tester.getTopLeft(find.text('In Progress')).dy,
         lessThan(tester.getTopLeft(find.text('Finished')).dy),
       );
+    });
+  });
+
+  group('DOC2-T10 — a live session row opens (`WN-190`)', () {
+    testWidgets('the row is tappable and reports which document', (
+      WidgetTester tester,
+    ) async {
+      // The notary had started the meeting and the row rendered as "Waiting for notary",
+      // which is both untrue and unactionable-looking. This pumps the row rather than
+      // reading the source, because a status that is actionable in the enum and dead in
+      // the widget is exactly the disagreement source-reading tests miss.
+      DocumentSummary? opened;
+      await tester.pumpWidget(
+        wrap(
+          listOf(<DocumentSummary>[
+            DocumentSummary(
+              id: 'appt-1',
+              title: 'Deed',
+              status: PlainStatus.sessionLive,
+            ),
+          ]),
+          onOpen: (DocumentSummary d) => opened = d,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Your notary is waiting'), findsOneWidget);
+      await tester.tap(find.text('Deed'));
+      await tester.pump();
+      expect(opened?.id, 'appt-1');
+    });
+
+    test('a live session belongs in the unfinished half of the list', () {
+      expect(PlainStatus.sessionLive.isFinished, isFalse);
+      expect(PlainStatus.sessionLive.isActionable, isTrue);
     });
   });
 

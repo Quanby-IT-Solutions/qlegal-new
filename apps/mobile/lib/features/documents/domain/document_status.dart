@@ -106,6 +106,13 @@ enum PlainStatus {
   /// waiting for *them* is a row they will never tap.
   quoteReady,
 
+  /// The notarial session is running right now, and the user is not in it (`WN-190`).
+  ///
+  /// **Its own status, for the reason [quoteReady] is.** `in_session` used to render as
+  /// "waiting for notary" — but the notary is in the room, waiting for the user, and this
+  /// is the one status where being wrong costs a booked appointment rather than a tap.
+  sessionLive,
+
   /// Ready for the user to do something.
   readyToSign,
 
@@ -135,6 +142,7 @@ enum PlainStatus {
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
+    PlainStatus.sessionLive => l10n.docStatusSessionLive,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
     PlainStatus.invitedToSign => l10n.docStatusInvitedToSign,
     PlainStatus.notarized => l10n.docStatusNotarized,
@@ -149,6 +157,7 @@ enum PlainStatus {
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotaryDetail,
     PlainStatus.quoteReady => l10n.docStatusQuoteReadyDetail,
+    PlainStatus.sessionLive => l10n.docStatusSessionLiveDetail,
     _ => null,
   };
 
@@ -165,6 +174,9 @@ enum PlainStatus {
     // stopped and needs the user, which is the same job it does for a refused file. Nothing
     // has gone wrong — the words and the icon carry that, never the colour alone (SF-07).
     PlainStatus.quoteReady => QStatusTone.warning,
+    // Also `warning`, and for the same reason: the document is stopped and needs the user.
+    // The words carry the urgency, never the colour alone (SF-07).
+    PlainStatus.sessionLive => QStatusTone.warning,
     PlainStatus.expired || PlainStatus.cancelled => QStatusTone.neutral,
   };
 
@@ -238,9 +250,14 @@ class DocumentStatusMapper {
     return switch (parsed) {
       // The server needs three words for "we are working on it"; the user needs one.
       NotarisationStage.pending ||
-      NotarisationStage.quoteSent ||
       NotarisationStage.confirmed => PlainStatus.waitingForNotary,
-      NotarisationStage.inSession => PlainStatus.waitingForNotary,
+      // **Not "waiting"** (`WN-190`). `/document-review-requests` already maps this state
+      // to `quoteReady`; an appointment in the identical state said the opposite, so the
+      // same document read differently depending on which list it came from.
+      NotarisationStage.quoteSent => PlainStatus.quoteReady,
+      // The notary is in the room now. This is the only status whose whole point is that
+      // it expires.
+      NotarisationStage.inSession => PlainStatus.sessionLive,
       NotarisationStage.ended => PlainStatus.notarized,
       NotarisationStage.declined ||
       NotarisationStage.cancelled => PlainStatus.cancelled,

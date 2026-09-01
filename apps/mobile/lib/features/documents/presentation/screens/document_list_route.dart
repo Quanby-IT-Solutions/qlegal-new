@@ -202,6 +202,13 @@ class DocumentListRoute extends ConsumerWidget {
             context.push(AppRoutes.requestQuoteFor(document.id));
             return;
           }
+          // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
+          // the user their own document while the notary sits in an empty room; the lobby
+          // is the only destination that answers what the row is telling them.
+          if (document.status == PlainStatus.sessionLive) {
+            context.push(AppRoutes.sessionLobbyFor(document.id));
+            return;
+          }
           _openPreview(context, ref, document);
         },
         onGetHelp: (DocumentSummary _) => onGetHelp(),

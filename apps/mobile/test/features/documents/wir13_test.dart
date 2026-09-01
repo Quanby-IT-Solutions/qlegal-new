@@ -319,6 +319,43 @@ void main() {
     });
   });
 
+  group('WIR13-T04 — a live session is not "waiting" (`WN-190`)', () {
+    Future<DocumentSummary> only(String status) async {
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(
+          _Router(appointments: '[{"id":"a","title":"T","status":"$status"}]'),
+        ),
+      ).fetch();
+      return list.documents.single;
+    }
+
+    test('in_session gets its own status, and it is actionable', () async {
+      // The notary is in the room. Telling the user to wait for the person waiting for
+      // *them* is the `WN-179` mistake, and here it costs a booked appointment.
+      final DocumentSummary row = await only('in_session');
+      expect(row.status, PlainStatus.sessionLive);
+      expect(row.status.isActionable, isTrue);
+      expect(row.status.isFinished, isFalse);
+    });
+
+    test('an appointment quote reads the same as a pool quote', () async {
+      // `/document-review-requests` already maps quote_sent to quoteReady (`WN-179`);
+      // `/appointments` said "waiting for notary" for the identical state.
+      final DocumentSummary row = await only('quote_sent');
+      expect(row.status, PlainStatus.quoteReady);
+    });
+
+    test('waiting still means waiting', () async {
+      for (final String status in <String>['pending', 'confirmed']) {
+        expect(
+          (await only(status)).status,
+          PlainStatus.waitingForNotary,
+          reason: status,
+        );
+      }
+    });
+  });
+
   group('WIR13-T02 — FR-DOC-05: the plain status, from the right field', () {
     Future<PlainStatus> appointmentStatus(String status) async {
       final DocumentList list = await HttpDocumentSource(

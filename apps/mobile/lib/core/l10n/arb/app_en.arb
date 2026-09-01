@@ -1842,8 +1842,14 @@
   "docStatusQuoteReadyDetail": "Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.",
   "@docStatusQuoteReadyDetail": { "description": "DOC-2 — says what the user will find and, before they tap, that opening it costs nothing." },
 
+  "docStatusSessionLive": "Your notary is waiting",
+  "@docStatusSessionLive": { "description": "DOC-2 — the notarial session is running and the user is not in it. Names who is waiting for whom, because the previous wording said the opposite (WN-190)." },
+
+  "docStatusSessionLiveDetail": "Your notarisation has started. Tap to join now.",
+  "@docStatusSessionLiveDetail": { "description": "DOC-2 — says the session is live and that the tap joins it. \"Now\" because this status expires: the notary does not wait indefinitely." },
+
   "docStatusWaitingForNotary": "Waiting for notary",
-  "@docStatusWaitingForNotary": { "description": "DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending, quote_sent, confirmed and in_session: the user needs one word for waiting, not four." },
+  "@docStatusWaitingForNotary": { "description": "DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending and confirmed. It no longer covers quote_sent or in_session: both hand the decision back to the user, and telling them to wait for something waiting for them is the WN-179 / WN-190 mistake." },
 
   "docStatusWaitingForNotaryDetail": "We'll notify you once a notary is ready.",
   "@docStatusWaitingForNotaryDetail": { "description": "DOC-2 — verbatim from Annex A-2's tracking screen. Releases the user from watching the list." },

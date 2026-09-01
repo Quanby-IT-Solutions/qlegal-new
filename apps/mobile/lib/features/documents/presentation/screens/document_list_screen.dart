@@ -382,6 +382,7 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.waitingForNotary => Icons.schedule_outlined,
     // A price to look at, and the second channel SF-07 requires beside the words.
     PlainStatus.quoteReady => Icons.receipt_long_outlined,
+    PlainStatus.sessionLive => Icons.videocam_outlined,
     PlainStatus.readyToSign => Icons.edit_outlined,
     PlainStatus.invitedToSign => Icons.mail_outline,
     PlainStatus.notarized => Icons.verified_outlined,
