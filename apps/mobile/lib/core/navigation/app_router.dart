@@ -654,57 +654,96 @@ GoRouter appRouter(Ref ref) {
           ),
         ),
       ),
-      // NAV-1 — the tabbed app. A ShellRoute so the bar and FND-4's support affordance are
-      // inherited by construction (FR-NAV-03): a screen added inside this branch cannot
-      // forget them, which is the difference between a rule and a convention.
-      ShellRoute(
-        builder: (context, state, child) =>
-            QAppShell(location: state.matchedLocation, child: child),
-        routes: <RouteBase>[
-          GoRoute(
-            path: AppRoutes.home,
-            name: AppRoutes.home,
-            pageBuilder: (context, state) =>
-                QPage.lateral(state, child: const HomeRoute()),
-          ),
-          GoRoute(
-            path: AppRoutes.documents,
-            name: AppRoutes.documents,
-            pageBuilder: (context, state) => QPage.lateral(
-              state,
-              child: DocumentListRoute(
-                onGetHelp: () => context.go(AppRoutes.help),
-              ),
+      // NAV-1 — the tabbed app. The bar and FND-4's support affordance are inherited by
+      // construction (FR-NAV-03): a screen added inside this branch cannot forget them,
+      // which is the difference between a rule and a convention.
+      //
+      // **`StatefulShellRoute`, not `ShellRoute`** (`WN-161`). A plain shell puts all four
+      // tabs in one navigator, so switching disposed the screen being left and rebuilt the
+      // one arriving: measured at three builds and two disposals for a Home → Documents →
+      // Home round trip. Every visit re-loaded the dashboard's two Lottie mascots and
+      // re-ran the notification inbox's spinner, so the content arrived *after* the
+      // transition — reported as the page changing before its content caught up. Branches
+      // are built once and kept, so the screen is already there when it slides in.
+      StatefulShellRoute(
+        builder:
+            (
+              BuildContext context,
+              GoRouterState state,
+              StatefulNavigationShell shell,
+            ) => QAppShell(location: state.matchedLocation, child: shell),
+        // The transition lives here rather than on the routes, because switching tabs is no
+        // longer a route change — it is a change of which kept-alive branch is in front.
+        navigatorContainerBuilder:
+            (
+              BuildContext context,
+              StatefulNavigationShell shell,
+              List<Widget> children,
+            ) => QBranchSlider(
+              currentIndex: shell.currentIndex,
+              children: children,
             ),
-          ),
-          GoRoute(
-            path: AppRoutes.notifications,
-            name: AppRoutes.notifications,
-            pageBuilder: (context, state) => QPage.lateral(
-              state,
-              child: NotificationCentreRoute(
-                // FR-NOT-03 — a tapped notification's target is a **registry path**, already
-                // validated by `PushPayload.destination()`. The router still applies its own
-                // redirect, so a deep link into a gated screen while signed out resumes
-                // through sign-in rather than bypassing it (FR-NAV-05).
-                onFollowDeepLink: (String path) => context.go(path),
+        branches: <StatefulShellBranch>[
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.home,
+                name: AppRoutes.home,
+                pageBuilder: (context, state) =>
+                    QPage.branch(state, child: const HomeRoute()),
               ),
-            ),
+            ],
           ),
-          GoRoute(
-            path: AppRoutes.help,
-            name: AppRoutes.help,
-            pageBuilder: (context, state) => QPage.lateral(
-              state,
-              child: HelpRoute(
-                // FR-SUP-04 — the screen the user came from, so its help is offered first.
-                // Read from the query rather than from history: a deep link into Help and a
-                // tap from a screen must behave the same way.
-                fromPath: state.uri.queryParameters['from'],
-                // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
-                onRefresher: () => context.go(AppRoutes.howItWorks),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.documents,
+                name: AppRoutes.documents,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: DocumentListRoute(
+                    onGetHelp: () => context.go(AppRoutes.help),
+                  ),
+                ),
               ),
-            ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.notifications,
+                name: AppRoutes.notifications,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: NotificationCentreRoute(
+                    // FR-NOT-03 — a tapped notification's target is a **registry path**, already
+                    // validated by `PushPayload.destination()`. The router still applies its own
+                    // redirect, so a deep link into a gated screen while signed out resumes
+                    // through sign-in rather than bypassing it (FR-NAV-05).
+                    onFollowDeepLink: (String path) => context.go(path),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: AppRoutes.help,
+                name: AppRoutes.help,
+                pageBuilder: (context, state) => QPage.branch(
+                  state,
+                  child: HelpRoute(
+                    // FR-SUP-04 — the screen the user came from, so its help is offered first.
+                    // Read from the query rather than from history: a deep link into Help and a
+                    // tap from a screen must behave the same way.
+                    fromPath: state.uri.queryParameters['from'],
+                    // FR-SUP-05's refresher opens ONB-2's approved screen, not a second copy.
+                    onRefresher: () => context.go(AppRoutes.howItWorks),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

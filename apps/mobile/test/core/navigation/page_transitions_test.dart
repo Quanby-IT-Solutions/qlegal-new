@@ -2,9 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
-import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -26,17 +24,19 @@ void main() {
         isFalse,
         reason:
             'a route left on `builder:` takes the default push transition, which is the '
-            'defect this fixes — use QPage.lateral or QPage.hierarchical',
+            'defect this fixes — use QPage.branch or QPage.hierarchical',
       );
     });
 
-    test('the four tabs are lateral, and nothing else is', () {
+    test('the four tabs carry no route transition, and nothing else does', () {
       // Siblings have no direction between them; picking one invents a hierarchy the user
       // does not have. Four destinations, because Annex A-2's bar is binding at four.
       expect(
-        RegExp('QPage.lateral').allMatches(router).length,
+        RegExp('QPage.branch').allMatches(router).length,
         4,
-        reason: 'exactly the tab destinations move laterally',
+        reason:
+            'the tabs are StatefulShellRoute branches — QBranchSlider animates '
+            'them, so the routes themselves must add nothing',
       );
       expect(
         RegExp('QPage.hierarchical').allMatches(router).length,
@@ -122,81 +122,115 @@ void main() {
     });
   });
 
-  /// `WN-160` — the tabs cross-faded, so switching them read as a cut rather than a move.
+  /// `WN-161` — the tabs were rebuilt on every switch, so the content arrived late.
   ///
-  /// Measured rather than asserted from the source: the question is where the arriving
-  /// screen actually is partway through, which only a pumped frame can answer.
-  group('a tab change slides, and slides the right way', () {
-    /// Drives one tab change and reports where the arriving screen starts.
-    Future<double> arrivalX(
-      WidgetTester tester, {
-      required String from,
-      required String to,
-      required String label,
-    }) async {
-      final GoRouter router = GoRouter(
-        initialLocation: from,
-        routes: <RouteBase>[
-          for (final String path in <String>[from, to])
-            GoRoute(
-              path: path,
-              pageBuilder: (BuildContext c, GoRouterState s) => QPage.lateral(
-                s,
-                child: Text(s.matchedLocation == to ? label : 'other'),
-              ),
-            ),
-        ],
+  /// Measured rather than asserted from the source: where a branch sits partway through,
+  /// and whether the one left behind is still alive, are questions only a pumped frame can
+  /// answer.
+  group('the branch slider', () {
+    Future<void> pumpAt(WidgetTester tester, int index) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QBranchSlider(
+            currentIndex: index,
+            children: const <Widget>[
+              Text('home'),
+              Text('documents'),
+              Text('notifications'),
+              Text('help'),
+            ],
+          ),
+        ),
       );
-      addTearDown(router.dispose);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await tester.pumpAndSettle();
-
-      router.go(to);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1));
-      final double x = tester.getTopLeft(find.text(label)).dx;
-      await tester.pumpAndSettle();
-      return x;
     }
 
-    testWidgets('moving along the bar brings the screen in from the right', (
+    testWidgets('every branch stays mounted, including the ones behind', (
       WidgetTester tester,
     ) async {
-      final double x = await arrivalX(
-        tester,
-        from: AppRoutes.home,
-        to: AppRoutes.documents,
-        label: 'documents',
-      );
-      expect(
-        x,
-        greaterThan(100),
-        reason:
-            'Home -> Documents moves right along the bar, so the arriving screen '
-            'must start off-screen to the right and travel left. A cross-fade '
-            'would start it at 0.',
-      );
-      expect(QPage.lateralIsForward, isTrue);
+      await pumpAt(tester, 0);
+      for (final String tab in <String>[
+        'home',
+        'documents',
+        'notifications',
+        'help',
+      ]) {
+        expect(
+          find.text(tab),
+          findsOneWidget,
+          reason:
+              'a branch that is not in front must still exist — that is the whole '
+              'point of keeping them alive, and it is what stops the content '
+              'arriving after the transition',
+        );
+      }
     });
 
-    testWidgets('moving back brings the screen in from the left', (
+    testWidgets('moving along the bar carries the screen leftwards', (
       WidgetTester tester,
     ) async {
-      final double x = await arrivalX(
-        tester,
-        from: AppRoutes.documents,
-        to: AppRoutes.home,
-        label: 'home',
+      await pumpAt(tester, 0);
+      final double before = tester.getTopLeft(find.text('documents')).dx;
+      await pumpAt(tester, 1);
+      await tester.pumpAndSettle();
+      final double after = tester.getTopLeft(find.text('documents')).dx;
+      expect(
+        before,
+        greaterThan(100),
+        reason:
+            'Documents waits off-screen to the right while Home is in front',
       );
       expect(
-        x,
+        after,
+        moreOrLessEquals(0, epsilon: 0.5),
+        reason: 'and lands centred once selected',
+      );
+    });
+
+    testWidgets('moving back carries it the other way', (
+      WidgetTester tester,
+    ) async {
+      await pumpAt(tester, 3);
+      await tester.pumpAndSettle();
+      final double parked = tester.getTopLeft(find.text('home')).dx;
+      expect(
+        parked,
         lessThan(-100),
         reason:
-            'Documents -> Home moves back along the bar. A single fixed direction '
-            'would start this on the right too, saying "forward" when the user went '
-            'back.',
+            'with Help in front, Home waits off-screen to the LEFT — so selecting '
+            'it slides in from the left. A single fixed direction would park it on '
+            'the right and say "forward" when the user went back.',
       );
-      expect(QPage.lateralIsForward, isFalse);
+    });
+
+    testWidgets('a branch that is not in front is frozen and silent', (
+      WidgetTester tester,
+    ) async {
+      await pumpAt(tester, 0);
+      final TickerMode hidden = tester.widget<TickerMode>(
+        find
+            .ancestor(of: find.text('help'), matching: find.byType(TickerMode))
+            .first,
+      );
+      expect(
+        hidden.enabled,
+        isFalse,
+        reason:
+            'otherwise the dashboard mascots animate for ever on three tabs '
+            'nobody is looking at, which is what keeping them alive would cost',
+      );
+      final ExcludeSemantics excluded = tester.widget<ExcludeSemantics>(
+        find
+            .ancestor(
+              of: find.text('help'),
+              matching: find.byType(ExcludeSemantics),
+            )
+            .first,
+      );
+      expect(
+        excluded.excluding,
+        isTrue,
+        reason: 'a screen reader must not find four screens at once (SF-06)',
+      );
     });
   });
 }

@@ -7303,3 +7303,52 @@ profile mode or a physical device.
 
 **Proved by breaking it.** Forcing a single fixed direction fails the backward test alone;
 restoring the cross-fade fails both. Restored byte-identically, green.
+
+## WN-161 — The transition was never the problem; the screen was being rebuilt underneath it
+
+Third report of the same symptom, and the first one precise enough to find it: the page
+changes but the content arrives late, "left out". `WN-159` and `WN-160` had both animated
+harder. Neither could have worked.
+
+**The shell was throwing the screens away.** A plain `ShellRoute` puts all four tabs in one
+navigator, so `go` replaces the current route and disposes it. Measured on a Home → Documents
+→ Home round trip:
+
+| | builds | disposes |
+| --- | --- | --- |
+| `ShellRoute` | 3 | 2 |
+| `StatefulShellRoute` | 2 | 0 |
+
+Returning to Home built it a *third* time. So every visit re-loaded the dashboard's two
+`QMascotSlot` Lottie compositions — which fill in only when `onLoaded` fires — re-ran the
+notification inbox's `CircularProgressIndicator`, and lost every scroll position. The content
+genuinely was not there when the page arrived. No transition can look smooth while its
+destination is still being constructed.
+
+`documentListControllerProvider` is `keepAlive`, and 76 of the app's providers are, so the
+*data* survived a tab switch. That is what made this hard to see: the state was retained and
+the widgets were not.
+
+**Branches are built once and kept.** `StatefulShellRoute` gives each tab its own navigator,
+so a drill-down inside Documents will return to Documents rather than to whatever tab the
+single stack happened to hold — a per-tab back stack the old shell could not express.
+
+**Direction now falls out of arithmetic instead of being tracked.** Each branch sits at
+`index - currentIndex` screen-widths from centre, clamped to one width so Home → Help crosses
+one screen rather than three. `WN-160` needed a static field read per frame to stop the two
+halves of one movement disagreeing; here they cannot disagree, because they are the same
+subtraction. `QPage.lateral` is gone and `QPage.branch` is a `NoTransitionPage`: the route
+must contribute nothing, or the branch would slide while the page inside it also animated.
+
+**Keeping four screens alive has three costs, and each is paid explicitly.** `TickerMode`
+stops the mascots animating for ever on tabs nobody is looking at; `ExcludeSemantics` stops a
+screen reader finding four screens at once (SF-06); `IgnorePointer` stops an off-screen
+control being tappable. All three are asserted, not assumed.
+
+`QAppShell` keeps its `location`/`child` shape, so `context.go` still selects a branch and the
+existing shell tests still describe the thing they were written about.
+
+**Proved by breaking it.** Ungating the freeze fails the freeze test alone; a fixed offset
+fails the backward test alone; swapping the `Stack` for an `IndexedStack` — the version that
+does *not* keep branches alive — fails four. Restored, green, and the app launches with no
+Flutter exception in the device log.

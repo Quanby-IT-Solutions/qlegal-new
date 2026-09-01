@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
-import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// How a route arrives (NAV-1, DES-29, SF-31, `WN-158`).
@@ -16,101 +15,15 @@ import 'package:mobile/core/theme/app_tokens.dart';
 /// Reduce Motion is honoured here once rather than per route (SF-31: "non-essential
 /// transitions MUST be disabled or replaced with fades").
 abstract final class QPage {
-  /// Which way the next lateral transition travels.
+  /// A tab, which no longer animates as a route.
   ///
-  /// **Read inside `transitionsBuilder`, not captured when the page is built**, and that
-  /// placement is the whole trick. The outgoing tab is not rebuilt when a new one arrives,
-  /// so a direction captured at build time would leave it sliding the way it travelled
-  /// *last* time while the incoming tab slid the other way — the two halves of one
-  /// movement disagreeing. Both builders run on every frame of the transition, after
-  /// [lateral] has already updated this, so both read the same answer.
-  static bool _forward = true;
-  static int _lastLateralIndex = 0;
-
-  /// Visible so a test can assert the direction rather than infer it from pixels.
-  static bool get lateralIsForward => _forward;
-
-  /// A destination at the same level — the four tabs.
-  ///
-  /// **A directional slide, and that is a correction to `WN-158`.** That note chose a
-  /// cross-fade, reasoning that siblings have no direction and that inventing one implies a
-  /// hierarchy the user does not have. The reasoning is sound and the conclusion was wrong:
-  /// the tabs *are* ordered — `RouteRegistry.navigationOrder` is that order, drawn left to
-  /// right in the bar the user is looking at — so direction is not invented here, it is
-  /// read from the thing the user already sees. Moving right along the bar moves the screen
-  /// left, which is what makes the bar and the screen agree.
-  ///
-  /// Travelling back to an earlier tab slides the other way. A single fixed direction would
-  /// mean Help → Home slid the same way as Home → Help, which says "forward" when the user
-  /// went back.
-  ///
-  /// `AppMotion.slow` rather than `fast`: at 150 ms a full-width slide is a flicker rather
-  /// than a movement, and this is a whole surface entering and leaving, which is the case
-  /// that token exists for. It is the DES-29 ceiling, not a number picked to feel nice.
-  static Page<void> lateral(GoRouterState state, {required Widget child}) {
-    final NavDestination? destination = RouteRegistry.destinationFor(
-      state.matchedLocation,
-    );
-    final int index = destination == null
-        ? -1
-        : RouteRegistry.navigationOrder.indexOf(destination);
-    if (index >= 0 && index != _lastLateralIndex) {
-      _forward = index > _lastLateralIndex;
-      _lastLateralIndex = index;
-    }
-
-    return CustomTransitionPage<void>(
-      key: state.pageKey,
-      child: child,
-      transitionDuration: AppMotion.slow,
-      reverseTransitionDuration: AppMotion.slow,
-      transitionsBuilder:
-          (
-            BuildContext context,
-            Animation<double> animation,
-            Animation<double> secondary,
-            Widget child,
-          ) {
-            // SF-31. Under Reduce Motion the movement is refused outright and the
-            // cross-fade `WN-158` chose is exactly right — it is the only thing left
-            // telling the user the screen changed, so it is essential, not decorative.
-            if (!MotionPolicy.allowsTranslation(context)) {
-              return FadeTransition(
-                opacity: CurvedAnimation(
-                  parent: animation,
-                  curve: MotionPolicy.curveFor(
-                    context,
-                    AppMotion.standardCurve,
-                    kind: MotionKind.essential,
-                  ),
-                ),
-                child: child,
-              );
-            }
-            final double sign = _forward ? 1 : -1;
-            // Two slides, not one: the arriving tab travels in under `animation` and the
-            // departing tab travels out under `secondary`. A transition that only animates
-            // the arrival leaves the old screen sitting still underneath, which is the
-            // half-movement that reads as a jump.
-            return SlideTransition(
-              position: Tween<Offset>(begin: Offset(sign, 0), end: Offset.zero)
-                  .animate(
-                    CurvedAnimation(parent: animation, curve: AppMotion.enter),
-                  ),
-              child: SlideTransition(
-                position:
-                    Tween<Offset>(
-                      begin: Offset.zero,
-                      end: Offset(-sign, 0),
-                    ).animate(
-                      CurvedAnimation(parent: secondary, curve: AppMotion.exit),
-                    ),
-                child: child,
-              ),
-            );
-          },
-    );
-  }
+  /// The four tabs are `StatefulShellRoute` branches now, kept alive and swapped by
+  /// [QBranchSlider]. The route itself must therefore contribute *no* transition, or the
+  /// branch would slide while the page underneath it also faded. Stated with a page type
+  /// rather than by falling back to `builder:`, so every route in the app still says what
+  /// it does on arrival and the absence is deliberate rather than forgotten.
+  static Page<void> branch(GoRouterState state, {required Widget child}) =>
+      NoTransitionPage<void>(key: state.pageKey, child: child);
 
   /// A destination one level deeper, or a step in a flow.
   ///
@@ -147,5 +60,72 @@ abstract final class QPage {
       );
     }
     return CupertinoPage<void>(key: state.pageKey, child: child);
+  }
+}
+
+/// The four tabs, all alive, with the one in front sliding into place (NAV-1, `WN-161`).
+///
+/// **Direction falls out of the arithmetic rather than being tracked.** Each branch sits at
+/// `index - currentIndex` screen-widths from centre, so moving right along the bar pushes
+/// the outgoing branch left and pulls the incoming one in from the right, and moving back
+/// does the reverse. `WN-160` had to keep a static field and read it per frame to make the
+/// two halves of one movement agree; here they cannot disagree, because they are the same
+/// subtraction.
+///
+/// Clamped to a single screen-width so a jump from Home to Help crosses one screen rather
+/// than three — the animation should say "sideways", not "how far".
+class QBranchSlider extends StatelessWidget {
+  const QBranchSlider({
+    super.key,
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool slide = MotionPolicy.allowsTranslation(context);
+    return Stack(
+      children: <Widget>[
+        for (int i = 0; i < children.length; i++) _branch(context, i, slide),
+      ],
+    );
+  }
+
+  Widget _branch(BuildContext context, int index, bool slide) {
+    final bool active = index == currentIndex;
+    // A kept-alive branch is still a live widget tree, so the three things that leak out of
+    // an off-screen screen are stopped explicitly:
+    //   * `TickerMode` — otherwise the dashboard's Lottie mascots animate for ever on three
+    //     tabs nobody is looking at, which is the cost of keeping them alive.
+    //   * `ExcludeSemantics` — a screen reader would otherwise find four screens at once
+    //     and read the hidden ones (SF-06).
+    //   * `IgnorePointer` — an off-screen control must not be tappable.
+    final Widget content = TickerMode(
+      enabled: active,
+      child: ExcludeSemantics(
+        excluding: !active,
+        child: IgnorePointer(ignoring: !active, child: children[index]),
+      ),
+    );
+
+    // SF-31 — Reduce Motion refuses the translation, and the cross-fade is what is left to
+    // say the screen changed.
+    if (!slide) {
+      return AnimatedOpacity(
+        opacity: active ? 1 : 0,
+        duration: AppMotion.fast,
+        child: content,
+      );
+    }
+
+    return AnimatedSlide(
+      offset: Offset((index - currentIndex).clamp(-1, 1).toDouble(), 0),
+      duration: AppMotion.slow,
+      curve: AppMotion.standardCurve,
+      child: content,
+    );
   }
 }
