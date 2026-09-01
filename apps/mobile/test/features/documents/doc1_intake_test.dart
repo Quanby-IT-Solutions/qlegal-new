@@ -68,25 +68,25 @@ void main() {
   /// anywhere in the app, so `bookingDocumentIds` was read by the submit guard and written
   /// by nothing, and no notarisation request could be submitted (`WN-170`).
   group('DOC1-T20 — a chosen file becomes a fileObjectId', () {
-    test(
-      'one file produces one id, and the title is the file\'s own name',
-      () async {
-        final _Uploader uploader = _Uploader();
-        final IntakeOutcome outcome = await intakeWith(
-          uploader,
-        ).take(<ChosenDocument>[doc()]);
+    test('one file produces one id, and the title is the file\'s own name', () async {
+      final _Uploader uploader = _Uploader();
+      final IntakeOutcome outcome = await intakeWith(
+        uploader,
+      ).take(<ChosenDocument>[doc()]);
 
-        expect(outcome, isA<IntakeCompleted>());
-        final IntakeCompleted done = outcome as IntakeCompleted;
-        expect(done.fileObjectIds, <String>['file_1']);
-        expect(
-          done.title,
-          'deed.pdf',
-          reason:
-              'the request is named after the document, never a generated string',
-        );
-      },
-    );
+      expect(outcome, isA<IntakeCompleted>());
+      final IntakeCompleted done = outcome as IntakeCompleted;
+      expect(done.fileObjectIds, <String>['file_1']);
+      expect(
+        done.title,
+        'deed',
+        reason:
+            'named after the document and never a generated string — but without the '
+            'extension, because the client does not decide the stored format: a .docx '
+            'becomes a PDF on the server, and calling it "deed.docx" claims a format '
+            'that no longer exists (`WN-178`)',
+      );
+    });
 
     test('photographed pages become several ids, in page order', () async {
       // `POST /appointments` takes `bookingDocuments` as an array, so N pages are N
@@ -104,6 +104,36 @@ void main() {
         '/tmp/p2.jpg',
         '/tmp/p3.jpg',
       ]);
+    });
+  });
+
+  group('DOC1-T24 — the title says nothing about the format', () {
+    Future<String> titleFor(String fileName) async {
+      final IntakeOutcome outcome = await intakeWith(_Uploader())
+          .take(<ChosenDocument>[
+            ChosenDocument(
+              path: '/tmp/$fileName',
+              mimeType: 'application/pdf',
+              sizeBytes: 1024,
+              displayName: fileName,
+            ),
+          ]);
+      return (outcome as IntakeCompleted).title;
+    }
+
+    test('the extension is dropped, whichever it was', () async {
+      expect(await titleFor('Deed of Sale.docx'), 'Deed of Sale');
+      expect(await titleFor('contract.pdf'), 'contract');
+      expect(await titleFor('scan.JPEG'), 'scan');
+    });
+
+    test('a name with no extension is left alone', () async {
+      expect(await titleFor('Deed of Sale'), 'Deed of Sale');
+    });
+
+    test('a name that is only an extension keeps it', () async {
+      // "" is a worse title than ".pdf": a row with no name is one the user cannot find.
+      expect(await titleFor('.pdf'), '.pdf');
     });
   });
 

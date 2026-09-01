@@ -82,7 +82,26 @@ class DocumentIntake {
       if (id == null) return const IntakeFailed();
       ids.add(id);
     }
-    return IntakeCompleted(fileObjectIds: ids, title: chosen.first.displayName);
+    return IntakeCompleted(
+      fileObjectIds: ids,
+      title: _withoutExtension(chosen.first.displayName),
+    );
+  }
+
+  /// The file's name, without the extension it arrived with (`WN-178`).
+  ///
+  /// **The client does not know what format the document ends up in.** A `.docx` is
+  /// converted to PDF on the server, so carrying the picked filename through as the title
+  /// left the interface calling a PDF `test.docx` — a claim about a format that no longer
+  /// exists. The stem is the part the user recognises and the part that stays true; the
+  /// extension belongs to the stored file, which the server owns.
+  ///
+  /// A name that is *only* an extension keeps it, because "" is worse than ".pdf".
+  static String _withoutExtension(String name) {
+    final int dot = name.lastIndexOf('.');
+    if (dot <= 0) return name;
+    final String stem = name.substring(0, dot).trim();
+    return stem.isEmpty ? name : stem;
   }
 
   /// Opens the picker for one route and reports what came back.

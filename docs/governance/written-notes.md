@@ -8032,3 +8032,30 @@ is what it is.
 The spec that pinned the old `catch { return file }` shape was matching syntax rather than
 behaviour, so adding a log line broke it while changing nothing it was there to protect. It
 now asserts the original is still returned **and** that both branches announce themselves.
+
+## WN-178 — A PDF called `test.docx`
+
+The conversion worked and the interface still said `test.docx`. Both facts were true: the
+stored artefact was a PDF, and the request's title was the filename the picker handed over.
+
+**The client had asserted a format it does not decide.** `DocumentPicker` reports the file's
+own name, extension included; `DocumentIntake` used it as the request title; and the payload
+sent it as both `title` and `displayName`. The server then converted the file — as `WN-173`
+asks it to — and nothing went back to correct the label. The name outlived the format it
+described.
+
+`asPdfIfWord` already renames the *file object* (`.docx` → `.pdf`). The review request is
+created afterwards, from the client's own words, so the two disagreed.
+
+**Fixed by not claiming a format at all.** The title is now the filename's stem. The
+extension belongs to the stored file, which the server owns and may change; the stem is the
+part the user recognises and the part that stays true whatever the file becomes. A name that
+is *only* an extension keeps it, because an empty title is a row nobody can find.
+
+This is the same shape as `WN-176` and `WN-175`, one layer up: two halves each correct on
+their own — the client naming what it picked, the server storing what it converted — with
+nothing owning the seam. The rule that keeps falling out: **whoever does not decide a fact
+should not state it.**
+
+Proved by the existing assertion flipping from `deed.pdf` to `deed`, plus cases for a name
+with no extension and a name that is only one.
