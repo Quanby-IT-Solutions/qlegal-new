@@ -8,10 +8,19 @@ import type {
 	PresenceStatusResult,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useSessionLivenessStatusQuery } from "@/features/appointments/api/session-liveness.hooks"
 import {
 	useCapturePresenceMutation,
 	usePresenceStatusQuery,
@@ -48,6 +57,10 @@ interface IenPresenceGateProps {
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
 	onBeforeGateOpen?: () => Promise<boolean>
 	onBack?: () => void
+}
+
+interface SessionLivenessStatus {
+	isVerified?: boolean
 }
 
 function presenceBlockedCopy(
@@ -93,13 +106,19 @@ export function IenPresenceGate({
 	const captureAttemptedRef = React.useRef(false)
 	const gateFiredRef = React.useRef(false)
 
+	const acknowledgmentOk = !attestation || attestation.alreadyRecorded || attestation.acknowledged
+	const sessionLivenessQ = useSessionLivenessStatusQuery(appointmentId, undefined, {
+		staleTime: 0,
+	})
+	const sessionLivenessStatus = sessionLivenessQ.data as SessionLivenessStatus | undefined
+	const sessionLivenessVerified = sessionLivenessStatus?.isVerified === true
+	const effectiveLivenessVerified = livenessVerified || sessionLivenessVerified
+
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: livenessVerified,
+		enabled: acknowledgmentOk && effectiveLivenessVerified,
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
 	const blockedCopy = presenceBlockedCopy(presence, role)
-
-	const acknowledgmentOk = !attestation || attestation.alreadyRecorded || attestation.acknowledged
 
 	const finishGateOpen = React.useCallback(async () => {
 		if (gateFiredRef.current) return
@@ -224,17 +243,39 @@ export function IenPresenceGate({
 						!acknowledgmentOk && "pointer-events-none opacity-50"
 					)}
 				>
-					<LobbyHypervergeLivenessCheck
-						appointmentId={appointmentId}
-						returnPath={returnPath}
-						onVerifiedChange={setLivenessVerified}
-						compact
-						className="h-full"
-					/>
+					{sessionLivenessVerified ? (
+						<Card className="flex h-full flex-col shadow-xs">
+							<CardHeader className="gap-1 px-3 py-3 pb-2">
+								<CardTitle className="text-sm">Identity liveness</CardTitle>
+								<CardDescription className="text-xs leading-snug">
+									Using the liveness check completed for this session.
+								</CardDescription>
+							</CardHeader>
+							<CardContent className="mt-auto space-y-2 px-3 pt-0 pb-3">
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Liveness
+									</span>
+									<Badge variant="outline">Complete</Badge>
+								</div>
+								<p className="text-xs text-emerald-600 dark:text-emerald-400">
+									Confirm location next.
+								</p>
+							</CardContent>
+						</Card>
+					) : (
+						<LobbyHypervergeLivenessCheck
+							appointmentId={appointmentId}
+							returnPath={returnPath}
+							onVerifiedChange={setLivenessVerified}
+							compact
+							className="h-full"
+						/>
+					)}
 					<LobbyLocationBlocker
 						appointmentId={appointmentId}
 						role={role === "enp" ? "enp" : "client"}
-						livenessVerified={acknowledgmentOk && livenessVerified}
+						livenessVerified={acknowledgmentOk && effectiveLivenessVerified}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
 						compact
