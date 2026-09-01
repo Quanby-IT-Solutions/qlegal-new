@@ -55,6 +55,7 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "../lib/fixtures"
+import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
 import {
@@ -577,6 +578,13 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		})
 	}
 
+	function handleExitIenSession() {
+		exitIenSession({
+			reviewRequestId: state.reviewQueue?.reviewRequestId,
+			navigate: href => router.push(href as Route),
+		})
+	}
+
 	function handleStartNewQuicksign() {
 		handleStartAnother()
 		toast.info("QuickSign reset. Upload a new document to begin.")
@@ -859,7 +867,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						isLoading={state.isLoading}
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
-						onStartAnother={handleStartAnother}
+						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
 					/>
 				)}
 
@@ -925,7 +933,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						projectRef={state.projectRef ?? ""}
 						onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
 						onSubmit={() => void handleCreateMeeting()}
-						onStartAnother={handleStartAnother}
+						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
 						onBack={() =>
 							patch({
 								step: state.ienFromReview
