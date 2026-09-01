@@ -2454,6 +2454,12 @@ abstract class AppL10n {
   /// **'From your notary'**
   String get reqQuoteNotesTitle;
 
+  /// REQ-2 / WN-089 — a priced quote cannot be accepted until it is paid, and payment is not built here yet. Says so plainly and names two ways forward rather than offering a control that cannot finish (WN-185).
+  ///
+  /// In en, this message translates to:
+  /// **'This price has to be paid before your notary can start. Paying isn\'t in this version of the app yet — you can accept it on the Quanby Legal website, or ask us and we\'ll help.'**
+  String get reqQuotePaymentNotInApp;
+
   /// REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184).
   ///
   /// In en, this message translates to:

@@ -60,6 +60,12 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuoteAcceptedAlready
         : widget.isBusy
         ? l10n.shellLoadingBody
+        // **A control that cannot succeed is not offered** (`WN-089`). The server refuses an
+        // unpaid priced quote, and paying is not built here yet, so this says so and names
+        // the ways forward rather than letting the user tap into a validation error
+        // (`WN-185`).
+        : value.isPaymentRequired
+        ? l10n.reqQuotePaymentNotInApp
         // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
         // can be queried but not accepted.
         : !value.isItemisable

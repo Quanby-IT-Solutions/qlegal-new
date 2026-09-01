@@ -8268,3 +8268,46 @@ caught the *second* button, which I had not noticed at all.
 **`QButton`'s assertion did its job.** It is the reason this was a red screen in development
 rather than a dead control in production — the same rule that has now surfaced two real
 defects. The lesson is not to soften it.
+
+## WN-185 — The scope decision had a consequence I did not check
+
+Accepting the price failed with `QL42` and took the app down with it. Two defects, and the
+second one invalidates a decision.
+
+**The crash was unambiguous.** `_accept` had a `try/finally` and no `catch`, so a server
+refusal left the handler as an unhandled exception: OBS-1 filed it as fatal and the user saw
+nothing happen at all. Whatever the server says, the answer belongs on the screen. It is
+caught and shown now.
+
+**The refusal was the real finding.** `acceptQuote` refuses any priced quote that has not
+been paid, and refuses cash outright unless the session is `in_person` —
+`bookingQuoteCashAllowed` allows it there and nowhere else. The quote was ₱500 on a `remote`
+session, so **there was no path from Accept to success**. The web client's method is called
+`handleAcceptZeroFee` for exactly this reason: it accepts directly only when there is nothing
+to pay, and runs payment first otherwise.
+
+So *"accept only, no payment"* was not a smaller version of this feature. It is the whole
+feature for zero-fee quotes and none of it for priced ones — and I did not check that before
+building to it. The scope was agreed on my summary of the contract, and the summary was
+wrong.
+
+**`isPaymentRequired` was hardcoded `false`**, which is what let the control offer something
+it could not finish. That field is a statement about the *quote*, and I had made it a
+statement about our build. It now reports the truth, and `WN-089`'s rule does the rest: a
+priced quote disables Accept and says why, naming the website and support rather than sending
+the user into a validation error.
+
+**And a zero-fee quote could not be accepted either**, which is the case that *does* work.
+`isItemisable` demanded an itemisation of a price that does not exist — the server returns
+`quoteTotalPhp: null` when fees sum to nothing. Nothing to pay is nothing to itemise. An
+earlier test of mine asserted the opposite and has been corrected rather than worked around.
+
+**The fixtures caught it, not the source-reading tests.** Both new tests failed *inverted* —
+the priced quote enabled, the free one disabled — because the fixture still said
+`isPaymentRequired: false`. Writing what the real mapping produces, rather than what was
+convenient, is what surfaced the zero-fee gap.
+
+**What this leaves:** mobile can accept only zero-fee quotes. Every real quote needs the
+payment path — `ensureQuoteAppointment` and the TLPE checkout the web client runs — behind
+NFR-REL-05's payments flag. That is now a blocker for the flow rather than an enhancement,
+and it is the Client's to schedule.

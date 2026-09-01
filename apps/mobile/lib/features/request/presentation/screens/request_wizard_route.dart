@@ -353,12 +353,24 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
   }
 
   Future<void> _accept(DateTime? selectedSlot) async {
+    final AppL10n l10n = context.l10n;
     setState(() => _isBusy = true);
     try {
       await ref
           .read(requestClientProvider)
           .acceptReviewQuote(widget.appointmentId, selectedSlot: selectedSlot);
       if (mounted) setState(() => _isAccepted = true);
+    } on Object catch (error) {
+      // **A refused acceptance is not a crash** (`WN-185`). This had only a `finally`, so a
+      // server refusal travelled out of the handler as an unhandled exception: the app took
+      // it as fatal, OBS-1 filed a crash, and the user saw nothing happen at all. Whatever
+      // the server says, the answer belongs on this screen.
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(FailureCopy.of(l10n, FailureMapper.map(error)).body),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }

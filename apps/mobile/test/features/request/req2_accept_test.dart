@@ -9,17 +9,27 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 /// `WN-184` — accepting the price threw SF-08's assertion onto the screen, in red.
 void main() {
-  BookingQuote quote({List<DateTime> slots = const <DateTime>[]}) =>
-      BookingQuote(
-        appointmentId: 'r1',
-        isPaymentRequired: false,
-        totalFeePhp: 500,
-        isPaid: false,
-        offeredSlots: slots,
-        documentLines: const <QuotedDocument>[
-          QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
-        ],
-      );
+  BookingQuote quote({
+    List<DateTime> slots = const <DateTime>[],
+  }) => BookingQuote(
+    appointmentId: 'r1',
+    // What `reviewQuote` reports for a priced quote: a fee means payment is required.
+    isPaymentRequired: true,
+    totalFeePhp: 500,
+    isPaid: false,
+    offeredSlots: slots,
+    documentLines: const <QuotedDocument>[
+      QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+    ],
+  );
+
+  /// A quote with nothing to pay — the only kind this build can accept (`WN-185`).
+  BookingQuote freeQuote() => const BookingQuote(
+    appointmentId: 'r1',
+    isPaymentRequired: false,
+    totalFeePhp: 0,
+    isPaid: false,
+  );
 
   Widget wrap(Widget child) => MaterialApp(
     theme: AppTheme.light(),
@@ -71,6 +81,44 @@ void main() {
               'in front of the user',
         );
       });
+    });
+  });
+
+  group('WN185-T01 — a priced quote is not offered as acceptable', () {
+    testWidgets('a fee means payment, and payment is not built here', (
+      WidgetTester tester,
+    ) async {
+      // `acceptQuote` refuses an unpaid priced quote, and refuses cash outright on a remote
+      // session — `bookingQuoteCashAllowed` allows it only in person. Offering Accept sent
+      // the user into a validation error; WN-089's rule is not to draw the control at all.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final QButton button = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      );
+      expect(button.onPressed, isNull);
+      expect(button.disabledReason, l10n.reqQuotePaymentNotInApp);
+    });
+
+    testWidgets('a quote with nothing to pay can still be accepted', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen(value: freeQuote()));
+      await tester.pump();
+
+      final QButton button = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      );
+      expect(
+        button.onPressed,
+        isNotNull,
+        reason:
+            'a zero-fee quote is the case the server accepts directly, and the one the web '
+            'client calls handleAcceptZeroFee',
+      );
     });
   });
 

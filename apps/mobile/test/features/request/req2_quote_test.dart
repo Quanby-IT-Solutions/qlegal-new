@@ -177,15 +177,14 @@ void main() {
       );
     });
 
-    test('a zero price is not a quote', () {
+    test('nothing to pay is nothing to itemise', () {
+      // Corrected (`WN-185`). This asserted that a zero price is not a quote, and the
+      // server disagrees: it returns quoteTotalPhp null when the fees sum to nothing, and
+      // acceptQuote takes exactly that case without payment. Requiring an itemisation of a
+      // price that does not exist blocked the only quote this build can accept.
       expect(
-        quoted(
-          total: 0,
-          lines: const <QuotedDocument>[
-            QuotedDocument(label: 'Affidavit of Loss', feePhp: 0),
-          ],
-        ).isItemisable,
-        isFalse,
+        quoted(total: 0, lines: const <QuotedDocument>[]).isItemisable,
+        isTrue,
       );
     });
 

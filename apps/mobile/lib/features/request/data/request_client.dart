@@ -147,6 +147,11 @@ class BookingQuote {
   /// to believe they have seen every charge. [FeeBreakdown.isConsistent] is the same rule
   /// REQ-1 already applies on review.
   bool get isItemisable {
+    // **Nothing to pay is nothing to itemise** (`WN-185`). A quote can total zero — the
+    // server returns `quoteTotalPhp: null` when the fees sum to nothing — and that is the
+    // one case `acceptQuote` takes without payment. Requiring an itemisation of a price
+    // that does not exist blocked the only quote this build can accept.
+    if (totalFeePhp == 0) return true;
     // A per-document quote is itemised when its lines account for the whole price. Checked
     // the same way and for the same reason as the platform breakdown below: a list that
     // does not add up explains a price the user is not being asked to agree to.
@@ -155,7 +160,7 @@ class BookingQuote {
         0,
         (int sum, QuotedDocument line) => sum + line.feePhp,
       );
-      return summed == totalFeePhp && totalFeePhp > 0;
+      return summed == totalFeePhp;
     }
     final FeeBreakdown? parts = breakdown;
     if (parts == null || !parts.isConsistent) return false;
@@ -329,8 +334,14 @@ class HttpRequestClient implements RequestClient {
     final Object? mode = body['sessionMode'];
     return BookingQuote(
       appointmentId: requestId,
-      // Accepting is its own request and carries no payment (`WN-179`).
-      isPaymentRequired: false,
+      // **True, not convenient** (`WN-185`). This was hardcoded false because payment was
+      // out of scope, which is a statement about our build rather than about the quote —
+      // and the server does not care what we scoped: `acceptQuote` refuses any priced quote
+      // that has not been paid, and refuses cash outright on a remote session
+      // (`bookingQuoteCashAllowed` allows it only `in_person`). A quote with a fee needs
+      // paying before it can be accepted, and saying otherwise offered a control that could
+      // not finish.
+      isPaymentRequired: (total is num ? total.toInt() : 0) > 0,
       totalFeePhp: total is num ? total.toInt() : 0,
       isPaid: false,
       status: body['status'] as String?,
