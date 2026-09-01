@@ -170,7 +170,7 @@ The client-side contract this must satisfy already exists and was submitted at A
 - *Given* the field is absent or unparseable, *when* the app checks, *then* the app **runs** — refusing over a formatting mistake in our own version string is a total outage for every user at once.
 **In scope:** One field on an existing public config route (`/maintenance/status` is the natural home) and its admin setter.
 **Out of scope:** The screens — OPS-1 built them.
-**Technical notes:** The store URL is a **separate** dependency: the application ID is unfixed while access item **A-13** is open (`WN-006`), so `storeOpener` still cannot open a listing. AC-F-03's drill needs both.
+**Technical notes:** The store URL is a **separate** dependency. The application ID is **settled** as `com.quanbyit.qlegal` (`WN-163`, corrected in `WN-164`), so the *Play* listing URL is now derivable; the *App Store* one still is not, because it needs the numeric App Store ID, which only exists once the app is created in App Store Connect — access item **A-13**. `storeOpener` still reports failure on both until it is implemented. AC-F-03's drill needs both.
 **Definition of done:** Standard + the forced-update drill run against staging on both platforms.
 **Dependencies:** None (the route is public).
 **Screen reference:** `mock_maintenance.png` — proposed design (the UI already exists)
@@ -693,7 +693,7 @@ The client contract this must satisfy already exists: `docs/governance/auth-1-cl
 - *Given* the config fetch fails, *when* it does, *then* last-known-good applies and the app is not locked out by our own network error.
 **In scope:** Reading the published minimum; the real `storeOpener` once the application ID is fixed.
 **Out of scope:** The screen (OPS-1).
-**Technical notes:** The store URL needs access item **A-13**; until the application ID is fixed, a guessed listing URL would send a locked-out user to a 404 or to somebody else's app.
+**Technical notes:** The application ID is settled as `com.quanbyit.qlegal` (`WN-163`/`WN-164`), which makes the Play listing URL derivable. The App Store URL still needs access item **A-13**: it is keyed by a numeric App Store ID that does not exist until the app is created in App Store Connect, and a guessed one would send a locked-out user to somebody else's app.
 **Definition of done:** Standard + the forced-update drill on both platforms against staging.
 **Dependencies:** **BEN-4**; A-13 for the store link; OPS-1 (built).
 **Screen reference:** `mock_maintenance.png` — proposed design

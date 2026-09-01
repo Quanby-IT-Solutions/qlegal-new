@@ -155,8 +155,13 @@ grounds for rejecting a submission under TOR Sec. 9.1.
 | 1 | The Android `applicationId` and iOS bundle identifier (typically the same reverse-DNS string, e.g. under a `ph.…` domain the Client controls) | Before the first distributed milestone build |
 | 2 | Apple Developer and Google Play account access, plus the signing material listed in the D-15 runbook §6.1 | Same |
 
-**Status.** Raised at M0. Tracked as risk **R-15** and access item **A-13**. **No identifier has been chosen**;
-the placeholder remains in the build file precisely so it cannot be mistaken for a settled value.
+**Status.** Raised at M0. Tracked as risk **R-15** and access item **A-13**.
+
+> **Superseded on 2026-09-01.** The identifier was settled at the Client's request — `WN-163`,
+> corrected to `com.quanbyit.qlegal` by `WN-164` when the domain this note reasoned from turned
+> out to be fixture data. This note's own claim that the identifier is "permanent" was the
+> reason it stayed unset for the whole engagement: it is permanent at **first store
+> submission**, not before, and nothing had been submitted.
 
 
 ---
@@ -7645,3 +7650,40 @@ discards the message but not the work of parsing a JWT on every sign-in.
 Confirmed end to end on both sides: `identity_intro` reached, `[messages] channel open`, and
 the backend's `ws_connect total=1 userId=…` — an authenticated socket opened with the session
 the exchange produced. Proved by reverting the fix, which fails the two new tests.
+
+## WN-169 — What the status documents claimed, and a measurement that did not happen
+
+**Three documents still said the application identifier was unchosen.** `WN-163` and `WN-164`
+settled it; `docs/UTILIZE-TICKETS.md` (twice), `open-items.md` DEV-04 and the risk register's
+**R-15** all still described it as open, and `WN-006` still read *"No identifier has been
+chosen"* in the present tense. Corrected, and `WN-006` carries a superseded marker rather than
+being rewritten — the note is a record of what was believed at M0, and its mistake is the
+useful part: it called the identifier "permanent" without separating *permanent once
+published* from *permanent now*, which is why it stayed unset for the whole engagement.
+
+**One thing those corrections revealed.** `storeOpener` returns failure because "the
+application ID is unfixed". Half of that is no longer true: the Play listing URL is derivable
+from `com.quanbyit.qlegal` today. The App Store URL is not — it is keyed by a **numeric App
+Store ID** that exists only once the app is created in App Store Connect, so access item
+**A-13** still owes it. Recorded rather than implemented: the forced-update path is OPS-1's
+and wants its own change.
+
+**`toastification` removed** — mounted above `MaterialApp` on every frame, called by nothing.
+215 → 212 SBOM components, because it carried two transitive dependencies of its own.
+
+**The performance measurement was attempted and did not produce numbers.** Stated plainly
+because a missing measurement reported as a small one is worse than none:
+
+| Method | Result |
+| --- | --- |
+| `dumpsys gfxinfo` | `Total frames rendered: 0` — it does not see Flutter's surface |
+| `FrameTiming` callback printing to logcat | harness confirmed present in `libapp.so`; `print` never reached logcat in profile mode |
+| `dumpsys SurfaceFlinger --latency` | no rows on this Android version |
+
+The harness was reverted and `main.dart` restored byte-identically. What remains is the
+supported route — `integration_test` with `traceAction`, or `flutter run --profile` with
+DevTools attached — and `flutter run` dropped its connection repeatedly during this session,
+which is why the standalone-install method was used for everything else here.
+
+So **`WN-160`'s statement still stands unchanged**: no frame timing for this app has been
+measured anywhere, on any device. QA-4 is not advanced by this attempt.
