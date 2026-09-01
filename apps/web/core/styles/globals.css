@@ -283,38 +283,6 @@ html[data-tour-scroll-lock="true"] body {
 	}
 }
 
-@keyframes landing-content-enter {
-	from {
-		opacity: 0.24;
-		transform: translate3d(0, 18px, 0);
-	}
-	to {
-		opacity: 1;
-		transform: translate3d(0, 0, 0);
-	}
-}
-
-@keyframes hero-stage-enter {
-	from {
-		opacity: 0;
-		transform: scale(0.96);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1);
-	}
-}
-
-@keyframes hero-stage-pulse {
-	0%,
-	100% {
-		opacity: 0.55;
-	}
-	50% {
-		opacity: 1;
-	}
-}
-
 .partner-marquee-track {
 	animation: partner-marquee 48s linear infinite;
 	will-change: transform;
