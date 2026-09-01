@@ -1,22 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
-import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
-import 'package:mobile/features/request/domain/request_draft.dart';
-import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
-import '../../support/harness.dart';
-import '../../support/snapshot_harness.dart';
 
 /// A directory that answers with whatever the test states, or refuses.
 class _StubDirectory implements NotaryDirectory {
@@ -58,35 +51,6 @@ void main() {
     availableModes: const <String>['remote'],
     rating: 4.8,
     reviewCount: 32,
-  );
-
-  Widget step({
-    required List<NotaryOption> notaries,
-    bool isLoading = false,
-    bool isStale = false,
-    DateTime? retrievedAt,
-    NotarialAct act = NotarialAct.acknowledgment,
-  }) => MaterialApp(
-    theme: AppTheme.light(),
-    locale: AppLocale.english,
-    localizationsDelegates: AppL10n.localizationsDelegates,
-    supportedLocales: AppLocale.supported,
-    home: Scaffold(
-      key: ValueKey<String>(
-        '${notaries.length}-$isLoading-$isStale-$retrievedAt',
-      ),
-      body: RequestWizardScreen(
-        step: RequestStep.notary,
-        draft: RequestDraft(documentId: 'd1', documentTitle: 'Deed', act: act),
-        notaries: notaries,
-        isDirectoryLoading: isLoading,
-        isDirectoryStale: isStale,
-        directoryRetrievedAt: retrievedAt,
-        onBack: () {},
-        onDraftChanged: (RequestDraft _) {},
-        onAdvance: () {},
-      ),
-    ),
   );
 
   // ───────────────────────────────────────────────────────────────────────────────────
@@ -159,20 +123,6 @@ void main() {
       );
       expect(parsed!.specializations, <String>['jurat']);
     });
-
-    testWidgets(
-      'the fee renders through PhFormats, always two decimals (FR-REQ-05)',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          step(notaries: <NotaryOption>[notary(fee: 1500)]),
-        );
-        await tester.pump();
-        expect(find.text('Maria Reyes'), findsOneWidget);
-        // ₱1,500.00 — never "₱1500", which invites a different question at the point of
-        // payment.
-        expect(find.textContaining(PhFormats.currency(1500)), findsWidgets);
-      },
-    );
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
@@ -239,20 +189,6 @@ void main() {
   // AC 3 — an empty directory says so and offers a way forward.
   // ───────────────────────────────────────────────────────────────────────────────────
   group('WIR1-T03 — SF-26: an empty list is never a blank screen', () {
-    testWidgets('no notaries means the assignment path, not an error', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(step(notaries: const <NotaryOption>[]));
-      await tester.pump();
-      final AppL10n l10n = AppL10n.of(
-        tester.element(find.byType(RequestWizardScreen)),
-      );
-      // FR-REQ-01 permits automatic assignment; it is a designed state, not a failure.
-      expect(find.text(l10n.reqNotaryAssignedTitle), findsOneWidget);
-      expect(find.text(l10n.reqNotaryAssignedBody), findsOneWidget);
-      expect(find.text(l10n.commonContinue), findsOneWidget);
-    });
-
     test(
       'a failed fetch with nothing cached degrades to that state, not an error',
       () async {
@@ -343,85 +279,9 @@ void main() {
       expect(NotaryDirectoryCache.prefix, 'directory_');
       expect(NotaryDirectoryCache.prefix, isNot(startsWith('auth_')));
     });
-
-    testWidgets('a stale list carries DOC-2\'s notice, not a second vocabulary', (
-      WidgetTester tester,
-    ) async {
-      final DateTime at = DateTime.now().subtract(const Duration(hours: 3));
-      await tester.pumpWidget(
-        step(
-          notaries: <NotaryOption>[notary()],
-          isStale: true,
-          retrievedAt: at,
-        ),
-      );
-      await tester.pump();
-      final AppL10n l10n = AppL10n.of(
-        tester.element(find.byType(RequestWizardScreen)),
-      );
-      expect(
-        find.textContaining(l10n.docListRelativeHours(3)),
-        findsOneWidget,
-        reason:
-            'two staleness vocabularies is how one of them says something different',
-      );
-    });
-
-    testWidgets('an unknown timestamp says so rather than inventing one', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        step(notaries: <NotaryOption>[notary()], isStale: true),
-      );
-      await tester.pump();
-      final AppL10n l10n = AppL10n.of(
-        tester.element(find.byType(RequestWizardScreen)),
-      );
-      expect(find.text(l10n.docListOfflineNoticeUnknown), findsOneWidget);
-    });
-
-    testWidgets('a fresh list carries no notice at all', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(step(notaries: <NotaryOption>[notary()]));
-      await tester.pump();
-      final AppL10n l10n = AppL10n.of(
-        tester.element(find.byType(RequestWizardScreen)),
-      );
-      expect(find.text(l10n.docListOfflineNoticeUnknown), findsNothing);
-    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
-  group('WIR1-T05 — layout: SF-03, DES-20', () {
-    testWidgets('the notary list survives 100/150/200% and the guard rail', (
-      WidgetTester tester,
-    ) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'wir-1/notary-directory',
-        // A page-level screen: the harness's component chrome gives no Scaffold, and the
-        // wizard's step layout needs one. REQ-1's own snapshots use the same chrome.
-        chrome: PumpChrome.page,
-        builder: (BuildContext context) => RequestWizardScreen(
-          step: RequestStep.notary,
-          draft: const RequestDraft(
-            documentId: 'd1',
-            documentTitle: 'Deed of Sale',
-            act: NotarialAct.acknowledgment,
-          ),
-          notaries: <NotaryOption>[
-            notary(),
-            notary(id: 'n2', first: 'Jose', last: 'Santos', fee: 1200),
-          ],
-          isDirectoryStale: true,
-          onBack: () {},
-          onDraftChanged: (RequestDraft _) {},
-          onAdvance: () {},
-        ),
-      );
-    });
-  });
 }
 
 /// Records the requests Dio would have sent, and replies with [replies].

@@ -7884,3 +7884,53 @@ client-side sentence for a server error in the environments without a converter.
 
 Proved by breaking it: removing the no-converter guard fails one test, dropping the legacy
 mime fails one. 53 tests green in the files module, 111 across the affected modules.
+
+## WN-174 — The wizard implemented a flow the product does not have
+
+Reported plainly: a client uploads documents, does **not** pick a notary, and an ENP sees
+the pool, claims one and answers with a quote. The wizard asked for a notary after the
+upload. The Client was right, and the backend says so where the field is declared:
+
+```ts
+/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+enpId: z.string().min(1).optional(),
+```
+
+The web client is the working proof: `principal-upload-document-form.tsx` draws a notary
+picker **only** for a firm client — *"Marketplace notaries cannot receive this upload"* — and
+for everyone else sends no `enpId` at all, with `documentTypeIds: []` and `proposedSlots: []`,
+then says *"Document uploaded. A certified notary will review it and contact you."*
+
+**Seven steps became four.** `notary` is gone. `signers` had nowhere to go —
+`CreateDocumentReviewRequestSchema` carries no signers field. `schedule` went with it,
+because times are the ENP's to propose at quote time.
+
+**And the submission went to the wrong endpoint entirely.** `POST /appointments` books a
+named notary at a stated time and requires both; the flow needed `POST
+/document-review-requests`. That is why `WN-076` concluded "there is no auto-assignment
+route" and refused an unnamed notary: it was true of the endpoint being used, and the wrong
+endpoint was being used.
+
+**The upload half had been right all along.** DOC-1 posts to `uploadOpenDocumentForClient` —
+the *open pool* route, which refuses firm clients outright. The two halves of the feature
+were built against different models of the product, and nothing failed, because each half
+was internally consistent.
+
+**A document now carries its instrument**, which `documents[].documentType` requires. The
+options come from `GET /legal-templates/forms` — the same titles the web client builds its
+list from — fetched rather than hardcoded, with "Something else" and a free-text answer
+always offered, because the catalogue is the common instruments and not every one. The step
+is incomplete without it, so the refusal arrives on the step that can fix it rather than at
+submit, three steps later (`WN-076`).
+
+**Reconciliation matches on the uploaded file.** The old comparison used `enpId` and
+`scheduledAt`; in the open pool a fresh request has neither. A `fileObjectId` is issued once,
+for one upload, where a title would match two documents a user happened to name the same.
+
+**The directory and the price list are no longer fetched.** WIR-1 answered "which notary?"
+and WIR-14 "what do they charge?" — questions this flow does not ask. Both clients stay for
+the booking-invite route, which legitimately arrives naming an ENP, and `enpId` is still sent
+in exactly that case.
+
+Removed with their subject: WIR-1's screen tests, REQ-1's notary, signers and scheduling
+groups. Kept: every data-level test either ticket owns.

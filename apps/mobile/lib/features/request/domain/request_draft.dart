@@ -9,13 +9,21 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 /// **One task per screen, and the list is the definition.** SF-12 is not a layout
 /// preference; it is why the progress indicator can say "Step 3 of 7" truthfully. A screen
 /// that asked two questions would make the count a lie.
+/// **Four steps, not seven** (`WN-174`).
+///
+/// `notary`, `signers` and `schedule` are gone because the flow they belonged to is not the
+/// one the backend implements. A client does not choose a notary: documents go to the open
+/// pool — `CreateDocumentReviewRequestSchema` says so in as many words, *"when omitted, the
+/// upload is posted to the open pool for any certified ENP to claim"* — and an ENP claims
+/// them and answers with a quote. The web client does exactly this: its principal upload
+/// form draws no notary picker for a marketplace client and sends `proposedSlots: []`.
+///
+/// `signers` had nowhere to go: the create contract carries no signers field at all. Times
+/// are the ENP's to propose at quote time, so `schedule` went with it.
 enum RequestStep {
   document,
   act,
   mode,
-  notary,
-  signers,
-  schedule,
   review;
 
   int get position => index + 1;
@@ -26,9 +34,6 @@ enum RequestStep {
     RequestStep.document => l10n.reqStepDocument,
     RequestStep.act => l10n.reqStepAct,
     RequestStep.mode => l10n.reqStepMode,
-    RequestStep.notary => l10n.reqStepNotary,
-    RequestStep.signers => l10n.reqStepSigners,
-    RequestStep.schedule => l10n.reqStepSchedule,
     RequestStep.review => l10n.reqStepReview,
   };
 
@@ -87,6 +92,8 @@ class RequestDraft {
     this.signers = const <AdditionalSigner>[],
     this.scheduledAt,
     this.isOnDemand = false,
+    this.documentType,
+    this.note,
     this.documentTypeIds = const <String>[],
     this.bookingDocumentIds = const <String>[],
     this.bookingInviteToken,
@@ -118,6 +125,17 @@ class RequestDraft {
 
   final bool isOnDemand;
 
+  /// The instrument this upload is — "Deed of Sale", "Special Power of Attorney".
+  ///
+  /// **Required by `CreateDocumentReviewRequestSchema`**, one per file, and the label that
+  /// groups a request's documents into what the ENP quotes for. Chosen from
+  /// `GET /legal-templates/forms`, which is the same list the web client builds its options
+  /// from, with a free-text answer for anything not on it (`WN-174`).
+  final String? documentType;
+
+  /// Anything the reviewing notary should know. Optional, and the contract's `note`.
+  final String? note;
+
   /// The notary's own priced document types the user picked (`documentTypeIds`, 1..10).
   final List<String> documentTypeIds;
 
@@ -142,16 +160,14 @@ class RequestDraft {
 
   /// Whether [step] has everything it needs.
   ///
-  /// The signers step is complete when the user has *answered* — including answering "no
-  /// one else" — which is why an empty list is not incomplete. Making it so would trap
-  /// the common case behind a control the user has no reason to touch.
+  /// The document step needs a **type** as well as a file: `documents[].documentType` is
+  /// required by the create contract, and it is what groups a request's files into the
+  /// instrument the ENP quotes for.
   bool isComplete(RequestStep step) => switch (step) {
-    RequestStep.document => documentId != null,
+    RequestStep.document =>
+      documentId != null && (documentType ?? '').isNotEmpty,
     RequestStep.act => act != null,
     RequestStep.mode => mode != null,
-    RequestStep.notary => notaryId != null,
-    RequestStep.signers => true,
-    RequestStep.schedule => scheduledAt != null || isOnDemand,
     RequestStep.review => false,
   };
 
@@ -180,6 +196,8 @@ class RequestDraft {
     bool? isOnDemand,
     List<String>? documentTypeIds,
     List<String>? bookingDocumentIds,
+    String? documentType,
+    String? note,
     String? bookingInviteToken,
     String? idempotencyKey,
     bool? wasSubmitted,
@@ -195,6 +213,8 @@ class RequestDraft {
     isOnDemand: isOnDemand ?? this.isOnDemand,
     documentTypeIds: documentTypeIds ?? this.documentTypeIds,
     bookingDocumentIds: bookingDocumentIds ?? this.bookingDocumentIds,
+    documentType: documentType ?? this.documentType,
+    note: note ?? this.note,
     bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     wasSubmitted: wasSubmitted ?? this.wasSubmitted,
@@ -265,6 +285,8 @@ class RequestDraft {
       'isOnDemand': isOnDemand,
       'documentTypeIds': documentTypeIds,
       'bookingDocumentIds': bookingDocumentIds,
+      'documentType': documentType,
+      'note': note,
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
       'wasSubmitted': wasSubmitted,
@@ -300,6 +322,8 @@ class RequestDraft {
         isOnDemand: decoded['isOnDemand'] == true,
         documentTypeIds: _strings(decoded['documentTypeIds']),
         bookingDocumentIds: _strings(decoded['bookingDocumentIds']),
+        documentType: decoded['documentType'] as String?,
+        note: decoded['note'] as String?,
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,
         wasSubmitted: decoded['wasSubmitted'] == true,

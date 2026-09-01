@@ -1513,6 +1513,19 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get reqInstrumentTitle => 'What kind of document is this?';
+
+  @override
+  String get reqInstrumentIntro =>
+      'Choose the closest one, so your notary knows what they\'re being asked to do.';
+
+  @override
+  String get reqInstrumentOther => 'Something else';
+
+  @override
+  String get reqInstrumentPrompt => 'What is your document called?';
+
+  @override
   String get reqStepDocument => 'Document';
 
   @override
@@ -4624,6 +4637,21 @@ class AppL10nEnXa extends AppL10nEn {
   String docDeleteDone(String title) {
     return '«\"$title\" ŵáš ðéļéţéð. ng ang»';
   }
+
+  @override
+  String get reqInstrumentTitle =>
+      '«Ŵĥáţ ķîñð ôf ðôçûméñţ îš ţĥîš? ng ang mga sa»';
+
+  @override
+  String get reqInstrumentIntro =>
+      '«Çĥôôšé ţĥé çļôšéšţ ôñé, šô ÿôûř ñôţářÿ ķñôŵš ŵĥáţ ţĥéÿ\'řé béîñğ ášķéð ţô ðô. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqInstrumentOther => '«Šôméţĥîñğ éļšé ng ang»';
+
+  @override
+  String get reqInstrumentPrompt =>
+      '«Ŵĥáţ îš ÿôûř ðôçûméñţ çáļļéð? ng ang mga sa»';
 
   @override
   String get reqStepDocument => '«Ðôçûméñţ ng ang»';

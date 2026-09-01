@@ -2652,6 +2652,30 @@ abstract class AppL10n {
   /// **'\"{title}\" was deleted.'**
   String docDeleteDone(String title);
 
+  /// REQ-1 — the instrument label required by documents[].documentType. Asked in plain words because 'instrument' is the legal term, not the everyday one.
+  ///
+  /// In en, this message translates to:
+  /// **'What kind of document is this?'**
+  String get reqInstrumentTitle;
+
+  /// REQ-1 — says why the question is being asked, and that an approximate answer is fine.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the closest one, so your notary knows what they\'re being asked to do.'**
+  String get reqInstrumentIntro;
+
+  /// REQ-1 — the escape from a list of common instruments. Always offered: the catalogue is the common ones, not every one.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get reqInstrumentOther;
+
+  /// REQ-1 — the free-text answer when the document is not on the list.
+  ///
+  /// In en, this message translates to:
+  /// **'What is your document called?'**
+  String get reqInstrumentPrompt;
+
   /// REQ-1 / FR-REQ-01 — wizard step 1 name, shown in the FND-1 progress indicator.
   ///
   /// In en, this message translates to:

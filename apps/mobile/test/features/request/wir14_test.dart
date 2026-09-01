@@ -98,20 +98,21 @@ Dio shellLike(HttpClientAdapter a) {
 }
 
 RequestDraft completeDraft({
-  String notaryId = 'enp-1',
-  List<String> types = const <String>['dt-1'],
+  String? notaryId,
+  String? documentType = 'Deed of Sale',
   List<String> files = const <String>['file-1'],
   String? key,
   bool wasSubmitted = false,
 }) => RequestDraft(
   documentId: 'doc-1',
   documentTitle: 'Deed of Sale',
+  documentType: documentType,
   act: NotarialAct.acknowledgment,
   mode: SessionMode.remote,
+  // **No notary by default** (`WN-174`). A client does not choose one: the documents go to
+  // the open pool and an ENP claims them. The parameter remains because a booking invite
+  // legitimately arrives naming an ENP.
   notaryId: notaryId,
-  notaryName: 'Ana Cruz',
-  scheduledAt: DateTime.utc(2026, 9, 1, 2),
-  documentTypeIds: types,
   bookingDocumentIds: files,
   idempotencyKey: key,
   wasSubmitted: wasSubmitted,
@@ -124,6 +125,13 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────────────────
   group('WIR14-T01 — FR-REQ-02: the request is really sent', () {
     test('every route is the published one', () {
+      expect(
+        HttpRequestClient.reviewRequestsEndpoint,
+        endsWith('/document-review-requests'),
+        reason:
+            'the open pool, not /appointments — which books a named notary at a stated '
+            'time, the flow this product does not have (`WN-174`)',
+      );
       expect(HttpRequestClient.appointmentsEndpoint, endsWith('/appointments'));
       expect(
         HttpRequestClient.documentTypesEndpoint,
@@ -147,38 +155,66 @@ void main() {
       );
     });
 
-    test('the body is what CreateAppointmentSchema requires', () async {
+    test('the body is what CreateDocumentReviewRequestSchema requires', () async {
       final _Router r = _Router(
         answers: <String, String>{
-          '/appointments': '{"id":"a1","referenceNumber":"APT-7"}',
+          '/document-review-requests': '{"id":"a1","referenceNumber":"APT-7"}',
         },
       );
       final SubmittedRequest sent = await HttpRequestClient(
         shellLike(r),
       ).submit(completeDraft());
 
+      expect(r.sent.single.path, endsWith('/document-review-requests'));
       final Map<String, Object?> body =
           jsonDecode(jsonEncode(r.sent.single.data)) as Map<String, Object?>;
-      expect(body['enpId'], 'enp-1');
+      expect(
+        body.containsKey('enpId'),
+        isFalse,
+        reason:
+            'omitting it is what posts the upload to the open pool, in the contract\'s '
+            'own words',
+      );
       expect(body['title'], 'Deed of Sale');
-      expect(body['scheduledAt'], '2026-09-01T02:00:00.000Z');
       expect(body['notarizationType'], 'acknowledgment');
       expect(body['sessionMode'], 'remote');
-      expect(body['documentTypeIds'], <String>['dt-1']);
-      expect(body['bookingDocuments'], <Map<String, Object?>>[
-        <String, Object?>{'fileObjectId': 'file-1'},
+      expect(body['appointmentPurpose'], 'notarization');
+      expect(body['documents'], <Map<String, Object?>>[
+        <String, Object?>{
+          'fileObjectId': 'file-1',
+          'displayName': 'Deed of Sale',
+          'documentType': 'Deed of Sale',
+        },
       ]);
-      // Sent explicitly rather than left to the server's default, so a change to that
-      // default cannot silently change what the user was shown on review.
-      expect(body['durationMinutes'], RequestDraft.defaultDurationMinutes);
+      // The ENP sets services and times at quote time; the client states neither.
+      expect(body['documentTypeIds'], isEmpty);
+      expect(body['proposedSlots'], isEmpty);
       expect(sent.displayReference, 'APT-7');
+    });
+
+    test('an invitation that names a notary still sends one', () async {
+      // The contract's `enpId` is optional precisely for this: the one route that
+      // legitimately knows a notary keeps working while the wizard never asks.
+      final _Router r = _Router(
+        answers: <String, String>{'/document-review-requests': '{"id":"a1"}'},
+      );
+      await HttpRequestClient(
+        shellLike(r),
+      ).submit(completeDraft(notaryId: 'enp-9'));
+      final Map<String, Object?> body =
+          jsonDecode(jsonEncode(r.sent.single.data)) as Map<String, Object?>;
+      expect(body['enpId'], 'enp-9');
     });
 
     test('the reference falls back to the id, never to blank', () async {
       // A confirmation with nothing to write down is one the user cannot follow up.
       final SubmittedRequest sent = await HttpRequestClient(
         shellLike(
-          _Router(answers: <String, String>{'/appointments': '{"id":"a1"}'}),
+          _Router(
+            answers: <String, String>{
+              '/document-review-requests': '{"id":"a1"}',
+            },
+          ),
         ),
       ).submit(completeDraft());
       expect(sent.displayReference, 'a1');
@@ -187,27 +223,24 @@ void main() {
     test('a 2xx with no id is a failure, not a success', () async {
       await expectLater(
         HttpRequestClient(
-          shellLike(_Router(answers: <String, String>{'/appointments': '{}'})),
+          shellLike(
+            _Router(
+              answers: <String, String>{'/document-review-requests': '{}'},
+            ),
+          ),
         ).submit(completeDraft()),
         throwsA(isA<Object>()),
       );
     });
 
-    test('an auto-assigned notary is refused, not guessed at', () async {
-      // There is no auto-assignment route. Sending `auto` as an ENP id would come back a
-      // validation error the user cannot act on (`WN-076`).
-      await expectLater(
-        HttpRequestClient(
-          shellLike(_Router()),
-        ).submit(completeDraft(notaryId: RequestDraft.autoAssignedNotary)),
-        throwsA(isA<Object>()),
-      );
-    });
-
     test('an incomplete draft never reaches the network', () async {
+      // A file with no instrument is half an answer, and `documents[].documentType` is
+      // required — refused here rather than as a server validation error the user cannot
+      // act on (`WN-076`).
       for (final RequestDraft draft in <RequestDraft>[
-        completeDraft(types: const <String>[]),
         completeDraft(files: const <String>[]),
+        completeDraft(documentType: null),
+        completeDraft(documentType: '   '),
       ]) {
         final _Router r = _Router();
         await expectLater(
@@ -232,7 +265,7 @@ void main() {
       // that did not survive a relaunch would only ever exist when it was not needed.
       expect(restored.idempotencyKey, 'abc123');
       expect(restored.wasSubmitted, isTrue);
-      expect(restored.documentTypeIds, <String>['dt-1']);
+      expect(restored.documentType, 'Deed of Sale');
       expect(restored.bookingDocumentIds, <String>['file-1']);
     });
 
@@ -246,21 +279,22 @@ void main() {
 
     test('it is sent as a header', () async {
       final _Router r = _Router(
-        answers: <String, String>{'/appointments': '{"id":"a1"}'},
+        answers: <String, String>{'/document-review-requests': '{"id":"a1"}'},
       );
       await HttpRequestClient(shellLike(r)).submit(completeDraft(key: 'k1'));
       expect(r.sent.single.headers[HttpRequestClient.idempotencyHeader], 'k1');
     });
 
-    test('a resubmitted draft returns the existing appointment', () async {
+    test('a resubmitted draft returns the existing request', () async {
       // The server has no idempotency support of any kind (`WN-075`), so this looks before
-      // it creates: same notary, same moment, same title is what a user calls "the same
-      // appointment".
+      // it creates. **Matched on the uploaded file** (`WN-174`): in the open pool a fresh
+      // request has no ENP and no time, so the old comparison had nothing to compare. A
+      // `fileObjectId` is issued once, for one upload.
       final _Router r = _Router(
         answers: <String, String>{
-          '/appointments':
-              '{"items":[{"id":"a1","referenceNumber":"APT-7","enpId":"enp-1",'
-              '"scheduledAt":"2026-09-01T02:00:00Z","title":"Deed of Sale"}]}',
+          '/document-review-requests':
+              '{"items":[{"id":"a1","referenceNumber":"APT-7",'
+              '"files":[{"fileObjectId":"file-1"}]}]}',
         },
       );
       final SubmittedRequest found = await HttpRequestClient(
@@ -273,26 +307,27 @@ void main() {
       expect(r.sent.single.method, 'GET');
     });
 
-    test('a different time is a different appointment', () async {
+    test('a different upload is a different request', () async {
       final _Router r = _Router(
         answers: <String, String>{
-          '/appointments':
-              '{"items":[{"id":"a1","enpId":"enp-1",'
-              '"scheduledAt":"2026-10-01T02:00:00Z","title":"Deed of Sale"}]}',
+          '/document-review-requests':
+              '{"items":[{"id":"a1","files":[{"fileObjectId":"someone-elses"}]}]}',
         },
-        postAnswers: <String, String>{'/appointments': '{"id":"a2"}'},
+        postAnswers: <String, String>{
+          '/document-review-requests': '{"id":"a2"}',
+        },
       );
       final SubmittedRequest made = await HttpRequestClient(
         shellLike(r),
       ).submit(completeDraft(key: 'k1', wasSubmitted: true));
       // Matched nothing, so it created — and reported honestly that it did.
       expect(made.wasAlreadyCreated, isFalse);
-      expect(r.countOf('/appointments'), 2);
+      expect(r.countOf('/document-review-requests'), 2);
     });
 
     test('a first submission does not spend a request looking', () async {
       final _Router r = _Router(
-        answers: <String, String>{'/appointments': '{"id":"a1"}'},
+        answers: <String, String>{'/document-review-requests': '{"id":"a1"}'},
       );
       await HttpRequestClient(shellLike(r)).submit(completeDraft(key: 'k1'));
       expect(r.sent, hasLength(1));
@@ -512,30 +547,30 @@ void main() {
       // NFR-OFF-03 / SF-25. Every field the submission needs must come back, not just the
       // ones REQ-1 knew about.
       final RequestDraft draft = completeDraft(
-        types: const <String>['dt-1', 'dt-2'],
         files: const <String>['f1', 'f2'],
         key: 'k1',
-      ).copyWith(bookingInviteToken: 'tok');
+      ).copyWith(bookingInviteToken: 'tok', note: 'Please hurry');
       final RequestDraft back = RequestDraft.fromDraftValues(
         draft.toDraftValues(),
       );
-      expect(back.documentTypeIds, <String>['dt-1', 'dt-2']);
       expect(back.bookingDocumentIds, <String>['f1', 'f2']);
       expect(back.bookingInviteToken, 'tok');
-      expect(back.notaryId, 'enp-1');
-      expect(back.scheduledAt, DateTime.utc(2026, 9, 1, 2));
+      // The instrument and the note are what the create contract carries, and both are
+      // easy to drop when a draft is rebuilt field by field (`WN-174`).
+      expect(back.documentType, 'Deed of Sale');
+      expect(back.note, 'Please hurry');
       expect(back.isReadyForReview, isTrue);
     });
 
-    test('choosing a time keeps the submission fields', () {
-      // `scheduledFor` rebuilds every field by hand, which is exactly where a new one gets
-      // dropped.
+    test('the instrument survives a copyWith that changes something else', () {
+      // `copyWith` rebuilds every field by hand, which is exactly where a new one gets
+      // dropped — and losing the instrument would fail the submission four steps later.
       final RequestDraft moved = completeDraft(
         key: 'k1',
-      ).scheduledFor(DateTime.utc(2026, 9, 2));
-      expect(moved.documentTypeIds, <String>['dt-1']);
+      ).copyWith(note: 'anything');
+      expect(moved.documentType, 'Deed of Sale');
       expect(moved.idempotencyKey, 'k1');
-      expect(moved.asOnDemand().bookingDocumentIds, <String>['file-1']);
+      expect(moved.bookingDocumentIds, <String>['file-1']);
     });
 
     test('a draft written by an older build still restores', () {

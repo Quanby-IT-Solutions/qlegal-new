@@ -183,6 +183,14 @@ abstract interface class RequestClient {
   /// What [enpId] will notarise, and at what price.
   Future<List<RequestDocumentType>> documentTypes(String enpId);
 
+  /// The instrument names a document may be labelled with (`WN-174`).
+  ///
+  /// `documents[].documentType` is required by the create contract, and this is the list
+  /// the web client builds its options from — `GET /legal-templates/forms`, whose titles
+  /// are the same values `DOCUMENT_INSTRUMENT_OPTIONS` uses. Fetched rather than hardcoded,
+  /// so a template added on the server appears here without a store release.
+  Future<List<String>> instrumentTypes();
+
   /// Creates the appointment. See [HttpRequestClient.submit] for the duplicate rule.
   Future<SubmittedRequest> submit(RequestDraft draft);
 
@@ -206,6 +214,14 @@ class HttpRequestClient implements RequestClient {
 
   static String get appointmentsEndpoint =>
       '${ApiConstants.versionedUrl}/appointments';
+
+  /// The open pool (`WN-174`). Not `/appointments`, which books a named notary.
+  static String get reviewRequestsEndpoint =>
+      '${ApiConstants.versionedUrl}/document-review-requests';
+
+  static String get legalTemplateFormsEndpoint =>
+      '${ApiConstants.versionedUrl}/legal-templates/forms';
+
   static String get documentTypesEndpoint =>
       '${ApiConstants.versionedUrl}/enp-document-types';
 
@@ -223,6 +239,24 @@ class HttpRequestClient implements RequestClient {
   /// no client release is needed; meanwhile [submit] enforces the same property from this
   /// side by looking before it creates.
   static const String idempotencyHeader = 'Idempotency-Key';
+
+  @override
+  Future<List<String>> instrumentTypes() async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      legalTemplateFormsEndpoint,
+    );
+    final Object? body = response.data;
+    final Object? rows = body is Map<String, Object?>
+        ? (body['items'] ?? body['data'])
+        : body;
+    if (rows is! List) return const <String>[];
+    return <String>[
+      for (final Map<String, Object?> row
+          in rows.whereType<Map<String, Object?>>())
+        if (row['title'] case final String title)
+          if (title.trim().isNotEmpty) title.trim(),
+    ];
+  }
 
   @override
   Future<List<RequestDocumentType>> documentTypes(String enpId) async {
@@ -255,20 +289,23 @@ class HttpRequestClient implements RequestClient {
   /// failed attempt never learned one.
   @override
   Future<SubmittedRequest> submit(RequestDraft draft) async {
-    final String? enpId = draft.notaryId;
-    if (enpId == null || enpId == RequestDraft.autoAssignedNotary) {
-      // There is no auto-assignment route. Submitting an appointment with no ENP would be
-      // rejected as a validation error the user cannot act on, so this refuses in terms
-      // the wizard can explain instead (`WN-076`).
+    // **A client does not choose a notary, and this used to make them** (`WN-174`).
+    //
+    // The wizard posted to `POST /appointments` with a required `enpId` and `scheduledAt`,
+    // which is the "book a named notary at a stated time" flow. The product is the other
+    // one: documents go to an open pool, an ENP claims them and answers with a quote.
+    // `CreateDocumentReviewRequestSchema` says so where the field is declared — *"when
+    // omitted, the upload is posted to the open pool for any certified ENP to claim"* — and
+    // the web client's principal upload form draws no notary picker for a marketplace
+    // client, sending `documentTypeIds: []` and `proposedSlots: []` with it.
+    if (draft.bookingDocumentIds.isEmpty) {
       throw FailureMapper.of(FailureKind.validation);
     }
-    if (draft.documentTypeIds.isEmpty || draft.bookingDocumentIds.isEmpty) {
-      throw FailureMapper.of(FailureKind.validation);
-    }
-    final DateTime? scheduledAt = draft.scheduledAt;
-    if (scheduledAt == null) {
-      // On-demand has no route of its own: the backend books a time. REQ-1 offers "as soon
-      // as possible" as a *time*, so a draft reaching here without one is incomplete.
+    final String documentType = (draft.documentType ?? '').trim();
+    if (documentType.isEmpty) {
+      // `documents[].documentType` is required, and it is what groups the files into the
+      // instrument the ENP quotes for. Refused here in terms the wizard can explain rather
+      // than as a server validation error the user cannot act on (`WN-076`).
       throw FailureMapper.of(FailureKind.validation);
     }
 
@@ -277,24 +314,34 @@ class HttpRequestClient implements RequestClient {
       if (existing != null) return existing;
     }
 
+    final String title = (draft.documentTitle ?? draft.documentId ?? '').trim();
     final Response<Object?> response = await _dio.post<Object?>(
-      appointmentsEndpoint,
+      reviewRequestsEndpoint,
       data: <String, Object?>{
-        'enpId': enpId,
-        'title': draft.documentTitle ?? draft.documentId,
-        'scheduledAt': scheduledAt.toUtc().toIso8601String(),
-        // The server's own default. Sent explicitly so a change to that default cannot
-        // silently change what the user was shown on review.
-        'durationMinutes': RequestDraft.defaultDurationMinutes,
-        'notarizationType': draft.act?.wireName,
-        'sessionMode': draft.mode?.wireName,
-        'documentTypeIds': draft.documentTypeIds,
-        'bookingDocuments': <Map<String, Object?>>[
+        'title': title.isEmpty ? documentType : title,
+        if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
+        if (draft.act != null) 'notarizationType': draft.act!.wireName,
+        if (draft.mode != null) 'sessionMode': draft.mode!.wireName,
+        'appointmentPurpose': 'notarization',
+        // Empty deliberately: the comment on the field calls it legacy and says the ENP
+        // sets services at quote time. The web client sends it empty for the same reason.
+        'documentTypeIds': const <String>[],
+        'documents': <Map<String, Object?>>[
           for (final String id in draft.bookingDocumentIds)
-            <String, Object?>{'fileObjectId': id},
+            <String, Object?>{
+              'fileObjectId': id,
+              if (title.isNotEmpty) 'displayName': title,
+              'documentType': documentType,
+            },
         ],
-        if (draft.bookingInviteToken != null)
-          'bookingInviteToken': draft.bookingInviteToken,
+        // The client suggests no times. Scheduling is the ENP's, at quote time.
+        'proposedSlots': const <String>[],
+        // **Sent only when an invitation named one.** A booking invite carries an ENP, and
+        // the contract's `enpId` is optional precisely for that case — so the one route
+        // that legitimately knows a notary keeps working, while the wizard never asks.
+        if (draft.notaryId != null &&
+            draft.notaryId != RequestDraft.autoAssignedNotary)
+          'enpId': draft.notaryId,
       },
       options: Options(
         headers: <String, Object?>{idempotencyHeader: draft.idempotencyKey},
@@ -306,8 +353,8 @@ class HttpRequestClient implements RequestClient {
         ? SubmittedRequest.fromJson(body)
         : null;
     if (created == null) {
-      // A 2xx with no id means an appointment the user can never open again. Reporting
-      // success would leave them believing it is booked.
+      // A 2xx with no id means a request the user can never open again. Reporting success
+      // would leave them believing a notary has it.
       throw FailureMapper.of(FailureKind.server);
     }
     return created;
@@ -321,7 +368,7 @@ class HttpRequestClient implements RequestClient {
   Future<SubmittedRequest?> _findExisting(RequestDraft draft) async {
     try {
       final Response<Object?> response = await _dio.get<Object?>(
-        appointmentsEndpoint,
+        reviewRequestsEndpoint,
       );
       final Object? body = response.data;
       final Object? rows = body is Map<String, Object?>
@@ -330,7 +377,7 @@ class HttpRequestClient implements RequestClient {
       if (rows is! List) return null;
       for (final Map<String, Object?> row
           in rows.whereType<Map<String, Object?>>()) {
-        if (!_isSameBooking(row, draft)) {
+        if (!_isSameRequest(row, draft)) {
           continue;
         }
         return SubmittedRequest.fromJson(row, wasAlreadyCreated: true);
@@ -341,20 +388,22 @@ class HttpRequestClient implements RequestClient {
     }
   }
 
-  static bool _isSameBooking(Map<String, Object?> row, RequestDraft draft) {
-    if (row['enpId'] != draft.notaryId) return false;
-    final Object? scheduled = row['scheduledAt'];
-    final DateTime? when = scheduled is String
-        ? DateTime.tryParse(scheduled)
-        : null;
-    if (when == null || draft.scheduledAt == null) return false;
-    final bool sameMoment = when.toUtc().isAtSameMomentAs(
-      draft.scheduledAt!.toUtc(),
-    );
-    if (!sameMoment) return false;
-    final Object? title = row['title'];
-    return title is String &&
-        title == (draft.documentTitle ?? draft.documentId);
+  /// Whether this row is the request this draft already created (`WN-174`).
+  ///
+  /// **Matched on the uploaded file, not on a notary and a time.** The old comparison used
+  /// `enpId` and `scheduledAt`, and in the open pool a fresh request has neither: no ENP
+  /// has claimed it and no time has been agreed. A `fileObjectId` is issued once by the
+  /// server for one upload, so it identifies the request exactly — where a title would
+  /// match two documents a user happened to name the same.
+  static bool _isSameRequest(Map<String, Object?> row, RequestDraft draft) {
+    final Object? files = row['files'];
+    if (files is! List) return false;
+    final Set<String> ids = <String>{
+      for (final Map<String, Object?> file
+          in files.whereType<Map<String, Object?>>())
+        if (file['fileObjectId'] case final String id) id,
+    };
+    return draft.bookingDocumentIds.any(ids.contains);
   }
 
   @override
@@ -407,6 +456,10 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<List<RequestDocumentType>> documentTypes(String enpId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<List<String>> instrumentTypes() async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

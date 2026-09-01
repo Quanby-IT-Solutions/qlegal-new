@@ -11,7 +11,6 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
-import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
@@ -70,6 +69,21 @@ Future<List<RequestDocumentType>> requestDocumentTypes(
     return const <RequestDocumentType>[];
   }
   return ref.read(requestClientProvider).documentTypes(enpId);
+}
+
+/// The instrument names a document may be labelled with (`WN-174`).
+///
+/// Unkeyed, because the list belongs to the platform rather than to any notary — which is
+/// the whole difference from `requestDocumentTypes` above. Failing to fetch it is not fatal:
+/// the step still offers "something else" and a free-text answer, so a user is never stuck
+/// behind a list that would not load.
+@riverpod
+Future<List<String>> requestInstrumentTypes(Ref ref) async {
+  try {
+    return await ref.read(requestClientProvider).instrumentTypes();
+  } on Object {
+    return const <String>[];
+  }
 }
 
 /// Submits the wizard, once (WIR-14, FR-REQ-02).
@@ -173,24 +187,13 @@ class RequestWizardRoute extends ConsumerWidget {
         ),
       ),
       data: (RequestDraft value) {
-        // WIR-1 — the directory is fetched only when the user reaches the notary step.
-        // Fetching it on wizard entry would spend a request on the majority of users who
-        // abandon before choosing, and would be stale by the time they arrived.
-        final AsyncValue<NotaryDirectoryState> directory =
-            step == RequestStep.notary
-            ? ref.watch(notaryDirectoryForProvider(value.act, value.mode))
-            : const AsyncValue<NotaryDirectoryState>.data(
-                NotaryDirectoryState.empty,
-              );
-
-        // WIR-14 — the notary's price list, fetched once the notary is known and only on
-        // the step that shows it.
-        final AsyncValue<List<RequestDocumentType>> types =
-            step == RequestStep.review
-            ? ref.watch(requestDocumentTypesProvider(value.notaryId))
-            : const AsyncValue<List<RequestDocumentType>>.data(
-                <RequestDocumentType>[],
-              );
+        // **Neither the directory nor a price list is fetched any more** (`WN-174`).
+        //
+        // WIR-1's directory answered "which notary?" and WIR-14's price list answered "what
+        // do they charge?" — both questions this flow no longer asks. The documents go to
+        // the open pool, and the ENP that claims them sets its own services and fees at
+        // quote time. The clients are left in place for the booking-invite route, which
+        // legitimately arrives knowing a notary.
         final AsyncValue<SubmittedRequest?> submission = ref.watch(
           requestSubmissionControllerProvider,
         );
@@ -212,12 +215,13 @@ class RequestWizardRoute extends ConsumerWidget {
 
         return Scaffold(
           body: RequestWizardScreen(
-            documentTypes: types.value ?? const <RequestDocumentType>[],
-            areTypesLoading: types.isLoading,
-            onTypesChanged: (List<String> ids) => ref
-                .read(requestDraftControllerProvider.notifier)
-                .record(value.copyWith(documentTypeIds: ids)),
             isSubmitting: submission.isLoading,
+            instrumentTypes:
+                ref.watch(requestInstrumentTypesProvider).value ??
+                const <String>[],
+            onDocumentTypeChosen: (String type) => ref
+                .read(requestDraftControllerProvider.notifier)
+                .record(value.copyWith(documentType: type)),
             // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
             // `POST /appointments` carries as `bookingDocuments`, and until this existed
             // `bookingDocumentIds` was read by the submit guard and written by nothing — so
@@ -243,10 +247,6 @@ class RequestWizardRoute extends ConsumerWidget {
             },
             step: step,
             draft: value,
-            notaries: directory.value?.notaries ?? const <NotaryOption>[],
-            isDirectoryLoading: directory.isLoading,
-            isDirectoryStale: directory.value?.isStale ?? false,
-            directoryRetrievedAt: directory.value?.retrievedAt,
             onBack: () {
               final RequestStep? previous = step.previous;
               if (previous == null) {

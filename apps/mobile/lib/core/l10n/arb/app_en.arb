@@ -1917,6 +1917,18 @@
     "placeholders": { "title": { "type": "String", "example": "Deed of Sale.pdf" } }
   },
 
+  "reqInstrumentTitle": "What kind of document is this?",
+  "@reqInstrumentTitle": { "description": "REQ-1 — the instrument label required by documents[].documentType. Asked in plain words because 'instrument' is the legal term, not the everyday one." },
+
+  "reqInstrumentIntro": "Choose the closest one, so your notary knows what they're being asked to do.",
+  "@reqInstrumentIntro": { "description": "REQ-1 — says why the question is being asked, and that an approximate answer is fine." },
+
+  "reqInstrumentOther": "Something else",
+  "@reqInstrumentOther": { "description": "REQ-1 — the escape from a list of common instruments. Always offered: the catalogue is the common ones, not every one." },
+
+  "reqInstrumentPrompt": "What is your document called?",
+  "@reqInstrumentPrompt": { "description": "REQ-1 — the free-text answer when the document is not on the list." },
+
   "reqStepDocument": "Document",
   "@reqStepDocument": { "description": "REQ-1 / FR-REQ-01 — wizard step 1 name, shown in the FND-1 progress indicator." },
 
