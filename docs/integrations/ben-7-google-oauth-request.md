@@ -27,18 +27,20 @@ own appointment.
 
 ## 0. The app identifiers — **decided, no longer blocking**
 
-Settled on **2026-09-01** as `ph.qlegal.app` — reverse-DNS of the production domain
-`qlegal.ph`, which is also the domain that must serve the Universal Links / App Links
-association files, so the app id and the deep-link domain agree rather than diverging.
+Settled on **2026-09-01** as `com.quanbyit.qlegal` — reverse-DNS of `quanbyit.com`, the
+domain the deployed environments actually sit on (`stg-qlegal.quanbyit.com`,
+`qlegal.quanbyit.com`, confirmed by DevOps). That is also the domain that must serve the
+Universal Links / App Links association files, so the app id and the deep-link domain agree
+rather than diverging.
 
 **Already applied in the repository. Nothing is needed from you on this point** — use the
 value below verbatim on both Google forms.
 
 | Platform | Value | Where it now lives |
 |---|---|---|
-| Android | `ph.qlegal.app` | `android/app/build.gradle.kts` — `namespace` and the `applicationId` default |
-| iOS | `ph.qlegal.app` | `ios/Runner.xcodeproj` — `PRODUCT_BUNDLE_IDENTIFIER` |
-| macOS | `ph.qlegal.app` | changed for consistency; not a shipped target |
+| Android | `com.quanbyit.qlegal` | `android/app/build.gradle.kts` — `namespace` and the `applicationId` default |
+| iOS | `com.quanbyit.qlegal` | `ios/Runner.xcodeproj` — `PRODUCT_BUNDLE_IDENTIFIER` |
+| macOS | `com.quanbyit.qlegal` | changed for consistency; not a shipped target |
 
 Android keeps its `qlegalApplicationId` Gradle property, so CI can still override it per
 environment without a code change.
@@ -63,7 +65,7 @@ involvement.
 | Field | Value |
 |---|---|
 | Type | Android |
-| Package name | `ph.qlegal.app` |
+| Package name | `com.quanbyit.qlegal` |
 | SHA-1 | `05:51:4B:90:AB:6D:CA:0D:E5:62:CF:13:7A:13:1D:BD:43:3B:31:C0` (this developer's debug keystore) |
 
 That fingerprint is **per machine** — every developer who needs to sign in during development
@@ -83,12 +85,12 @@ backend already holds a working web client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_
 
 ### 1a. iOS client
 - Type: **iOS**
-- Bundle ID: `ph.qlegal.app`
+- Bundle ID: `com.quanbyit.qlegal`
 - **Send back:** the client ID string (`…apps.googleusercontent.com`). There is no secret.
 
 ### 1b. Android client
 - Type: **Android**
-- Package name: `ph.qlegal.app`
+- Package name: `com.quanbyit.qlegal`
 - SHA-1 fingerprints: **both the debug and the release signing certificates**
 
   A release-only fingerprint fails every internal test build, which is the commonest way

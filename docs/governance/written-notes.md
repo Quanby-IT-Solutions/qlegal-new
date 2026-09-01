@@ -7427,3 +7427,54 @@ which already covered the same ground and more — it records that
 `sessions.service.ts` refuses a **guest joining a notarial session** without a linked Google
 account, which is why BEN-7 is not a convenience feature. The existing document is the one
 kept and updated; the duplicate is deleted.
+
+## WN-164 — The identifier was right about the rule and wrong about the domain
+
+`WN-163` settled the application identifier as `ph.qlegal.app`, reasoning from
+`config/production.json`, which named `https://qlegal.ph/api` as the production API host.
+
+**`qlegal.ph` is not a domain the Client owns. It is invented test data.** It exists in
+`apps/backend/src/modules/v1/mock-data/*.fixtures.ts` — `meet.qlegal.ph`,
+`storage.qlegal.ph`, `admin@qlegal.ph` — and in the mobile environment configs, which
+**REL-1 created in this engagement**. So a fixture value was copied into a config file, and
+the config file was then read back as evidence of what the Client's production host is. The
+placeholder had become its own citation.
+
+The Client asked where the domain came from. That question is what found this; nothing in the
+build would ever have failed on it, because no store verifies domain ownership.
+
+**The real hosts**, confirmed by DevOps and corroborated by the URLs registered with third
+parties in `apps/backend/.env` — AltPayNet's notify URL, HyperVerge's webhook:
+
+| | Host |
+| --- | --- |
+| Staging | `https://stg-qlegal.quanbyit.com/api` |
+| Production | `https://qlegal.quanbyit.com/api` |
+
+The identifier is therefore **`com.quanbyit.qlegal`**, reverse-DNS of `quanbyit.com`, which is
+where the Universal Links and App Links association files will have to be served when
+`WN-029` is answered. `WN-163`'s *rule* — that the app id and the deep-link domain must agree
+— was right; only the domain it was applied to was wrong.
+
+**A second defect, larger than the identifier.** `config/staging.json` and
+`config/production.json` pointed at `staging.qlegal.ph` and `qlegal.ph`. Neither host exists,
+so **every staging and production mobile build would have failed every request** — the whole
+app, not one feature, and the failure would have looked like FND-6's "That took longer than
+expected" rather than a misconfiguration. This is `WN-095` again: a base URL that resolves to
+nothing, reported honestly by a timeout, about a request that was never going to arrive. Both
+are corrected.
+
+`quanbyai.com` also appears in the backend env, including `stg-qlegal-be.quanbyai.com`.
+DevOps named `quanbyit.com`, and `.env.example` agrees — *"Leave unset on a single host such
+as stg-qlegal.quanbyit.com"*. The `quanbyai.com` references are treated as stale, and the
+production host is inferred from the same file's "Production notify URL" line rather than
+separately confirmed; it is worth one sentence to DevOps before a production build is cut.
+
+**The method channel still reads `ph.qlegal.mobile/screen_capture`** (`docs/security/hrd-1-masvs-m2.md`
+records it). It is an internal IPC namespace rather than an identity, nothing resolves it
+against DNS, and renaming it touches a security-relevant path for cosmetic gain — left
+deliberately, noted so it is not mistaken for an oversight.
+
+Verified as before: `aapt2` reports the APK package as `com.quanbyit.qlegal`, the built
+`Runner.app` reports the same `CFBundleIdentifier`, and the interim `ph.qlegal.app` install
+was removed by its own id before the new one was installed and launched.
