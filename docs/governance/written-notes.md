@@ -7934,3 +7934,39 @@ in exactly that case.
 
 Removed with their subject: WIR-1's screen tests, REQ-1's notary, signers and scheduling
 groups. Kept: every data-level test either ticket owns.
+
+## WN-175 — The send button was gated on a list nobody fills in any more
+
+`WN-174` removed the ENP's priced catalogue from the flow, because no notary is chosen and
+so nothing can be priced. It did not remove the gate that read it:
+
+```dart
+onPressed: isSubmitting || draft.documentTypeIds.isEmpty ? null : onConfirm,
+```
+
+`documentTypeIds` is now always empty by design — the request sends `documentTypeIds: []`,
+exactly as the web client does. So the button was disabled on every request, in every
+circumstance, and nothing failed: a dead control raises no error.
+
+**This is the second dead gate on this one button.** `WN-078` removed a price gate that
+could never be satisfied, because a quote does not exist until a notary sends one and a
+notary cannot see the request until it is submitted. Both were correct rules attached to the
+wrong quantity, and both disabled the control silently. The lesson is not about either rule:
+**a control gated on a value should have a test that presses it.**
+
+Now gated on `isReadyForReview`, which asks the draft whether the user has answered the
+steps — the only question this screen can actually settle.
+
+**And SF-08 caught a case the first fix missed.** `QButton` asserts that a disabled control
+explains itself, and the replacement left `disabledReason` null when the button was disabled
+because a submission was in flight, or because no handler had been supplied. That assertion
+fired in the funnel test, which pumps every step with no `onConfirm` — so the design system's
+own rule found the hole before a device did.
+
+**A `dart format` run silently defeated an edit**, which is worth recording: the expression
+had been reformatted onto one line, the string replacement matched nothing, and the change
+appeared to apply. Every scripted replacement in this repository should assert its anchor;
+this one did not, and the second attempt reported success while changing nothing.
+
+Proved by breaking it: restoring the `documentTypeIds` gate fails five tests, two of them
+the new ones that press the button.

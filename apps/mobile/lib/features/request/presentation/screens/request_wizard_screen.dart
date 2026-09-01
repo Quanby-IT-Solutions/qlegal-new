@@ -432,12 +432,21 @@ class _ReviewStep extends StatelessWidget {
         // submission on a price gated it on something that can never be true here. The
         // price gate is still absolute — it now sits on the quote screen, which is the
         // screen that actually precedes payment (FR-REQ-05, `WN-078`).
+        //
+        // **Gated on the draft, not on the ENP's price list** (`WN-174`). It used to
+        // require `documentTypeIds`, which is the notary's own priced catalogue — a list
+        // this flow no longer collects, because no notary has been chosen to price
+        // anything. `WN-078` had already found one gate here that could never be true;
+        // this was a second one, left behind when the catalogue step was removed, and it
+        // disabled the button on every request.
         label: l10n.reqReviewSend,
-        onPressed: isSubmitting || draft.documentTypeIds.isEmpty
-            ? null
-            : onConfirm,
-        disabledReason: draft.documentTypeIds.isEmpty
-            ? l10n.reqTypesRequired
+        // SF-08: whenever this is not pressable it must say why — including while a
+        // submission is in flight, and when no handler was supplied at all.
+        onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
+        disabledReason: !draft.isReadyForReview
+            ? l10n.reqInstrumentIntro
+            : (isSubmitting || onConfirm == null)
+            ? l10n.shellLoadingBody
             : null,
         analyticsAction: 'request_submitted',
       ),

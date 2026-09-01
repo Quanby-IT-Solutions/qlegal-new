@@ -294,7 +294,12 @@ void main() {
       // has said what they want notarised.
       int confirmed = 0;
       await tester.pumpWidget(
-        wizard(step: RequestStep.review, onConfirm: () => confirmed++),
+        wizard(
+          step: RequestStep.review,
+          // Incomplete: no instrument, so there is nothing to ask a notary for.
+          draft: filled.copyWith(documentType: ''),
+          onConfirm: () => confirmed++,
+        ),
       );
       await tester.pump();
 
@@ -309,19 +314,22 @@ void main() {
       expect(
         action.onPressed,
         isNull,
-        reason: 'nothing picked to notarise, so there is nothing to ask for',
+        reason: 'an incomplete draft has nothing to ask for',
       );
       expect(confirmed, 0);
     });
 
-    testWidgets('picking what to notarise is what unlocks it', (
+    testWidgets('saying what the document is unlocks it', (
       WidgetTester tester,
     ) async {
+      // **The instrument, not the notary's price list** (`WN-174`). The gate used to be
+      // `documentTypeIds`, which this flow no longer collects — leaving the button dead on
+      // every request.
       int confirmed = 0;
       await tester.pumpWidget(
         wizard(
           step: RequestStep.review,
-          draft: filled.copyWith(documentTypeIds: <String>['dt-1']),
+          draft: filled,
           onConfirm: () => confirmed++,
         ),
       );
@@ -423,6 +431,57 @@ void main() {
         await tester.pumpAndSettle();
         expect(backs, 1, reason: step.name);
       }
+    });
+  });
+
+  group('REQ1-T09 — the send button is reachable (`WN-174`)', () {
+    testWidgets('a complete draft can actually be sent', (
+      WidgetTester tester,
+    ) async {
+      // **Twice now this button has been gated on something that can never be true.**
+      // `WN-078` removed a price gate that could not be satisfied before an appointment
+      // existed; this replaces a gate on `documentTypeIds`, the notary's priced catalogue,
+      // which this flow stopped collecting when it stopped choosing a notary. Neither
+      // failed loudly — the button simply did nothing.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      bool confirmed = false;
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.review,
+          draft: filled,
+          onConfirm: () => confirmed = true,
+        ),
+      );
+      await tester.pump();
+
+      final Finder send = find.widgetWithText(QButton, l10n.reqReviewSend);
+      expect(send, findsOneWidget);
+      await tester.tap(send);
+      await tester.pump();
+      expect(
+        confirmed,
+        isTrue,
+        reason:
+            'a draft with a document, an instrument, an act and a mode is complete',
+      );
+    });
+
+    testWidgets('a draft missing its instrument cannot be sent', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      bool confirmed = false;
+      await tester.pumpWidget(
+        wizard(
+          step: RequestStep.review,
+          draft: filled.copyWith(documentType: ''),
+          onConfirm: () => confirmed = true,
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(QButton, l10n.reqReviewSend));
+      await tester.pump();
+      expect(confirmed, isFalse);
     });
   });
 
