@@ -1,4 +1,5 @@
 import 'package:mobile/core/auth/auth_client.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/auth/session.dart';
 import 'package:mobile/core/auth/session_controller.dart';
@@ -71,7 +72,20 @@ class GoogleOnboardingShortcut {
           await _session.adopt(session);
           await _rememberName(displayName);
           return const ShortcutTaken();
-        } on Object {
+        } on Object catch (error, stack) {
+          // **Everything after a successful exchange used to fail identically** (`WN-168`).
+          //
+          // A rejected token, a Keychain that refused the session and a draft store that
+          // could not save the name all became one `ShortcutFailed`, shown as one sentence
+          // and written nowhere. The exchange is the part that talks to a server, so its
+          // failure at least appears in a server log; these two fail entirely on the device
+          // and left no trace anywhere.
+          QDiagnostics.debugPrint(
+            '[google] the shortcut failed after the exchange: $error',
+          );
+          QDiagnostics.debugPrint(
+            '[google] at: ${stack.toString().split('\n').take(4).join(' | ')}',
+          );
           return const ShortcutFailed();
         }
     }

@@ -74,8 +74,12 @@ void main() {
   group('WIR26-T01 — the exchange speaks the native dialect', () {
     test('the id token is nested, not sent as a bare string', () async {
       final _Adapter a = _Adapter(
-        // The shape Better Auth actually returns. `_expiry` refuses to invent one when the
-        // server does not say, so a `{}` body here would prove only that.
+        // **The shape `get-session` returns, which is not what `/sign-in/social` returns**
+        // (`WN-168`). The social route answers `{redirect, token, user}` — a token in the
+        // header and no expiry anywhere — and the exchange now follows it with a
+        // `get-session` call, which this body serves. Calling this "the shape Better Auth
+        // actually returns" is what let the real shape go untested until it failed on a
+        // device.
         body:
             '{"session":{"expiresAt":"2099-01-01T00:00:00.000Z"},'
             '"user":{"id":"usr_1"}}',
@@ -85,8 +89,15 @@ void main() {
       );
       await HttpAuthClient(shellLike(a)).exchangeGoogleIdToken('google-token');
 
-      final RequestOptions sent = a.sent.single;
+      // `first`, not `single`: the exchange issues a token and then asks `get-session` for
+      // the expiry, exactly as sign-in does (`WN-110`, `WN-168`).
+      final RequestOptions sent = a.sent.first;
       expect(sent.path, endsWith('/auth/sign-in/social'));
+      expect(
+        a.sent.last.path,
+        endsWith('/auth/get-session'),
+        reason: 'the expiry is the server\'s, and only get-session carries it',
+      );
       expect(sent.data, containsPair('provider', 'google'));
       // **Nested.** A bare `idToken` string is read by Better Auth as a request to start
       // the browser redirect flow, which a native client cannot finish.

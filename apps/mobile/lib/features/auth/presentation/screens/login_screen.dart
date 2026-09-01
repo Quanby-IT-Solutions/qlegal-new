@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -76,7 +77,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           if (!mounted) return;
           setState(() => _busyWithGoogle = false);
           context.go(AppRoutes.home);
-        } on Object {
+        } on Object catch (error) {
+          // Google minted a token and **our server** refused it — a different failure from
+          // Google refusing to mint one, and until `WN-168` both said the same sentence to
+          // the user and nothing to the log. Usually GOOGLE_CLIENT_ID on the backend not
+          // matching the Web client the app sends as serverClientId.
+          QDiagnostics.debugPrint(
+            '[google] Google issued a token and the server rejected it: $error',
+          );
           if (!mounted) return;
           setState(() => _busyWithGoogle = false);
           ScaffoldMessenger.of(context).showSnackBar(

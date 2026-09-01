@@ -135,7 +135,24 @@ class HttpAuthClient implements AuthClient {
         'idToken': <String, String>{'token': idToken},
       },
     );
-    return _sessionFrom(response);
+
+    // **`WN-110` again, in the one path that had not been fixed** (`WN-168`).
+    //
+    // `POST /sign-in/social` answers `{redirect, token, user}` — a token, not a session, and
+    // no `session.expiresAt`. Handing that body to `_sessionFrom` reached `_expiry`, which
+    // rightly refuses to invent an expiry and throws `FailureKind.server`. So a sign-in that
+    // had *entirely succeeded* — Google issued the token, the server accepted it, the
+    // response carried `set-auth-token` — was reported to the user as a server fault, and
+    // left nothing in the server's log to find, because nothing had gone wrong there.
+    //
+    // Sign-in and the email-verification exchange both learned this already; this path was
+    // written from the shape of `refresh`, which reads a real session, rather than from the
+    // shape of its two siblings, which read a freshly issued token.
+    final String? token = _header(response, tokenHeader);
+    if (token == null || token.isEmpty) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return _sessionForToken(token);
   }
 
   /// Builds a [Session] from a response, or throws a typed failure.

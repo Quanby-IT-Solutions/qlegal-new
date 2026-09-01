@@ -1,6 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 
 /// The outcome of asking Google who the user is (WIR-26).
 ///
@@ -92,18 +96,33 @@ class PlatformGoogleIdentityProvider implements GoogleIdentityProvider {
         // A completed sheet with no token is not an identity. Treating it as one would
         // send an empty credential to the server and report its rejection as the user's
         // fault.
+        QDiagnostics.debugPrint(
+          '[google] the sheet completed but carried no id token — usually a '
+          'serverClientId that is not a Web client, or one from another project',
+        );
         return const GoogleIdentityUnavailable();
       }
+      _reportAudience(idToken);
       return GoogleIdentityToken(
         idToken,
         displayName: account.displayName,
         email: account.email,
       );
     } on GoogleSignInException catch (error) {
-      return error.code == GoogleSignInExceptionCode.canceled
-          ? const GoogleIdentityCancelled()
-          : const GoogleIdentityUnavailable();
-    } on Object {
+      if (error.code == GoogleSignInExceptionCode.canceled) {
+        return const GoogleIdentityCancelled();
+      }
+      // **The code is the diagnosis, and it was being discarded** (`WN-168`).
+      //
+      // Every non-cancel failure became one indistinguishable "unavailable", so a
+      // misregistered bundle id, a project mismatch and a device with no network all
+      // reported the same sentence to the user and nothing at all to the log.
+      QDiagnostics.debugPrint(
+        '[google] refused: code=${error.code.name} — ${error.description}',
+      );
+      return const GoogleIdentityUnavailable();
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[google] failed before Google answered: $error');
       return const GoogleIdentityUnavailable();
     }
   }
@@ -118,4 +137,39 @@ class UnavailableGoogleIdentityProvider implements GoogleIdentityProvider {
 
   @override
   Future<GoogleIdentity> identify() async => const GoogleIdentityUnavailable();
+}
+
+/// Reports **which client** Google minted the token for, without printing it (`WN-168`).
+///
+/// The backend verifies the token's `aud` against its own `GOOGLE_CLIENT_ID`. If iOS mints
+/// against the *iOS* client rather than the Web client passed as `serverClientId`, every
+/// exchange is rejected — and the rejection looks identical to a wrong secret, a wrong
+/// project, or a server fault. This is the one question that separates them.
+///
+/// Logs a comparison rather than the value, because `LogRedaction` reduces a client id to
+/// `[redacted]` and printing one would say nothing (`WN-166`).
+void _reportAudience(String idToken) {
+  // Guarded here as well as inside `QDiagnostics`: that gate discards the *message*, and
+  // the work of splitting, decoding and parsing a JWT would still run on every sign-in in
+  // release for a line nobody will read.
+  if (!kDebugMode) return;
+  try {
+    final List<String> parts = idToken.split('.');
+    if (parts.length != 3) {
+      QDiagnostics.debugPrint('[google] id token is not a JWT');
+      return;
+    }
+    final String payload = utf8.decode(
+      base64Url.decode(base64Url.normalize(parts[1])),
+    );
+    final Object? aud = (jsonDecode(payload) as Map<String, dynamic>)['aud'];
+    QDiagnostics.debugPrint(
+      '[google] token audience: isWebClient=${aud == AppConfig.googleServerClientId} '
+      'isIosClient=${aud == AppConfig.googleIosClientId}',
+    );
+  } on Object catch (error) {
+    QDiagnostics.debugPrint(
+      '[google] could not read the token audience: $error',
+    );
+  }
 }

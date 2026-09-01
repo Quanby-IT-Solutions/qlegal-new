@@ -7602,3 +7602,46 @@ naming its own remedy.
 cannot produce a differently-configured app from `pnpm dev:mobile`. The profile entry is also
 the only honest way to judge animation smoothness on Android — `WN-160` records that the iOS
 simulator refuses profile mode entirely.
+
+## WN-168 — A sign-in that had entirely succeeded, reported as a server fault
+
+Reported as "we couldn't sign you in with Google". Google issued the token, the audience was
+right, the server accepted it and answered `200` with `set-auth-token`. **Nothing had
+failed.** `_expiry` then threw `FailureKind.server` because the response body carried no
+expiry, and the user was told the server had a problem.
+
+**This is `WN-110`, one route along.** That note fixed exactly this for `POST
+/sign-in/email` — *"answers `{redirect, token, user}` — no `session.expiresAt` … so this path
+had never once produced a session"* — and its comment sits eight lines above the code that
+repeated it. `_sessionForToken` already existed, documented as *"a token in hand and no
+expiry to go with it"*. The Google path was written from the shape of `refresh`, which reads
+an **existing** session, rather than from its two siblings, which read a **freshly issued**
+token. Reading the nearest code is not the same as reading the code that does the same job.
+
+**Why no test caught it, which is the same lesson twice.** The fake server in `wir6_test.dart`
+special-cased `/sign-in/email` to answer honestly and served `/sign-in/social` a body carrying
+an expiry no real server sends. `WN-110` recorded that failure in those words — *"the fake
+server was more generous than the real one"* — and the fix at the time was narrowed to the one
+route that had failed. `wir26_test.dart` did the same in its own words, calling the
+`get-session` shape "the shape Better Auth actually returns". The adapter now answers **every**
+`/sign-in/*` route with the tokenless body, so the next route added cannot be flattered.
+
+**Five catch blocks were discarding the reason, and each cost a round trip.** A Google refusal,
+a wrong audience, a server 500, a `200` with no token header, and a local failure after the
+exchange all produced one sentence to the user and nothing to any log. The diagnosis needed
+all five separated, so they now are — reporting the *decision*, never the credential
+(`WN-166`): the refusal code, whether the token's audience is the Web or the iOS client, the
+exchange's status and whether the header arrived, and the post-exchange failure with its
+stack. The stack is what finally named `_expiry`.
+
+**`QL20` meant two opposite things.** A 5xx, and a 2xx whose body was unusable. From the app
+and from the server's terminal these are indistinguishable, which is why "I don't see anything
+on backend logs" read as a missing log rather than as the answer it was: there was no server
+error. **An empty log on the far side of a failing call is evidence, not an absence of it.**
+
+The audience decoder is guarded by `kDebugMode` as well as by `QDiagnostics`, since that gate
+discards the message but not the work of parsing a JWT on every sign-in.
+
+Confirmed end to end on both sides: `identity_intro` reached, `[messages] channel open`, and
+the backend's `ws_connect total=1 userId=…` — an authenticated socket opened with the session
+the exchange produced. Proved by reverting the fix, which fails the two new tests.

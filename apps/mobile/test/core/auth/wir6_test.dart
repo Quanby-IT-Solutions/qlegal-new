@@ -18,6 +18,11 @@ class _Adapter implements HttpClientAdapter {
 
   /// The sign-in response, when it differs from [body] — which it does on the real server:
   /// sign-in carries a token and no session, `get-session` carries the expiry (`WN-110`).
+  ///
+  /// Applied to **every** `/sign-in/*` route, not just `/sign-in/email`. Narrowing it to one
+  /// route let `/sign-in/social` be answered with a body carrying an expiry no real server
+  /// sends, so the Google path could be tested green while failing on every device — which
+  /// is `WN-110`'s own lesson, repeated one route along (`WN-168`).
   final String? signInBody;
   final List<RequestOptions> sent = <RequestOptions>[];
 
@@ -32,7 +37,7 @@ class _Adapter implements HttpClientAdapter {
   ) async {
     sent.add(options);
     final String payload =
-        signInBody != null && options.path.endsWith('/sign-in/email')
+        signInBody != null && options.path.contains('/sign-in/')
         ? signInBody!
         : body;
     return ResponseBody.fromString(
@@ -305,6 +310,51 @@ void main() {
       ).exchangeEmailVerification('verify-tok');
       expect(a.sent.single.headers['Authorization'], 'Bearer verify-tok');
       expect(s.accessToken, issued);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────────────
+  // WIR-26 — the Google exchange answers in the same shape, and had the same defect.
+  // ───────────────────────────────────────────────────────────────────────────────────
+  group('WIR26-T05 — the Google exchange issues a session', () {
+    test('a token in the header becomes a session with the server\'s expiry', () async {
+      // The defect this pins: `/sign-in/social` answers `{redirect, token, user}` with no
+      // `session.expiresAt`, and handing that body to `_expiry` threw `FailureKind.server`
+      // on a sign-in that had entirely succeeded — reported to the user as a server fault,
+      // and leaving nothing in the server's log, because nothing had failed there
+      // (`WN-168`).
+      final _Adapter a = _Adapter(
+        body: okBody,
+        signInBody: signInBody,
+        token: issued,
+      );
+      final Session s = await clientWith(
+        a,
+      ).exchangeGoogleIdToken('google-id-token');
+      expect(s.accessToken, issued);
+      expect(
+        s.expiresAt,
+        DateTime.utc(2026, 9, 30),
+        reason:
+            'the expiry is the server\'s, fetched from get-session, never invented',
+      );
+      expect(a.sent.first.path, ApiConstants.signInSocial);
+      expect(
+        a.sent.last.path,
+        ApiConstants.getSession,
+        reason:
+            'two calls, exactly as sign-in makes: the exchange issues a token and '
+            'get-session is the only place the expiry exists',
+      );
+    });
+
+    test('a 2xx with no token is not a session', () async {
+      await expectLater(
+        clientWith(
+          _Adapter(body: okBody, signInBody: signInBody),
+        ).exchangeGoogleIdToken('google-id-token'),
+        throwsA(isA<QFailure>()),
+      );
     });
   });
 }
