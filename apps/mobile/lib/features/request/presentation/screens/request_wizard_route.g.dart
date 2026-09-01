@@ -784,3 +784,112 @@ final class BookingQuoteFamily extends $Family
   @override
   String toString() => r'bookingQuoteProvider';
 }
+
+/// The quote an ENP sent on a pooled request (`WN-179`).
+///
+/// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+/// pooled request's quote are different routes on different objects, and the wizard now
+/// creates the second kind. A request the notary has not answered yet reports `null`, which
+/// the screen already draws as waiting.
+
+@ProviderFor(reviewQuote)
+const reviewQuoteProvider = ReviewQuoteFamily._();
+
+/// The quote an ENP sent on a pooled request (`WN-179`).
+///
+/// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+/// pooled request's quote are different routes on different objects, and the wizard now
+/// creates the second kind. A request the notary has not answered yet reports `null`, which
+/// the screen already draws as waiting.
+
+final class ReviewQuoteProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<BookingQuote?>,
+          BookingQuote?,
+          FutureOr<BookingQuote?>
+        >
+    with $FutureModifier<BookingQuote?>, $FutureProvider<BookingQuote?> {
+  /// The quote an ENP sent on a pooled request (`WN-179`).
+  ///
+  /// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+  /// pooled request's quote are different routes on different objects, and the wizard now
+  /// creates the second kind. A request the notary has not answered yet reports `null`, which
+  /// the screen already draws as waiting.
+  const ReviewQuoteProvider._({
+    required ReviewQuoteFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'reviewQuoteProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$reviewQuoteHash();
+
+  @override
+  String toString() {
+    return r'reviewQuoteProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<BookingQuote?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<BookingQuote?> create(Ref ref) {
+    final argument = this.argument as String;
+    return reviewQuote(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ReviewQuoteProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$reviewQuoteHash() => r'839aa2437dda2edca4459a60b6411e405b88e569';
+
+/// The quote an ENP sent on a pooled request (`WN-179`).
+///
+/// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+/// pooled request's quote are different routes on different objects, and the wizard now
+/// creates the second kind. A request the notary has not answered yet reports `null`, which
+/// the screen already draws as waiting.
+
+final class ReviewQuoteFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<BookingQuote?>, String> {
+  const ReviewQuoteFamily._()
+    : super(
+        retry: null,
+        name: r'reviewQuoteProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The quote an ENP sent on a pooled request (`WN-179`).
+  ///
+  /// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+  /// pooled request's quote are different routes on different objects, and the wizard now
+  /// creates the second kind. A request the notary has not answered yet reports `null`, which
+  /// the screen already draws as waiting.
+
+  ReviewQuoteProvider call(String requestId) =>
+      ReviewQuoteProvider._(argument: requestId, from: this);
+
+  @override
+  String toString() => r'reviewQuoteProvider';
+}

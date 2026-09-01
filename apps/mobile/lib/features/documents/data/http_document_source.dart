@@ -149,7 +149,13 @@ class HttpDocumentSource implements DocumentSource {
     final PlainStatus plain = switch (status) {
       // The server needs three words for "nobody has picked this up yet"; the user needs
       // one, and it is the same one an appointment awaiting its notary already shows.
-      'open' || 'pending' || 'quote_sent' => PlainStatus.waitingForNotary,
+      'open' || 'pending' => PlainStatus.waitingForNotary,
+      // **Not "waiting for a notary"** (`WN-179`). `WN-176` mapped this alongside the other
+      // two, following the appointment mapper's rule that the server needs three words for
+      // waiting and the user needs one. That rule does not hold here: a quote hands the
+      // decision back, so the row was telling the user to wait for something that was
+      // waiting for them.
+      'quote_sent' => PlainStatus.quoteReady,
       'rejected' || 'declined' || 'cancelled' => PlainStatus.cancelled,
       // `approved` is handled above by the appointment it created. Anything else is a
       // status this build does not know, which is exactly what `unknown` is for.

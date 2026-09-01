@@ -197,6 +197,19 @@ abstract interface class RequestClient {
   /// The fee breakdown for an appointment's quote.
   Future<BookingQuote> quote(String appointmentId);
 
+  /// The quote an ENP sent on a pooled request (`WN-179`).
+  ///
+  /// **Read from the request itself**, not from a quote endpoint: the quote's fields live
+  /// on `DocumentReviewRequestSchema`, so `GET /document-review-requests/{id}` is the whole
+  /// answer and a second round trip would only be a second thing to fail.
+  Future<BookingQuote?> reviewQuote(String requestId);
+
+  /// Accepts it. Payment is deliberately not part of this (`WN-179`).
+  Future<void> acceptReviewQuote(String requestId);
+
+  /// Declines it, with the reason the contract requires (1–2000 characters).
+  Future<void> declineReviewQuote(String requestId, {required String reason});
+
   /// Accepts the quote. Explicit and separate — never folded into submission.
   Future<void> acceptQuote(String appointmentId);
 
@@ -219,6 +232,13 @@ class HttpRequestClient implements RequestClient {
   static String get reviewRequestsEndpoint =>
       '${ApiConstants.versionedUrl}/document-review-requests';
 
+  static String reviewRequestEndpoint(String id) =>
+      '$reviewRequestsEndpoint/$id';
+  static String acceptReviewQuoteEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/accept-quote';
+  static String declineReviewQuoteEndpoint(String id) =>
+      '${reviewRequestEndpoint(id)}/decline-quote';
+
   static String get legalTemplateFormsEndpoint =>
       '${ApiConstants.versionedUrl}/legal-templates/forms';
 
@@ -239,6 +259,44 @@ class HttpRequestClient implements RequestClient {
   /// no client release is needed; meanwhile [submit] enforces the same property from this
   /// side by looking before it creates.
   static const String idempotencyHeader = 'Idempotency-Key';
+
+  @override
+  Future<BookingQuote?> reviewQuote(String requestId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      reviewRequestEndpoint(requestId),
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) return null;
+    // Null while the ENP has not answered — not an error. The screen already draws that
+    // state, and calling it a failure would put an error in front of someone whose notary
+    // is simply still reading.
+    if (body['quoteSentAt'] is! String) return null;
+    final Object? total = body['quoteTotalPhp'];
+    return BookingQuote(
+      appointmentId: requestId,
+      // Accepting is its own request and carries no payment (`WN-179`).
+      isPaymentRequired: false,
+      totalFeePhp: total is num ? total.toInt() : 0,
+      isPaid: false,
+      status: body['status'] as String?,
+    );
+  }
+
+  @override
+  Future<void> acceptReviewQuote(String requestId) async {
+    await _dio.post<Object?>(acceptReviewQuoteEndpoint(requestId));
+  }
+
+  @override
+  Future<void> declineReviewQuote(
+    String requestId, {
+    required String reason,
+  }) async {
+    await _dio.post<Object?>(
+      declineReviewQuoteEndpoint(requestId),
+      data: <String, Object?>{'declineReason': reason},
+    );
+  }
 
   @override
   Future<List<String>> instrumentTypes() async {
@@ -461,6 +519,20 @@ class UnavailableRequestClient implements RequestClient {
   @override
   Future<List<String>> instrumentTypes() async =>
       throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<BookingQuote?> reviewQuote(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> acceptReviewQuote(String requestId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> declineReviewQuote(
+    String requestId, {
+    required String reason,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<SubmittedRequest> submit(RequestDraft draft) async =>

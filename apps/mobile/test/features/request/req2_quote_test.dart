@@ -1,0 +1,100 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/features/documents/domain/document_status.dart';
+import 'package:mobile/features/request/data/request_client.dart';
+
+/// `WN-179` — the ENP sent a quote and the client could not see it.
+void main() {
+  String read(String path) => File(path).readAsStringSync();
+
+  group('REQ2-T10 — a quoted request says so, and opens', () {
+    test('quote_sent is not "waiting for a notary"', () {
+      // `WN-176` mapped it alongside open and pending, following the appointment mapper's
+      // rule that the server needs three words for waiting and the user needs one. A quote
+      // hands the decision back, so the row was telling the user to wait for something that
+      // was waiting for them.
+      final String source = read(
+        'lib/features/documents/data/http_document_source.dart',
+      );
+      expect(source, contains("'quote_sent' => PlainStatus.quoteReady"));
+      expect(
+        source,
+        contains("'open' || 'pending' => PlainStatus.waitingForNotary"),
+      );
+    });
+
+    test('the status is actionable, or the row cannot be tapped', () {
+      expect(PlainStatus.quoteReady.isActionable, isTrue);
+      expect(
+        PlainStatus.quoteReady.isFinished,
+        isFalse,
+        reason: 'a quote is a decision still to be made, not a closed document',
+      );
+    });
+
+    test('a quoted row opens the quote, not the preview', () {
+      // Every other row opens DOC-3's viewer. A quoted row is asking about a price.
+      final String route = read(
+        'lib/features/documents/presentation/screens/document_list_route.dart',
+      );
+      expect(route, contains('PlainStatus.quoteReady'));
+      expect(route, contains('AppRoutes.requestQuoteFor(document.id)'));
+    });
+  });
+
+  group('REQ2-T11 — the quote is read from the request that carries it', () {
+    test('the routes are the published ones', () {
+      expect(
+        HttpRequestClient.reviewRequestEndpoint('r1'),
+        endsWith('/document-review-requests/r1'),
+      );
+      expect(
+        HttpRequestClient.acceptReviewQuoteEndpoint('r1'),
+        endsWith('/document-review-requests/r1/accept-quote'),
+      );
+      expect(
+        HttpRequestClient.declineReviewQuoteEndpoint('r1'),
+        endsWith('/document-review-requests/r1/decline-quote'),
+      );
+    });
+
+    test('the appointment quote routes are still there, and separate', () {
+      // An appointment's quote and a pooled request's quote are different routes on
+      // different objects; approving a request creates the first from the second.
+      expect(
+        HttpRequestClient.quoteEndpoint('a1'),
+        endsWith('/appointments/a1/booking-quote/payment'),
+      );
+      expect(
+        HttpRequestClient.acceptReviewQuoteEndpoint('a1'),
+        isNot(HttpRequestClient.acceptEndpoint('a1')),
+      );
+    });
+  });
+
+  group('REQ2-T12 — the screen is reachable', () {
+    test('something navigates to the quote route', () {
+      // `AppRoutes.requestQuoteFor` was defined and called from nowhere: the screen and its
+      // route were built, and no row opened them. That is the fifth time in this flow that
+      // two correct halves did not meet (`WN-170`, `WN-175`, `WN-176`, `WN-178`).
+      final List<String> callers = <String>[];
+      for (final FileSystemEntity e in Directory(
+        'lib',
+      ).listSync(recursive: true)) {
+        if (e is! File || !e.path.endsWith('.dart')) continue;
+        if (e.path.endsWith('.g.dart')) continue;
+        if (e.path.endsWith('app_router.dart')) continue;
+        if (e.readAsStringSync().contains('requestQuoteFor')) {
+          callers.add(e.path);
+        }
+      }
+      expect(
+        callers,
+        isNotEmpty,
+        reason: 'a route nothing opens is a screen that does not exist',
+      );
+    });
+  });
+}

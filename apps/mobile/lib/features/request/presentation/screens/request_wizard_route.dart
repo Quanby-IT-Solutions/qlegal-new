@@ -289,6 +289,22 @@ Future<BookingQuote?> bookingQuote(Ref ref, String appointmentId) async {
   }
 }
 
+/// The quote an ENP sent on a pooled request (`WN-179`).
+///
+/// Separate from [bookingQuote] rather than replacing it: an appointment's quote and a
+/// pooled request's quote are different routes on different objects, and the wizard now
+/// creates the second kind. A request the notary has not answered yet reports `null`, which
+/// the screen already draws as waiting.
+@riverpod
+Future<BookingQuote?> reviewQuote(Ref ref, String requestId) async {
+  try {
+    return await ref.read(requestClientProvider).reviewQuote(requestId);
+  } on Object catch (error) {
+    if (failureOf(error)?.kind == FailureKind.notFound) return null;
+    rethrow;
+  }
+}
+
 /// The quote screen, wired (WIR-14, FR-REQ-06, FR-REQ-07).
 class BookingQuoteRoute extends ConsumerStatefulWidget {
   const BookingQuoteRoute({
@@ -311,7 +327,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
   @override
   Widget build(BuildContext context) {
     final AsyncValue<BookingQuote?> quote = ref.watch(
-      bookingQuoteProvider(widget.appointmentId),
+      reviewQuoteProvider(widget.appointmentId),
     );
 
     return quote.when(
@@ -320,7 +336,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
         body: QErrorView(
           failure: FailureMapper.map(error),
           onRetry: () =>
-              ref.invalidate(bookingQuoteProvider(widget.appointmentId)),
+              ref.invalidate(reviewQuoteProvider(widget.appointmentId)),
         ),
       ),
       data: (BookingQuote? value) => Scaffold(
@@ -339,45 +355,84 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute> {
   Future<void> _accept() async {
     setState(() => _isBusy = true);
     try {
-      await ref.read(requestClientProvider).acceptQuote(widget.appointmentId);
+      await ref
+          .read(requestClientProvider)
+          .acceptReviewQuote(widget.appointmentId);
       if (mounted) setState(() => _isAccepted = true);
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
   }
 
-  /// Cancels, **after** stating the cost.
+  /// Declines the quote, **after** stating what that costs (`WN-179`).
   ///
-  /// The preview is fetched first and the dialog is not shown without it: SF-24's rule is
-  /// that the consequence precedes the action, and a confirmation offered while the cost is
-  /// still unknown is the failure that rule exists to prevent. A preview that cannot be
-  /// fetched therefore cancels nothing.
+  /// **Not the appointment cancellation flow.** That one fetches a fee preview first,
+  /// because cancelling a booked appointment can cost money and SF-24 requires the
+  /// consequence before the action. Declining a quote costs nothing — nothing has been
+  /// agreed — so the consequence is stated plainly instead of fetched, and the copy says
+  /// the document is not lost.
   Future<void> _cancel() async {
     final AppL10n l10n = context.l10n;
+    final bool confirmed = await QConfirmationDialog.show(
+      context,
+      title: l10n.reqQuoteDeclineTitle,
+      consequence: l10n.reqQuoteDeclineConsequence,
+      confirmLabel: l10n.reqCancelConfirm,
+      cancelLabel: l10n.commonCancel,
+    );
+    if (!confirmed || !mounted) return;
+
+    final String? typed = await _askForReason(l10n);
+    if (!mounted) return;
+
     setState(() => _isBusy = true);
     try {
-      final CancelPreview preview = await ref
-          .read(requestClientProvider)
-          .cancelPreview(widget.appointmentId);
-      if (!mounted) return;
-      final bool confirmed = await QConfirmationDialog.show(
-        context,
-        title: l10n.reqCancelTitle,
-        consequence: BookingQuoteScreen.consequenceOf(l10n, preview),
-        confirmLabel: l10n.reqCancelConfirm,
-        cancelLabel: l10n.commonCancel,
-      );
-      if (!confirmed || !mounted) return;
       await ref
           .read(requestClientProvider)
-          .cancel(widget.appointmentId, reason: l10n.reqCancelReason);
+          .declineReviewQuote(
+            widget.appointmentId,
+            // The contract requires a non-empty reason. A blank answer becomes a statement
+            // of the fact rather than a sentiment the user did not express.
+            reason: (typed ?? '').trim().isEmpty
+                ? l10n.reqQuoteDeclineDefaultReason
+                : typed!.trim(),
+          );
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(
         context,
-      )?.showSnackBar(SnackBar(content: Text(l10n.reqCancelDone)));
+      )?.showSnackBar(SnackBar(content: Text(l10n.reqQuoteDeclineDone)));
       widget.onBack();
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+  }
+
+  /// Asks why, without requiring an answer.
+  ///
+  /// A user who simply does not want the price should not have to justify it, so the field
+  /// may be left empty — the contract's requirement is met by the default above.
+  Future<String?> _askForReason(AppL10n l10n) async {
+    final TextEditingController controller = TextEditingController();
+    final String? answer = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(l10n.reqQuoteDeclineReasonPrompt),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          maxLength: 2000,
+          textCapitalization: TextCapitalization.sentences,
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(''),
+            child: Text(l10n.commonContinue),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return answer;
   }
 }

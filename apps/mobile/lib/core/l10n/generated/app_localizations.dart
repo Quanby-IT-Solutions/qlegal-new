@@ -2418,6 +2418,48 @@ abstract class AppL10n {
   /// **'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.'**
   String get docStatusNeedsAnotherCopyDetail;
 
+  /// REQ-2 — declining an ENP quote on a pooled request. A question, because it is a decision and not a confirmation of something already begun.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline this quote?'**
+  String get reqQuoteDeclineTitle;
+
+  /// REQ-2 / SF-24 — the consequence stated before the action. Declining a quote costs nothing, unlike cancelling a booked appointment, and says the document is not lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.'**
+  String get reqQuoteDeclineConsequence;
+
+  /// REQ-2 — the decline reason the contract requires. Asked as optional because a user who simply does not want the price should not be made to justify it.
+  ///
+  /// In en, this message translates to:
+  /// **'Anything you\'d like your notary to know? (optional)'**
+  String get reqQuoteDeclineReasonPrompt;
+
+  /// REQ-2 — sent when the user leaves the reason blank. The contract requires a non-empty reason; this states the fact without inventing a sentiment the user did not express.
+  ///
+  /// In en, this message translates to:
+  /// **'The client declined the quote.'**
+  String get reqQuoteDeclineDefaultReason;
+
+  /// REQ-2 — confirmation after declining.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has been told.'**
+  String get reqQuoteDeclineDone;
+
+  /// DOC-2 — the notary has answered with a price and the user must decide. Its own status because "waiting for a notary" is the opposite of true once a quote exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Your quote is ready'**
+  String get docStatusQuoteReady;
+
+  /// DOC-2 — says what the user will find and, before they tap, that opening it costs nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.'**
+  String get docStatusQuoteReadyDetail;
+
   /// DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending, quote_sent, confirmed and in_session: the user needs one word for waiting, not four.
   ///
   /// In en, this message translates to:

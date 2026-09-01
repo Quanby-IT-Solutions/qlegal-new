@@ -369,6 +369,8 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.beingChecked || PlainStatus.unknown => Icons.hourglass_empty,
     PlainStatus.needsAnotherCopy => Icons.refresh,
     PlainStatus.waitingForNotary => Icons.schedule_outlined,
+    // A price to look at, and the second channel SF-07 requires beside the words.
+    PlainStatus.quoteReady => Icons.receipt_long_outlined,
     PlainStatus.readyToSign => Icons.edit_outlined,
     PlainStatus.invitedToSign => Icons.mail_outline,
     PlainStatus.notarized => Icons.verified_outlined,

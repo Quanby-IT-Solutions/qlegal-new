@@ -99,6 +99,13 @@ enum PlainStatus {
   /// Cleared, and waiting on us.
   waitingForNotary,
 
+  /// A notary has answered with a price, and the user has to decide (`WN-179`).
+  ///
+  /// **Its own status, because "waiting for a notary" is the opposite of true.** A quote
+  /// puts the ball back in the user's court, and a row that says "waiting" about a document
+  /// waiting for *them* is a row they will never tap.
+  quoteReady,
+
   /// Ready for the user to do something.
   readyToSign,
 
@@ -127,6 +134,7 @@ enum PlainStatus {
     PlainStatus.unknown => l10n.docStatusBeingChecked,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
+    PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
     PlainStatus.invitedToSign => l10n.docStatusInvitedToSign,
     PlainStatus.notarized => l10n.docStatusNotarized,
@@ -140,6 +148,7 @@ enum PlainStatus {
     PlainStatus.unknown => l10n.docStatusBeingCheckedDetail,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
     PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotaryDetail,
+    PlainStatus.quoteReady => l10n.docStatusQuoteReadyDetail,
     _ => null,
   };
 
@@ -152,6 +161,10 @@ enum PlainStatus {
     PlainStatus.readyToSign ||
     PlainStatus.invitedToSign => QStatusTone.inProgress,
     PlainStatus.notarized => QStatusTone.success,
+    // `warning` rather than `inProgress`: the badge's job here is to say the document is
+    // stopped and needs the user, which is the same job it does for a refused file. Nothing
+    // has gone wrong — the words and the icon carry that, never the colour alone (SF-07).
+    PlainStatus.quoteReady => QStatusTone.warning,
     PlainStatus.expired || PlainStatus.cancelled => QStatusTone.neutral,
   };
 

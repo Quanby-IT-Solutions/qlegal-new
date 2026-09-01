@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
+import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
@@ -186,8 +189,16 @@ class DocumentListRoute extends ConsumerWidget {
       ),
       data: (DocumentList value) => DocumentListScreen(
         list: value,
-        onOpen: (DocumentSummary document) =>
-            _openPreview(context, ref, document),
+        onOpen: (DocumentSummary document) {
+          // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
+          // a quoted row opens the price, because that is the thing the row is telling the
+          // user about and the only reason it asked to be tapped.
+          if (document.status == PlainStatus.quoteReady) {
+            context.push(AppRoutes.requestQuoteFor(document.id));
+            return;
+          }
+          _openPreview(context, ref, document);
+        },
         onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );

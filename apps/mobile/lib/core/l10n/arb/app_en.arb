@@ -1773,6 +1773,27 @@
   "docStatusNeedsAnotherCopyDetail": "We couldn't open this file safely. Adding it again usually fixes it — or we can help.",
   "@docStatusNeedsAnotherCopyDetail": { "description": "DOC-2 — the approved non-alarming explanation, paired with one-tap support. Names the fix first." },
 
+  "reqQuoteDeclineTitle": "Decline this quote?",
+  "@reqQuoteDeclineTitle": { "description": "REQ-2 — declining an ENP quote on a pooled request. A question, because it is a decision and not a confirmation of something already begun." },
+
+  "reqQuoteDeclineConsequence": "Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.",
+  "@reqQuoteDeclineConsequence": { "description": "REQ-2 / SF-24 — the consequence stated before the action. Declining a quote costs nothing, unlike cancelling a booked appointment, and says the document is not lost." },
+
+  "reqQuoteDeclineReasonPrompt": "Anything you'd like your notary to know? (optional)",
+  "@reqQuoteDeclineReasonPrompt": { "description": "REQ-2 — the decline reason the contract requires. Asked as optional because a user who simply does not want the price should not be made to justify it." },
+
+  "reqQuoteDeclineDefaultReason": "The client declined the quote.",
+  "@reqQuoteDeclineDefaultReason": { "description": "REQ-2 — sent when the user leaves the reason blank. The contract requires a non-empty reason; this states the fact without inventing a sentiment the user did not express." },
+
+  "reqQuoteDeclineDone": "Your notary has been told.",
+  "@reqQuoteDeclineDone": { "description": "REQ-2 — confirmation after declining." },
+
+  "docStatusQuoteReady": "Your quote is ready",
+  "@docStatusQuoteReady": { "description": "DOC-2 — the notary has answered with a price and the user must decide. Its own status because \"waiting for a notary\" is the opposite of true once a quote exists." },
+
+  "docStatusQuoteReadyDetail": "Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.",
+  "@docStatusQuoteReadyDetail": { "description": "DOC-2 — says what the user will find and, before they tap, that opening it costs nothing." },
+
   "docStatusWaitingForNotary": "Waiting for notary",
   "@docStatusWaitingForNotary": { "description": "DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending, quote_sent, confirmed and in_session: the user needs one word for waiting, not four." },
 

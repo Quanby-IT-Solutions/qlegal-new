@@ -8059,3 +8059,46 @@ should not state it.**
 
 Proved by the existing assertion flipping from `deed.pdf` to `deed`, plus cases for a name
 with no extension and a name that is only one.
+
+## WN-179 — The quote arrived and the app had no way to show it
+
+The ENP sent a quote; the client could not see it. The quote had reached the device — it
+lives on `DocumentReviewRequestSchema` as `quoteSentAt`, `quoteTotalPhp` and the rest, so it
+was already in the payload the Documents list reads. Three things kept it out of sight, and
+one of them was mine.
+
+**`WN-176` mapped `quote_sent` to "waiting for a notary".** That followed the appointment
+mapper's rule — the server needs three words for waiting and the user needs one — and the
+rule does not hold here. A quote hands the decision **back**, so the row was telling the user
+to wait for something that was waiting for them. `PlainStatus.quoteReady` now says *"Your
+quote is ready"*, carries the `warning` tone that means *stopped, needs you*, and takes the
+receipt icon as SF-07's second channel.
+
+**`AppRoutes.requestQuoteFor` was defined and called from nowhere.** The screen and its route
+were built; every Documents row opened DOC-3's preview instead. **This is the fifth time in
+this one flow that two correct halves did not meet** — `WN-170`, `WN-175`, `WN-176`,
+`WN-178`, and now this. Each part passed its own tests; the seam belonged to nobody. The
+test added here checks reachability directly, because that is the property that keeps being
+lost.
+
+**The quote client spoke the appointment dialect.** `RequestClient.quote` reads
+`/appointments/{id}/booking-quote/payment`; a pooled request answers on
+`/document-review-requests/{id}`, and the quote's fields are on the request itself — so one
+`GET` is the whole answer and a quote endpoint would only be a second thing to fail. The
+appointment methods stay: approving a request *creates* an appointment, so both objects are
+real and their routes are not interchangeable.
+
+**Declining is not cancelling.** The appointment flow fetches a fee preview first, because
+cancelling a booking can cost money and SF-24 requires the consequence before the action.
+Declining a quote costs nothing — nothing has been agreed — so the consequence is stated
+rather than fetched, and the copy says the document is not lost. The reason the contract
+requires is asked for as **optional**: a user who does not want the price should not have to
+justify it, and a blank answer becomes a statement of the fact rather than a sentiment they
+did not express.
+
+**Payment is deliberately out of scope**, at the Client's direction. `accept-quote` takes an
+optional `paymentMethod` and there is a separate `ensureQuoteAppointment` for online
+checkout; both belong with the payments feature flag and real money, in their own change.
+
+Proved by breaking it: removing the row's branch to the quote fails two tests, one of them
+the reachability check.

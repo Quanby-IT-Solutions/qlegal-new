@@ -1354,6 +1354,30 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.';
 
   @override
+  String get reqQuoteDeclineTitle => 'Decline this quote?';
+
+  @override
+  String get reqQuoteDeclineConsequence =>
+      'Your notary will be told and this request will close. Nothing is charged, and you can send the document again to another notary.';
+
+  @override
+  String get reqQuoteDeclineReasonPrompt =>
+      'Anything you\'d like your notary to know? (optional)';
+
+  @override
+  String get reqQuoteDeclineDefaultReason => 'The client declined the quote.';
+
+  @override
+  String get reqQuoteDeclineDone => 'Your notary has been told.';
+
+  @override
+  String get docStatusQuoteReady => 'Your quote is ready';
+
+  @override
+  String get docStatusQuoteReadyDetail =>
+      'Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.';
+
+  @override
   String get docStatusWaitingForNotary => 'Waiting for notary';
 
   @override
@@ -4477,6 +4501,31 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docStatusNeedsAnotherCopyDetail =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuoteDeclineTitle => '«Ðéçļîñé ţĥîš qûôţé? ng ang mga»';
+
+  @override
+  String get reqQuoteDeclineConsequence =>
+      '«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteDeclineReasonPrompt =>
+      '«Áñÿţĥîñğ ÿôû\'ð ļîķé ÿôûř ñôţářÿ ţô ķñôŵ? (ôpţîôñáļ) ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteDeclineDefaultReason =>
+      '«Ţĥé çļîéñţ ðéçļîñéð ţĥé qûôţé. ng ang mga sa»';
+
+  @override
+  String get reqQuoteDeclineDone => '«Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga»';
+
+  @override
+  String get docStatusQuoteReady => '«Ÿôûř qûôţé îš řéáðÿ ng ang mga»';
+
+  @override
+  String get docStatusQuoteReadyDetail =>
+      '«Ÿôûř ñôţářÿ ĥáš šéñţ á přîçé. Ôpéñ îţ ţô áççépţ ôř ðéçļîñé — ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get docStatusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';
