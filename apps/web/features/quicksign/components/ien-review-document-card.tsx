@@ -184,7 +184,7 @@ export function IenReviewDocumentCard({
 
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
-	const anchorReturnPath = "/quicksign"
+	const anchorReturnPath = "/ien-session"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)

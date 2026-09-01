@@ -372,7 +372,7 @@ export function resetSessionDemo() {
 	if (
 		wasOnQuicksign &&
 		typeof window !== "undefined" &&
-		window.location.pathname === "/quicksign"
+		(window.location.pathname === "/ien-session" || window.location.pathname === "/quicksign")
 	) {
 		sessionDemoActive = false
 		sessionDemoPhase = "approved"
