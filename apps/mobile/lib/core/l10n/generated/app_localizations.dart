@@ -2454,6 +2454,12 @@ abstract class AppL10n {
   /// **'From your notary'**
   String get reqQuoteNotesTitle;
 
+  /// REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve already accepted this price.'**
+  String get reqQuoteAcceptedAlready;
+
   /// REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording.
   ///
   /// In en, this message translates to:

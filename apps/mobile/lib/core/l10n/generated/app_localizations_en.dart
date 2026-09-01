@@ -1373,6 +1373,9 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteNotesTitle => 'From your notary';
 
   @override
+  String get reqQuoteAcceptedAlready => 'You\'ve already accepted this price.';
+
+  @override
   String get reqQuoteAcceptedVideo =>
       'Accepted. Your online meeting will be ready at the time you chose — we\'ll tell you when to join.';
 
@@ -4548,6 +4551,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteNotesTitle => '«Fřôm ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqQuoteAcceptedAlready =>
+      '«Ÿôû\'vé áļřéáðÿ áççépţéð ţĥîš přîçé. ng ang mga sa»';
 
   @override
   String get reqQuoteAcceptedVideo =>

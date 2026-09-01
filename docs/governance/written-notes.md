@@ -8241,3 +8241,30 @@ SF-05's audience includes people who find gestures difficult. Every screen keeps
 controls it already had and the error branch keeps its Retry. **A visible refresh control on
 each tab is still owed** — recorded here rather than assumed to be unnecessary because a
 gesture exists.
+
+## WN-184 — The same mistake twice, and why it was inevitable
+
+Accepting the price threw SF-08's assertion onto the screen in red: a disabled control with
+no `disabledReason`. Two buttons had it — Accept, once `isAccepted` or `isBusy` was true, and
+Decline while a submission was in flight.
+
+**This is the second time.** `WN-175` fixed exactly this on the review step, and the fix there
+was to extend the ladder. That treated the instance and left the cause: `onPressed` and
+`disabledReason` were **two expressions that had to agree about the same question**, and
+every new condition — `slotMissing` in `WN-180`, `isAccepted` here — had to be added to both.
+Adding it to one and not the other is not an oversight anyone will reliably avoid; it is what
+the shape invites.
+
+The quote screen now derives both from a single `blocked` value: null means usable, anything
+else is the sentence. They cannot fall out of step, because there is nothing left to fall out
+of step with.
+
+**And the test is the other half.** `WN-175`'s tests read the source and asserted the ladder
+mentioned the right strings — which passes while the two expressions disagree, because it
+never builds the widget. These pump **every state the control can be disabled in** and assert
+no exception: quote absent, normal, submitting, accepted, awaiting a time. That is what
+caught the *second* button, which I had not noticed at all.
+
+**`QButton`'s assertion did its job.** It is the reason this was a red screen in development
+rather than a dead control in production — the same rule that has now surfaced two real
+defects. The lesson is not to soften it.

@@ -50,6 +50,26 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final bool needsSlot = value?.requiresSlot ?? false;
     final bool slotMissing = needsSlot && _slot == null;
 
+    /// Why Accept cannot be used, or null when it can.
+    ///
+    /// Every reason the control is unavailable lives here, in the order the user should be
+    /// told about them: what has already happened, what is happening, then what is missing.
+    final String? blocked = value == null
+        ? l10n.reqQuoteWaiting
+        : widget.isAccepted
+        ? l10n.reqQuoteAcceptedAlready
+        : widget.isBusy
+        ? l10n.shellLoadingBody
+        // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
+        // can be queried but not accepted.
+        : !value.isItemisable
+        ? l10n.reqReviewFeeUnavailable
+        // Refused here rather than by the server: accepting without one of the offered
+        // times is a BAD_REQUEST the user cannot act on (`WN-180`).
+        : slotMissing
+        ? l10n.reqQuoteSlotRequired
+        : null;
+
     return QAnalyticsStep(
       flow: 'request',
       step: 'quote',
@@ -61,28 +81,22 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
           // before any payment step, and a price whose parts do not add up has not been
           // shown in full — so it cannot be accepted, only queried.
-          onPressed:
-              value == null ||
-                  widget.isBusy ||
-                  widget.isAccepted ||
-                  !value.isItemisable ||
-                  slotMissing
-              ? null
-              : () => widget.onAccept(_slot),
-          disabledReason: value == null
-              ? l10n.reqQuoteWaiting
-              : !value.isItemisable
-              ? l10n.reqReviewFeeUnavailable
-              // Refused here rather than by the server: accepting without one of the
-              // offered times is a BAD_REQUEST the user cannot act on (`WN-180`).
-              : slotMissing
-              ? l10n.reqQuoteSlotRequired
-              : null,
+          // **One expression decides both** (`WN-184`). This was two — a condition for
+          // `onPressed` and a separate ladder for `disabledReason` — and they have now
+          // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
+          // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
+          // moment the user tapped Accept. Derived from a single value they cannot fall out
+          // of step.
+          onPressed: blocked == null ? () => widget.onAccept(_slot) : null,
+          disabledReason: blocked,
           analyticsAction: 'request_quote_accepted',
         ),
         secondaryAction: QButton.tertiary(
           label: l10n.reqQuoteCancel,
+          // Same rule, same shape as the primary above: disabled and silent is the SF-08
+          // assertion, and this control had it too (`WN-184`).
           onPressed: widget.isBusy ? null : widget.onCancel,
+          disabledReason: widget.isBusy ? l10n.shellLoadingBody : null,
           analyticsAction: 'request_cancel_started',
         ),
         children: <Widget>[

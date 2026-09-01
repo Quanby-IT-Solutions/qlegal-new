@@ -1791,6 +1791,9 @@
   "reqQuoteNotesTitle": "From your notary",
   "@reqQuoteNotesTitle": { "description": "REQ-2 — the note the ENP sent with the quote (quoteNotes)." },
 
+  "reqQuoteAcceptedAlready": "You've already accepted this price.",
+  "@reqQuoteAcceptedAlready": { "description": "REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184)." },
+
   "reqQuoteAcceptedVideo": "Accepted. Your online meeting will be ready at the time you chose — we'll tell you when to join.",
   "@reqQuoteAcceptedVideo": { "description": "REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording." },
 
