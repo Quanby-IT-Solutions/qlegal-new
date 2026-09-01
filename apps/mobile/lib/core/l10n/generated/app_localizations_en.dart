@@ -1354,6 +1354,9 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.';
 
   @override
+  String get reqQuotePerDocumentTitle => 'What you\'re paying for';
+
+  @override
   String get reqQuoteSlotsTitle => 'Choose a time';
 
   @override
@@ -4522,6 +4525,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docStatusNeedsAnotherCopyDetail =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
 
   @override
   String get reqQuoteSlotsTitle => '«Çĥôôšé á ţîmé ng ang»';

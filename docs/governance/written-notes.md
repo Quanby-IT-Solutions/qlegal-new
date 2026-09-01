@@ -8144,3 +8144,37 @@ the payments flag and real money.
 
 Proved by breaking it: removing the `selectedSlot` from the request fails the test that pins
 it, and only that one.
+
+## WN-181 — "Hello world" was the notary's, the disabled button was ours
+
+Reported as a bug on the quote screen. Only half of it was one.
+
+**"Hello world" is real data.** `document_review_requests.quote_notes` holds exactly that on
+the newest request — someone typed it on the ENP side while testing — and the screen showed
+it under "From your notary", which is correct. Reading the row settled in one query what
+guessing would not have.
+
+**What was wrong sat next to it.** `isItemisable` requires a consistent `FeeBreakdown`, and
+`WN-179`'s `reviewQuote` never built one, so **Accept was disabled on every real quote** with
+"we can't show the full price yet". That is the **third** dead gate on this button —
+`WN-078` removed a price gate that could never be satisfied, `WN-175` removed one on a list
+the flow had stopped collecting, and this one required a shape the data does not have.
+
+**The shape is the point.** `FeeBreakdown` is the platform's four lines — notarial,
+convenience, processing, VAT — and an ENP's quote states none of them: it prices each
+instrument, which is what the contract calls a *per-document quote* and what
+`document_review_request_files.fee_php` holds. Synthesising a `FeeBreakdown` would have put
+"VAT ₱0" and "Processing ₱0" beside a price whose composition nobody declared, which is
+precisely the invented itemisation `isConsistent` exists to prevent. So the quote is itemised
+on its own terms: one line per instrument, checked to account for the whole price, and
+refused when it does not — the same rule, applied to the right quantity.
+
+`quoteTotalPhp` has no column: it is summed from the files' fees and returned as `null` when
+zero. A zero total is therefore not an itemisable quote, and is refused.
+
+Also confirmed from the data: the two newest requests are titled `Test` and the older one
+`Test.docx` — `WN-178` working, with rows created before it keeping the name they were
+stored with.
+
+Proved by breaking it: restoring the `FeeBreakdown`-only gate fails the test that pins this,
+and only that one.

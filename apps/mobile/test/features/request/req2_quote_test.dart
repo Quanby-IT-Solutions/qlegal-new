@@ -138,6 +138,66 @@ void main() {
     });
   });
 
+  group('REQ2-T14 — a per-document quote is itemised on its own terms', () {
+    BookingQuote quoted({
+      int total = 500,
+      List<QuotedDocument> lines = const <QuotedDocument>[
+        QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+      ],
+    }) => BookingQuote(
+      appointmentId: 'r1',
+      isPaymentRequired: false,
+      totalFeePhp: total,
+      isPaid: false,
+      documentLines: lines,
+    );
+
+    test('lines that account for the price make it acceptable', () {
+      // The third dead gate on this button (`WN-175`, `WN-078`): `isItemisable` required a
+      // platform `FeeBreakdown`, and an ENP's quote has none — it prices each instrument.
+      // Accept was disabled with "fee unavailable" on every real quote (`WN-181`).
+      expect(quoted().isItemisable, isTrue);
+    });
+
+    test('lines that do not add up are not an itemisation', () {
+      // An incomplete itemisation is worse than none: it invites the user to believe they
+      // have seen everything.
+      expect(quoted(total: 900).isItemisable, isFalse);
+    });
+
+    test('no lines and no breakdown is still refused', () {
+      expect(
+        BookingQuote(
+          appointmentId: 'r1',
+          isPaymentRequired: false,
+          totalFeePhp: 500,
+          isPaid: false,
+        ).isItemisable,
+        isFalse,
+      );
+    });
+
+    test('a zero price is not a quote', () {
+      expect(
+        quoted(
+          total: 0,
+          lines: const <QuotedDocument>[
+            QuotedDocument(label: 'Affidavit of Loss', feePhp: 0),
+          ],
+        ).isItemisable,
+        isFalse,
+      );
+    });
+
+    test('the lines are shown, not folded into a platform breakdown', () {
+      final String screen = read(
+        'lib/features/request/presentation/screens/booking_quote_screen.dart',
+      );
+      expect(screen, contains('value.documentLines.isNotEmpty'));
+      expect(screen, contains('reqQuotePerDocumentTitle'));
+    });
+  });
+
   group('REQ2-T12 — the screen is reachable', () {
     test('something navigates to the quote route', () {
       // `AppRoutes.requestQuoteFor` was defined and called from nowhere: the screen and its

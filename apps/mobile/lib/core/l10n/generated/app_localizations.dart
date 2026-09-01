@@ -2418,6 +2418,12 @@ abstract class AppL10n {
   /// **'We couldn\'t open this file safely. Adding it again usually fixes it — or we can help.'**
   String get docStatusNeedsAnotherCopyDetail;
 
+  /// REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced.
+  ///
+  /// In en, this message translates to:
+  /// **'What you\'re paying for'**
+  String get reqQuotePerDocumentTitle;
+
   /// REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value.
   ///
   /// In en, this message translates to:

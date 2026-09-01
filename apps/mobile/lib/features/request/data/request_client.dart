@@ -80,6 +80,15 @@ class SubmittedRequest {
 ///
 /// Transcribed from `MeetingPaymentStatusSchema`, of which this reads the part FR-REQ-06
 /// needs. The rest of that schema is the payment mechanics WIR-15 owns.
+/// One document in an ENP's per-document quote (`WN-181`).
+class QuotedDocument {
+  const QuotedDocument({required this.label, required this.feePhp});
+
+  /// The instrument the fee is for — the `documentType` the client chose.
+  final String label;
+  final int feePhp;
+}
+
 class BookingQuote {
   const BookingQuote({
     required this.appointmentId,
@@ -89,6 +98,7 @@ class BookingQuote {
     this.notes,
     this.offeredSlots = const <DateTime>[],
     this.isVideoMeeting = false,
+    this.documentLines = const <QuotedDocument>[],
     this.breakdown,
     this.status,
   });
@@ -117,6 +127,16 @@ class BookingQuote {
   /// Whether accepting needs a time chosen first.
   bool get requiresSlot => offeredSlots.isNotEmpty;
 
+  /// What the ENP priced, document by document (`WN-181`).
+  ///
+  /// **A per-document quote is its own itemisation.** [FeeBreakdown] is the platform's
+  /// four-line shape — notarial, convenience, processing, VAT — and an ENP's quote states
+  /// none of those: it sets a fee per instrument. Building a `FeeBreakdown` from it would
+  /// mean writing "VAT ₱0" and "Processing ₱0" beside a price whose composition nobody
+  /// declared, which is the invented itemisation `FeeBreakdown.isConsistent` exists to
+  /// prevent.
+  final List<QuotedDocument> documentLines;
+
   final FeeBreakdown? breakdown;
 
   final String? status;
@@ -127,6 +147,16 @@ class BookingQuote {
   /// to believe they have seen every charge. [FeeBreakdown.isConsistent] is the same rule
   /// REQ-1 already applies on review.
   bool get isItemisable {
+    // A per-document quote is itemised when its lines account for the whole price. Checked
+    // the same way and for the same reason as the platform breakdown below: a list that
+    // does not add up explains a price the user is not being asked to agree to.
+    if (documentLines.isNotEmpty) {
+      final int summed = documentLines.fold<int>(
+        0,
+        (int sum, QuotedDocument line) => sum + line.feePhp,
+      );
+      return summed == totalFeePhp && totalFeePhp > 0;
+    }
     final FeeBreakdown? parts = breakdown;
     if (parts == null || !parts.isConsistent) return false;
     // The itemisation must also agree with the amount actually being charged. A breakdown
@@ -315,6 +345,22 @@ class HttpRequestClient implements RequestClient {
       // decides what the user is told to do next, which is the one thing they need from
       // this screen after they have agreed to the price.
       isVideoMeeting: mode == 'remote' || mode == 'hybrid',
+      documentLines: <QuotedDocument>[
+        if (body['files'] case final List<Object?> files)
+          for (final Object? file in files)
+            if (file is Map<String, Object?>)
+              if (file['feePhp'] case final num fee)
+                QuotedDocument(
+                  // The instrument, falling back to the file's own name: a line with no
+                  // words is a number the user cannot check.
+                  label:
+                      (file['documentType'] as String?)?.trim().isNotEmpty ??
+                          false
+                      ? (file['documentType']! as String).trim()
+                      : ((file['displayName'] as String?) ?? '').trim(),
+                  feePhp: fee.toInt(),
+                ),
+      ],
     );
   }
 

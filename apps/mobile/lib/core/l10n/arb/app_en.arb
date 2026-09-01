@@ -1773,6 +1773,9 @@
   "docStatusNeedsAnotherCopyDetail": "We couldn't open this file safely. Adding it again usually fixes it — or we can help.",
   "@docStatusNeedsAnotherCopyDetail": { "description": "DOC-2 — the approved non-alarming explanation, paired with one-tap support. Names the fix first." },
 
+  "reqQuotePerDocumentTitle": "What you're paying for",
+  "@reqQuotePerDocumentTitle": { "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced." },
+
   "reqQuoteSlotsTitle": "Choose a time",
   "@reqQuoteSlotsTitle": { "description": "REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value." },
 

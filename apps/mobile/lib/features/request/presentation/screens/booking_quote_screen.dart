@@ -107,6 +107,44 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           else ...<Widget>[
             if (value.breakdown case final breakdown?)
               RequestFeeCard(fee: breakdown),
+            // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
+            // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
+            // "Processing ₱0" beside a price whose composition nobody declared.
+            if (value.documentLines.isNotEmpty) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                l10n.reqQuotePerDocumentTitle,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              QCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (final QuotedDocument line in value.documentLines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                line.label,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              PhFormats.currency(line.feePhp),
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
             if (value.notes case final String note
                 when note.trim().isNotEmpty) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
