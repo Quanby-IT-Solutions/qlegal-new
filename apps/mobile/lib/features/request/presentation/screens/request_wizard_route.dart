@@ -13,6 +13,7 @@ import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -217,6 +218,29 @@ class RequestWizardRoute extends ConsumerWidget {
                 .read(requestDraftControllerProvider.notifier)
                 .record(value.copyWith(documentTypeIds: ids)),
             isSubmitting: submission.isLoading,
+            // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
+            // `POST /appointments` carries as `bookingDocuments`, and until this existed
+            // `bookingDocumentIds` was read by the submit guard and written by nothing — so
+            // every request failed validation before it was sent.
+            onAddDocument: () async {
+              final IntakeCompleted? added = await context
+                  .push<IntakeCompleted>(AppRoutes.addDocument);
+              if (added == null || !context.mounted) return;
+              await ref
+                  .read(requestDraftControllerProvider.notifier)
+                  .record(
+                    value.copyWith(
+                      // The step's completion is `documentId != null`, and the title is
+                      // what the user sees on this step and on review.
+                      documentId: added.fileObjectIds.first,
+                      documentTitle: added.title,
+                      // **Replaced, not appended.** Adding a second document from this step
+                      // means "use this one instead" — the screen offers one document, and
+                      // accumulating would send pages the user thought they had swapped.
+                      bookingDocumentIds: added.fileObjectIds,
+                    ),
+                  );
+            },
             step: step,
             draft: value,
             notaries: directory.value?.notaries ?? const <NotaryOption>[],

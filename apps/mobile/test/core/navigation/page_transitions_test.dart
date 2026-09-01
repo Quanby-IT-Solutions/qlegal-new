@@ -83,8 +83,12 @@ void main() {
       expect(router.contains('context.canPop()'), isTrue);
       expect(
         RegExp(r'onBack: \(\) => _leave\(context').allMatches(router).length,
-        5,
-        reason: 'Settings and its four sub-pages',
+        6,
+        reason:
+            'Settings and its four sub-pages, plus DOC-1\'s add-document screen — every '
+            'route the user is pushed into and comes back from. An exact count rather '
+            'than "at least", so a route added with a bare context.go is noticed here '
+            'instead of on a device (`WN-170`).',
       );
     });
 

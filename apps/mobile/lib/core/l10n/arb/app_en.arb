@@ -1650,6 +1650,15 @@
     "placeholders": { "limit": { "type": "String", "example": "25 MB" } }
   },
 
+  "helpTopicAddDocumentTitle": "Adding your document",
+  "@helpTopicAddDocumentTitle": { "description": "SUP-1 — the help topic for DOC-1's add-document screen. Its own topic rather than the request wizard's, because \"how do I add my document?\" is the question asked here." },
+
+  "helpTopicAddDocumentBody": "You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won't have to start again.",
+  "@helpTopicAddDocumentBody": { "description": "SUP-1 — answers the three routes, the accepted types, and the retake-one-page reassurance, which is the worry a user photographing a document actually has." },
+
+  "docSourceUnavailable": "We couldn't open that just now. Try one of the other ways to add your document.",
+  "@docSourceUnavailable": { "description": "DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work." },
+
   "docRejectUnsupported": "We can't use that kind of file. Try a PDF, a Word document, or a photo instead.",
   "@docRejectUnsupported": { "description": "DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck." },
 

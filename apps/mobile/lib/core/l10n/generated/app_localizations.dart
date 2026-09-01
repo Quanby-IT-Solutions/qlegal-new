@@ -2208,6 +2208,24 @@ abstract class AppL10n {
   /// **'You can add a PDF, a Word document, or photos, up to {limit}. We\'ll check every file for safety before your notary sees it.'**
   String docLimitsWithSize(String limit);
 
+  /// SUP-1 — the help topic for DOC-1's add-document screen. Its own topic rather than the request wizard's, because "how do I add my document?" is the question asked here.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding your document'**
+  String get helpTopicAddDocumentTitle;
+
+  /// SUP-1 — answers the three routes, the accepted types, and the retake-one-page reassurance, which is the worry a user photographing a document actually has.
+  ///
+  /// In en, this message translates to:
+  /// **'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.'**
+  String get helpTopicAddDocumentBody;
+
+  /// DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open that just now. Try one of the other ways to add your document.'**
+  String get docSourceUnavailable;
+
   /// DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

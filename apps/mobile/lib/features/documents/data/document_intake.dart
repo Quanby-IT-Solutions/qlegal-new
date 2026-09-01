@@ -1,0 +1,130 @@
+import 'dart:async';
+
+import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/data/upload_manager.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_task.dart';
+
+/// What adding a document produced (DOC-1 → REQ-1).
+sealed class IntakeOutcome {
+  const IntakeOutcome();
+}
+
+/// One or more files are on the server, and these are their ids.
+///
+/// **A list, because a photographed document has pages.** `POST /appointments` takes
+/// `bookingDocuments` as an array of `{fileObjectId}`, so N captured pages are N uploads
+/// and N ids — no page-combining step, no PDF generator, and nothing invented that the
+/// server contract does not already say.
+final class IntakeCompleted extends IntakeOutcome {
+  const IntakeCompleted({required this.fileObjectIds, required this.title});
+
+  final List<String> fileObjectIds;
+
+  /// What the request will be called. The first file's own name, never generated.
+  final String title;
+}
+
+/// The user backed out of the picker. Not an error, and nothing to show.
+final class IntakeCancelled extends IntakeOutcome {
+  const IntakeCancelled();
+}
+
+/// The file was refused **before any upload was attempted** (FR-DOC-03, AC 3).
+final class IntakeRejected extends IntakeOutcome {
+  const IntakeRejected(this.reason);
+
+  final UploadRejection reason;
+}
+
+/// The picker could not run, or the upload did not finish.
+final class IntakeFailed extends IntakeOutcome {
+  const IntakeFailed();
+}
+
+/// Turns a chosen file into a `fileObjectId` the request can carry.
+///
+/// **The one piece DOC-1 never had.** The uploader, the queue and the screens were all
+/// built and none of them were joined: `UploadManager.enqueue` had no caller anywhere in
+/// the app, so `RequestDraft.bookingDocumentIds` was read by the submit guard and written
+/// by nothing, and a notarisation request could not be submitted (`WN-170`).
+class DocumentIntake {
+  const DocumentIntake({
+    required DocumentPicker picker,
+    required UploadManager uploads,
+    required UploadConstraints constraints,
+  }) : _picker = picker,
+       _uploads = uploads,
+       _constraints = constraints;
+
+  final DocumentPicker _picker;
+  final UploadManager _uploads;
+  final UploadConstraints _constraints;
+
+  /// Checks a chosen file, then queues it and waits for the server's id.
+  Future<IntakeOutcome> take(List<ChosenDocument> chosen) async {
+    if (chosen.isEmpty) return const IntakeCancelled();
+
+    // **Every page is checked before any page is sent.** Uploading three of four and then
+    // refusing the fourth spends the user's data on a document they cannot submit.
+    for (final ChosenDocument file in chosen) {
+      final UploadRejection? refusal = _constraints.reject(
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+      );
+      if (refusal != null) return IntakeRejected(refusal);
+    }
+
+    final List<String> ids = <String>[];
+    for (final ChosenDocument file in chosen) {
+      final String? id = await _upload(file, pages: chosen.length);
+      if (id == null) return const IntakeFailed();
+      ids.add(id);
+    }
+    return IntakeCompleted(fileObjectIds: ids, title: chosen.first.displayName);
+  }
+
+  /// Opens the picker for one route and reports what came back.
+  Future<DocumentChoice> choose(DocumentSource source) =>
+      _picker.choose(source);
+
+  /// Queues one file and resolves when the server has answered with its id.
+  ///
+  /// Goes through [UploadManager] rather than calling the uploader directly, so the queue's
+  /// retry, its attempt ceiling and its offline pause all still apply — an upload started
+  /// on a dropping connection waits rather than failing (NFR-OFF-02).
+  Future<String?> _upload(ChosenDocument file, {required int pages}) async {
+    final String id = '${file.path}#${file.sizeBytes}';
+    final Completer<String?> done = Completer<String?>();
+
+    final StreamSubscription<List<UploadTask>> watch = _uploads.changes.listen((
+      List<UploadTask> tasks,
+    ) {
+      final UploadTask? task = _uploads.taskOf(id);
+      if (task == null || done.isCompleted) return;
+      if (task.isTerminal) done.complete(task.remoteId);
+      // `failed` is terminal *for this call* but not for the queue: the task stays, and the
+      // Documents queue can still offer the user a retry. What must not happen is this
+      // future hanging for ever on a document the wizard is waiting for.
+      if (task.offersRetry && task.attempts >= _uploads.maxAttempts) {
+        done.complete(null);
+      }
+    });
+
+    await _uploads.enqueue(
+      UploadTask(
+        id: id,
+        displayName: file.displayName,
+        totalBytes: file.sizeBytes,
+        capturePageCount: pages > 1 ? pages : null,
+      ),
+      path: file.path,
+      mimeType: file.mimeType,
+    );
+
+    final String? remote = await done.future;
+    await watch.cancel();
+    return remote;
+  }
+}

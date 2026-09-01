@@ -82,6 +82,11 @@ class HelpCatalogue {
       title: l10n.helpTopicDocumentsTitle,
       body: l10n.helpTopicDocumentsBody,
     ),
+    'add_document': HelpEntry(
+      topic: 'add_document',
+      title: l10n.helpTopicAddDocumentTitle,
+      body: l10n.helpTopicAddDocumentBody,
+    ),
     'notarization_request': HelpEntry(
       topic: 'notarization_request',
       title: l10n.helpTopicNotarizationRequestTitle,

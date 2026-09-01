@@ -20,6 +20,8 @@ import 'package:mobile/features/onboarding/presentation/screens/choose_option_sc
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/features/auth/presentation/screens/otp_route.dart';
+import 'package:mobile/features/documents/data/document_intake.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
@@ -87,6 +89,13 @@ class AppRoutes {
   /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
   /// which ONB-3 reserved and ONB-10 has been routing to.
   static const requestWizard = '/request/new';
+
+  /// DOC-1's add-document flow, opened from the wizard's first step (`WN-170`).
+  ///
+  /// A child of the wizard's path rather than a sibling: it is a step *inside* making a
+  /// request, and a user who deep-links straight here should arrive with the wizard beneath
+  /// them to go back to.
+  static const addDocument = '/request/new/document';
 
   /// VID-1 — the pre-join lobby for a notarial session.
   static const sessionLobby = '/session/lobby';
@@ -367,6 +376,23 @@ GoRouter appRouter(Ref ref) {
             child: const RequestWizardRoute(),
           ),
         ),
+        routes: <RouteBase>[
+          GoRoute(
+            path: 'document',
+            name: AppRoutes.addDocument,
+            pageBuilder: (context, state) => QPage.hierarchical(
+              context,
+              state,
+              child: AddDocumentRoute(
+                onBack: () => _leave(context, AppRoutes.requestWizard),
+                // Popped **with** the result, so the wizard receives it from `push` rather
+                // than reading it out of a provider the flow would have to keep in step.
+                onAdded: (IntakeCompleted added) =>
+                    context.canPop() ? context.pop(added) : null,
+              ),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.sessionLive,

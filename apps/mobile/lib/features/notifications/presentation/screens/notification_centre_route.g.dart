@@ -335,7 +335,7 @@ final class NotificationPresenterProvider
 }
 
 String _$notificationPresenterHash() =>
-    r'5443020036427d636bad13d860ca1d06357160f2';
+    r'3b8bc3df1ee3fa8ca3bc06041462a604cfe8a6d0';
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///

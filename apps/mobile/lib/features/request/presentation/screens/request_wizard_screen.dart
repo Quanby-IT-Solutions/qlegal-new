@@ -39,6 +39,7 @@ class RequestWizardScreen extends StatelessWidget {
     this.areTypesLoading = false,
     this.onTypesChanged,
     this.isSubmitting = false,
+    this.onAddDocument,
   });
 
   final RequestStep step;
@@ -88,6 +89,12 @@ class RequestWizardScreen extends StatelessWidget {
   /// True while `POST /appointments` is in flight, so the action cannot be pressed twice —
   /// the cheapest half of not creating a duplicate booking.
   final bool isSubmitting;
+
+  /// Opens DOC-1's add-document flow and returns with the file on the server.
+  ///
+  /// Null when the caller cannot provide it, which leaves the step showing its guidance
+  /// and no button — never a button that does nothing (`WN-089`).
+  final VoidCallback? onAddDocument;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +147,11 @@ class RequestWizardScreen extends StatelessWidget {
   }
 
   Widget _body(BuildContext context, AppL10n l10n) => switch (step) {
-    RequestStep.document => _DocumentStep(draft: draft, onAdvance: onAdvance),
+    RequestStep.document => _DocumentStep(
+      draft: draft,
+      onAdvance: onAdvance,
+      onAddDocument: onAddDocument,
+    ),
     RequestStep.act => _ActStep(
       draft: draft,
       onChosen: (NotarialAct act) {
@@ -203,10 +214,15 @@ class RequestWizardScreen extends StatelessWidget {
 /// Step 1 — which document. DOC-1 owns the picker; this step names the choice already made
 /// and sends the user there when there is none.
 class _DocumentStep extends StatelessWidget {
-  const _DocumentStep({required this.draft, required this.onAdvance});
+  const _DocumentStep({
+    required this.draft,
+    required this.onAdvance,
+    this.onAddDocument,
+  });
 
   final RequestDraft draft;
   final VoidCallback onAdvance;
+  final VoidCallback? onAddDocument;
 
   @override
   Widget build(BuildContext context) {
@@ -233,6 +249,20 @@ class _DocumentStep extends StatelessWidget {
           )
         else
           QGuidanceSlot(message: l10n.docAddIntro, tone: QCardTone.tinted),
+        // **The step's own action, and the one thing it never had** (`WN-170`). Until this
+        // existed nothing set `documentId`, so Continue was permanently disabled and no
+        // request could be submitted — the wizard's first step was a dead end for every
+        // user who had not arrived from a booking invitation.
+        if (onAddDocument != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          QButton.secondary(
+            label: draft.documentTitle == null
+                ? l10n.docAddTitle
+                : l10n.docCaptureRetake,
+            onPressed: onAddDocument,
+            analyticsAction: 'request_document_add',
+          ),
+        ],
       ],
     );
   }

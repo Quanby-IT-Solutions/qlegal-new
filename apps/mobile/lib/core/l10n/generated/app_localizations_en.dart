@@ -1208,6 +1208,17 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get helpTopicAddDocumentTitle => 'Adding your document';
+
+  @override
+  String get helpTopicAddDocumentBody =>
+      'You can photograph paper pages one at a time, choose a file already on this phone, or pick one from Google Drive or iCloud. We accept PDFs, Word documents and photos. If a page comes out blurry you can retake just that page — you won\'t have to start again.';
+
+  @override
+  String get docSourceUnavailable =>
+      'We couldn\'t open that just now. Try one of the other ways to add your document.';
+
+  @override
   String get docRejectUnsupported =>
       'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.';
 
@@ -4303,6 +4314,17 @@ class AppL10nEnXa extends AppL10nEn {
   String docLimitsWithSize(String limit) {
     return '«Ÿôû çáñ áðð á PÐF, á Ŵôřð ðôçûméñţ, ôř pĥôţôš, ûp ţô $limit. Ŵé\'ļļ çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
   }
+
+  @override
+  String get helpTopicAddDocumentTitle => '«Áððîñğ ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get helpTopicAddDocumentBody =>
+      '«Ÿôû çáñ pĥôţôğřápĥ pápéř páğéš ôñé áţ á ţîmé, çĥôôšé á fîļé áļřéáðÿ ôñ ţĥîš pĥôñé, ôř pîçķ ôñé fřôm Ğôôğļé Ðřîvé ôř îÇļôûð. Ŵé áççépţ PÐFš, Ŵôřð ðôçûméñţš áñð pĥôţôš. Îf á páğé çôméš ôûţ bļûřřÿ ÿôû çáñ řéţáķé ĵûšţ ţĥáţ páğé — ÿôû ŵôñ\'ţ ĥávé ţô šţářţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get docSourceUnavailable =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ ĵûšţ ñôŵ. Ţřÿ ôñé ôf ţĥé ôţĥéř ŵáÿš ţô áðð ÿôûř ðôçûméñţ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get docRejectUnsupported =>

@@ -7687,3 +7687,56 @@ which is why the standalone-install method was used for everything else here.
 
 So **`WN-160`'s statement still stands unchanged**: no frame timing for this app has been
 measured anywhere, on any device. QA-4 is not advanced by this attempt.
+
+## WN-170 — A complete upload stack, joined to nothing at either end
+
+Asked to proceed with document upload. Everything DOC-1 specifies was already built: the
+multipart uploader, the resumable uploader, the queue with retry and offline pause, the
+three-route chooser, the page-capture screen with reordering. All of it tested. **None of it
+reachable.**
+
+Three joins were missing, and each was invisible to the tests of the parts:
+
+| Join | State found |
+| --- | --- |
+| `UploadManager.enqueue` | **no caller anywhere in `lib/`** |
+| `AddDocumentScreen`, `CapturePagesScreen` | referenced only by their own files — no route |
+| `RequestDraft.bookingDocumentIds` | read by the submit guard, written by nothing |
+
+**The consequence was larger than uploading.** `submit()` refuses when `bookingDocumentIds`
+is empty, and the wizard's first step gates Continue on `documentId`, which only an
+*invitation* ever set. So a notarisation request could not be submitted by any user who had
+not arrived from a booking link — REQ-1's whole purpose — and every part passed its tests
+while it was true.
+
+**The backend was ready and had been for some time.** `POST /files/for-open-upload` and the
+full resumable set (`POST /files/uploads`, `GET`/`PATCH /uploads/:id`,
+`POST /uploads/:id/complete`) all exist, which also means **BEN-5 has landed** while
+`UTILIZE-TICKETS.md` still lists WIR-24 as blocked behind it.
+
+**Pages are separate uploads, not a generated PDF.** `POST /appointments` takes
+`bookingDocuments` as an array of `{fileObjectId}`, so N photographed pages are N uploads and
+N ids. No page-combining step, no PDF dependency, and nothing invented that the server
+contract does not already state.
+
+**Every page is checked before any page is sent.** FR-DOC-03's AC 3 says the check happens
+before an upload is attempted; uploading three of four and refusing the fourth spends the
+user's data on a document they cannot submit.
+
+**The intake goes through the queue rather than round it.** Calling the uploader directly
+would have been shorter and would have discarded retry, the attempt ceiling and the offline
+pause — the parts of `UploadManager` that make NFR-OFF-02 true.
+
+**Two dependencies added:** `image_picker` for FR-DOC-02's camera and `file_picker` for
+device and cloud files. `file_picker` v12 is an `abstract final class` of statics and cannot
+be substituted, so the picker takes **functions** as its seam — the only shape a test can
+stand in for.
+
+**The gates caught two things I had not.** The support audit refused the new route for having
+no help topic (FR-NAV-07), and the `WN-159` back-control inventory refused it for changing the
+count of `_leave` handlers from five to six. Both are now answered rather than relaxed: a real
+help entry, and a stated sixth route.
+
+**Proved by breaking it.** Removing the draft write fails the wiring test; removing the route
+fails it too. Those two assertions are the ones that would have caught the original defect,
+and they test the *joins* — which is precisely what unit tests of correct parts cannot see.
