@@ -455,6 +455,22 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
         return;
       }
 
+      // **The server is standing in for the provider** (`WN-187`). Nothing to open: it
+      // settles the payment itself, which is what makes this flow walkable without a live
+      // card. Refused anywhere it should not be, by the server rather than by us.
+      if (payment.canSimulate) {
+        await ref
+            .read(requestClientProvider)
+            .simulateQuotePayment(payment.appointmentId);
+        if (!mounted) return;
+        setState(() {
+          _paymentAppointmentId = payment.appointmentId;
+          _paidSlot = selectedSlot;
+        });
+        await _checkPayment();
+        return;
+      }
+
       if (!payment.isReadyToPay) {
         _say(l10n.reqQuotePayCouldNotOpen);
         return;

@@ -8349,3 +8349,35 @@ and the screen says why, rather than opening a checkout the platform has switche
 
 **Deferred, and stated:** cash for in-person sessions, the brand picker, QR checkout and Visa
 SRC — all of which the web client offers and none of which are needed to pay a quote.
+
+## WN-187 — Asking a payment provider for a checkout it was never meant to issue
+
+"Paying" failed with `shellErrorServerBody` — *"This isn't anything you did"* — which was
+true, and unhelpfully so.
+
+**`WN-186` always created a checkout.** The web client does not: its panel is guarded
+`enabled: … && !devSimulateEnabled`, so when the server is standing in for the provider it
+never asks for one. Mine asked regardless, the request reached TLPE, and
+`createTlpeCheckout` threw *"TLPE returned no payment options. Confirm credentials, IP
+whitelist, and TLPE_PAYMENT_OPTION_CODE"* — a provider-side condition surfaced to the user as
+a server fault.
+
+**The status is now read before a checkout is asked for**, which mirrors the web client and
+fixes three things at once: the stand-in is used where the server offers it, an
+already-settled payment is not sent to pay a second time, and a checkout is created only
+where one is genuinely wanted. Sending a user to pay twice is the worst answer available
+here, and it was reachable before.
+
+**The stand-in is the server's word, never the app's inference.** `devSimulateEnabled` is set
+only by a backend in development with `MEETING_PAYMENT_DEV_SKIP` configured, and this machine
+has exactly that. A release build cannot show it by mistake, because the app is repeating
+what it was told rather than deciding.
+
+**What this does not fix.** TLPE is still unreachable from this machine — the credentials are
+present but `TLPE_PAYMENT_LINK_URL`, `TLPE_PAYMENT_OPTION_CODE` and `TLPE_CALLBACK_URL` are
+unset locally, and the provider also whitelists by IP. Real card payment cannot be exercised
+here, only the stand-in. Confirming the live path needs a staging environment with the
+provider configured, which is DevOps'.
+
+Proved by breaking it: removing the simulate short-circuit fails the test that pins it, and
+only that one.

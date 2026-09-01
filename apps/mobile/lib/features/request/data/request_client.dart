@@ -87,6 +87,7 @@ class QuotePayment {
     required this.isPaid,
     required this.totalFeePhp,
     this.checkoutUrl,
+    this.canSimulate = false,
   });
 
   /// The staging appointment the payment belongs to — created by `ensureQuoteAppointment`
@@ -98,6 +99,13 @@ class QuotePayment {
   /// The provider's hosted checkout. Null when there is nothing to open — already paid, or
   /// the provider has not issued one.
   final String? checkoutUrl;
+
+  /// The server offers a development stand-in for the provider (`WN-187`).
+  ///
+  /// **Reported by the server, never decided here.** It is on only when the backend is in
+  /// development with `MEETING_PAYMENT_DEV_SKIP` set, so a release build cannot show it by
+  /// mistake — the app is repeating what it was told, not choosing.
+  final bool canSimulate;
 
   bool get isReadyToPay => (checkoutUrl ?? '').isNotEmpty;
 }
@@ -304,6 +312,12 @@ abstract interface class RequestClient {
     DateTime? selectedSlot,
   });
 
+  /// Stands in for the provider, where the server offers that (`WN-187`).
+  ///
+  /// Development only, and the server decides: it exists so the flow can be walked without
+  /// a live card, and it is refused outright anywhere it should not be.
+  Future<void> simulateQuotePayment(String appointmentId);
+
   /// Whether that payment has landed yet.
   ///
   /// **Asked, never assumed.** The user pays on the provider's own page, so nothing tells
@@ -478,10 +492,24 @@ class HttpRequestClient implements RequestClient {
       throw FailureMapper.of(FailureKind.server);
     }
 
+    // **The status is read before a checkout is asked for** (`WN-187`). When the server is
+    // standing in for the provider it expects no checkout at all — the web client skips
+    // creating one for exactly this case — and asking anyway calls TLPE, which answers with
+    // no payment options and fails the whole attempt.
+    final QuotePayment current = await quotePaymentStatus(appointmentId);
+    if (current.isPaid || current.canSimulate) return current;
+
     final Response<Object?> created = await _dio.post<Object?>(
       quotePaymentEndpoint(appointmentId),
     );
     return _paymentFrom(created.data, fallbackId: appointmentId);
+  }
+
+  @override
+  Future<void> simulateQuotePayment(String appointmentId) async {
+    await _dio.post<Object?>(
+      '$appointmentsEndpoint/$appointmentId/meeting-payment/simulate',
+    );
   }
 
   @override
@@ -505,6 +533,7 @@ class HttpRequestClient implements RequestClient {
       isPaid: json['paid'] == true,
       totalFeePhp: total is num ? total.toInt() : 0,
       checkoutUrl: url is String && url.trim().isNotEmpty ? url.trim() : null,
+      canSimulate: json['devSimulateEnabled'] == true,
     );
   }
 
@@ -755,6 +784,10 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<QuotePayment> quotePaymentStatus(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> simulateQuotePayment(String appointmentId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

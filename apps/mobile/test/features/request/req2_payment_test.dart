@@ -87,6 +87,79 @@ void main() {
     });
   });
 
+  group('WN187-T01 — no checkout is asked for when the server stands in', () {
+    test('a simulate-enabled server is never sent to the provider', () async {
+      // The web client skips creating a checkout for exactly this case. Asking anyway calls
+      // TLPE, which answers with no payment options and fails the whole attempt — which is
+      // what a real payment attempt did (`WN-187`).
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":false,"totalFeePhp":500,'
+            '"devSimulateEnabled":true}',
+      });
+      final QuotePayment p = await clientWith(r).startQuotePayment('r1');
+
+      expect(p.canSimulate, isTrue);
+      expect(
+        r.sent.where(
+          (RequestOptions o) =>
+              o.method == 'POST' && o.path.contains('booking-quote/payment'),
+        ),
+        isEmpty,
+        reason: 'creating a checkout is what reached TLPE and failed',
+      );
+    });
+
+    test('a normal server still gets a checkout', () async {
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":false,"totalFeePhp":500,'
+            '"checkoutUrl":"https://pay.example/x"}',
+      });
+      final QuotePayment p = await clientWith(r).startQuotePayment('r1');
+      expect(p.canSimulate, isFalse);
+      expect(p.checkoutUrl, 'https://pay.example/x');
+      expect(
+        r.sent.where(
+          (RequestOptions o) =>
+              o.method == 'POST' && o.path.contains('booking-quote/payment'),
+        ),
+        isNotEmpty,
+      );
+    });
+
+    test('an already-paid quote is not sent to pay again', () async {
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":true,"totalFeePhp":500}',
+      });
+      final QuotePayment p = await clientWith(r).startQuotePayment('r1');
+      expect(p.isPaid, isTrue);
+      expect(
+        r.sent.where(
+          (RequestOptions o) =>
+              o.method == 'POST' && o.path.contains('booking-quote/payment'),
+        ),
+        isEmpty,
+        reason: 'sending a user to pay twice is the worst possible answer',
+      );
+    });
+
+    test('the stand-in is only ever what the server reported', () {
+      // Never inferred from the build: a release app cannot show it by mistake because the
+      // flag comes from a server that is in development with the skip configured.
+      const QuotePayment silent = QuotePayment(
+        appointmentId: 'apt_1',
+        isPaid: false,
+        totalFeePhp: 500,
+      );
+      expect(silent.canSimulate, isFalse);
+    });
+  });
+
   group('WN186-T02 — an unreadable answer is not a paid one', () {
     test('missing paid reads as unpaid', () async {
       final QuotePayment p = await clientWith(
