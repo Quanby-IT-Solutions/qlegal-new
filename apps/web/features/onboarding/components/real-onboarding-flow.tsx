@@ -55,6 +55,7 @@ function OnboardingFrame({
 	const supporting = onboardingCurrentSupportingCopy(profile.onboardingStep, profile.role, {
 		lmsIntegration: lmsOnboarding,
 	})
+	const showPartnerGroupCard = profile.onboardingStep === "professional_profile"
 
 	return (
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
@@ -74,7 +75,7 @@ function OnboardingFrame({
 				</div>
 				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
 			</div>
-			<EnpOnboardingPartnerCard profile={profile} />
+			{showPartnerGroupCard ? <EnpOnboardingPartnerCard profile={profile} /> : null}
 			{children}
 			{profile.onboardingStep === "professional_profile" ? null : (
 				<div className="flex justify-center pt-2">

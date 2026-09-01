@@ -162,6 +162,18 @@ describe("RealOnboardingFlow", () => {
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
 	})
 
+	it("shows the partner group card only on the first ENP step", async () => {
+		const { unmount } = await renderFlow(profile())
+
+		expect(screen.getAllByText("Partner group")).not.toHaveLength(0)
+
+		unmount()
+		await renderFlow(profile({ onboardingStep: "certification_course" }))
+
+		expect(screen.queryByText("Partner group")).not.toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Certification course" })).toBeInTheDocument()
+	})
+
 	it("blocks practice profile save when phone does not have nine local digits", async () => {
 		const user = userEvent.setup()
 		await renderFlow(profile())
