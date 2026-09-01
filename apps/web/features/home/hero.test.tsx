@@ -7,8 +7,8 @@ vi.mock("@/features/home/components/hero-visual-stage", () => ({
 	HeroVisualStage: () => <div data-testid="hero-visual-stage" />,
 }))
 
-vi.mock("@/features/document-review/components/upload-document-dialog", () => ({
-	UploadDocumentDialog: () => null,
+vi.mock("@/features/home/components/landing-notarize-button", () => ({
+	LandingNotarizeButton: () => <button type="button">Notarize now</button>,
 }))
 
 describe("Hero", () => {
