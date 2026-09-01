@@ -30,9 +30,28 @@ export function HomeDemoMuxPlayer({
 }) {
 	const playerRef = useRef<ComponentRef<typeof MuxPlayer>>(null)
 	const [isMuted, setIsMuted] = useState(true)
+	const [isVideoReady, setIsVideoReady] = useState(false)
 	const muxPlaybackId = resolveMuxPlaybackId()
 	const muxPosterSrc = resolveMuxPosterSrc(muxPlaybackId)
 	const youtubeSrc = resolveYoutubeDemoSrc(loop)
+
+	useEffect(() => {
+		const player = playerRef.current
+		if (!player) return
+
+		const markReady = () => setIsVideoReady(true)
+		player.addEventListener("loadeddata", markReady)
+		player.addEventListener("canplay", markReady)
+		player.addEventListener("playing", markReady)
+
+		if (player.readyState >= 2) markReady()
+
+		return () => {
+			player.removeEventListener("loadeddata", markReady)
+			player.removeEventListener("canplay", markReady)
+			player.removeEventListener("playing", markReady)
+		}
+	}, [])
 
 	useEffect(() => {
 		const player = playerRef.current
@@ -80,7 +99,21 @@ export function HomeDemoMuxPlayer({
 	}
 
 	return (
-		<div className={cn("group relative overflow-hidden", className)}>
+		<div
+			className={cn("group relative aspect-video w-full overflow-hidden bg-[#21002f]", className)}
+		>
+			<div
+				className="absolute inset-0 bg-cover bg-center"
+				style={{ backgroundImage: `url(${muxPosterSrc})` }}
+				aria-hidden
+			/>
+			<div
+				className={cn(
+					"absolute inset-0 z-[2] bg-[linear-gradient(110deg,rgba(255,255,255,0)_0%,rgba(255,255,255,0.78)_45%,rgba(255,255,255,0)_90%)] bg-size-[220%_100%] opacity-100 transition-opacity duration-300 motion-safe:animate-[shimmer_1.25s_ease-in-out_infinite]",
+					isVideoReady && "pointer-events-none opacity-0"
+				)}
+				aria-hidden
+			/>
 			<MuxPlayer
 				ref={playerRef}
 				playbackId={muxPlaybackId}
@@ -96,7 +129,7 @@ export function HomeDemoMuxPlayer({
 				muted
 				loop={loop}
 				nohotkeys
-				className={cn("aspect-video w-full bg-black", playerClassName)}
+				className={cn("relative z-[1] size-full bg-transparent", playerClassName)}
 				style={{
 					"width": "100%",
 					"aspectRatio": "16 / 9",

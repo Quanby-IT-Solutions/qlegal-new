@@ -129,6 +129,61 @@ export const feeFaqs: FaqEntry[] = [
 export const policyFaqs: FaqEntry[] = [
 	{
 		category: "Policies",
+		question: "What is electronic notarization?",
+		blocks: [
+			{
+				type: "p",
+				text: "Electronic notarization allows eligible electronic documents to be notarized through a secure Electronic Notarization Facility (ENF) by a commissioned Electronic Notary Public (ENP).",
+			},
+			{
+				type: "p",
+				text: "Depending on the applicable notarial act, the process may be conducted through In-Person Electronic Notarization (IEN) or Remote Electronic Notarization (REN).",
+			},
+			{
+				type: "p",
+				text: "QLegal provides the secure digital facility used to support the electronic notarization process — identity verification, document handling, electronic signing, videoconferencing for applicable remote transactions, and electronic notarial records.",
+			},
+		],
+	},
+	{
+		category: "Policies",
+		question: "What can be electronically notarized?",
+		blocks: [
+			{
+				type: "p",
+				text: "Under the Supreme Court Rules on Electronic Notarization, covered electronic notarial acts include:",
+			},
+			{
+				type: "ul",
+				items: [
+					"Acknowledgment by Electronic Means",
+					"Affirmation or Oath by Electronic Means",
+					"Jurat by Electronic Means",
+					"Signature Witnessing by Electronic Means",
+				],
+			},
+			{
+				type: "p",
+				text: "Electronic notarization applies only to eligible electronic documents and transactions. Certain acts, including notarial wills and deposition taking, are excluded under the current Rules.",
+			},
+		],
+	},
+	{
+		category: "Policies",
+		question: "What is Remote Electronic Notarization (REN)?",
+		blocks: [
+			{
+				type: "p",
+				text: "Complete an eligible electronic notarial transaction remotely through secure videoconferencing with a commissioned Electronic Notary Public.",
+			},
+			{
+				type: "p",
+				text: "QLegal supports the identity verification, electronic document, signing, videoconferencing and transaction-record requirements used in applicable Remote Electronic Notarization workflows.",
+			},
+		],
+	},
+	{
+		category: "Policies",
 		question: "What is QLegal's cancellation and refund policy for notarization transactions?",
 		blocks: [
 			{
