@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 }
 
 export default function IenSessionPage() {
-	return <QuicksignPageShell />
+	return <QuicksignPageShell mode="ien-session" />
 }
