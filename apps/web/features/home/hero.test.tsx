@@ -1,4 +1,3 @@
-import type * as React from "react"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -9,9 +8,7 @@ vi.mock("@/features/home/components/hero-visual-stage", () => ({
 }))
 
 vi.mock("@/features/home/components/landing-notarize-button", () => ({
-	LandingNotarizeButton: ({ children }: { children?: React.ReactNode }) => (
-		<button type="button">{children}</button>
-	),
+	LandingNotarizeButton: () => <button type="button">Notarize now</button>,
 }))
 
 describe("Hero", () => {
@@ -19,17 +16,10 @@ describe("Hero", () => {
 		render(<Hero />)
 
 		expect(
-			screen.getByRole("heading", { name: /electronic notarization in the philippines/i })
+			screen.getByRole("heading", { name: /24\/7 electronic notarization/i })
 		).toBeInTheDocument()
-		expect(screen.getAllByRole("button", { name: /start notarization/i }).length).toBeGreaterThan(0)
-		expect(screen.getByRole("link", { name: /i'm a lawyer \/ enp/i })).toHaveAttribute(
-			"href",
-			"/enp-commission-application"
-		)
-		expect(screen.getAllByText(/supreme court-accredited enf/i).length).toBeGreaterThan(0)
-		expect(
-			screen.getByRole("heading", { name: /how electronic notarization works/i })
-		).toBeInTheDocument()
-		expect(screen.getByText(/submit your document/i)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /notarize now/i })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /scan qr code/i })).toHaveAttribute("href", "/login")
+		expect(screen.getByText(/supreme court accredited enf/i)).toBeInTheDocument()
 	})
 })

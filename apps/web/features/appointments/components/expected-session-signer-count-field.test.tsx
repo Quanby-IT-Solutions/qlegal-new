@@ -34,7 +34,7 @@ describe("ExpectedSessionSignerCountField", () => {
 		render(<ExpectedSessionSignerCountField value={2} onChange={onChange} audience="enp" />)
 
 		await user.click(screen.getByRole("combobox"))
-		await user.click(screen.getByRole("option", { name: "3 signers" }))
+		await user.click(await screen.findByRole("option", { name: "3 signers" }))
 
 		expect(onChange).toHaveBeenCalledWith(3)
 	})

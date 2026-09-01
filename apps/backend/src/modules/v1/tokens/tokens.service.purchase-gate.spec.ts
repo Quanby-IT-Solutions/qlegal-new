@@ -10,4 +10,11 @@ describe("TokensService firm ENP purchase gate wiring", () => {
 			/async createPurchase\([\s\S]*?await assertFirmEnpCannotSelfPurchase\(ctx\.userId\)/
 		)
 	})
+
+	it("requires first-purchase supplement acknowledgement before checkout", () => {
+		expect(source).toContain("assertAndRecordTokenPurchaseSupplementAcknowledgement")
+		expect(source).toMatch(
+			/async createPurchase\([\s\S]*?await assertAndRecordTokenPurchaseSupplementAcknowledgement\(/
+		)
+	})
 })

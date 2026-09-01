@@ -10,7 +10,7 @@ vi.mock("./attestation-template-editor-dialog", () => ({
 }))
 
 describe("AttestationTemplateReadinessCard", () => {
-	it("blocks with Set attestation text and opens the editor", async () => {
+	it("blocks with Set attestation template and opens the editor", async () => {
 		const user = userEvent.setup()
 		render(
 			<AttestationTemplateReadinessCard
@@ -30,8 +30,8 @@ describe("AttestationTemplateReadinessCard", () => {
 			/>
 		)
 
-		expect(screen.getByText("Missing attestation text")).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Set attestation text" }))
+		expect(screen.getByText("Missing attestation template")).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Set attestation template" }))
 		expect(screen.getByText("Set attestation editor")).toBeInTheDocument()
 	})
 })

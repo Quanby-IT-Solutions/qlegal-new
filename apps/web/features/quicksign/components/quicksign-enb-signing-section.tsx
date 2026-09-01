@@ -365,7 +365,7 @@ export function QuicksignEnbSigningSection({
 									onClick={() => void onCompleteNotarization()}
 									title={
 										enpTemplateMissing
-											? "Set attestation text before completing notarization"
+											? "Set attestation template before completing notarization"
 											: canStartEnbSigning
 												? undefined
 												: "Waiting for at least one principal to finish signing the document"

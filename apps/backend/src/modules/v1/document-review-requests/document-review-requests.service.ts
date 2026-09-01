@@ -59,6 +59,7 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
+import { MEETING_DOCUMENT_REQUEST_MAX_BYTES } from "../files/file-buckets"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
@@ -2215,7 +2216,7 @@ export class DocumentReviewRequestsService {
 
 	private async assertClientUploadFiles(clientUserId: string, fileIds: string[]): Promise<void> {
 		const rows = await db
-			.select({ id: fileObjects.id })
+			.select({ id: fileObjects.id, sizeBytes: fileObjects.sizeBytes })
 			.from(fileObjects)
 			.where(
 				and(
@@ -2229,6 +2230,19 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"One or more files are missing, not owned by you, or not marked as appointment attachments",
+			})
+		}
+
+		const totalBytes = rows.reduce((sum, row) => {
+			const size =
+				typeof row.sizeBytes === "number" && Number.isFinite(row.sizeBytes) && row.sizeBytes >= 0
+					? row.sizeBytes
+					: 0
+			return sum + size
+		}, 0)
+		if (totalBytes > MEETING_DOCUMENT_REQUEST_MAX_BYTES) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Total upload size cannot exceed ${Math.floor(MEETING_DOCUMENT_REQUEST_MAX_BYTES / (1024 * 1024))}MB per request`,
 			})
 		}
 	}

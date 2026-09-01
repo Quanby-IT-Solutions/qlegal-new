@@ -93,6 +93,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -125,6 +126,8 @@ describe("ApplyAsEnpButton", () => {
 		push.mockReset()
 		mutateAsync.mockReset()
 		launchHyperverge.mockReset()
+		document.cookie = "enp_onboarding_sub_org=; path=/; max-age=0"
+		document.cookie = "enp_onboarding_sub_org_locked=; path=/; max-age=0"
 	})
 
 	it("opens KYC dialog instead of bootstrapping when unverified", async () => {
@@ -155,6 +158,31 @@ describe("ApplyAsEnpButton", () => {
 
 		expect(mutateAsync).not.toHaveBeenCalled()
 		expect(screen.getByRole("heading", { name: /choose your partner group/i })).toBeTruthy()
+
+		await user.click(screen.getByRole("button", { name: /^continue$/i }))
+
+		await waitFor(() => {
+			expect(mutateAsync).toHaveBeenCalledWith({
+				role: "enp",
+				enpOnboardingSubOrgId: "suborg_quanby",
+				enpOnboardingSubOrgLocked: false,
+			})
+		})
+		expect(push).toHaveBeenCalledWith("/onboarding")
+	})
+
+	it("allows no partner group and assigns Quanby Legal by default", async () => {
+		mutateAsync.mockResolvedValue(undefined)
+		const user = userEvent.setup()
+		render(
+			<ApplyAsEnpButton profile={profile({ identityStatus: "verified" })} visibility="mobile" />
+		)
+
+		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
+
+		expect(screen.getByRole("combobox", { name: /partner group/i })).toHaveTextContent(
+			"No partner group"
+		)
 
 		await user.click(screen.getByRole("button", { name: /^continue$/i }))
 

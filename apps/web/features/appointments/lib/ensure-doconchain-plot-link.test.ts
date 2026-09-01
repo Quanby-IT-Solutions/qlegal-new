@@ -34,4 +34,12 @@ describe("ensureDoconchainPlotLinkForOpen", () => {
 		const ds = "https://demo.docusign.net/Signing/MTRedeem/v1?code=abc"
 		expect(ensureDoconchainPlotLinkForOpen(ds)).toBe(ds)
 	})
+
+	it("passes canonical and legacy DocuSign return routes through", () => {
+		const canonical = "/ien-session/docusign-return?event=signing_complete"
+		const legacy = "/quicksign/docusign-return?event=signing_complete"
+
+		expect(ensureDoconchainPlotLinkForOpen(canonical)).toBe(canonical)
+		expect(ensureDoconchainPlotLinkForOpen(legacy)).toBe(legacy)
+	})
 })
