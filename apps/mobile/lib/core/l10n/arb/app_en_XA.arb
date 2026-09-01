@@ -358,6 +358,7 @@
   "docSourceUnavailable": "«Ŵé çôûļðñ'ţ ôpéñ ţĥáţ ĵûšţ ñôŵ. Ţřÿ ôñé ôf ţĥé ôţĥéř ŵáÿš ţô áðð ÿôûř ðôçûméñţ. ng ang mga sa ay at ito para ng»",
   "docRejectUnsupported": "«Ŵé çáñ'ţ ûšé ţĥáţ ķîñð ôf fîļé. Ţřÿ á PÐF, á Ŵôřð ðôçûméñţ, ôř á pĥôţô îñšţéáð. ng ang mga sa ay at ito para ng»",
   "docRejectTooLarge": "«Ţĥáţ fîļé îš bîğğéř ţĥáñ {limit}. Ţřÿ pĥôţôğřápĥîñğ ţĥé páğéš îñšţéáð — ŵé'ļļ ķéép ţĥém šmáļļ fôř ÿôû. ng ang mga sa ay at ito para ng ang mga»",
+  "docRejectLegacyWord": "«Ţĥáţ'š áñ ôļðéř Ŵôřð fîļé (.ðôç). Ôpéñ îţ îñ Ŵôřð áñð çĥôôšé Šávé Áš, ţĥéñ pîçķ Ŵôřð Ðôçûméñţ (.ðôçx) ôř PÐF — éîţĥéř ŵîļļ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "docRejectEmpty": "«Ţĥáţ fîļé šéémš ţô bé émpţÿ. Ôpéñ îţ ţô çĥéçķ îţ šávéð přôpéřļÿ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»",
   "docCaptureTitle": "«Pĥôţôğřápĥ ÿôûř páğéš ng ang mga»",
   "docCapturePageCount": "«{count, plural, =0{Ñô páğéš ÿéţ} =1{1 páğé} other{{count} páğéš}} ng ang mga sa»",

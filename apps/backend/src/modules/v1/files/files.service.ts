@@ -1,12 +1,19 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
+
+import { convertDocxBufferToPdfWithPdfLib } from "@/modules/v1/legal-templates/docx-buffer-to-pdf"
+
+/** The only Word format anything in this stack reads. Legacy `.doc` is a different
+ * binary format that `mammoth` cannot open, and no client accepts it. */
+const DOCX_MIME =
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 import {
 	appointmentDocuments,
@@ -271,10 +278,56 @@ export class FilesService {
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
-			file: args.file,
+			file: await this.asPdfIfWord(args.file),
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * Converts a Word document to PDF before it is stored (`WN-172`).
+	 *
+	 * **Parity, in the one place both clients pass through.** The browser already does this
+	 * — `apps/web/features/appointments/lib/convert-file-to-pdf.ts`, "runs in the browser so
+	 * the API only receives application/pdf" — and the mobile app does not, so the same
+	 * document arrived as a PDF from one client and a `.docx` from the other. For a
+	 * notarisation product the stored artefact's type is not cosmetic.
+	 *
+	 * Doing it here rather than in each client fixes both at once and cannot drift again:
+	 * the single-shot route and the resumable route's `complete()` both land in
+	 * `uploadOpenDocumentForClient`, and nothing else calls it.
+	 *
+	 * **Images are deliberately left alone.** The browser converts JPEG and PNG too, but it
+	 * never receives HEIC — mobile's camera does, and `pdf-lib` cannot embed it. Converting
+	 * only the formats that convert would leave iOS captures as the one unconverted case,
+	 * which is a worse rule than converting none of them. Images need a decoder decision of
+	 * their own; recorded rather than half-done.
+	 *
+	 * **A failed conversion stores the original.** The user's document reaching the notary
+	 * as a `.docx` — which the bucket accepts — is a better outcome than a refused upload
+	 * of a file that is perfectly valid.
+	 */
+	private async asPdfIfWord(file: Express.Multer.File): Promise<Express.Multer.File> {
+		if (file.mimetype !== DOCX_MIME) return file
+
+		try {
+			const docx = await readFile(file.path)
+			const { buffer } = await convertDocxBufferToPdfWithPdfLib(docx)
+			const tmpPath = join(os.tmpdir(), `converted-${randomUUID()}.pdf`)
+			await writeFile(tmpPath, buffer)
+			// `uploadMultipart` unlinks the path it is given, so the original is removed here
+			// or it would be left behind in the temp directory on every Word upload.
+			await unlink(file.path).catch(() => undefined)
+			return {
+				...file,
+				path: tmpPath,
+				mimetype: "application/pdf",
+				size: buffer.length,
+				originalname: file.originalname.replace(/\.docx$/i, "") + ".pdf",
+			} as Express.Multer.File
+		} catch {
+			return file
+		}
 	}
 
 	/**

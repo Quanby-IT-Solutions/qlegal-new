@@ -63,6 +63,7 @@ class AddDocumentScreen extends StatelessWidget {
   ) => switch (rejection) {
     null => null,
     UploadRejection.unsupportedType => l10n.docRejectUnsupported,
+    UploadRejection.legacyWordDocument => l10n.docRejectLegacyWord,
     UploadRejection.empty => l10n.docRejectEmpty,
     UploadRejection.tooLarge =>
       constraints.maxBytes == null

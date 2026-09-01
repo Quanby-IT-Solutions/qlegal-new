@@ -153,6 +153,20 @@ void main() {
       expect(find.textContaining('up to 25'), findsOneWidget);
     });
 
+    test('a legacy .doc is refused, and by its own name', () {
+      // Still refused — `assertMimeAllowedForBucket` does not accept it for
+      // `qlegal-documents`, and neither does the browser client. What changed is the
+      // *reason*: the general refusal advises trying a Word document, which is what a user
+      // choosing a `.doc` has just done (`WN-172`).
+      expect(
+        const UploadConstraints.undecided().reject(
+          mimeType: 'application/msword',
+          sizeBytes: 1024,
+        ),
+        UploadRejection.legacyWordDocument,
+      );
+    });
+
     test('the accepted types are the server\'s own list', () {
       const UploadConstraints constraints = UploadConstraints.undecided();
       for (final String accepted in <String>[
@@ -172,14 +186,12 @@ void main() {
         'text/plain',
         'application/zip',
         'video/mp4',
-        'application/msword',
       ]) {
         expect(
           constraints.reject(mimeType: refused, sizeBytes: 1024),
           UploadRejection.unsupportedType,
           reason:
-              '$refused: transcribed from assertMimeAllowedForBucket for qlegal-documents '
-              '— the old .doc format is genuinely not accepted',
+              '$refused: transcribed from assertMimeAllowedForBucket for qlegal-documents',
         );
       }
     });

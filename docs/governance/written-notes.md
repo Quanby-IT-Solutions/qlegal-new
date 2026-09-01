@@ -7787,3 +7787,48 @@ repeated stack traces were one cause, not many.
 as a production schema change; the statements were handed to the Client to run instead. A
 development session should not be the thing that alters a production schema, even when the
 change is additive and the intent is right.
+
+## WN-172 — The same document was a PDF from the browser and a `.docx` from the phone
+
+Reported as "we can't use that kind of file" on a `.doc`. Two separate things were behind it,
+and only one was the file.
+
+**The refusal was right, and its wording was not.** `assertMimeAllowedForBucket` accepts
+`application/pdf`, the **DOCX** mime and `image/*` for `qlegal-documents` — legacy `.doc` is
+an OLE compound binary that `mammoth` cannot open, and the browser client rejects it too. So
+the client was matching the server exactly. But the sentence it showed was *"Try a PDF, a
+Word document, or a photo instead"*, read by someone who had just chosen a Word document.
+`.doc` now has its own `UploadRejection` and its own advice: save it again as `.docx` or PDF.
+A refusal that gives wrong advice is worse than one that gives none.
+
+**The real finding was underneath it.**
+`apps/web/features/appointments/lib/convert-file-to-pdf.ts` converts Word and images **in
+the browser**, "so the API only receives application/pdf". The mobile client sends what it
+was given. Nothing errored, because the bucket accepts both — so the same document was
+stored as a PDF from one client and a `.docx` from the other, and for a notarisation product
+the stored artefact's type is not cosmetic. It was invisible until someone compared what was
+in the bucket.
+
+**Converted server-side, in the one place both clients pass through.** The single-shot route
+and the resumable route's `complete()` both land in `uploadOpenDocumentForClient`, and
+nothing else calls it — so one conversion covers both clients and cannot drift again. It
+reuses `convertDocxBufferToPdfWithPdfLib`, which `legal-templates` already ships and whose
+own comment says it is the "same approach as browser meeting-document uploads". Fixing it in
+the mobile client instead would have meant writing a DOCX parser in Dart to solve a problem
+the backend had already solved.
+
+**Images are deliberately left alone, and that is a decision rather than an omission.** The
+browser converts JPEG and PNG — but it never receives HEIC, and mobile's camera produces it.
+`pdf-lib` cannot embed HEIC, so converting only the formats that convert would leave iOS
+captures as the single unconverted case: a worse rule than converting none. Images need a
+decoder decision of their own.
+
+**A failed conversion stores the original.** The document reaching the notary as a `.docx`,
+which the bucket accepts, beats refusing a file that is perfectly valid.
+
+**The temp file is unlinked explicitly**, because `uploadMultipart` unlinks the path it is
+handed — after conversion that is the PDF, so the source would otherwise accumulate in the
+temp directory on every Word upload.
+
+Proved by breaking it: removing the conversion call fails one test and only one. The whole
+files module is green at 50 tests, and the mobile chain at 24/24.

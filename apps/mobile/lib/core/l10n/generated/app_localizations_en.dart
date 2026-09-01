@@ -1228,6 +1228,10 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docRejectLegacyWord =>
+      'That\'s an older Word file (.doc). Open it in Word and choose Save As, then pick Word Document (.docx) or PDF — either will work.';
+
+  @override
   String get docRejectEmpty =>
       'That file seems to be empty. Open it to check it saved properly, then try again.';
 
@@ -4334,6 +4338,10 @@ class AppL10nEnXa extends AppL10nEn {
   String docRejectTooLarge(String limit) {
     return '«Ţĥáţ fîļé îš bîğğéř ţĥáñ $limit. Ţřÿ pĥôţôğřápĥîñğ ţĥé páğéš îñšţéáð — ŵé\'ļļ ķéép ţĥém šmáļļ fôř ÿôû. ng ang mga sa ay at ito para ng ang mga»';
   }
+
+  @override
+  String get docRejectLegacyWord =>
+      '«Ţĥáţ\'š áñ ôļðéř Ŵôřð fîļé (.ðôç). Ôpéñ îţ îñ Ŵôřð áñð çĥôôšé Šávé Áš, ţĥéñ pîçķ Ŵôřð Ðôçûméñţ (.ðôçx) ôř PÐF — éîţĥéř ŵîļļ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get docRejectEmpty =>

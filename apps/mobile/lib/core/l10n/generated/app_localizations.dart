@@ -2238,6 +2238,12 @@ abstract class AppL10n {
   /// **'That file is bigger than {limit}. Try photographing the pages instead — we\'ll keep them small for you.'**
   String docRejectTooLarge(String limit);
 
+  /// DOC-1 / FR-DOC-03 — a legacy .doc. The general refusal tells the user to try a Word document, which is what they just did; this names the one action that works.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s an older Word file (.doc). Open it in Word and choose Save As, then pick Word Document (.docx) or PDF — either will work.'**
+  String get docRejectLegacyWord;
+
   /// DOC-1 / FR-DOC-03 — its own message: a 0-byte scan is not a size problem, and telling the user to find a smaller file sends them to fix the wrong thing.
   ///
   /// In en, this message translates to:

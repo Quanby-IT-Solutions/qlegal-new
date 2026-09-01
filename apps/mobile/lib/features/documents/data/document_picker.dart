@@ -137,6 +137,7 @@ class PlatformDocumentPicker implements DocumentPicker {
     final String ext = dot == -1 ? '' : path.substring(dot + 1).toLowerCase();
     return switch (ext) {
       'pdf' => 'application/pdf',
+      'doc' => 'application/msword',
       'docx' =>
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'jpg' || 'jpeg' => 'image/jpeg',

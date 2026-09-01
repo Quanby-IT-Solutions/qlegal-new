@@ -1668,6 +1668,9 @@
     "placeholders": { "limit": { "type": "String", "example": "25 MB" } }
   },
 
+  "docRejectLegacyWord": "That's an older Word file (.doc). Open it in Word and choose Save As, then pick Word Document (.docx) or PDF — either will work.",
+  "@docRejectLegacyWord": { "description": "DOC-1 / FR-DOC-03 — a legacy .doc. The general refusal tells the user to try a Word document, which is what they just did; this names the one action that works." },
+
   "docRejectEmpty": "That file seems to be empty. Open it to check it saved properly, then try again.",
   "@docRejectEmpty": { "description": "DOC-1 / FR-DOC-03 — its own message: a 0-byte scan is not a size problem, and telling the user to find a smaller file sends them to fix the wrong thing." },
 

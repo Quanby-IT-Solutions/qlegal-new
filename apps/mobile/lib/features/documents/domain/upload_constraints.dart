@@ -6,6 +6,15 @@ enum UploadRejection {
   /// Larger than the limit.
   tooLarge,
 
+  /// A legacy `.doc`, which is not the same format as `.docx`.
+  ///
+  /// **Its own reason, because the general refusal gives wrong advice.** "Try a PDF, a Word
+  /// document, or a photo instead" is what a user who just chose a Word document reads as
+  /// nonsense. `.doc` is an OLE compound binary that nothing in this stack can open —
+  /// `mammoth` reads `.docx` only, and the browser client rejects it too — so the useful
+  /// sentence names the one action that works: save it again as `.docx` or PDF.
+  legacyWordDocument,
+
   /// Zero bytes — a failed export, or a file the picker could not read.
   ///
   /// Its own reason because "0 bytes" is not "too large" and telling the user to try a
@@ -47,6 +56,9 @@ class UploadConstraints {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   };
 
+  /// Word 97–2003. Named so it can be refused with advice rather than a shrug.
+  static const String legacyWordType = 'application/msword';
+
   /// Any `image/*`, per `isImageMime`.
   static const String imagePrefix = 'image/';
 
@@ -62,7 +74,13 @@ class UploadConstraints {
   /// 0-byte PDF is not helped by being told PDFs are fine.
   UploadRejection? reject({required String mimeType, required int sizeBytes}) {
     if (sizeBytes <= 0) return UploadRejection.empty;
-    if (!acceptsType(mimeType)) return UploadRejection.unsupportedType;
+    if (!acceptsType(mimeType)) {
+      // Checked before the general refusal: a `.doc` is unsupported *and* has advice of its
+      // own, and the specific sentence is the useful one.
+      return mimeType.trim().toLowerCase() == legacyWordType
+          ? UploadRejection.legacyWordDocument
+          : UploadRejection.unsupportedType;
+    }
     final int? limit = maxBytes;
     if (limit != null && sizeBytes > limit) return UploadRejection.tooLarge;
     return null;
