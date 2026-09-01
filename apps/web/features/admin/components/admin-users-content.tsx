@@ -738,18 +738,21 @@ function CertificateIssuanceChart({
 }: {
 	data: Array<{ date: string; label: string; count: number }>
 }) {
+	const [hoveredDate, setHoveredDate] = React.useState<string | null>(null)
 	const max = Math.max(1, ...data.map(day => day.count))
 	const points = data.map((day, index) => {
 		const x = data.length <= 1 ? 320 : 40 + (index / (data.length - 1)) * 560
 		const y = 105 - (day.count / max) * 70
 		return { ...day, x, y }
 	})
+	const hoveredPoint = points.find(point => point.date === hoveredDate)
 	const path = points
 		.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
 		.join(" ")
+	const peopleLabel = (count: number) => `${count} ${count === 1 ? "person" : "people"}`
 
 	return (
-		<div className="h-48">
+		<div className="relative h-48" onPointerLeave={() => setHoveredDate(null)}>
 			<svg
 				viewBox="0 0 640 180"
 				className="h-full w-full"
@@ -764,28 +767,6 @@ function CertificateIssuanceChart({
 				<text x="14" y="109" className="fill-muted-foreground text-[10px]">
 					0
 				</text>
-				{points.map(point => (
-					<g key={point.date}>
-						<line
-							x1={point.x}
-							y1="28"
-							x2={point.x}
-							y2="112"
-							className="stroke-border/60"
-							strokeWidth="1"
-							strokeDasharray="4 4"
-						/>
-						<circle cx={point.x} cy={point.y} r="4" className="fill-primary" />
-						<text
-							x={point.x}
-							y="136"
-							textAnchor="middle"
-							className="fill-muted-foreground text-[10px]"
-						>
-							{point.label}
-						</text>
-					</g>
-				))}
 				{points.length > 0 ? (
 					<path
 						d={path}
@@ -795,11 +776,66 @@ function CertificateIssuanceChart({
 						strokeLinecap="round"
 					/>
 				) : null}
+				{points.map(point => {
+					const isHovered = hoveredDate === point.date
+					return (
+						<g
+							key={point.date}
+							tabIndex={0}
+							className="cursor-pointer outline-none"
+							onPointerEnter={() => setHoveredDate(point.date)}
+							onFocus={() => setHoveredDate(point.date)}
+							onBlur={() => setHoveredDate(null)}
+							aria-label={`${point.label}: ${peopleLabel(point.count)}`}
+						>
+							<line
+								x1={point.x}
+								y1="28"
+								x2={point.x}
+								y2="112"
+								className="stroke-border/60"
+								strokeWidth="1"
+								strokeDasharray="4 4"
+							/>
+							<circle cx={point.x} cy={point.y} r="16" className="fill-transparent" />
+							<circle
+								cx={point.x}
+								cy={point.y}
+								r={isHovered ? "5.5" : "4"}
+								className="fill-primary transition-all"
+							/>
+							<text
+								x={point.x}
+								y="136"
+								textAnchor="middle"
+								className="fill-muted-foreground text-[10px]"
+							>
+								{point.label}
+							</text>
+							<title>{`${point.label}: ${peopleLabel(point.count)}`}</title>
+						</g>
+					)
+				})}
 				<circle cx="280" cy="162" r="4" className="fill-primary" />
 				<text x="292" y="166" className="fill-muted-foreground text-[11px]">
 					Certificates Issued
 				</text>
 			</svg>
+			{hoveredPoint ? (
+				<div
+					className="bg-popover text-popover-foreground border-border pointer-events-none absolute z-10 rounded-lg border px-3 py-2 text-xs shadow-lg"
+					style={{
+						left: `${(hoveredPoint.x / 640) * 100}%`,
+						top: `${((hoveredPoint.y - 10) / 180) * 100}%`,
+						transform: "translate(-50%, -100%)",
+					}}
+				>
+					<p className="font-medium">{hoveredPoint.label}</p>
+					<p className="text-muted-foreground tabular-nums">
+						{peopleLabel(hoveredPoint.count)} issued
+					</p>
+				</div>
+			) : null}
 		</div>
 	)
 }
