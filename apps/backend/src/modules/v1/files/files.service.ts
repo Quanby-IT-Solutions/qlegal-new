@@ -8,12 +8,18 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
-import { convertDocxBufferToPdfWithPdfLib } from "@/modules/v1/legal-templates/docx-buffer-to-pdf"
+/**
+ * The Word formats LibreOffice converts. `.doc` is here and `.docx` is not enough: the
+ * legacy format is what clients actually arrive with, and it is the one `mammoth` — and so
+ * the browser's own converter — cannot read at all (`WN-173`).
+ */
+const WORD_MIMES = new Set<string>([
+	"application/msword",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+])
 
-/** The only Word format anything in this stack reads. Legacy `.doc` is a different
- * binary format that `mammoth` cannot open, and no client accepts it. */
-const DOCX_MIME =
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+/** A conversion that has not answered by now is not going to save this upload. */
+const CONVERT_TIMEOUT_MS = 30_000
 
 import {
 	appointmentDocuments,
@@ -285,45 +291,72 @@ export class FilesService {
 	}
 
 	/**
-	 * Converts a Word document to PDF before it is stored (`WN-172`).
+	 * Converts a Word document to PDF before it is stored (`WN-172`, `WN-173`).
 	 *
-	 * **Parity, in the one place both clients pass through.** The browser already does this
-	 * — `apps/web/features/appointments/lib/convert-file-to-pdf.ts`, "runs in the browser so
-	 * the API only receives application/pdf" — and the mobile app does not, so the same
-	 * document arrived as a PDF from one client and a `.docx` from the other. For a
-	 * notarisation product the stored artefact's type is not cosmetic.
+	 * **Parity, in the one place both clients pass through.** The browser converts before
+	 * uploading — `apps/web/features/appointments/lib/convert-file-to-pdf.ts` — and the
+	 * mobile client sends what it was given, so the same document was stored as a PDF from
+	 * one client and a `.docx` from the other. The single-shot route and the resumable
+	 * route's `complete()` both land here and nothing else calls this method, so one
+	 * conversion covers both clients and cannot drift apart again.
 	 *
-	 * Doing it here rather than in each client fixes both at once and cannot drift again:
-	 * the single-shot route and the resumable route's `complete()` both land in
-	 * `uploadOpenDocumentForClient`, and nothing else calls it.
+	 * **LibreOffice, not a text extractor, and that is the whole point** (`WN-173`). The
+	 * first attempt reused `convertDocxBufferToPdfWithPdfLib`, which is
+	 * `mammoth.extractRawText` redrawn as plain Times Roman: it discards bold, headings,
+	 * tables, images, signature blocks and every scrap of layout. For a notarisation product
+	 * that is not a conversion, it is a summary — a deed rendered as unformatted text is not
+	 * the deed. LibreOffice renders the document as written, and reads the legacy `.doc`
+	 * that `mammoth` cannot open, which is the format clients actually arrive with.
 	 *
-	 * **Images are deliberately left alone.** The browser converts JPEG and PNG too, but it
-	 * never receives HEIC — mobile's camera does, and `pdf-lib` cannot embed it. Converting
-	 * only the formats that convert would leave iOS captures as the one unconverted case,
-	 * which is a worse rule than converting none of them. Images need a decoder decision of
-	 * their own; recorded rather than half-done.
+	 * **Unconfigured means store the original, never flatten it.** Without a converter the
+	 * file is passed through untouched and the bucket rules decide: `.docx` is accepted,
+	 * `.doc` is refused with advice. Both are honest. A lossy fallback would be the worst of
+	 * the three, because it succeeds.
 	 *
-	 * **A failed conversion stores the original.** The user's document reaching the notary
-	 * as a `.docx` — which the bucket accepts — is a better outcome than a refused upload
-	 * of a file that is perfectly valid.
+	 * **A failed conversion also stores the original.** A document reaching the notary as a
+	 * `.docx` beats refusing a file that is perfectly valid — and if it is a `.doc`, the
+	 * bucket refuses it with the same advice the client already gives.
 	 */
 	private async asPdfIfWord(file: Express.Multer.File): Promise<Express.Multer.File> {
-		if (file.mimetype !== DOCX_MIME) return file
+		if (!WORD_MIMES.has(file.mimetype)) return file
+
+		// **Read from `process.env`, not from `env`** — and that is not laziness. The
+		// validated config is `@t3-oss/env-core`, which ships ESM only; importing it here
+		// pulls it into this module's chain and Jest cannot parse it, taking
+		// `files.service.spec` down with it. The schema in `env.config.ts` still declares
+		// and validates this variable at boot, so a malformed URL fails fast; this is the
+		// same value, read where a unit test can still reach the file.
+		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) return file
 
 		try {
-			const docx = await readFile(file.path)
-			const { buffer } = await convertDocxBufferToPdfWithPdfLib(docx)
+			const source = await readFile(file.path)
+			const form = new FormData()
+			form.append(
+				"files",
+				new Blob([new Uint8Array(source)], { type: file.mimetype }),
+				file.originalname
+			)
+			const response = await fetch(
+				`${converter.replace(/\/$/, "")}/forms/libreoffice/convert`,
+				{ method: "POST", body: form, signal: AbortSignal.timeout(CONVERT_TIMEOUT_MS) }
+			)
+			if (!response.ok) throw new Error(`converter answered ${response.status}`)
+
+			const pdf = Buffer.from(await response.arrayBuffer())
+			if (pdf.length === 0) throw new Error("converter returned an empty document")
+
 			const tmpPath = join(os.tmpdir(), `converted-${randomUUID()}.pdf`)
-			await writeFile(tmpPath, buffer)
-			// `uploadMultipart` unlinks the path it is given, so the original is removed here
-			// or it would be left behind in the temp directory on every Word upload.
+			await writeFile(tmpPath, pdf)
+			// `uploadMultipart` unlinks the path it is given, which is now the PDF — so the
+			// source is removed here or it accumulates in the temp directory.
 			await unlink(file.path).catch(() => undefined)
 			return {
 				...file,
 				path: tmpPath,
 				mimetype: "application/pdf",
-				size: buffer.length,
-				originalname: file.originalname.replace(/\.docx$/i, "") + ".pdf",
+				size: pdf.length,
+				originalname: file.originalname.replace(/\.docx?$/i, "") + ".pdf",
 			} as Express.Multer.File
 		} catch {
 			return file

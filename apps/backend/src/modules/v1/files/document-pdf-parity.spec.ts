@@ -38,17 +38,41 @@ describe("WIR-12 — a Word document is stored as a PDF, whichever client sent i
 	})
 
 	describe("what is converted, and what is deliberately not", () => {
-		it("only the DOCX mime is converted", () => {
-			expect(service).toContain("if (file.mimetype !== DOCX_MIME) return file")
+		it("both Word formats are converted, including the legacy .doc", () => {
+			// The legacy format is the one clients actually arrive with, and the one
+			// mammoth — and so the browser's own converter — cannot read at all.
+			expect(service).toContain('"application/msword"')
 			expect(service).toContain(
 				'"application/vnd.openxmlformats-officedocument.wordprocessingml.document"'
 			)
+			expect(service).toContain("if (!WORD_MIMES.has(file.mimetype)) return file")
 		})
 
-		it("images are left alone, because HEIC cannot be embedded", () => {
-			// The browser converts JPEG and PNG, but never receives HEIC. Mobile's camera
-			// produces it and pdf-lib cannot embed it, so converting only the formats that
-			// convert would leave iOS captures as the single unconverted case.
+		it("conversion is LibreOffice, never a text extractor", () => {
+			// mammoth.extractRawText redrawn as plain Times Roman discards bold, tables,
+			// images, signature blocks and layout. For a notarisation product that is a
+			// summary, not a conversion — and it is worse than not converting, because it
+			// succeeds (`WN-173`).
+			expect(service).toContain("/forms/libreoffice/convert")
+			// The *import*, not the word: the doc comment names the rejected approach on
+			// purpose, so that a later reader knows it was tried and why it was wrong.
+			expect(service).not.toContain(
+				'from "@/modules/v1/legal-templates/docx-buffer-to-pdf"'
+			)
+		})
+
+		it("no converter means the original is stored, not a flattened one", () => {
+			expect(service).toContain("if (!converter) return file")
+		})
+
+		it("the wait for a conversion is bounded", () => {
+			expect(service).toContain("AbortSignal.timeout(CONVERT_TIMEOUT_MS)")
+		})
+
+		it("images are left alone", () => {
+			// A photographed page is already what the user framed; re-wrapping it in a PDF
+			// changes nothing a notary reads. The formats that need conversion are the ones
+			// that are not images.
 			expect(service).not.toContain("isImageMime(file.mimetype)")
 			expect(buckets).toContain("isImageMime")
 		})

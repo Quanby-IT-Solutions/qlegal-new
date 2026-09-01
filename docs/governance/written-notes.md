@@ -7832,3 +7832,55 @@ temp directory on every Word upload.
 
 Proved by breaking it: removing the conversion call fails one test and only one. The whole
 files module is green at 50 tests, and the mobile chain at 24/24.
+
+## WN-173 — A conversion that succeeded and should not have
+
+`WN-172` gave mobile the same DOCX→PDF conversion the browser does, and called it parity.
+The Client asked why `.doc` could not simply be converted too. Answering it properly meant
+reading what the converter does, which I had not:
+
+```ts
+const extracted = await mammoth.extractRawText({ buffer: docxBuffer })
+page.drawText(line, { size: 11, font: TimesRoman, ... })
+```
+
+**It is a text extractor.** Bold, headings, tables, images, signature blocks, page layout —
+all discarded, and the result redrawn as unformatted 11pt Times Roman. The browser's
+converter is byte-for-byte the same approach. So `WN-172` did achieve parity: both clients
+flattened legal documents identically.
+
+For a notarisation product that is not a conversion, it is a summary. **A deed rendered as
+plain text is not the deed.** And it is worse than not converting at all, because it
+*succeeds* — nothing errors, the PDF looks like a real artefact, and the loss is invisible
+until someone opens the stored file next to the original. I shipped that to staging before
+understanding it; the Client's question is the only reason it was caught within the day.
+
+**Replaced with LibreOffice, via Gotenberg as a sidecar.** The same pattern the stack already
+uses for ClamAV, and for the same reason: the backend image is `node:22-alpine`, and
+LibreOffice would take it past a gigabyte. It renders the document as written, and it reads
+the legacy `.doc` that `mammoth` cannot open — which was the Client's original question, and
+which falls out of doing this correctly rather than needing its own solution.
+
+**Unconfigured means store the original, and there is deliberately no middle option.**
+Without `DOCUMENT_CONVERTER_URL` the file passes through untouched: `.docx` is accepted by the
+bucket, `.doc` is refused with the advice `WN-172` added. Both are honest. A text-only
+fallback would be the worst of the three precisely because it does not fail.
+
+**The converter is reachable only from inside the compose network** — no published ports. It
+accepts arbitrary documents and renders them, which is not a service to expose.
+
+**`process.env` rather than the validated `env`, and that is a real constraint.**
+`@t3-oss/env-core` ships ESM only; importing it into `files.service.ts` pulls it into the
+module chain and Jest cannot parse it, taking `files.service.spec` down. Caught by running
+the suite, not by reading. The schema still declares and validates the variable at boot, so a
+malformed URL fails fast; the service reads the same value where a unit test can still reach
+it.
+
+**One coupling recorded rather than solved.** The mobile client refuses `.doc` before the
+picker returns, and cannot know whether the server it is talking to has a converter. So
+`.doc` stays refused on the client until someone confirms Gotenberg is deployed in that
+environment and lifts it deliberately. Letting it through blindly would trade a clear
+client-side sentence for a server error in the environments without a converter.
+
+Proved by breaking it: removing the no-converter guard fails one test, dropping the legacy
+mime fails one. 53 tests green in the files module, 111 across the affected modules.

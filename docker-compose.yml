@@ -27,6 +27,34 @@ services:
     networks:
       - app-network
   # ----------------------------------------------------------
+  # Gotenberg — LibreOffice document conversion (WN-173)
+  #
+  # A sidecar for the same reason ClamAV is one: the backend image is node:22-alpine and
+  # LibreOffice would take it past a gigabyte. Converts .doc, .docx, .odt and .rtf to PDF
+  # faithfully — tables, images, signature blocks and layout preserved — which a text
+  # extractor cannot do, and reads the legacy .doc that mammoth cannot open at all.
+  #
+  # The backend uses it only when DOCUMENT_CONVERTER_URL is set. Unset, the original file
+  # is stored unchanged; there is deliberately no lossy fallback.
+  # ----------------------------------------------------------
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: turbo-template-gotenberg
+    expose:
+      - "3000"
+    # No inbound route from outside the compose network: it accepts arbitrary documents and
+    # renders them, so it is reachable by the backend and nothing else.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  # ----------------------------------------------------------
   # Redis (optional shared store for multi-instance backends)
   # ----------------------------------------------------------
   redis:
@@ -95,6 +123,7 @@ services:
     env_file:
       - apps/backend/.env
     environment:
+      - DOCUMENT_CONVERTER_URL=http://gotenberg:3000
       # Server Configuration
       - NODE_ENV=production
       - PORT=3000
