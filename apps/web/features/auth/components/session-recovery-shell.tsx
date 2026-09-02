@@ -18,12 +18,20 @@ const RECOVERY_MAX_FAILURES = 12
  *
  * If the session never comes back (or returns no user), clear stale cookies and
  * send the user to login instead of refetching forever.
+ *
+ * Children are rendered only after mount and a confirmed session so SSR/hydration
+ * does not paint the full app shell underneath the recovery banner.
  */
 export function SessionRecoveryShell({ children }: { children: React.ReactNode }) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const queryClient = useQueryClient()
 	const redirectedRef = React.useRef(false)
+	const [mounted, setMounted] = React.useState(false)
+
+	React.useEffect(() => {
+		setMounted(true)
+	}, [])
 
 	const sessionQ = useQuery({
 		...sessionOptions,
@@ -41,6 +49,8 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 	})
 
 	const loginHref = pathname.startsWith("/admin") ? "/admin/signin" : "/login"
+	const sessionReady = Boolean(sessionQ.data?.user)
+	const showChildren = mounted && sessionReady
 
 	React.useEffect(() => {
 		if (sessionQ.data?.user) {
@@ -94,7 +104,11 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 					</span>
 				</div>
 			</div>
-			<main className="flex flex-1 flex-col opacity-60">{children}</main>
+			{showChildren ? (
+				<main className="flex flex-1 flex-col">{children}</main>
+			) : (
+				<main className="flex flex-1 flex-col" aria-busy="true" aria-label="Reconnecting session" />
+			)}
 		</div>
 	)
 }

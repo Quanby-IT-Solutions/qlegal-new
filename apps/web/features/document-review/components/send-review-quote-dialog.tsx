@@ -11,12 +11,13 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	migrateSessionSignerRolesToSigningMode,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
-	validateSessionSignerRoles,
+	validateSessionSignerRolesForSigningMode,
 	type DocumentReviewRequest,
 	type SessionSignerRole,
 	type SigningMode,
@@ -187,7 +188,10 @@ export function SendReviewQuoteDialog({
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
-			const roleError = validateSessionSignerRoles(line.sessionSignerRoles)
+			const roleError = validateSessionSignerRolesForSigningMode(
+				line.sessionSignerRoles,
+				line.signingMode
+			)
 			if (roleError) {
 				toast.error(`${line.label}: ${roleError}`)
 				return
@@ -261,6 +265,7 @@ export function SendReviewQuoteDialog({
 						lines.map(line => ({
 							expectedSessionSignerCount: line.sessionSignerRoles.length,
 							sessionSignerRoles: line.sessionSignerRoles,
+							signingMode: line.signingMode,
 						}))
 					)
 				: defaultSessionSignerRoles(draftSessionSignerCount),
@@ -456,13 +461,20 @@ export function SendReviewQuoteDialog({
 															idPrefix={`rq-signing-${line.fileObjectId}`}
 															value={line.signingMode}
 															onChange={signingMode =>
-																patchLine(line.fileObjectId, { signingMode })
+																patchLine(line.fileObjectId, {
+																	signingMode,
+																	sessionSignerRoles: migrateSessionSignerRolesToSigningMode(
+																		line.sessionSignerRoles,
+																		signingMode
+																	),
+																})
 															}
 															disabled={sendQuote.isPending}
 														/>
 														<SessionSignerRolesField
 															id={`rq-signers-${line.fileObjectId}`}
 															value={line.sessionSignerRoles}
+															signingMode={line.signingMode}
 															onChange={sessionSignerRoles =>
 																patchLine(line.fileObjectId, { sessionSignerRoles })
 															}

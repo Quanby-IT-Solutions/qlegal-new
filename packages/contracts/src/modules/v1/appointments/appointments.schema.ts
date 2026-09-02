@@ -14,6 +14,7 @@ import {
 	PaginationInputSchema,
 	SessionSignerRolesSchema,
 	TimestampFields,
+	validateSessionSignerRolesForSigningMode,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
 
@@ -460,22 +461,48 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
-export const BookingQuoteLineItemSchema = z.object({
-	fileObjectId: z.string().min(1),
-	notarizationType: AppointmentNotarizationTypeEnum,
-	feePhp: z.number().int().positive(),
-	enpDocumentTypeId: z.string().min(1).optional(),
-	/** ENP sets per document: live = unsigned, pre_signed = signed. */
-	signingMode: SigningModeEnum.optional(),
-	/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
-	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
-	/** ENP sets the role for each expected session signer. */
-	sessionSignerRoles: SessionSignerRolesSchema.optional(),
-	/** Free-text instrument name when ENP classifies without a catalog entry. */
-	documentType: z.string().min(1).max(255).optional(),
-	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
-	edstCount: EdstCountSchema.optional().default(0),
-})
+export const BookingQuoteLineItemSchema = z
+	.object({
+		fileObjectId: z.string().min(1),
+		notarizationType: AppointmentNotarizationTypeEnum,
+		feePhp: z.number().int().positive(),
+		enpDocumentTypeId: z.string().min(1).optional(),
+		/** ENP sets per document: live = unsigned, pre_signed = signed. */
+		signingMode: SigningModeEnum.optional(),
+		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+		/** ENP sets the role for each expected session signer. */
+		sessionSignerRoles: SessionSignerRolesSchema.optional(),
+		/** Free-text instrument name when ENP classifies without a catalog entry. */
+		documentType: z.string().min(1).max(255).optional(),
+		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+		edstCount: EdstCountSchema.optional().default(0),
+	})
+	.superRefine((data, ctx) => {
+		const signingMode = data.signingMode ?? "live"
+		const roles = data.sessionSignerRoles
+		if (!roles) return
+
+		const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
+		if (roleError) {
+			ctx.addIssue({
+				code: "custom",
+				message: roleError,
+				path: ["sessionSignerRoles"],
+			})
+		}
+
+		if (
+			data.expectedSessionSignerCount !== undefined &&
+			data.expectedSessionSignerCount !== roles.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "expectedSessionSignerCount must match sessionSignerRoles length",
+				path: ["expectedSessionSignerCount"],
+			})
+		}
+	})
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),

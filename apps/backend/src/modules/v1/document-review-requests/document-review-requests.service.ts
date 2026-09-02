@@ -3,13 +3,14 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	normalizeEdstCount,
-	normalizeSessionSignerRoles,
+	normalizeSessionSignerRolesForSigningMode,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
-	validateSessionSignerRoles,
+	validateSessionSignerRolesForSigningMode,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
 	type AdvanceDocumentReviewQuicksignResponse,
@@ -92,19 +93,30 @@ function deriveReviewSigningModeFromQuoteLineItems(
 	return lineItems.some(item => item.signingMode === "pre_signed") ? "pre_signed" : "live"
 }
 
-function normalizeQuoteLineSignerCount(value: number | undefined): number {
+function normalizeQuoteLineSignerCount(
+	value: number | undefined,
+	signingMode: "live" | "pre_signed" = "live"
+): number {
+	if (signingMode === "pre_signed") {
+		return clampPreSignedSessionSignerCount(value)
+	}
 	const parsed = Math.floor(Number(value) || 2)
 	return Math.min(10, Math.max(2, parsed))
 }
 
 function deriveReviewSignerCountFromQuoteLineItems(
-	lineItems: { expectedSessionSignerCount?: number; sessionSignerRoles?: string[] }[]
+	lineItems: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: string[]
+		signingMode?: "live" | "pre_signed"
+	}[]
 ): number {
 	if (!lineItems.length) return 2
 	return Math.max(
 		...lineItems.map(item =>
 			normalizeQuoteLineSignerCount(
-				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount
+				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount,
+				item.signingMode === "pre_signed" ? "pre_signed" : "live"
 			)
 		)
 	)
@@ -570,10 +582,15 @@ export class DocumentReviewRequestsService {
 			const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
 			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
 			const lineSignerCount = normalizeQuoteLineSignerCount(
-				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount
+				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount,
+				lineSigningMode
 			)
-			const lineSignerRoles = normalizeSessionSignerRoles(item.sessionSignerRoles, lineSignerCount)
-			const roleError = validateSessionSignerRoles(lineSignerRoles)
+			const lineSignerRoles = normalizeSessionSignerRolesForSigningMode(
+				item.sessionSignerRoles,
+				lineSigningMode,
+				lineSignerCount
+			)
+			const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
 			if (roleError) {
 				throw new ORPCError("BAD_REQUEST", { message: roleError })
 			}

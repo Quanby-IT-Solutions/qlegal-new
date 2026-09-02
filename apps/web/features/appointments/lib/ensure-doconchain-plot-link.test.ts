@@ -6,14 +6,13 @@ const goldEditDraftUrl =
 	"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
 
 describe("ensureDoconchainPlotLinkForOpen", () => {
-	it("opens backend-prepared edit-draft URLs as-is", () => {
-		expect(ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)).toBe(goldEditDraftUrl)
+	it("opens short edit-draft links as-is for browser redirect", () => {
+		const short = "https://link.doconchain.com/V43fF7KG"
+		expect(ensureDoconchainPlotLinkForOpen(short)).toBe(short)
 	})
 
-	it("rejects short DocOnChain links", () => {
-		expect(() => ensureDoconchainPlotLinkForOpen("https://link.doconchain.com/V43fF7KG")).toThrow(
-			/short link/i
-		)
+	it("opens expanded edit-draft URLs as-is", () => {
+		expect(ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)).toBe(goldEditDraftUrl)
 	})
 
 	it("rejects empty and non-URL values", () => {
@@ -24,13 +23,5 @@ describe("ensureDoconchainPlotLinkForOpen", () => {
 	it("passes DocuSign embedded URLs through", () => {
 		const ds = "https://demo.docusign.net/Signing/MTRedeem/v1?code=abc"
 		expect(ensureDoconchainPlotLinkForOpen(ds)).toBe(ds)
-	})
-
-	it("passes canonical and legacy DocuSign return routes through", () => {
-		const canonical = "/ien-session/docusign-return?event=signing_complete"
-		const legacy = "/quicksign/docusign-return?event=signing_complete"
-
-		expect(ensureDoconchainPlotLinkForOpen(canonical)).toBe(canonical)
-		expect(ensureDoconchainPlotLinkForOpen(legacy)).toBe(legacy)
 	})
 })

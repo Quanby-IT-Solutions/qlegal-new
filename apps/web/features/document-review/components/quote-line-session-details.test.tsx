@@ -22,6 +22,20 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText("4 signers")).toBeInTheDocument()
 	})
 
+	it("shows pre-signed signer labels", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="pre_signed"
+				expectedSessionSignerCount={1}
+				sessionSignerRoles={["enp"]}
+			/>
+		)
+
+		expect(screen.getByText("Signed")).toBeInTheDocument()
+		expect(screen.getByText("1 — ENP only (client already signed)")).toBeInTheDocument()
+	})
+
 	it("hides signing details for consultation quotes", () => {
 		render(<QuoteLineSessionDetails documentType="Affidavit of Loss" showSigningDetails={false} />)
 

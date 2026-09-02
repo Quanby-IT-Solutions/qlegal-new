@@ -2,7 +2,7 @@ import Image from "next/image"
 
 import { cn } from "@/core/lib/utils"
 
-/** Shared Legal Credits coin mark for unified token balance UI. */
+/** Shared Qredits token mark for ENP balance and purchase UI. */
 export function TokenCoinMark({
 	className,
 	size = "lg",
@@ -20,7 +20,7 @@ export function TokenCoinMark({
 			)}
 		>
 			<Image
-				src="/tokens/legal-credit-coin.png"
+				src="/tokens/QLEGAL_QREDITS_token.png"
 				alt=""
 				fill
 				sizes={size === "lg" ? "(max-width: 640px) 112px, 128px" : "(max-width: 640px) 64px, 80px"}
