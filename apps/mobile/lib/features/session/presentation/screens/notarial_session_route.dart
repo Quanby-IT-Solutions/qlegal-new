@@ -18,6 +18,7 @@ import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
+import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -138,6 +139,21 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // worse than showing nothing. Live changes are WIR-18's.
     await _readState();
 
+    // History first, so a client who joins late reads what was said before they arrived.
+    await _loadMessages(room);
+    // **Subscribed before connecting**, or a message that lands during the handshake is
+    // delivered to nobody (`WN-205`).
+    _chatFeed = _events.chat.listen((SessionMessage message) {
+      if (!mounted) return;
+      setState(() {
+        // Guarded by id: the socket echo and the send's own response are the same
+        // message, and a legal record must not show it twice.
+        if (_messages.any((SessionMessage m) => m.id == message.id)) return;
+        _messages = <SessionMessage>[..._messages, message];
+        if (!_chatOpen) _unread++;
+      });
+    });
+
     try {
       await _events.connect(room);
     } on Object {
@@ -226,6 +242,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
 
   VideoRoomState _room = const VideoRoomState();
 
+  /// The session's messages, oldest first (`WN-205`).
+  List<SessionMessage> _messages = const <SessionMessage>[];
+  StreamSubscription<SessionMessage>? _chatFeed;
+  bool _chatOpen = false;
+  bool _sending = false;
+  bool _sendFailed = false;
+
+  /// Messages that arrived while the panel was closed.
+  int _unread = 0;
+
   /// True when the user has chosen the camera over a shared screen (`WN-204`).
   ///
   /// **Reset whenever sharing stops**, so a screen that starts again after the user swapped
@@ -258,6 +284,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // Not awaited: `dispose` cannot be async, and a lock left held is worse than one
     // released a frame late.
     unawaited(_video?.cancel());
+    unawaited(_chatFeed?.cancel());
     _wakeLock.release();
     _events.disconnect();
     // **The room is left too.** A camera still publishing after the user walked out of a
@@ -283,6 +310,49 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // callbacks, and reaching here would be a bug rather than a state change.
       case SessionControl.help || SessionControl.leave:
         break;
+    }
+  }
+
+  Future<void> _loadMessages(String room) async {
+    try {
+      final List<SessionMessage> history = await ref
+          .read(sessionRuntimeProvider)
+          .messages(room);
+      if (mounted) setState(() => _messages = history);
+    } on Object {
+      // No history is not no session. The panel opens on what arrives from here.
+    }
+  }
+
+  /// Sends, and reports whether it went (`WN-205`).
+  ///
+  /// **Returns false rather than throwing**, so the panel can keep the user's text. A
+  /// field emptied by a failed send has thrown away a sentence typed during a notarial
+  /// act and told nobody.
+  Future<bool> _send(String body) async {
+    final String? room = widget.roomName;
+    if (room == null) return false;
+    setState(() {
+      _sending = true;
+      _sendFailed = false;
+    });
+    try {
+      final SessionMessage sent = await ref
+          .read(sessionRuntimeProvider)
+          .sendMessage(room, body);
+      if (mounted) {
+        setState(() {
+          if (!_messages.any((SessionMessage m) => m.id == sent.id)) {
+            _messages = <SessionMessage>[..._messages, sent];
+          }
+        });
+      }
+      return true;
+    } on Object {
+      if (mounted) setState(() => _sendFailed = true);
+      return false;
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -354,6 +424,24 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           ? context.l10n.vidSwapToCamera
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
+      unreadMessages: _unread,
+      onOpenChat: widget.roomName == null
+          ? null
+          : () => setState(() {
+              _chatOpen = true;
+              // Opening is reading: the count is about what arrived unseen.
+              _unread = 0;
+            }),
+      chat: _chatOpen
+          ? SessionChatPanel(
+              messages: _messages,
+              selfUserId: _room.local?.identity ?? '',
+              isSending: _sending,
+              failedToSend: _sendFailed,
+              onSend: _send,
+              onClose: () => setState(() => _chatOpen = false),
+            )
+          : null,
       selfView: _room.local?.hasVideo == true
           ? ParticipantVideo(participant: _room.local!)
           : null,

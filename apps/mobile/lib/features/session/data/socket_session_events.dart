@@ -63,6 +63,11 @@ class SocketSessionEvents implements SessionEvents {
   static io.Socket _defaultConnect(String url, Map<String, Object?> options) =>
       io.io(url, options);
 
+  /// Messages as they arrive (`WN-205`). Broadcast, so the screen can subscribe and
+  /// unsubscribe without closing the channel for anyone else.
+  final StreamController<SessionMessage> _chat =
+      StreamController<SessionMessage>.broadcast();
+
   final StreamController<SessionEvent> _events =
       StreamController<SessionEvent>.broadcast();
   final StreamController<LiveChannelState> _states =
@@ -89,6 +94,9 @@ class SocketSessionEvents implements SessionEvents {
 
   @override
   Stream<SessionEvent> get events => _events.stream;
+
+  @override
+  Stream<SessionMessage> get chat => _chat.stream;
 
   /// The channel's own health, for the screen that must say when it is not live.
   Stream<LiveChannelState> get channelState => _states.stream;
@@ -161,7 +169,19 @@ class SocketSessionEvents implements SessionEvents {
       ..on(
         LiveEvents.appointmentUpdated,
         (Object? data) => _handleAppointment(data),
-      );
+      )
+      // **`session:chat` was declared and never subscribed** (`WN-205`). The event name
+      // sat in `LiveEvents` from the start; nothing listened, so a message the notary
+      // typed reached the device and was dropped on the floor.
+      ..on(LiveEvents.sessionChat, (Object? data) {
+        if (data is! Map) return;
+        final SessionMessage? message = SessionMessage.fromJson(
+          Map<String, Object?>.from(data),
+        );
+        // An unreadable payload is not a message. Emitting a blank one would put an empty
+        // bubble in a legal proceeding's transcript.
+        if (message != null && !_chat.isClosed) _chat.add(message);
+      });
 
     socket.connect();
   }
@@ -226,6 +246,7 @@ class SocketSessionEvents implements SessionEvents {
   Future<void> dispose() async {
     await disconnect();
     await _events.close();
+    await _chat.close();
     await _states.close();
   }
 }

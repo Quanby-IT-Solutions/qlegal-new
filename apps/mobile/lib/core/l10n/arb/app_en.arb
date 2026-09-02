@@ -2676,6 +2676,30 @@
   "vidSwapToScreen": "Show the shared screen instead",
   "@vidSwapToScreen": { "description": "VID-2 — the small tile's action when the notary's camera holds the main view." },
 
+  "vidChatOpen": "Messages",
+  "@vidChatOpen": { "description": "VID-2 — opens the in-session message panel. Named for what it holds, not for the act of chatting, because this is a record of a legal proceeding (WN-205)." },
+
+  "vidChatUnread": "{count, plural, =1{1 unread message} other{{count} unread messages}}",
+  "@vidChatUnread": {
+    "description": "VID-2 — the unread count, spoken. A badge alone would carry the meaning in a dot, which SF-07 forbids.",
+    "placeholders": { "count": { "type": "int" } }
+  },
+
+  "vidChatEmpty": "No messages yet. Anything your notary types during the session appears here.",
+  "@vidChatEmpty": { "description": "VID-2 — the empty panel. Says who writes here and when, so a silent panel is not read as a broken one." },
+
+  "vidChatHint": "Type a message",
+  "@vidChatHint": { "description": "VID-2 — the message field's label." },
+
+  "vidChatSend": "Send",
+  "@vidChatSend": { "description": "VID-2 — sends the typed message." },
+
+  "vidChatClose": "Close messages",
+  "@vidChatClose": { "description": "VID-2 — dismisses the panel and returns to the session. Names what closing does, since the session continues behind it." },
+
+  "vidChatFailed": "That message didn't send. Check your connection and try again — nothing you typed has been lost.",
+  "@vidChatFailed": { "description": "VID-2 / SF-26 — a failed send keeps the text in the field, and says so. Losing a sentence a client typed during a notarisation is worse than the failure itself." },
+
   "vidSessionTitle": "Notary Session",
   "@vidSessionTitle": { "description": "VID-2 — the session header, verbatim from Annex A-2 screen 7." },
 

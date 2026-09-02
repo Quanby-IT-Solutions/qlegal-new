@@ -106,41 +106,6 @@ enum RecordingOutcome {
   };
 }
 
-/// One in-session message (`SessionChatMessageSchema`).
-class SessionMessage {
-  const SessionMessage({
-    required this.id,
-    required this.senderId,
-    required this.senderName,
-    required this.body,
-    required this.sentAt,
-  });
-
-  final String id;
-  final String senderId;
-  final String senderName;
-  final String body;
-  final DateTime sentAt;
-
-  static SessionMessage? fromJson(Map<String, Object?> json) {
-    final Object? id = json['id'];
-    final Object? body = json['body'];
-    if (id is! String || id.isEmpty) return null;
-    if (body is! String || body.isEmpty) return null;
-    return SessionMessage(
-      id: id,
-      senderId: json['senderUserId'] as String? ?? '',
-      senderName: json['senderName'] as String? ?? '',
-      body: body,
-      // Falls back to the epoch rather than to "now": a message with an unreadable time
-      // sorted as the newest would put itself above messages that came after it.
-      sentAt:
-          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
-          DateTime.fromMillisecondsSinceEpoch(0),
-    );
-  }
-}
-
 /// The live session's server side (WIR-17, FR-VID-04..10).
 abstract interface class SessionRuntime {
   /// Where the session has got to, asked on demand.

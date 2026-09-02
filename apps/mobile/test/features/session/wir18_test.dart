@@ -313,4 +313,46 @@ void main() {
       expect(LiveEvents.directMessage, 'dm:message');
     });
   });
+
+  group('WIR18-T09 — the chat event is delivered (`WN-205`)', () {
+    test('a message on session:chat reaches the stream', () async {
+      // **`session:chat` was declared in `LiveEvents` and never subscribed.** The name sat
+      // there from the start, nothing listened, and a message the notary typed reached the
+      // device and was dropped — the client was never shown it and never told one had
+      // arrived. Nothing covered this until it was broken on purpose and no test noticed.
+      final SocketSessionEvents events = eventsWith();
+      await events.connect('room-1');
+      final Future<SessionMessage> first = events.chat.first;
+
+      socket.deliver('session:chat', <String, Object?>{
+        'id': 'm-1',
+        'senderUserId': 'enp-1',
+        'senderName': 'Atty. Vega',
+        'body': 'Please hold up your ID',
+        'createdAt': '2026-09-02T04:00:00.000Z',
+      });
+
+      final SessionMessage message = await first;
+      expect(message.id, 'm-1');
+      expect(message.body, 'Please hold up your ID');
+      expect(message.senderName, 'Atty. Vega');
+    });
+
+    test('an unreadable payload is not emitted as a blank message', () async {
+      // An empty bubble in the record of a legal proceeding is worse than no bubble.
+      final SocketSessionEvents events = eventsWith();
+      await events.connect('room-1');
+      final List<SessionMessage> seen = <SessionMessage>[];
+      final StreamSubscription<SessionMessage> sub = events.chat.listen(
+        seen.add,
+      );
+
+      socket.deliver('session:chat', <String, Object?>{'id': 'm-2'});
+      socket.deliver('session:chat', 'not a map');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(seen, isEmpty);
+      await sub.cancel();
+    });
+  });
 }

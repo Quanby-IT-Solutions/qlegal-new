@@ -46,6 +46,9 @@ void main() {
     VoidCallback? onSwapView,
     String? swapLabel,
     bool isShowingScreenShare = false,
+    Widget? chat,
+    VoidCallback? onOpenChat,
+    int unreadMessages = 0,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -66,6 +69,9 @@ void main() {
           onSwapView: onSwapView,
           swapLabel: swapLabel,
           isShowingScreenShare: isShowingScreenShare,
+          chat: chat,
+          onOpenChat: onOpenChat,
+          unreadMessages: unreadMessages,
           onToggle: onToggle ?? (SessionControl _) {},
           onHelp: onHelp ?? () {},
           onLeave: onLeave ?? () {},
@@ -639,6 +645,66 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+  });
+
+  group('VID2-T13 — the session carries messages (`WN-205`)', () {
+    testWidgets('the control opens them, and says how many are unread', (
+      WidgetTester tester,
+    ) async {
+      // The ENP could type and the client was never shown it, nor told one had arrived —
+      // a silent one-way failure during a legal proceeding.
+      bool opened = false;
+      await tester.pumpWidget(
+        session(onOpenChat: () => opened = true, unreadMessages: 3),
+      );
+      await tester.pump();
+
+      // The count is spoken, not left to a coloured dot (SF-07).
+      expect(
+        find.bySemanticsLabel('Messages, 3 unread messages'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.forum_outlined));
+      await tester.pump();
+      expect(opened, isTrue);
+    });
+
+    testWidgets('the panel covers the session without ending it', (
+      WidgetTester tester,
+    ) async {
+      // Navigating to messages would tear down the room (`WN-201`); this is drawn over it.
+      await tester.pumpWidget(
+        session(
+          onOpenChat: () {},
+          chat: const ColoredBox(
+            color: Color(0xFFFFFFFF),
+            child: Center(child: Text('panel')),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('panel'), findsOneWidget);
+      // The session is still beneath it, not replaced.
+      expect(find.text('Notary Session'), findsOneWidget);
+    });
+
+    testWidgets('with no unread, no count is announced', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session(onOpenChat: () {}));
+      await tester.pump();
+      expect(find.bySemanticsLabel('Messages'), findsOneWidget);
+      expect(find.textContaining('unread'), findsNothing);
+    });
+
+    testWidgets('where messaging is unavailable, no control is drawn', (
+      WidgetTester tester,
+    ) async {
+      // WN-089 — never a control that cannot succeed.
+      await tester.pumpWidget(session());
+      await tester.pump();
+      expect(find.byIcon(Icons.forum_outlined), findsNothing);
     });
   });
 

@@ -2357,6 +2357,37 @@ class AppL10nEn extends AppL10n {
   String get vidSwapToScreen => 'Show the shared screen instead';
 
   @override
+  String get vidChatOpen => 'Messages';
+
+  @override
+  String vidChatUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unread messages',
+      one: '1 unread message',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vidChatEmpty =>
+      'No messages yet. Anything your notary types during the session appears here.';
+
+  @override
+  String get vidChatHint => 'Type a message';
+
+  @override
+  String get vidChatSend => 'Send';
+
+  @override
+  String get vidChatClose => 'Close messages';
+
+  @override
+  String get vidChatFailed =>
+      'That message didn\'t send. Check your connection and try again — nothing you typed has been lost.';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -5659,6 +5690,37 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSwapToScreen =>
       '«Šĥôŵ ţĥé šĥářéð šçřééñ îñšţéáð ng ang mga sa»';
+
+  @override
+  String get vidChatOpen => '«Méššáğéš ng ang»';
+
+  @override
+  String vidChatUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ûñřéáð méššáğéš',
+      one: '1 ûñřéáð méššáğé',
+    );
+    return '«$_temp0 ng ang mga sa ay»';
+  }
+
+  @override
+  String get vidChatEmpty =>
+      '«Ñô méššáğéš ÿéţ. Áñÿţĥîñğ ÿôûř ñôţářÿ ţÿpéš ðûřîñğ ţĥé šéššîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidChatHint => '«Ţÿpé á méššáğé ng ang»';
+
+  @override
+  String get vidChatSend => '«Šéñð ng»';
+
+  @override
+  String get vidChatClose => '«Çļôšé méššáğéš ng ang»';
+
+  @override
+  String get vidChatFailed =>
+      '«Ţĥáţ méššáğé ðîðñ\'ţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ñôţĥîñğ ÿôû ţÿpéð ĥáš bééñ ļôšţ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';

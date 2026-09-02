@@ -4104,6 +4104,48 @@ abstract class AppL10n {
   /// **'Show the shared screen instead'**
   String get vidSwapToScreen;
 
+  /// VID-2 — opens the in-session message panel. Named for what it holds, not for the act of chatting, because this is a record of a legal proceeding (WN-205).
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get vidChatOpen;
+
+  /// VID-2 — the unread count, spoken. A badge alone would carry the meaning in a dot, which SF-07 forbids.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread message} other{{count} unread messages}}'**
+  String vidChatUnread(int count);
+
+  /// VID-2 — the empty panel. Says who writes here and when, so a silent panel is not read as a broken one.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Anything your notary types during the session appears here.'**
+  String get vidChatEmpty;
+
+  /// VID-2 — the message field's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message'**
+  String get vidChatHint;
+
+  /// VID-2 — sends the typed message.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get vidChatSend;
+
+  /// VID-2 — dismisses the panel and returns to the session. Names what closing does, since the session continues behind it.
+  ///
+  /// In en, this message translates to:
+  /// **'Close messages'**
+  String get vidChatClose;
+
+  /// VID-2 / SF-26 — a failed send keeps the text in the field, and says so. Losing a sentence a client typed during a notarisation is worse than the failure itself.
+  ///
+  /// In en, this message translates to:
+  /// **'That message didn\'t send. Check your connection and try again — nothing you typed has been lost.'**
+  String get vidChatFailed;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:

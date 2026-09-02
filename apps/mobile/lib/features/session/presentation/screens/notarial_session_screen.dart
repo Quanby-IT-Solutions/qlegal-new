@@ -33,6 +33,9 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onSwapView,
     this.swapLabel,
     this.isShowingScreenShare = false,
+    this.chat,
+    this.onOpenChat,
+    this.unreadMessages = 0,
   });
 
   final NotarialSessionState state;
@@ -77,6 +80,16 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// Whether the main view is currently the shared screen.
   final bool isShowingScreenShare;
+
+  /// The message panel, when it is open (`WN-205`). Drawn over the session rather than
+  /// navigated to, because leaving would end the call.
+  final Widget? chat;
+
+  /// Opens the panel. Null where messaging is not available.
+  final VoidCallback? onOpenChat;
+
+  /// Messages that arrived while the panel was closed.
+  final int unreadMessages;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -160,7 +173,11 @@ class NotarialSessionScreen extends StatelessWidget {
 
     return Column(
       children: <Widget>[
-        _Header(state: state),
+        _Header(
+          state: state,
+          onOpenChat: onOpenChat,
+          unreadMessages: unreadMessages,
+        ),
         Expanded(
           child: Stack(
             children: <Widget>[
@@ -226,6 +243,9 @@ class NotarialSessionScreen extends StatelessWidget {
                 Positioned.fill(
                   child: _Interruption(state: state, onRejoin: onRejoin),
                 ),
+              // Above everything, including the interruption: a client who cannot see
+              // their notary is exactly the one who needs to read what they typed.
+              if (chat != null) Positioned.fill(child: chat!),
             ],
           ),
         ),
@@ -279,9 +299,17 @@ class NotarialSessionScreen extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.state});
+  const _Header({
+    required this.state,
+    required this.onOpenChat,
+    required this.unreadMessages,
+  });
 
   final NotarialSessionState state;
+
+  /// Opens the message panel (`WN-205`). Null where messaging is unavailable.
+  final VoidCallback? onOpenChat;
+  final int unreadMessages;
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +341,31 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          // **Messages, in the header rather than the control row** (`WN-205`). Annex A-2
+          // screen 7 approves five controls along the bottom; adding a sixth would be a
+          // deviation from the drawn screen, and this needs none — the header has room and
+          // an unread count belongs beside the session's other status.
+          if (onOpenChat != null)
+            Semantics(
+              label: unreadMessages > 0
+                  ? '${l10n.vidChatOpen}, ${l10n.vidChatUnread(unreadMessages)}'
+                  : l10n.vidChatOpen,
+              button: true,
+              excludeSemantics: true,
+              child: QTapTarget(
+                child: IconButton(
+                  onPressed: onOpenChat,
+                  tooltip: l10n.vidChatOpen,
+                  icon: Badge(
+                    // The count is spoken through the Semantics label above; the badge is
+                    // the visual half of the same fact, never the only half (SF-07).
+                    isLabelVisible: unreadMessages > 0,
+                    label: Text('$unreadMessages'),
+                    child: const Icon(Icons.forum_outlined),
+                  ),
+                ),
+              ),
+            ),
           // Words as well as the dot — a coloured indicator alone says nothing (SF-07).
           Row(
             children: <Widget>[

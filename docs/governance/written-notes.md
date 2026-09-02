@@ -9066,3 +9066,60 @@ six previous instances of the same thing.
 
 Proved by breaking it: routing a screen share to the camera slot fails two tests, never
 resetting the swap preference fails one, and dropping the caption fails one.
+
+## WN-205 — The ENP could type and the client was never told
+
+The user asked whether mobile had the in-session chat their ENP uses on the web. Every piece
+existed except the one that shows it to anyone.
+
+* `GET`/`POST /sessions/{id}/messages` — implemented on the server.
+* `SessionRuntime.messages` and `sendMessage` — written in mobile's data layer, **no caller**.
+  Control-grepped: the only `.messages(` call in `lib/` belongs to the separate support
+  feature.
+* `LiveEvents.sessionChat` — the event name declared in the socket client, and **never
+  subscribed**. Four other events were; this one sat in the list.
+
+So a notary typed, the message reached the device, and the socket dropped it. The client was
+neither shown it nor told one had arrived — a silent, one-way failure during a legal
+proceeding, which is worse than the feature being visibly absent. **The ninth "built, tested,
+joined to nothing" of this session.**
+
+**A panel over the session, not a route**, because navigating away ends the call (`WN-201`).
+It sits above the interruption overlay too: a client who cannot see their notary is exactly
+the one who needs to read what they typed.
+
+**The control is in the header, not the control row.** Annex A-2 screen 7 approves five
+controls along the bottom; a sixth would be a deviation from a drawn screen and this needs
+none. The unread count is spoken through the semantics label as well as shown as a badge —
+a number in a dot is meaning carried by one channel (SF-07).
+
+**Decisions the record forced.** Each message names its sender in words, because who said
+what in a notarial proceeding cannot rest on which side of the screen a bubble sits.
+Messages are de-duplicated by id, since the socket echo and the send's own response are the
+same message and a record must not show it twice. Send is disabled while one is in flight,
+so a second tap cannot post the same sentence twice. A failed send **keeps the user's text**
+and says so — losing a sentence someone typed mid-notarisation is worse than the failure.
+
+**`SessionMessage` moved from `http_session_runtime.dart` to `session_runtime.dart`.** The
+events interface needed it and the two files already imported one way; importing back would
+have made a cycle. The model belongs with the interfaces rather than with one implementation.
+
+**A bug my own tooling introduced, caught by a test.** Writing the file through a shell
+heredoc escaped the dollar signs, so Dart received `'\${l10n.vidChatOpen}'` — a *literal*
+`${...}` string. That is valid Dart, so the analyzer said nothing, and a screen-reader user
+would have been read the source code of the label. The badge had the same fault. Only the
+semantics assertion found it.
+
+**And an uncovered path, found by breaking the code.** Removing the socket's chat
+subscription — the original defect, exactly — failed no test. `wir18_test` now delivers a
+`session:chat` payload through the fake socket and asserts it reaches the stream, and that an
+unreadable payload emits nothing rather than a blank bubble.
+
+Proved by breaking it: unsubscribing the socket fails one test, clearing the field on a
+failed send fails one, and dropping the spoken unread count fails one.
+
+**Not built here:** in-session signing. On web that is a screen-share gate plus
+`resolveIenSignUrl` handing the signer a DocOnChain URL; mobile calls neither, so when a
+session turns to signing the client currently sees nothing change. `/sign` and
+`SigningHoldingScreen` are QuickSign — a different product, and its own copy says it is not
+ready. Scoped next.

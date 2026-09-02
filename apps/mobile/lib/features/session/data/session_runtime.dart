@@ -104,8 +104,51 @@ abstract interface class SessionEvents {
   /// Session-state changes: the other party joining or dropping, the notary ending it.
   Stream<SessionEvent> get events;
 
+  /// Messages typed in the session (`WN-205`).
+  ///
+  /// **A separate stream, because [SessionEvent] carries no payload.** It is an enum of
+  /// things that happened; a message is a thing that happened *and* has words in it.
+  /// Widening the enum to carry a body would make every existing listener handle a case
+  /// that means nothing to it.
+  Stream<SessionMessage> get chat;
+
   Future<void> connect(String roomName);
   Future<void> disconnect();
+}
+
+/// One in-session message (`SessionChatMessageSchema`).
+class SessionMessage {
+  const SessionMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.body,
+    required this.sentAt,
+  });
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String body;
+  final DateTime sentAt;
+
+  static SessionMessage? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    final Object? body = json['body'];
+    if (id is! String || id.isEmpty) return null;
+    if (body is! String || body.isEmpty) return null;
+    return SessionMessage(
+      id: id,
+      senderId: json['senderUserId'] as String? ?? '',
+      senderName: json['senderName'] as String? ?? '',
+      body: body,
+      // Falls back to the epoch rather than to "now": a message with an unreadable time
+      // sorted as the newest would put itself above messages that came after it.
+      sentAt:
+          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
 }
 
 /// What the realtime channel reports.
@@ -124,6 +167,9 @@ class UnavailableSessionEvents implements SessionEvents {
 
   @override
   Stream<SessionEvent> get events => const Stream<SessionEvent>.empty();
+
+  @override
+  Stream<SessionMessage> get chat => const Stream<SessionMessage>.empty();
 
   @override
   Future<void> connect(String roomName) async =>
