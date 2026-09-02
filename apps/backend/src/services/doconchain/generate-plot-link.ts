@@ -36,8 +36,7 @@ function plotLinkHasPathSession(url: URL): boolean {
 /** Query token/api_token, or path slug + ENTERPRISE_API API workspace (no query tokens). */
 function plotLinkHasWorkspaceSession(url: URL): boolean {
 	const isEnterpriseApiWorkspace =
-		url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-		url.searchParams.get("api") === "true"
+		url.searchParams.get("user_type") === "ENTERPRISE_API" && url.searchParams.get("api") === "true"
 	if (isEnterpriseApiWorkspace && plotLinkHasPathSession(url) && !plotLinkHasSessionToken(url)) {
 		return true
 	}

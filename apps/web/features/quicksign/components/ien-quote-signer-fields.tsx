@@ -52,7 +52,8 @@ export function formatQuoteSignerRoleSummary(roles: SessionSignerRole[]): string
 	const { total, principalCount, witnessCount, enpCount } = quoteSignerRoleSummary(roles)
 	if (principalCount === 0) {
 		const witnessPart = witnessCount === 1 ? "1 witness" : `${witnessCount} witnesses`
-		if (witnessCount === 0) return `${total} session signer from your quote — ENP only (client already signed).`
+		if (witnessCount === 0)
+			return `${total} session signer from your quote — ENP only (client already signed).`
 		return `${total} session signers from your quote — ENP and ${witnessPart}.`
 	}
 	const clientPart = principalCount === 1 ? "1 client" : `${principalCount} clients`
@@ -271,7 +272,10 @@ export function IenQuoteSignerFields({
 				<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
 					<p className="text-[11px] font-medium">Client (already signed)</p>
 					<p className="text-muted-foreground text-[11px] leading-snug">
-						{[primaryPrincipal.firstName, primaryPrincipal.lastName].filter(Boolean).join(" ").trim() ||
+						{[primaryPrincipal.firstName, primaryPrincipal.lastName]
+							.filter(Boolean)
+							.join(" ")
+							.trim() ||
 							primaryPrincipal.email ||
 							"Review principal"}
 						{primaryPrincipal.email ? ` (${primaryPrincipal.email})` : null}
