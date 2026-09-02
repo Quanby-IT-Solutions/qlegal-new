@@ -1,6 +1,6 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 
 import 'package:mobile/core/shell/draft_store.dart';
@@ -18,7 +18,7 @@ part 'resume_provider.g.dart';
 /// separation from AUTH-1's `auth_` keys and FND-6's `draft_` keys is visible.
 @Riverpod(keepAlive: true)
 SecureKeyValueStore onboardingProgressStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 @Riverpod(keepAlive: true)
 OnboardingProgressStore onboardingProgressStore(Ref ref) =>

@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -26,7 +26,7 @@ part 'document_list_route.g.dart';
 /// the namespace separation from AUTH-1's `auth_` keys stays visible (SEC-02).
 @Riverpod(keepAlive: true)
 SecureKeyValueStore documentCacheStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 /// Where documents are read from (WIR-13). The union of appointments and quicksign
 /// projects — neither route alone answers "what have I sent you?".

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -25,7 +25,7 @@ part 'delivery_route.g.dart';
 /// The vault the delivery drawer sits in (SEC-05).
 @Riverpod(keepAlive: true)
 SecureKeyValueStore deliveryStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 @Riverpod(keepAlive: true)
 DeliveryStore deliveryStore(Ref ref) =>

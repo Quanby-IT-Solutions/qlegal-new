@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/health_probe.dart';
@@ -62,7 +62,7 @@ DraftStore draftStore(Ref ref) =>
 /// namespace separation from AUTH-1's token store is visible rather than implied.
 @Riverpod(keepAlive: true)
 SecureKeyValueStore draftSecureStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 /// Timeouts, backoff and the idempotency allow-list (NFR-OFF-07).
 @Riverpod(keepAlive: true)

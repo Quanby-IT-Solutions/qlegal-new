@@ -8732,3 +8732,41 @@ the target's own, and the agreement between targets.
 **Unverified.** The redirect is registered, the scheme matches iOS exactly, and the built
 bundle presents the identifier the client is scoped to. Whether Google accepts it is a thing
 only a real sign-in answers.
+
+## WN-196 — The macOS build died before it drew anything, and the keychain was written eight times
+
+Two unrelated failures in one log. This note is the app half; the backend half is the four
+migrations staging has never had (`WN-197`).
+
+`PlatformException(-34018, "A required entitlement isn't present")` — `errSecMissingEntitlement`
+from the keychain, raised while `go_router` was running a redirect, which turned it into an
+**unhandled fatal exception before the first screen painted**. The app was not failing to
+sign in. It was failing to start.
+
+**Three attempts, and the first two were wrong in instructive ways.** Adding
+`keychain-access-groups` failed the build outright: that entitlement requires signing with a
+development certificate, and this project has no Apple Team ID — a blocker recorded weeks ago,
+which I had to walk into again to remember. Turning the sandbox off in the debug profile did
+not help either, because the data-protection keychain needs the entitlement whether sandboxed
+or not. The answer was `usesDataProtectionKeychain: false`, which selects the file-based
+keychain that needs no entitlement at all. iOS and Android are untouched — `mOptions` is
+macOS-only.
+
+**And setting it fixed nothing, which is the finding worth keeping.** Eight files each
+constructed their own `FlutterSecureStorage()`. I changed the one in `SecureStorageService`,
+rebuilt, and got the identical crash — because the seven callers that actually run at
+startup were still on the default. One policy, written eight times, changeable in one.
+
+That is the same failure as `WN-184`'s two expressions that had to agree, at eight times the
+size. Every store now takes `qSecureStorage`, and a test walks `lib/` asserting nothing else
+names the constructor. It carries a control assertion: the owning file *must* contain the
+constructor, so a broken search fails rather than reporting a clean sweep it never made.
+
+Proved by breaking it: giving one file its own keychain again fails the test.
+
+**What is deliberately not fixed here.** A secure-storage read failing anywhere still travels
+out of the router's redirect as a fatal error. That is the crash-at-startup shape regardless
+of platform, and it deserves its own fix rather than being buried in a macOS note.
+
+Verified by running the built binary: `-34018` occurrences 0, `GoException` occurrences 0,
+process alive, `[config]` and `[analytics]` lines present.

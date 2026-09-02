@@ -1,6 +1,6 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/auth/auth_client.dart';
 import 'package:mobile/core/auth/biometric_unlock.dart';
 import 'package:mobile/core/auth/device_biometric_unlock.dart';
@@ -31,7 +31,7 @@ part 'auth_provider.g.dart';
 /// visible in the wiring rather than only in a comment.
 @Riverpod(keepAlive: true)
 SecureKeyValueStore authSecureStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 /// The session store, for callers that exist **before** the container does.
 ///
@@ -40,7 +40,7 @@ SecureKeyValueStore authSecureStorage(Ref ref) =>
 /// constructed there because this file is one of the audited doors to the vault, and SEC-02
 /// is only auditable while those stay few.
 TokenStore createTokenStore() =>
-    const TokenStore(FlutterSecureKeyValueStore(FlutterSecureStorage()));
+    const TokenStore(FlutterSecureKeyValueStore(qSecureStorage));
 
 /// The only code that touches session material (D-02, SEC-02).
 @Riverpod(keepAlive: true)

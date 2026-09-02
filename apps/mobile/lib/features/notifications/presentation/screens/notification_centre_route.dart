@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/device_notification_permission.dart';
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
@@ -33,7 +33,7 @@ part 'notification_centre_route.g.dart';
 /// visible (D-02).
 @Riverpod(keepAlive: true)
 SecureKeyValueStore notificationStorage(Ref ref) =>
-    const FlutterSecureKeyValueStore(FlutterSecureStorage());
+    const FlutterSecureKeyValueStore(qSecureStorage);
 
 @Riverpod(keepAlive: true)
 NotificationStore notificationStore(Ref ref) =>
