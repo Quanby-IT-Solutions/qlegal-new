@@ -8770,3 +8770,49 @@ of platform, and it deserves its own fix rather than being buried in a macOS not
 
 Verified by running the built binary: `-34018` occurrences 0, `GoException` occurrences 0,
 process alive, `[config]` and `[analytics]` lines present.
+
+## WN-197 — Four migrations staging never had, and a guard that survived half a schema gap
+
+Every request to the API returned 500. `column "minimum_ios_version" does not exist`.
+
+Staging was missing four migrations — `push_device_tokens`, `privacy_consent_and_requests`,
+`minimum_app_version` and `resumable_uploads`. This was recorded as DevOps' weeks ago and had
+not been done; it stopped being a latent gap and became a total outage the moment
+`MaintenanceGuard` began selecting the new columns, because that guard runs on **every
+route**. Sign-in, the document list, the lobby, the session — all of it, for one absent column
+on a table nobody was reading deliberately.
+
+**Applied to staging with the user's explicit instruction and their condition: no data lost.**
+Proving that rather than asserting it was the work. All four files were read in full and
+scanned for destructive statements; the only hits were `ON DELETE cascade` inside foreign keys
+of tables being created, which is a forward rule for future rows. The four are three
+`CREATE TABLE` and two `ADD COLUMN` — nothing that touches an existing row. Row counts were
+recorded before and after: users 42, appointments 82, session_rooms 49,
+document_review_requests 91, file_objects 349 — identical on both sides. Each migration ran
+in its own transaction so a failure would roll that file back whole rather than leave the
+schema half-changed.
+
+**My own check could not have failed.** I first probed for tables named `privacy_consents`
+and `privacy_requests`. The migration creates `consent_records` and `data_subject_requests`.
+Both probes returned MISSING and both were meaningless — I would have got the same answer
+from a database where the migration *had* been applied. The right names were taken from the
+migration file, not from memory.
+
+**The guard covered one of the two shapes a schema gap has.** `readMode` already caught
+`42P01` — undefined_table — with the comment *"Schema ahead of DB … treat as off"*. The
+reported failure was `42703`, undefined_column. So a guard written specifically to survive a
+pending migration was defeated by a pending migration, because `ADD COLUMN` and
+`CREATE TABLE` report differently. It now accepts both, and degrades to "maintenance off"
+for either: the kill switch defaults to off, and refusing all traffic because we cannot read
+whether to refuse traffic is the worst possible reading of an unreadable flag. A real
+database failure — a refused connection, a constraint violation — still reaches the caller.
+
+That is the fourth "a check that covered one of two identical cases" this session
+(`WN-195`'s URL scheme, `WN-193`'s camera publish, `WN-192`'s router ticket).
+
+Proved by breaking it: narrowing the predicate back to `42P01` fails two of the four specs.
+Proved live: `/api/v1/appointments` now answers 401 rather than 500.
+
+**Reported honestly:** the backend typecheck has 18 pre-existing errors in `doconchain`
+files. I measured with and without my change — 18 both ways. None are mine, and none are
+fixed here.
