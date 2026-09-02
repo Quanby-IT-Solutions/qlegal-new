@@ -442,7 +442,7 @@ export function TermsAcceptanceModal({
 				</div>
 
 				{/* ── Footer ── */}
-				<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 dark:border-white/10 dark:bg-[#120d1f] sm:px-6">
+				<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 sm:px-6 dark:border-white/10 dark:bg-[#120d1f]">
 					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
 						<TermsIdentityVerificationSection
 							initialIdentityStatus={initialIdentityStatus}
@@ -472,7 +472,7 @@ export function TermsAcceptanceModal({
 										: "Accept the terms after identity verification is complete"
 								}
 							/>
-							<span className="text-muted-foreground font-montserrat text-[11px] leading-relaxed select-none dark:text-[#d8cdef] sm:text-xs">
+							<span className="text-muted-foreground font-montserrat text-[11px] leading-relaxed select-none sm:text-xs dark:text-[#d8cdef]">
 								By clicking, I have read and understood all three documents. I consent to the
 								collection and processing of my personal information under{" "}
 								<strong className="text-foreground font-bold dark:text-white">RA 10173</strong> and
@@ -486,7 +486,7 @@ export function TermsAcceptanceModal({
 					) : null}
 
 					{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
-						<p className="text-muted-foreground font-montserrat mb-2 text-[10px] leading-relaxed dark:text-[#b9aecf] sm:text-[11px]">
+						<p className="text-muted-foreground font-montserrat mb-2 text-[10px] leading-relaxed sm:text-[11px] dark:text-[#b9aecf]">
 							Complete identity verification above to unlock the acknowledgement checkbox and{" "}
 							{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
 						</p>

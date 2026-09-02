@@ -52,13 +52,11 @@ export class SessionPresenceController {
 
 	@Implement(v1.session.presence.getEnpAnchorStatus)
 	async getEnpAnchorStatus(@Session() session: UserSession) {
-		return implement(v1.session.presence.getEnpAnchorStatus).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
-				return this.service.getEnpAnchorStatus(qlegal, input.appointmentId)
-			}
-		)
+		return implement(v1.session.presence.getEnpAnchorStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getEnpAnchorStatus(qlegal, input.appointmentId)
+		})
 	}
 
 	@Implement(v1.session.presence.capturePresence)

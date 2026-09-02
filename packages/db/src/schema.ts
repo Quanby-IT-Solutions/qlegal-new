@@ -2257,11 +2257,7 @@ export const sessionPresenceAnchors = createTable(
 		accuracyMeters: t.doublePrecision("accuracy_meters"),
 		locationVerified: t.boolean("location_verified").notNull().default(false),
 		livenessPassed: t.boolean("liveness_passed").notNull().default(false),
-		status: t
-			.text("status")
-			.notNull()
-			.default("active")
-			.$type<"active" | "stale" | "replaced">(),
+		status: t.text("status").notNull().default("active").$type<"active" | "stale" | "replaced">(),
 		capturedAt: t.timestamp("captured_at").notNull().defaultNow(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

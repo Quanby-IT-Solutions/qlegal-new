@@ -271,14 +271,14 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: signers match your quote (ENP and client are locked). Fill
-										in any witness slots, plot notary fields, sign as ENP, download the sealed PDF,
+										Pre-signed review: signers match your quote (ENP and client are locked). Fill in
+										any witness slots, plot notary fields, sign as ENP, download the sealed PDF,
 										then complete ENB attestation.
 									</>
 								) : (
 									<>
-										Signers match your quote — ENP and client are locked; complete any witness
-										slots per document, then plot fields and send signing links. Principal:{" "}
+										Signers match your quote — ENP and client are locked; complete any witness slots
+										per document, then plot fields and send signing links. Principal:{" "}
 										<strong>{signerEmail || "—"}</strong>.
 									</>
 								)}

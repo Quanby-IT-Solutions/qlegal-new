@@ -69,10 +69,9 @@ import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-att
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
-	hasCapturedInPersonPresence,
-	hasFreshEnpPresenceAnchor,
-	isPresenceGateOpenForUser,
-} from "@/modules/v1/sessions/session-presence.service"
+	ienLivePartySignersFromQuicksign,
+	listPendingIenLivePartySigners,
+} from "@/modules/v1/quicksign/lib/ien-live-signing-gates"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
@@ -81,10 +80,6 @@ import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
-import {
-	ienLivePartySignersFromQuicksign,
-	listPendingIenLivePartySigners,
-} from "@/modules/v1/quicksign/lib/ien-live-signing-gates"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import {
@@ -92,6 +87,11 @@ import {
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import {
+	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
+	isPresenceGateOpenForUser,
+} from "@/modules/v1/sessions/session-presence.service"
 
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
@@ -312,7 +312,10 @@ export class MeetingSignersService {
 		meetingId: string,
 		documentId: string,
 		signers: { userId: string; role: MeetingSignerRole; appearanceMode?: SignerAppearanceMode }[],
-		options?: { preservePlottedProject?: boolean; quicksignSignerRows?: QuicksignSignerPersistRow[] }
+		options?: {
+			preservePlottedProject?: boolean
+			quicksignSignerRows?: QuicksignSignerPersistRow[]
+		}
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -536,31 +539,30 @@ export class MeetingSignersService {
 
 		await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
 
-		const signerRowsToPersist: QuicksignSignerPersistRow[] =
-			options?.quicksignSignerRows?.length
-				? [...options.quicksignSignerRows].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
-				: orderedSigners.flatMap(s => {
-						const meta = userMeta.get(s.userId)
-						if (!meta) return []
-						const role: "principal" | "witness" | "notary" =
-							s.userId === apt.enpUserId
-								? "notary"
-								: s.role === "witness"
-									? "witness"
-									: s.role === "notary"
-										? "notary"
-										: "principal"
-						return [
-							{
-								firstName: meta.firstName,
-								lastName: meta.lastName,
-								email: meta.email,
-								role,
-								sequenceOrder: 0,
-								signedAt: null,
-							},
-						]
-					})
+		const signerRowsToPersist: QuicksignSignerPersistRow[] = options?.quicksignSignerRows?.length
+			? [...options.quicksignSignerRows].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+			: orderedSigners.flatMap(s => {
+					const meta = userMeta.get(s.userId)
+					if (!meta) return []
+					const role: "principal" | "witness" | "notary" =
+						s.userId === apt.enpUserId
+							? "notary"
+							: s.role === "witness"
+								? "witness"
+								: s.role === "notary"
+									? "notary"
+									: "principal"
+					return [
+						{
+							firstName: meta.firstName,
+							lastName: meta.lastName,
+							email: meta.email,
+							role,
+							sequenceOrder: 0,
+							signedAt: null,
+						},
+					]
+				})
 
 		let quicksignOrder = 1
 		for (const s of signerRowsToPersist) {
@@ -1052,8 +1054,7 @@ export class MeetingSignersService {
 			}
 
 			const projectComplete =
-				isDoconchainProjectCompleted(details) &&
-				(isPreSignedEnpDc || partiesComplete)
+				isDoconchainProjectCompleted(details) && (isPreSignedEnpDc || partiesComplete)
 			if (anyNewlySigned || projectComplete) {
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -1738,12 +1739,7 @@ export class MeetingSignersService {
 			!isPreSignedProject &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
-			await this.assertIenLiveNonNotaryPartiesComplete(
-				apt.id,
-				documentId,
-				apt.enpUserId,
-				enp.email
-			)
+			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
 		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
@@ -1872,12 +1868,7 @@ export class MeetingSignersService {
 			!isPreSignedProject &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
-			await this.assertIenLiveNonNotaryPartiesComplete(
-				apt.id,
-				documentId,
-				apt.enpUserId,
-				enp.email
-			)
+			await this.assertIenLiveNonNotaryPartiesComplete(apt.id, documentId, apt.enpUserId, enp.email)
 		}
 
 		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
@@ -1972,7 +1963,8 @@ export class MeetingSignersService {
 			})
 		}
 		throw new ORPCError("BAD_REQUEST", {
-			message: "Complete your in-person presence check near the ENP before opening the document to sign.",
+			message:
+				"Complete your in-person presence check near the ENP before opening the document to sign.",
 		})
 	}
 
@@ -2693,8 +2685,11 @@ export class MeetingSignersService {
 			signerEmail: signerEmails.get(row.signerUserId) ?? "",
 		}))
 
-		let dcSigners: Array<{ email: string; status?: string | null; signedAt?: Date | string | null }> =
-			[]
+		let dcSigners: Array<{
+			email: string
+			status?: string | null
+			signedAt?: Date | string | null
+		}> = []
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (projectUuid) {
 			try {

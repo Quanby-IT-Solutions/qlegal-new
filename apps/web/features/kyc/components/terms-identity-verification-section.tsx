@@ -107,13 +107,11 @@ export function TermsIdentityVerificationSection({
 			identityStatus === "expired")
 
 	return (
-		<div className="border-primary/30 bg-primary/10 mb-3 rounded-xl border p-3 dark:border-[#6d18d8] dark:bg-[#8b5cf6]/12 sm:p-3.5">
+		<div className="border-primary/30 bg-primary/10 mb-3 rounded-xl border p-3 sm:p-3.5 dark:border-[#6d18d8] dark:bg-[#8b5cf6]/12">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="min-w-0 flex-1 space-y-2">
 					<div className="flex flex-wrap items-center gap-2">
-						<p className="text-foreground font-poppins text-sm font-bold">
-							Identity verification
-						</p>
+						<p className="text-foreground font-poppins text-sm font-bold">Identity verification</p>
 						<span
 							className={cn(
 								"font-montserrat rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]",
@@ -123,7 +121,7 @@ export function TermsIdentityVerificationSection({
 							{statusLabel(identityStatus)}
 						</span>
 					</div>
-					<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed dark:text-[#d8cdef] sm:text-xs">
+					<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed sm:text-xs dark:text-[#d8cdef]">
 						{KYC_VERIFICATION_TEMPORARILY_DISABLED
 							? KYC_VERIFICATION_COMING_SOON_MESSAGE
 							: statusDescription(identityStatus, role)}

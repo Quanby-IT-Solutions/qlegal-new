@@ -242,8 +242,8 @@ export function IenReviewDocumentsPanel({
 				{isPreSignedReview ? (
 					<>
 						Signers were set in your quote (ENP and client are locked). Fill in any witness slots
-						from the quote, plot notary fields, then sign as ENP. After you seal, ENB signing
-						opens and the principal and any witnesses receive their links in Messages.
+						from the quote, plot notary fields, then sign as ENP. After you seal, ENB signing opens
+						and the principal and any witnesses receive their links in Messages.
 					</>
 				) : (
 					<>

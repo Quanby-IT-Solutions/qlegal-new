@@ -118,7 +118,10 @@ export const QuicksignSetQuoteSignersSchema = z.object({
 		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.default([]),
 	/** Extra ENP slots beyond the session notary (quote `enpCount - 1`). */
-	additionalEnps: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX).default([]),
+	additionalEnps: z
+		.array(QuicksignSignerInputSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.default([]),
 	witnesses: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 })
 
