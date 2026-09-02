@@ -1,6 +1,7 @@
 import {
 	buildDoconchainCommissionStatusUrl,
 	buildDoconchainDocumentStampJson,
+	describeDoconchainStampQuanbyUrl,
 	formatDcCommissionValidUntil,
 	formatDcMcleComplianceNote,
 	formatDcPtrOrMcleDate,
@@ -20,6 +21,55 @@ describe("DocOnChain seal date formatting", () => {
 
 	it("formats commission validity for seal footer (YYYY-MM-DD)", () => {
 		expect(formatDcCommissionValidUntil(new Date("2025-03-13T12:00:00.000Z"))).toBe("2025-03-13")
+	})
+
+	it("builds commission status URL with lookup params when roll and commission are present", () => {
+		expect(
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: "https://qlegal.example.com",
+				commissionNo: "0771-25",
+				rollNo: "123456",
+			})
+		).toBe("https://qlegal.example.com/verify/enp-commission?commission=0771-25&roll=123456")
+	})
+
+	it("still points ENP commission QR to verify page when roll or commission is missing", () => {
+		expect(
+			buildDoconchainCommissionStatusUrl({
+				publicAppUrl: "https://qlegal.example.com",
+				commissionNo: "",
+				rollNo: "123456",
+			})
+		).toBe("https://qlegal.example.com/verify/enp-commission")
+	})
+
+	it("describes quanby_url from document_stamp JSON for logging", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: "Atty.",
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "0771-25",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{ publicAppUrl: "https://qlegal.example.com", layout: "live" }
+		)
+		expect(describeDoconchainStampQuanbyUrl(json)).toBe(
+			"https://qlegal.example.com/verify/enp-commission?commission=0771-25&roll=123456"
+		)
 	})
 
 	it("formats PTR / MCLE dates for seal footer (MM/DD/YYYY)", () => {
@@ -102,7 +152,8 @@ describe("DocOnChain seal date formatting", () => {
 			}
 		)
 		const stamp = JSON.parse(json) as {
-			seal: { enp_name: string; enp_role_number: string }
+			seal: { enp_name: string; enp_role_number: string; quanby_url: string }
+			quanby_url: string
 			notary_info: Record<string, string>
 		}
 		expect(stamp.seal.enp_name).toBe("Jocelyn Isanan Racho")
@@ -133,6 +184,8 @@ describe("DocOnChain seal date formatting", () => {
 				rollNo: "123456",
 			})
 		)
+		expect(stamp.quanby_url).toBe(stamp.notary_info.quanby_url)
+		expect(stamp.seal.quanby_url).toBe(stamp.notary_info.quanby_url)
 		expect(stamp.notary_info.entry_number).toBeUndefined()
 	})
 
@@ -172,7 +225,8 @@ describe("DocOnChain seal date formatting", () => {
 			}
 		)
 		const stamp = JSON.parse(json) as {
-			seal: { enp_name: string; enp_role_number: string }
+			seal: { enp_name: string; enp_role_number: string; quanby_url: string }
+			quanby_url: string
 			notary_info: Record<string, string>
 		}
 		expect(
@@ -213,6 +267,8 @@ describe("DocOnChain seal date formatting", () => {
 				rollNo: "94942",
 			})
 		)
+		expect(stamp.quanby_url).toBe(stamp.notary_info.quanby_url)
+		expect(stamp.seal.quanby_url).toBe(stamp.notary_info.quanby_url)
 	})
 
 	it("omits roll/IBP dates and uses compact MCLE for exempt ENP (presigned)", () => {

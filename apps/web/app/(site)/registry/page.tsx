@@ -1,9 +1,16 @@
 import type { Metadata } from "next"
+import dynamic from "next/dynamic"
 
 import { PageHeader } from "@/core/components/page-header"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { StartNotarialBookTourButton } from "@/features/guided-tours/components/start-notarial-book-tour-button"
-import { RegistryContent } from "@/features/registry/components/registry-content"
+import { RegistryContentSkeleton } from "@/features/registry/components/registry-content"
+
+const RegistryContent = dynamic(
+	() =>
+		import("@/features/registry/components/registry-content").then(mod => mod.RegistryContent),
+	{ loading: () => <RegistryContentSkeleton /> }
+)
 
 export const metadata: Metadata = {
 	title: "Notarial Book",

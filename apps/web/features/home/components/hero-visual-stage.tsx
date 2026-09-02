@@ -52,14 +52,13 @@ const phaseTransition = {
 }
 
 const DESKTOP_ARTBOARD_WIDTH = 860
-const DESKTOP_VIDEO_ARTBOARD_HEIGHT = 508
 const DESKTOP_CARDS_ARTBOARD_HEIGHT = 644
 
 function useContainerFitScale(
 	containerRef: React.RefObject<HTMLDivElement | null>,
 	artboardWidth: number
 ) {
-	const [scale, setScale] = React.useState(1)
+	const [scale, setScale] = React.useState<number | null>(null)
 
 	React.useLayoutEffect(() => {
 		const container = containerRef.current
@@ -74,7 +73,11 @@ function useContainerFitScale(
 		updateScale()
 		const observer = new ResizeObserver(updateScale)
 		observer.observe(container)
-		return () => observer.disconnect()
+		window.addEventListener("resize", updateScale)
+		return () => {
+			observer.disconnect()
+			window.removeEventListener("resize", updateScale)
+		}
 	}, [artboardWidth])
 
 	return scale
@@ -92,7 +95,7 @@ function HeroDemoVideoPanel({
 	return (
 		<div
 			className={cn(
-				"border-border/80 bg-card ring-primary/15 shadow-primary/10 overflow-hidden rounded-2xl border shadow-2xl ring-1",
+				"border-border/80 bg-card ring-primary/15 shadow-primary/10 max-w-full overflow-hidden rounded-2xl border shadow-2xl ring-1",
 				className
 			)}
 		>
@@ -210,8 +213,7 @@ export function HeroVisualStage({
 		setPhase("onboarding")
 	}, [])
 
-	const desktopArtboardHeight =
-		phase === "video" ? DESKTOP_VIDEO_ARTBOARD_HEIGHT : DESKTOP_CARDS_ARTBOARD_HEIGHT
+	const desktopCardsScale = desktopScale ?? 1
 
 	if (variant === "mobile") {
 		return (
@@ -237,41 +239,41 @@ export function HeroVisualStage({
 	return (
 		<div
 			ref={desktopStageRef}
-			className={cn("relative w-full min-w-0 overflow-visible", className)}
+			className={cn("relative w-full max-w-full min-w-0", className)}
 			aria-hidden
 		>
-			<div
-				className="relative overflow-visible"
-				style={{
-					width: DESKTOP_ARTBOARD_WIDTH * desktopScale,
-					height: desktopArtboardHeight * desktopScale,
-				}}
-			>
-				<div
-					className="absolute top-0 left-0 origin-top-left overflow-visible"
-					style={{
-						width: DESKTOP_ARTBOARD_WIDTH,
-						transform: `scale(${desktopScale})`,
-					}}
-				>
-					<AnimatePresence mode="wait">
-						{phase === "video" ? (
-							<motion.div key="hero-demo-video-desktop" {...phaseTransition}>
-								<div className="pt-4 xl:pt-6">
-									<HeroDemoVideoPanel
-										onEnded={handleDemoEnded}
-										className="shadow-primary/15 w-[860px]"
-									/>
-								</div>
-							</motion.div>
-						) : (
-							<motion.div key="hero-onboarding-desktop" {...phaseTransition}>
+			<AnimatePresence mode="wait">
+				{phase === "video" ? (
+					<motion.div key="hero-demo-video-desktop" className="w-full min-w-0" {...phaseTransition}>
+						<HeroDemoVideoPanel
+							onEnded={handleDemoEnded}
+							className="shadow-primary/15 w-full"
+						/>
+					</motion.div>
+				) : (
+					<motion.div
+						key="hero-onboarding-desktop"
+						className="w-full min-w-0 overflow-hidden"
+						{...phaseTransition}
+					>
+						<div
+							className="relative mx-auto w-full max-w-full"
+							style={{ height: DESKTOP_CARDS_ARTBOARD_HEIGHT * desktopCardsScale }}
+						>
+							<div
+								className="absolute top-0 left-1/2 -translate-x-1/2"
+								style={{
+									width: DESKTOP_ARTBOARD_WIDTH,
+									transform: `scale(${desktopCardsScale})`,
+									transformOrigin: "top center",
+								}}
+							>
 								<HeroDesktopOnboardingStack />
-							</motion.div>
-						)}
-					</AnimatePresence>
-				</div>
-			</div>
+							</div>
+						</div>
+					</motion.div>
+				)}
+			</AnimatePresence>
 		</div>
 	)
 }

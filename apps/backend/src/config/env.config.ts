@@ -22,6 +22,11 @@ export const env = createEnv({
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
+		/**
+		 * Public HTTPS origin encoded in DocOnChain `quanby_url` (ENP Commission QR on the seal).
+		 * Required when `PUBLIC_APP_URL` is localhost — DocOnChain cannot embed loopback URLs in QRs.
+		 */
+		DOCONCHAIN_COMMISSION_QR_PUBLIC_URL: z.string().url().optional(),
 
 		/** Footer links used in transactional emails. Mirror the web app's values. */
 		NEXT_PUBLIC_TERMS_URL: z.string().url().optional(),
@@ -573,6 +578,41 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+function isLocalOrPrivateAppHost(hostname: string): boolean {
+	const host = hostname.trim().toLowerCase()
+	if (!host) return true
+	if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1") {
+		return true
+	}
+	if (host.endsWith(".local") || host.endsWith(".localhost")) return true
+	return false
+}
+
+/**
+ * Origin for DocOnChain `quanby_url` on the notarial seal (ENP Commission details QR).
+ * Must be a publicly reachable HTTPS URL — never localhost.
+ */
+export function publicAppUrlForDoconchainCommissionQr(): string {
+	const override = env.DOCONCHAIN_COMMISSION_QR_PUBLIC_URL?.trim()
+	if (override) return override.replace(/\/$/, "")
+
+	const candidates = [env.PUBLIC_APP_URL?.trim(), process.env.BETTER_AUTH_URL?.trim()].filter(
+		(v): v is string => Boolean(v)
+	)
+	for (const candidate of candidates) {
+		try {
+			const url = new URL(candidate)
+			if (!isLocalOrPrivateAppHost(url.hostname)) {
+				return candidate.replace(/\/$/, "")
+			}
+		} catch {
+			continue
+		}
+	}
+
+	return "https://qlegal.quanbyit.com"
 }
 
 /**

@@ -8,7 +8,8 @@ import { DocusignEsignService } from "@/services/docusign/docusign-esign.service
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
-	publicAppUrl,
+	env,
+	publicAppUrlForDoconchainCommissionQr,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -17,6 +18,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	buildDoconchainStampJsonFromEnpRow,
+	describeDoconchainStampQuanbyUrl,
 	type AppointmentSessionMode,
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
@@ -132,6 +134,13 @@ export class DoconchainProjectProvisionService {
 		if (!commission.ok) {
 			throw new Error(commission.detail)
 		}
+		const rollNo = enp.rollNo?.trim() ?? ""
+		const commissionNo = enp.npnCommissionNo?.trim() ?? ""
+		if (!rollNo || !commissionNo) {
+			throw new Error(
+				"ENP roll number and NPN commission number are required on the profile before notarizing. Update Profile → Commission details so the seal QR can link to commission status."
+			)
+		}
 		if (!args.subOrgIds.length) {
 			throw new Error("No sub-organization context for file access")
 		}
@@ -158,8 +167,30 @@ export class DoconchainProjectProvisionService {
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
-			publicAppUrl: publicAppUrl(),
+			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
 		})
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
+		const commissionQrOrigin = (() => {
+			try {
+				return quanbyUrl ? new URL(quanbyUrl).origin : null
+			} catch {
+				return null
+			}
+		})()
+		if (!quanbyUrl?.includes("commission=") || !quanbyUrl.includes("roll=")) {
+			this.log.warn(
+				`DC stamp quanby_url missing commission/roll query params ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl ?? "—"}`
+			)
+		} else {
+			this.log.log(
+				`DC stamp quanby_url ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl} origin=${commissionQrOrigin ?? "—"}`
+			)
+			if (env.DOCONCHAIN_API_URL?.includes("sb-api2.doconchain.com")) {
+				this.log.warn(
+					`DC prelive (sb-api2): ENP Commission QR requires DocOnChain partner config for quanby_url on org ${env.DOCONCHAIN_ORGANIZATION_ID ?? "—"}. If the seal QR still opens sb-app DOC Verify, ask DocOnChain to enable Quanby commission redirect on prelive.`
+				)
+			}
+		}
 		const devMock = doconchainDevMockOnFailure()
 		const tokenOpts = {
 			allowOrgFallback: false,

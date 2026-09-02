@@ -1,5 +1,6 @@
 import {
 	assertDoconchainEditDraftPlotLink,
+	finalizeDoconchainPlotLinkForClient,
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 	normalizeDoconchainPlotLink,
@@ -112,6 +113,8 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 		const params = new URL(normalized).searchParams
 		expect(params.get("user_type")).toBe("ENTERPRISE_API")
 		expect(params.get("rm")).toBe("true")
+		expect(() => finalizeDoconchainPlotLinkForClient(badUrl, owner)).not.toThrow()
+		expect(finalizeDoconchainPlotLinkForClient(badUrl, owner)).toBe(normalized)
 	})
 
 	it("detects plot URLs that still lack workspace params", () => {
@@ -176,12 +179,14 @@ describe("isDoconchainPlotLinkRecreateWorthyError", () => {
 })
 
 describe("generateDoconchainPlotLink", () => {
-	it("returns the edit-draft link as-is (including short links)", async () => {
+	it("expands short links and injects ENTERPRISE_API workspace params", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const shortLink = "https://link.doconchain.com/EUorn0eV"
+		const expanded =
+			"https://sb-app.doconchain.com/PIryZf2stYTUpMw?token=LX1544Q5U5&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
-		const expandDoconchainShortPlotLinkOnce = jest.fn()
+		const expandDoconchainShortPlotLinkOnce = jest.fn().mockResolvedValue(expanded)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
@@ -194,11 +199,14 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(link).toBe(shortLink)
-		expect(expandDoconchainShortPlotLinkOnce).not.toHaveBeenCalled()
+		expect(expandDoconchainShortPlotLinkOnce).toHaveBeenCalledWith(shortLink)
+		const url = new URL(link)
+		expect(url.searchParams.get("api")).toBe("true")
+		expect(url.searchParams.get("user_type")).toBe("ENTERPRISE_API")
+		expect(url.searchParams.get("rm")).toBe("true")
 	})
 
-	it("returns expanded DocOnChain URLs as-is without injecting params", async () => {
+	it("normalizes expanded DocOnChain signer-shell URLs into the plot workspace", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const raw =
 			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true"
@@ -216,12 +224,17 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(link).toBe(raw)
+		const url = new URL(link)
+		expect(url.searchParams.get("api")).toBe("true")
+		expect(url.searchParams.get("user_type")).toBe("ENTERPRISE_API")
+		expect(url.searchParams.get("rm")).toBe("true")
+		expect(link).not.toBe(raw)
 	})
 
 	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
-		const readyUrl = "https://link.doconchain.com/abc123"
+		const readyUrl =
+			"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&user_type=ENTERPRISE_API&rm=true&api=true"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
 			.fn()
@@ -241,7 +254,7 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(link).toBe(readyUrl)
+		expect(new URL(link).searchParams.get("user_type")).toBe("ENTERPRISE_API")
 		expect(getAccessToken).toHaveBeenCalledTimes(2)
 		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
 		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
