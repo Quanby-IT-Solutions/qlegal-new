@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { DirectorySearchSchema } from "./appointments.schema.js"
+import { DirectorySearchSchema, ListAppointmentsInputSchema } from "./appointments.schema.js"
 
 describe("DirectorySearchSchema", () => {
 	it("accepts an appointment city up to 120 characters", () => {
@@ -17,5 +17,17 @@ describe("DirectorySearchSchema", () => {
 		})
 
 		expect(result.success).toBe(false)
+	})
+})
+
+describe("ListAppointmentsInputSchema", () => {
+	it("accepts the ENP sessions-tab IEN exclusion flag", () => {
+		const result = ListAppointmentsInputSchema.parse({
+			page: 1,
+			limit: 10,
+			excludeInPersonQuicksign: true,
+		})
+
+		expect(result.excludeInPersonQuicksign).toBe(true)
 	})
 })
