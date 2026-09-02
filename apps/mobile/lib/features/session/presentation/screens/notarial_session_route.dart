@@ -274,7 +274,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       notaryName: widget.notaryName ?? '',
       isAvailable: _available,
       onToggle: _toggle,
-      onHelp: () => context.go(AppRoutes.help),
+      // **Pushed, never `go`** (`WN-201`). `go` replaces the stack, so this screen was
+      // disposed the moment the user asked for help — and `dispose` leaves the room. A
+      // client mid-notarisation tapped Help and was dropped out of a legal proceeding,
+      // which is the opposite of what SF-26 offers a person for.
+      //
+      // Pushing keeps the session mounted underneath: the call continues, and Back
+      // returns to it. The other three exits below are `go` on purpose — leaving,
+      // rejoining and finishing are all meant to end this screen.
+      onHelp: () => context.push(AppRoutes.help),
       onLeave: () => context.go(AppRoutes.home),
       onRejoin: () => context.go(AppRoutes.sessionLobby),
       onDone: () => context.go(AppRoutes.documents),

@@ -8906,3 +8906,35 @@ one.
 
 Verified in the shipped blob against a known-present control: "No microphone" 3, "send audio
 or video" 3.
+
+## WN-201 — Asking for help ended the notarial session
+
+The user tapped **Help** during a live session and was disconnected and taken elsewhere.
+
+`onHelp` was `context.go(AppRoutes.help)`. `go` replaces the route stack, so the session
+screen was disposed — and `dispose` leaves the LiveKit room (`WN-192`, and correctly: a
+camera still publishing after someone walks out of a notarial act is a privacy failure). The
+two behaviours are each right and their combination is not: **the control that exists to
+reassure a worried client dropped them out of a legal proceeding.**
+
+It is `push` now. The session stays mounted underneath, the call continues, and Back returns
+to it.
+
+**The other three exits are `go` on purpose** and stay that way. Leaving (after SF-24's
+confirmation), rejoining and finishing are all meant to end the screen. The bug was one line
+that did not belong with them — help is not an exit, and it had been written as though it
+were.
+
+**The lobby had the same flaw in a milder form.** `go` there discarded the four readiness
+checks and both FR-VID-02 confirmations, so asking a question cost the user everything they
+had just done to be ready. Also pushed now.
+
+**Left alone deliberately:** the six `onGetHelp` handlers in `app_router.dart` are
+`FeatureGate` fallbacks, shown when a feature is switched off entirely. There is no session
+and no state to preserve, so replacing the stack is the right move there. Changing them for
+symmetry would be churn.
+
+Proved by breaking it: restoring `go` makes the pumped test record one disconnect where it
+expects none. The test drives the real route over a fake room and taps the real control,
+rather than reading the source for `push` — the distinction that has mattered five times this
+session.

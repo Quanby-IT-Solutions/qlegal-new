@@ -393,7 +393,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // NFR-OFF-05's fallback is offered only where the provider supports it, and no
       // provider is wired — so it is absent rather than a button that cannot work.
       onJoinAudioOnly: null,
-      onGetHelp: () => context.go(AppRoutes.help),
+      // Pushed for the same reason the session pushes it (`WN-201`), in a milder form:
+      // `go` would discard the four readiness checks and both FR-VID-02 confirmations, so
+      // asking a question would cost the user everything they had just done to be ready.
+      onGetHelp: () => context.push(AppRoutes.help),
     ),
   );
 }
