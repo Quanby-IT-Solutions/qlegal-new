@@ -2,34 +2,18 @@ import { describe, expect, it } from "vitest"
 
 import { ensureDoconchainPlotLinkForOpen } from "./ensure-doconchain-plot-link"
 
+const goldEditDraftUrl =
+	"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
+
 describe("ensureDoconchainPlotLinkForOpen", () => {
+	it("opens backend-prepared edit-draft URLs as-is", () => {
+		expect(ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)).toBe(goldEditDraftUrl)
+	})
+
 	it("rejects short DocOnChain links", () => {
-		const short = "https://link.doconchain.com/EUorn0eV"
-		expect(() => ensureDoconchainPlotLinkForOpen(short)).toThrow(/short link/i)
-	})
-
-	it("normalizes prelive sb-app signer-shell URLs before open", () => {
-		const raw =
-			"https://sb-app.doconchain.com/DqoKQ1p6GRj2xKH?token=MP4Q2J81C0&api_token=Y210amh3NDU1MDAxeWdhNW83cW1kZWk0dQ&page=1&email=iceiceicebell%40gmail.com&signer_role=Signer&api=true"
-		const opened = ensureDoconchainPlotLinkForOpen(raw)
-		expect(opened).toContain("user_type=ENTERPRISE_API")
-		expect(opened).toContain("rm=true")
-		expect(opened).not.toContain("token=")
-		expect(opened).not.toContain("api_token=")
-	})
-
-	it("opens path-session ENTERPRISE_API plot URLs without query tokens", () => {
-		const gold =
-			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
-		const opened = ensureDoconchainPlotLinkForOpen(gold)
-		expect(opened).toContain("rm=true")
-		expect(opened).not.toContain("token=")
-	})
-
-	it("rejects token-only signer shells without a path session slug", () => {
-		const signerShell =
-			"https://stg-app.doconchain.com/?token=MR3GH0DW56&api_token=xyz&page=1&email=mavis%40example.com&signer_role=Signer&api=true"
-		expect(() => ensureDoconchainPlotLinkForOpen(signerShell)).toThrow(/ENTERPRISE_API/i)
+		expect(() => ensureDoconchainPlotLinkForOpen("https://link.doconchain.com/V43fF7KG")).toThrow(
+			/short link/i
+		)
 	})
 
 	it("rejects empty and non-URL values", () => {
