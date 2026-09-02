@@ -27,7 +27,7 @@
  *      first so the pack only ever contains what the current suite produces.
  */
 import { existsSync, readdirSync, statSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { MOBILE_DIR } from "./lib/gates.mjs"
@@ -66,7 +66,22 @@ export function collectEvidence(dir = EVIDENCE_DIR) {
 	return found
 }
 
-/** The most recent modification time under `lib/`. */
+/**
+ * Files a build rewrites without anyone editing them (`WN-199`).
+ *
+ * `flutter run` regenerates the localisation sources on every launch. Their content does
+ * not change, but their mtime does — so this gate failed after merely *running the app*,
+ * reporting 67 stale screenshots when `lib/` was byte-identical to the last commit. A gate
+ * that cries wolf whenever someone opens the app is a gate people learn to skip past.
+ *
+ * Generated code is derived from files that are themselves checked here, so nothing is lost
+ * by ignoring it: change the ARB and the ARB's own mtime moves.
+ */
+const GENERATED = [`${sep}generated${sep}`, ".g.dart", ".freezed.dart"]
+
+const isGenerated = path => GENERATED.some(mark => path.includes(mark))
+
+/** The most recent modification time of a hand-written source under `lib/`. */
 export function newestSourceChange(dir = join(MOBILE_DIR, "lib")) {
 	let newest = 0
 	const walk = current => {
@@ -78,6 +93,7 @@ export function newestSourceChange(dir = join(MOBILE_DIR, "lib")) {
 				continue
 			}
 			if (!entry.endsWith(".dart")) continue
+			if (isGenerated(full)) continue
 			if (stat.mtimeMs > newest) newest = stat.mtimeMs
 		}
 	}
