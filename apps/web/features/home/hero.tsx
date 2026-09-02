@@ -44,12 +44,12 @@ export function Hero({
 	}, [])
 
 	return (
-		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
+		<section className="relative isolate min-h-dvh overflow-x-clip pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto w-full max-w-full min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 xl:pl-14 2xl:pl-16">
-				<div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8 xl:gap-10">
+			<div className="relative z-10 mx-auto w-full max-w-full min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-16">
+				<div className="grid min-w-0 grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8 xl:gap-10">
 					<MotionEffect
 						fade
 						slide={{ direction: "up", offset: 24 }}
@@ -153,7 +153,7 @@ export function Hero({
 						</div>
 					</MotionEffect>
 
-					<div className="flex w-full min-w-0 flex-col gap-4 overflow-visible lg:sticky lg:top-24 lg:self-start xl:gap-5">
+					<div className="flex w-full max-w-full min-w-0 flex-col gap-4 overflow-hidden lg:sticky lg:top-24 lg:self-start xl:gap-5">
 						{showDesktopStack ? (
 							<HeroVisualStage variant="desktop" />
 						) : (
