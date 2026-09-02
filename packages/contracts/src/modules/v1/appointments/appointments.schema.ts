@@ -151,13 +151,19 @@ export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
+const BooleanQueryParamSchema = z.preprocess(value => {
+	if (value === "true") return true
+	if (value === "false") return false
+	return value
+}, z.boolean())
+
 export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	status: AppointmentStatusEnum.optional(),
 	/**
 	 * ENP Sessions tab should show REN/video/hybrid appointments only. In-person QuickSign
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
-	excludeInPersonQuicksign: z.boolean().optional(),
+	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */

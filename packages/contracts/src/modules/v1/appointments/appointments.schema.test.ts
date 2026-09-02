@@ -30,4 +30,18 @@ describe("ListAppointmentsInputSchema", () => {
 
 		expect(result.excludeInPersonQuicksign).toBe(true)
 	})
+
+	it("parses the ENP sessions-tab IEN exclusion flag from a GET query string", () => {
+		const result = ListAppointmentsInputSchema.parse({
+			page: "1",
+			limit: "100",
+			excludeInPersonQuicksign: "true",
+		})
+
+		expect(result).toMatchObject({
+			page: 1,
+			limit: 100,
+			excludeInPersonQuicksign: true,
+		})
+	})
 })
