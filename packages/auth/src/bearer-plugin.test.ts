@@ -59,7 +59,7 @@ describe("BEN-1 — the registered configuration", () => {
 		expect(source).toContain("bearer({ requireSignature: false })")
 		expect(source).toContain("authCookieCleanupPlugin()")
 		expect(source).toContain('openAPI({\n\t\t\t\tpath: "/reference",\n\t\t\t})')
-		expect(source).toContain('import { bearer, openAPI } from "better-auth/plugins"')
+		expect(source).toMatch(/import \{[^}]*\bbearer\b[^}]*\} from "better-auth\/plugins"/)
 	})
 
 	it("records why the signature option was set the way it was", () => {
