@@ -740,13 +740,18 @@ export class AppointmentsService {
 		)!
 	}
 
+	private excludeInPersonQuicksignAppointments() {
+		return or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person"))!
+	}
+
 	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
 		const scopeWhere = this.appointmentsScopeWhere(ctx)
 		const hideQuoteSentFromDefaultClientList = ctx.role === "client" && !input.status
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
-			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined
+			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined,
+			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		return input.status
 			? and(visibilityWhere, eq(appointments.status, input.status))
@@ -755,12 +760,14 @@ export class AppointmentsService {
 
 	private async countAppointmentsByStatus(
 		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
-		ctx: QlegalSessionContext
+		ctx: QlegalSessionContext,
+		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign"> = {}
 	): Promise<AppointmentStatusCounts> {
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
-			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined,
+			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		const grouped = await db
 			.select({
@@ -811,7 +818,7 @@ export class AppointmentsService {
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx),
+			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx, input),
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)
@@ -870,6 +877,8 @@ export class AppointmentsService {
 				scheduledAt: appointments.scheduledAt,
 				enpUserId: appointments.enpUserId,
 				projectTitle: quicksignProjects.title,
+				principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
+				witnessSigningInvitesSentAt: quicksignProjects.witnessSigningInvitesSentAt,
 			})
 			.from(meetingSignatureRequests)
 			.innerJoin(appointments, eq(meetingSignatureRequests.appointmentId, appointments.id))
@@ -933,6 +942,12 @@ export class AppointmentsService {
 			return !rows.some(r => r.signingOrder < mine.signingOrder && r.status !== "signed")
 		}
 
+		function signingLinksSent(row: (typeof pendingRows)[number]): boolean {
+			return row.signerRole === "witness"
+				? Boolean(row.witnessSigningInvitesSentAt)
+				: Boolean(row.principalSigningInviteSentAt)
+		}
+
 		const seen = new Set<string>()
 		const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
 
@@ -948,7 +963,9 @@ export class AppointmentsService {
 				enpName: enpNames.get(row.enpUserId) ?? "Notary",
 				scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
 				signerRole: row.signerRole as "principal" | "witness",
-				canSignNow: canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
+				signingLinksSent: signingLinksSent(row),
+				canSignNow:
+					signingLinksSent(row) && canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
 				appointmentStatus: row.aptStatus,
 			})
 		}
@@ -1319,6 +1336,7 @@ export class AppointmentsService {
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
 					edstCount: appointmentDocuments.edstCount,
+					expectedSessionSignerCount: appointmentDocuments.expectedSessionSignerCount,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1416,6 +1434,7 @@ export class AppointmentsService {
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
+				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -2171,6 +2190,7 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+		await this.assertMeetingDocumentFeesEditable(row)
 		const feePhp = Math.floor(feePhpInput)
 		if (!Number.isFinite(feePhp) || feePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2610,6 +2630,7 @@ export class AppointmentsService {
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3765,6 +3786,23 @@ export class AppointmentsService {
 			)
 
 		this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
+	}
+
+	private async assertMeetingDocumentFeesEditable(
+		row: Pick<typeof appointments.$inferSelect, "id" | "bookingPaymentMethod">
+	): Promise<void> {
+		if (row.bookingPaymentMethod) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session charges are already paid and cannot be changed.",
+			})
+		}
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+		if (succeeded) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session charges are already paid and cannot be changed.",
+			})
+		}
 	}
 
 	private withMeetingPaymentDevSimulateFlag(
@@ -6038,6 +6076,7 @@ export class AppointmentsService {
 				refundRequestStatus: refundStatusMap.get(row.id) ?? null,
 				releasedPaymentCredit: releasedCreditMap.get(row.id) ?? null,
 				appliedSavedPaymentCredit: appliedSavedCreditMap.get(row.id) ?? null,
+				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

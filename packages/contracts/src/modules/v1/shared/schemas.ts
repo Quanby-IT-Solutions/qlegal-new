@@ -1,5 +1,256 @@
 import { z } from "zod"
 
+/** Client-declared session signers (includes ENP + principal + co-signers). */
+export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
+
+/** Pre-signed IEN: principal already signed; session may only need ENP (+ witnesses). */
+export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
+
+export type SessionSigningMode = "live" | "pre_signed"
+
+/** Liveness + KYC & ID verification are always billed together per participant. */
+export const SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT = 1.5 as const
+
+export function sessionLivenessKycQredits(participantCount: number): number {
+	const count = Math.max(0, Math.floor(participantCount))
+	return count * SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT
+}
+
+/** Whole Qredits debited to the ENP wallet (ledger stores integers only). */
+export function sessionLivenessKycLedgerQredits(participantCount: number): number {
+	return Math.ceil(sessionLivenessKycQredits(participantCount))
+}
+
+/** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
+export const ExpectedSessionSignerCountSchema = z
+	.number()
+	.int()
+	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+/** Session participant role chosen by the ENP when sending a quote. */
+export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
+export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
+
+export const SessionSignerRolesSchema = z
+	.array(SessionSignerRoleSchema)
+	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+
+export function clampExpectedSessionSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	return Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
+	)
+}
+
+/** Default roles: ENP + principal, then witnesses for additional signers. */
+export function defaultSessionSignerRoles(
+	count: number = EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const roles: SessionSignerRole[] = ["enp", "principal"]
+	while (roles.length < target) roles.push("witness")
+	return roles
+}
+
+export function clampPreSignedSessionSignerCount(value: number | undefined): number {
+	const parsed = Math.floor(Number(value) || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	return Math.min(
+		EXPECTED_SESSION_SIGNER_COUNT_MAX,
+		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
+	)
+}
+
+/** Pre-signed: ENP only, then witnesses for additional session signers. */
+export function defaultPreSignedSessionSignerRoles(
+	count: number = PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
+): SessionSignerRole[] {
+	const target = clampPreSignedSessionSignerCount(count)
+	const roles: SessionSignerRole[] = ["enp"]
+	while (roles.length < target) roles.push("witness")
+	return roles
+}
+
+export function defaultSessionSignerRolesForSigningMode(
+	signingMode: SessionSigningMode,
+	count?: number
+): SessionSignerRole[] {
+	return signingMode === "pre_signed"
+		? defaultPreSignedSessionSignerRoles(count)
+		: defaultSessionSignerRoles(count)
+}
+
+export function normalizePreSignedSessionSignerRoles(
+	input: SessionSignerRole[] | undefined,
+	count?: number
+): SessionSignerRole[] {
+	const stripped = (input ?? []).filter(role => role !== "principal")
+	const target = clampPreSignedSessionSignerCount(
+		count ?? (stripped.length || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
+	)
+	const base =
+		stripped.length >= PRE_SIGNED_SESSION_SIGNER_COUNT_MIN && stripped[0] === "enp"
+			? stripped
+			: defaultPreSignedSessionSignerRoles(target)
+	if (base.length === target) return base
+	if (base.length < target) {
+		return [
+			...base,
+			...Array.from({ length: target - base.length }, () => "witness" as SessionSignerRole),
+		]
+	}
+	return base.slice(0, target)
+}
+
+export function normalizeSessionSignerRolesForSigningMode(
+	input: SessionSignerRole[] | undefined,
+	signingMode: SessionSigningMode,
+	count?: number
+): SessionSignerRole[] {
+	return signingMode === "pre_signed"
+		? normalizePreSignedSessionSignerRoles(input, count)
+		: normalizeSessionSignerRoles(input, count)
+}
+
+/** Preserve witnesses when toggling signing status on a quote line. */
+export function migrateSessionSignerRolesToSigningMode(
+	current: SessionSignerRole[] | undefined,
+	signingMode: SessionSigningMode
+): SessionSignerRole[] {
+	if (signingMode === "pre_signed") {
+		const witnesses = (current ?? []).filter(role => role === "witness")
+		return normalizePreSignedSessionSignerRoles(["enp", ...witnesses])
+	}
+	const witnesses = (current ?? []).filter(role => role === "witness")
+	if ((current ?? []).some(role => role === "principal")) {
+		return normalizeSessionSignerRoles(current)
+	}
+	return normalizeSessionSignerRoles(["enp", "principal", ...witnesses])
+}
+
+export function resizeSessionSignerRoles(
+	current: SessionSignerRole[] | undefined,
+	count: number
+): SessionSignerRole[] {
+	const target = clampExpectedSessionSignerCount(count)
+	const base =
+		current?.length && current.length >= EXPECTED_SESSION_SIGNER_COUNT_MIN
+			? [...current]
+			: defaultSessionSignerRoles(target)
+	if (base.length === target) return base
+	if (base.length < target) {
+		return [
+			...base,
+			...Array.from({ length: target - base.length }, () => "witness" as SessionSignerRole),
+		]
+	}
+	return base.slice(0, target)
+}
+
+export function normalizeSessionSignerRoles(
+	input: SessionSignerRole[] | undefined,
+	count?: number
+): SessionSignerRole[] {
+	return resizeSessionSignerRoles(
+		input,
+		count ?? input?.length ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	)
+}
+
+export function validateSessionSignerRoles(roles: SessionSignerRole[]): string | null {
+	if (roles.length < EXPECTED_SESSION_SIGNER_COUNT_MIN) {
+		return `At least ${EXPECTED_SESSION_SIGNER_COUNT_MIN} signers are required.`
+	}
+	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
+		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
+	}
+	const enpCount = roles.filter(role => role === "enp").length
+	const principalCount = roles.filter(role => role === "principal").length
+	if (enpCount !== 1) return "Exactly one ENP is required."
+	if (principalCount < 1) return "At least one client (principal) is required."
+	return null
+}
+
+export function validatePreSignedSessionSignerRoles(roles: SessionSignerRole[]): string | null {
+	if (roles.length < PRE_SIGNED_SESSION_SIGNER_COUNT_MIN) {
+		return `At least ${PRE_SIGNED_SESSION_SIGNER_COUNT_MIN} signer is required.`
+	}
+	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
+		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
+	}
+	const enpCount = roles.filter(role => role === "enp").length
+	const principalCount = roles.filter(role => role === "principal").length
+	if (enpCount !== 1) return "Exactly one ENP is required."
+	if (principalCount > 0) {
+		return "Pre-signed documents do not include the client as a session signer."
+	}
+	return null
+}
+
+export function validateSessionSignerRolesForSigningMode(
+	roles: SessionSignerRole[],
+	signingMode: SessionSigningMode
+): string | null {
+	return signingMode === "pre_signed"
+		? validatePreSignedSessionSignerRoles(roles)
+		: validateSessionSignerRoles(roles)
+}
+
+export function sessionParticipantRolesFromSignerRoles(roles: SessionSignerRole[]): {
+	principalCount: number
+	witnessCount: number
+	enpCount: number
+} {
+	return {
+		enpCount: roles.filter(role => role === "enp").length,
+		principalCount: roles.filter(role => role === "principal").length,
+		witnessCount: roles.filter(role => role === "witness").length,
+	}
+}
+
+function clampSessionSignerCountForMode(
+	count: number | undefined,
+	signingMode: SessionSigningMode = "live"
+): number {
+	const fromRoles = count
+	return signingMode === "pre_signed"
+		? clampPreSignedSessionSignerCount(fromRoles)
+		: clampExpectedSessionSignerCount(fromRoles)
+}
+
+export function pickSessionSignerRolesForEstimate(
+	lines: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: SessionSignerRole[]
+		signingMode?: SessionSigningMode
+	}[]
+): SessionSignerRole[] {
+	if (!lines.length) return defaultSessionSignerRoles()
+	let best = lines[0]!
+	let bestMode: SessionSigningMode = best.signingMode ?? "live"
+	let bestCount = clampSessionSignerCountForMode(
+		best.sessionSignerRoles?.length ?? best.expectedSessionSignerCount,
+		bestMode
+	)
+	for (const line of lines) {
+		const mode = line.signingMode ?? "live"
+		const count = clampSessionSignerCountForMode(
+			line.sessionSignerRoles?.length ?? line.expectedSessionSignerCount,
+			mode
+		)
+		if (count > bestCount) {
+			best = line
+			bestMode = mode
+			bestCount = count
+		}
+	}
+	return normalizeSessionSignerRolesForSigningMode(best.sessionSignerRoles, bestMode, bestCount)
+}
+
 /** `YYYY-MM-DD` calendar date string pattern */
 export const CALENDAR_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/
 

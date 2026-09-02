@@ -27,6 +27,10 @@ vi.mock("@/features/onboarding/components/enp-cert-exam-step", () => ({
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
 	useCancelEnpOnboardingMutation: () => ({
 		isPending: false,
 		mutateAsync: vi.fn(),
@@ -34,6 +38,16 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useUpdateAuthProfileMutation: () => ({
 		isPending: false,
 		mutateAsync: updateProfileMutateAsync,
+	}),
+}))
+
+vi.mock("@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks", () => ({
+	useEnpOnboardingSubOrgsQuery: () => ({
+		isPending: false,
+		isError: false,
+		data: {
+			items: [{ id: "suborg_quanby", name: "Quanby Legal" }],
+		},
 	}),
 }))
 
@@ -70,6 +84,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -146,6 +161,18 @@ describe("RealOnboardingFlow", () => {
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
+	})
+
+	it("shows the partner group card only on the first ENP step", async () => {
+		const { unmount } = await renderFlow(profile())
+
+		expect(screen.getAllByText("Partner group")).not.toHaveLength(0)
+
+		unmount()
+		await renderFlow(profile({ onboardingStep: "certification_course" }))
+
+		expect(screen.queryByText("Partner group")).not.toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Certification course" })).toBeInTheDocument()
 	})
 
 	it("blocks practice profile save when phone does not have nine local digits", async () => {

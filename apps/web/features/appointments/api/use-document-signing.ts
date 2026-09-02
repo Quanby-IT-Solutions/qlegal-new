@@ -8,9 +8,11 @@ import type { IenAttestationRole } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
 import {
-	extractDoconchainLink,
 	extractLiveSigningProvider,
+	extractMeetingSignLink,
+	isDoconchainPlotWorkspaceLink,
 } from "@/features/appointments/lib/extract-doconchain-link"
 import {
 	closeDoconchainTab,
@@ -37,7 +39,7 @@ function popupReturnedToQlegal(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
-			href.includes("/quicksign/docusign-return") ||
+			isDocusignEmbeddedReturnPath(href) ||
 			href.includes("/quicksign/adobe-sign-return") ||
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)
@@ -299,7 +301,7 @@ export function useDocumentSigning(meetingId: string) {
 					email,
 				})) as unknown
 
-				let link = extractDoconchainLink(data)
+				let link = extractMeetingSignLink(data)
 				let provider = extractLiveSigningProvider(data)
 				if (!link) {
 					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
@@ -309,6 +311,13 @@ export function useDocumentSigning(meetingId: string) {
 					})) as { signLink: string; provider: string }
 					link = fallback.signLink
 					provider = fallback.provider
+				}
+
+				if (!link?.startsWith("http") || isDoconchainPlotWorkspaceLink(link)) {
+					toast.error(
+						"Could not open a signer link. Confirm plotting with Send, then try Sign Document again."
+					)
+					return
 				}
 
 				const signTab = openDoconchainTab(link)

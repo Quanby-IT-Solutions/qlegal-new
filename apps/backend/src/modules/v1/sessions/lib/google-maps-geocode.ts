@@ -92,14 +92,13 @@ async function getCountryFromCoordinatesViaGoogle(
 ): Promise<GeocodingLookupResult> {
 	const apiKey = env.GOOGLE_MAPS_API_KEY?.trim()
 	if (!apiKey) {
-		log.warn("GOOGLE_MAPS_API_KEY is not configured; will try OpenStreetMap fallback")
 		return {
 			countryCode: null,
 			countryName: null,
 			formattedAddress: null,
 			parsedAddress: null,
 			error: {
-				status: "REQUEST_DENIED",
+				status: "NOT_CONFIGURED",
 				message: "GOOGLE_MAPS_API_KEY is not configured on the server",
 			},
 		}
@@ -189,21 +188,27 @@ async function getCountryFromCoordinatesViaGoogle(
 
 /**
  * Reverse-geocode coordinates to a country code + formatted address.
- * Prefers Google Maps; falls back to OpenStreetMap Nominatim (non-Google) when
- * Google is misconfigured, quota-blocked, or otherwise unavailable.
+ * Prefers OpenStreetMap Nominatim (no billing, same source as public map links).
+ * Optionally falls back to Google Geocoding API when `GOOGLE_MAPS_API_KEY` is set and OSM fails.
  */
 export async function getCountryFromCoordinates(
 	lat: number,
 	lng: number
 ): Promise<GeocodingLookupResult> {
-	const google = await getCountryFromCoordinatesViaGoogle(lat, lng)
-	if (google.countryCode) return google
-
-	log.warn(
-		`Google geocode failed (${google.error?.status ?? "unknown"}); trying OpenStreetMap Nominatim`
-	)
 	const osm = await getCountryFromCoordinatesViaOsm(lat, lng)
 	if (osm.countryCode) return osm
 
-	return google.error ? google : osm
+	const apiKey = env.GOOGLE_MAPS_API_KEY?.trim()
+	if (!apiKey) {
+		return osm
+	}
+
+	log.warn(
+		`OSM geocode failed (${osm.error?.status ?? "unknown"}); trying Google Maps Geocoding API`
+	)
+	const google = await getCountryFromCoordinatesViaGoogle(lat, lng)
+	if (google.countryCode) return google
+
+	// Prefer OSM failure (no billing / misconfiguration noise) when both providers fail.
+	return osm.error ? osm : google
 }

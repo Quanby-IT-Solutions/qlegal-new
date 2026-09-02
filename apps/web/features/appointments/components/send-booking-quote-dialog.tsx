@@ -32,9 +32,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/compone
 import { Textarea } from "@/core/components/ui/textarea"
 import { useSendBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
 import {
+	asAttestationTemplateReadiness,
+	useIenAttestationTemplateReadinessQuery,
+} from "@/features/appointments/api/ien-attestation.hooks"
+import {
 	useAppointmentAttachmentsQuery,
 	useAppointmentBookedDocumentTypesQuery,
 } from "@/features/appointments/api/meeting.hooks"
+import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
+import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -43,6 +49,7 @@ import {
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -83,12 +90,36 @@ export function SendBookingQuoteDialog({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [templateEditor, setTemplateEditor] = React.useState<{
+		open: boolean
+		notarizationType: NotarizationType
+	}>({ open: false, notarizationType: "acknowledgment" })
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = actOptions[0] ?? "acknowledgment"
+	const selectedTemplateKeys = React.useMemo(() => {
+		if (!appointment) return []
+		const roles = ["enp", "principal", "witness"] as const
+		return lines.flatMap(line =>
+			roles.map(role => ({
+				notarizationType: line.notarizationType,
+				sessionMode: appointment.sessionMode,
+				signingMode: "live" as const,
+				role,
+			}))
+		)
+	}, [appointment, lines])
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{
+			appointmentId: appointment?.id,
+			selected: selectedTemplateKeys,
+		},
+		{ enabled: open && Boolean(appointment?.id) && selectedTemplateKeys.length > 0 }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 
 	React.useEffect(() => {
 		const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
@@ -348,6 +379,18 @@ export function SendBookingQuoteDialog({
 													})
 												}
 											/>
+											{templateReadiness ? (
+												<AttestationTemplateReadinessStatus
+													readiness={templateReadiness}
+													notarizationType={line.notarizationType}
+													onSetText={() =>
+														setTemplateEditor({
+															open: true,
+															notarizationType: line.notarizationType,
+														})
+													}
+												/>
+											) : null}
 										</div>
 									)
 								})}
@@ -363,6 +406,14 @@ export function SendBookingQuoteDialog({
 									placeholder="Any clarifications about acts or fees…"
 								/>
 							</div>
+
+							{appointment ? (
+								<AppointmentQreditEstimate
+									appointmentId={appointment.id}
+									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
+									enabled={open}
+								/>
+							) : null}
 
 							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
 						</form>
@@ -380,6 +431,13 @@ export function SendBookingQuoteDialog({
 					</DialogFooter>
 				) : null}
 			</DialogContent>
+			<AttestationTemplateEditorDialog
+				open={templateEditor.open}
+				onOpenChange={open => setTemplateEditor(current => ({ ...current, open }))}
+				initialNotarizationType={templateEditor.notarizationType}
+				initialRole="enp"
+				initialSessionMode={appointment?.sessionMode}
+			/>
 		</Dialog>
 	)
 }

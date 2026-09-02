@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common"
 
+import type { AdminUser } from "@repo/contracts"
 import {
 	accounts,
 	auditEvents,
@@ -226,6 +227,28 @@ function mockSelectWhereOrderRows(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	dbMock.select.mockReturnValue({ from })
 	return { from, orderBy, where }
+}
+
+function selectJoinedWhereRows(rows: unknown[]) {
+	const chain = {
+		leftJoin: jest.fn(),
+		where: jest.fn().mockResolvedValue(rows),
+	}
+	chain.leftJoin.mockReturnValue(chain)
+	return { from: jest.fn().mockReturnValue(chain) }
+}
+
+function selectJoinedPagedRows(rows: unknown[]) {
+	const offset = jest.fn().mockResolvedValue(rows)
+	const limit = jest.fn().mockReturnValue({ offset })
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const afterWhere = { orderBy }
+	const chain = {
+		leftJoin: jest.fn(),
+		where: jest.fn().mockReturnValue(afterWhere),
+	}
+	chain.leftJoin.mockReturnValue(chain)
+	return { from: jest.fn().mockReturnValue(chain), offset, limit, orderBy }
 }
 
 type SecretaryService = AdminService & {
@@ -943,9 +966,53 @@ describe("AdminService sub-org admin provisioning", () => {
 
 	it("returns no users when a tenant admin has no sub-orgs", async () => {
 		const service = createService()
-		const result = await service.listUsers({ ...tenantCtx, subOrgIds: [] })
-		expect(result).toEqual([])
+		const result = await service.listUsers({}, { ...tenantCtx, subOrgIds: [] })
+		expect(result.items).toEqual([])
+		expect(result.total).toBe(0)
 		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("returns users in paginated batches with total counts", async () => {
+		const service = createService()
+		const rows = [
+			{
+				user: userRow({ id: "user-1", name: "User One", email: "one@example.com" }),
+				enp: null,
+				client: null,
+				subOrgName: null,
+			},
+			{
+				user: userRow({ id: "user-2", name: "User Two", email: "two@example.com" }),
+				enp: null,
+				client: null,
+				subOrgName: null,
+			},
+			{
+				user: userRow({ id: "user-3", name: "User Three", email: "three@example.com" }),
+				enp: null,
+				client: null,
+				subOrgName: null,
+			},
+		]
+		dbMock.select
+			.mockReturnValueOnce(selectJoinedWhereRows([{ n: 3 }]))
+			.mockReturnValueOnce(selectJoinedWhereRows(rows))
+			.mockReturnValueOnce(selectJoinedPagedRows([rows[2]]))
+
+		const result = await service.listUsers({ page: 1, limit: 2 }, null)
+
+		expect(result).toMatchObject({
+			total: 3,
+			page: 1,
+			limit: 2,
+			summary: {
+				total: 3,
+				active: 3,
+				deactivated: 0,
+				clients: 3,
+			},
+		})
+		expect(result.items.map((user: AdminUser) => user.id)).toEqual(["user-3"])
 	})
 
 	it("detaches the QLegal ENP from the firm after returning them to the parent org", async () => {

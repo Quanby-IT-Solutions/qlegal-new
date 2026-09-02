@@ -7,7 +7,7 @@ import {
 	ParticipantTile,
 	useTracks,
 } from "@livekit/components-react"
-import { RoomEvent, Track } from "livekit-client"
+import { Track } from "livekit-client"
 
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 import { MeetingScreenShareRequiredGuard } from "@/features/appointments/components/meeting-screen-share-gate"
@@ -26,10 +26,17 @@ export function MeetingVideoStage({
 			{ source: Track.Source.ScreenShare, withPlaceholder: false },
 		],
 		{
-			updateOnlyOn: [RoomEvent.ActiveSpeakersChanged],
 			onlySubscribed: false,
 		}
 	)
+	const trackKey = tracks
+		.map(trackRef => {
+			const participantIdentity = trackRef.participant.identity
+			const source = trackRef.source
+			const publicationSid = "publication" in trackRef ? trackRef.publication?.trackSid : undefined
+			return `${participantIdentity}:${source}:${publicationSid ?? "placeholder"}`
+		})
+		.join("|")
 
 	return (
 		<LayoutContextProvider>
@@ -38,6 +45,7 @@ export function MeetingVideoStage({
 					<div className="relative flex min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
 						<div className="lk-grid-layout-wrapper flex min-h-0 flex-1 flex-col overflow-hidden">
 							<GridLayout
+								key={trackKey}
 								tracks={tracks}
 								className="!h-full min-h-0 flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0"
 							>

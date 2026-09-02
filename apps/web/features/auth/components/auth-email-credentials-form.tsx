@@ -61,7 +61,10 @@ export function AuthEmailCredentialsForm({
 
 	const form = useForm({
 		defaultValues: {
-			name: "",
+			firstName: "",
+			middleName: "",
+			lastName: "",
+			suffix: "",
 			email: "",
 			password: "",
 		},
@@ -76,7 +79,10 @@ export function AuthEmailCredentialsForm({
 		onSubmit: async ({ value }) => {
 			if (isRegister) {
 				await registerMutation.mutateAsync({
-					name: value.name,
+					firstName: value.firstName,
+					middleName: value.middleName,
+					lastName: value.lastName,
+					suffix: value.suffix,
 					email: value.email,
 					password: value.password,
 				})
@@ -98,35 +104,119 @@ export function AuthEmailCredentialsForm({
 			<AuthFormError error={error} isError={isError} />
 			<FieldGroup className="gap-2.5">
 				{isRegister ? (
-					<div className="grid gap-2.5 sm:grid-cols-2">
-						<form.Field
-							name="name"
-							children={field => {
-								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-								return (
-									<Field data-invalid={isInvalid}>
-										<FieldLabel htmlFor="auth-name" className={labelClassName}>
-											Full name
-										</FieldLabel>
-										<Input
-											id="auth-name"
-											name={field.name}
-											type="text"
-											value={field.state.value}
-											onBlur={field.handleBlur}
-											onChange={e => field.handleChange(e.target.value)}
-											aria-invalid={isInvalid}
-											autoComplete="name"
-											placeholder="Juan Dela Cruz"
-											required
-											disabled={busy}
-											className={inputClassName}
-										/>
-										{isInvalid && <FieldError errors={field.state.meta.errors} />}
-									</Field>
-								)
-							}}
-						/>
+					<>
+						<div className="grid gap-2.5 sm:grid-cols-2">
+							<form.Field
+								name="firstName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-first-name" className={labelClassName}>
+												First name
+											</FieldLabel>
+											<Input
+												id="auth-first-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="given-name"
+												placeholder="Juan"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="lastName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-last-name" className={labelClassName}>
+												Last name
+											</FieldLabel>
+											<Input
+												id="auth-last-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="family-name"
+												placeholder="Dela Cruz"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="middleName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-middle-name" className={labelClassName}>
+												Middle name <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-middle-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="additional-name"
+												placeholder="Santos"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="suffix"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-suffix" className={labelClassName}>
+												Suffix <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-suffix"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="honorific-suffix"
+												placeholder="Jr., III"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+						</div>
 						<form.Field
 							name="email"
 							children={field => {
@@ -155,7 +245,7 @@ export function AuthEmailCredentialsForm({
 								)
 							}}
 						/>
-					</div>
+					</>
 				) : (
 					<form.Field
 						name="email"

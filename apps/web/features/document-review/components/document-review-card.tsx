@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -20,6 +20,11 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import {
+	DocumentReviewQreditEstimate,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -58,6 +63,10 @@ interface DocumentReviewCardProps {
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
+}
+
+function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
+	return enpCanMessageClient(status)
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -193,17 +202,17 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-0.5">
+									<div className="flex shrink-0 items-center gap-1">
 										<Button
 											type="button"
-											size="icon-sm"
-											variant="ghost"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
 											onClick={() => onView(f.fileObjectId)}
 											disabled={anyBusy}
-											aria-label={`View ${f.displayName ?? "document"}`}
-											title="View"
+											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
 										<Button
 											type="button"
@@ -220,9 +229,7 @@ function ReviewRequestFilesList({
 												strokeWidth={2}
 											/>
 										</Button>
-										<span className="sr-only">
-											{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
-										</span>
+										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
 								</li>
 							)
@@ -289,6 +296,14 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
+	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
+		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
+	})
+	const qreditGateTitle =
+		qreditGateQ.insufficientQredits && qreditGateQ.shortfall > 0
+			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+			: undefined
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
@@ -328,9 +343,9 @@ export function DocumentReviewCard({
 		setQuicksignLaunchBusy(true)
 		try {
 			await prepareReviewQuicksignSession(r)
-			router.push("/quicksign")
+			router.push("/ien-session")
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
 		} finally {
 			setQuicksignLaunchBusy(false)
 		}
@@ -370,7 +385,12 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && r.status === "open" && onClaim && (
-				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
+				<Button
+					size="sm"
+					onClick={() => onClaim(r.id)}
+					disabled={claimPending || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+					title={qreditGateTitle}
+				>
 					{claimPending ? "Claiming…" : "Approve"}
 				</Button>
 			)}
@@ -379,7 +399,12 @@ export function DocumentReviewCard({
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 						Reject
 					</Button>
-					<Button size="sm" onClick={() => onSendQuote?.(r)}>
+					<Button
+						size="sm"
+						onClick={() => onSendQuote?.(r)}
+						disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+						title={qreditGateTitle}
+					>
 						Send quote
 					</Button>
 				</>
@@ -497,6 +522,13 @@ export function DocumentReviewCard({
 								compact={r.files.length > 3}
 							/>
 						</div>
+					) : null}
+
+					{isEnp && enpShowsTokenEstimate(r.status) ? (
+						<DocumentReviewQreditEstimate
+							reviewRequestId={r.id}
+							expectedSessionSignerCount={r.expectedSessionSignerCount}
+						/>
 					) : null}
 
 					{r.status === "open" ? (
@@ -652,6 +684,13 @@ export function DocumentReviewCard({
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>
 				)}
+
+				{isEnp && enpShowsTokenEstimate(r.status) ? (
+					<DocumentReviewQreditEstimate
+						reviewRequestId={r.id}
+						expectedSessionSignerCount={r.expectedSessionSignerCount}
+					/>
+				) : null}
 
 				{r.note ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">

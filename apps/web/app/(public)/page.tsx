@@ -5,6 +5,7 @@ import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
+import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
@@ -32,7 +33,7 @@ export default async function Page() {
 
 	return (
 		<div className="relative">
-			{" "}
+			<LandingStructuredData />{" "}
 			<a
 				href="#main"
 				className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"

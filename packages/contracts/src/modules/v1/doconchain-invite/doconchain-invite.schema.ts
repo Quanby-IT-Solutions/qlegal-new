@@ -9,6 +9,8 @@ export const DoconchainInviteResolveSchema = z.object({
 	subOrganizationUuid: z.string(),
 	name: z.string(),
 	photoUrl: z.string().nullable(),
+	/** Linked QLegal firm sub-org id when invite is provisioned. */
+	qlegalSubOrgId: z.string().nullable(),
 })
 
 export const DoconchainInviteSubmitSchema = z.object({

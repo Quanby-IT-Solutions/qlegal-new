@@ -38,6 +38,7 @@ import {
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
@@ -48,12 +49,16 @@ import {
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
+	type AdminListUsersInput,
+	type AdminListUsersResult,
 	type AdminPartnerOrder,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
 	type AdminUpdateChatbotKnowledgeItemInput,
+	type AdminUser,
+	type AdminUserSummary,
 	type ChatbotConversationDetail,
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
@@ -108,6 +113,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -184,6 +190,47 @@ function mapAdminScCommissionStatus(
 	return normalized as ReturnType<typeof mapAdminScCommissionStatus>
 }
 
+function startOfLocalDay(d: Date): Date {
+	const copy = new Date(d)
+	copy.setHours(0, 0, 0, 0)
+	return copy
+}
+
+function datePresetStart(preset: AdminListUsersInput["createdAtPreset"]): Date | null {
+	if (!preset || preset === "all") return null
+	const todayStart = startOfLocalDay(new Date())
+	if (preset === "today") return todayStart
+	const from = new Date(todayStart)
+	from.setDate(from.getDate() - (preset === "7d" ? 6 : 29))
+	return from
+}
+
+function certificateFilterStart(filter: AdminListUsersInput["certificateFilter"]): Date | null {
+	if (!filter || filter === "all" || filter === "qlearn") return null
+	const todayStart = startOfLocalDay(new Date())
+	if (filter === "issued_today") return todayStart
+	const from = new Date(todayStart)
+	from.setDate(from.getDate() - (filter === "issued_7d" ? 6 : 29))
+	return from
+}
+
+function certificateDailyWindow(days: number) {
+	const todayStart = startOfLocalDay(new Date())
+	return Array.from({ length: days }, (_, index) => {
+		const day = new Date(todayStart)
+		day.setDate(day.getDate() - (days - 1 - index))
+		const date = day.toISOString().slice(0, 10)
+		return {
+			date,
+			label: new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+				month: "short",
+				day: "numeric",
+			}),
+			count: 0,
+		}
+	})
+}
+
 function namesFromEmail(email: string): { firstName: string; lastName: string } {
 	const local = email.split("@")[0]?.trim() || "Member"
 	const parts = local.split(/[._+\-]+/).filter(Boolean)
@@ -209,7 +256,8 @@ export class AdminService {
 		private readonly chatbotOpenai: ChatbotOpenAiClient,
 		private readonly lmsSync: LmsSyncService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
-		private readonly doconchainInvites: DoconchainInviteService
+		private readonly doconchainInvites: DoconchainInviteService,
+		private readonly authProfile: AuthProfileService
 	) {}
 
 	private async insertAudit(
@@ -978,15 +1026,34 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse",
+		platformRole:
+			| "none"
+			| "admin"
+			| "super_admin"
+			| "sub_org_admin"
+			| "secretary"
+			| "warehouse"
+			| "accounting"
+			| "sales",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" {
+	):
+		| "enp"
+		| "client"
+		| "admin"
+		| "super_admin"
+		| "sub_org_admin"
+		| "secretary"
+		| "warehouse"
+		| "accounting"
+		| "sales" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
+		if (platformRole === "accounting") return "accounting"
+		if (platformRole === "sales") return "sales"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -1161,111 +1228,155 @@ export class AdminService {
 		}
 	}
 
-	async listUsers(ctx?: QlegalSessionContext | null) {
+	async listUsers(
+		input: Partial<AdminListUsersInput> = {},
+		ctx?: QlegalSessionContext | null
+	): Promise<AdminListUsersResult> {
+		const page = input.page ?? 0
+		const limit = input.limit ?? 10
+		const offset = page * limit
+		const createdAtPreset = input.createdAtPreset ?? "all"
+		const certificateFilter = input.certificateFilter ?? "all"
 		const scope = tenantSubOrgIds(ctx)
 		const tenantUserIds = scope ? await this.userIdsInTenant(scope) : null
-		if (tenantUserIds && tenantUserIds.length === 0) return []
-
-		const rows =
-			tenantUserIds === null
-				? await db.select().from(users).orderBy(desc(users.createdAt))
-				: await db
-						.select()
-						.from(users)
-						.where(inArray(users.id, tenantUserIds))
-						.orderBy(desc(users.createdAt))
-		const out: Array<{
-			id: string
-			email: string
-			name: string
-			phone: string | null
-			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse"
-			complianceAuditAccess: boolean
-			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
-			certificateStatus:
-				| "none"
-				| "studying"
-				| "scheduled"
-				| "failed"
-				| "passed"
-				| "active"
-				| "expired"
-				| "revoked"
-			certificateId?: string | null
-			hasQlearnCertificate?: boolean
-			certificateFileObjectId?: string | null
-			courseCompletedAt?: string | null
-			scCommissionStatus?:
-				| "active"
-				| "inactive"
-				| "cancelled"
-				| "revoked"
-				| "disqualified"
-				| "suspended"
-				| "unknown"
-				| null
-			scCommissionStatusAdminOverride?: boolean
-			isActive: boolean
-			createdAt: string
-			subOrgName?: string | null
-		}> = []
-
-		const firmNameById = new Map(
-			(
-				await db
-					.select({ id: subOrgs.id, name: subOrgs.name })
-					.from(subOrgs)
-					.where(and(eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
-			).map(row => [row.id, row.name] as const)
-		)
-
-		for (const u of rows) {
-			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, u.id)).limit(1)
-			const [client] = await db
-				.select()
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, u.id))
-				.limit(1)
-			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
-			const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
-
-			let identityStatus: (typeof out)[number]["identityStatus"] = "unverified"
-			let certificateStatus: (typeof out)[number]["certificateStatus"] = "none"
-			if (enp) {
-				if (enp.identityStatus === "pending") identityStatus = "pending"
-				else if (enp.identityStatus === "verified") identityStatus = "verified"
-				else if (enp.identityStatus === "failed") identityStatus = "rejected"
-
-				if (enp.certificateStatus === "none") certificateStatus = "none"
-				else if (enp.certificateStatus === "certified") certificateStatus = "active"
-				else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
-			}
-
-			out.push({
-				id: u.id,
-				email: u.email,
-				name: u.name,
-				phone,
-				role,
-				complianceAuditAccess: u.complianceAuditAccess ?? false,
-				identityStatus,
-				certificateStatus,
-				...(enp
-					? {
-							certificateId: enp.certificateId,
-							hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
-							certificateFileObjectId: enp.certificateFileObjectId,
-							courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
-							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
-							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
-						}
-					: {}),
-				isActive: u.deletedAt === null,
-				createdAt: u.createdAt.toISOString(),
-				subOrgName: enp ? (firmNameById.get(enp.subOrgId) ?? null) : null,
-			})
+		const emptySummary: AdminUserSummary = {
+			total: 0,
+			active: 0,
+			deactivated: 0,
+			enps: 0,
+			clients: 0,
+			qlearnCertificates: 0,
+			issuedToday: 0,
+			certificateIssuanceDaily: certificateDailyWindow(7),
 		}
-		return out
+
+		if (tenantUserIds && tenantUserIds.length === 0) {
+			return { items: [], total: 0, page, limit, summary: emptySummary }
+		}
+
+		const filters: SQL[] = []
+		if (tenantUserIds) filters.push(inArray(users.id, tenantUserIds))
+		if (!input.includeDeleted) filters.push(isNull(users.deletedAt))
+
+		const createdFrom = datePresetStart(createdAtPreset)
+		if (createdFrom) filters.push(gte(users.createdAt, createdFrom))
+
+		const certificateFrom = certificateFilterStart(certificateFilter)
+		if (certificateFilter === "qlearn") {
+			filters.push(ilike(enpProfiles.certificateId, "QLRN-%"))
+		} else if (certificateFrom) {
+			filters.push(
+				and(
+					ilike(enpProfiles.certificateId, "QLRN-%"),
+					gte(enpProfiles.courseCompletedAt, certificateFrom)
+				)!
+			)
+		}
+
+		const role = input.role
+		if (role === "enp") {
+			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is not null`)!)
+		} else if (role === "client") {
+			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
+		} else if (role) {
+			filters.push(eq(users.platformRole, role))
+		}
+
+		if (input.subOrgId) {
+			filters.push(eq(enpProfiles.subOrgId, input.subOrgId))
+		}
+
+		const search = input.search?.trim()
+		if (search) {
+			const like = `%${search}%`
+			filters.push(
+				or(
+					ilike(users.id, like),
+					ilike(users.name, like),
+					ilike(users.email, like),
+					ilike(enpProfiles.phoneE164, like),
+					ilike(clientProfiles.phoneE164, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+		const selectShape = {
+			user: users,
+			enp: enpProfiles,
+			client: clientProfiles,
+			subOrgName: subOrgs.name,
+		}
+		const withUserJoins = <T extends { from: (table: typeof users) => unknown }>(query: T) =>
+			(
+				query.from(users) as {
+					leftJoin: (
+						table: unknown,
+						on: SQL | undefined
+					) => {
+						leftJoin: (
+							table: unknown,
+							on: SQL | undefined
+						) => {
+							leftJoin: (
+								table: unknown,
+								on: SQL | undefined
+							) => {
+								where: (where: SQL | undefined) => unknown
+							}
+						}
+					}
+				}
+			)
+				.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+				.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+				.leftJoin(
+					subOrgs,
+					and(
+						eq(subOrgs.id, enpProfiles.subOrgId),
+						eq(subOrgs.kind, "firm"),
+						isNull(subOrgs.deletedAt)
+					)
+				)
+
+		const [countRow] = (await (
+			withUserJoins(db.select({ n: count() })) as {
+				where: (where: SQL | undefined) => Promise<Array<{ n: number }>>
+			}
+		).where(where)) ?? [{ n: 0 }]
+		const summaryRows = await (
+			withUserJoins(db.select(selectShape)) as {
+				where: (where: SQL | undefined) => Promise<
+					Array<{
+						user: typeof users.$inferSelect
+						enp: typeof enpProfiles.$inferSelect | null
+						client: typeof clientProfiles.$inferSelect | null
+						subOrgName: string | null
+					}>
+				>
+			}
+		).where(where)
+		const rows = await (
+			withUserJoins(db.select(selectShape)) as {
+				where: (where: SQL | undefined) => {
+					orderBy: (orderBy: SQL) => {
+						limit: (limit: number) => { offset: (offset: number) => Promise<typeof summaryRows> }
+					}
+				}
+			}
+		)
+			.where(where)
+			.orderBy(desc(users.createdAt))
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			items: rows.map(row => this.toAdminUser(row)),
+			total: Number(countRow?.n ?? 0),
+			page,
+			limit,
+			summary: this.buildAdminUserSummary(summaryRows),
+		}
 	}
 
 	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {
@@ -1285,6 +1396,101 @@ export class AdminService {
 			.orderBy(desc(users.createdAt))
 		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
 		return rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount }))
+	}
+
+	private toAdminUser(row: {
+		user: typeof users.$inferSelect
+		enp: typeof enpProfiles.$inferSelect | null
+		client: typeof clientProfiles.$inferSelect | null
+		subOrgName: string | null
+	}): AdminUser {
+		const { user: u, enp, client } = row
+		const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
+
+		let identityStatus: AdminUser["identityStatus"] = "unverified"
+		let certificateStatus: AdminUser["certificateStatus"] = "none"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
+
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
+
+		return {
+			id: u.id,
+			email: u.email,
+			name: u.name,
+			phone,
+			role,
+			complianceAuditAccess: u.complianceAuditAccess ?? false,
+			identityStatus,
+			certificateStatus,
+			...(enp
+				? {
+						certificateId: enp.certificateId,
+						hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
+						certificateFileObjectId: enp.certificateFileObjectId,
+						courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
+						scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+						scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+					}
+				: {}),
+			isActive: u.deletedAt === null,
+			createdAt: u.createdAt.toISOString(),
+			subOrgName: enp ? row.subOrgName : null,
+		}
+	}
+
+	private buildAdminUserSummary(
+		rows: Array<{
+			user: typeof users.$inferSelect
+			enp: typeof enpProfiles.$inferSelect | null
+			client: typeof clientProfiles.$inferSelect | null
+			subOrgName: string | null
+		}>
+	): AdminUserSummary {
+		const certificateIssuanceDaily = certificateDailyWindow(7)
+		const dailyByDate = new Map(certificateIssuanceDaily.map(day => [day.date, day]))
+		let active = 0
+		let deactivated = 0
+		let enps = 0
+		let clients = 0
+		let qlearnCertificates = 0
+		let issuedToday = 0
+		const todayStart = startOfLocalDay(new Date())
+
+		for (const row of rows) {
+			if (row.user.deletedAt === null) active += 1
+			else deactivated += 1
+
+			const dto = this.toAdminUser(row)
+			if (dto.role === "enp") enps += 1
+			if (dto.role === "client") clients += 1
+			if (!dto.hasQlearnCertificate || !dto.courseCompletedAt) continue
+
+			qlearnCertificates += 1
+			const issuedAt = new Date(dto.courseCompletedAt)
+			if (Number.isNaN(issuedAt.getTime())) continue
+			if (issuedAt >= todayStart) issuedToday += 1
+			const date = startOfLocalDay(issuedAt).toISOString().slice(0, 10)
+			const daily = dailyByDate.get(date)
+			if (daily) daily.count += 1
+		}
+
+		return {
+			total: rows.length,
+			active,
+			deactivated,
+			enps,
+			clients,
+			qlearnCertificates,
+			issuedToday,
+			certificateIssuanceDaily,
+		}
 	}
 
 	async createSecretary(
@@ -1789,8 +1995,8 @@ export class AdminService {
 	}
 
 	private async getAdminUserDto(userId: string) {
-		const usersList = await this.listUsers()
-		const user = usersList.find(entry => entry.id === userId)
+		const usersList = await this.listUsers({ search: userId, includeDeleted: true, limit: 1 })
+		const user = usersList.items.find(entry => entry.id === userId)
 		if (!user) throw new NotFoundException(`User ${userId} not found`)
 		return user
 	}
@@ -2113,6 +2319,30 @@ export class AdminService {
 		return this.toAdminTicket(row)
 	}
 
+	async listTicketAudits(id: number) {
+		const rows = await db
+			.select()
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_ticket_status_updated"),
+					eq(auditEvents.targetTable, "tickets"),
+					eq(auditEvents.targetId, String(id))
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+
+		return rows.map(r => ({
+			id: r.id,
+			actorUserId: r.actorUserId,
+			eventType: r.eventType,
+			targetTable: r.targetTable,
+			targetId: r.targetId,
+			occurredAt: r.occurredAt.toISOString(),
+			payload: (r.payload as Record<string, unknown> | null) ?? null,
+		}))
+	}
+
 	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
 		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
 		if (!existing) {
@@ -2355,7 +2585,8 @@ export class AdminService {
 	}
 
 	private toAdminEnpPartnerApplication(
-		row: typeof enpPartnerApplications.$inferSelect
+		row: typeof enpPartnerApplications.$inferSelect,
+		subOrg?: { name: string } | null
 	): AdminEnpPartnerApplication {
 		return {
 			id: row.id,
@@ -2381,6 +2612,8 @@ export class AdminService {
 			affiliatedWithEnf: row.affiliatedWithEnf,
 			enfName: row.enfName,
 			enfAccreditation: row.enfAccreditation,
+			subOrgId: row.subOrgId ?? null,
+			subOrgName: subOrg?.name ?? null,
 			hasElectronicSeal: row.hasElectronicSeal,
 			serviceCoverage: row.serviceCoverageJson,
 			availability: row.availabilityJson,
@@ -2407,6 +2640,10 @@ export class AdminService {
 			filters.push(eq(enpPartnerApplications.status, input.status))
 		}
 
+		if (input.subOrgId) {
+			filters.push(eq(enpPartnerApplications.subOrgId, input.subOrgId))
+		}
+
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
@@ -2427,30 +2664,46 @@ export class AdminService {
 
 		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
 		const rows = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				subOrgName: subOrgs.name,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(where)
 			.orderBy(desc(enpPartnerApplications.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
 
 		return {
-			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			items: rows.map(row =>
+				this.toAdminEnpPartnerApplication(
+					row.application,
+					row.subOrgName ? { name: row.subOrgName } : null
+				)
+			),
 			total: Number(countRow?.n ?? 0),
 		}
 	}
 
 	async getEnpPartnerApplication(id: number) {
 		const [row] = await db
-			.select()
+			.select({
+				application: enpPartnerApplications,
+				subOrgName: subOrgs.name,
+			})
 			.from(enpPartnerApplications)
+			.leftJoin(subOrgs, eq(enpPartnerApplications.subOrgId, subOrgs.id))
 			.where(eq(enpPartnerApplications.id, id))
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException(`ENP partner application ${id} not found`)
 		}
 
-		return this.toAdminEnpPartnerApplication(row)
+		return this.toAdminEnpPartnerApplication(
+			row.application,
+			row.subOrgName ? { name: row.subOrgName } : null
+		)
 	}
 
 	async updateEnpPartnerApplicationStatus(
@@ -2488,7 +2741,7 @@ export class AdminService {
 			}
 		)
 
-		return this.toAdminEnpPartnerApplication(updated)
+		return this.getEnpPartnerApplication(id)
 	}
 
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {
@@ -2508,6 +2761,86 @@ export class AdminService {
 
 	async getDoconchainParentOrg() {
 		return this.dc.fetchParentOrganizationOverview()
+	}
+
+	async syncDoconchainParentOrgMembers(
+		input: {
+			emails?: string[]
+			syncAllNonDeleted?: boolean
+			limit?: number
+		},
+		actorUserId: string
+	): Promise<AdminDoconchainParentOrgSyncResult> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+		if (!organizationId || !this.dc.isConfigured()) {
+			throw new BadRequestException(
+				"DocOnChain parent org is not configured on this backend (DOCONCHAIN_ORGANIZATION_ID)"
+			)
+		}
+		if (!doconchainOrgEmailFallback()?.trim()) {
+			throw new BadRequestException(
+				"DOCONCHAIN_ORG_EMAIL or DOCONCHAIN_EMAIL is required for parent-org auto-join"
+			)
+		}
+
+		const limit = Math.min(Math.max(input.limit ?? 100, 1), 200)
+		let targets: { email: string; name: string | null }[] = []
+
+		if (input.emails?.length) {
+			const normalized = [
+				...new Set(input.emails.map(email => email.trim().toLowerCase()).filter(Boolean)),
+			].slice(0, limit)
+			if (normalized.length === 0) {
+				throw new BadRequestException("At least one valid email is required")
+			}
+			const rows = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(and(inArray(sql`lower(${users.email})`, normalized), isNull(users.deletedAt)))
+			const found = new Map(rows.map(row => [row.email.trim().toLowerCase(), row]))
+			targets = normalized.map(email => {
+				const row = found.get(email)
+				return row ?? { email, name: null }
+			})
+		} else if (input.syncAllNonDeleted) {
+			targets = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(isNull(users.deletedAt))
+				.orderBy(desc(users.createdAt))
+				.limit(limit)
+		} else {
+			throw new BadRequestException("Provide emails or set syncAllNonDeleted")
+		}
+
+		const results = []
+		for (const target of targets) {
+			results.push(
+				await this.authProfile.syncDoconchainParentOrgMembershipForUser(
+					{ email: target.email, name: target.name ?? target.email },
+					{ bypassCooldown: true }
+				)
+			)
+		}
+
+		const joined = results.filter(r => r.status === "joined").length
+		const already = results.filter(r => r.status === "already_member").length
+		const failed = results.filter(r => r.status === "failed").length
+
+		await this.insertAudit(actorUserId, "admin_doconchain_parent_org_sync", "users", null, {
+			organizationId,
+			requested: targets.length,
+			joined,
+			alreadyMember: already,
+			failed,
+			syncAllNonDeleted: Boolean(input.syncAllNonDeleted),
+			failedSample: results
+				.filter(r => r.status === "failed")
+				.slice(0, 20)
+				.map(r => ({ email: r.email, message: r.message })),
+		})
+
+		return { organizationId, results }
 	}
 
 	async listDoconchainSubOrgs(ctx?: QlegalSessionContext | null) {
@@ -2542,13 +2875,84 @@ export class AdminService {
 				}`
 			)
 		}
-		return scopedOrgs.map(org =>
+		const mapped = scopedOrgs.map(org =>
 			this.toAdminDoconchainSubOrg(
 				org,
 				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
 				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
 			)
 		)
+		try {
+			return await this.enrichDoconchainSubOrgsWithOnboardingVolume(mapped)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load DocOnChain sub-org onboarding volume while listing sub-orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return mapped
+		}
+	}
+
+	private async enrichDoconchainSubOrgsWithOnboardingVolume(orgs: AdminDoconchainSubOrg[]) {
+		if (orgs.length === 0) return orgs
+
+		const keys = Array.from(new Set(orgs.flatMap(org => [org.uuid, org.id]).filter(Boolean)))
+		const inviteLinks = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(
+				or(
+					inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+					inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+				)
+			)
+
+		const qlegalByKey = new Map<string, string>()
+		for (const link of inviteLinks) {
+			if (!link.qlegalSubOrgId) continue
+			qlegalByKey.set(link.uuid, link.qlegalSubOrgId)
+			if (link.orgId) qlegalByKey.set(link.orgId, link.qlegalSubOrgId)
+		}
+
+		const subOrgIds = Array.from(
+			new Set(inviteLinks.map(link => link.qlegalSubOrgId).filter(Boolean))
+		)
+		const enpCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpProfiles.subOrgId, n: count() })
+					.from(enpProfiles)
+					.where(inArray(enpProfiles.subOrgId, subOrgIds as string[]))
+					.groupBy(enpProfiles.subOrgId)
+			: []
+		const appCounts = subOrgIds.length
+			? await db
+					.select({ subOrgId: enpPartnerApplications.subOrgId, n: count() })
+					.from(enpPartnerApplications)
+					.where(inArray(enpPartnerApplications.subOrgId, subOrgIds as string[]))
+					.groupBy(enpPartnerApplications.subOrgId)
+			: []
+
+		const enpBySubOrg = new Map(
+			enpCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+		const appBySubOrg = new Map(
+			appCounts.filter(r => r.subOrgId).map(r => [r.subOrgId as string, Number(r.n)])
+		)
+
+		return orgs.map(org => {
+			const qlegalSubOrgId = qlegalByKey.get(org.uuid) ?? qlegalByKey.get(org.id) ?? null
+			return {
+				...org,
+				qlegalSubOrgId,
+				enpSignupCount: qlegalSubOrgId ? (enpBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+				enpPartnerApplicationCount: qlegalSubOrgId ? (appBySubOrg.get(qlegalSubOrgId) ?? 0) : 0,
+			}
+		})
 	}
 
 	private async filterDoconchainOrgsForTenant(

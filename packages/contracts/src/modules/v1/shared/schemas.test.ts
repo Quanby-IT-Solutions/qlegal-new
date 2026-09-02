@@ -5,12 +5,43 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
+	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
+	migrateSessionSignerRolesToSigningMode,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
+	validatePreSignedSessionSignerRoles,
+	validateSessionSignerRolesForSigningMode,
 } from "./schemas.js"
+
+describe("pre-signed session signer roles", () => {
+	it("allows ENP-only roles for pre-signed documents", () => {
+		expect(validatePreSignedSessionSignerRoles(["enp"])).toBeNull()
+		expect(validateSessionSignerRolesForSigningMode(["enp"], "pre_signed")).toBeNull()
+	})
+
+	it("rejects principals on pre-signed documents", () => {
+		expect(validatePreSignedSessionSignerRoles(["enp", "principal"])).toBe(
+			"Pre-signed documents do not include the client as a session signer."
+		)
+	})
+
+	it("migrates live roles to ENP + witnesses when switching to pre-signed", () => {
+		expect(
+			migrateSessionSignerRolesToSigningMode(["enp", "principal", "witness"], "pre_signed")
+		).toEqual(["enp", "witness"])
+	})
+
+	it("migrates pre-signed roles back to include the principal for live signing", () => {
+		expect(migrateSessionSignerRolesToSigningMode(["enp", "witness"], "live")).toEqual([
+			"enp",
+			"principal",
+			"witness",
+		])
+	})
+})
 
 describe("isCalendarYmd", () => {
 	it("accepts real calendar dates", () => {
@@ -141,5 +172,19 @@ describe("HexColorSchema", () => {
 		expect(HexColorSchema.safeParse("8B30EC").success).toBe(false)
 		expect(HexColorSchema.safeParse("#fff").success).toBe(false)
 		expect(HexColorSchema.safeParse("purple").success).toBe(false)
+	})
+})
+
+describe("ExpectedSessionSignerCountSchema", () => {
+	it("accepts signer counts between 1 and 10", () => {
+		expect(ExpectedSessionSignerCountSchema.safeParse(1).success).toBe(true)
+		expect(ExpectedSessionSignerCountSchema.safeParse(2).success).toBe(true)
+		expect(ExpectedSessionSignerCountSchema.safeParse(10).success).toBe(true)
+	})
+
+	it("rejects counts below 1 or above 10", () => {
+		expect(ExpectedSessionSignerCountSchema.safeParse(0).success).toBe(false)
+		expect(ExpectedSessionSignerCountSchema.safeParse(11).success).toBe(false)
+		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
 	})
 })

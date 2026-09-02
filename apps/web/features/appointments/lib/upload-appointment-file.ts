@@ -1,10 +1,11 @@
 import {
 	ensureMeetingDocumentPdf,
+	MEETING_DOCUMENT_MAX_BYTES,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { env } from "@/env"
 
-const MAX_BYTES = 20 * 1024 * 1024
+const MAX_BYTES = MEETING_DOCUMENT_MAX_BYTES
 
 /** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
 const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
@@ -16,7 +17,7 @@ export function validateMeetingDocumentFile(file: File): string | null {
 		return "Only PDF files are allowed (required for DocOnChain signing)."
 	}
 	if (file.size > MAX_BYTES) {
-		return "File must be 20MB or smaller."
+		return "File must be 25MB or smaller."
 	}
 	if (file.size <= 0) {
 		return "File is empty."

@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Transition } from "motion/react"
 import { NextStep, NextStepProvider } from "nextstepjs"
 
@@ -106,26 +107,36 @@ function handleTourStepChange(step: number, tourName: string | null) {
 }
 
 export function GuidedToursProvider({ children }: { children: React.ReactNode }) {
+	const [mounted, setMounted] = React.useState(false)
+
+	React.useEffect(() => {
+		setMounted(true)
+	}, [])
+
 	return (
 		<NextStepProvider>
-			<NextStep
-				steps={guidedTours}
-				cardComponent={TourCard}
-				cardTransition={tourCardTransition}
-				shadowRgb="2,26,74"
-				shadowOpacity="0.78"
-				overlayZIndex={2000}
-				scrollToTop={false}
-				noInViewScroll
-				onStart={handleTourStart}
-				onStepChange={handleTourStepChange}
-				onComplete={persistTourCompletion}
-				onSkip={(_, tourName) => persistTourCompletion(tourName)}
-			>
-				{children}
-				<TourScrollLock />
-				<IenLiveDemoOrchestrator />
-			</NextStep>
+			{mounted ? (
+				<NextStep
+					steps={guidedTours}
+					cardComponent={TourCard}
+					cardTransition={tourCardTransition}
+					shadowRgb="2,26,74"
+					shadowOpacity="0.78"
+					overlayZIndex={2000}
+					scrollToTop={false}
+					noInViewScroll
+					onStart={handleTourStart}
+					onStepChange={handleTourStepChange}
+					onComplete={persistTourCompletion}
+					onSkip={(_, tourName) => persistTourCompletion(tourName)}
+				>
+					{children}
+					<TourScrollLock />
+					<IenLiveDemoOrchestrator />
+				</NextStep>
+			) : (
+				children
+			)}
 		</NextStepProvider>
 	)
 }

@@ -1,3 +1,5 @@
+import { isDocusignEmbeddedReturnPath } from "./docusign-return-path"
+
 /** Same-origin App Router route shown in the pending tab while the destination link loads. */
 const PENDING_TAB_URL = "/pending"
 
@@ -13,7 +15,7 @@ function isDocusignHostedUrl(url: string): boolean {
 		) {
 			return true
 		}
-		return parsed.pathname.includes("/quicksign/docusign-return")
+		return isDocusignEmbeddedReturnPath(parsed.pathname)
 	} catch {
 		return false
 	}

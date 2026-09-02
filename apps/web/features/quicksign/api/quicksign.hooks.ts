@@ -27,6 +27,7 @@ type QuicksignFinalizeInput = {
 		| "signature_witnessing"
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	notes?: string
+	prepareOnly?: boolean
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -179,6 +180,43 @@ export function useSetQuicksignSigningModeMutation(projectId: string | null) {
 	})
 }
 
+export function useSetQuicksignQuoteSignersMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			id: string
+			additionalPrincipals: { firstName: string; lastName: string; email: string }[]
+			additionalEnps: { firstName: string; lastName: string; email: string }[]
+			witnesses: { firstName: string; lastName: string; email: string }[]
+		}) =>
+			(orpcClient as any).quicksign.setQuoteSigners({
+				id: input.id,
+				additionalPrincipals: input.additionalPrincipals.map(({ firstName, lastName, email }) => ({
+					firstName,
+					lastName,
+					email,
+				})),
+				additionalEnps: input.additionalEnps.map(({ firstName, lastName, email }) => ({
+					firstName,
+					lastName,
+					email,
+				})),
+				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({
+					firstName,
+					lastName,
+					email,
+				})),
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
+		},
+	})
+}
+
+/** @deprecated Use `useSetQuicksignQuoteSignersMutation`. */
 export function useSetQuicksignWitnessesMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -186,13 +224,15 @@ export function useSetQuicksignWitnessesMutation() {
 			id: string
 			witnesses: { firstName: string; lastName: string; email: string }[]
 		}) =>
-			(orpcClient as any).quicksign.setWitnesses({
+			(orpcClient as any).quicksign.setQuoteSigners({
 				id: input.id,
 				witnesses: input.witnesses.map(({ firstName, lastName, email }) => ({
 					firstName,
 					lastName,
 					email,
 				})),
+				additionalPrincipals: [],
+				additionalEnps: [],
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
@@ -210,6 +250,9 @@ export function useFinalizeQuicksignMutation() {
 			(orpcClient as any).quicksign.finalize(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+			})
 			await queryClient.invalidateQueries({
 				queryKey: api.quicksign.listInPersonSessions.key(),
 			})

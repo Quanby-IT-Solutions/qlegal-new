@@ -156,18 +156,27 @@ export async function listTlpePaymentBrands(): Promise<{
 	brands: TlpePaymentBrandWithProcess[]
 }> {
 	const integrationProcess = resolveTlpeIntegrationProcess()
-	try {
-		const options = await fetchTlpePaymentOptions()
-		return {
-			integrationProcess,
-			brands: options
+	/** Local test-api: use static brands so Buy Tokens works without AltPayNet egress whitelist. */
+	if (tlpeDevTestSimulateEnabled()) {
+		try {
+			const options = await fetchTlpePaymentOptions()
+			const brands = options
 				.filter(option => !isTlpeBrandUnavailableOnTestApi(option.value))
-				.map(option => mapTlpeOptionToBrand(option, integrationProcess)),
+				.map(option => mapTlpeOptionToBrand(option, integrationProcess))
+			if (brands.length > 0) {
+				return { integrationProcess, brands }
+			}
+		} catch {
+			// fall through to static brands
 		}
-	} catch (e) {
-		if (tlpeDevTestSimulateEnabled()) {
-			return listDevTlpePaymentBrandsFallback()
-		}
-		throw e
+		return listDevTlpePaymentBrandsFallback()
+	}
+
+	const options = await fetchTlpePaymentOptions()
+	return {
+		integrationProcess,
+		brands: options
+			.filter(option => !isTlpeBrandUnavailableOnTestApi(option.value))
+			.map(option => mapTlpeOptionToBrand(option, integrationProcess)),
 	}
 }

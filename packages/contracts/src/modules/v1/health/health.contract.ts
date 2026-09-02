@@ -1,6 +1,11 @@
 import { oc } from "@orpc/contract"
 
-import { HealthCheckSchema, LivenessCheckSchema, ReadinessCheckSchema } from "./health.schema.js"
+import {
+	DetailedHealthCheckSchema,
+	HealthCheckSchema,
+	LivenessCheckSchema,
+	ReadinessCheckSchema,
+} from "./health.schema.js"
 
 /**
  * Health API contract
@@ -46,11 +51,26 @@ export const healthContract = {
 		.route({
 			method: "GET",
 			path: "/health",
-			summary: "Health check (readiness alias)",
-			description:
-				"Compatibility alias for readiness. Prefer /health/ready for new probes. Returns 503 when dependencies fail.",
+			summary: "Public health check",
+			description: "Minimal public liveness probe. Does not expose dependency or runtime detail.",
 			tags: ["Health"],
 			spec: spec => ({ ...spec, security: [] }),
 		})
 		.output(HealthCheckSchema),
+
+	/**
+	 * Internal detailed health probe
+	 * GET /internal/health
+	 */
+	detailed: oc
+		.route({
+			method: "GET",
+			path: "/internal/health",
+			summary: "Internal detailed health check",
+			description:
+				"Internal-only detailed health payload for operational monitoring. Public edge denies /api/v1/internal/*.",
+			tags: ["Health"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.output(DetailedHealthCheckSchema),
 }

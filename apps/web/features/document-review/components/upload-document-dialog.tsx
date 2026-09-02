@@ -15,11 +15,14 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
+import { GuestUploadDocumentForm } from "./guest-upload-document-form"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
 interface UploadDocumentDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	/** Landing-page guests can prepare an upload before creating an account. */
+	guestMode?: boolean
 }
 
 const MARKETPLACE_TRUST_POINTS = [
@@ -34,10 +37,54 @@ const FIRM_TRUST_POINTS = [
 	{ icon: FileValidationIcon, label: "Lawyer review" },
 ] as const
 
-export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialogProps) {
+export function UploadDocumentDialog({
+	open,
+	onOpenChange,
+	guestMode = false,
+}: UploadDocumentDialogProps) {
+	if (guestMode) {
+		return (
+			<UploadDocumentDialogShell
+				open={open}
+				onOpenChange={onOpenChange}
+				guestMode
+				isFirmClient={false}
+				trustPoints={MARKETPLACE_TRUST_POINTS}
+			/>
+		)
+	}
+
+	return <AuthenticatedUploadDocumentDialog open={open} onOpenChange={onOpenChange} />
+}
+
+function AuthenticatedUploadDocumentDialog({
+	open,
+	onOpenChange,
+}: Pick<UploadDocumentDialogProps, "open" | "onOpenChange">) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
 	const trustPoints = isFirmClient ? FIRM_TRUST_POINTS : MARKETPLACE_TRUST_POINTS
+
+	return (
+		<UploadDocumentDialogShell
+			open={open}
+			onOpenChange={onOpenChange}
+			isFirmClient={isFirmClient}
+			trustPoints={trustPoints}
+		/>
+	)
+}
+
+function UploadDocumentDialogShell({
+	open,
+	onOpenChange,
+	guestMode = false,
+	isFirmClient,
+	trustPoints,
+}: UploadDocumentDialogProps & {
+	isFirmClient: boolean
+	trustPoints: typeof MARKETPLACE_TRUST_POINTS | typeof FIRM_TRUST_POINTS
+}) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -60,35 +107,46 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 									Upload a Document
 								</DialogTitle>
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
-									{isFirmClient
-										? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see or claim this upload."
-										: "Send your PDF for review. You do not need to choose a notary — certified lawyers on Quanby Legal can claim the upload and contact you when ready."}
+									{guestMode
+										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
+										: isFirmClient
+											? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see or claim this upload."
+											: "Send your PDF for review. You do not need to choose a notary — certified lawyers on Quanby Legal can claim the upload and contact you when ready."}
 								</DialogDescription>
 							</div>
 						</div>
-						<ul className="flex flex-wrap gap-2">
-							{trustPoints.map(point => (
-								<li
-									key={point.label}
-									className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
-								>
-									<HugeiconsIcon
-										icon={point.icon}
-										strokeWidth={2}
-										className="text-primary size-3.5"
-									/>
-									{point.label}
-								</li>
-							))}
-						</ul>
+						{guestMode ? null : (
+							<ul className="flex flex-wrap gap-2">
+								{trustPoints.map(point => (
+									<li
+										key={point.label}
+										className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
+									>
+										<HugeiconsIcon
+											icon={point.icon}
+											strokeWidth={2}
+											className="text-primary size-3.5"
+										/>
+										{point.label}
+									</li>
+								))}
+							</ul>
+						)}
 					</DialogHeader>
 				</div>
 
 				<div className="flex min-h-0 flex-1 flex-col">
-					<PrincipalUploadDocumentForm
-						onCancel={() => onOpenChange(false)}
-						onSubmitted={() => onOpenChange(false)}
-					/>
+					{guestMode ? (
+						<GuestUploadDocumentForm
+							onCancel={() => onOpenChange(false)}
+							onSubmitted={() => onOpenChange(false)}
+						/>
+					) : (
+						<PrincipalUploadDocumentForm
+							onCancel={() => onOpenChange(false)}
+							onSubmitted={() => onOpenChange(false)}
+						/>
+					)}
 				</div>
 			</DialogContent>
 		</Dialog>

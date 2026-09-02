@@ -1,7 +1,10 @@
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-import { assertProfileKycVerified } from "./assert-profile-kyc-verified"
+import {
+	assertPlatformEntryKycVerified,
+	assertProfileKycVerified,
+} from "./assert-profile-kyc-verified"
 import { expireIdentityIfNeeded } from "./expire-enp-identity-if-needed"
 
 const mutableEnv = env as {
@@ -44,6 +47,21 @@ function mockSelectLimit(rows: unknown[]) {
 	const where = jest.fn().mockReturnValue({ limit })
 	const from = jest.fn().mockReturnValue({ where })
 	;(db.select as jest.Mock).mockReturnValue({ from })
+}
+
+function mockEnpThenClient(enpRows: unknown[], clientRows: unknown[]) {
+	const enpLimit = jest.fn().mockResolvedValue(enpRows)
+	const clientLimit = jest.fn().mockResolvedValue(clientRows)
+	const enpWhere = jest.fn().mockReturnValue({ limit: enpLimit })
+	const clientWhere = jest.fn().mockReturnValue({ limit: clientLimit })
+	let call = 0
+	;(db.select as jest.Mock).mockImplementation(() => ({
+		from: jest.fn().mockImplementation(() => {
+			call += 1
+			if (call === 1) return { where: enpWhere }
+			return { where: clientWhere }
+		}),
+	}))
 }
 
 describe("assertProfileKycVerified", () => {
@@ -186,6 +204,44 @@ describe("assertProfileKycVerified", () => {
 				ok: false,
 				detail: "Complete identity verification on your Profile before applying as an ENP.",
 			})
+		})
+	})
+})
+
+describe("assertPlatformEntryKycVerified", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockExpireIdentityIfNeeded.mockResolvedValue(false)
+		mutableEnv.NODE_ENV = "test"
+		mutableEnv.SESSION_DEV_RELAX_IDENTITY = undefined
+	})
+
+	it("bypasses checks when SESSION_DEV_RELAX_IDENTITY is enabled in development", async () => {
+		mutableEnv.NODE_ENV = "development"
+		mutableEnv.SESSION_DEV_RELAX_IDENTITY = "true"
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("returns ok when client profile is verified", async () => {
+		mockEnpThenClient([], [{ identityStatus: "verified" }])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("returns ok when ENP profile is verified", async () => {
+		mockEnpThenClient([{ identityStatus: "verified" }], [])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("returns platform entry detail when neither profile is verified", async () => {
+		mockEnpThenClient([], [{ identityStatus: "pending" }])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({
+			ok: false,
+			detail: "Complete identity verification before entering the platform.",
 		})
 	})
 })

@@ -19,7 +19,7 @@ export type DocusignEmbeddedReturnMessage = {
 
 /**
  * Landing page after DocuSign embedded Send / Finish.
- * Posts a same-origin message to the opener QuickSign tab, then tries to close.
+ * Posts a same-origin message to the opener IEN session tab, then tries to close.
  */
 export function DocusignEmbeddedReturnClient() {
 	const searchParams = useSearchParams()
@@ -63,13 +63,13 @@ export function DocusignEmbeddedReturnClient() {
 			{!closed ? <Spinner className="size-6" /> : null}
 			<p className="text-sm" role="status">
 				{kind === "plot"
-					? "Plotting finished in DocuSign. Returning to QuickSign…"
-					: "Signing finished in DocuSign. Returning to QuickSign…"}
+					? "Plotting finished in DocuSign. Returning to IEN Session..."
+					: "Signing finished in DocuSign. Returning to IEN Session..."}
 			</p>
 			<p className="text-muted-foreground text-xs">
 				If this tab does not close,{" "}
-				<Link href="/quicksign" className="text-primary underline underline-offset-2">
-					go back to QuickSign
+				<Link href="/ien-session" className="text-primary underline underline-offset-2">
+					go back to IEN Session
 				</Link>
 				.
 			</p>

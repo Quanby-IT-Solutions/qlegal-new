@@ -135,6 +135,7 @@ describe("useIsMobile", () => {
 				writable: true,
 				configurable: true,
 			})
+			const removeResizeListener = vi.spyOn(window, "removeEventListener")
 			const mql = {
 				matches: false,
 				media: "",
@@ -149,6 +150,7 @@ describe("useIsMobile", () => {
 			unmount()
 
 			expect(mql.removeEventListener).toHaveBeenCalledWith("change", expect.any(Function))
+			expect(removeResizeListener).toHaveBeenCalledWith("resize", expect.any(Function))
 		})
 	})
 })

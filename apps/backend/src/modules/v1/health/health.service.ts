@@ -7,6 +7,7 @@ import { env } from "@/config/env.config"
 
 type LivenessCheck = V1Outputs["health"]["live"]
 type ReadinessCheck = V1Outputs["health"]["ready"]
+type DetailedHealthCheck = V1Outputs["health"]["detailed"]
 
 @Injectable()
 export class HealthService {
@@ -16,9 +17,6 @@ export class HealthService {
 		return {
 			status: "ok",
 			timestamp: new Date().toISOString(),
-			uptime: Number(process.uptime().toFixed(3)),
-			version: process.env.npm_package_version ?? "0.0.0",
-			environment: env.NODE_ENV,
 		}
 	}
 
@@ -36,9 +34,19 @@ export class HealthService {
 		}
 	}
 
-	/** Compatibility alias for readiness. */
-	async check(): Promise<ReadinessCheck> {
-		return this.readiness()
+	/** Compatibility public alias for liveness. */
+	check(): LivenessCheck {
+		return this.liveness()
+	}
+
+	async detailed(): Promise<DetailedHealthCheck> {
+		const readiness = await this.readiness()
+		return {
+			...readiness,
+			uptime: Number(process.uptime().toFixed(3)),
+			version: process.env.npm_package_version ?? "0.0.0",
+			environment: env.NODE_ENV,
+		}
 	}
 
 	private async checkDatabase(): Promise<ReadinessCheck["checks"]["database"]> {

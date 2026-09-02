@@ -4,6 +4,7 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { describeDoconchainStampQuanbyUrl } from "@/utils/build-doconchain-document-stamp"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -14,12 +15,17 @@ import {
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
+import {
+	isDoconchainTokenUpstreamOutage,
+	shouldRetryDoconchainGenerateTokenWithJson,
+} from "./doconchain-generate-token-retry.js"
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
 } from "./doconchain-multipart.js"
+import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -89,6 +95,60 @@ interface TokenCacheEntry {
 	expiresAtMs: number
 }
 
+export type DoconchainUrlLogSummary = {
+	url: string
+	host: string
+	path: string
+	isShort: boolean
+	hasApiTrue: boolean
+	hasToken: boolean
+	userType: string | null
+	signerRole: string | null
+	status: string | null
+}
+
+export function describeDoconchainUrlForLog(link: string): DoconchainUrlLogSummary {
+	try {
+		const u = new URL(link)
+		const hasApiTrue = u.searchParams.get("api") === "true"
+		const hasToken =
+			u.searchParams.has("token") ||
+			u.searchParams.has("api_token") ||
+			u.searchParams.has("apiToken")
+		const userType = u.searchParams.get("user_type")
+		const signerRole = u.searchParams.get("signer_role")
+		const status = u.searchParams.get("status")
+
+		u.searchParams.delete("token")
+		u.searchParams.delete("api_token")
+		u.searchParams.delete("apiToken")
+
+		return {
+			url: u.toString(),
+			host: u.hostname,
+			path: u.pathname,
+			isShort: u.hostname === "link.doconchain.com",
+			hasApiTrue,
+			hasToken,
+			userType,
+			signerRole,
+			status,
+		}
+	} catch {
+		return {
+			url: "(invalid url)",
+			host: "(invalid)",
+			path: "(invalid)",
+			isShort: false,
+			hasApiTrue: false,
+			hasToken: false,
+			userType: null,
+			signerRole: null,
+			status: null,
+		}
+	}
+}
+
 function parseJwtExpMs(token: string): number | null {
 	const parts = token.split(".")
 	if (parts.length < 2) return null
@@ -102,6 +162,14 @@ function parseJwtExpMs(token: string): number | null {
 	}
 	return null
 }
+
+/**
+ * When DocOnChain returns a non-JWT / opaque bearer, avoid reminting every 5 minutes —
+ * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
+ */
+const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+/** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
+const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -148,6 +216,16 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
  */
 const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
+/** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
+const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
+/** Resolved parent-org membership for auto-join skip (GET /profile/me). */
+const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
+/** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
+const PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS = 2 * 60_000
+/** Email search hit on GET /organization/members?search=… */
+const ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS = 5 * 60_000
+/** Negative search — short so post-join roster lag can still resolve. */
+const ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS = 60_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -182,6 +260,13 @@ export class DoconchainAdapterService {
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
+	/** Fail-fast after DocOnChain/Cloudflare 5xx so concurrent callers do not each wait for another 504. */
+	private readonly tokenOutageUntil = new Map<string, number>()
+	/** Coalesce concurrent /generate/token mints for the same email+client. */
+	private readonly tokenMintInflight = new Map<
+		string,
+		Promise<{ token: string } | { failure: string }>
+	>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -209,6 +294,22 @@ export class DoconchainAdapterService {
 	private subOrganizationTypesInflight: Promise<
 		Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationTypes"]>>
 	> | null = null
+	private readonly organizationMemberRowsCache = new Map<
+		string,
+		{ expiresAt: number; rows: Array<Record<string, unknown>> }
+	>()
+	private readonly organizationMemberRowsInflight = new Map<
+		string,
+		Promise<Array<Record<string, unknown>>>
+	>()
+	private readonly parentOrgMembershipCache = new Map<
+		string,
+		{ expiresAt: number; value: boolean | "unknown" }
+	>()
+	private readonly organizationMemberSearchCache = new Map<
+		string,
+		{ expiresAt: number; row: Record<string, unknown> | null }
+	>()
 	private sensitiveLoggingWarned = false
 
 	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
@@ -219,6 +320,23 @@ export class DoconchainAdapterService {
 		this.parentOrganizationOverviewInflight = null
 		this.subOrganizationsInflight = null
 		this.subOrganizationTypesInflight = null
+		this.invalidateOrganizationMemberCaches()
+	}
+
+	/** Drop GET /organization/members caches after join, move, or roster mutation. */
+	invalidateOrganizationMemberCaches(email?: string): void {
+		this.organizationMemberRowsCache.clear()
+		this.organizationMemberRowsInflight.clear()
+		if (email) {
+			const normalized = email.trim().toLowerCase()
+			if (normalized) {
+				this.parentOrgMembershipCache.delete(normalized)
+				this.organizationMemberSearchCache.delete(normalized)
+			}
+			return
+		}
+		this.parentOrgMembershipCache.clear()
+		this.organizationMemberSearchCache.clear()
 	}
 
 	isSensitiveLoggingEnabled(): boolean {
@@ -239,6 +357,23 @@ export class DoconchainAdapterService {
 		if (env.DOCONCHAIN_VERBOSE_LOGS === "true") {
 			this.log.debug(message)
 		}
+	}
+
+	private payloadKeysForLog(json: unknown): string {
+		if (!json || typeof json !== "object") return "none"
+		const root = json as Record<string, unknown>
+		const top = Object.keys(root).slice(0, 12)
+		const data =
+			root.data && typeof root.data === "object" ? Object.keys(root.data).slice(0, 12) : []
+		const message =
+			root.message && typeof root.message === "object" ? Object.keys(root.message).slice(0, 12) : []
+		return [
+			`top=[${top.join(",") || "none"}]`,
+			data.length ? `data=[${data.join(",")}]` : null,
+			message.length ? `message=[${message.join(",")}]` : null,
+		]
+			.filter(Boolean)
+			.join(" ")
 	}
 
 	private logVaultDiagOnce(key: string, message: string, level: "debug" | "warn" = "debug"): void {
@@ -266,14 +401,35 @@ export class DoconchainAdapterService {
 		)
 	}
 
+	/**
+	 * Drop the in-process cached JWT for this email so the next {@link getAccessToken}
+	 * calls `POST /api/v2/generate/token`.
+	 *
+	 * **Only call on real 401 / unauthorized responses.** DocOnChain revokes the previous
+	 * `api_tokens` row when a new token is minted for the same client/user, which ends any
+	 * open plot/sign browser session with "SESSION ENDED". Do not clear the cache on every
+	 * plot/sign/link mint — reuse one JWT per user until near expiry.
+	 */
 	clearTokenCacheForEmail(email: string): void {
 		const prefix = email.toLowerCase().trim()
 		if (!prefix) return
+		let removed = 0
 		for (const key of this.tokenCache.keys()) {
-			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenCache.delete(key)
+			if (key === prefix || key.startsWith(`${prefix}::`)) {
+				this.tokenCache.delete(key)
+				removed++
+			}
 		}
 		for (const key of this.tokenRateLimitUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenRateLimitUntil.delete(key)
+		}
+		for (const key of this.tokenOutageUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
+		}
+		if (removed > 0) {
+			this.log.warn(
+				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
+			)
 		}
 	}
 
@@ -340,6 +496,10 @@ export class DoconchainAdapterService {
 		}
 
 		if (!res.ok) {
+			// Do not double-fetch on 5xx/504 — Cloudflare gateway timeouts already take ~15–30s each.
+			if (!shouldRetryDoconchainGenerateTokenWithJson(res.status)) {
+				return { ok: false, status: res.status, raw, json }
+			}
 			res = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -393,13 +553,44 @@ export class DoconchainAdapterService {
 		clientSecret: string
 	): Promise<{ token: string } | { failure: string }> {
 		const cacheKey = this.tokenCacheKey(email, clientKey)
+		const inflight = this.tokenMintInflight.get(cacheKey)
+		if (inflight) return inflight
+
+		const work = this.mintAndCacheTokenForEmailUncoalesced(email, baseUrl, clientKey, clientSecret)
+		this.tokenMintInflight.set(cacheKey, work)
+		try {
+			return await work
+		} finally {
+			if (this.tokenMintInflight.get(cacheKey) === work) {
+				this.tokenMintInflight.delete(cacheKey)
+			}
+		}
+	}
+
+	private async mintAndCacheTokenForEmailUncoalesced(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string
+	): Promise<{ token: string } | { failure: string }> {
+		const cacheKey = this.tokenCacheKey(email, clientKey)
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
 		const now = Date.now()
+		const outageUntil = this.tokenOutageUntil.get(cacheKey) ?? 0
+		if (now < outageUntil) {
+			const waitSec = Math.ceil((outageUntil - now) / 1000)
+			return {
+				failure: `${email}: DocOnChain /generate/token recently timed out or returned 5xx; retry in ~${waitSec}s`,
+			}
+		}
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
 
 		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+			this.logDcVerbose(
+				`DC token cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))}`
+			)
 			return { token: cached.token }
 		}
 
@@ -414,17 +605,20 @@ export class DoconchainAdapterService {
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
 			if (result.ok) {
-				const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
+				const jwtExp = parseJwtExpMs(result.token)
+				const expMs = jwtExp ?? Date.now() + DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
+				this.tokenOutageUntil.delete(cacheKey)
 
 				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
 				} else {
-					this.logDcVerbose(
-						`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
+					this.log.log(
+						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/12h"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -452,6 +646,13 @@ export class DoconchainAdapterService {
 				}
 			}
 
+			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
+				this.tokenOutageUntil.set(cacheKey, Date.now() + DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS)
+				this.log.warn(
+					`DC token upstream outage for ${email} status=${result.status}; cooldown ${DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS / 1000}s (no remint loop)`
+				)
+			}
+
 			return {
 				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
 			}
@@ -462,6 +663,11 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Bearer for DocOnChain API.
+	 *
+	 * **One JWT per DocOnChain user email** is cached in-process and reused until near JWT
+	 * expiry (or until {@link clearTokenCacheForEmail} after a 401). Reminting via
+	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
+	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
@@ -533,6 +739,10 @@ export class DoconchainAdapterService {
 			}
 			lastTokenFailure = minted.failure
 			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
+			// Same DocOnChain outage — do not cascade org-email fallback into another 504 wait.
+			if (isDoconchainTokenUpstreamOutage(0, minted.failure) || /\b5\d\d\b/.test(minted.failure)) {
+				break
+			}
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -621,6 +831,19 @@ export class DoconchainAdapterService {
 			pdf: args.pdf,
 		})
 
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(args.documentStampJson)
+		if (quanbyUrl) {
+			fields.quanby_url = quanbyUrl
+		}
+		this.log.log(
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
+		)
+		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
+			this.log.warn(
+				`DC stamp quanby_url uses a loopback host (${quanbyUrl}) — set DOCONCHAIN_COMMISSION_QR_PUBLIC_URL to a public HTTPS origin so the ENP Commission QR opens /verify/enp-commission`
+			)
+		}
+
 		const res = await fetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
 			{
@@ -655,6 +878,9 @@ export class DoconchainAdapterService {
 		const uuid = (data.uuid ?? data.project_uuid ?? data.id) as string | undefined
 		if (!uuid)
 			throw new Error(`DC create project missing uuid: ${JSON.stringify(json).slice(0, 300)}`)
+		this.log.log(
+			`DC create project response status=${res.status} uuid=${uuid} payloadKeys=${this.payloadKeysForLog(json)}`
+		)
 		return { uuid }
 	}
 
@@ -802,7 +1028,55 @@ export class DoconchainAdapterService {
 			json = null
 		}
 		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { memberId, alreadyMember }
+	}
+
+	/**
+	 * `GET /api/v2/organization/members` — true when email is on the configured parent org roster.
+	 * Returns `"unknown"` when DocOnChain is not configured or the roster lookup fails.
+	 */
+	async isEmailMemberOfConfiguredParentOrganization(email: string): Promise<boolean | "unknown"> {
+		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!organizationId || !this.isConfigured()) return "unknown"
+		const normalized = email.trim().toLowerCase()
+		if (!normalized) return "unknown"
+
+		const cached = this.parentOrgMembershipCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+
+		try {
+			const result = await this.withParentOrgAuthRetry(async token => {
+				const searched = await this.searchOrganizationMemberRowByEmail(token, normalized)
+				if (searched) {
+					const mapped = this.mapOrganizationMemberRow(searched)
+					return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
+				}
+				const rows = await this.fetchOrganizationMemberRowsWithToken(token)
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
+				if (!match) return false
+				const mapped = this.mapOrganizationMemberRow(match)
+				return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
+			})
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_CACHE_MS,
+				value: result,
+			})
+			return result
+		} catch (err) {
+			this.log.warn(
+				`DC parent membership check failed for ${normalized}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS,
+				value: "unknown",
+			})
+			return "unknown"
+		}
 	}
 
 	/**
@@ -837,6 +1111,32 @@ export class DoconchainAdapterService {
 	}
 
 	private async fetchOrganizationMemberRowsWithToken(
+		token: string
+	): Promise<Array<Record<string, unknown>>> {
+		const now = Date.now()
+		const cached = this.organizationMemberRowsCache.get(token)
+		if (cached && now < cached.expiresAt) {
+			return cached.rows
+		}
+		const inflight = this.organizationMemberRowsInflight.get(token)
+		if (inflight) return inflight
+
+		const promise = this.fetchOrganizationMemberRowsUncached(token)
+			.then(rows => {
+				this.organizationMemberRowsCache.set(token, {
+					expiresAt: Date.now() + ORGANIZATION_MEMBER_ROWS_CACHE_MS,
+					rows,
+				})
+				return rows
+			})
+			.finally(() => {
+				this.organizationMemberRowsInflight.delete(token)
+			})
+		this.organizationMemberRowsInflight.set(token, promise)
+		return promise
+	}
+
+	private async fetchOrganizationMemberRowsUncached(
 		token: string
 	): Promise<Array<Record<string, unknown>>> {
 		const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
@@ -1108,7 +1408,7 @@ export class DoconchainAdapterService {
 		}
 		const unwrapped = this.unwrapDoconchainData(json)
 		const root = this.asRecord(unwrapped) ?? this.asRecord(json) ?? {}
-		return {
+		const result = {
 			id: this.readStringField(root, "id", "member_id", "memberId") ?? args.memberId,
 			organizationId: this.readStringField(root, "organization_id", "organizationId"),
 			role: this.readStringField(root, "role"),
@@ -1116,6 +1416,8 @@ export class DoconchainAdapterService {
 			name: this.readStringField(root, "name"),
 			status: this.readStringField(root, "status"),
 		}
+		this.invalidateOrganizationMemberCaches(result.email ?? undefined)
+		return result
 	}
 
 	/**
@@ -1168,7 +1470,10 @@ export class DoconchainAdapterService {
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
 		}
-		if (alreadyExists) return { added: false, alreadyExists: true }
+		if (alreadyExists) {
+			this.invalidateOrganizationMemberCaches(args.email)
+			return { added: false, alreadyExists: true }
+		}
 		let json: unknown = null
 		try {
 			json = raw ? JSON.parse(raw) : null
@@ -1181,6 +1486,7 @@ export class DoconchainAdapterService {
 				this.readStringField(root, "message", "error") ?? "DocOnChain rejected the member add"
 			throw new Error(`DC add sub-org member failed: ${detail}`)
 		}
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { added: true, alreadyExists: false }
 	}
 
@@ -1519,14 +1825,24 @@ export class DoconchainAdapterService {
 		token: string,
 		email: string
 	): Promise<Record<string, unknown> | null> {
-		for (const query of [{ search: email }, { email }, { q: email }] as Array<
+		const normalized = email.trim().toLowerCase()
+		const cached = this.organizationMemberSearchCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.row
+		}
+
+		for (const query of [{ search: normalized }, { email: normalized }, { q: normalized }] as Array<
 			Record<string, string>
 		>) {
 			try {
 				const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, query)
-				const match = rows.find(row => this.recordMentionsEmail(row, email))
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
 				if (match) {
-					this.log.log(`DC parent roster search listed ${email}`)
+					this.log.log(`DC parent roster search listed ${normalized}`)
+					this.organizationMemberSearchCache.set(normalized, {
+						expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS,
+						row: match,
+					})
 					return match
 				}
 			} catch (err) {
@@ -1537,6 +1853,10 @@ export class DoconchainAdapterService {
 				)
 			}
 		}
+		this.organizationMemberSearchCache.set(normalized, {
+			expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS,
+			row: null,
+		})
 		return null
 	}
 
@@ -1725,6 +2045,9 @@ export class DoconchainAdapterService {
 			throw new Error(`DC sign link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
+			this.log.warn(
+				`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(
 				`DC sign link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
 			)
@@ -1732,11 +2055,15 @@ export class DoconchainAdapterService {
 
 		const link = this.extractDoconchainLinkPayload(json)
 		if (!link) {
+			this.log.warn(
+				`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=true linkFound=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(`DC sign link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		this.logDcVerbose(
-			`DC sign link minted project=${projectUuid.slice(0, 8)}… signer=${signerEmail}`
+		const summary = describeDoconchainUrlForLog(link)
+		this.log.log(
+			`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=true linkFound=true host=${summary.host} path=${summary.path} isShort=${summary.isShort} hasApiTrue=${summary.hasApiTrue} hasToken=${summary.hasToken} userType=${summary.userType ?? "none"} signerRole=${summary.signerRole ?? "none"} dcStatus=${summary.status ?? "none"} payloadKeys=${this.payloadKeysForLog(json)} url=${summary.url}`
 		)
 		return link
 	}
@@ -1754,10 +2081,70 @@ export class DoconchainAdapterService {
 	}
 
 	/**
+	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
+	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
+	 */
+	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
+		const trimmed = shortLink.trim()
+		let host = ""
+		try {
+			host = new URL(trimmed).hostname
+		} catch {
+			throw new Error("Invalid DocOnChain short plot link")
+		}
+		if (host !== "link.doconchain.com") {
+			return trimmed
+		}
+
+		const res = await fetch(trimmed, {
+			method: "GET",
+			redirect: "manual",
+			headers: {
+				Accept: "text/html,application/json,*/*",
+			},
+		})
+		const locHdr = res.headers.get("location")?.trim()
+		if (locHdr) {
+			let abs: string | undefined
+			if (/^https?:\/\//i.test(locHdr)) {
+				abs = locHdr
+			} else if (locHdr.startsWith("//")) {
+				abs = `https:${locHdr}`
+			} else if (locHdr.startsWith("/")) {
+				// Short-link CDN redirects are path-only; resolve against the DocOnChain app host.
+				const app = (env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com").replace(/\/$/, "")
+				abs = `${app}${locHdr}`
+			} else {
+				abs = this.absolutizeDcLocation(new URL(trimmed).origin, locHdr)
+			}
+			if (abs?.startsWith("http")) {
+				this.logDcVerbose(
+					`DC short plot link expanded → ${new URL(abs).origin}${new URL(abs).pathname}`
+				)
+				return abs
+			}
+		}
+
+		const raw = await res.text().catch(() => "")
+		if (raw) {
+			try {
+				const json = JSON.parse(raw) as unknown
+				const fromJson = this.extractDoconchainLinkPayload(json)
+				if (fromJson?.startsWith("http")) return fromJson
+			} catch {
+				/* not JSON */
+			}
+		}
+
+		throw new Error(
+			`Could not expand DocOnChain short plot link (${res.status}): ${raw.slice(0, 200) || "no Location"}`
+		)
+	}
+
+	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Return the raw short link — never GET it here.
-	 * DC short links are one-time: a server-side resolve consumes the token and the browser
-	 * then lands on login with "SESSION ENDED".
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
+	 * browser (do not expand server-side).
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -1772,9 +2159,8 @@ export class DoconchainAdapterService {
 		const res = await fetch(url, {
 			method: "POST",
 			headers: {
-				"Authorization": `Bearer ${args.token}`,
-				"Accept": "application/json",
-				"Content-Type": "application/json",
+				Authorization: `Bearer ${args.token}`,
+				Accept: "application/json",
 			},
 		})
 		const raw = await res.text()
@@ -1785,6 +2171,9 @@ export class DoconchainAdapterService {
 			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
+			this.log.warn(
+				`DC plot link response project=${projectUuid} status=${res.status} ok=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(
 				`DC plot link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
 			)
@@ -1792,10 +2181,16 @@ export class DoconchainAdapterService {
 
 		const link = this.extractDoconchainLinkPayload(json)
 		if (!link) {
+			this.log.warn(
+				`DC plot link response project=${projectUuid} status=${res.status} ok=true linkFound=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
+		const summary = describeDoconchainUrlForLog(link)
+		this.log.log(
+			`DC plot link response project=${projectUuid} status=${res.status} ok=true linkFound=true host=${summary.host} path=${summary.path} isShort=${summary.isShort} hasApiTrue=${summary.hasApiTrue} hasToken=${summary.hasToken} userType=${summary.userType ?? "none"} signerRole=${summary.signerRole ?? "none"} dcStatus=${summary.status ?? "none"} payloadKeys=${this.payloadKeysForLog(json)} url=${summary.url}`
+		)
 		return link
 	}
 

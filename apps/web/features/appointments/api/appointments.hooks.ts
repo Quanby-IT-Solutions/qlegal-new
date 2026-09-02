@@ -36,6 +36,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
+	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
 	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
@@ -44,6 +45,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 				page,
 				limit,
 				...(status ? { status } : {}),
+				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
@@ -510,7 +512,8 @@ export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
 export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
 	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
 		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
-		staleTime: 10 * 1000,
+		staleTime: 0,
+		refetchOnMount: "always",
 		refetchInterval: 15 * 1000,
 		refetchIntervalInBackground: false,
 		refetchOnWindowFocus: true,

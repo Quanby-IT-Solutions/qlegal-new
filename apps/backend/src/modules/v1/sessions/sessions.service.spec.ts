@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -62,7 +65,9 @@ jest.mock("@/services/livekit/livekit-egress.service", () => ({
 	LiveKitEgressService: class LiveKitEgressService {},
 }))
 
-jest.mock("@repo/contracts", () => ({}))
+jest.mock("@repo/contracts", () => ({
+	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -168,5 +173,69 @@ describe("SessionsService content filtering", () => {
 			"session:chat",
 			expect.objectContaining({ body: "hello *******" })
 		)
+	})
+})
+
+describe("SessionsService video-room eligibility", () => {
+	const service = new SessionsService(
+		{} as never,
+		{} as never,
+		{ emitToSession: jest.fn() } as never,
+		{} as never,
+		{ finalizeRoomUsage: jest.fn() } as never,
+		{} as never,
+		{} as never,
+		{} as never
+	)
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+	})
+
+	it("does not create a session room for standard in-person appointments", async () => {
+		mockSelectLimitOnce([
+			{ id: "apt-1", status: "in_session", sessionMode: "in_person", kind: "standard" },
+		])
+
+		await service.ensureRoomForAppointment("apt-1")
+
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("does not create a session room for in-person QuickSign IEN appointments", async () => {
+		mockSelectLimitOnce([
+			{ id: "apt-1", status: "in_session", sessionMode: "in_person", kind: "quicksign" },
+		])
+
+		await service.ensureRoomForAppointment("apt-1")
+
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("keeps in-person appointment rooms out of the notarial sessions list", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async findAll(")
+		const end = source.indexOf("async findOne(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/ne\(appointments\.sessionMode,\s*"in_person"\)/)
+	})
+
+	it("blocks in-person appointments before lobby room recovery", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async lobbyCheck(")
+		const end = source.indexOf("async issueJoinToken(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		const modeGuard = method.indexOf("!sessionUsesVideoMeeting(apt.sessionMode)")
+		const recovery = method.indexOf("await this.ensureRoomForAppointment(input.appointmentId)")
+
+		expect(modeGuard).toBeGreaterThan(-1)
+		expect(recovery).toBeGreaterThan(modeGuard)
 	})
 })

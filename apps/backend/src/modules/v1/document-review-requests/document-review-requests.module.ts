@@ -1,16 +1,25 @@
-import { Module } from "@nestjs/common"
+import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
+import { TokensModule } from "../tokens/tokens.module"
 import { DocumentReviewRequestsController } from "./document-review-requests.controller"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 @Module({
-	imports: [EventsModule, EnpDocumentTypesModule, FilesModule, QuicksignModule],
+	imports: [
+		EventsModule,
+		EnpDocumentTypesModule,
+		FilesModule,
+		forwardRef(() => IenAttestationModule),
+		QuicksignModule,
+		TokensModule,
+	],
 	controllers: [DocumentReviewRequestsController],
 	providers: [DocumentReviewRequestsService, emailAdapterProvider],
 	exports: [DocumentReviewRequestsService],

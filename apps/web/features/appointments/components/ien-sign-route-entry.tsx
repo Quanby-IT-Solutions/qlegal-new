@@ -112,6 +112,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
+	const [hasHydrated, setHasHydrated] = React.useState(false)
 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
@@ -176,6 +177,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const redirectAttemptedRef = React.useRef(false)
 	const presenceGateCompletedRef = React.useRef(false)
 	const recordThenRedirectInFlightRef = React.useRef(false)
+
+	React.useEffect(() => {
+		setHasHydrated(true)
+	}, [])
 
 	// Re-opening the ENP sign link should mint a fresh DocOnChain URL (stale locks caused login redirects).
 	React.useEffect(() => {
@@ -243,10 +248,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [appointmentId, documentFileId, role])
 
 	React.useEffect(() => {
-		if (sessionPending || session?.user?.id) return
+		if (!hasHydrated || sessionPending || session?.user?.id) return
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
-	}, [returnPath, router, session?.user?.id, sessionPending])
+	}, [hasHydrated, returnPath, router, session?.user?.id, sessionPending])
 
 	const attestations = attestationResponse?.attestations ?? []
 
@@ -462,7 +467,16 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	if (sessionPending || !session?.user?.id) {
+	if (!hasHydrated || sessionPending) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (!session?.user?.id) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />

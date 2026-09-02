@@ -3,7 +3,6 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -40,7 +39,6 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useApproveEnpTokenGrantMutation,
-	useCreateSubOrgTokenAllocationMutation,
 	useDirectEnpTokenGrantMutation,
 	useRejectEnpTokenGrantMutation,
 	useSubOrgTokenGrantQueueQuery,
@@ -53,17 +51,18 @@ function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
 }
 
+function formatPhp(n: number): string {
+	return `₱${n.toLocaleString("en-PH")}`
+}
+
 export function AdminSubOrgTokensContent() {
 	const poolQ = useSubOrgTokenPoolQuery()
 	const grantsQ = useSubOrgTokenGrantQueueQuery()
 	const membersQ = useSubOrgTokenMembersQuery()
-	const createAllocM = useCreateSubOrgTokenAllocationMutation()
 	const approveM = useApproveEnpTokenGrantMutation()
 	const rejectM = useRejectEnpTokenGrantMutation()
 	const directM = useDirectEnpTokenGrantMutation()
 
-	const [requestTokens, setRequestTokens] = React.useState("100")
-	const [requestConfirmOpen, setRequestConfirmOpen] = React.useState(false)
 	const [directEnpId, setDirectEnpId] = React.useState("")
 	const [directTokens, setDirectTokens] = React.useState("10")
 	const [directGrantOpen, setDirectGrantOpen] = React.useState(false)
@@ -80,13 +79,14 @@ export function AdminSubOrgTokensContent() {
 	}
 
 	const pool = poolQ.data
-	const open = pool?.openAllocation ?? null
+	const bank = pool?.bankTransfer
 	const members = membersQ.data?.items ?? []
 	const grants = grantsQ.data?.items ?? []
-	const parsedRequestTokens = Math.floor(Number(requestTokens))
-	const requestTokensValid = Number.isFinite(parsedRequestTokens) && parsedRequestTokens > 0
 	const parsedDirectTokens = Math.floor(Number(directTokens))
 	const directTokensValid = Number.isFinite(parsedDirectTokens) && parsedDirectTokens > 0
+	const hasBankDetails = Boolean(
+		bank?.bankName || bank?.accountName || bank?.accountNumber || bank?.notes
+	)
 
 	return (
 		<div className="space-y-6">
@@ -94,8 +94,8 @@ export function AdminSubOrgTokensContent() {
 				<CardHeader>
 					<CardTitle>{pool?.subOrgName ?? "Sub-organization"} tokens</CardTitle>
 					<CardDescription>
-						Tokens in this inventory can be granted to ENPs in your sub-organization. Request more
-						from superadmin when you need to restock.
+						Tokens in this inventory can be granted to ENPs in your sub-organization. Restock by
+						bank transfer to Quanby; a superadmin credits your inventory after payment is confirmed.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
@@ -110,28 +110,49 @@ export function AdminSubOrgTokensContent() {
 							</p>
 						</div>
 					</div>
-					{open ? (
-						<div className="space-y-2 rounded-lg border p-3">
-							<div className="flex flex-wrap items-center gap-2">
-								<Badge variant="secondary">{open.status}</Badge>
-								<span className="text-sm">{formatTokens(open.requestedTokens)} tokens</span>
-							</div>
-							<p className="text-muted-foreground text-xs">
-								Waiting for superadmin to approve this request.
+
+					<div className="space-y-3 rounded-lg border p-4">
+						<div>
+							<p className="text-sm font-semibold">Restock via bank transfer</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+								Transfer payment to Quanby&apos;s account below. Use your firm name as the transfer
+								reference. Tokens appear here after ops confirms the deposit.
 							</p>
 						</div>
-					) : (
-						<Button
-							type="button"
-							disabled={createAllocM.isPending}
-							onClick={() => {
-								setRequestTokens("100")
-								setRequestConfirmOpen(true)
-							}}
-						>
-							Request from superadmin
-						</Button>
-					)}
+						{hasBankDetails ? (
+							<dl className="grid gap-2 text-sm sm:grid-cols-2">
+								{bank?.bankName ? (
+									<div>
+										<dt className="text-muted-foreground text-xs">Bank</dt>
+										<dd className="font-medium">{bank.bankName}</dd>
+									</div>
+								) : null}
+								{bank?.accountName ? (
+									<div>
+										<dt className="text-muted-foreground text-xs">Account name</dt>
+										<dd className="font-medium">{bank.accountName}</dd>
+									</div>
+								) : null}
+								{bank?.accountNumber ? (
+									<div className="sm:col-span-2">
+										<dt className="text-muted-foreground text-xs">Account number</dt>
+										<dd className="font-mono font-medium tracking-wide">{bank.accountNumber}</dd>
+									</div>
+								) : null}
+								{bank?.notes ? (
+									<div className="sm:col-span-2">
+										<dt className="text-muted-foreground text-xs">Notes</dt>
+										<dd className="text-muted-foreground">{bank.notes}</dd>
+									</div>
+								) : null}
+							</dl>
+						) : (
+							<p className="text-muted-foreground text-sm">
+								Bank account details are not configured yet. Contact Quanby support for transfer
+								instructions.
+							</p>
+						)}
+					</div>
 				</CardContent>
 			</Card>
 
@@ -314,69 +335,6 @@ export function AdminSubOrgTokensContent() {
 								disabled={directM.isPending || !directEnpId || !directTokensValid}
 							>
 								{directM.isPending ? "Granting…" : "Grant"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
-
-			<Dialog
-				open={requestConfirmOpen}
-				onOpenChange={nextOpen => {
-					if (createAllocM.isPending) return
-					setRequestConfirmOpen(nextOpen)
-					if (!nextOpen) setRequestTokens("100")
-				}}
-			>
-				<DialogContent className="sm:max-w-md">
-					<form
-						className="grid gap-4"
-						onSubmit={e => {
-							e.preventDefault()
-							if (!requestTokensValid) {
-								toast.error("Enter a positive token amount")
-								return
-							}
-							createAllocM.mutate(
-								{ requestedTokens: parsedRequestTokens },
-								{
-									onSuccess: () => {
-										toast.success("Request sent to superadmin")
-										setRequestTokens("100")
-										setRequestConfirmOpen(false)
-									},
-									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
-								}
-							)
-						}}
-					>
-						<DialogHeader>
-							<DialogTitle>Request tokens from superadmin</DialogTitle>
-							<DialogDescription>
-								Enter how many tokens you need. Superadmin will approve the request from the
-								NotarioPH inventory.
-							</DialogDescription>
-						</DialogHeader>
-						<div className="space-y-2">
-							<Label htmlFor="request-tokens">Tokens</Label>
-							<Input
-								id="request-tokens"
-								inputMode="numeric"
-								value={requestTokens}
-								onChange={e => setRequestTokens(e.target.value)}
-							/>
-						</div>
-						<DialogFooter>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setRequestConfirmOpen(false)}
-								disabled={createAllocM.isPending}
-							>
-								Cancel
-							</Button>
-							<Button type="submit" disabled={createAllocM.isPending || !requestTokensValid}>
-								{createAllocM.isPending ? "Sending…" : "Send request"}
 							</Button>
 						</DialogFooter>
 					</form>

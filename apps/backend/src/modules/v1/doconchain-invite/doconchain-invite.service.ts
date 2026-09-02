@@ -50,6 +50,7 @@ export class DoconchainInviteService {
 			subOrganizationUuid: row.subOrganizationUuid,
 			name: row.name,
 			photoUrl,
+			qlegalSubOrgId: row.qlegalSubOrgId ?? null,
 		}
 	}
 

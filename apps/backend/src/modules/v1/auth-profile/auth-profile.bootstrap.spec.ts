@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { effectiveAppRole } from "./lib/effective-app-role"
 
 describe("AuthProfileService.getBootstrap", () => {
-	it("is a read-only path without invite, SC, ALTER, or DocOnChain auto-join", () => {
+	it("does not await provider side effects on GET", () => {
 		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
 		const start = source.indexOf("async getBootstrap(")
 		const end = source.indexOf("private async firmSubOrgNameFor(")
@@ -14,7 +14,8 @@ describe("AuthProfileService.getBootstrap", () => {
 
 		expect(method).not.toMatch(/claimPendingInvitesForUser/)
 		expect(method).not.toMatch(/syncEnpScCommissionStatusIfStale/)
-		expect(method).not.toMatch(/tryAutoJoinDoconchainOrganization/)
+		expect(method).toMatch(/void this\.tryAutoJoinDoconchainOrganization\(/)
+		expect(method).not.toMatch(/await this\.tryAutoJoinDoconchainOrganization/)
 		expect(method).not.toMatch(/ensureMiddleNameColumns/)
 		expect(method).not.toMatch(/ALTER TABLE/)
 		expect(method).not.toMatch(/getProfile\(/)

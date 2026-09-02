@@ -60,6 +60,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgName: null,
 		termsAcceptedAt: null,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		tokenPurchaseModuleEnabled: false,
 		updatedAt: "2026-01-01T00:00:00.000Z",
 		firmBranding,

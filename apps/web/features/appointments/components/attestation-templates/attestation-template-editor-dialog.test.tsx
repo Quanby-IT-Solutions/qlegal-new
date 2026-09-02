@@ -1,0 +1,52 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import { AttestationTemplateEditorDialog } from "./attestation-template-editor-dialog"
+
+vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
+	asAttestationTemplateList: (data: unknown) => data ?? { templates: [] },
+	useIenAttestationTemplatesQuery: () => ({
+		data: { templates: [] },
+	}),
+	useResetIenAttestationTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+	useUpsertIenAttestationTemplateMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
+}))
+
+vi.mock("sonner", () => ({
+	toast: {
+		error: vi.fn(),
+		success: vi.fn(),
+	},
+}))
+
+describe("AttestationTemplateEditorDialog", () => {
+	it("shows the selected act/session header, card radios, and a static preview", () => {
+		render(
+			<AttestationTemplateEditorDialog
+				open
+				onOpenChange={vi.fn()}
+				initialNotarizationType="jurat"
+				initialSessionMode="hybrid"
+				initialRole="principal"
+				initialSigningMode="pre_signed"
+			/>
+		)
+
+		expect(screen.getByText("Jurat attestation template")).toBeInTheDocument()
+		expect(screen.getByText("Hybrid")).toBeInTheDocument()
+		expect(screen.getAllByText("Principal").length).toBeGreaterThan(1)
+		expect(screen.getAllByText("Pre-signed document").length).toBeGreaterThan(1)
+		expect(screen.getByText("Who sees this statement")).toBeInTheDocument()
+		expect(screen.getByText("Signing mode")).toBeInTheDocument()
+		expect(screen.getByText("Preview only")).toBeInTheDocument()
+		expect(
+			screen.getByText("This is a static preview. The live checkbox appears during signing.")
+		).toBeInTheDocument()
+	})
+})
