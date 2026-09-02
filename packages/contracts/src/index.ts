@@ -676,7 +676,9 @@ export {
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
+	buildConsultationSessionTokenBreakdown,
 	buildRenSessionTokenBreakdown,
+	CONSULTATION_SESSION_PARTICIPANT_COUNT,
 	estimateSessionTokenCharge,
 	REN_MEETING_TOKEN_PER_BLOCK,
 	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,

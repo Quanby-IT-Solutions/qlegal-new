@@ -64,6 +64,7 @@ import {
 	meetingDocumentDisplayName,
 	type SessionChargesExportInput,
 } from "@/features/appointments/lib/export-session-charges"
+import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,
@@ -1229,10 +1230,18 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
+	const canUploadDocuments = canUploadMeetingDocuments({
+		isConsultation: isConsultationViewOnly,
+		isEnp,
+		isClient,
+		isGuestParticipant,
+		documentCount: items.length,
+	})
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus, {
+		isConsultation: isConsultationViewOnly,
+	})
 	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
@@ -1355,21 +1364,35 @@ export function SessionDocumentsPanel({
 					)
 					return
 				}
-				if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
-					toast.error("Enter a notarization fee greater than zero (PHP).")
-					return
+				if (isConsultationViewOnly) {
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: 0,
+					})
+				} else {
+					if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
+						toast.error("Enter a notarization fee greater than zero (PHP).")
+						return
+					}
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: payload.feePhp,
+					})
 				}
-				const { fileObjectId } = await uploadAppointmentAttachmentFile({
-					file: payload.file,
-					subOrgId,
-				})
-				await linkDoc.mutateAsync({
-					fileObjectId,
-					documentName: payload.documentName,
-					documentType: payload.documentType,
-					enpDocumentTypeId: payload.enpDocumentTypeId,
-					feePhp: payload.feePhp,
-				})
 			} else {
 				await principalUpload.mutateAsync({
 					file: payload.file,
@@ -1425,7 +1448,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — both parties can view and download the documents below. DocOnChain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here. DocOnChain signing is not available."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
@@ -1627,6 +1650,7 @@ export function SessionDocumentsPanel({
 					}}
 					isSubmitting={isUploadSubmitting}
 					isEnp={isEnp}
+					consultationMode={isConsultationViewOnly}
 					bookedDocumentType={uploadTarget}
 					defaultFeePhp={uploadTarget?.pricePhpSnapshot}
 					notarizationType={appointment.notarizationType}

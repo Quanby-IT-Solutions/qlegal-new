@@ -288,7 +288,8 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		feePhp: z.number().int().positive(),
+		/** Notarization requires > 0; consultation may use 0. */
+		feePhp: z.number().int().nonnegative(),
 	})
 	.strict()
 

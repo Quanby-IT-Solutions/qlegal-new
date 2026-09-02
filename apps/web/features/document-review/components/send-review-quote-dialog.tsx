@@ -107,6 +107,7 @@ export function SendReviewQuoteDialog({
 	const [notes, setNotes] = React.useState("")
 	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -135,6 +136,7 @@ export function SendReviewQuoteDialog({
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
+		setConsultationFeePhp("")
 		setNotes("")
 		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, defaultAct])
@@ -169,6 +171,52 @@ export function SendReviewQuoteDialog({
 		e.preventDefault()
 		if (!request || sendQuote.isPending) return
 
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		const hasNoDocuments = lines.length === 0
+
+		if (hasNoDocuments) {
+			if (!isConsultation) {
+				toast.error("This review has no documents to quote")
+				return
+			}
+			const feePhp = parseQuotedFeePhp(consultationFeePhp)
+			if (feePhp <= 0) {
+				toast.error("Enter a valid consultation fee")
+				return
+			}
+
+			let quoteProposedSlots: string[] = []
+			if (requireSlots) {
+				try {
+					quoteProposedSlots = parseRequiredQuoteAvailabilitySlots(slotValues)
+				} catch (error) {
+					toast.error(error instanceof Error ? error.message : "Enter five available times")
+					return
+				}
+			}
+
+			sendQuote.mutate(
+				{
+					id: request.id,
+					quoteProposedSlots,
+					notes: notes.trim() || undefined,
+					lineItems: [],
+					consultationFeePhp: feePhp,
+				},
+				{
+					onSuccess: () => {
+						toast.success("Quote sent to client")
+						onOpenChange(false)
+						onSent?.()
+					},
+					onError: err => {
+						toast.error(err instanceof Error ? err.message : "Failed to send quote")
+					},
+				}
+			)
+			return
+		}
+
 		const lineItems = []
 		for (const line of lines) {
 			if (catalogTypes.length > 0) {
@@ -183,27 +231,35 @@ export function SendReviewQuoteDialog({
 				return
 			}
 
-			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
+			const feePhp = isConsultation
+				? parseQuotedFeePhp(line.feePhp)
+				: quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
 			if (feePhp <= 0) {
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
-			const roleError = validateSessionSignerRolesForSigningMode(
-				line.sessionSignerRoles,
-				line.signingMode
-			)
-			if (roleError) {
-				toast.error(`${line.label}: ${roleError}`)
-				return
+			if (!isConsultation) {
+				const roleError = validateSessionSignerRolesForSigningMode(
+					line.sessionSignerRoles,
+					line.signingMode
+				)
+				if (roleError) {
+					toast.error(`${line.label}: ${roleError}`)
+					return
+				}
 			}
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				edstCount: line.edstCount,
-				signingMode: line.signingMode,
-				expectedSessionSignerCount: line.sessionSignerRoles.length,
-				sessionSignerRoles: line.sessionSignerRoles,
+				edstCount: isConsultation ? 0 : line.edstCount,
+				...(isConsultation
+					? {}
+					: {
+							signingMode: line.signingMode,
+							expectedSessionSignerCount: line.sessionSignerRoles.length,
+							sessionSignerRoles: line.sessionSignerRoles,
+						}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 				...(catalogTypes.length === 0
 					? {
@@ -246,30 +302,41 @@ export function SendReviewQuoteDialog({
 		)
 	}
 
-	const totalPhp = lines.reduce((sum, line) => {
-		const feePhp = Number.parseInt(line.feePhp, 10)
-		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
-	}, 0)
+	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
+	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
+
+	const totalPhp = consultationOnlyQuote
+		? (() => {
+				const feePhp = Number.parseInt(consultationFeePhp, 10)
+				return Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0
+			})()
+		: lines.reduce((sum, line) => {
+				const feePhp = Number.parseInt(line.feePhp, 10)
+				return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
+			}, 0)
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 
 	const catalogTypes = docTypesQ.data ?? []
-	const draftSessionSignerCount =
-		lines.length > 0
+	const draftSessionSignerCount = isConsultationQuote
+		? 2
+		: lines.length > 0
 			? Math.max(...lines.map(line => line.sessionSignerRoles.length))
 			: (request?.expectedSessionSignerCount ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
 	const draftSessionSignerRoles = React.useMemo(
 		() =>
-			lines.length > 0
-				? pickSessionSignerRolesForEstimate(
-						lines.map(line => ({
-							expectedSessionSignerCount: line.sessionSignerRoles.length,
-							sessionSignerRoles: line.sessionSignerRoles,
-							signingMode: line.signingMode,
-						}))
-					)
-				: defaultSessionSignerRoles(draftSessionSignerCount),
-		[lines, draftSessionSignerCount]
+			isConsultationQuote
+				? defaultSessionSignerRoles(2)
+				: lines.length > 0
+					? pickSessionSignerRolesForEstimate(
+							lines.map(line => ({
+								expectedSessionSignerCount: line.sessionSignerRoles.length,
+								sessionSignerRoles: line.sessionSignerRoles,
+								signingMode: line.signingMode,
+							}))
+						)
+					: defaultSessionSignerRoles(draftSessionSignerCount),
+		[isConsultationQuote, lines, draftSessionSignerCount]
 	)
 
 	const qreditLiveDraft = React.useMemo(
@@ -280,9 +347,15 @@ export function SendReviewQuoteDialog({
 						sessionSignerRoles: draftSessionSignerRoles,
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
+						appointmentPurpose: request.appointmentPurpose ?? "notarization",
 					}
 				: null,
-		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request]
+		[
+			draftSessionSignerCount,
+			draftSessionSignerRoles,
+			lines.length,
+			request,
+		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),
@@ -299,12 +372,16 @@ export function SendReviewQuoteDialog({
 					<DialogHeader className="space-y-2 pb-1 text-left">
 						<DialogTitle className="text-lg">Send quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
-							Review each document and send quote.
-							{requireSlots
-								? " Offer five times the notary may be available; the client picks one when they accept."
-								: isVideoMeeting
-									? " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."
-									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
+							{consultationOnlyQuote
+								? "Set your consultation fee and send the quote to the client."
+								: "Review each document and send quote."}
+							{isConsultationQuote
+								? " Consultation sessions are a meeting between you and the client — no notarization or signing."
+								: requireSlots
+									? " Offer five times the notary may be available; the client picks one when they accept."
+									: isVideoMeeting
+										? " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."
+										: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -312,12 +389,35 @@ export function SendReviewQuoteDialog({
 						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
 							<section className="space-y-3">
 								<div className="flex items-baseline justify-between gap-3">
-									<h3 className="text-sm font-medium">Documents &amp; fees</h3>
-									<p className="text-muted-foreground text-xs">
-										{lines.length} document{lines.length === 1 ? "" : "s"}
-									</p>
+									<h3 className="text-sm font-medium">
+										{consultationOnlyQuote ? "Consultation fee" : "Documents & fees"}
+									</h3>
+									{!consultationOnlyQuote ? (
+										<p className="text-muted-foreground text-xs">
+											{lines.length} document{lines.length === 1 ? "" : "s"}
+										</p>
+									) : null}
 								</div>
 
+								{consultationOnlyQuote ? (
+									<div className="bg-muted/20 space-y-2 rounded-lg border p-4">
+										<p className="text-muted-foreground text-sm">
+											This client requested a consultation without attaching documents. Set your fee
+											for the session.
+										</p>
+										<Label htmlFor="rq-consultation-fee">Consultation fee (PHP)</Label>
+										<Input
+											id="rq-consultation-fee"
+											type="number"
+											min={1}
+											step={1}
+											className="w-full"
+											placeholder="e.g. 500"
+											value={consultationFeePhp}
+											onChange={e => setConsultationFeePhp(e.target.value)}
+										/>
+									</div>
+								) : (
 								<div className="space-y-4">
 									{lines.map((line, index) => {
 										const isViewBusy =
@@ -410,52 +510,62 @@ export function SendReviewQuoteDialog({
 															/>
 														)}
 													</div>
+													{!isConsultationQuote ? (
+														<div className="space-y-2">
+															<Label>Notarial act</Label>
+															<Select
+																value={line.notarizationType}
+																onValueChange={v =>
+																	patchLine(line.fileObjectId, {
+																		notarizationType: v as NotarizationType,
+																	})
+																}
+															>
+																<SelectTrigger className="w-full">
+																	{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
+																</SelectTrigger>
+																<SelectContent>
+																	{NOTARIZATION_TYPE_OPTIONS.filter(o =>
+																		actOptions.includes(o.value)
+																	).map(t => (
+																		<SelectItem key={t.value} value={t.value}>
+																			{t.label}
+																		</SelectItem>
+																	))}
+																</SelectContent>
+															</Select>
+														</div>
+													) : null}
 													<div className="space-y-2">
-														<Label>Notarial act</Label>
-														<Select
-															value={line.notarizationType}
-															onValueChange={v =>
-																patchLine(line.fileObjectId, {
-																	notarizationType: v as NotarizationType,
-																})
-															}
-														>
-															<SelectTrigger className="w-full">
-																{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-															</SelectTrigger>
-															<SelectContent>
-																{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-																	actOptions.includes(o.value)
-																).map(t => (
-																	<SelectItem key={t.value} value={t.value}>
-																		{t.label}
-																	</SelectItem>
-																))}
-															</SelectContent>
-														</Select>
-													</div>
-													<div className="space-y-2">
-														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (PHP)</Label>
+														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
+															{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
+														</Label>
 														<Input
 															id={`rq-fee-${line.fileObjectId}`}
 															type="number"
-															min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
+															min={
+																isConsultationQuote
+																	? 1
+																	: Math.max(1, edstInclusiveFeePhp(line.edstCount))
+															}
 															step={1}
 															className="w-full"
-															placeholder="e.g. 1500"
+															placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
 															value={line.feePhp}
 															onChange={e =>
 																patchLine(line.fileObjectId, { feePhp: e.target.value })
 															}
 														/>
 														<p className="text-muted-foreground text-xs">
-															{edstInclusiveFeePhp(line.edstCount) > 0
-																? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
-																: "Set the notarial fee for this document."}
+															{isConsultationQuote
+																? "Set the consultation fee for reviewing this document."
+																: edstInclusiveFeePhp(line.edstCount) > 0
+																	? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
+																	: "Set the notarial fee for this document."}
 														</p>
 													</div>
 												</div>
-												{request.appointmentPurpose !== "consultation" ? (
+												{!isConsultationQuote ? (
 													<>
 														<QuoteSigningModeField
 															idPrefix={`rq-signing-${line.fileObjectId}`}
@@ -482,7 +592,8 @@ export function SendReviewQuoteDialog({
 														/>
 													</>
 												) : null}
-												<EdstQuoteAttach
+												{!isConsultationQuote ? (
+													<EdstQuoteAttach
 													editable
 													count={line.edstCount}
 													documentType={
@@ -506,17 +617,25 @@ export function SendReviewQuoteDialog({
 														})
 													}
 												/>
+												) : null}
 											</article>
 										)
 									})}
 								</div>
+								)}
 							</section>
 
 							<DocumentReviewQreditEstimate
 								reviewRequestId={request.id}
 								expectedSessionSignerCount={draftSessionSignerCount}
 								liveDraft={qreditLiveDraft}
-								signerCountLabel={`${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`}
+								appointmentPurpose={request.appointmentPurpose ?? "notarization"}
+								sessionMode={request.sessionMode}
+								signerCountLabel={
+									isConsultationQuote
+										? undefined
+										: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
+								}
 								enabled={open}
 							/>
 

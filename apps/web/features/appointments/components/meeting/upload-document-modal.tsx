@@ -51,6 +51,8 @@ interface UploadDocumentModalProps {
 	isSubmitting: boolean
 	/** When true, ENP must enter an editable notarization fee (PHP). */
 	isEnp?: boolean
+	/** Consultation meetings: simple attach — no notarization fee or act label. */
+	consultationMode?: boolean
 	/** Suggested default fee in PHP when the ENP opens the modal. */
 	defaultFeePhp?: number
 	/** Booked ENP service type section this upload belongs to. */
@@ -71,6 +73,7 @@ export function UploadDocumentModal({
 	onOpenChange,
 	isSubmitting,
 	isEnp = false,
+	consultationMode = false,
 	defaultFeePhp,
 	bookedDocumentType,
 	notarizationType,
@@ -204,7 +207,7 @@ export function UploadDocumentModal({
 			return
 		}
 		let feePhp: number | undefined
-		if (isEnp) {
+		if (isEnp && !consultationMode) {
 			const parsed = parseFeePhpInput(fees)
 			if (parsed === null) {
 				setFeesError(
@@ -213,6 +216,8 @@ export function UploadDocumentModal({
 				return
 			}
 			feePhp = parsed
+		} else if (isEnp && consultationMode) {
+			feePhp = 0
 		}
 
 		await onSubmit({
@@ -224,7 +229,8 @@ export function UploadDocumentModal({
 		})
 	}
 
-	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
+	const requireFee = isEnp && !consultationMode
+	const feePhpValid = !requireFee || parseFeePhpInput(fees) !== null
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0
@@ -239,10 +245,14 @@ export function UploadDocumentModal({
 						{bookedDocumentType ? `Upload — ${bookedDocumentType.name}` : "Upload document"}
 					</DialogTitle>
 					<DialogDescription>
-						{bookedDocumentType && bookedFeePhp !== null
-							? `Add a document for ${bookedDocumentType.name} (booked at ${formatPhp(bookedFeePhp)}).`
-							: "Add an instrument for this session. Participants will see it in the Docs panel."}{" "}
-						Notarization for this session: {NOTARIZATION_TYPE_LABELS[notarizationType]}.
+						{consultationMode
+							? "Add a document for this consultation. You and the other participant can view and download it in Docs."
+							: bookedDocumentType && bookedFeePhp !== null
+								? `Add a document for ${bookedDocumentType.name} (booked at ${formatPhp(bookedFeePhp)}).`
+								: "Add an instrument for this session. Participants will see it in the Docs panel."}{" "}
+						{consultationMode
+							? null
+							: `Notarization for this session: ${NOTARIZATION_TYPE_LABELS[notarizationType]}.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -333,7 +343,7 @@ export function UploadDocumentModal({
 						</div>
 					)}
 
-					{!isEnp && bookedDocumentType && bookedFeePhp !== null ? (
+					{!isEnp && !consultationMode && bookedDocumentType && bookedFeePhp !== null ? (
 						<div className="space-y-1.5">
 							<Label>Notarization fee (PHP)</Label>
 							<p className="text-sm font-medium">{formatPhp(bookedFeePhp)}</p>
@@ -343,7 +353,7 @@ export function UploadDocumentModal({
 						</div>
 					) : null}
 
-					{isEnp ? (
+					{requireFee ? (
 						<div className="space-y-1.5">
 							<Label htmlFor="meeting-doc-fees">
 								Notarization fee (PHP) <span className="text-destructive">*</span>

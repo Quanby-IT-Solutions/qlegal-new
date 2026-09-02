@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { DirectorySearchSchema, ListAppointmentsInputSchema } from "./appointments.schema.js"
+import {
+	DirectorySearchSchema,
+	LinkMeetingDocumentInputSchema,
+	ListAppointmentsInputSchema,
+} from "./appointments.schema.js"
 
 describe("DirectorySearchSchema", () => {
 	it("accepts an appointment city up to 120 characters", () => {
@@ -43,5 +47,29 @@ describe("ListAppointmentsInputSchema", () => {
 			limit: 100,
 			excludeInPersonQuicksign: true,
 		})
+	})
+})
+
+describe("LinkMeetingDocumentInputSchema", () => {
+	it("accepts feePhp 0 for consultation mid-meeting uploads", () => {
+		const result = LinkMeetingDocumentInputSchema.parse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			documentName: "Notes",
+			documentType: "Notes",
+			feePhp: 0,
+		})
+		expect(result.feePhp).toBe(0)
+	})
+
+	it("rejects negative feePhp", () => {
+		const result = LinkMeetingDocumentInputSchema.safeParse({
+			id: "apt-1",
+			fileObjectId: "file-1",
+			documentName: "Notes",
+			documentType: "Notes",
+			feePhp: -1,
+		})
+		expect(result.success).toBe(false)
 	})
 })

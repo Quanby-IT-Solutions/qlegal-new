@@ -28,8 +28,11 @@ describe("DoconchainAdapterService organization member caches", () => {
 			} as never)
 
 		const token = "parent-org-token"
-		const fetchRows = (service as never as { fetchOrganizationMemberRowsWithToken: (t: string) => Promise<unknown[]> })
-			.fetchOrganizationMemberRowsWithToken.bind(service)
+		const fetchRows = (
+			service as never as {
+				fetchOrganizationMemberRowsWithToken: (t: string) => Promise<unknown[]>
+			}
+		).fetchOrganizationMemberRowsWithToken.bind(service)
 
 		await fetchRows(token)
 		await fetchRows(token)

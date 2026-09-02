@@ -13,12 +13,17 @@ export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
 export const SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT = 1 as const
 export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
 
+/** Consultation meetings: ENP + client only (no witnesses or signing). */
+export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
+
 export type SessionTokenChargeEstimateInput = {
 	expectedSessionSignerCount: number
 	/** When set, breakdown uses explicit ENP / client / witness roles. */
 	sessionSignerRoles?: SessionSignerRole[]
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
+	/** Notarization (signing) vs consultation (view-only meeting). */
+	appointmentPurpose?: "notarization" | "consultation"
 	/** Required for backend parity; estimates skip debits when empty. */
 	enpUserId: string
 }
@@ -138,6 +143,54 @@ export function buildRenSessionTokenBreakdown(
 	return breakdown
 }
 
+/** Consultation REN: live meeting only — no liveness, blockchain, or time-block charges. */
+export function buildConsultationSessionTokenBreakdown(): {
+	label: string
+	tokens: number
+}[] {
+	return [
+		{ label: "1 Client Live Session", tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT },
+		{ label: "ENP Live Session", tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT },
+	]
+}
+
+function estimateConsultationSessionTokenCharge(
+	input: SessionTokenChargeEstimateInput,
+	documentCount: number
+): SessionTokenChargeEstimate {
+	const isRen = input.sessionMode !== "in_person"
+	if (!isRen) {
+		return {
+			expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
+			participantCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
+			documentCount,
+			livenessTokens: 0,
+			documentTokens: 0,
+			livekitTokens: 0,
+			kycTokens: 0,
+			totalTokens: 0,
+			breakdown: [],
+			meetingTimeNote: null,
+		}
+	}
+
+	const livekitTokens =
+		CONSULTATION_SESSION_PARTICIPANT_COUNT * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
+
+	return {
+		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
+		participantCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
+		documentCount,
+		livenessTokens: 0,
+		documentTokens: 0,
+		livekitTokens,
+		kycTokens: 0,
+		totalTokens: livekitTokens,
+		breakdown: buildConsultationSessionTokenBreakdown(),
+		meetingTimeNote: null,
+	}
+}
+
 /** Pre-session Qredit estimate from declared signer count (ENP included). */
 export function estimateSessionTokenCharge(
 	input: SessionTokenChargeEstimateInput
@@ -162,6 +215,9 @@ export function estimateSessionTokenCharge(
 		Math.floor(Number(input.expectedSessionSignerCount) || 2)
 	)
 	const documentCount = Math.max(0, Math.floor(Number(input.documentCount) || 0))
+	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
+		return estimateConsultationSessionTokenCharge(input, documentCount)
+	}
 	const signerRoles = input.sessionSignerRoles?.length
 		? normalizeSessionSignerRoles(input.sessionSignerRoles, expectedSessionSignerCount)
 		: undefined

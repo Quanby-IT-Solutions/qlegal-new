@@ -62,8 +62,8 @@ import type {
 	WitnessPayload,
 } from "../lib/fixtures"
 import {
-	resolveIenDocumentEnpSigned,
 	resolveEffectiveIenDocumentLinksSent,
+	resolveIenDocumentEnpSigned,
 	resolveIenDocumentPartySigningStatus,
 	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"
@@ -1369,12 +1369,7 @@ export function IenReviewDocumentCard({
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button
-										type="button"
-										size="sm"
-										className="sm:flex-1"
-										onClick={openEnpSign}
-									>
+									<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
 										Sign as notary (ENP)
 									</Button>
 									<Button
