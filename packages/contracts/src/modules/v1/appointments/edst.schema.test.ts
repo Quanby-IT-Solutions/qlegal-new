@@ -88,4 +88,28 @@ describe("BookingQuoteLineItemSchema edstCount", () => {
 		expect(result.edstCount).toBe(2)
 		expect(result.edstCount * EDST_AMOUNT_PHP).toBe(60)
 	})
+
+	it("accepts pre-signed ENP-only session signers", () => {
+		const result = BookingQuoteLineItemSchema.parse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 30,
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 1,
+			sessionSignerRoles: ["enp"],
+		})
+		expect(result.sessionSignerRoles).toEqual(["enp"])
+	})
+
+	it("rejects live quotes with only ENP", () => {
+		const result = BookingQuoteLineItemSchema.safeParse({
+			fileObjectId: "file-1",
+			notarizationType: "acknowledgment",
+			feePhp: 1500,
+			signingMode: "live",
+			expectedSessionSignerCount: 1,
+			sessionSignerRoles: ["enp"],
+		})
+		expect(result.success).toBe(false)
+	})
 })
