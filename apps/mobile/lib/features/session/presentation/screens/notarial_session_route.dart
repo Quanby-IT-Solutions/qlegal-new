@@ -195,8 +195,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         phase: switch (room.phase) {
           VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
           VideoPhase.disconnected => ConnectionPhase.ended,
-          // Connected with nobody else in the room is the notary not here yet — which is
-          // exactly what `waitingForNotary` says, and not an error.
+          // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
+          // notary has not joined — or someone was and is gone. The old mapping sent both
+          // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
+          // a user whose notary simply had not arrived was told about an incident that
+          // never happened. The comment here claimed that was "exactly what it says". It
+          // was not; I had not read the string.
+          VideoPhase.connected
+              when room.remotes.isEmpty && !room.hasSeenAnyone =>
+            ConnectionPhase.notaryNotJoinedYet,
           VideoPhase.connected when room.remotes.isEmpty =>
             ConnectionPhase.waitingForNotary,
           VideoPhase.connected => ConnectionPhase.connected,

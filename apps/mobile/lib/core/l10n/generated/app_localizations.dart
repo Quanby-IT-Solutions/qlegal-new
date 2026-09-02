@@ -4074,6 +4074,18 @@ abstract class AppL10n {
   /// **'This device can\'t send audio or video. You\'re in the session and can see and hear your notary — get in touch if you need to speak to them.'**
   String get vidNoMediaNotice;
 
+  /// VID-2 — the client is in the room and nobody else is, and nobody else has been. Distinct from vidNotaryDroppedTitle, which claims a connection was lost (WN-202).
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your notary to join'**
+  String get vidNotaryNotJoinedTitle;
+
+  /// VID-2 — confirms the user's own side is fine before saying what to do, because the first thing someone alone in a meeting doubts is whether they joined correctly. Tells them to stay, since leaving is the failure this screen exists to prevent.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.'**
+  String get vidNotaryNotJoinedBody;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:

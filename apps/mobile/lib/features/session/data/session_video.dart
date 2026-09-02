@@ -49,6 +49,7 @@ class VideoRoomState {
     this.isSpeakerOn = true,
     this.hasCamera = true,
     this.hasMicrophone = true,
+    this.hasSeenAnyone = false,
   });
 
   final VideoPhase phase;
@@ -56,6 +57,14 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Whether anyone else has been in this room at any point (`WN-202`).
+  ///
+  /// **Latched, never cleared.** It is the only thing that separates "your notary has not
+  /// joined yet" from "your notary's connection dropped", and the second must never be
+  /// claimed of someone who was never here. Once true it stays true for the call: a
+  /// notary who joins and drops has still dropped.
+  final bool hasSeenAnyone;
 
   /// Whether this device can send audio at all (`WN-200`).
   ///
@@ -92,6 +101,7 @@ class VideoRoomState {
     bool? isSpeakerOn,
     bool? hasCamera,
     bool? hasMicrophone,
+    bool? hasSeenAnyone,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
@@ -100,6 +110,7 @@ class VideoRoomState {
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
     hasCamera: hasCamera ?? this.hasCamera,
     hasMicrophone: hasMicrophone ?? this.hasMicrophone,
+    hasSeenAnyone: hasSeenAnyone ?? this.hasSeenAnyone,
   );
 }
 
@@ -266,7 +277,15 @@ class LiveKitSessionVideo implements SessionVideo {
       for (final RemoteParticipant other in room.remoteParticipants.values)
         _describe(other, isLocal: false),
     ];
-    _emit(_state.copyWith(participants: people));
+    _emit(
+      _state.copyWith(
+        participants: people,
+        // Latched: `copyWith` cannot set it back to false, and nothing else writes it.
+        hasSeenAnyone:
+            _state.hasSeenAnyone ||
+            people.any((VideoParticipant p) => !p.isLocal),
+      ),
+    );
   }
 
   static VideoParticipant _describe(Participant p, {required bool isLocal}) {

@@ -8938,3 +8938,46 @@ Proved by breaking it: restoring `go` makes the pumped test record one disconnec
 expects none. The test drives the real route over a fake room and taps the real control,
 rather than reading the source for `push` — the distinction that has mattered five times this
 session.
+
+## WN-202 — "Your notary's connection dropped", about a notary who was never there
+
+The app told the user their notary's connection had dropped. The notary was in the meeting.
+
+`_onRoomChanged` mapped **connected-with-nobody-else** onto `ConnectionPhase.waitingForNotary`,
+and my comment beside it read *"which is exactly what `waitingForNotary` says"*. The string it
+actually shows is **"Your notary's connection dropped — This happens sometimes. They're
+rejoining."** I never opened the ARB. The phase name sounded right, so I used it.
+
+Those are different claims. One says nobody has arrived; the other says someone was here and
+their connection failed. Telling a client the second when the first is true reports an
+incident that never happened — and invites them to leave a session that is fine, which is the
+one outcome this screen exists to prevent.
+
+**Two states now, told apart by a latch.** `VideoRoomState.hasSeenAnyone` goes true the first
+time a remote participant appears and is never cleared, because a notary who joins and drops
+has still dropped. Empty and never occupied is the new `notaryNotJoinedYet`: *"Waiting for
+your notary to join — You're connected and in the right place. They'll appear here as soon as
+they join."* It confirms the user's own side first, because the thing someone alone in a
+meeting doubts is whether they joined correctly.
+
+**`isInterrupted` was not widened to cover it.** Waiting for someone to arrive is not an
+interruption — nothing has broken — so a separate `showsStatusOverlay` carries the "cover the
+video" decision. FR-VID-07's reason holds for both (a frozen frame behind a banner reads as a
+running session) but the two ideas are not the same one, and merging them would make
+`isInterrupted` lie the way `waitingForNotary` did.
+
+This is the third time this session that a status was reused whose words meant something else
+— `WN-179` (a quote is not waiting), `WN-190` (a live session is not waiting), and now this.
+The pattern: the enum value reads plausibly, the string says something stronger, and nobody
+opens the ARB.
+
+**A second finding, and it may be the actual cause of what the user saw.** This client has
+**five appointments simultaneously `in_session`**, each with its own LiveKit room. The app
+connected to `qlegal-apt-6f6508c9…`; if the notary started a different one, both are correct
+and they are in different rooms. Nothing in the client app is wrong there, and nothing tells
+the user either. Recorded rather than fixed — the ENP side creating five concurrent sessions
+for one client is not a mobile defect, and which of them is "the" session is a question the
+product has not answered.
+
+Proved by breaking it: removing the new mapping fails one test, and stopping the latch from
+latching fails one.

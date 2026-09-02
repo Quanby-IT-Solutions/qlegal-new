@@ -360,6 +360,27 @@ void main() {
     });
   });
 
+  group('WN202-T01 — the room remembers whether anyone was ever here', () {
+    test('an empty room that never had anyone is not a dropped notary', () {
+      const VideoRoomState fresh = VideoRoomState(phase: VideoPhase.connected);
+      expect(fresh.hasSeenAnyone, isFalse);
+      expect(fresh.remotes, isEmpty);
+    });
+
+    test('the latch is what tells the two apart', () {
+      final String video = _read(
+        'lib/features/session/data/session_video.dart',
+      );
+      // Latched, never cleared: a notary who joins and drops has still dropped.
+      expect(video, contains('_state.hasSeenAnyone ||'));
+      final String route = _read(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      );
+      expect(route, contains('!room.hasSeenAnyone'));
+      expect(route, contains('ConnectionPhase.notaryNotJoinedYet'));
+    });
+  });
+
   group('WN200-T01 — the status socket is not the call', () {
     test('a failed socket only closes the screen when the room is not up', () {
       final String route = _read(

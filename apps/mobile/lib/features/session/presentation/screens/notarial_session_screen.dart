@@ -64,6 +64,7 @@ class NotarialSessionScreen extends StatelessWidget {
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
     ConnectionPhase.reconnectingSelf => 'session_reconnecting',
+    ConnectionPhase.notaryNotJoinedYet => 'session_awaiting_notary',
     ConnectionPhase.waitingForNotary => 'session_notary_dropped',
     ConnectionPhase.reconnectFailed => 'session_reconnect_failed',
     ConnectionPhase.ended => 'session_ended',
@@ -164,8 +165,7 @@ class NotarialSessionScreen extends StatelessWidget {
                 ),
               // FR-VID-07 — the interruption covers the video, because a frozen frame
               // behind a banner reads as the session still running.
-              if (state.isInterrupted ||
-                  state.phase == ConnectionPhase.reconnectFailed)
+              if (state.showsStatusOverlay)
                 Positioned.fill(
                   child: _Interruption(state: state, onRejoin: onRejoin),
                 ),
@@ -305,6 +305,13 @@ class _Interruption extends StatelessWidget {
       ConnectionPhase.reconnectingSelf => (
         l10n.vidReconnectingTitle,
         l10n.vidReconnectingBody,
+      ),
+      // **Not yet arrived is not a dropped connection** (`WN-202`). One is a normal wait
+      // and the other is an incident; reporting the incident for the wait tells the user
+      // something went wrong when nothing has.
+      ConnectionPhase.notaryNotJoinedYet => (
+        l10n.vidNotaryNotJoinedTitle,
+        l10n.vidNotaryNotJoinedBody,
       ),
       // Named as the notary's, so the user does not start restarting their own router.
       ConnectionPhase.waitingForNotary => (

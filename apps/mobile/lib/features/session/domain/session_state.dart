@@ -44,6 +44,14 @@ enum ConnectionPhase {
   /// The user's own connection went; the app is retrying.
   reconnectingSelf,
 
+  /// **Nobody else has arrived yet** (`WN-202`).
+  ///
+  /// Distinct from [waitingForNotary], which says the notary's connection *dropped* — a
+  /// claim that they were here and are now gone. Saying that to someone whose notary has
+  /// simply not joined yet reports an incident that never happened, and invites them to
+  /// leave a session that is fine.
+  notaryNotJoinedYet,
+
   /// The notary dropped. The user should do nothing, and is told so.
   waitingForNotary,
 
@@ -90,6 +98,17 @@ class NotarialSessionState {
   bool get isInterrupted =>
       phase == ConnectionPhase.reconnectingSelf ||
       phase == ConnectionPhase.waitingForNotary;
+
+  /// Whether the video should be covered by a message (`WN-202`).
+  ///
+  /// **Wider than [isInterrupted], and deliberately not the same idea.** Waiting for the
+  /// notary to arrive is not an interruption — nothing has broken — but it still needs the
+  /// screen to say so, and FR-VID-07's reason for covering the video holds either way: a
+  /// frozen frame behind a banner reads as a session that is running.
+  bool get showsStatusOverlay =>
+      isInterrupted ||
+      phase == ConnectionPhase.notaryNotJoinedYet ||
+      phase == ConnectionPhase.reconnectFailed;
 
   /// **The appointment is never lost.** Every interrupted or failed phase still offers a
   /// way back, which is what FR-VID-07 means by "the approved recovery path".

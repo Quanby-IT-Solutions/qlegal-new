@@ -634,6 +634,53 @@ void main() {
     });
   });
 
+  group('VID2-T11 — not joined yet is not a dropped connection (`WN-202`)', () {
+    testWidgets('an empty room says the notary has not joined', (
+      WidgetTester tester,
+    ) async {
+      // Reported: the app said "Your notary\'s connection dropped" while the notary was
+      // sitting in the meeting. That copy claims an incident. Nobody arriving yet is not
+      // one, and telling a client their notary dropped invites them to leave.
+      await tester.pumpWidget(
+        session(
+          state: const NotarialSessionState(
+            phase: ConnectionPhase.notaryNotJoinedYet,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Waiting for your notary to join'), findsOneWidget);
+      expect(find.textContaining('connection dropped'), findsNothing);
+      // Confirms the user\'s own side first: the thing they doubt is whether they joined
+      // correctly, and leaving is the failure this screen exists to prevent.
+      expect(find.textContaining("You're connected"), findsOneWidget);
+      expect(find.textContaining('stay on this screen'), findsOneWidget);
+    });
+
+    testWidgets('a notary who was here and left still reads as dropped', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        session(
+          state: const NotarialSessionState(
+            phase: ConnectionPhase.waitingForNotary,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.textContaining('connection dropped'), findsOneWidget);
+    });
+
+    test('the two phases are distinct, and every one is mapped', () {
+      expect(
+        ConnectionPhase.notaryNotJoinedYet,
+        isNot(ConnectionPhase.waitingForNotary),
+      );
+      expect(ConnectionPhase.values, hasLength(6));
+    });
+  });
+
   group('VID2-T10 — a device with no microphone is told so (`WN-200`)', () {
     testWidgets('the mute control names the device, not a choice', (
       WidgetTester tester,

@@ -2341,6 +2341,13 @@ class AppL10nEn extends AppL10n {
       'This device can\'t send audio or video. You\'re in the session and can see and hear your notary — get in touch if you need to speak to them.';
 
   @override
+  String get vidNotaryNotJoinedTitle => 'Waiting for your notary to join';
+
+  @override
+  String get vidNotaryNotJoinedBody =>
+      'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -5624,6 +5631,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidNoMediaNotice =>
       '«Ţĥîš ðévîçé çáñ\'ţ šéñð áûðîô ôř vîðéô. Ÿôû\'řé îñ ţĥé šéššîôñ áñð çáñ šéé áñð ĥéář ÿôûř ñôţářÿ — ğéţ îñ ţôûçĥ îf ÿôû ñééð ţô špéáķ ţô ţĥém. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidNotaryNotJoinedTitle =>
+      '«Ŵáîţîñğ fôř ÿôûř ñôţářÿ ţô ĵôîñ ng ang mga sa»';
+
+  @override
+  String get vidNotaryNotJoinedBody =>
+      '«Ÿôû\'řé çôññéçţéð áñð îñ ţĥé řîğĥţ pļáçé. Ţĥéÿ\'ļļ áppéář ĥéřé áš šôôñ áš ţĥéÿ ĵôîñ — pļéášé šţáÿ ôñ ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';
