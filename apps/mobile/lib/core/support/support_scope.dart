@@ -29,6 +29,31 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// every screen and SF-28 forbids hiding it behind a menu, gesture or scroll. Something had
 /// to be drawn; the placement is submitted for DSG-1 approval rather than settled here.
 class SupportScope extends ConsumerStatefulWidget {
+  /// Opens the support sheet from anywhere beneath this scope (`WN-203`).
+  ///
+  /// **For screens that already draw their own help control**, which the video session
+  /// does — Annex A-2 screen 7 puts Help in the session's control row. That control used
+  /// `context.go(AppRoutes.help)`, which ended the notarial session (`WN-201`), and then
+  /// `context.push`, which did nothing at all: `/help` is a branch of the bottom-nav shell
+  /// and a full-screen route outside the shell cannot push one.
+  ///
+  /// Opening the sheet is the answer the design already gives. This scope is mounted in
+  /// `MaterialApp.builder`, above the Navigator, so every route is beneath it and the
+  /// sheet paints over the session without disturbing it.
+  ///
+  /// Returns false when no scope is above [context] — in a test that pumped a screen on
+  /// its own, for instance — so a caller can tell "opened" from "nothing there".
+  static bool openFrom(
+    BuildContext context, {
+    String surface = 'screen_control',
+  }) {
+    final _SupportScopeState? scope = context
+        .findAncestorStateOfType<_SupportScopeState>();
+    if (scope == null) return false;
+    scope._open(surface);
+    return true;
+  }
+
   /// The vertical room the persistent affordance occupies at the bottom of the screen.
   ///
   /// Published so a screen with a **pinned bottom action** can reserve it rather than be

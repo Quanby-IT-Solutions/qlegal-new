@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
@@ -281,15 +282,20 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       notaryName: widget.notaryName ?? '',
       isAvailable: _available,
       onToggle: _toggle,
-      // **Pushed, never `go`** (`WN-201`). `go` replaces the stack, so this screen was
-      // disposed the moment the user asked for help — and `dispose` leaves the room. A
-      // client mid-notarisation tapped Help and was dropped out of a legal proceeding,
-      // which is the opposite of what SF-26 offers a person for.
+      // **Opens the support sheet, and navigates nowhere** (`WN-203`).
       //
-      // Pushing keeps the session mounted underneath: the call continues, and Back
-      // returns to it. The other three exits below are `go` on purpose — leaving,
-      // rejoining and finishing are all meant to end this screen.
-      onHelp: () => context.push(AppRoutes.help),
+      // `go` ended the session, because it replaces the stack and `dispose` leaves the
+      // room (`WN-201`). `push` then did nothing at all: `/help` is a branch of the
+      // bottom-nav shell, and a full-screen route outside the shell cannot push one — so
+      // the fix for the first bug produced a dead button.
+      //
+      // `SupportScope` is mounted above the Navigator precisely so help can reach a user
+      // in a full-screen state; FND-4's note names the video session as the case. The
+      // sheet paints over the call without touching it.
+      //
+      // The other three exits below stay `go` on purpose — leaving, rejoining and
+      // finishing are all meant to end this screen. Help never was.
+      onHelp: () => SupportScope.openFrom(context, surface: 'session_control'),
       onLeave: () => context.go(AppRoutes.home),
       onRejoin: () => context.go(AppRoutes.sessionLobby),
       onDone: () => context.go(AppRoutes.documents),

@@ -118,7 +118,6 @@ void main() {
     await tester.tap(find.text('Help'));
     await tester.pumpAndSettle();
 
-    expect(find.text('help page'), findsOneWidget);
     expect(
       video.disconnects,
       0,
@@ -126,11 +125,15 @@ void main() {
           'the room must survive: a client who asks for help has not left the '
           'notarisation, and dropping them is the opposite of reassurance',
     );
-
-    // And coming back returns to the session rather than a fresh one.
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(find.text('help page'), findsNothing);
-    expect(video.disconnects, 0);
+    // **And it does not navigate at all** (`WN-203`). Help now opens `SupportScope`'s
+    // sheet over the session; the earlier `push` could not reach `/help` because that is
+    // a branch of the bottom-nav shell, so the button did nothing. Staying put is the
+    // assertion — arriving on the help page would mean the session had been left behind.
+    expect(
+      find.text('help page'),
+      findsNothing,
+      reason: 'the session is not navigated away from',
+    );
+    expect(find.text('Notary Session'), findsOneWidget);
   });
 }

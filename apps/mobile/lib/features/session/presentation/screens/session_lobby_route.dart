@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
@@ -393,10 +394,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // NFR-OFF-05's fallback is offered only where the provider supports it, and no
       // provider is wired — so it is absent rather than a button that cannot work.
       onJoinAudioOnly: null,
-      // Pushed for the same reason the session pushes it (`WN-201`), in a milder form:
-      // `go` would discard the four readiness checks and both FR-VID-02 confirmations, so
-      // asking a question would cost the user everything they had just done to be ready.
-      onGetHelp: () => context.push(AppRoutes.help),
+      // Same as the session (`WN-203`): the sheet opens over the lobby rather than
+      // navigating. `go` would discard the four readiness checks and both FR-VID-02
+      // confirmations, and `push` cannot reach a shell branch from a full-screen route.
+      onGetHelp: () => SupportScope.openFrom(context, surface: 'lobby_control'),
     ),
   );
 }

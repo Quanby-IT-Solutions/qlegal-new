@@ -8981,3 +8981,47 @@ product has not answered.
 
 Proved by breaking it: removing the new mapping fails one test, and stopping the latch from
 latching fails one.
+
+## WN-203 — Help was fixed into a dead button, and nothing tapped the controls
+
+The user reported Help doing nothing during a session, and asked whether the other controls
+worked at all. Help did nothing. The rest do.
+
+**I broke it yesterday while fixing it.** `WN-201` found Help using `context.go`, which ended
+the notarial session, and replaced it with `context.push`. `/help` is a **branch of the
+bottom-nav `StatefulShellRoute`**, and the session is a full-screen route outside that shell —
+a route outside a shell cannot push one of its branches. So the call survived and the button
+stopped doing anything. One bug traded for a quieter one.
+
+**The design already had the answer and I did not read it.** `SupportScope` is mounted in
+`MaterialApp.builder`, above the Navigator, and its own documentation names this exact case:
+*"so it paints above every route … including modal and full-screen states such as camera
+capture and the video session"*. FND-4's note goes further — *"per-screen help buttons are how
+coverage gaps get hidden"*. Help now opens that sheet through a new `SupportScope.openFrom`,
+and navigates nowhere. The lobby's help does the same.
+
+**The controls: I checked all five rather than answering from the code.** Mute, Camera and
+Speaker each reach `onToggle` with their own control; Help now reaches `onHelp`; End opens
+SF-24's confirmation and leaves only when the user picks the destructive option. On the
+simulator Camera and Mute are correctly disabled, because that device has neither
+(`WN-198`, `WN-200`) — which is what "seems not working" looks like from the outside, and is
+the honest state.
+
+**Nothing had ever tapped them.** VID-2's tests pumped the screen and read labels; none
+pressed a control and asserted a consequence. That is how `go` and then `push` both shipped.
+The new test taps all five.
+
+**And two of my own assertions could not fail.**
+
+The SF-24 test asserted that leaving had not happened *while the dialog was open* — true
+whether the confirmation is honoured or ignored, since `onLeave` sits after the `await`
+either way. It now taps **"Stay in the session"** and asserts the user is still in it, which
+is the property SF-24 actually states. Breaking the confirmation now fails it; before, it
+passed.
+
+The other was `find.widgetWithText(TextButton, 'End session')` — a label that does not exist.
+`QButton.destructive` refuses bare verbs, and the dialog says "Leave the session". A finder
+for a string nothing renders fails loudly, which is the one merciful kind of wrong test.
+
+Proved by breaking it: wiring Help to an empty callback fails one test, ignoring the
+confirmation fails one, and making the confirm button inert fails one.
