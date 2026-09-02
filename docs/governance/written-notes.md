@@ -9203,3 +9203,41 @@ Proved by breaking it: pointing the socket back at the empty store fails two tes
 **Left alone:** `AuthRepository` still writes the dead store from two call sites. Deleting an
 unused class mid-session is churn I have not taken on, and nothing reads it now — the test
 holds that line.
+
+## WN-208 — The join beat its own handshake
+
+`[socket] connected, joining …` then `[socket] gateway refused: unauthenticated`, on a token
+that authenticates every HTTP call in the app.
+
+**A race, and the log I added in `WN-207` is what made it findable.** `handleConnection`
+awaits a session lookup against the database; Nest does **not** queue incoming messages
+behind it. The client emits `join-session` on `connect` — the only sensible moment — arrives
+while the lookup is still running, finds `client.data.userId` unset, and is told
+`unauthenticated`. Every join, every time.
+
+Proved against the running server rather than argued. Three probes, one variable:
+
+| what was sent | result |
+|---|---|
+| no credential at all | `io server disconnect` — the handshake rejects it |
+| Bearer token, join immediately | `connect`, then `ws:error unauthenticated` |
+| Bearer token, join after 1500ms | `connect`, then authenticated |
+
+The third line is the whole diagnosis: the same token, the same socket, a different moment.
+And the second never disconnects, which is what says the handshake *did* eventually accept
+it — the message simply asked too early.
+
+`handleConnection` now publishes its lookup as a promise on the socket **before its first
+await**, and the four message guards await that promise instead of reading a field that may
+not be set yet. A racing handler waits on the same lookup rather than starting a second.
+
+Re-proved end to end: emitting `join-session` with no delay at all now answers
+`ws:joined {kind: session, roomId: …}`.
+
+**What this cost.** Chat has been debugged through four notes — `WN-205` wired the panel,
+`WN-206` fixed the room id, `WN-207` fixed the token store, and only then did the real
+failure become visible. Each fix was necessary and none was sufficient, and the thing that
+finally located this was instrumentation committed as "no behaviour change".
+
+Proved by breaking it: reading the field directly again fails the first of the four specs
+and none of the others — which is exactly the shape of a race.

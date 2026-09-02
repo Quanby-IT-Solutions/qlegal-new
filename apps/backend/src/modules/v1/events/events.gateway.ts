@@ -109,17 +109,43 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		this.logger.log("Events WebSocket gateway initialized (/events)")
 	}
 
-	async handleConnection(client: Socket): Promise<void> {
-		let session: { user?: { id?: string | null } | null } | null = null
-		try {
-			session = await getAuth().api.getSession({
-				headers: fromNodeHeaders(client.handshake.headers),
-			})
-		} catch (error) {
-			this.logger.error("WebSocket session resolution failed", error)
-		}
+	/**
+	 * Resolves the connection's user, awaiting the handshake's own resolution if it is
+	 * still running (`WN-208`).
+	 *
+	 * **`handleConnection` is async and Nest does not queue messages behind it.** A client
+	 * that emits on `connect` — which is the only sensible moment to emit — arrives while
+	 * the session lookup is still in flight, finds `client.data.userId` unset, and is told
+	 * `unauthenticated`. The mobile app hit this on every single join, so the realtime
+	 * channel never worked and reported an auth failure for a perfectly good token.
+	 *
+	 * The promise is stored on the socket, so a racing handler awaits the same lookup
+	 * rather than starting a second one.
+	 */
+	private async resolveUserId(client: Socket): Promise<string | undefined> {
+		const already = getSocketUserId(client)
+		if (already) return already
+		const pending = client.data.authPending as Promise<string | undefined> | undefined
+		return pending ? await pending : undefined
+	}
 
-		const userId = session?.user?.id
+	async handleConnection(client: Socket): Promise<void> {
+		const pending = (async () => {
+			try {
+				const resolved = await getAuth().api.getSession({
+					headers: fromNodeHeaders(client.handshake.headers),
+				})
+				return resolved?.user?.id ?? undefined
+			} catch (error) {
+				this.logger.error("WebSocket session resolution failed", error)
+				return undefined
+			}
+		})()
+		// Published before the first await, so a message that arrives mid-lookup can wait
+		// on it instead of reading an unset field.
+		client.data.authPending = pending
+
+		const userId = await pending
 		if (!userId) {
 			this.metrics.onAuthRejected(client.id, "no_session")
 			client.disconnect(true)
@@ -150,7 +176,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await this.resolveUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -208,7 +234,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await this.resolveUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -256,7 +282,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = getSocketUserId(client)
+		const userId = await this.resolveUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -293,7 +319,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 
-		const userId = getSocketUserId(client)
+		const userId = await this.resolveUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
