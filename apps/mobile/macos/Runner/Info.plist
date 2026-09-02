@@ -5,6 +5,22 @@
 	<!-- WN-194 — mirrors the iOS policy. `NSAllowsLocalNetworking` permits cleartext to
 	     localhost for development while arbitrary loads stay off; without it a sandboxed
 	     macOS build cannot reach the dev backend at all. -->
+	<!-- WN-195 — Google's OAuth redirect comes back to the app through this scheme, and
+	     macOS had none: the browser completed the sign-in and had nowhere to return it to.
+	     The same reversed client ID as iOS, because both targets ship the same bundle
+	     identifier (com.quanbyit.qlegal) and a Google iOS OAuth client is scoped to exactly
+	     that — so no new client is needed. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.530689628523-14m0hu2cen8k1kndo4k6r8h9oahdiqor</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

@@ -8700,3 +8700,35 @@ that made a fabricated domain look established. Left alone rather than churned w
 **What the Mac build proves and does not.** Camera and microphone are real, so the media path
 is genuinely exercisable. It is still one end: a two-party notarial session needs the ENP on
 web at the same time.
+
+## WN-195 — The macOS sign-in had nowhere to come back to
+
+Google sign-in failed on the macOS build. It is not a missing OAuth client, and it needed
+nothing from DevOps.
+
+`google_sign_in_ios` declares `sharedDarwinSource` and serves macOS from the same code, and
+both Apple targets ship the same bundle identifier — `com.quanbyit.qlegal` — which is exactly
+what a Google iOS OAuth client is scoped to. So the client already covered macOS. What was
+missing was `CFBundleURLTypes`: the browser completed the sign-in and had **nowhere to return
+the result to**. `WN-165` describes this failure precisely — "a hang, not an error, and
+nothing in a build would say so" — and it was written about iOS.
+
+**A check existed and covered one of two identical cases.** `ios_url_scheme_test.dart` has
+asserted since `WN-165` that the configured client's reversed id is registered. It read
+`ios/Runner/Info.plist` and only that, so macOS shipped with no scheme and the test stayed
+green. The gap was not that nobody thought about the redirect; it was that the guard knew
+about one target. It now iterates both, and asserts they agree with each other — two plists
+that must match being the shape that drifted in the first place.
+
+**I gave advice that could not work.** I told the user to "sign in with email and password"
+on macOS. Their account has one credential row, `provider_id: google`, `password: null` —
+created by Google sign-in and never given a password. There was no email-and-password to fall
+back to, so the workaround I offered was closed before I offered it. I did not check, and
+checking was one query.
+
+Proved by breaking it: removing the scheme from `macos/Runner/Info.plist` fails two tests —
+the target's own, and the agreement between targets.
+
+**Unverified.** The redirect is registered, the scheme matches iOS exactly, and the built
+bundle presents the identifier the client is scoped to. Whether Google accepts it is a thing
+only a real sign-in answers.
