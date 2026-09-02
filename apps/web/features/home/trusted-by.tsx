@@ -28,11 +28,6 @@ const partners = [
 		url: "https://doconchain.com/home",
 		logo: "/partners/doconchain-logo-clean.png",
 	},
-	{
-		name: "HyperVerge",
-		url: "https://hyperverge.co/us/",
-		logo: "/partners/hyperverge-logo-clean.png",
-	},
 ]
 
 function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
