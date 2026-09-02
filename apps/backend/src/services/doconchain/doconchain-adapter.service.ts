@@ -1977,10 +1977,9 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Expand a one-time `link.doconchain.com/…` plot URL via GET + `redirect: manual`.
-	 * Callers must open the **returned long URL** (never the short link again — expand burns it).
-	 * Inject ENTERPRISE_API workspace params on the long URL after expand; do not rely on the
-	 * redirect target (it often omits `user_type`/`rm` and opens the signer shell).
+	 * Expand a one-time `link.doconchain.com/…` edit-draft URL via GET + `redirect: manual`.
+	 * Used after POST …/projects/:uuid/link?user_type=ENTERPRISE_API. The long redirect target
+	 * should already include `user_type=ENTERPRISE_API` and `api=true` (no query tokens).
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -2041,10 +2040,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token.
-	 *
-	 * Returns `message.link` from DocOnChain as-is (often `https://link.doconchain.com/…`).
-	 * Callers should open that URL in the browser without expand/rewrite.
+	 * Uses the ENP (project owner) bearer token. Returns a short `link.doconchain.com/…` URL;
+	 * expand server-side via {@link expandDoconchainShortPlotLinkOnce} before opening in the browser.
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL

@@ -154,6 +154,11 @@ export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
 
 export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	status: AppointmentStatusEnum.optional(),
+	/**
+	 * ENP Sessions tab should show REN/video/hybrid appointments only. In-person QuickSign
+	 * IEN appointments are resumed from the dedicated In-Person Session tab.
+	 */
+	excludeInPersonQuicksign: z.boolean().optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */

@@ -80,16 +80,24 @@ export function useIenEnpSignCompletion(
 
 	const refetchDocumentSigners = React.useCallback(async () => {
 		if (!meetingId || !documentId) return
-		await queryClient.invalidateQueries({
-			queryKey: api.session.listMeetingDocumentSigners.key({
-				input: { meetingId, documentId },
+		await Promise.all([
+			queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
 			}),
-		})
-		await queryClient.invalidateQueries({
-			queryKey: api.session.listMeetingDocumentSignerAssignments.key({
-				input: { meetingId, documentId },
+			queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
 			}),
-		})
+			queryClient.invalidateQueries({ queryKey: api.quicksign.key() }),
+			queryClient.invalidateQueries({ queryKey: api.quicksign.listInPersonSessions.key() }),
+			queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: meetingId } }),
+			}),
+			queryClient.invalidateQueries({ queryKey: api.appointment.list.key() }),
+		])
 	}, [documentId, meetingId, queryClient])
 
 	const tryOpenSignConfirmDialog = React.useCallback(async () => {
@@ -187,21 +195,17 @@ export function useIenEnpSignCompletion(
 				return
 			}
 
-			// IEN sign page handles redirect, pending state, and confirmation itself.
-			if (isIenSignPageUrl(signUrl)) {
-				return
-			}
-
-			toast.message("Signing opened in a new tab", {
-				description:
-					"If DocOnChain asks you to log in, close that tab and click Sign again — or open the link on your phone.",
-				duration: 10_000,
-			})
-
 			sessionStorage.setItem(ienEnpSignPendingStorageKey(meetingId, documentId), String(Date.now()))
-
 			signPopupWindowRef.current = tab
 			signPopupOpenedAtRef.current = Date.now()
+
+			if (!isIenSignPageUrl(signUrl)) {
+				toast.message("Signing opened in a new tab", {
+					description:
+						"If DocOnChain asks you to log in, close that tab and click Sign again — or open the link on your phone.",
+					duration: 10_000,
+				})
+			}
 
 			const onSignTabMaybeClosed = () => void tryOpenSignConfirmDialog()
 			signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)

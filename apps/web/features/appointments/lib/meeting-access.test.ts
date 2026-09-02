@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import {
+	canAccessMeetingLobby,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "./meeting-access"
@@ -73,5 +74,25 @@ describe("shouldRedirectUnavailablePrincipalSessionRoute", () => {
 
 	it("does not redirect ENP ended session routes", () => {
 		expect(shouldRedirectUnavailablePrincipalSessionRoute(appointment(), "enp_123")).toBe(false)
+	})
+})
+
+describe("canAccessMeetingLobby", () => {
+	it("does not expose a LiveKit lobby for in-person IEN appointments", () => {
+		expect(
+			canAccessMeetingLobby(
+				appointment({
+					status: "confirmed",
+					sessionMode: "in_person",
+					kind: "quicksign",
+				})
+			)
+		).toBe(false)
+	})
+
+	it("allows confirmed remote appointments to open the LiveKit lobby", () => {
+		expect(canAccessMeetingLobby(appointment({ status: "confirmed", sessionMode: "remote" }))).toBe(
+			true
+		)
 	})
 })

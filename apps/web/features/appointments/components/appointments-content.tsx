@@ -218,6 +218,7 @@ export function AppointmentsContent() {
 		page: isCalendarLayout ? 1 : page,
 		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
+		excludeInPersonQuicksign: !isClientView,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []

@@ -96,12 +96,6 @@ function mockInsertReturningOnce(rows: unknown[]) {
 	return { values, returning }
 }
 
-function mockInsertValuesOnce() {
-	const values = jest.fn().mockResolvedValue(undefined)
-	mockDb.insert.mockReturnValueOnce({ values })
-	return { values }
-}
-
 describe("SessionsService content filtering", () => {
 	const events = { emitToSession: jest.fn() }
 	const contentFilter = {
@@ -210,16 +204,14 @@ describe("SessionsService video-room eligibility", () => {
 		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 
-	it("creates a session room for in-person QuickSign IEN appointments", async () => {
+	it("does not create a session room for in-person QuickSign IEN appointments", async () => {
 		mockSelectLimitOnce([
 			{ id: "apt-1", status: "in_session", sessionMode: "in_person", kind: "quicksign" },
 		])
-		mockSelectLimitOnce([])
-		mockInsertValuesOnce()
 
 		await service.ensureRoomForAppointment("apt-1")
 
-		expect(mockDb.insert).toHaveBeenCalled()
+		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 
 	it("keeps in-person appointment rooms out of the notarial sessions list", () => {
