@@ -280,19 +280,28 @@ export {
 	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
 	sessionLivenessKycLedgerQredits,
 	sessionLivenessKycQredits,
+	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
+	defaultPreSignedSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
+	migrateSessionSignerRolesToSigningMode,
 	normalizeSessionSignerRoles,
+	normalizePreSignedSessionSignerRoles,
+	normalizeSessionSignerRolesForSigningMode,
 	pickSessionSignerRolesForEstimate,
+	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
+	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRoles,
+	validateSessionSignerRolesForSigningMode,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
-export type { SessionSignerRole } from "./modules/v1/shared/schemas.js"
+export type { SessionSignerRole, SessionSigningMode } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -667,7 +676,9 @@ export {
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
 export {
+	buildConsultationSessionTokenBreakdown,
 	buildRenSessionTokenBreakdown,
+	CONSULTATION_SESSION_PARTICIPANT_COUNT,
 	estimateSessionTokenCharge,
 	REN_MEETING_TOKEN_PER_BLOCK,
 	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,

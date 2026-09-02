@@ -88,16 +88,12 @@ export class SessionsService {
 				id: appointments.id,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
-				kind: appointments.kind,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt || apt.status !== "in_session") return
-		const needsSessionRoom =
-			sessionUsesVideoMeeting(apt.sessionMode) ||
-			(apt.sessionMode === "in_person" && apt.kind === "quicksign")
-		if (!needsSessionRoom) return
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
 
 		const [existing] = await db
 			.select({ id: sessionRooms.id })
@@ -362,7 +358,14 @@ export class SessionsService {
 		sessionRoomId: string
 	): Promise<{
 		recordingActive: boolean
-		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		reason:
+			| "started"
+			| "already_active"
+			| "not_configured"
+			| "ended"
+			| "finalized"
+			| "failed"
+			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
 	}> {
@@ -372,7 +375,14 @@ export class SessionsService {
 
 	private async ensureServerRecording(sessionRoomId: string): Promise<{
 		recordingActive: boolean
-		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		reason:
+			| "started"
+			| "already_active"
+			| "not_configured"
+			| "ended"
+			| "finalized"
+			| "failed"
+			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
 	}> {
@@ -396,6 +406,20 @@ export class SessionsService {
 				reason: "ended",
 				message: "This meeting has ended.",
 				recordingStartedAt: room?.recordingStartedAt?.toISOString() ?? null,
+			}
+		}
+
+		const [apt] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, room.appointmentId))
+			.limit(1)
+		if ((apt?.appointmentPurpose ?? "notarization") === "consultation") {
+			return {
+				recordingActive: false,
+				reason: "skipped",
+				message: "Server recording is not used for consultation sessions.",
+				recordingStartedAt: null,
 			}
 		}
 		// One recording per appointment: never start again after finalize.
@@ -699,6 +723,12 @@ export class SessionsService {
 		const { apt } = await this.assertEnpActiveSessionRoom(ctx, room.id)
 		if (apt.id !== input.appointmentId) {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Guest invites are not available for consultation sessions. Only the ENP and client join this meeting.",
+			})
 		}
 
 		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)

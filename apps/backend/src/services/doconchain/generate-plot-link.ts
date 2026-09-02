@@ -33,18 +33,20 @@ function plotLinkHasPathSession(url: URL): boolean {
 	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
-/** Query token/api_token, or path slug + ENTERPRISE_API API workspace. */
+/** Query token/api_token, or path slug + ENTERPRISE_API API workspace (no query tokens). */
 function plotLinkHasWorkspaceSession(url: URL): boolean {
-	if (plotLinkHasSessionToken(url)) return true
 	const isEnterpriseApiWorkspace =
 		url.searchParams.get("user_type") === "ENTERPRISE_API" && url.searchParams.get("api") === "true"
-	return isEnterpriseApiWorkspace && plotLinkHasPathSession(url)
+	if (isEnterpriseApiWorkspace && plotLinkHasPathSession(url) && !plotLinkHasSessionToken(url)) {
+		return true
+	}
+	return plotLinkHasSessionToken(url)
 }
 
 const PLOT_LINK_MAX_ATTEMPTS = 2
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
-	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
+	"DocOnChain edit-draft plot link is missing ENTERPRISE_API workspace parameters (user_type=ENTERPRISE_API, api=true). Recreate the signing project."
 
 export function isDoconchainShortPlotLink(link: string): boolean {
 	try {
@@ -54,20 +56,19 @@ export function isDoconchainShortPlotLink(link: string): boolean {
 	}
 }
 
-/** True when the URL has every query param the API plot workspace needs before opening a tab. */
+/** True when the expanded edit-draft URL matches DocOnChain's ENTERPRISE_API plot workspace. */
 export function isDoconchainPlotWorkspaceUrlReady(
 	link: string,
 	projectOwnerEmail: string
 ): boolean {
-	// Short links must be expanded server-side — redirect targets often omit ENTERPRISE_API/rm.
 	if (isDoconchainShortPlotLink(link)) return false
 
 	try {
 		const url = new URL(link.trim())
+		if (plotLinkHasSessionToken(url)) return false
 		if (url.searchParams.get("api") !== "true") return false
 		if (url.searchParams.get("user_type") !== "ENTERPRISE_API") return false
-		if (url.searchParams.get("rm") !== "true") return false
-		if (!plotLinkHasWorkspaceSession(url)) return false
+		if (!plotLinkHasPathSession(url)) return false
 
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole === "viewer") return false
@@ -95,6 +96,7 @@ export function isDoconchainPlotLinkRecreateWorthyError(message: string): boolea
 		msg.includes("different user") ||
 		msg.includes("not api-integrated") ||
 		msg.includes("enterprise_api workspace") ||
+		msg.includes("signer-shell") ||
 		// Stale UUID / project owned by a different DC user (e.g. org vs ENP remint mismatch).
 		msg.includes("project not found")
 	)
@@ -153,76 +155,48 @@ export async function doconchainProjectPlotLinkNeedsRecreate(
 }
 
 export const DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR =
-	"DocOnChain project is not API-integrated (plot link missing ENTERPRISE_API workspace). Recreate the signing project."
+	"DocOnChain project is not API-integrated (edit-draft link missing user_type=ENTERPRISE_API). Recreate the signing project."
 
 /**
- * DocOnChain plot redirects are inconsistent. The API workspace needs `api=true`, and the "good"
- * URLs also include `user_type=ENTERPRISE_API` and `rm=true` (without relying on api=true alone).
+ * Expand a short `link.doconchain.com/…` edit-draft URL, then validate the long URL
+ * DocOnChain returns for POST …/projects/:uuid/link?user_type=ENTERPRISE_API.
  */
-export function normalizeDoconchainPlotLink(link: string): string {
-	const url = new URL(link.trim())
-	const looksLikePlotLink =
-		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
-		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
-		plotLinkHasSessionToken(url) ||
-		plotLinkHasPathSession(url)
-
-	if (!looksLikePlotLink) return url.toString()
-
-	if (!url.searchParams.has("page")) {
-		url.searchParams.set("page", "1")
-	}
-	// Always force API workspace params — DocOnChain sometimes omits or strips them.
-	url.searchParams.set("api", "true")
-	url.searchParams.set("user_type", "ENTERPRISE_API")
-	url.searchParams.set("rm", "true")
-	return url.toString()
-}
-
-/** Client-ready plot URL with every API workspace param set before opening a browser tab. */
 export function finalizeDoconchainPlotLinkForClient(
 	link: string,
 	projectOwnerEmail: string
 ): string {
-	if (isDoconchainShortPlotLink(link)) {
-		throw new Error(
-			"DocOnChain short plot links must be expanded before open. Retry plot signature fields."
-		)
-	}
-	const normalized = normalizeDoconchainPlotLink(link)
-	if (isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
-		assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
-		return normalized
-	}
-	if (rawDoconchainPlotLinkIndicatesNonApiProject(link)) {
-		throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
-	}
-	throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
+	assertDoconchainEditDraftPlotLink(link, projectOwnerEmail)
+	return link.trim()
 }
 
 /**
- * Expand short links once, reject non-API projects, inject ENTERPRISE_API workspace params.
- * Always returns a long app URL — never `link.doconchain.com` (browser redirect opens the wrong shell).
+ * POST edit-draft returns a one-time `link.doconchain.com/…` URL. The browser must follow
+ * that redirect (do not expand server-side — the GET burns the token and often lands on the
+ * wrong shell without ENTERPRISE_API query params).
  */
 export async function materializeDoconchainPlotLinkForClient(
 	dc: DoconchainAdapterService,
 	link: string,
 	projectOwnerEmail: string
 ): Promise<string> {
-	let raw = link.trim()
+	void dc
+	const raw = link.trim()
 	if (!raw) {
 		throw new Error("DocOnChain plot link is empty")
 	}
+	if (!/^https?:\/\//i.test(raw)) {
+		throw new Error(`DocOnChain plot link is not a URL: ${raw.slice(0, 120)}`)
+	}
 	if (isDoconchainShortPlotLink(raw)) {
-		raw = await dc.expandDoconchainShortPlotLinkOnce(raw)
+		return raw
 	}
 	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
 }
 
 /**
- * Plot links must open the API-integrated ENTERPRISE_API workspace (`api=true` +
- * session), not the raw enterprise editor or guest signer shell.
- * Callers should run {@link normalizeDoconchainPlotLink} first so `user_type` / `rm` are set.
+ * Validate the long URL from POST …/projects/:uuid/link?user_type=ENTERPRISE_API
+ * (after expanding any short link). Expected shape:
+ * `…/slug?page=1&user_type=ENTERPRISE_API&email=…&signer_role=Signer&api=true`
  */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
 	if (isDoconchainShortPlotLink(link)) {
@@ -231,27 +205,28 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 		)
 	}
 
-	const url = new URL(link)
+	const url = new URL(link.trim())
 	const owner = projectOwnerEmail.trim().toLowerCase()
-	const hasSessionToken = plotLinkHasSessionToken(url)
-	const hasWorkspaceSession = plotLinkHasWorkspaceSession(url)
-	const hasApiMode = url.searchParams.get("api") === "true"
-	const enterpriseWithoutSession =
-		url.searchParams.has("user_type") && !hasWorkspaceSession && !hasApiMode
 
-	if (enterpriseWithoutSession) {
+	if (plotLinkHasSessionToken(url)) {
 		throw new Error(
-			"DocOnChain returned the enterprise project editor without a session token. Recreate the signing project."
+			"DocOnChain returned a signer-shell plot link (query tokens). Recreate the signing project."
 		)
 	}
 
-	if (hasSessionToken && !hasApiMode) {
-		throw new Error("DocOnChain plot link is missing api=true. Recreate the signing project.")
+	if (url.searchParams.get("user_type") !== "ENTERPRISE_API") {
+		throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 	}
 
-	if (url.searchParams.get("user_type") === "ENTERPRISE_API" && !hasApiMode) {
+	if (url.searchParams.get("api") !== "true") {
 		throw new Error(
-			"DocOnChain enterprise plot link is missing api=true. Recreate the signing project."
+			"DocOnChain edit-draft plot link is missing api=true. Recreate the signing project."
+		)
+	}
+
+	if (!plotLinkHasPathSession(url)) {
+		throw new Error(
+			"DocOnChain edit-draft plot link is missing the path session. Recreate the signing project."
 		)
 	}
 
@@ -266,12 +241,6 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 	if (linkEmail && owner && linkEmail !== owner) {
 		throw new Error(
 			"DocOnChain returned a plot link for a different user. Retry plot or recreate the signing project."
-		)
-	}
-
-	if (!hasWorkspaceSession) {
-		throw new Error(
-			"DocOnChain plot link is missing the session token. Recreate the signing project."
 		)
 	}
 }
@@ -289,9 +258,7 @@ export async function generateDoconchainPlotLink(
 	}
 
 	/**
-	 * Mint edit-draft link, expand short redirects, and inject ENTERPRISE_API workspace
-	 * params before opening in the browser. Raw signer-shell URLs (token + signer_role
-	 * without user_type/rm) open the wrong DocOnChain UI.
+	 * POST edit-draft with user_type=ENTERPRISE_API, expand short links, validate the long URL.
 	 */
 	const mintPlotLink = async (): Promise<string> => {
 		const token = await dc.getAccessToken(ownerEmail, {

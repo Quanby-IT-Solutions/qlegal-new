@@ -15,7 +15,15 @@ function resolveSignerCount(
 	return 2
 }
 
-export function formatQuoteSignerCountLabel(count: number): string {
+export function formatQuoteSignerCountLabel(
+	count: number,
+	signingMode: SigningMode = "live"
+): string {
+	if (signingMode === "pre_signed") {
+		if (count === 1) return "1 — ENP only (client already signed)"
+		if (count === 2) return "2 — ENP and 1 witness"
+		return `${count} session signers`
+	}
 	if (count === 2) return "2 — you and the principal"
 	return `${count} signers`
 }
@@ -52,7 +60,7 @@ export function QuoteLineSessionDetails({
 					<dt className="font-medium">Signing status</dt>
 					<dd>{QUOTE_SIGNING_MODE_LABELS[signingMode]}</dd>
 					<dt className="font-medium">Signers</dt>
-					<dd>{formatQuoteSignerCountLabel(signerCount)}</dd>
+					<dd>{formatQuoteSignerCountLabel(signerCount, signingMode)}</dd>
 				</>
 			) : null}
 		</dl>

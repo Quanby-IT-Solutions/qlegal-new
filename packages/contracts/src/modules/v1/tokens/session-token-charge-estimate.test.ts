@@ -111,6 +111,40 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.breakdown.filter(line => line.label.startsWith("ENP"))).toHaveLength(2)
 		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
 	})
+
+	it("returns zero Qredits for in-person consultation (IEN)", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "consultation",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(0)
+		expect(estimate.breakdown).toEqual([])
+		expect(estimate.meetingTimeNote).toBeNull()
+	})
+
+	it("charges live session only for remote consultation (REN)", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.livekitTokens).toBe(2)
+		expect(estimate.livenessTokens).toBe(0)
+		expect(estimate.documentTokens).toBe(0)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Client Live Session", tokens: 1 },
+			{ label: "ENP Live Session", tokens: 1 },
+		])
+		expect(estimate.meetingTimeNote).toBeNull()
+	})
 })
 
 describe("sessionParticipantRoles", () => {

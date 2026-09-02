@@ -1,12 +1,12 @@
+import { env } from "@/config/env.config"
+
+import { getCountryFromCoordinates } from "./google-maps-geocode"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		GOOGLE_MAPS_API_KEY: undefined as string | undefined,
 	},
 }))
-
-import { env } from "@/config/env.config"
-
-import { getCountryFromCoordinates } from "./google-maps-geocode"
 
 describe("getCountryFromCoordinates", () => {
 	const originalFetch = global.fetch

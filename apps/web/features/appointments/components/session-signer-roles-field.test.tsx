@@ -29,6 +29,31 @@ describe("SessionSignerRolesField", () => {
 		expect(onChange).toHaveBeenCalledWith(["enp", "principal", "witness"])
 	})
 
+	it("uses ENP-only defaults for pre-signed documents", () => {
+		render(<SessionSignerRolesField value={["enp"]} onChange={() => {}} signingMode="pre_signed" />)
+
+		expect(
+			screen.getByRole("combobox", { name: /How many people will sign during this session/i })
+		).toHaveTextContent("1 — ENP only (client already signed)")
+		expect(screen.queryByText("Signer roles")).not.toBeInTheDocument()
+		expect(screen.queryByText("Client (principal)")).not.toBeInTheDocument()
+	})
+
+	it("adds witness slots for pre-signed documents", async () => {
+		const user = userEvent.setup()
+		const onChange = vi.fn()
+
+		render(<SessionSignerRolesField value={["enp"]} onChange={onChange} signingMode="pre_signed" />)
+
+		await user.click(
+			screen.getByRole("combobox", { name: /How many people will sign during this session/i })
+		)
+		await user.click(await screen.findByRole("option", { name: "2 — ENP and 1 witness" }))
+		await user.keyboard("{Escape}")
+
+		expect(onChange).toHaveBeenCalledWith(["enp", "witness"])
+	})
+
 	it("disables signer 1 ENP role", () => {
 		render(<SessionSignerRolesField value={["enp", "principal", "witness"]} onChange={() => {}} />)
 

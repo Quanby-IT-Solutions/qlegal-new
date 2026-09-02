@@ -2914,6 +2914,8 @@ export const documentReviewRequests = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
 		quoteDurationMinutes: t.integer("quote_duration_minutes"),
+		/** Consultation (and fee-only) quotes when no review files carry feePhp. */
+		quoteFeePhp: t.integer("quote_fee_php"),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")

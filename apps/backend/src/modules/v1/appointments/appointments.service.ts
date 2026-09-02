@@ -740,13 +740,18 @@ export class AppointmentsService {
 		)!
 	}
 
+	private excludeInPersonQuicksignAppointments() {
+		return or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person"))!
+	}
+
 	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
 		const scopeWhere = this.appointmentsScopeWhere(ctx)
 		const hideQuoteSentFromDefaultClientList = ctx.role === "client" && !input.status
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
-			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined
+			hideQuoteSentFromDefaultClientList ? ne(appointments.status, "quote_sent") : undefined,
+			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		return input.status
 			? and(visibilityWhere, eq(appointments.status, input.status))
@@ -755,12 +760,14 @@ export class AppointmentsService {
 
 	private async countAppointmentsByStatus(
 		scopeWhere: ReturnType<AppointmentsService["appointmentsScopeWhere"]>,
-		ctx: QlegalSessionContext
+		ctx: QlegalSessionContext,
+		input: Pick<ListAppointmentsInput, "excludeInPersonQuicksign"> = {}
 	): Promise<AppointmentStatusCounts> {
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
-			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined
+			ctx.role === "client" ? ne(appointments.status, "quote_sent") : undefined,
+			input.excludeInPersonQuicksign ? this.excludeInPersonQuicksignAppointments() : undefined
 		)
 		const grouped = await db
 			.select({
@@ -811,7 +818,7 @@ export class AppointmentsService {
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx),
+			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx, input),
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)
@@ -1790,9 +1797,12 @@ export class AppointmentsService {
 		)
 
 		const feePhp = Math.floor(input.feePhp)
-		if (!Number.isFinite(feePhp) || feePhp <= 0) {
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		if (!Number.isFinite(feePhp) || feePhp < 0 || (!isConsultation && feePhp <= 0)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Enter a notarization fee greater than zero (PHP).",
+				message: isConsultation
+					? "Enter a valid fee in PHP (0 or greater)."
+					: "Enter a notarization fee greater than zero (PHP).",
 			})
 		}
 
@@ -1836,7 +1846,6 @@ export class AppointmentsService {
 				)
 		}
 
-		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		const resolvedFileId = isConsultation
 			? input.fileObjectId
 			: await this.ensureDoconchainProjectForMeetingDocument({
@@ -5101,8 +5110,17 @@ export class AppointmentsService {
 		}
 	}
 
-	/** Blocks new meeting document uploads after the client has paid session fees. */
+	/** Blocks new meeting document uploads after the client has paid session fees.
+	 * Consultation meetings allow mutual uploads throughout the session.
+	 */
 	async assertMeetingDocumentUploadAllowed(appointmentId: string): Promise<void> {
+		const [row] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if ((row?.appointmentPurpose ?? "notarization") === "consultation") return
+
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
 		if (notarialFeePhp <= 0) return
 
@@ -5303,7 +5321,10 @@ export class AppointmentsService {
 			}
 			if (!isLegacyCommissionHearingAppointment) {
 				await this.assertMeetingPaymentCompleteForEnd(id)
-				await this.meetingEnbSigning.assertReadyToEndSession(id)
+				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+				if (!isConsultation) {
+					await this.meetingEnbSigning.assertReadyToEndSession(id)
+				}
 			}
 		} else {
 			throw new ORPCError("BAD_REQUEST", {

@@ -59,7 +59,8 @@ export function LandingUploadResumeHandler() {
 		}
 
 		const files = await loadLandingPendingUploadDraftFiles(meta)
-		if (files.length === 0) {
+		const isConsultation = meta.appointmentPurpose === "consultation"
+		if (files.length === 0 && !isConsultation) {
 			await clearLandingPendingUploadDraft()
 			clearResumeQuery()
 			toast.error("Your saved upload could not be found. Please upload your documents again.")
@@ -81,7 +82,9 @@ export function LandingUploadResumeHandler() {
 			})
 		}
 
-		const title = resolveUploadRequestTitle(uploadedDocs)
+		const title = resolveUploadRequestTitle(uploadedDocs, {
+			appointmentPurpose: meta.appointmentPurpose,
+		})
 		await createMutation.mutateAsync({
 			title,
 			note: meta.note,
@@ -100,7 +103,9 @@ export function LandingUploadResumeHandler() {
 		clearResumeQuery()
 		toast.success(
 			meta.appointmentPurpose === "consultation"
-				? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+				? uploadedDocs.length > 0
+					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+					: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
 				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 		)
 	}, [clearResumeQuery, createMutation])

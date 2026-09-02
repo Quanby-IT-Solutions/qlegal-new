@@ -413,7 +413,7 @@ export function EnpPartnerNetworkContent() {
 						QLegal ENP Partner Network
 					</p>
 					<h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-						Application Form for Electronic Notary Public Partners
+						Application Form for QLegal ENP Partner
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
 						Thank you for your interest in joining the QLegal ENP Partner Network. Complete the{" "}

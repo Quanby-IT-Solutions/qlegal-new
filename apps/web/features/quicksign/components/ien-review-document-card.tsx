@@ -61,6 +61,12 @@ import type {
 	SignerPayload,
 	WitnessPayload,
 } from "../lib/fixtures"
+import {
+	resolveEffectiveIenDocumentLinksSent,
+	resolveIenDocumentEnpSigned,
+	resolveIenDocumentPartySigningStatus,
+	shouldShowIenLiveSigningPanel,
+} from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
 	formatQuoteSignerRoleSummary,
@@ -286,10 +292,10 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const isPreSigned = project?.signingMode === "pre_signed"
 	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
-	const liveSigningLinksSent = Boolean(
+	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
-	const linksSent = isPreSigned ? appointmentPrepared : liveSigningLinksSent
+	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
@@ -409,16 +415,6 @@ export function IenReviewDocumentCard({
 		meetingNotary?.status === "signed" &&
 		(plotCompletedAtMs !== null ? enpSignedAfterPlot : enpSignedDuringSession)
 
-	const principalSigned = React.useMemo(() => {
-		const principalSignatories = project?.signatories?.filter(s => s.role === "principal") ?? []
-		if (principalSignatories.length > 0) {
-			return principalSignatories.every(s => Boolean(s.signedAt))
-		}
-		if (meetingPrincipals.length > 0) {
-			return meetingPrincipals.every(s => s.status === "signed" || Boolean(s.signedAt))
-		}
-		return Boolean(meetingPrincipal?.signedAt) || meetingPrincipal?.status === "signed"
-	}, [meetingPrincipal, meetingPrincipals, project?.signatories])
 	const meetingWitnesses = React.useMemo(
 		() => meetingSigners?.signers.filter(s => s.role === "witness") ?? [],
 		[meetingSigners?.signers]
@@ -512,39 +508,40 @@ export function IenReviewDocumentCard({
 		sessionSignerRoles,
 	])
 
-	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
 	const witnessStatusesFromFinalize = finalizeResult?.witnessSignerStatuses ?? []
+	const enpSigned = resolveIenDocumentEnpSigned({
+		isPreSigned: Boolean(isPreSigned),
+		localEnpSigned: enpSignCompletion.localEnpSigned,
+		projectSigningComplete: project?.signingComplete,
+		meetingCompleted: meetingSigners?.completed,
+		presignedUsesDoconchainSeal,
+		enpSignedValidForPresignedSeal,
+		projectNotarySignedAt: project?.signatories?.find(s => s.role === "notary")?.signedAt,
+		meetingNotarySignedAt: meetingNotary?.signedAt,
+		meetingNotaryStatus: meetingNotary?.status,
+	})
+	const { principalSigned, witnessesSigned, partiesDocumentComplete } =
+		resolveIenDocumentPartySigningStatus({
+			projectSignatories: project?.signatories,
+			meetingSigners: meetingSigners?.signers,
+			witnessStatusesFromFinalize,
+			quoteWitnessCount: quoteSlots.witnessCount,
+		})
 	const hasWitnesses =
 		meetingWitnesses.length > 0 ||
-		witnessSignatories.length > 0 ||
 		witnessStatusesFromFinalize.length > 0 ||
 		witnessesFromProject(project).length > 0 ||
 		quoteSlots.witnessCount > 0
-	const witnessesSigned = !hasWitnesses
-		? true
-		: meetingWitnesses.length > 0
-			? meetingWitnesses.every(s => s.status === "signed" || Boolean(s.signedAt))
-			: witnessSignatories.length > 0
-				? witnessSignatories.every(s => Boolean(s.signedAt))
-				: witnessStatusesFromFinalize.length > 0
-					? witnessStatusesFromFinalize.every(w => w.hasSigned)
-					: false
-	const enpSigned = isPreSigned
-		? enpSignCompletion.localEnpSigned ||
-			project?.signingComplete === true ||
-			meetingSigners?.completed === true ||
-			(presignedUsesDoconchainSeal
-				? enpSignedValidForPresignedSeal
-				: meetingNotary?.status === "signed" ||
-					Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt))
-		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
-			Boolean(meetingNotary?.signedAt) ||
-			meetingNotary?.status === "signed"
-	const partiesDocumentComplete = principalSigned && witnessesSigned
+	const effectiveLinksSent = resolveEffectiveIenDocumentLinksSent({
+		isPreSigned: Boolean(isPreSigned),
+		appointmentPrepared,
+		inviteLinksSent,
+		meetingSigners: meetingSigners?.signers,
+	})
 	/** Live: ENP seals once parties finished this document — ENB is independent. */
 	const enpReadyToSign = isPreSigned
-		? linksSent && !enpSigned
-		: linksSent && partiesDocumentComplete && !enpSigned
+		? effectiveLinksSent && !enpSigned
+		: effectiveLinksSent && partiesDocumentComplete && !enpSigned
 	/**
 	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
 	 * signed before ENP could open the seal step. Do not wait on ENB for completion.
@@ -593,14 +590,14 @@ export function IenReviewDocumentCard({
 	}, [enpSignCompletion.localEnpSigned, onStatusChange, projectQ])
 
 	React.useEffect(() => {
-		if (!isPreSigned || !linksSent) return
+		if (!isPreSigned || !effectiveLinksSent) return
 		if (!enpSignedValidForPresignedSeal && meetingSigners?.completed !== true) return
 		void projectQ.refetch()
 		onStatusChange?.()
 	}, [
+		effectiveLinksSent,
 		enpSignedValidForPresignedSeal,
 		isPreSigned,
-		linksSent,
 		meetingSigners?.completed,
 		onStatusChange,
 		projectQ,
@@ -628,7 +625,7 @@ export function IenReviewDocumentCard({
 
 	const signerLinks = React.useMemo((): DocumentSignerLink[] => {
 		if (isPreSigned) return []
-		if (!linksSent || !principalSignUrl) return []
+		if (!effectiveLinksSent || !principalSignUrl) return []
 
 		if (!appointmentId || !documentFileId) return []
 
@@ -717,9 +714,9 @@ export function IenReviewDocumentCard({
 	}, [
 		appointmentId,
 		documentFileId,
+		effectiveLinksSent,
 		finalizeResult,
 		isPreSigned,
-		linksSent,
 		meetingPrincipals,
 		meetingWitnesses,
 		principal.email,
@@ -728,10 +725,17 @@ export function IenReviewDocumentCard({
 		project,
 		sessionEnp.email,
 	])
+	const showLiveSigningPanel = shouldShowIenLiveSigningPanel({
+		isPreSigned: Boolean(isPreSigned),
+		effectiveLinksSent,
+		signerLinksCount: signerLinks.length,
+		enpReadyToSign,
+		enpSigned,
+	})
 
 	const prevPrincipalSignedRef = React.useRef(principalSigned)
 	React.useEffect(() => {
-		if (isPreSigned || !linksSent) return
+		if (isPreSigned || !effectiveLinksSent) return
 		if (!principalSigned || prevPrincipalSignedRef.current) {
 			prevPrincipalSignedRef.current = principalSigned
 			return
@@ -751,8 +755,8 @@ export function IenReviewDocumentCard({
 		}
 	}, [
 		finalizeResult?.witnessSignerStatuses?.length,
+		effectiveLinksSent,
 		isPreSigned,
-		linksSent,
 		meetingSignersQ,
 		meetingWitnesses.length,
 		principalSigned,
@@ -853,7 +857,7 @@ export function IenReviewDocumentCard({
 			toast.error("Complete and save all quote signer slots before sending signing links.")
 			return
 		}
-		if (linksSent) {
+		if (effectiveLinksSent) {
 			return
 		}
 		if (!isPreSigned && appointmentId && !enpAnchorReady) {
@@ -1008,7 +1012,7 @@ export function IenReviewDocumentCard({
 		await plotting.handlePlotClick(pendingTab)
 	}
 
-	function openPresignedEnpSign() {
+	function openEnpSign() {
 		if (!enpSignUrl.trim()) {
 			toast.error("Signing link is not ready yet. Try again in a moment.")
 			return
@@ -1026,17 +1030,17 @@ export function IenReviewDocumentCard({
 			presignedAutoSessionRef.current = false
 			return
 		}
-		if (!plotDone || linksSent || sendLoading) return
+		if (!plotDone || effectiveLinksSent || sendLoading) return
 		if (presignedAutoSessionRef.current) return
 
 		presignedAutoSessionRef.current = true
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
-	}, [isPreSigned, plotDone, linksSent, sendLoading])
+	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
 
 	return (
 		<>
-			{!isPreSigned && appointmentId && !linksSent ? (
+			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
 					returnPath={anchorReturnPath}
@@ -1050,7 +1054,7 @@ export function IenReviewDocumentCard({
 					"space-y-3 rounded-lg border p-3",
 					signingComplete
 						? "border-emerald-500/40 bg-emerald-500/10"
-						: linksSent
+						: effectiveLinksSent
 							? "border-emerald-500/30 bg-emerald-500/5"
 							: null
 				)}
@@ -1089,7 +1093,7 @@ export function IenReviewDocumentCard({
 								Plotted
 							</Badge>
 						) : null}
-						{linksSent && !enpSigned ? (
+						{effectiveLinksSent && !enpSigned ? (
 							<Badge className="gap-1 text-[10px] font-normal">
 								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 								{isPreSigned ? "Session ready" : "Links sent"}
@@ -1123,7 +1127,7 @@ export function IenReviewDocumentCard({
 								<p className="text-xs font-medium">Signers for this document</p>
 								<p className="text-muted-foreground text-[11px] leading-snug">
 									{formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
-									{linksSent
+									{effectiveLinksSent
 										? "Signing links sent — expand to review signers."
 										: "Signers saved — expand to review or edit."}
 								</p>
@@ -1239,13 +1243,13 @@ export function IenReviewDocumentCard({
 								/>
 								ENP signed
 							</Button>
-						) : linksSent && enpSignUrl && enpReadyToSign ? (
+						) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
 							<Button
 								type="button"
 								size="sm"
 								variant="default"
 								className="sm:flex-1"
-								onClick={openPresignedEnpSign}
+								onClick={openEnpSign}
 							>
 								Sign &amp; seal (ENP)
 							</Button>
@@ -1272,7 +1276,7 @@ export function IenReviewDocumentCard({
 							className="sm:flex-1"
 							disabled={
 								!plotDone ||
-								linksSent ||
+								effectiveLinksSent ||
 								sendLoading ||
 								quoteSignersDirty ||
 								(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
@@ -1281,7 +1285,7 @@ export function IenReviewDocumentCard({
 							onClick={() => void handleSendSignLink()}
 						>
 							{sendLoading && <Spinner className="mr-2" />}
-							{linksSent
+							{effectiveLinksSent
 								? "Links sent"
 								: appointmentPrepared
 									? "Send sign links"
@@ -1290,7 +1294,7 @@ export function IenReviewDocumentCard({
 					)}
 				</div>
 
-				{!isPreSigned && linksSent && signerLinks.length > 0 ? (
+				{showLiveSigningPanel ? (
 					<div className="space-y-2.5 border-t pt-3">
 						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 							Signing links for this document
@@ -1365,14 +1369,7 @@ export function IenReviewDocumentCard({
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button
-										type="button"
-										size="sm"
-										className="sm:flex-1"
-										onClick={() => {
-											window.open(enpSignUrl, "_blank", "noopener,noreferrer")
-										}}
-									>
+									<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
 										Sign as notary (ENP)
 									</Button>
 									<Button
@@ -1395,22 +1392,22 @@ export function IenReviewDocumentCard({
 									certificate.
 								</p>
 							</div>
-						) : linksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
+						) : effectiveLinksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								Share the witness QR / link below (or from email &amp; Messages). Sign as notary
 								unlocks after witnesses finish this document.
 							</p>
-						) : linksSent && principalSigned && !partiesDocumentComplete ? (
+						) : effectiveLinksSent && principalSigned && !partiesDocumentComplete ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								Waiting for all assigned parties to finish signing this document before you can seal
 								as ENP.
 							</p>
-						) : linksSent && partiesDocumentComplete && !enpSigned ? (
+						) : effectiveLinksSent && partiesDocumentComplete && !enpSigned ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								Document signing is done. Open Sign as notary (ENP) above. Notarial book (ENB)
 								confirmations can continue separately below.
 							</p>
-						) : linksSent ? (
+						) : effectiveLinksSent ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								ENP signing unlocks after the principal
 								{hasWitnesses ? " and all witnesses" : ""} finish signing this document.
@@ -1426,7 +1423,7 @@ export function IenReviewDocumentCard({
 					</div>
 				) : null}
 
-				{isPreSigned && linksSent && enpSigned ? (
+				{isPreSigned && effectiveLinksSent && enpSigned ? (
 					<div className="flex items-center justify-between gap-2 border-t pt-3">
 						<p className="text-xs font-medium">ENP (notary): You</p>
 						<Badge className="gap-1 text-[10px] font-normal">

@@ -189,7 +189,15 @@ export const SendSessionChatInputSchema = z.object({
 export const StartSessionRecordingResultSchema = z.object({
 	recordingActive: z.boolean(),
 	reason: z
-		.enum(["started", "already_active", "not_configured", "ended", "finalized", "failed"])
+		.enum([
+			"started",
+			"already_active",
+			"not_configured",
+			"ended",
+			"finalized",
+			"failed",
+			"skipped",
+		])
 		.optional(),
 	message: z.string().nullable().optional(),
 	recordingStartedAt: z.string().datetime().nullable().optional(),
