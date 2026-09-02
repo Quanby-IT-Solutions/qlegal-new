@@ -2,6 +2,22 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- WN-194 — mirrors the iOS policy. `NSAllowsLocalNetworking` permits cleartext to
+	     localhost for development while arbitrary loads stay off; without it a sandboxed
+	     macOS build cannot reach the dev backend at all. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Your camera is used for the video session with your notary, so they can see you sign.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Your microphone is used for the video session with your notary.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

@@ -4,6 +4,16 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- WN-194 — the macOS target is how a notarial session gets exercised without a
+	     phone: video capture does not work on the iOS Simulator at all, and a Mac has a
+	     real camera and microphone. `network.client` is separate and was also absent — a
+	     sandboxed macOS app cannot reach the backend, let alone LiveKit, without it. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>
 	<key>com.apple.security.network.server</key>

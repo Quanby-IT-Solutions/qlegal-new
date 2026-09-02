@@ -8660,3 +8660,43 @@ holds; only one side of it was renamed.
 **Still unproven, and the reason is the simulator.** Video capture cannot be exercised on
 the iOS Simulator at all. Whether media flows between a client and an ENP needs a physical
 device on one end, and two people.
+
+## WN-194 — Testing a video session without a phone
+
+Video capture does not work on the iOS Simulator. It never will: there is no camera, and
+LiveKit says so precisely — `TrackCreateException: Failed to create stream, at least 1 video
+or audio track should exist`. `WN-193` stopped that killing the call, so the simulator now
+joins audio-only, which proves the connection and proves nothing about media.
+
+**The Mac is the device.** `macos` is already a configured Flutter platform here,
+`livekit_client` supports it, and a MacBook Air has a real camera and microphone. Three
+things were missing, and the third would have blocked far more than video:
+
+* `com.apple.security.device.camera` and `.audio-input` — a sandboxed macOS app gets neither
+  without them.
+* `NSCameraUsageDescription` / `NSMicrophoneUsageDescription` — macOS refuses the device
+  without a stated purpose, exactly as iOS does.
+* **`com.apple.security.network.client`.** Absent. A sandboxed macOS build could not make an
+  outbound connection at all — not to LiveKit, not to the backend, not to anything. The
+  macOS target has presumably never reached the network in its life.
+
+An ATS policy was added to match the iOS one: `NSAllowsLocalNetworking` for the dev backend
+over cleartext localhost, arbitrary loads off.
+
+**And the fabrication left a trace in shipped config.** `ios/Runner/Info.plist` carried an
+ATS exception domain for **`qlegal.ph`** — the host I invented and the user caught (their
+question, *"where did you get that?"*, is the only reason it was ever found). The real hosts
+are `qlegal.quanbyit.com` and `stg-qlegal.quanbyit.com`. So the shipped app declared a TLS
+policy for a domain it never contacts, and none for the two it does. Now
+`quanbyit.com` with `NSIncludesSubdomains`, which covers both.
+
+Not a vulnerability — ATS's defaults are stricter than the exception was — but dead config
+naming a fabricated domain is exactly what made it look real to me the second time.
+
+**Still there, and worth deciding on:** `qlegal.ph` appears in four test files as an example
+host (`hardening_test`, `wir5_test`, `inv1_test`). Harmless as fixtures, and it is fixtures
+that made a fabricated domain look established. Left alone rather than churned without asking.
+
+**What the Mac build proves and does not.** Camera and microphone are real, so the media path
+is genuinely exercisable. It is still one end: a two-party notarial session needs the ENP on
+web at the same time.

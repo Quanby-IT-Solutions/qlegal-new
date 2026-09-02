@@ -26,7 +26,7 @@
 		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
-			<key>qlegal.ph</key>
+			<key>quanbyit.com</key>
 			<dict>
 				<key>NSIncludesSubdomains</key>
 				<true/>
