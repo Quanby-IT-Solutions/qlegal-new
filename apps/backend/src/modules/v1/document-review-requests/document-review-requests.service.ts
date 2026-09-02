@@ -313,9 +313,17 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
+		const appointmentPurpose = input.appointmentPurpose ?? "notarization"
+		if (appointmentPurpose === "notarization" && input.documents.length < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Attach at least one document for notarization.",
+			})
+		}
+
 		await this.assertClientUploadFiles(
 			ctx.userId,
-			input.documents.map(d => d.fileObjectId)
+			input.documents.map(d => d.fileObjectId),
+			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
@@ -345,7 +353,7 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
-				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				appointmentPurpose,
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
@@ -366,7 +374,9 @@ export class DocumentReviewRequestsService {
 			sortOrder: index,
 			createdAt: now,
 		}))
-		await db.insert(documentReviewRequestFiles).values(fileRows)
+		if (fileRows.length > 0) {
+			await db.insert(documentReviewRequestFiles).values(fileRows)
+		}
 
 		if (selectedDocTypes.length) {
 			await db.insert(documentReviewRequestDocumentTypes).values(
@@ -416,6 +426,7 @@ export class DocumentReviewRequestsService {
 			.select({
 				clientUserId: documentReviewRequests.clientUserId,
 				sessionMode: documentReviewRequests.sessionMode,
+				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
 			})
@@ -436,12 +447,16 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, id))
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
+		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
-			expectedSessionSignerCount: declaredCount,
-			sessionSignerRoles: openRow.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount),
+			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
+			sessionSignerRoles: isConsultation
+				? defaultSessionSignerRoles(2)
+				: (openRow.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)),
 			documentCount: fileRows.length,
 			sessionMode: openRow.sessionMode,
+			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
 		})
 
 		const now = new Date()
@@ -514,26 +529,51 @@ export class DocumentReviewRequestsService {
 			: parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const consultationOnlyFee =
+			!fileLinks.length &&
+			isConsultation &&
+			typeof input.consultationFeePhp === "number" &&
+			input.consultationFeePhp > 0
+				? Math.floor(input.consultationFeePhp)
+				: null
+
 		if (!fileLinks.length) {
-			throw new ORPCError("BAD_REQUEST", { message: "This review has no documents to quote" })
+			if (!consultationOnlyFee) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: isConsultation
+						? "Set a consultation fee when there are no documents to quote"
+						: "This review has no documents to quote",
+				})
+			}
+			if (input.lineItems.length > 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Consultation quotes without documents cannot include document line items",
+				})
+			}
+		} else {
+			const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
+			const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
+			if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Quote must include exactly one line item per uploaded document",
+				})
+			}
 		}
 
-		const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
-		const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-		if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Quote must include exactly one line item per uploaded document",
-			})
-		}
-
-		const quoteSignerCount = deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const quoteSignerRoles = deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const quoteSignerCount = isConsultation
+			? 2
+			: deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
+		const quoteSignerRoles = isConsultation
+			? defaultSessionSignerRoles(2)
+			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 		})
 
 		const bookedTypes = await db
@@ -646,6 +686,7 @@ export class DocumentReviewRequestsService {
 				quoteProposedSlots,
 				quoteScheduledAt: null,
 				quoteDurationMinutes: input.durationMinutes ?? null,
+				quoteFeePhp: consultationOnlyFee,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
@@ -779,10 +820,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
-		const feeTotal = fileLinks.reduce(
-			(sum, f) => sum + (typeof f.feePhp === "number" && f.feePhp > 0 ? Math.floor(f.feePhp) : 0),
-			0
-		)
+		const feeTotal = this.resolveReviewQuoteFeeTotalPhp(row, fileLinks)
 		const enpUserId = requireAssignedEnpUserId(row)
 		const primaryNotarizationType =
 			row.notarizationType ??
@@ -865,6 +903,16 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
+		// Consultation (REN or IEN): view-only meeting — no QuickSign / DocOnChain.
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+			return this.finalizeConsultationQuoteAcceptance(row, reviewId, {
+				scheduledAt,
+				selectedSlot: input.selectedSlot,
+				feeTotal,
+				enpUserId,
+			})
+		}
+
 		if (sessionUsesVideoMeeting(row.sessionMode)) {
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -935,67 +983,6 @@ export class DocumentReviewRequestsService {
 			})
 
 			return result
-		}
-
-		// IEN consultation: approve onto the in-person appointment with view-only docs (no QuickSign/DocOnChain).
-		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
-			if (feeTotal <= 0) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Consultation quotes require a fee before the session can be confirmed",
-				})
-			}
-			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
-			const [apt] = await db
-				.select()
-				.from(appointments)
-				.where(eq(appointments.id, quoteAppointmentId))
-				.limit(1)
-			if (!apt || apt.status !== "confirmed") {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Complete payment before accepting this quote",
-				})
-			}
-			const now = new Date()
-			await db
-				.update(appointments)
-				.set({
-					scheduledAt,
-					canStart: true,
-					appointmentPurpose: "consultation",
-					updatedAt: now,
-				})
-				.where(eq(appointments.id, quoteAppointmentId))
-			await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
-			await db
-				.update(documentReviewRequests)
-				.set({
-					status: "approved",
-					approvedPath: "meeting",
-					approvedAppointmentId: apt.id,
-					activeQuicksignProjectId: null,
-					quoteScheduledAt: scheduledAt,
-					respondedAt: now,
-					updatedAt: now,
-				})
-				.where(eq(documentReviewRequests.id, reviewId))
-			const [approved] = await db
-				.select()
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.id, reviewId))
-				.limit(1)
-			if (!approved) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
-			}
-			this.events.emitToUser(row.clientUserId, "appointments:updated", {
-				appointmentId: quoteAppointmentId,
-				status: "confirmed",
-			})
-			this.events.emitToUser(enpUserId, "document-review:updated", {
-				reviewRequestId: row.id,
-				status: "approved",
-				appointmentId: apt.id,
-			})
-			return this.buildAcceptQuoteResponseForApproved(approved)
 		}
 
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
@@ -1779,6 +1766,21 @@ export class DocumentReviewRequestsService {
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 	}
 
+	/** File fees win; consultation-only quotes fall back to `quoteFeePhp`. */
+	private resolveReviewQuoteFeeTotalPhp(
+		row: Pick<DocumentReviewRequestRow, "quoteFeePhp">,
+		fileLinks: { feePhp: number | null }[]
+	): number {
+		const fromFiles = fileLinks.reduce(
+			(sum, f) => sum + (typeof f.feePhp === "number" && f.feePhp > 0 ? Math.floor(f.feePhp) : 0),
+			0
+		)
+		if (fromFiles > 0) return fromFiles
+		return typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
+			? Math.floor(row.quoteFeePhp)
+			: 0
+	}
+
 	/** Prefer per-file instrument title; fall back to the review request title. */
 	private resolveReviewFileDocumentType(
 		file: { documentType?: string | null; displayName?: string | null },
@@ -2231,7 +2233,13 @@ export class DocumentReviewRequestsService {
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 	}
 
-	private async assertClientUploadFiles(clientUserId: string, fileIds: string[]): Promise<void> {
+	private async assertClientUploadFiles(
+		clientUserId: string,
+		fileIds: string[],
+		options?: { skipTotalSizeLimit?: boolean }
+	): Promise<void> {
+		if (fileIds.length === 0) return
+
 		const rows = await db
 			.select({ id: fileObjects.id, sizeBytes: fileObjects.sizeBytes })
 			.from(fileObjects)
@@ -2249,6 +2257,8 @@ export class DocumentReviewRequestsService {
 					"One or more files are missing, not owned by you, or not marked as appointment attachments",
 			})
 		}
+
+		if (options?.skipTotalSizeLimit) return
 
 		const totalBytes = rows.reduce((sum, row) => {
 			const size =
@@ -2381,10 +2391,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
-		const feeTotal = fileLinks.reduce(
-			(sum, f) => sum + (typeof f.feePhp === "number" && f.feePhp > 0 ? Math.floor(f.feePhp) : 0),
-			0
-		)
+		const feeTotal = this.resolveReviewQuoteFeeTotalPhp(row, fileLinks)
 		if (feeTotal <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote has no fees to pay" })
 		}
@@ -2521,6 +2528,78 @@ export class DocumentReviewRequestsService {
 		}
 
 		return createdAppt.id
+	}
+
+	/**
+	 * Consultation quote acceptance (remote or in-person): ENP + client meeting with view-only docs.
+	 */
+	private async finalizeConsultationQuoteAcceptance(
+		row: DocumentReviewRequestRow,
+		reviewId: string,
+		args: {
+			scheduledAt: Date
+			selectedSlot?: string | null
+			feeTotal: number
+			enpUserId: string
+		}
+	): Promise<AcceptDocumentReviewQuoteResponse> {
+		if (args.feeTotal <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Consultation quotes require a fee before the session can be confirmed",
+			})
+		}
+		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, args.selectedSlot)
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, quoteAppointmentId))
+			.limit(1)
+		if (!apt || apt.status !== "confirmed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Complete payment before accepting this quote",
+			})
+		}
+		const now = new Date()
+		await db
+			.update(appointments)
+			.set({
+				scheduledAt: args.scheduledAt,
+				canStart: true,
+				appointmentPurpose: "consultation",
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, quoteAppointmentId))
+		await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
+		await db
+			.update(documentReviewRequests)
+			.set({
+				status: "approved",
+				approvedPath: "meeting",
+				approvedAppointmentId: apt.id,
+				activeQuicksignProjectId: null,
+				quoteScheduledAt: args.scheduledAt,
+				respondedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, reviewId))
+		const [approved] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewId))
+			.limit(1)
+		if (!approved) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
+		}
+		this.events.emitToUser(row.clientUserId, "appointments:updated", {
+			appointmentId: quoteAppointmentId,
+			status: "confirmed",
+		})
+		this.events.emitToUser(args.enpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "approved",
+			appointmentId: apt.id,
+		})
+		return this.buildAcceptQuoteResponseForApproved(approved)
 	}
 
 	/**
@@ -2924,7 +3003,13 @@ export class DocumentReviewRequestsService {
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
 			const files = filesByRequest.get(row.id) ?? []
-			const quoteTotalPhp = files.reduce((sum, f) => sum + (f.feePhp ?? 0), 0)
+			const fileFeesPhp = files.reduce((sum, f) => sum + (f.feePhp ?? 0), 0)
+			const quoteTotalPhp =
+				fileFeesPhp > 0
+					? fileFeesPhp
+					: typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
+						? Math.floor(row.quoteFeePhp)
+						: 0
 			shaped.push({
 				id: row.id,
 				clientId: row.clientUserId,

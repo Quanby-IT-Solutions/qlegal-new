@@ -33,6 +33,7 @@ export function SessionQreditEstimateCard({
 	isError,
 	className,
 	signerCountLabel,
+	isConsultation = false,
 }: {
 	preview: SessionTokenChargePreview | undefined
 	isLoading?: boolean
@@ -40,6 +41,7 @@ export function SessionQreditEstimateCard({
 	className?: string
 	/** e.g. "4 signers for this session (including you and the principal)." */
 	signerCountLabel?: string | null
+	isConsultation?: boolean
 }) {
 	const isEstimate = preview?.isEstimate ?? true
 
@@ -86,7 +88,9 @@ export function SessionQreditEstimateCard({
 				) : null}
 				{preview.isEstimate ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Final Qredits may change when you send the quote with signer counts per document.
+						{isConsultation
+							? "Consultation sessions do not include notarization, signing, or blockchain charges."
+							: "Final Qredits may change when you send the quote with signer counts per document."}
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
