@@ -44,7 +44,7 @@ export const CERTIFICATION_MODULES: CertificationModule[] = [
 			{
 				id: "2.2",
 				title: "2.2 ENP Dashboard",
-				body: `Your ENP dashboard surfaces certification status, commission progress with the Supreme Court, KYC checkpoints, appointment inbox, QuickSign shortcuts, and registry tools. Use it as the control center between onboarding completion and SC activation.`,
+				body: `Your ENP dashboard surfaces certification status, commission progress with the Supreme Court, KYC checkpoints, appointment inbox, IEN session shortcuts, and registry tools. Use it as the control center between onboarding completion and SC activation.`,
 			},
 		],
 	},

@@ -16,6 +16,7 @@ import {
 	QuicksignPlotCompleteResponseSchema,
 	QuicksignPlotLinkResponseSchema,
 	QuicksignProjectSchema,
+	QuicksignSetQuoteSignersSchema,
 	QuicksignSetWitnessesSchema,
 	SetQuicksignSigningModeSchema,
 } from "./quicksign.schema.js"
@@ -71,7 +72,18 @@ export const quicksignContract = {
 		.input(QuicksignAddSignerSchema)
 		.output(QuicksignProjectSchema),
 
-	/** Replace witness signers (IEN acknowledgment, copy certification, etc.). */
+	/** Replace quote-driven signers (extra clients, extra ENPs, witnesses) for IEN plotting. */
+	setQuoteSigners: oc
+		.route({
+			method: "PUT",
+			path: "/quicksign/{id}/quote-signers",
+			summary: "Set quote signers on a QuickSign project",
+			tags: ["QuickSign"],
+		})
+		.input(QuicksignSetQuoteSignersSchema)
+		.output(QuicksignProjectSchema),
+
+	/** @deprecated Use `setQuoteSigners` — same handler, legacy path. */
 	setWitnesses: oc
 		.route({
 			method: "PUT",

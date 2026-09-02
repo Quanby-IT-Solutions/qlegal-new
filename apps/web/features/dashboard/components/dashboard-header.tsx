@@ -15,7 +15,7 @@ export function DashboardHeader({ initialProfile }: { initialProfile: UserProfil
 			title={welcomeTitle}
 			description={
 				isEnp
-					? "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and QuickSign."
+					? "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and IEN sessions."
 					: undefined
 			}
 			actions={

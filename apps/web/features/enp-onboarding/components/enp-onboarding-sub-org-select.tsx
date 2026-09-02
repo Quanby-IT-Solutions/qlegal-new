@@ -14,6 +14,12 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
 import { useEnpOnboardingSubOrgsQuery } from "@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks"
 
+const NO_PARTNER_GROUP_VALUE = "__no_partner_group__"
+
+export function defaultEnpOnboardingSubOrgId(items: Array<{ id: string; name: string }>) {
+	return items.find(item => item.name.toLowerCase().includes("quanby"))?.id ?? items[0]?.id ?? ""
+}
+
 export function EnpOnboardingSubOrgSelect({
 	value,
 	onChange,
@@ -22,6 +28,8 @@ export function EnpOnboardingSubOrgSelect({
 	label = "Partner group",
 	className,
 	required = true,
+	allowNoPartner = false,
+	onDefaultSubOrgIdChange,
 }: {
 	value: string
 	onChange: (subOrgId: string) => void
@@ -30,16 +38,16 @@ export function EnpOnboardingSubOrgSelect({
 	label?: string
 	className?: string
 	required?: boolean
+	allowNoPartner?: boolean
+	onDefaultSubOrgIdChange?: (subOrgId: string) => void
 }) {
 	const subOrgsQ = useEnpOnboardingSubOrgsQuery()
 	const items = subOrgsQ.data?.items ?? []
+	const defaultSubOrgId = defaultEnpOnboardingSubOrgId(items)
 
 	React.useEffect(() => {
-		if (!value && items.length > 0) {
-			const preferred = items.find(item => item.name.toLowerCase().includes("quanby")) ?? items[0]
-			if (preferred) onChange(preferred.id)
-		}
-	}, [items, onChange, value])
+		onDefaultSubOrgIdChange?.(defaultSubOrgId)
+	}, [defaultSubOrgId, onDefaultSubOrgIdChange])
 
 	const selected = items.find(item => item.id === value)
 
@@ -92,16 +100,25 @@ export function EnpOnboardingSubOrgSelect({
 				</div>
 			) : (
 				<Select
-					value={value}
+					value={value || undefined}
 					onValueChange={next => {
+						if (next === NO_PARTNER_GROUP_VALUE) {
+							onChange("")
+							return
+						}
 						if (typeof next === "string" && next) onChange(next)
 					}}
 					disabled={locked}
 				>
 					<SelectTrigger id={id} className="h-10 w-full">
-						<SelectValue>{selected?.name ?? "Select partner group"}</SelectValue>
+						<SelectValue>
+							{selected?.name ?? (allowNoPartner ? "No partner group" : "Select partner group")}
+						</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
+						{allowNoPartner ? (
+							<SelectItem value={NO_PARTNER_GROUP_VALUE}>No partner group</SelectItem>
+						) : null}
 						{items.map(subOrg => (
 							<SelectItem key={subOrg.id} value={subOrg.id}>
 								{subOrg.name}

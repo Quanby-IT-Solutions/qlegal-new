@@ -47,6 +47,10 @@ interface LobbyHypervergeLivenessCheckProps {
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
+	title?: string
+	compactDescription?: string
+	description?: string
+	verifiedMessage?: string
 }
 
 function decisionBadgeLabel(decision: LivenessDecision | null | undefined, isVerified: boolean) {
@@ -140,6 +144,10 @@ export function LobbyHypervergeLivenessCheck({
 	onVerifiedChange,
 	className,
 	compact = false,
+	title = "Identity liveness",
+	compactDescription = "Quick selfie check to confirm you are the signed-in account holder.",
+	description = "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens.",
+	verifiedMessage,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
@@ -196,11 +204,9 @@ export function LobbyHypervergeLivenessCheck({
 	return (
 		<Card className={cn("flex h-full flex-col shadow-xs", className)}>
 			<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
-				<CardTitle className={compact ? "text-sm" : "text-base"}>Identity liveness</CardTitle>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 				<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
-					{compact
-						? "Quick selfie check to confirm you are the signed-in account holder."
-						: "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens."}
+					{compact ? compactDescription : description}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className={cn("space-y-3", compact && "mt-auto space-y-2 px-3 pt-0 pb-3")}>
@@ -239,7 +245,8 @@ export function LobbyHypervergeLivenessCheck({
 							compact ? "text-xs" : "text-sm"
 						)}
 					>
-						{compact ? "Confirm location next." : "Confirm your location below to continue."}
+						{verifiedMessage ??
+							(compact ? "Confirm location next." : "Confirm your location below to continue.")}
 					</p>
 				) : null}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}

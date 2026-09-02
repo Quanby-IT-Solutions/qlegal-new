@@ -479,9 +479,10 @@ export const env = createEnv({
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 
 		/**
-		 * Location verification (lobby gate). Reverse-geocodes the caller's coordinates via Google Maps
-		 * and cross-checks the originating IP via ip-api.com + proxycheck.io. Required in production for
-		 * the session lobby `Enter encrypted meeting` button to unlock.
+		 * Location verification (lobby gate). Reverse-geocodes coordinates via OpenStreetMap Nominatim
+		 * (optional Google Geocoding fallback when `GOOGLE_MAPS_API_KEY` is set) and cross-checks the
+		 * originating IP via ip-api.com + proxycheck.io. Required in production for the session lobby
+		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
 		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
@@ -501,8 +502,8 @@ export const env = createEnv({
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
-		/** Max distance (metres) between the two in-person QuickSign parties for the presence gate to open. */
-		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(100),
+		/** Max distance (metres) between a signer and the ENP anchor for in-person IEN signing. */
+		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(50),
 		/**
 		 * Max age (minutes) of a presence GPS capture before it is treated as stale. Governs the
 		 * mutual co-presence window — both parties' captures must fall inside it. Generous enough to

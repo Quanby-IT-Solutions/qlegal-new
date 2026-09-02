@@ -4,7 +4,12 @@ import * as React from "react"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { DocumentReviewRequestFile, MeetingEnbSigningStatus } from "@repo/contracts"
+import {
+	normalizeSessionSignerRoles,
+	type DocumentReviewRequestFile,
+	type MeetingEnbSigningStatus,
+	type SessionSignerRole,
+} from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -20,6 +25,8 @@ interface ReviewDocumentRow {
 	documentIndex: number
 	documentTitle: string
 	notarizationType: NotarizationType
+	sessionSignerRoles: SessionSignerRole[]
+	expectedSessionSignerCount: number
 }
 
 interface IenReviewDocumentsPanelProps {
@@ -99,6 +106,12 @@ export function IenReviewDocumentsPanel({
 			.map((file, index) => {
 				const projectId = file.quicksignProjectId?.trim()
 				if (!projectId) return null
+				const expectedSessionSignerCount =
+					file.expectedSessionSignerCount ?? review.expectedSessionSignerCount ?? 2
+				const sessionSignerRoles = normalizeSessionSignerRoles(
+					file.sessionSignerRoles ?? review.sessionSignerRoles,
+					expectedSessionSignerCount
+				)
 				return {
 					projectId,
 					documentIndex: index + 1,
@@ -106,6 +119,8 @@ export function IenReviewDocumentsPanel({
 					notarizationType: (file.notarizationType ??
 						review.notarizationType ??
 						defaultNotarizationType) as NotarizationType,
+					sessionSignerRoles,
+					expectedSessionSignerCount,
 				}
 			})
 			.filter((row): row is ReviewDocumentRow => row !== null)
@@ -226,14 +241,16 @@ export function IenReviewDocumentsPanel({
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{isPreSignedReview ? (
 					<>
-						Add witnesses if needed, plot notary fields, then sign as ENP. After you seal, ENB
-						signing opens and the principal and any witnesses receive their links in Messages.
+						Signers were set in your quote (ENP and client are locked). Fill in any witness slots
+						from the quote, plot notary fields, then sign as ENP. After you seal, ENB signing
+						opens and the principal and any witnesses receive their links in Messages.
 					</>
 				) : (
 					<>
-						All {rows.length} documents are ready. Live signing order: principal and witnesses
-						finish assigned documents → you seal as ENP. Once you have sealed every document, this
-						IEN session is complete.
+						All {rows.length} documents are ready. Signers match your quote — ENP and client are
+						locked; complete any witness slots per document. Live signing order: principal and
+						witnesses finish assigned documents → you seal as ENP. Once you have sealed every
+						document, this IEN session is complete.
 					</>
 				)}
 			</p>
@@ -295,6 +312,7 @@ export function IenReviewDocumentsPanel({
 							documentIndex={row.documentIndex}
 							documentTitle={row.documentTitle}
 							principal={principal}
+							sessionSignerRoles={row.sessionSignerRoles}
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}
