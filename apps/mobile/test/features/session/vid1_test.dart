@@ -550,13 +550,16 @@ void main() {
       expect(client.issueJoinToken('appt-1'), throwsA(anything));
     });
 
-    testWidgets('with no provider, the lobby says so and offers a human', (
+    testWidgets('a join that did not go through says so and offers a human', (
       WidgetTester tester,
     ) async {
+      // Was "we can't start video sessions yet", written while INT-04 was unwired. It is
+      // wired now, so this branch means the join failed rather than that the feature is
+      // missing (`WN-193`).
       await tester.pumpWidget(lobby(isAvailable: false));
       await tester.pump();
 
-      expect(find.text("We can't start video sessions yet"), findsOneWidget);
+      expect(find.text("We couldn't start your session"), findsOneWidget);
       expect(find.text('Join session'), findsNothing);
       expect(find.text('Reschedule'), findsOneWidget);
     });

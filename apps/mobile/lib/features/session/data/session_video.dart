@@ -183,17 +183,51 @@ class LiveKitSessionVideo implements SessionVideo {
         );
 
       await room.connect(ticket.livekitUrl, ticket.token);
-      // Published after connecting rather than before, so a refused connection does not
-      // leave the camera light on for a room the user never entered.
-      await room.localParticipant?.setCameraEnabled(true);
-      await room.localParticipant?.setMicrophoneEnabled(true);
 
-      _emit(_state.copyWith(phase: VideoPhase.connected));
+      // **Connected first, published second, and a failure to publish is not a failure to
+      // connect** (`WN-193`). These were inside the same `try` as `connect`, so a camera
+      // that would not start took the whole session down — which is what the iOS Simulator
+      // does, having no camera at all, and what a *denied camera permission* does on a real
+      // phone. A client who cannot show video can still be heard, and NFR-OFF-05 already
+      // says audio alone is a session that counts.
+      final bool camera = await _publish(
+        () => room.localParticipant?.setCameraEnabled(true),
+        what: 'camera',
+      );
+      final bool microphone = await _publish(
+        () => room.localParticipant?.setMicrophoneEnabled(true),
+        what: 'microphone',
+      );
+
+      _emit(
+        _state.copyWith(
+          phase: VideoPhase.connected,
+          isCameraOn: camera,
+          isMicrophoneOn: microphone,
+        ),
+      );
       _refresh();
       QDiagnostics.debugPrint('[session] connected to ${ticket.roomName}');
     } on Object catch (error) {
       QDiagnostics.debugPrint('[session] could not connect: $error');
       _emit(_state.copyWith(phase: VideoPhase.failed));
+    }
+  }
+
+  /// Publishes one track, reporting whether it went out rather than throwing.
+  ///
+  /// The controls read the result, so a camera that never started shows as off — which is
+  /// true — instead of showing as on over a black rectangle.
+  static Future<bool> _publish(
+    Future<void>? Function() enable, {
+    required String what,
+  }) async {
+    try {
+      await enable();
+      return true;
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] no $what: $error');
+      return false;
     }
   }
 

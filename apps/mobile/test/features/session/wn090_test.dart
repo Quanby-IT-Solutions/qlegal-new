@@ -78,17 +78,26 @@ void main() {
     });
   });
 
-  group('WN090-T03 — INT-04 keeps its own words', () {
-    testWidgets(
-      'no gate means the provider is unwired, which is a different thing',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(lobby());
-        await tester.pump();
+  group('WN090-T03 — a failed join keeps its own words', () {
+    testWidgets('no gate means the join failed, which is a different thing', (
+      WidgetTester tester,
+    ) async {
+      // **The meaning of this branch changed** (`WN-193`). It used to mean "INT-04 is
+      // unwired" and said the feature was not finished; INT-04 is wired now, so it means
+      // the join did not go through — a server that is down, a network that dropped. The
+      // distinction WN-090 drew still holds: a closed gate and a failed join are not the
+      // same refusal and must not share a sentence.
+      await tester.pumpWidget(lobby());
+      await tester.pump();
 
-        expect(find.textContaining("isn't finished yet"), findsOneWidget);
-        expect(find.text("We can't let you into this session"), findsNothing);
-      },
-    );
+      expect(find.text("We couldn't start your session"), findsOneWidget);
+      expect(
+        find.textContaining("isn't finished yet"),
+        findsNothing,
+        reason: 'the copy outlived the gap it described',
+      );
+      expect(find.text("We can't let you into this session"), findsNothing);
+    });
   });
 
   group('WN090-T04 — every refusal still offers a person (SF-26)', () {

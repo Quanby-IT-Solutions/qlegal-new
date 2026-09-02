@@ -313,9 +313,15 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
+  /// Why the last join attempt did not go through. Null until one fails.
+  String? _joinFailure;
+
   Future<void> _join() async {
     final String? id = widget.appointmentId;
     if (id == null) return;
+    final AppL10n l10n = context.l10n;
+    // Cleared before trying, so a second attempt does not show the first one's reason.
+    setState(() => _joinFailure = null);
 
     // WIR-16 — the server has already answered, so a closed gate is not asked again. The
     // screen's unavailable branch offers a human, which is the right destination for
@@ -337,10 +343,17 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // anywhere opened VID-2. Tapping Join did nothing at all, which is the one outcome a
       // control must never have (WN-089).
       context.push(AppRoutes.sessionLive, extra: ticket);
-    } on Object {
-      // INT-04 is not wired. The lobby says so and offers a human, rather than showing
-      // an error the user cannot act on.
-      if (mounted) setState(() => _available = false);
+    } on Object catch (error) {
+      // **Say what went wrong** (`WN-193`). This used to discard the error and report
+      // "joining a session from the app isn't finished yet" — so an unreachable backend
+      // told the user the feature did not exist, which is both false and unactionable.
+      // `WN-110` was five catch blocks doing exactly this one route along.
+      if (mounted) {
+        setState(() {
+          _available = false;
+          _joinFailure = FailureCopy.of(l10n, FailureMapper.map(error)).body;
+        });
+      }
     }
   }
 
@@ -355,7 +368,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
       gateDetail: _decision?.gate.isAdmitted == false
           ? _decision?.detail
-          : null,
+          : _joinFailure,
       onJoin: _join,
       onReschedule: () => context.go(AppRoutes.requestWizard),
       onRecheck: _runChecks,

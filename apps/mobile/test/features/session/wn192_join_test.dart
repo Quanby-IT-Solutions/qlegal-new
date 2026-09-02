@@ -179,6 +179,77 @@ void main() {
     });
   });
 
+  group('WN193-T01 — a server that is down is not a feature that is missing', () {
+    testWidgets('the join failure names itself', (WidgetTester tester) async {
+      // Observed: the backend was not running, and the lobby said "we can't start video
+      // sessions yet / joining a session from the app isn't finished yet". Both halves
+      // were false — the app can join a session, and this one failed for a reason the
+      // catch block threw away.
+      final Dio dio = Dio()
+        ..httpClientAdapter = _JoinRoutes(failJoinToken: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioProvider.overrideWithValue(dio),
+            mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
+            batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: const SessionLobbyRoute(appointmentId: 'appt-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final String label in <String>[
+        'Yes, I can see myself',
+        'Yes, I could hear it',
+      ]) {
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Join session'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Join session'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining("isn't finished yet"),
+        findsNothing,
+        reason: 'the copy outlived the gap it described — INT-04 is wired',
+      );
+      expect(
+        find.textContaining('video sessions yet'),
+        findsNothing,
+        reason: 'a backend that is down has not un-built the feature',
+      );
+      expect(find.text("We couldn't start your session"), findsOneWidget);
+      // **The reason itself, not just the absence of the wrong one.** The first version of
+      // this test asserted only that the stale copy was gone — so deleting the whole
+      // reason-mapping still passed it. That is the third check-that-could-not-fail this
+      // session; each was caught by breaking the code on purpose rather than by reading.
+      expect(
+        find.textContaining("isn't connected"),
+        findsWidgets,
+        reason:
+            'a refused connection must say so — the shell already has words for every '
+            'failure kind, and this branch was throwing the error away',
+      );
+      expect(
+        find.textContaining('Something stopped us opening the video'),
+        findsNothing,
+        reason:
+            'the general copy is the fallback, not the answer when one is known',
+      );
+    });
+  });
+
   group('WN192-T02 — the room phase means what the screen draws', () {
     test('connected with nobody else is waiting, not live', () {
       // A client alone in the room has not started their notarisation, and telling them
@@ -228,6 +299,46 @@ void main() {
     });
   });
 
+  group('WN193-T02 — no camera is not no session', () {
+    test('publishing is guarded separately from connecting', () {
+      final String video = _read(
+        'lib/features/session/data/session_video.dart',
+      );
+      // The iOS Simulator has no camera at all, and a real phone with a denied camera
+      // permission behaves the same way. Both used to take the entire call down, because
+      // setCameraEnabled sat inside the same try as connect.
+      // **Both, named.** Asserting only `_publish(` passed while the camera was moved
+      // back inside the try — the microphone's call alone satisfied it. Fourth
+      // check-that-could-not-fail this session, and again found by breaking the code.
+      expect(
+        video,
+        contains("what: 'camera'"),
+        reason:
+            'a client who cannot show video can still be heard, and NFR-OFF-05 already '
+            'says audio alone is a session that counts',
+      );
+      expect(video, contains("what: 'microphone'"));
+      expect(
+        video,
+        isNot(contains('await room.localParticipant?.setCameraEnabled(true);')),
+        reason: 'an unguarded publish is the bug this test exists for',
+      );
+      // The state must report what actually went out, or the controls show a camera as on
+      // over a black rectangle.
+      expect(video, contains('isCameraOn: camera'));
+      expect(video, contains('isMicrophoneOn: microphone'));
+    });
+
+    test('a failed publish reports false rather than throwing', () async {
+      // Exercised directly: the helper is the whole of the fix.
+      expect(
+        await _tryPublish(() => throw StateError('no camera on this device')),
+        isFalse,
+      );
+      expect(await _tryPublish(() async {}), isTrue);
+    });
+  });
+
   group('WN192-T03 — the controls act on the call', () {
     test('a toggle asks the room, it does not flip a boolean', () {
       final String route = _read(
@@ -262,6 +373,11 @@ void main() {
 String _read(String path) => io.File(path).readAsStringSync();
 
 class _JoinRoutes implements HttpClientAdapter {
+  _JoinRoutes({this.failJoinToken = false});
+
+  /// Stands in for the backend being unreachable, which is what actually happened.
+  final bool failJoinToken;
+
   @override
   void close({bool force = false}) {}
 
@@ -271,6 +387,12 @@ class _JoinRoutes implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (failJoinToken && options.path.endsWith('/sessions/join-token')) {
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'Connection refused',
+      );
+    }
     final String body = switch (options.path) {
       final String p when p.endsWith('/sessions/liveness/status') =>
         '{"isVerified":true,"verifiedAt":"2026-09-02T00:00:00Z","transactionId":"t"}',
@@ -311,4 +433,14 @@ class _BatteryOk implements BatteryProbe {
   @override
   Future<CheckResult> level() async =>
       const CheckResult.passed(ReadinessCheck.battery);
+}
+
+/// Mirrors `LiveKitSessionVideo._publish`, which is private to the file it guards.
+Future<bool> _tryPublish(Future<void>? Function() enable) async {
+  try {
+    await enable();
+    return true;
+  } on Object {
+    return false;
+  }
 }

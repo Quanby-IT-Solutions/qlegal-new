@@ -2320,11 +2320,11 @@ class AppL10nEn extends AppL10n {
       'Something about this session means we can\'t let you in right now. Get in touch and we\'ll sort it out with you.';
 
   @override
-  String get vidLobbyUnavailableTitle => 'We can\'t start video sessions yet';
+  String get vidLobbyUnavailableTitle => 'We couldn\'t start your session';
 
   @override
   String get vidLobbyUnavailableBody =>
-      'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.';
+      'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
   String get vidSessionTitle => 'Notary Session';
@@ -5591,11 +5591,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidLobbyUnavailableTitle =>
-      '«Ŵé çáñ\'ţ šţářţ vîðéô šéššîôñš ÿéţ ng ang mga sa»';
+      '«Ŵé çôûļðñ\'ţ šţářţ ÿôûř šéššîôñ ng ang mga sa»';
 
   @override
   String get vidLobbyUnavailableBody =>
-      '«Ĵôîñîñğ á šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé ÿôûř šéššîôñ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+      '«Šôméţĥîñğ šţôppéð ûš ôpéñîñğ ţĥé vîðéô. Ţřÿ áğáîñ îñ á môméñţ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';

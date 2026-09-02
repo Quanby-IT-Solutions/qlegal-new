@@ -8613,3 +8613,50 @@ tested — the ticket reaching the screen, the phase mapping, the toggles reachi
 the teardown — and `WebRTC.framework` is in the installed bundle with `UIBackgroundModes`
 present. Whether audio and video actually flow between a client on the phone and an ENP on
 web is a thing only a real session answers.
+
+## WN-193 — Two screens told the user a working feature did not exist
+
+The backend was not running. Nothing was listening on 3080. The lobby said **"We can't
+start video sessions yet — joining a session from the app isn't finished yet."**
+
+Every word of that was false. The app *can* join a session; the server was down. The
+sentence was written while INT-04 was unwired, it was true then, and it stopped being true
+the moment `WN-192` landed — a few hours earlier the same day. Copy that describes a gap
+outlives the gap unless something goes looking for it.
+
+**The catch that produced it discarded the error.** `_join` caught `Object` and set one
+boolean, so a connection refusal, a 500 and an expired session were one indistinguishable
+outcome with the least useful of three possible explanations. That is `WN-110` exactly —
+five catch blocks swallowing the reason a Google sign-in failed — one route along, four
+weeks later. The shell has had copy for all nine failure kinds the whole time. The mapped
+reason is now shown, and the general line is the fallback rather than the answer.
+
+**Then the simulator raised a second one, and it is the more serious.** With the backend
+back, VID-2 reported that the video would not open. The iOS Simulator has no camera, and
+`setCameraEnabled` sat inside the same `try` as `connect` — so a camera that will not start
+took the whole call down with it. **The same thing happens on a real phone when the user has
+denied the camera permission.** A client who cannot show video can still be heard, and
+NFR-OFF-05 already says audio alone is a session that counts. Publishing is now attempted
+after connecting, each track guarded on its own, and the controls report what actually went
+out rather than showing a camera as on over a black rectangle.
+
+**Two of my own tests could not fail, and breaking the code is the only reason I know.**
+The first asserted the stale copy was absent — deleting the entire reason-mapping still
+passed it, because the general fallback also lacks that phrase. The second asserted
+`contains('_publish(')`, which the microphone's call satisfies on its own; I moved the
+camera back inside the `try`, the bug returned, and nothing went red. Both now assert the
+specific value. That makes four such tests in this session — `WN-192` had the third — and
+every one was caught by breaking the code rather than by reading it. **Reading a test does
+not tell you whether it can fail.**
+
+Proved by breaking it: removing the reason-mapping fails one test, ignoring the reason on
+screen fails one, and moving the camera publish back inside the connect `try` fails one.
+
+**Two existing tests changed meaning rather than breaking.** `WN090-T03` asserted that no
+gate means the provider is unwired; it now asserts that no gate means the join failed. The
+distinction WN-090 drew — a closed gate and a failed join must not share a sentence — still
+holds; only one side of it was renamed.
+
+**Still unproven, and the reason is the simulator.** Video capture cannot be exercised on
+the iOS Simulator at all. Whether media flows between a client and an ENP needs a physical
+device on one end, and two people.

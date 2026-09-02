@@ -4038,16 +4038,16 @@ abstract class AppL10n {
   /// **'Something about this session means we can\'t let you in right now. Get in touch and we\'ll sort it out with you.'**
   String get vidLobbyGateBlockedBody;
 
-  /// VID-1 / INT-04 — the video provider is not wired. Says the app cannot, never that the user's equipment is at fault.
+  /// VID-1 — the join did not go through. Was "we can't start video sessions yet", which stopped being true when INT-04 was wired (WN-193): a backend that was simply down told the user the feature did not exist. Says the app could not, never that the user's equipment is at fault.
   ///
   /// In en, this message translates to:
-  /// **'We can\'t start video sessions yet'**
+  /// **'We couldn\'t start your session'**
   String get vidLobbyUnavailableTitle;
 
-  /// VID-1 / SF-26 — a human is the forward path while INT-04 is unwired.
+  /// VID-1 / SF-26 — the retry comes first because most of these are transient, and a person second. The specific server reason replaces this line whenever there is one.
   ///
   /// In en, this message translates to:
-  /// **'Joining a session from the app isn\'t finished yet. Get in touch and we\'ll arrange your session with you.'**
+  /// **'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidLobbyUnavailableBody;
 
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.

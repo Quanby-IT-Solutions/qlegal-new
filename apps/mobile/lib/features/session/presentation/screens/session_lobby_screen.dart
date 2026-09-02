@@ -72,7 +72,11 @@ class SessionLobbyScreen extends StatelessWidget {
   /// like a tap that did nothing.
   final bool isVerifying;
 
-  /// The server's own words for a closed gate, when it sent any (`WN-191`).
+  /// Why the lobby is closed, when something specific is known (`WN-191`, `WN-193`).
+  ///
+  /// Either the server's own sentence for a refused gate, or the mapped reason a join
+  /// failed. Both beat the general copy, and for the same reason: they are the only
+  /// descriptions of this particular refusal that are certainly accurate.
   final String? gateDetail;
 
   /// NFR-OFF-05's fallback, offered only where the provider supports it.
@@ -140,10 +144,13 @@ class SessionLobbyScreen extends StatelessWidget {
       title: l10n.vidLobbyGateBlockedTitle,
       body: gateDetail ?? l10n.vidLobbyGateBlockedBody,
     ),
-    // INT-04: nothing was asked, because the provider is not wired.
+    // No gate refused: the join itself did not go through. **The reason belongs here**
+    // (`WN-193`). This branch used to say the feature was not built yet, so a backend that
+    // was merely down told the user video sessions did not exist — and the catch that
+    // produced it discarded the error entirely, which is `WN-110` again.
     null => (
       title: l10n.vidLobbyUnavailableTitle,
-      body: l10n.vidLobbyUnavailableBody,
+      body: gateDetail ?? l10n.vidLobbyUnavailableBody,
     ),
   };
 
