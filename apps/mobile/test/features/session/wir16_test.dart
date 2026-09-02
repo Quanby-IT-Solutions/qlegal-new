@@ -352,6 +352,7 @@ void main() {
         token: 'super-secret',
         livekitUrl: 'wss://lk',
         roomName: 'room-1',
+        sessionRoomId: 'sr-1',
         displayName: 'Ana',
       );
       expect(ticket.toString(), isNot(contains('super-secret')));

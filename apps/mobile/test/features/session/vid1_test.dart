@@ -517,15 +517,36 @@ void main() {
       final JoinTicket? ticket = JoinTicket.fromJson(<String, Object?>{
         'token': 'jwt-value',
         'livekitUrl': 'wss://livekit.example.com',
-        'livekitRoomName': 'room-1',
+        'livekitRoomName': 'qlegal-apt-11111111-2222-3333-4444-555555555555',
+        'sessionRoomId': '11111111-2222-3333-4444-555555555555',
         'displayName': 'Maria Santos',
       });
-      expect(ticket!.roomName, 'room-1');
+      expect(
+        ticket!.roomName,
+        'qlegal-apt-11111111-2222-3333-4444-555555555555',
+      );
+      // **Two different ids, and reading only one broke four features** (`WN-206`).
+      // LiveKit's room is prefixed; every server route wants the bare uuid, and the
+      // gateway says so in its own error text.
+      expect(ticket.sessionRoomId, '11111111-2222-3333-4444-555555555555');
+      expect(ticket.sessionRoomId, isNot(ticket.roomName));
       expect(ticket.displayName, 'Maria Santos');
       expect(
         JoinTicket.fromJson(<String, Object?>{'token': 'x'}),
         isNull,
         reason: 'a ticket without a room cannot join anything',
+      );
+      expect(
+        JoinTicket.fromJson(<String, Object?>{
+          'token': 'jwt-value',
+          'livekitUrl': 'wss://livekit.example.com',
+          'livekitRoomName': 'room-1',
+          'displayName': 'Maria Santos',
+        }),
+        isNull,
+        reason:
+            'a ticket with no session id cannot reach any server route, and pretending '
+            'otherwise is what produced four silent failures',
       );
     });
 
@@ -534,6 +555,7 @@ void main() {
         token: 'super-secret-jwt',
         livekitUrl: 'wss://x',
         roomName: 'room-1',
+        sessionRoomId: 'sr-1',
         displayName: 'Maria',
       );
       expect(

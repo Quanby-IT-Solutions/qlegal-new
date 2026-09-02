@@ -425,10 +425,7 @@ GoRouter appRouter(Ref ref) {
             child: FeatureGate(
               flag: FeatureFlag.sessions,
               onGetHelp: () => context.go(AppRoutes.help),
-              child: NotarialSessionRoute(
-                ticket: ticket,
-                roomName: ticket?.roomName,
-              ),
+              child: NotarialSessionRoute(ticket: ticket),
             ),
           );
         },

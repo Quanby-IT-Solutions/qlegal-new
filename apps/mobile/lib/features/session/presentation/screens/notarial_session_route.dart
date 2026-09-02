@@ -65,14 +65,8 @@ SessionRuntime sessionRuntime(Ref ref) =>
 
 /// VID-2's route — the live session (FR-VID-04..10).
 class NotarialSessionRoute extends ConsumerStatefulWidget {
-  const NotarialSessionRoute({
-    super.key,
-    this.roomName,
-    this.notaryName,
-    this.ticket,
-  });
+  const NotarialSessionRoute({super.key, this.notaryName, this.ticket});
 
-  final String? roomName;
   final String? notaryName;
 
   /// What the lobby was given for this room (`WN-192`).
@@ -131,7 +125,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // user came for and every other read here is commentary on it.
     await _joinRoom();
 
-    final String? room = widget.roomName;
+    // **The server's id, not LiveKit's** (`WN-206`). Everything below this line talks to
+    // the backend, which wants the session room's uuid. The ticket carries both; a
+    // separate `roomName` field used to sit here too and was passed to all of these,
+    // which is how one wrong string broke four features at once. It is gone: the LiveKit
+    // name is read from the ticket, at the one place that opens the call.
+    final String? room = widget.ticket?.sessionRoomId;
     if (room == null) return;
 
     // WIR-17 — the server's own view, read **once** on entry. Deliberately not polled: a
@@ -261,7 +260,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
-    final String? room = widget.roomName;
+    final String? room = widget.ticket?.sessionRoomId;
     if (room == null) return;
     try {
       final RemoteSessionState remote = await ref
@@ -330,7 +329,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// field emptied by a failed send has thrown away a sentence typed during a notarial
   /// act and told nobody.
   Future<bool> _send(String body) async {
-    final String? room = widget.roomName;
+    final String? room = widget.ticket?.sessionRoomId;
     if (room == null) return false;
     setState(() {
       _sending = true;
@@ -425,7 +424,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
-      onOpenChat: widget.roomName == null
+      onOpenChat: widget.ticket == null
           ? null
           : () => setState(() {
               _chatOpen = true;

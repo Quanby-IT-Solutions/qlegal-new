@@ -9123,3 +9123,43 @@ failed send fails one, and dropping the spoken unread count fails one.
 session turns to signing the client currently sees nothing change. `/sign` and
 `SigningHoldingScreen` are QuickSign — a different product, and its own copy says it is not
 ready. Scoped next.
+
+## WN-206 — One wrong identifier, four broken features
+
+"That message didn't send." The send was refused because the app asked the wrong route.
+
+`POST /sessions/{id}/messages` wants the session room's **uuid**. The app passed
+`qlegal-apt-<uuid>` — LiveKit's room name. The join-token response has carried both since
+the contract was written; `JoinTicket.fromJson` read `livekitRoomName` and **not**
+`sessionRoomId`, so the field the server routes need was dropped on arrival and the LiveKit
+name stood in for it everywhere.
+
+**Four features, not one.**
+
+* `POST .../messages` — the send. The only one that told anyone, because I had written it to.
+* `GET .../messages` — the history, swallowed by its own `catch`.
+* `GET /sessions/{id}` — WIR-17's state read, swallowed by its own `catch`.
+* `join-session` on the events gateway — **the realtime socket**, whose validator says
+  *"join-session expects { roomId: uuid }"* in as many words. So INT-05 has never joined a
+  room, and `WN-205`'s chat subscription would have received nothing even once subscribed.
+
+Three of the four failed in silence. The chat send is the only reason any of it surfaced —
+the feature added yesterday is what made three older failures visible.
+
+**The duplicate is gone.** `NotarialSessionRoute` took a separate `roomName` alongside the
+ticket and passed it to all four; the ticket already carried it. Two names for two different
+ids, one of them redundant, is what let a single wrong string reach four places. The route
+now takes the ticket alone and reads each id from the field that means it.
+
+**A test asserted the wrong half.** `JoinTicket.fromJson` had a test — it checked `roomName`
+and `displayName`. It could not have caught this, because the field it needed to notice was
+the one nobody had thought about. It now asserts both ids, asserts they *differ*, and
+asserts a ticket without a session id is refused rather than half-built.
+
+**And the fix itself failed nothing at first.** Pointing the server calls back at the LiveKit
+name — the exact reported bug — broke no test. `wn206_session_id_test` now pumps the real
+route over a recording runtime and asserts every id it hands the server; breaking all three
+call sites fails it.
+
+Proved by breaking it: dropping `sessionRoomId` from the ticket fails one test, and sending
+the LiveKit name to the server fails one.

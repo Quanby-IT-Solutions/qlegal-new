@@ -104,13 +104,27 @@ class JoinTicket {
     required this.token,
     required this.livekitUrl,
     required this.roomName,
+    required this.sessionRoomId,
     required this.displayName,
     this.meetingEndsAt,
   });
 
   final String token;
   final String livekitUrl;
+
+  /// The **LiveKit** room. Used to open the call and nowhere else.
   final String roomName;
+
+  /// The **server's** session room id (`WN-206`).
+  ///
+  /// **Not the same string as [roomName], and not interchangeable with it.** LiveKit's room
+  /// is `qlegal-apt-<uuid>`; every server route — `/sessions/{id}`, its messages, and the
+  /// gateway's `join-session`, which says so in its own error text (*"expects
+  /// { roomId: uuid }"*) — wants the bare uuid. This field was in the contract from the
+  /// start and was the one thing `fromJson` did not read, so the app sent the LiveKit name
+  /// to all four and every one of them failed.
+  final String sessionRoomId;
+
   final String displayName;
 
   /// When set, every participant shares the same session time limit.
@@ -125,11 +139,16 @@ class JoinTicket {
     final Object? token = json['token'];
     final Object? url = json['livekitUrl'];
     final Object? room = json['livekitRoomName'];
+    final Object? sessionRoomId = json['sessionRoomId'];
     if (token is! String || url is! String || room is! String) return null;
+    // A ticket with no session id cannot reach the server's session routes, and pretending
+    // otherwise is what produced four silent failures.
+    if (sessionRoomId is! String || sessionRoomId.isEmpty) return null;
     return JoinTicket(
       token: token,
       livekitUrl: url,
       roomName: room,
+      sessionRoomId: sessionRoomId,
       displayName: json['displayName'] as String? ?? '',
       meetingEndsAt: DateTime.tryParse(json['meetingEndsAt'] as String? ?? ''),
     );

@@ -1,0 +1,129 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/http_session_runtime.dart';
+import 'package:mobile/features/session/data/session_runtime.dart';
+import 'package:mobile/features/session/data/session_video.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+
+/// `WN-206` — the server gets the server's id, not LiveKit's.
+///
+/// LiveKit's room is `qlegal-apt-<uuid>`; every backend route wants the bare uuid, and the
+/// events gateway says so in its own error text — *"join-session expects { roomId: uuid }"*.
+/// The app passed the LiveKit name to all four: the socket, the state read, the message
+/// history and the send. Chat reported "That message didn't send"; the other three failed
+/// inside a `catch` and said nothing at all.
+class _RecordingRuntime implements SessionRuntime {
+  final List<String> askedFor = <String>[];
+
+  @override
+  Future<List<SessionMessage>> messages(String sessionRoomId) async {
+    askedFor.add(sessionRoomId);
+    return const <SessionMessage>[];
+  }
+
+  @override
+  Future<SessionMessage> sendMessage(String sessionRoomId, String body) async {
+    askedFor.add(sessionRoomId);
+    return SessionMessage(
+      id: 'm-1',
+      senderId: 'me',
+      senderName: 'You',
+      body: body,
+      sentAt: DateTime.utc(2026),
+    );
+  }
+
+  @override
+  Future<RemoteSessionState> state(String sessionRoomId) async {
+    askedFor.add(sessionRoomId);
+    throw StateError('not needed');
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _IdleVideo implements SessionVideo {
+  @override
+  Stream<VideoRoomState> get changes => const Stream<VideoRoomState>.empty();
+  @override
+  VideoRoomState get state => const VideoRoomState();
+  @override
+  Future<void> connect(JoinTicket ticket) async {}
+  @override
+  Future<void> disconnect() async {}
+  @override
+  Future<void> setCamera({required bool on}) async {}
+  @override
+  Future<void> setMicrophone({required bool on}) async {}
+  @override
+  Future<void> setSpeaker({required bool on}) async {}
+  @override
+  Future<void> flipCamera() async {}
+}
+
+void main() {
+  const String uuid = '11111111-2222-3333-4444-555555555555';
+  const JoinTicket ticket = JoinTicket(
+    token: 'jwt',
+    livekitUrl: 'wss://livekit.example',
+    roomName: 'qlegal-apt-$uuid',
+    sessionRoomId: uuid,
+    displayName: 'Client',
+  );
+
+  testWidgets('every server call uses the session id, never the room name', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingRuntime runtime = _RecordingRuntime();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionRuntimeProvider.overrideWithValue(runtime),
+          sessionVideoProvider.overrideWithValue(_IdleVideo()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: AnalyticsScope(
+            service: AnalyticsService(
+              sink: RecordingAnalyticsSink(),
+              consent: AnalyticsConsent.unknown,
+              releaseTag: const ReleaseTag(
+                version: '1.0.0',
+                build: '1',
+                environment: 'test',
+              ),
+            ),
+            child: const NotarialSessionRoute(ticket: ticket),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      runtime.askedFor,
+      isNotEmpty,
+      reason: 'the route reads the session on entry',
+    );
+    expect(
+      runtime.askedFor,
+      everyElement(uuid),
+      reason:
+          'the LiveKit room name is qlegal-apt-<uuid>; no server route accepts it, and '
+          'passing it is what made chat report "That message didn\'t send"',
+    );
+    expect(runtime.askedFor, isNot(contains(ticket.roomName)));
+  });
+}

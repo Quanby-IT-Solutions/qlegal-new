@@ -32,6 +32,7 @@ void main() {
     token: 'jwt',
     livekitUrl: 'wss://livekit.example',
     roomName: 'qlegal-apt-1',
+    sessionRoomId: 'sr-1',
     displayName: 'Client',
   );
 
@@ -56,7 +57,9 @@ void main() {
       // `ticket:`, which `ticket: null` satisfies — replacing the extraction with null
       // broke the app and failed nothing. A check that cannot fail is not a check.
       expect(router, contains('ticket: ticket'));
-      expect(router, contains('roomName: ticket?.roomName'));
+      // `roomName` is gone (`WN-206`): the ticket carries both ids, and passing them
+      // separately is how one wrong string reached four features at once.
+      expect(router, isNot(contains('roomName:')));
       expect(
         router,
         contains('state.extra! as JoinTicket'),

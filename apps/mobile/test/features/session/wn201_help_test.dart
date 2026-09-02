@@ -65,6 +65,7 @@ void main() {
     token: 'jwt',
     livekitUrl: 'wss://livekit.example',
     roomName: 'qlegal-apt-1',
+    sessionRoomId: 'sr-1',
     displayName: 'Client',
   );
 
@@ -78,7 +79,7 @@ void main() {
         GoRoute(
           path: '/live',
           builder: (BuildContext context, GoRouterState state) =>
-              const NotarialSessionRoute(ticket: ticket, roomName: 'r'),
+              const NotarialSessionRoute(ticket: ticket),
         ),
         GoRoute(
           path: AppRoutes.help,
