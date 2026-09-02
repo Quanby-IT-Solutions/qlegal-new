@@ -64,3 +64,44 @@ export function resolveEffectiveIenDocumentLinksSent(args: {
 	if (!args.appointmentPrepared) return false
 	return Boolean(args.meetingSigners?.some(s => s.status === "signed" || Boolean(s.signedAt)))
 }
+
+export function shouldShowIenLiveSigningPanel(args: {
+	isPreSigned: boolean
+	effectiveLinksSent: boolean
+	signerLinksCount: number
+	enpReadyToSign: boolean
+	enpSigned: boolean
+}): boolean {
+	if (args.isPreSigned || !args.effectiveLinksSent) return false
+	return args.signerLinksCount > 0 || args.enpReadyToSign || args.enpSigned
+}
+
+export function resolveIenDocumentEnpSigned(args: {
+	isPreSigned: boolean
+	localEnpSigned: boolean
+	projectSigningComplete?: boolean | null
+	meetingCompleted?: boolean | null
+	presignedUsesDoconchainSeal: boolean
+	enpSignedValidForPresignedSeal: boolean
+	projectNotarySignedAt?: string | null
+	meetingNotarySignedAt?: string | null
+	meetingNotaryStatus?: string | null
+}): boolean {
+	if (args.isPreSigned) {
+		return (
+			args.localEnpSigned ||
+			args.projectSigningComplete === true ||
+			args.meetingCompleted === true ||
+			(args.presignedUsesDoconchainSeal
+				? args.enpSignedValidForPresignedSeal
+				: args.meetingNotaryStatus === "signed" || Boolean(args.projectNotarySignedAt))
+		)
+	}
+
+	return (
+		args.localEnpSigned ||
+		Boolean(args.projectNotarySignedAt) ||
+		Boolean(args.meetingNotarySignedAt) ||
+		args.meetingNotaryStatus === "signed"
+	)
+}

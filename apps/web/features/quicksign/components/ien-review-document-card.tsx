@@ -62,8 +62,10 @@ import type {
 	WitnessPayload,
 } from "../lib/fixtures"
 import {
+	resolveIenDocumentEnpSigned,
 	resolveEffectiveIenDocumentLinksSent,
 	resolveIenDocumentPartySigningStatus,
+	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
@@ -507,17 +509,17 @@ export function IenReviewDocumentCard({
 	])
 
 	const witnessStatusesFromFinalize = finalizeResult?.witnessSignerStatuses ?? []
-	const enpSigned = isPreSigned
-		? enpSignCompletion.localEnpSigned ||
-			project?.signingComplete === true ||
-			meetingSigners?.completed === true ||
-			(presignedUsesDoconchainSeal
-				? enpSignedValidForPresignedSeal
-				: meetingNotary?.status === "signed" ||
-					Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt))
-		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
-			Boolean(meetingNotary?.signedAt) ||
-			meetingNotary?.status === "signed"
+	const enpSigned = resolveIenDocumentEnpSigned({
+		isPreSigned: Boolean(isPreSigned),
+		localEnpSigned: enpSignCompletion.localEnpSigned,
+		projectSigningComplete: project?.signingComplete,
+		meetingCompleted: meetingSigners?.completed,
+		presignedUsesDoconchainSeal,
+		enpSignedValidForPresignedSeal,
+		projectNotarySignedAt: project?.signatories?.find(s => s.role === "notary")?.signedAt,
+		meetingNotarySignedAt: meetingNotary?.signedAt,
+		meetingNotaryStatus: meetingNotary?.status,
+	})
 	const { principalSigned, witnessesSigned, partiesDocumentComplete } =
 		resolveIenDocumentPartySigningStatus({
 			projectSignatories: project?.signatories,
@@ -723,6 +725,13 @@ export function IenReviewDocumentCard({
 		project,
 		sessionEnp.email,
 	])
+	const showLiveSigningPanel = shouldShowIenLiveSigningPanel({
+		isPreSigned: Boolean(isPreSigned),
+		effectiveLinksSent,
+		signerLinksCount: signerLinks.length,
+		enpReadyToSign,
+		enpSigned,
+	})
 
 	const prevPrincipalSignedRef = React.useRef(principalSigned)
 	React.useEffect(() => {
@@ -1003,7 +1012,7 @@ export function IenReviewDocumentCard({
 		await plotting.handlePlotClick(pendingTab)
 	}
 
-	function openPresignedEnpSign() {
+	function openEnpSign() {
 		if (!enpSignUrl.trim()) {
 			toast.error("Signing link is not ready yet. Try again in a moment.")
 			return
@@ -1240,7 +1249,7 @@ export function IenReviewDocumentCard({
 								size="sm"
 								variant="default"
 								className="sm:flex-1"
-								onClick={openPresignedEnpSign}
+								onClick={openEnpSign}
 							>
 								Sign &amp; seal (ENP)
 							</Button>
@@ -1285,7 +1294,7 @@ export function IenReviewDocumentCard({
 					)}
 				</div>
 
-				{!isPreSigned && effectiveLinksSent && signerLinks.length > 0 ? (
+				{showLiveSigningPanel ? (
 					<div className="space-y-2.5 border-t pt-3">
 						<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 							Signing links for this document
@@ -1364,9 +1373,7 @@ export function IenReviewDocumentCard({
 										type="button"
 										size="sm"
 										className="sm:flex-1"
-										onClick={() => {
-											window.open(enpSignUrl, "_blank", "noopener,noreferrer")
-										}}
+										onClick={openEnpSign}
 									>
 										Sign as notary (ENP)
 									</Button>

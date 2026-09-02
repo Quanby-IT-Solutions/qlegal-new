@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	resolveIenDocumentEnpSigned,
 	resolveEffectiveIenDocumentLinksSent,
 	resolveIenDocumentPartySigningStatus,
+	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"
 
 describe("resolveIenDocumentPartySigningStatus", () => {
@@ -83,5 +85,49 @@ describe("resolveIenDocumentPartySigningStatus", () => {
 				],
 			})
 		).toBe(false)
+	})
+})
+
+describe("shouldShowIenLiveSigningPanel", () => {
+	it("keeps the ENP sign action visible after parties complete even without handoff links", () => {
+		expect(
+			shouldShowIenLiveSigningPanel({
+				isPreSigned: false,
+				effectiveLinksSent: true,
+				signerLinksCount: 0,
+				enpReadyToSign: true,
+				enpSigned: false,
+			})
+		).toBe(true)
+	})
+
+	it("keeps prepare-only live IEN hidden before links or signing activity exist", () => {
+		expect(
+			shouldShowIenLiveSigningPanel({
+				isPreSigned: false,
+				effectiveLinksSent: false,
+				signerLinksCount: 1,
+				enpReadyToSign: false,
+				enpSigned: false,
+			})
+		).toBe(false)
+	})
+})
+
+describe("resolveIenDocumentEnpSigned", () => {
+	it("uses the local ENP signed flag for live IEN immediately after returning from signing", () => {
+		expect(
+			resolveIenDocumentEnpSigned({
+				isPreSigned: false,
+				localEnpSigned: true,
+				projectSigningComplete: false,
+				meetingCompleted: false,
+				presignedUsesDoconchainSeal: false,
+				enpSignedValidForPresignedSeal: false,
+				projectNotarySignedAt: null,
+				meetingNotarySignedAt: null,
+				meetingNotaryStatus: "waiting",
+			})
+		).toBe(true)
 	})
 })

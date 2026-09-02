@@ -55,8 +55,9 @@ export function ClientAppointmentCard({
 	const isCalendar = layout === "calendar"
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
-	const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
-	const showKycHint = canAccessMeetingLobby(a) && !kycVerified
+	const canOpenMeetingLobby = canAccessMeetingLobby(a)
+	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
+	const showKycHint = canOpenMeetingLobby && !kycVerified
 	const modeLabel =
 		a.sessionMode === "in_person"
 			? SESSION_MODE_LABELS.in_person
