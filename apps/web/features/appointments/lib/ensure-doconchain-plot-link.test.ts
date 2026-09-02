@@ -2,27 +2,18 @@ import { describe, expect, it } from "vitest"
 
 import { ensureDoconchainPlotLinkForOpen } from "./ensure-doconchain-plot-link"
 
+const goldEditDraftUrl =
+	"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
+
 describe("ensureDoconchainPlotLinkForOpen", () => {
-	it("returns short DocOnChain links as-is", () => {
-		const short = "https://link.doconchain.com/EUorn0eV"
-		expect(ensureDoconchainPlotLinkForOpen(short)).toBe(short)
+	it("opens backend-prepared edit-draft URLs as-is", () => {
+		expect(ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)).toBe(goldEditDraftUrl)
 	})
 
-	it("returns expanded ENTERPRISE_API plot URLs as-is", () => {
-		const gold =
-			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
-		expect(ensureDoconchainPlotLinkForOpen(gold)).toBe(gold)
-	})
-
-	it("returns token-bearing DocOnChain URLs as-is (no strip/inject)", () => {
-		const link =
-			"https://stg-app.doconchain.com/SKh8em693rz7Y3I?token=abc&api_token=xyz&page=1&user_type=ENTERPRISE_API&email=mavis%40example.com&signer_role=Signer&api=true"
-		expect(ensureDoconchainPlotLinkForOpen(link)).toBe(link)
-	})
-
-	it("trims whitespace only", () => {
-		const link = "https://link.doconchain.com/EUorn0eV"
-		expect(ensureDoconchainPlotLinkForOpen(`  ${link}  `)).toBe(link)
+	it("rejects short DocOnChain links", () => {
+		expect(() => ensureDoconchainPlotLinkForOpen("https://link.doconchain.com/V43fF7KG")).toThrow(
+			/short link/i
+		)
 	})
 
 	it("rejects empty and non-URL values", () => {

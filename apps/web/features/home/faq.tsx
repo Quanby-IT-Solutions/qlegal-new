@@ -119,8 +119,8 @@ export function FAQ() {
 						Choose the account that fits your needs
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, and QLegal policies for clients,
-						businesses, and lawyers applying as Electronic Notaries Public.
+						Enrollment, fees, account features, commissioning, document eligibility, and QLegal
+						policies for clients, businesses, and lawyers applying as Electronic Notaries Public.
 					</p>
 				</MotionEffect>
 
