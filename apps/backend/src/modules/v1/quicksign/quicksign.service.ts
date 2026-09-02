@@ -3,16 +3,14 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	CreateQuicksignProject,
-	QuicksignErrorCode,
-	QuicksignProject,
-	SigningMode,
-	SessionSignerRole,
-} from "@repo/contracts"
 import {
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
+	type CreateQuicksignProject,
+	type QuicksignErrorCode,
+	type QuicksignProject,
+	type SessionSignerRole,
+	type SigningMode,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -1307,7 +1305,9 @@ export class QuicksignService {
 			const maxPrincipals = quoteRoles
 				? sessionParticipantRolesFromSignerRoles(quoteRoles).principalCount
 				: 1
-			const existingPrincipals = (await this.loadSigners(row.id)).filter(s => s.role === "principal")
+			const existingPrincipals = (await this.loadSigners(row.id)).filter(
+				s => s.role === "principal"
+			)
 			if (existingPrincipals.length >= maxPrincipals) {
 				throwQuicksign(
 					"INVALID_STATE",
@@ -1394,10 +1394,7 @@ export class QuicksignService {
 					.where(eq(appointments.id, row.appointmentId))
 					.limit(1)
 				if (apt?.enbSigningStatus === "active" || apt?.enbSigningStatus === "completed") {
-					throwQuicksign(
-						"INVALID_STATE",
-						"Signers cannot be changed after ENB signing has started"
-					)
+					throwQuicksign("INVALID_STATE", "Signers cannot be changed after ENB signing has started")
 				}
 				const enpAlreadySealed = signers.some(s => s.role === "notary" && s.signedAt !== null)
 				if (enpAlreadySealed || row.status === "completed") {
@@ -1413,10 +1410,7 @@ export class QuicksignService {
 					signers,
 				})
 			) {
-				throwQuicksign(
-					"INVALID_STATE",
-					"Signers cannot be changed after a client has signed"
-				)
+				throwQuicksign("INVALID_STATE", "Signers cannot be changed after a client has signed")
 			}
 		}
 
@@ -3346,9 +3340,7 @@ export class QuicksignService {
 		}
 
 		const signingComplete =
-			isPreSigned || effectiveSigningMode === "pre_signed"
-				? allSigned
-				: allSigned
+			isPreSigned || effectiveSigningMode === "pre_signed" ? allSigned : allSigned
 
 		if (signingComplete && row.status !== "completed") {
 			const now = new Date()
@@ -3511,9 +3503,7 @@ export class QuicksignService {
 		return signers
 			.filter(s => s.role === "principal")
 			.toSorted(
-				(a, b) =>
-					a.sequenceOrder - b.sequenceOrder ||
-					a.createdAt.getTime() - b.createdAt.getTime()
+				(a, b) => a.sequenceOrder - b.sequenceOrder || a.createdAt.getTime() - b.createdAt.getTime()
 			)
 	}
 
@@ -3540,7 +3530,7 @@ export class QuicksignService {
 		projectSigners: SignerRow[]
 		appointmentId: string
 		documentFileObjectId: string
-	}	): Promise<
+	}): Promise<
 		Array<{
 			email: string
 			firstName: string

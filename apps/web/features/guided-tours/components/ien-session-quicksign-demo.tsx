@@ -256,11 +256,15 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					</p>
 					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
 						<p className="text-[11px] font-medium">ENP (you)</p>
-						<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
+						<p className="text-muted-foreground text-[10px]">
+							From your session — not editable here.
+						</p>
 					</div>
 					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
 						<p className="text-[11px] font-medium">Client 1 (review principal)</p>
-						<p className="text-muted-foreground text-[10px]">From the review request — not editable here.</p>
+						<p className="text-muted-foreground text-[10px]">
+							From the review request — not editable here.
+						</p>
 					</div>
 					{showWitnessSlot ? (
 						<div className="bg-muted/30 space-y-2 rounded-md border p-2.5">

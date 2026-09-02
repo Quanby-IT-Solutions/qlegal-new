@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown01Icon, CheckmarkCircle02Icon, Message01FreeIcons } from "@hugeicons/core-free-icons"
+import {
+	ArrowDown01Icon,
+	CheckmarkCircle02Icon,
+	Message01FreeIcons,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -59,8 +63,8 @@ import type {
 } from "../lib/fixtures"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
-	IenQuoteSignerFields,
 	formatQuoteSignerRoleSummary,
+	IenQuoteSignerFields,
 	padSignersToCount,
 	quoteEditableSignerSlots,
 	quoteSignersMatchQuoteCounts,
@@ -89,9 +93,7 @@ function signatoryPayloadsFromProject(
 ): WitnessPayload[] {
 	if (!project?.signatories?.length) return []
 	const exclude = options?.excludeEmail?.trim().toLowerCase()
-	let rows = project.signatories
-		.filter(s => s.role === role)
-		.sort((a, b) => a.order - b.order)
+	let rows = project.signatories.filter(s => s.role === role).sort((a, b) => a.order - b.order)
 	if (exclude) {
 		rows = rows.filter(s => s.email.trim().toLowerCase() !== exclude)
 	}
@@ -158,7 +160,10 @@ function pickQuoteSignerPayloads(
 	if (snapshotPayloads && quoteSignerPayloadsHaveData(snapshotPayloads)) {
 		return padSignersToCount(snapshotPayloads, expectedCount)
 	}
-	return padSignersToCount(projectPayloads.length ? projectPayloads : meetingPayloads, expectedCount)
+	return padSignersToCount(
+		projectPayloads.length ? projectPayloads : meetingPayloads,
+		expectedCount
+	)
 }
 
 function formatSavedSignersSummary(state: QuoteSignerFormState): string {
@@ -405,17 +410,14 @@ export function IenReviewDocumentCard({
 		(plotCompletedAtMs !== null ? enpSignedAfterPlot : enpSignedDuringSession)
 
 	const principalSigned = React.useMemo(() => {
-		const principalSignatories =
-			project?.signatories?.filter(s => s.role === "principal") ?? []
+		const principalSignatories = project?.signatories?.filter(s => s.role === "principal") ?? []
 		if (principalSignatories.length > 0) {
 			return principalSignatories.every(s => Boolean(s.signedAt))
 		}
 		if (meetingPrincipals.length > 0) {
 			return meetingPrincipals.every(s => s.status === "signed" || Boolean(s.signedAt))
 		}
-		return (
-			Boolean(meetingPrincipal?.signedAt) || meetingPrincipal?.status === "signed"
-		)
+		return Boolean(meetingPrincipal?.signedAt) || meetingPrincipal?.status === "signed"
 	}, [meetingPrincipal, meetingPrincipals, project?.signatories])
 	const meetingWitnesses = React.useMemo(
 		() => meetingSigners?.signers.filter(s => s.role === "witness") ?? [],
@@ -443,9 +445,7 @@ export function IenReviewDocumentCard({
 		const fromProjectAdditionalEnps = signatoryPayloadsFromProject(project, "notary", {
 			excludeEmail: sessionEnp.email,
 		})
-		const fromMeetingAdditionalPrincipals = meetingPrincipals
-			.slice(1)
-			.map(payloadFromMeetingSigner)
+		const fromMeetingAdditionalPrincipals = meetingPrincipals.slice(1).map(payloadFromMeetingSigner)
 		const fromMeetingWitnesses = meetingWitnesses.map(payloadFromMeetingSigner)
 		const fromMeetingAdditionalEnps = meetingAdditionalEnps.map(payloadFromMeetingSigner)
 		const fromFinalizeWitnesses =
@@ -549,9 +549,7 @@ export function IenReviewDocumentCard({
 	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
 	 * signed before ENP could open the seal step. Do not wait on ENB for completion.
 	 */
-	const signingComplete = isPreSigned
-		? enpSigned
-		: partiesDocumentComplete && enpSigned
+	const signingComplete = isPreSigned ? enpSigned : partiesDocumentComplete && enpSigned
 	const enbSigningStatus = enbSigningData?.status
 	const enbSigningActive = enbSigningStatus === "active"
 	const enbSigningComplete = enbSigningStatus === "completed"
@@ -1145,68 +1143,68 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
-					<IenQuoteSignerFields
-						sessionSignerRoles={sessionSignerRoles}
-						sessionEnp={sessionEnp}
-						primaryPrincipal={principal}
-						additionalPrincipals={additionalPrincipals}
-						additionalEnps={additionalEnps}
-						witnesses={witnesses}
-						disabled={signersLocked || setQuoteSignersMutation.isPending}
-						hideRoleSummary={quoteSignersSectionCollapsible}
-						idPrefix={`ien-doc-${documentIndex}`}
-						onAdditionalPrincipalsChange={next => {
-							setAdditionalPrincipals(
-								padSignersToCount(next, quoteSlots.additionalPrincipalCount)
-							)
-							setQuoteSignersDirty(true)
-							setQuoteSignersPersisted(false)
-							setQuoteSignersExpanded(true)
-						}}
-						onAdditionalEnpsChange={next => {
-							setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
-							setQuoteSignersDirty(true)
-							setQuoteSignersPersisted(false)
-							setQuoteSignersExpanded(true)
-						}}
-						onWitnessesChange={next => {
-							setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
-							setQuoteSignersDirty(true)
-							setQuoteSignersPersisted(false)
-							setQuoteSignersExpanded(true)
-						}}
-					/>
-					{editableQuoteSignerCount > 0 ? (
-						<>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								className="w-full sm:w-auto"
-								disabled={quoteSignersSaveDisabled}
-								onClick={() => void handleSaveQuoteSigners()}
-							>
-								{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
-								Save signers
-							</Button>
-							{quoteSignersDirty ? (
-								<p className="text-muted-foreground text-[11px] leading-snug">
-									{isPreSigned
-										? "Save signers before sealing so they receive signing links in Messages."
-										: "Save signers before plotting so their fields appear in the signature plotter."}
-								</p>
-							) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
-								<p className="text-muted-foreground text-[11px] leading-snug">
-									Signers saved for this document.
-								</p>
-							) : !quoteSignersReadyForPlot ? (
-								<p className="text-muted-foreground text-[11px] leading-snug">
-									Complete all {editableQuoteSignerCount} editable signer slot
-									{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then save.
-								</p>
-							) : null}
-						</>
-					) : null}
+						<IenQuoteSignerFields
+							sessionSignerRoles={sessionSignerRoles}
+							sessionEnp={sessionEnp}
+							primaryPrincipal={principal}
+							additionalPrincipals={additionalPrincipals}
+							additionalEnps={additionalEnps}
+							witnesses={witnesses}
+							disabled={signersLocked || setQuoteSignersMutation.isPending}
+							hideRoleSummary={quoteSignersSectionCollapsible}
+							idPrefix={`ien-doc-${documentIndex}`}
+							onAdditionalPrincipalsChange={next => {
+								setAdditionalPrincipals(
+									padSignersToCount(next, quoteSlots.additionalPrincipalCount)
+								)
+								setQuoteSignersDirty(true)
+								setQuoteSignersPersisted(false)
+								setQuoteSignersExpanded(true)
+							}}
+							onAdditionalEnpsChange={next => {
+								setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
+								setQuoteSignersDirty(true)
+								setQuoteSignersPersisted(false)
+								setQuoteSignersExpanded(true)
+							}}
+							onWitnessesChange={next => {
+								setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
+								setQuoteSignersDirty(true)
+								setQuoteSignersPersisted(false)
+								setQuoteSignersExpanded(true)
+							}}
+						/>
+						{editableQuoteSignerCount > 0 ? (
+							<>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="w-full sm:w-auto"
+									disabled={quoteSignersSaveDisabled}
+									onClick={() => void handleSaveQuoteSigners()}
+								>
+									{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
+									Save signers
+								</Button>
+								{quoteSignersDirty ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										{isPreSigned
+											? "Save signers before sealing so they receive signing links in Messages."
+											: "Save signers before plotting so their fields appear in the signature plotter."}
+									</p>
+								) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Signers saved for this document.
+									</p>
+								) : !quoteSignersReadyForPlot ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Complete all {editableQuoteSignerCount} editable signer slot
+										{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then save.
+									</p>
+								) : null}
+							</>
+						) : null}
 					</CollapsibleContent>
 				</Collapsible>
 

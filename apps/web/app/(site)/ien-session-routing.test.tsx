@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
 import { redirect } from "next/navigation"
+import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import IenSessionPage, { metadata as ienSessionMetadata } from "./ien-session/page"

@@ -245,10 +245,7 @@ export function HeroVisualStage({
 			<AnimatePresence mode="wait">
 				{phase === "video" ? (
 					<motion.div key="hero-demo-video-desktop" className="w-full min-w-0" {...phaseTransition}>
-						<HeroDemoVideoPanel
-							onEnded={handleDemoEnded}
-							className="shadow-primary/15 w-full"
-						/>
+						<HeroDemoVideoPanel onEnded={handleDemoEnded} className="shadow-primary/15 w-full" />
 					</motion.div>
 				) : (
 					<motion.div

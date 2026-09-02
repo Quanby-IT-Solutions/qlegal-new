@@ -1,3 +1,5 @@
+import { getCountryFromCoordinates } from "./google-maps-geocode"
+
 const mockEnv = {
 	GOOGLE_MAPS_API_KEY: undefined as string | undefined,
 }
@@ -5,8 +7,6 @@ const mockEnv = {
 jest.mock("@/config/env.config", () => ({
 	env: mockEnv,
 }))
-
-import { getCountryFromCoordinates } from "./google-maps-geocode"
 
 describe("getCountryFromCoordinates", () => {
 	const originalFetch = global.fetch

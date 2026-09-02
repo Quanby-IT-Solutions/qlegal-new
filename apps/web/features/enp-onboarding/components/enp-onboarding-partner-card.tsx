@@ -88,8 +88,8 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 			<CardHeader className="space-y-1 pb-3">
 				<CardTitle className="text-base">Partner group</CardTitle>
 				<CardDescription>
-					Quanby Legal is the ENP onboarding hub. Select a referring partner, or continue with
-					no partner group.
+					Quanby Legal is the ENP onboarding hub. Select a referring partner, or continue with no
+					partner group.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

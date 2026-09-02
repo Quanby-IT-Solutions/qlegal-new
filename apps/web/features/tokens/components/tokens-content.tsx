@@ -128,8 +128,7 @@ export function TokensContent({
 	const profile = profileQ.data as TokenPurchaseProfile | undefined
 	const tokenPurchaseDisabled = profile?.tokenPurchaseModuleEnabled !== true
 	const grantFromSubOrg = profile?.tokenGrantFromSubOrg === true
-	const requiresSupplementAck =
-		profile?.requiresTokenPurchaseSupplementAcknowledgement === true
+	const requiresSupplementAck = profile?.requiresTokenPurchaseSupplementAcknowledgement === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
