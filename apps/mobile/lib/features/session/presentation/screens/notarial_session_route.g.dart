@@ -176,7 +176,7 @@ final class SessionEventsProvider
   }
 }
 
-String _$sessionEventsHash() => r'5453d93d981c17c16c0c19aaf3f520213a122fd3';
+String _$sessionEventsHash() => r'c5c8a928f3c162c84b8144cfb92183f465d55b5b';
 
 /// The call itself (INT-04, `WN-192`).
 ///
@@ -232,6 +232,108 @@ final class SessionVideoProvider
 }
 
 String _$sessionVideoHash() => r'8cdded33ea6f611ae78b191e6bd5391e9fde0745';
+
+/// Signing (`WN-209`). Reachable because of BEN-1.
+
+@ProviderFor(ienSigningClient)
+const ienSigningClientProvider = IenSigningClientProvider._();
+
+/// Signing (`WN-209`). Reachable because of BEN-1.
+
+final class IenSigningClientProvider
+    extends
+        $FunctionalProvider<
+          IenSigningClient,
+          IenSigningClient,
+          IenSigningClient
+        >
+    with $Provider<IenSigningClient> {
+  /// Signing (`WN-209`). Reachable because of BEN-1.
+  const IenSigningClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ienSigningClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ienSigningClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<IenSigningClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  IenSigningClient create(Ref ref) {
+    return ienSigningClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IenSigningClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IenSigningClient>(value),
+    );
+  }
+}
+
+String _$ienSigningClientHash() => r'1fb28e6d8b57a0a29f5a09510e8cc903c4624f43';
+
+/// The appointment's signing status and document.
+
+@ProviderFor(ienSigningReader)
+const ienSigningReaderProvider = IenSigningReaderProvider._();
+
+/// The appointment's signing status and document.
+
+final class IenSigningReaderProvider
+    extends
+        $FunctionalProvider<
+          IenSigningReader,
+          IenSigningReader,
+          IenSigningReader
+        >
+    with $Provider<IenSigningReader> {
+  /// The appointment's signing status and document.
+  const IenSigningReaderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ienSigningReaderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ienSigningReaderHash();
+
+  @$internal
+  @override
+  $ProviderElement<IenSigningReader> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  IenSigningReader create(Ref ref) {
+    return ienSigningReader(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IenSigningReader value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IenSigningReader>(value),
+    );
+  }
+}
+
+String _$ienSigningReaderHash() => r'271f7dba3e4a95af72da3fcea8f6e59fb71ea544';
 
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 

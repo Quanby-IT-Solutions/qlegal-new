@@ -67,7 +67,7 @@ final class AuthSecureStorageProvider
   }
 }
 
-String _$authSecureStorageHash() => r'b9ce664d7b3bc751fbd3199c1277c01dde79458a';
+String _$authSecureStorageHash() => r'0f798f5f82ecbc1d2fbfcd41eb052d6e6ab7bf64';
 
 /// The only code that touches session material (D-02, SEC-02).
 

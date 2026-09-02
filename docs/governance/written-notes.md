@@ -9241,3 +9241,55 @@ finally located this was instrumentation committed as "no behaviour change".
 
 Proved by breaking it: reading the field directly again fails the first of the four specs
 and none of the others — which is exactly the shape of a race.
+
+## WN-209 — Signing, and why there is no "just sign it" button
+
+The user asked for a single button that signs, or our own signing screen that DocOnChain
+consumes. I read every endpoint the backend adapter calls before answering: create a project,
+add a signer, get a sign link, fetch the signed PDF, fetch the signature image, verify.
+
+**There is no endpoint that accepts a signature.** Signing happens on DocOnChain's own page,
+reached through a one-time plot link. So the first idea is not available, and the second
+needs the provider to add an API that does not exist — a question for them, not something to
+engineer around.
+
+It is also the right constraint. The provider's capture and its certificate of completion
+*are* the evidence that the act happened, and a signature the signer did not apply is not a
+signature. That is what the client is paying for.
+
+**What the app can remove is everything around it.** One action — **Sign now** — then the
+acknowledgement, then the signing page in a sheet over the live session. No browser, no app
+switch, and the call keeps running underneath, which matters because navigating away used to
+end it (`WN-201`).
+
+**The acknowledgement is not decoration.** `resolveIenSignUrl`'s own summary says the URL is
+resolved *after the signer has acknowledged*, and the response returns `signDocumentUrl:
+null` until it is. So the order is the server's, not a flourish: acknowledge, then sign.
+
+**The wording is fetched, never written here.** `GET /ien-attestations/templates` holds it per
+notarisation type, session mode, signing mode and role. Composing that sentence in the client
+would put words in a signer's mouth that nobody approved, so when the server holds none for
+an act the sheet **refuses and offers a person** rather than inventing one. An unreadable
+answer is likewise read as *not* acknowledged: the failure worth avoiding is letting someone
+sign a notarial instrument without the statement they are required to answer for.
+
+**The link is single-use.** The adapter's own note says resolving the short link server-side
+"burns the one-time redirect", so the web view loads one URL once, guarded on the URL rather
+than a flag — a *different* document still loads.
+
+**The appointment now travels with the ticket.** The join token says nothing about which
+appointment it belongs to, and both the signing status and the document's file id live on the
+appointment. `WN-206` was the same shape in reverse: an id the app needed and did not carry.
+
+**The design system caught me.** `QButton` asserts that a disabled control states why
+(SF-08); I disabled the acknowledge button while recording and gave no reason. The assertion
+failed the test rather than shipping a dead control — the guard doing exactly its job.
+
+Proved by breaking it: treating an unreadable answer as acknowledged fails one test, and
+inventing wording when the server holds none fails one.
+
+**Unproven, and it needs a real act.** The DocOnChain page has never been opened from this
+app. Whether it renders in an embedded web view at all is a provider question — some signing
+vendors refuse embedded views on security grounds — and if it does refuse, the fallback is
+the external browser and a manual return. Worth asking them, along with whether a
+signature-submission API exists, which would make the user's second idea real.

@@ -4146,6 +4146,60 @@ abstract class AppL10n {
   /// **'That message didn\'t send. Check your connection and try again — nothing you typed has been lost.'**
   String get vidChatFailed;
 
+  /// VID-2 — opens signing when the notary has started it. Present tense and immediate, because it appears only while the notary is waiting for this signature (WN-209).
+  ///
+  /// In en, this message translates to:
+  /// **'Sign now'**
+  String get vidSignNow;
+
+  /// VID-2 — verbatim from Annex A-2 screen 8.
+  ///
+  /// In en, this message translates to:
+  /// **'Review & Sign'**
+  String get vidSignTitle;
+
+  /// VID-2 — records the acknowledgement. The statement itself is fetched from the server, never composed in the app: it is the record of intent in a notarial act and its wording belongs to whoever is accountable for the act.
+  ///
+  /// In en, this message translates to:
+  /// **'I acknowledge this'**
+  String get vidSignAcknowledgeConfirm;
+
+  /// VID-2 / SF-26 — the server holds no wording for this act. Refuses rather than inventing one, and offers a person.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load the statement you need to acknowledge. Get in touch — your notary can continue this with you.'**
+  String get vidSignAcknowledgeMissing;
+
+  /// VID-2 / SF-08 — why the acknowledge button is briefly unavailable. One acknowledgement, entered once, against a notarial act.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording your acknowledgement…'**
+  String get vidSignAcknowledging;
+
+  /// VID-2 — between the acknowledgement and the signing page appearing.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the signing page…'**
+  String get vidSignOpening;
+
+  /// VID-2 / SF-26 — says the session is not lost, because a failure here mid-act reads as the whole notarisation collapsing.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the signing page. Your notary is still here — get in touch and they\'ll continue with you.'**
+  String get vidSignFailed;
+
+  /// VID-2 — dismisses the signing sheet and returns to the session, which is still running behind it.
+  ///
+  /// In en, this message translates to:
+  /// **'Close signing'**
+  String get vidSignClose;
+
+  /// VID-2 — why the action is not available yet. SF-08: a control that cannot act says why rather than being silently absent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary hasn\'t started signing yet. They\'ll ask when the document is ready.'**
+  String get vidSignNotReady;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:
@@ -4307,12 +4361,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.'**
   String get vidBatteryLowBody;
-
-  /// VID-2 — verbatim from Annex A-2 screen 8.
-  ///
-  /// In en, this message translates to:
-  /// **'Review & Sign'**
-  String get vidSignTitle;
 
   /// VID-2 / FR-VID-06 — verbatim from Annex A-2 screen 8.
   ///

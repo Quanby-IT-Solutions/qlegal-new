@@ -58,7 +58,7 @@ final class DeliveryStorageProvider
   }
 }
 
-String _$deliveryStorageHash() => r'5169d173bc27837bddd7e73cb4736c8ef427b4e2';
+String _$deliveryStorageHash() => r'f48d669e25c3123800eb446b88d2951dc4233547';
 
 @ProviderFor(deliveryStore)
 const deliveryStoreProvider = DeliveryStoreProvider._();

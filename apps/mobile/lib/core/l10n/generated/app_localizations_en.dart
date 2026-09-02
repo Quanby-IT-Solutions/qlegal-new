@@ -2388,6 +2388,36 @@ class AppL10nEn extends AppL10n {
       'That message didn\'t send. Check your connection and try again — nothing you typed has been lost.';
 
   @override
+  String get vidSignNow => 'Sign now';
+
+  @override
+  String get vidSignTitle => 'Review & Sign';
+
+  @override
+  String get vidSignAcknowledgeConfirm => 'I acknowledge this';
+
+  @override
+  String get vidSignAcknowledgeMissing =>
+      'We couldn\'t load the statement you need to acknowledge. Get in touch — your notary can continue this with you.';
+
+  @override
+  String get vidSignAcknowledging => 'Recording your acknowledgement…';
+
+  @override
+  String get vidSignOpening => 'Opening the signing page…';
+
+  @override
+  String get vidSignFailed =>
+      'We couldn\'t open the signing page. Your notary is still here — get in touch and they\'ll continue with you.';
+
+  @override
+  String get vidSignClose => 'Close signing';
+
+  @override
+  String get vidSignNotReady =>
+      'Your notary hasn\'t started signing yet. They\'ll ask when the document is ready.';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -2478,9 +2508,6 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidBatteryLowBody =>
       'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.';
-
-  @override
-  String get vidSignTitle => 'Review & Sign';
 
   @override
   String get vidSignAdd => 'Add my signature';
@@ -5723,6 +5750,37 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥáţ méššáğé ðîðñ\'ţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ñôţĥîñğ ÿôû ţÿpéð ĥáš bééñ ļôšţ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
+  String get vidSignNow => '«Šîğñ ñôŵ ng ang»';
+
+  @override
+  String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';
+
+  @override
+  String get vidSignAcknowledgeConfirm => '«Î áçķñôŵļéðğé ţĥîš ng ang mga»';
+
+  @override
+  String get vidSignAcknowledgeMissing =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥé šţáţéméñţ ÿôû ñééð ţô áçķñôŵļéðğé. Ğéţ îñ ţôûçĥ — ÿôûř ñôţářÿ çáñ çôñţîñûé ţĥîš ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidSignAcknowledging =>
+      '«Řéçôřðîñğ ÿôûř áçķñôŵļéðğéméñţ… ng ang mga sa»';
+
+  @override
+  String get vidSignOpening => '«Ôpéñîñğ ţĥé šîğñîñğ páğé… ng ang mga»';
+
+  @override
+  String get vidSignFailed =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé šîğñîñğ páğé. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé — ğéţ îñ ţôûçĥ áñð ţĥéÿ\'ļļ çôñţîñûé ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidSignClose => '«Çļôšé šîğñîñğ ng ang»';
+
+  @override
+  String get vidSignNotReady =>
+      '«Ÿôûř ñôţářÿ ĥášñ\'ţ šţářţéð šîğñîñğ ÿéţ. Ţĥéÿ\'ļļ ášķ ŵĥéñ ţĥé ðôçûméñţ îš řéáðÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';
 
   @override
@@ -5816,9 +5874,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidBatteryLowBody =>
       '«Pļûğ îñ îf ÿôû çáñ. Îf ÿôûř pĥôñé ðîéš ÿôû çáñ řéĵôîñ — ţĥé áppôîñţméñţ ŵôñ\'ţ bé ļôšţ. ng ang mga sa ay at ito para ng ang»';
-
-  @override
-  String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';
 
   @override
   String get vidSignAdd => '«Áðð mÿ šîğñáţûřé ng ang»';

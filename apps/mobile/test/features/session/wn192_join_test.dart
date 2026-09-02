@@ -48,7 +48,9 @@ void main() {
             'the token was minted and dropped: _join awaited issueJoinToken, said '
             '"VID-2 owns the session itself", and nothing opened VID-2',
       );
-      expect(lobby, contains('extra: ticket'));
+      // The appointment travels with it (`WN-209`): the join token does not say which
+      // appointment it belongs to, and signing needs that.
+      expect(lobby, contains('ticket: ticket, appointmentId: id'));
     });
 
     test('the router passes the ticket on', () {
@@ -60,9 +62,10 @@ void main() {
       // `roomName` is gone (`WN-206`): the ticket carries both ids, and passing them
       // separately is how one wrong string reached four features at once.
       expect(router, isNot(contains('roomName:')));
+      expect(router, contains('appointmentId: handoff?.appointmentId'));
       expect(
         router,
-        contains('state.extra! as JoinTicket'),
+        contains('({JoinTicket ticket, String appointmentId})'),
         reason:
             'NotarialSessionRoute cannot mint its own token — that would be a '
             'second door into the room with none of FR-VID-03 in front of it',
@@ -94,7 +97,10 @@ void main() {
           GoRoute(
             path: AppRoutes.sessionLive,
             builder: (BuildContext _, GoRouterState state) {
-              delivered = state.extra as JoinTicket?;
+              final Object? extra = state.extra;
+              delivered = extra is ({JoinTicket ticket, String appointmentId})
+                  ? extra.ticket
+                  : null;
               return const Scaffold(body: Text('session opened'));
             },
           ),

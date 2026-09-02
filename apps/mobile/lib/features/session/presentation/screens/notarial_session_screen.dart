@@ -36,6 +36,8 @@ class NotarialSessionScreen extends StatelessWidget {
     this.chat,
     this.onOpenChat,
     this.unreadMessages = 0,
+    this.signing,
+    this.onSign,
   });
 
   final NotarialSessionState state;
@@ -90,6 +92,14 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// Messages that arrived while the panel was closed.
   final int unreadMessages;
+
+  /// The signing sheet, when it is open (`WN-209`). Drawn over the session like the
+  /// message panel, and for the same reason: leaving would end the call.
+  final Widget? signing;
+
+  /// Opens signing. **Null until the notary starts it** — WN-089 forbids a control that
+  /// cannot succeed, and before the notary is ready there is nothing to sign.
+  final VoidCallback? onSign;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -246,6 +256,9 @@ class NotarialSessionScreen extends StatelessWidget {
               // Above everything, including the interruption: a client who cannot see
               // their notary is exactly the one who needs to read what they typed.
               if (chat != null) Positioned.fill(child: chat!),
+              // Above the messages too: when the notary has asked for a signature, that
+              // is the one thing in front of the user.
+              if (signing != null) Positioned.fill(child: signing!),
             ],
           ),
         ),
@@ -271,6 +284,14 @@ class NotarialSessionScreen extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        // **The signature the notary is waiting for** (`WN-209`). A full-width action
+        // above the control row rather than a sixth control: Annex A-2 screen 7 approves
+        // five, and this is not a session control — it is the act itself.
+        if (onSign != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: QButton.primary(label: l10n.vidSignNow, onPressed: onSign),
           ),
         // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
         // so it is read before the disabled camera button raises the question.

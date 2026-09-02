@@ -71,7 +71,7 @@ final class NotificationStorageProvider
 }
 
 String _$notificationStorageHash() =>
-    r'e47877c68a2e859d03bdbacc8c5d59de9c793d11';
+    r'fda45859ca63b08246232c5e0e438ee5d6cbab3e';
 
 @ProviderFor(notificationStore)
 const notificationStoreProvider = NotificationStoreProvider._();

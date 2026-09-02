@@ -62,7 +62,7 @@ final class DocumentCacheStorageProvider
 }
 
 String _$documentCacheStorageHash() =>
-    r'e585e92d90ab4a0f0a9f91a1284324c65120b625';
+    r'c643515edd9e89a012ca66d4d5c465c78627053e';
 
 /// Where documents are read from (WIR-13). The union of appointments and quicksign
 /// projects — neither route alone answers "what have I sent you?".

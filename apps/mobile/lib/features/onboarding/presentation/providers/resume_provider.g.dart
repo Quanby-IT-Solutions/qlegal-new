@@ -68,7 +68,7 @@ final class OnboardingProgressStorageProvider
 }
 
 String _$onboardingProgressStorageHash() =>
-    r'0db2e18b506fe8e1c6e7ba269bf92b4ee3167721';
+    r'0a34a45c6076763794115334d8d6e875c95c3820';
 
 @ProviderFor(onboardingProgressStore)
 const onboardingProgressStoreProvider = OnboardingProgressStoreProvider._();

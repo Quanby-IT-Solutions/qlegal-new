@@ -343,7 +343,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // the floor: `_join` awaited it, said "VID-2 owns the session itself", and no code
       // anywhere opened VID-2. Tapping Join did nothing at all, which is the one outcome a
       // control must never have (WN-089).
-      context.push(AppRoutes.sessionLive, extra: ticket);
+      // **The appointment travels with the ticket** (`WN-209`). The join token says
+      // nothing about which appointment it belongs to, and signing needs it: the server
+      // holds the signing status and the document's file id on the appointment, not on
+      // the session room.
+      context.push(
+        AppRoutes.sessionLive,
+        extra: (ticket: ticket, appointmentId: id),
+      );
     } on Object catch (error) {
       // **Say what went wrong** (`WN-193`). This used to discard the error and report
       // "joining a session from the app isn't finished yet" — so an unreachable backend

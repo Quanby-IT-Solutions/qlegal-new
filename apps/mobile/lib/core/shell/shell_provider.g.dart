@@ -315,7 +315,7 @@ final class DraftSecureStorageProvider
 }
 
 String _$draftSecureStorageHash() =>
-    r'ddb40b623eacff6b88e08a3eda2bd2b6d534791e';
+    r'b636f8c081b2834a557618bfb10f33104a65ca3f';
 
 /// Timeouts, backoff and the idempotency allow-list (NFR-OFF-07).
 

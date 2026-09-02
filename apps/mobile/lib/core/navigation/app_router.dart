@@ -416,16 +416,22 @@ GoRouter appRouter(Ref ref) {
           // Carried as `extra` rather than in the path because a join token is a
           // capability, and a capability does not belong in a URL that gets logged,
           // restored and shared (SEC-03).
-          final JoinTicket? ticket = state.extra is JoinTicket
-              ? state.extra! as JoinTicket
+          final Object? extra = state.extra;
+          final ({JoinTicket ticket, String appointmentId})? handoff =
+              extra is ({JoinTicket ticket, String appointmentId})
+              ? extra
               : null;
+          final JoinTicket? ticket = handoff?.ticket;
           return QPage.hierarchical(
             context,
             state,
             child: FeatureGate(
               flag: FeatureFlag.sessions,
               onGetHelp: () => context.go(AppRoutes.help),
-              child: NotarialSessionRoute(ticket: ticket),
+              child: NotarialSessionRoute(
+                ticket: ticket,
+                appointmentId: handoff?.appointmentId,
+              ),
             ),
           );
         },

@@ -18,7 +18,9 @@ import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -71,6 +73,16 @@ SessionVideo sessionVideo(Ref ref) {
   return video;
 }
 
+/// Signing (`WN-209`). Reachable because of BEN-1.
+@Riverpod(keepAlive: true)
+IenSigningClient ienSigningClient(Ref ref) =>
+    HttpIenSigningClient(ref.watch(dioProvider));
+
+/// The appointment's signing status and document.
+@Riverpod(keepAlive: true)
+IenSigningReader ienSigningReader(Ref ref) =>
+    HttpIenSigningReader(ref.watch(dioProvider));
+
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
 SessionRuntime sessionRuntime(Ref ref) =>
@@ -78,9 +90,20 @@ SessionRuntime sessionRuntime(Ref ref) =>
 
 /// VID-2's route — the live session (FR-VID-04..10).
 class NotarialSessionRoute extends ConsumerStatefulWidget {
-  const NotarialSessionRoute({super.key, this.notaryName, this.ticket});
+  const NotarialSessionRoute({
+    super.key,
+    this.notaryName,
+    this.ticket,
+    this.appointmentId,
+  });
 
   final String? notaryName;
+
+  /// Which appointment this session belongs to (`WN-209`).
+  ///
+  /// The join token does not say, and signing needs it: the signing status and the
+  /// document's file id live on the appointment, not on the session room.
+  final String? appointmentId;
 
   /// What the lobby was given for this room (`WN-192`).
   ///
@@ -150,6 +173,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // poll would show a notary who left two minutes ago, which in a legal proceeding is
     // worse than showing nothing. Live changes are WIR-18's.
     await _readState();
+
+    // What the notary is waiting for, and which document. Read once on entry; the notary
+    // starting signing later arrives as a state change rather than a poll.
+    await _readSigning();
 
     // History first, so a client who joins late reads what was said before they arrived.
     await _loadMessages(room);
@@ -264,6 +291,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Messages that arrived while the panel was closed.
   int _unread = 0;
 
+  /// Signing (`WN-209`). Null until the appointment has been read.
+  SigningStep? _signing;
+  AttestationText? _attestation;
+  String? _documentFileId;
+  bool _signingActive = false;
+  bool _signingOpen = false;
+  bool _signingBusy = false;
+  bool _signingFailed = false;
+
   /// True when the user has chosen the camera over a shared screen (`WN-204`).
   ///
   /// **Reset whenever sharing stops**, so a screen that starts again after the user swapped
@@ -368,6 +404,69 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
   }
 
+  /// Reads the appointment for its signing status and its document (`WN-209`).
+  Future<void> _readSigning() async {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    try {
+      final AppointmentSigning read = await ref
+          .read(ienSigningReaderProvider)
+          .read(id);
+      if (!mounted) return;
+      setState(() {
+        _signingActive = read.isActive;
+        _documentFileId = read.documentFileId;
+      });
+      if (read.isActive && read.documentFileId != null) {
+        _attestation = await ref
+            .read(ienSigningClientProvider)
+            .attestationFor(
+              notarisationType: read.notarisationType,
+              sessionMode: read.sessionMode,
+            );
+        await _resolveSigning();
+      }
+    } on Object {
+      // Signing stays unoffered rather than offered and broken. The notary can still ask
+      // in the session, and `WN-089` forbids drawing an action that cannot work.
+    }
+  }
+
+  Future<void> _resolveSigning() async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null || doc == null) return;
+    try {
+      final SigningStep step = await ref
+          .read(ienSigningClientProvider)
+          .resolve(appointmentId: id, documentFileId: doc);
+      if (mounted) setState(() => _signing = step);
+    } on Object {
+      if (mounted) setState(() => _signingFailed = true);
+    }
+  }
+
+  /// Records the acknowledgement, then asks again for the URL it unlocks.
+  Future<void> _acknowledge() async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null || doc == null) return;
+    setState(() {
+      _signingBusy = true;
+      _signingFailed = false;
+    });
+    try {
+      await ref
+          .read(ienSigningClientProvider)
+          .acknowledge(appointmentId: id, documentFileId: doc);
+      await _resolveSigning();
+    } on Object {
+      if (mounted) setState(() => _signingFailed = true);
+    } finally {
+      if (mounted) setState(() => _signingBusy = false);
+    }
+  }
+
   /// Whoever is sharing a screen, among the people who are not us.
   VideoParticipant? get _sharer {
     for (final VideoParticipant p in _room.remotes) {
@@ -437,6 +536,20 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
+      // Offered only once the notary has started signing and a document is known.
+      onSign: _signingActive && _documentFileId != null
+          ? () => setState(() => _signingOpen = true)
+          : null,
+      signing: _signingOpen && _signing != null
+          ? SessionSigningSheet(
+              step: _signing!,
+              attestation: _attestation,
+              isBusy: _signingBusy,
+              failed: _signingFailed,
+              onAcknowledge: _acknowledge,
+              onClose: () => setState(() => _signingOpen = false),
+            )
+          : null,
       onOpenChat: widget.ticket == null
           ? null
           : () => setState(() {

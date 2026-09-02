@@ -2700,6 +2700,33 @@
   "vidChatFailed": "That message didn't send. Check your connection and try again — nothing you typed has been lost.",
   "@vidChatFailed": { "description": "VID-2 / SF-26 — a failed send keeps the text in the field, and says so. Losing a sentence a client typed during a notarisation is worse than the failure itself." },
 
+  "vidSignNow": "Sign now",
+  "@vidSignNow": { "description": "VID-2 — opens signing when the notary has started it. Present tense and immediate, because it appears only while the notary is waiting for this signature (WN-209)." },
+
+  "vidSignTitle": "Sign this document",
+  "@vidSignTitle": { "description": "VID-2 — the signing sheet's heading." },
+
+  "vidSignAcknowledgeConfirm": "I acknowledge this",
+  "@vidSignAcknowledgeConfirm": { "description": "VID-2 — records the acknowledgement. The statement itself is fetched from the server, never composed in the app: it is the record of intent in a notarial act and its wording belongs to whoever is accountable for the act." },
+
+  "vidSignAcknowledgeMissing": "We couldn't load the statement you need to acknowledge. Get in touch — your notary can continue this with you.",
+  "@vidSignAcknowledgeMissing": { "description": "VID-2 / SF-26 — the server holds no wording for this act. Refuses rather than inventing one, and offers a person." },
+
+  "vidSignAcknowledging": "Recording your acknowledgement…",
+  "@vidSignAcknowledging": { "description": "VID-2 / SF-08 — why the acknowledge button is briefly unavailable. One acknowledgement, entered once, against a notarial act." },
+
+  "vidSignOpening": "Opening the signing page…",
+  "@vidSignOpening": { "description": "VID-2 — between the acknowledgement and the signing page appearing." },
+
+  "vidSignFailed": "We couldn't open the signing page. Your notary is still here — get in touch and they'll continue with you.",
+  "@vidSignFailed": { "description": "VID-2 / SF-26 — says the session is not lost, because a failure here mid-act reads as the whole notarisation collapsing." },
+
+  "vidSignClose": "Close signing",
+  "@vidSignClose": { "description": "VID-2 — dismisses the signing sheet and returns to the session, which is still running behind it." },
+
+  "vidSignNotReady": "Your notary hasn't started signing yet. They'll ask when the document is ready.",
+  "@vidSignNotReady": { "description": "VID-2 — why the action is not available yet. SF-08: a control that cannot act says why rather than being silently absent." },
+
   "vidSessionTitle": "Notary Session",
   "@vidSessionTitle": { "description": "VID-2 — the session header, verbatim from Annex A-2 screen 7." },
 
