@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
-import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
@@ -41,7 +41,20 @@ RecordingDisclosureRecorder recordingDisclosureRecorder(Ref ref) =>
 @Riverpod(keepAlive: true)
 SocketSessionEvents sessionEvents(Ref ref) {
   final SocketSessionEvents events = SocketSessionEvents(
-    readToken: ref.watch(secureStorageProvider).getSessionToken,
+    // **The same token the HTTP client uses** (`WN-207`).
+    //
+    // This read the *other* credential store — `SecureStorageService`'s session-token
+    // pair — which only `AuthRepository` writes, and nothing constructs that. Every real
+    // sign-in, Google included, writes `TokenStore`. So the socket read an empty string,
+    // threw
+    // `unauthorized` before its first log line, and `_start`'s catch swallowed it: the
+    // realtime channel never connected, and said nothing about it.
+    //
+    // HTTP kept working throughout, because it reads the store that is actually
+    // populated. Two sources of truth for one credential, and only one of them true —
+    // the same shape as `WN-206`'s two room ids and `WN-196`'s eight keychains.
+    readToken: () async =>
+        (await ref.read(tokenStoreProvider).read())?.accessToken,
   );
   ref.onDispose(events.dispose);
   return events;

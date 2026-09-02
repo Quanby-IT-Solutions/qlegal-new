@@ -9163,3 +9163,43 @@ call sites fails it.
 
 Proved by breaking it: dropping `sessionRoomId` from the ticket fails one test, and sending
 the LiveKit name to the server fails one.
+
+## WN-207 — The socket read a credential nothing writes
+
+Messages sent but never arrived live, in either direction. The device log settled it by
+saying **nothing at all**: `[session] connected to qlegal-apt-…` and not one `[socket]` line,
+from a build whose very first socket statement is a log.
+
+So the channel threw before reaching it. There is exactly one exit above that point:
+
+```dart
+final String? token = await _readToken();
+if (token == null || token.isEmpty) throw FailureMapper.of(FailureKind.unauthorized);
+```
+
+**The app has two credential stores, and the socket read the empty one.** `TokenStore` is
+what `createDio` attaches as the bearer and what every real sign-in writes, Google included.
+`SecureStorageService`'s session-token pair is written only by `AuthRepository` — which
+nothing in `lib/` constructs. The socket read that one, got null, threw, and `_start`'s catch
+swallowed the exception. HTTP worked the whole time because it reads the store that is
+actually populated, which is why this looked like a chat problem rather than an auth one.
+
+**Third instance of the same shape today.** `WN-196`: eight objects each holding their own
+keychain policy. `WN-206`: two room ids where the server wanted one of them. Now two token
+stores where only one is filled. Each time the duplicate was invisible until something read
+the wrong copy.
+
+**And the instrumentation is what found it.** `WN-207`'s diagnostics were committed as
+"no behaviour change" an hour earlier, purely to make the failure legible. The absence of a
+line I had just added is what located the throw — the silence was the evidence.
+
+**A test whose own comment defeated it.** The first version searched `lib/` for readers of
+the dead store; it failed on the comment beside the fix, which named the symbol. The comment
+is reworded and the test now records why it is a plain substring search: a check a comment
+can satisfy is a check a comment can defeat.
+
+Proved by breaking it: pointing the socket back at the empty store fails two tests.
+
+**Left alone:** `AuthRepository` still writes the dead store from two call sites. Deleting an
+unused class mid-session is churn I have not taken on, and nothing reads it now — the test
+holds that line.
