@@ -301,7 +301,7 @@ export {
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
-export type { SessionSignerRole } from "./modules/v1/shared/schemas.js"
+export type { SessionSignerRole, SessionSigningMode } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
