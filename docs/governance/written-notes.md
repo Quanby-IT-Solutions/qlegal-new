@@ -9373,3 +9373,38 @@ found in the first place.
 in an embedded web view is a provider question, and `initiate-signing` also requires the ENP
 to have **plotted the signature fields** first — a precondition on their side, not the
 client's.
+
+## WN-212 — The button was hidden by a field that is not in that response
+
+**Sign now** still did not appear. The gate was `_documentFileId != null`, and it was null.
+
+`GET /appointments/{id}` answers **`documentsCount: 1`** and no list of files. I read
+`bookingDocuments` — a field the *list* schema names — found nothing, and a silent catch
+turned that into "this session has nothing to sign". Verified against the running server with
+the client's own token: the appointment has one document row, the endpoint returns no array,
+and `/appointments/{id}/attachments` is where the `fileObjectId` lives. That is the endpoint
+the ENP's own panel reads.
+
+**The same mistake as `WN-210`, one field along.** There I picked a real endpoint on the
+wrong flow; here a real field from the wrong response. Both times the contract told me what
+exists *somewhere* and I did not ask what *this route returns*.
+
+**The catch was silent, which is why it cost two rounds.** A button that never appears, for a
+reason nothing records, is indistinguishable from a session with no document. It now logs
+`[signing] could not read the document: …` and still offers nothing (WN-089), but no longer
+quietly.
+
+**The ninth check that could not fail.** The first test for this grepped the source for
+`fileObjectId`. I changed the field the loop actually read, and the string was still present
+elsewhere in the file, so the test passed with the app broken. The lookup is now
+`firstFileObjectId`, a pure function a test drives with real rows — an appointment body, an
+attachment list, an empty id. Breaking the field it reads fails it. That is the same cure as
+`WN-204`'s `sortBySource`, and the second time this session that grepping a source file for a
+symbol has been shown to guard nothing.
+
+Proved by breaking it: pointing the lookup at `bookingDocuments` fails one test, where the
+grep version passed.
+
+**Still unproven**, and unchanged from `WN-211`: no signing link has been opened from this
+app, `initiate-signing` requires the ENP to have plotted the signature fields first, and
+whether DocOnChain renders inside an embedded web view is a question for the provider.

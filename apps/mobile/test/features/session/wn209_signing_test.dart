@@ -89,6 +89,64 @@ void main() {
     });
   });
 
+  group('where the document is', () {
+    test('the file id comes from /attachments, not the appointment body', () {
+      // `GET /appointments/{id}` answers documentsCount and no list. Looking for a
+      // `bookingDocuments` array — which the *list* schema names — found nothing, and a
+      // silent catch turned that into "no document", so the button never appeared
+      // (`WN-212`).
+      expect(
+        HttpIenSigningReader.attachmentsEndpoint('apt-1'),
+        endsWith('/appointments/apt-1/attachments'),
+      );
+      expect(
+        HttpIenSigningReader.endpoint('apt-1'),
+        endsWith('/appointments/apt-1'),
+      );
+    });
+
+    test('the file id is read from the attachment rows', () {
+      // **Exercised, not grepped.** The previous version searched the source for
+      // `fileObjectId`; changing the field the loop actually read left that string
+      // elsewhere in the file, so the test passed with the app broken (`WN-212`).
+      expect(
+        HttpIenSigningReader.firstFileObjectId(<Object?>[
+          <String, Object?>{'fileObjectId': 'file-1', 'documentName': 'Test'},
+          <String, Object?>{'fileObjectId': 'file-2'},
+        ]),
+        'file-1',
+      );
+    });
+
+    test('an appointment body is not an attachment list', () {
+      // `GET /appointments/{id}` answers documentsCount and no files. Reading it as a
+      // list is what produced "this session has no document".
+      expect(
+        HttpIenSigningReader.firstFileObjectId(<String, Object?>{
+          'documentsCount': 1,
+        }),
+        isNull,
+      );
+      expect(HttpIenSigningReader.firstFileObjectId(null), isNull);
+      expect(
+        HttpIenSigningReader.firstFileObjectId(<Object?>[
+          <String, Object?>{'fileObjectId': ''},
+        ]),
+        isNull,
+        reason: 'an empty id is not an id',
+      );
+    });
+
+    test('the failure is no longer silent', () {
+      final String route = File(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      ).readAsStringSync();
+      // A button that does not appear, for a reason nothing records, is the shape that
+      // cost two rounds here.
+      expect(route, contains('[signing] could not read the document'));
+    });
+  });
+
   group('what the app asks for', () {
     test('the endpoint is the one the ENP screen uses', () {
       // `WN-210`: reading a contract tells you what a route does, not whether it is the

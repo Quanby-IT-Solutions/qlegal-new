@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
@@ -418,9 +419,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           .read(ienSigningReaderProvider)
           .read(id);
       if (mounted) setState(() => _documentFileId = read.documentFileId);
-    } on Object {
-      // A session whose document could not be read offers no signing rather than a
-      // control that cannot work (WN-089).
+    } on Object catch (error) {
+      // **Says so** (`WN-212`). This catch was silent, so reading the wrong field looked
+      // exactly like a session with nothing to sign, and the button's absence had no
+      // explanation anywhere. A session whose document cannot be read still offers no
+      // signing — WN-089 — but it no longer does it quietly.
+      QDiagnostics.debugPrint('[signing] could not read the document: $error');
     }
   }
 
