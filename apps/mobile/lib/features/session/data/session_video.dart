@@ -1,0 +1,355 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:livekit_client/livekit_client.dart';
+
+import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+
+/// Who a video track belongs to, in the only terms this screen needs (`WN-192`).
+///
+/// **Not LiveKit's `Participant`.** The session screen should not import a vendor's object
+/// model to draw two rectangles; keeping the seam this narrow is what lets VID-2 be tested
+/// without a WebRTC stack, and what would let the provider be replaced without touching a
+/// screen the accessibility criteria are written against.
+class VideoParticipant {
+  const VideoParticipant({
+    required this.identity,
+    required this.name,
+    required this.isLocal,
+    required this.isSpeaking,
+    required this.hasVideo,
+    required this.isMuted,
+    this.track,
+  });
+
+  final String identity;
+  final String name;
+  final bool isLocal;
+  final bool isSpeaking;
+
+  /// Whether a camera track is published *and* enabled. A participant with the camera off
+  /// is present, and the screen draws them as present-without-video rather than dropping
+  /// them — a notary who turns their camera off has not left the room.
+  final bool hasVideo;
+
+  final bool isMuted;
+
+  /// The renderable track, absent when [hasVideo] is false.
+  final VideoTrack? track;
+}
+
+/// Everything the session screen knows about the call.
+class VideoRoomState {
+  const VideoRoomState({
+    this.phase = VideoPhase.idle,
+    this.participants = const <VideoParticipant>[],
+    this.isMicrophoneOn = true,
+    this.isCameraOn = true,
+    this.isSpeakerOn = true,
+  });
+
+  final VideoPhase phase;
+  final List<VideoParticipant> participants;
+  final bool isMicrophoneOn;
+  final bool isCameraOn;
+  final bool isSpeakerOn;
+
+  /// The other people in the room. A notarial session with nobody else in it is a user
+  /// waiting, which is a different screen from a session in progress.
+  List<VideoParticipant> get remotes =>
+      participants.where((VideoParticipant p) => !p.isLocal).toList();
+
+  VideoParticipant? get local {
+    for (final VideoParticipant p in participants) {
+      if (p.isLocal) return p;
+    }
+    return null;
+  }
+
+  VideoRoomState copyWith({
+    VideoPhase? phase,
+    List<VideoParticipant>? participants,
+    bool? isMicrophoneOn,
+    bool? isCameraOn,
+    bool? isSpeakerOn,
+  }) => VideoRoomState(
+    phase: phase ?? this.phase,
+    participants: participants ?? this.participants,
+    isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
+    isCameraOn: isCameraOn ?? this.isCameraOn,
+    isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+  );
+}
+
+/// Where the call has got to.
+///
+/// **`reconnecting` is its own phase, not a kind of connected.** A notarial act with a
+/// dropped leg is not a session in progress, and a screen that hides the difference lets a
+/// user carry on signing into a room nobody is receiving.
+enum VideoPhase {
+  idle,
+  connecting,
+  connected,
+  reconnecting,
+  disconnected,
+  failed,
+}
+
+/// The call, as VID-2 needs it (INT-04).
+abstract interface class SessionVideo {
+  /// Emits on every change: participants, tracks, speaking, phase.
+  Stream<VideoRoomState> get changes;
+
+  VideoRoomState get state;
+
+  /// Joins the room the ticket names. Completes once connected or failed.
+  Future<void> connect(JoinTicket ticket);
+
+  Future<void> setMicrophone({required bool on});
+  Future<void> setCamera({required bool on});
+  Future<void> setSpeaker({required bool on});
+
+  /// Swaps front and back cameras. A document held up to a phone is the reason.
+  Future<void> flipCamera();
+
+  Future<void> disconnect();
+}
+
+/// The shipped implementation, over LiveKit (`WN-192`).
+///
+/// **The token is never logged.** It is a capability — whoever holds it can enter a
+/// notarial session — and `JoinTicket.toString` already refuses to print it (SEC-03). The
+/// diagnostics here name the room and the phase and nothing else.
+class LiveKitSessionVideo implements SessionVideo {
+  LiveKitSessionVideo();
+
+  Room? _room;
+  EventsListener<RoomEvent>? _events;
+  final StreamController<VideoRoomState> _changes =
+      StreamController<VideoRoomState>.broadcast();
+
+  VideoRoomState _state = const VideoRoomState();
+
+  @override
+  Stream<VideoRoomState> get changes => _changes.stream;
+
+  @override
+  VideoRoomState get state => _state;
+
+  void _emit(VideoRoomState next) {
+    _state = next;
+    if (!_changes.isClosed) _changes.add(next);
+  }
+
+  @override
+  Future<void> connect(JoinTicket ticket) async {
+    _emit(_state.copyWith(phase: VideoPhase.connecting));
+    try {
+      final Room room = Room(
+        roomOptions: const RoomOptions(
+          // Adaptive streaming drops the resolution of tiles that are small or off-screen.
+          // On a phone on mobile data during a legal proceeding, that is the difference
+          // between a call that holds and one that stutters.
+          adaptiveStream: true,
+          dynacast: true,
+        ),
+      );
+      _room = room;
+
+      final EventsListener<RoomEvent> events = room.createListener();
+      _events = events;
+      // One handler for everything that changes who is on screen. Registering per-event
+      // handlers that each rebuild the same list is how two of them drift apart.
+      events
+        ..on<ParticipantConnectedEvent>((_) => _refresh())
+        ..on<ParticipantDisconnectedEvent>((_) => _refresh())
+        ..on<TrackSubscribedEvent>((_) => _refresh())
+        ..on<TrackUnsubscribedEvent>((_) => _refresh())
+        ..on<TrackMutedEvent>((_) => _refresh())
+        ..on<TrackUnmutedEvent>((_) => _refresh())
+        ..on<LocalTrackPublishedEvent>((_) => _refresh())
+        ..on<LocalTrackUnpublishedEvent>((_) => _refresh())
+        ..on<ActiveSpeakersChangedEvent>((_) => _refresh())
+        ..on<RoomReconnectingEvent>(
+          (_) => _emit(_state.copyWith(phase: VideoPhase.reconnecting)),
+        )
+        ..on<RoomReconnectedEvent>((_) {
+          _emit(_state.copyWith(phase: VideoPhase.connected));
+          _refresh();
+        })
+        ..on<RoomDisconnectedEvent>(
+          (_) => _emit(_state.copyWith(phase: VideoPhase.disconnected)),
+        );
+
+      await room.connect(ticket.livekitUrl, ticket.token);
+      // Published after connecting rather than before, so a refused connection does not
+      // leave the camera light on for a room the user never entered.
+      await room.localParticipant?.setCameraEnabled(true);
+      await room.localParticipant?.setMicrophoneEnabled(true);
+
+      _emit(_state.copyWith(phase: VideoPhase.connected));
+      _refresh();
+      QDiagnostics.debugPrint('[session] connected to ${ticket.roomName}');
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] could not connect: $error');
+      _emit(_state.copyWith(phase: VideoPhase.failed));
+    }
+  }
+
+  void _refresh() {
+    final Room? room = _room;
+    if (room == null) return;
+    final List<VideoParticipant> people = <VideoParticipant>[
+      if (room.localParticipant case final LocalParticipant me)
+        _describe(me, isLocal: true),
+      for (final RemoteParticipant other in room.remoteParticipants.values)
+        _describe(other, isLocal: false),
+    ];
+    _emit(_state.copyWith(participants: people));
+  }
+
+  static VideoParticipant _describe(Participant p, {required bool isLocal}) {
+    VideoTrack? video;
+    for (final TrackPublication<Track> pub in p.videoTrackPublications) {
+      if (pub.subscribed && !pub.muted && pub.track is VideoTrack) {
+        video = pub.track as VideoTrack?;
+        break;
+      }
+    }
+    final bool muted =
+        p.audioTrackPublications.isEmpty ||
+        p.audioTrackPublications.every(
+          (TrackPublication<Track> pub) => pub.muted,
+        );
+    return VideoParticipant(
+      identity: p.identity,
+      // The server puts the person's name on the token, so this is what the notary and the
+      // client have actually agreed to be called — never an id.
+      name: p.name.isNotEmpty ? p.name : p.identity,
+      isLocal: isLocal,
+      isSpeaking: p.isSpeaking,
+      hasVideo: video != null,
+      isMuted: muted,
+      track: video,
+    );
+  }
+
+  @override
+  Future<void> setMicrophone({required bool on}) async {
+    await _room?.localParticipant?.setMicrophoneEnabled(on);
+    _emit(_state.copyWith(isMicrophoneOn: on));
+    _refresh();
+  }
+
+  @override
+  Future<void> setCamera({required bool on}) async {
+    await _room?.localParticipant?.setCameraEnabled(on);
+    _emit(_state.copyWith(isCameraOn: on));
+    _refresh();
+  }
+
+  @override
+  Future<void> setSpeaker({required bool on}) async {
+    // Loudspeaker rather than earpiece. A notarial session is two people talking while
+    // looking at a screen, which is a speakerphone call, not a phone held to an ear.
+    await AudioManager.instance.setSpeakerOutputPreferred(on);
+    _emit(_state.copyWith(isSpeakerOn: on));
+  }
+
+  @override
+  Future<void> flipCamera() async {
+    final LocalParticipant? me = _room?.localParticipant;
+    if (me == null) return;
+    for (final TrackPublication<Track> pub in me.videoTrackPublications) {
+      final Track? track = pub.track;
+      if (track is LocalVideoTrack) {
+        final List<MediaDevice> cameras = await Hardware.instance.videoInputs();
+        if (cameras.length < 2) return;
+        final MediaDevice current = cameras.firstWhere(
+          (MediaDevice d) => d.deviceId == track.currentOptions.deviceId,
+          orElse: () => cameras.first,
+        );
+        final MediaDevice next = cameras.firstWhere(
+          (MediaDevice d) => d.deviceId != current.deviceId,
+          orElse: () => current,
+        );
+        await track.switchCamera(next.deviceId);
+        _refresh();
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> disconnect() async {
+    // Order matters: stop listening before tearing the room down, or a disconnect event
+    // arrives at a handler reading a room that is already gone.
+    await _events?.dispose();
+    _events = null;
+    await _room?.disconnect();
+    await _room?.dispose();
+    _room = null;
+    _emit(_state.copyWith(phase: VideoPhase.disconnected));
+  }
+}
+
+/// Used where a call must not be attempted.
+///
+/// Reports `failed` rather than throwing, so the screen draws its own unavailable state —
+/// the one that offers a person — instead of an error the user cannot act on.
+class UnavailableSessionVideo implements SessionVideo {
+  UnavailableSessionVideo();
+
+  final StreamController<VideoRoomState> _changes =
+      StreamController<VideoRoomState>.broadcast();
+
+  @override
+  Stream<VideoRoomState> get changes => _changes.stream;
+
+  @override
+  VideoRoomState get state => const VideoRoomState(phase: VideoPhase.failed);
+
+  @override
+  Future<void> connect(JoinTicket ticket) async {
+    if (!_changes.isClosed) _changes.add(state);
+  }
+
+  @override
+  Future<void> setMicrophone({required bool on}) async {}
+  @override
+  Future<void> setCamera({required bool on}) async {}
+  @override
+  Future<void> setSpeaker({required bool on}) async {}
+  @override
+  Future<void> flipCamera() async {}
+  @override
+  Future<void> disconnect() async {}
+}
+
+/// Renders one participant's video, or nothing when they have no track.
+///
+/// A thin wrapper so VID-2's screen never imports the SDK directly — the same reason
+/// [VideoParticipant] exists.
+class ParticipantVideo extends StatelessWidget {
+  const ParticipantVideo({super.key, required this.participant, this.mirror});
+
+  final VideoParticipant participant;
+
+  /// Defaults to mirroring the local view only. Seeing yourself un-mirrored is disorienting;
+  /// seeing the notary mirrored would flip any document they hold up.
+  final bool? mirror;
+
+  @override
+  Widget build(BuildContext context) {
+    final VideoTrack? track = participant.track;
+    if (track == null) return const SizedBox.shrink();
+    return VideoTrackRenderer(
+      track,
+      fit: VideoViewFit.cover,
+      mirrorMode: (mirror ?? participant.isLocal)
+          ? VideoViewMirrorMode.mirror
+          : VideoViewMirrorMode.off,
+    );
+  }
+}

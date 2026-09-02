@@ -2461,12 +2461,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get vidSessionUnavailableTitle =>
-      'We can\'t run the session in the app yet';
+  String get vidSessionUnavailableTitle => 'We couldn\'t start this session';
 
   @override
   String get vidSessionUnavailableBody =>
-      'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.';
+      'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
   String get notCentreTitle => 'Notifications';
@@ -5738,11 +5737,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidSessionUnavailableTitle =>
-      '«Ŵé çáñ\'ţ řûñ ţĥé šéššîôñ îñ ţĥé ápp ÿéţ ng ang mga sa ay»';
+      '«Ŵé çôûļðñ\'ţ šţářţ ţĥîš šéššîôñ ng ang mga sa»';
 
   @override
   String get vidSessionUnavailableBody =>
-      '«Ĵôîñîñğ á ļîvé šéššîôñ fřôm ţĥé ápp îšñ\'ţ fîñîšĥéð ÿéţ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ářřáñğé îţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+      '«Ţĥé vîðéô ŵôûļðñ\'ţ ôpéñ. Ğô báçķ ţô ÿôûř ðôçûméñţ áñð ĵôîñ áğáîñ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get notCentreTitle => '«Ñôţîfîçáţîôñš ng ang»';

@@ -98,6 +98,14 @@
 	<!-- FR-AU-06 — optional biometric unlock. Shown verbatim in the Face ID prompt. -->
 	<key>NSFaceIDUsageDescription</key>
 	<string>QLegal uses Face ID to unlock the app, so you do not have to type your password each time.</string>
+	<!-- WN-192 — a notarial session must survive the user glancing at another app.
+	     Without this the WebRTC connection is torn down on backgrounding and the notary
+	     sees the client drop out mid-act. `voip` is deliberately absent: this is not a
+	     PushKit app, and claiming it would fail review. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
 	<key>UISupportedInterfaceOrientations</key>

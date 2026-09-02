@@ -1,0 +1,314 @@
+import 'dart:io' as io;
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/services/api/api_client.dart';
+
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/session_video.dart';
+import 'package:mobile/features/session/domain/session_state.dart';
+
+/// `WN-192` — Join opens a room.
+///
+/// **The eighth "built and joined to nothing" of this session.** The lobby, the gate, the
+/// token minting and VID-2's whole screen each existed and each passed their own tests;
+/// `livekit_client` was not a dependency, nothing pushed `AppRoutes.sessionLive`, and the
+/// mic and camera buttons flipped booleans against no media. Tapping Join did nothing.
+void main() {
+  const JoinTicket ticket = JoinTicket(
+    token: 'jwt',
+    livekitUrl: 'wss://livekit.example',
+    roomName: 'qlegal-apt-1',
+    displayName: 'Client',
+  );
+
+  group('WN192-T01 — the lobby hands the session a ticket', () {
+    test('Join navigates, rather than awaiting a token and stopping', () {
+      final String lobby = _read(
+        'lib/features/session/presentation/screens/session_lobby_route.dart',
+      );
+      expect(
+        lobby,
+        contains('AppRoutes.sessionLive'),
+        reason:
+            'the token was minted and dropped: _join awaited issueJoinToken, said '
+            '"VID-2 owns the session itself", and nothing opened VID-2',
+      );
+      expect(lobby, contains('extra: ticket'));
+    });
+
+    test('the router passes the ticket on', () {
+      final String router = _read('lib/core/navigation/app_router.dart');
+      // **Asserts the value, not the keyword.** The first version of this checked for
+      // `ticket:`, which `ticket: null` satisfies — replacing the extraction with null
+      // broke the app and failed nothing. A check that cannot fail is not a check.
+      expect(router, contains('ticket: ticket'));
+      expect(router, contains('roomName: ticket?.roomName'));
+      expect(
+        router,
+        contains('state.extra! as JoinTicket'),
+        reason:
+            'NotarialSessionRoute cannot mint its own token — that would be a '
+            'second door into the room with none of FR-VID-03 in front of it',
+      );
+    });
+
+    test('the token never rides in the URL (SEC-03)', () {
+      // A join token is a capability. URLs are logged, restored and shared.
+      expect(AppRoutes.sessionLive, isNot(contains(':')));
+      expect(ticket.toString(), isNot(contains('jwt')));
+    });
+  });
+
+  group('WN192-T05 — tapping Join actually opens the session', () {
+    testWidgets('the ticket reaches VID-2', (WidgetTester tester) async {
+      // Pumped rather than read: the source assertions above would still pass if the
+      // push were unreachable, and "unreachable but present" is exactly the shape of
+      // every one of the eight defects this pattern has produced.
+      JoinTicket? delivered;
+      final Dio dio = Dio()..httpClientAdapter = _JoinRoutes();
+      final GoRouter router = GoRouter(
+        initialLocation: '/lobby',
+        routes: <RouteBase>[
+          GoRoute(
+            path: '/lobby',
+            builder: (BuildContext context, GoRouterState state) =>
+                const SessionLobbyRoute(appointmentId: 'appt-1'),
+          ),
+          GoRoute(
+            path: AppRoutes.sessionLive,
+            builder: (BuildContext _, GoRouterState state) {
+              delivered = state.extra as JoinTicket?;
+              return const Scaffold(body: Text('session opened'));
+            },
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioProvider.overrideWithValue(dio),
+            mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
+            batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // FR-VID-02 — both confirmations come before Join, and neither is inferred from a
+      // check passing. A preview nobody looked at is not a confirmation.
+      for (final String label in <String>[
+        'Yes, I can see myself',
+        'Yes, I could hear it',
+      ]) {
+        final Finder button = find.text(label);
+        expect(button, findsOneWidget, reason: label);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      final Finder join = find.text('Join session');
+      expect(join, findsOneWidget, reason: 'the lobby must offer a way in');
+      await tester.ensureVisible(join);
+      await tester.pumpAndSettle();
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+
+      expect(
+        delivered?.roomName,
+        'qlegal-apt-1',
+        reason: 'Join minted a token and went nowhere',
+      );
+      expect(find.text('session opened'), findsOneWidget);
+    });
+  });
+
+  group('WN192-T06 — arriving without a ticket is not a session', () {
+    testWidgets('the screen refuses rather than drawing a dead call', (
+      WidgetTester tester,
+    ) async {
+      // A deep link or a restored route lands here with no `extra`. Drawing the live
+      // session over no room would show mute buttons for a call that does not exist.
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: AnalyticsScope(
+              service: AnalyticsService(
+                sink: RecordingAnalyticsSink(),
+                consent: AnalyticsConsent.unknown,
+                releaseTag: const ReleaseTag(
+                  version: '1.0.0',
+                  build: '1',
+                  environment: 'test',
+                ),
+              ),
+              child: const NotarialSessionRoute(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("We couldn't start this session"), findsOneWidget);
+    });
+  });
+
+  group('WN192-T02 — the room phase means what the screen draws', () {
+    test('connected with nobody else is waiting, not live', () {
+      // A client alone in the room has not started their notarisation, and telling them
+      // it is under way is how someone signs into a room nobody is receiving.
+      const VideoRoomState alone = VideoRoomState(
+        phase: VideoPhase.connected,
+        participants: <VideoParticipant>[
+          VideoParticipant(
+            identity: 'me',
+            name: 'Client',
+            isLocal: true,
+            isSpeaking: false,
+            hasVideo: true,
+            isMuted: false,
+          ),
+        ],
+      );
+      expect(alone.remotes, isEmpty);
+      expect(alone.local?.identity, 'me');
+    });
+
+    test('a participant with the camera off is still in the room', () {
+      // Dropping them from the list would tell the user the notary left.
+      const VideoParticipant dark = VideoParticipant(
+        identity: 'enp',
+        name: 'Atty. Vega',
+        isLocal: false,
+        isSpeaking: false,
+        hasVideo: false,
+        isMuted: false,
+      );
+      const VideoRoomState room = VideoRoomState(
+        phase: VideoPhase.connected,
+        participants: <VideoParticipant>[dark],
+      );
+      expect(room.remotes, hasLength(1));
+      expect(room.remotes.single.hasVideo, isFalse);
+    });
+
+    test('reconnecting is not connected', () {
+      // A notarial act with a dropped leg is not a session in progress.
+      expect(VideoPhase.reconnecting, isNot(VideoPhase.connected));
+      expect(
+        ConnectionPhase.reconnectingSelf,
+        isNot(ConnectionPhase.connected),
+      );
+    });
+  });
+
+  group('WN192-T03 — the controls act on the call', () {
+    test('a toggle asks the room, it does not flip a boolean', () {
+      final String route = _read(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      );
+      // The buttons drew themselves muted while the microphone stayed live — the worst
+      // direction for that to fail in, during a legal proceeding.
+      expect(route, contains('_videoRoom.setMicrophone'));
+      expect(route, contains('_videoRoom.setCamera'));
+      expect(route, contains('_videoRoom.setSpeaker'));
+    });
+
+    test('leaving the screen leaves the room', () {
+      final String route = _read(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      );
+      // A camera still publishing after the user walked out is a privacy failure.
+      expect(route, contains('_videoRoom.disconnect()'));
+    });
+  });
+
+  group('WN192-T04 — the unavailable seam refuses rather than pretends', () {
+    test('it reports failed, so the screen offers a person', () async {
+      final UnavailableSessionVideo video = UnavailableSessionVideo();
+      await video.connect(ticket);
+      expect(video.state.phase, VideoPhase.failed);
+      expect(video.state.participants, isEmpty);
+    });
+  });
+}
+
+String _read(String path) => io.File(path).readAsStringSync();
+
+class _JoinRoutes implements HttpClientAdapter {
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final String body = switch (options.path) {
+      final String p when p.endsWith('/sessions/liveness/status') =>
+        '{"isVerified":true,"verifiedAt":"2026-09-02T00:00:00Z","transactionId":"t"}',
+      final String p when p.endsWith('/sessions/lobby-check') =>
+        '{"kind":"ok",'
+            '"livekitRoomName":"qlegal-apt-1","displayName":"Client",'
+            '"participantRole":"client"}',
+      final String p when p.endsWith('/sessions/join-token') =>
+        '{"token":"jwt","livekitUrl":"wss://livekit.example",'
+            '"livekitRoomName":"qlegal-apt-1","sessionRoomId":"sr-1",'
+            '"participantRole":"client","displayName":"Client"}',
+      _ => '{}',
+    };
+    return ResponseBody.fromString(
+      body,
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+}
+
+class _AllPass implements MediaDeviceProbe {
+  const _AllPass();
+  @override
+  Future<CheckResult> camera() async =>
+      const CheckResult.passed(ReadinessCheck.camera);
+  @override
+  Future<CheckResult> microphone() async =>
+      const CheckResult.passed(ReadinessCheck.microphone);
+  @override
+  Future<bool> openSettings() async => true;
+}
+
+class _BatteryOk implements BatteryProbe {
+  const _BatteryOk();
+  @override
+  Future<CheckResult> level() async =>
+      const CheckResult.passed(ReadinessCheck.battery);
+}

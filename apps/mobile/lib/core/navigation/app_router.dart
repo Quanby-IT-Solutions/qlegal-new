@@ -27,6 +27,7 @@ import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
@@ -407,15 +408,30 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.sessionLive,
         name: AppRoutes.sessionLive,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          child: FeatureGate(
-            flag: FeatureFlag.sessions,
-            onGetHelp: () => context.go(AppRoutes.help),
-            child: const NotarialSessionRoute(),
-          ),
-        ),
+        pageBuilder: (context, state) {
+          // **Read once.** Two expressions that must agree is the shape that let a
+          // disabled button and its stated reason drift apart (`WN-184`); the room name
+          // is derived from the ticket rather than re-extracted beside it.
+          //
+          // Carried as `extra` rather than in the path because a join token is a
+          // capability, and a capability does not belong in a URL that gets logged,
+          // restored and shared (SEC-03).
+          final JoinTicket? ticket = state.extra is JoinTicket
+              ? state.extra! as JoinTicket
+              : null;
+          return QPage.hierarchical(
+            context,
+            state,
+            child: FeatureGate(
+              flag: FeatureFlag.sessions,
+              onGetHelp: () => context.go(AppRoutes.help),
+              child: NotarialSessionRoute(
+                ticket: ticket,
+                roomName: ticket?.roomName,
+              ),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.sessionLobby,

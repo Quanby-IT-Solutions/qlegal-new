@@ -469,13 +469,21 @@ void main() {
       );
     });
 
-    testWidgets('with no provider, it says so', (WidgetTester tester) async {
+    testWidgets('a session that could not start says so', (
+      WidgetTester tester,
+    ) async {
+      // The copy used to read "we can't run the session in the app yet", which was true
+      // while INT-04 was unwired and became a lie the moment it was (`WN-192`). The app
+      // can run a session now; this is one that did not start, and the difference matters
+      // because the old wording told the user not to bother trying again.
       await tester.pumpWidget(session(isAvailable: false));
       await tester.pump();
 
+      expect(find.text("We couldn't start this session"), findsOneWidget);
       expect(
-        find.text("We can't run the session in the app yet"),
+        find.textContaining('join again'),
         findsOneWidget,
+        reason: 'a failed connection is usually worth one more try',
       );
       expect(find.text('End'), findsNothing);
     });

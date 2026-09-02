@@ -8551,3 +8551,65 @@ reachable on this machine; confirming it end to end needs a person.
 page, not back into the app: the user finishes in the browser and switches back by hand,
 which is why resuming is the signal this screen waits on. A real deep link needs a URL scheme
 registered on both platforms and a redirect target DevOps controls.
+
+## WN-192 — Join minted a token and went nowhere
+
+The user tapped Join session and nothing happened. Not an error, not a wrong screen —
+nothing.
+
+`_join` awaited `issueJoinToken`, got a complete ticket back — `token`, `livekitUrl`,
+`livekitRoomName`, `meetingEndsAt` — and dropped it. The next line was a comment: *"VID-2
+owns the session itself."* Nothing anywhere in `lib/` pushed `AppRoutes.sessionLive`.
+`livekit_client` was not a dependency (control-grepped: `url_launcher` 1 match, `livekit` 0).
+VID-2's screen existed in full, and its mic, camera and speaker buttons flipped booleans
+against no media at all.
+
+**This is the eighth time this session.** Lobby, gate, token minting, session screen: four
+parts, each built, each unit-tested, each passing, joined to nothing. `WN-170` counted six
+and `WN-190` and `WN-191` are seven. The shape never varies — every piece is correct in
+isolation and no test owns the seam between them.
+
+**What was built.** `livekit_client` 2.11, behind a `SessionVideo` interface narrow enough
+that VID-2 never imports the vendor's object model to draw two rectangles. Join now pushes
+the session with the ticket as `extra` — never in the path, because a join token is a
+capability and URLs get logged, restored and shared (SEC-03). The room's phase maps onto the
+one the screen already draws, and `connected with nobody else` is `waitingForNotary` rather
+than a blank tile: a client alone in the room has not started their notarisation.
+`UIBackgroundModes: [audio]` was added, without which iOS tears the call down the moment the
+user glances at another app — the notary sees them drop out mid-act. `voip` is deliberately
+absent: this is not a PushKit app and claiming it fails review.
+
+**Three defects the new tests found on the way in.**
+
+*`dispose` used `ref`.* Riverpod asserts on it, so the wake lock stayed held, the socket
+stayed open, and — once the screen had a real call — **the camera kept publishing after the
+user left a notarial session.** A privacy failure, not a tidiness one. The three providers
+are now captured while the widget is mounted. This bug pre-dated the video work and surfaced
+only when the route first got a test that unmounts it.
+
+*The wake lock gated the join.* `_start` awaited it first; on a platform where that call does
+not return, the room was never joined at all. A screen that dims is a nuisance; an
+appointment that cannot be entered is a lost appointment. FR-VID-08 is not a precondition of
+FR-VID-04.
+
+*The unavailable copy had become a lie.* "We can't run the session in the app yet" was true
+this morning. It now reads "We couldn't start this session" and names the retry, because the
+old wording told a user with a dropped connection not to bother trying again.
+
+**A test of mine could not fail, and I caught it by breaking the code.** `expect(router,
+contains('ticket:'))` is satisfied by `ticket: null` — I replaced the extraction with null,
+the app broke, and nothing went red. The router now reads the ticket once into a variable
+(two expressions that must agree is `WN-184` again) and the test asserts `ticket: ticket`.
+
+**Two gates were scanning build output.** `flutter build ios` vendors each Swift Package's
+full checkout under `build/*/SourcePackages`, and livekit_client ships a complete Dart example
+app — so `fmt:check` and the NFR-REL-03 analyzer gate started failing on 16 errors in code
+this repository does not own, write or ship. `analysis_options.yaml` now excludes `build/**`
+and the format check runs on `lib test integration_test`. Both narrowed gates were re-proved
+against a deliberately broken file before being trusted.
+
+**What I could not prove.** A two-party call needs two parties. Every branch either side is
+tested — the ticket reaching the screen, the phase mapping, the toggles reaching the room,
+the teardown — and `WebRTC.framework` is in the installed bundle with `UIBackgroundModes`
+present. Whether audio and video actually flow between a client on the phone and an ENP on
+web is a thing only a real session answers.

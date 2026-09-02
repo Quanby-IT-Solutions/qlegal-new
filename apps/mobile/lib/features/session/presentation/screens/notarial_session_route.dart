@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +11,9 @@ import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
+import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
+import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 
@@ -40,6 +44,17 @@ SocketSessionEvents sessionEvents(Ref ref) {
   return events;
 }
 
+/// The call itself (INT-04, `WN-192`).
+///
+/// **`keepAlive` on purpose.** The room outlives a rebuild of the screen; recreating it
+/// would drop the notary mid-sentence every time the widget tree changed.
+@Riverpod(keepAlive: true)
+SessionVideo sessionVideo(Ref ref) {
+  final SessionVideo video = LiveKitSessionVideo();
+  ref.onDispose(video.disconnect);
+  return video;
+}
+
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
 SessionRuntime sessionRuntime(Ref ref) =>
@@ -47,10 +62,23 @@ SessionRuntime sessionRuntime(Ref ref) =>
 
 /// VID-2's route — the live session (FR-VID-04..10).
 class NotarialSessionRoute extends ConsumerStatefulWidget {
-  const NotarialSessionRoute({super.key, this.roomName, this.notaryName});
+  const NotarialSessionRoute({
+    super.key,
+    this.roomName,
+    this.notaryName,
+    this.ticket,
+  });
 
   final String? roomName;
   final String? notaryName;
+
+  /// What the lobby was given for this room (`WN-192`).
+  ///
+  /// **Passed in rather than fetched here.** `issueJoinToken` refuses for an appointment
+  /// whose lobby check it has not seen pass, and that ordering is the whole of FR-VID-03.
+  /// A screen that could mint its own token would be a second door into the same room with
+  /// none of the checks in front of it.
+  final JoinTicket? ticket;
 
   @override
   ConsumerState<NotarialSessionRoute> createState() =>
@@ -61,16 +89,44 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   NotarialSessionState _state = const NotarialSessionState();
   bool _available = true;
 
+  /// The three things `dispose` must release, captured while the widget is still mounted.
+  ///
+  /// **`ref` is unsafe in `dispose`** — Riverpod asserts on it, because a `Ref` is backed by
+  /// a `BuildContext` that is already deactivated by then. `dispose` here read three
+  /// providers and threw on all of them, so the wake lock stayed held, the socket stayed
+  /// open and — once this screen had a real call — **the camera kept publishing after the
+  /// user left a notarial session** (`WN-192`, SEC-03). It surfaced only when the route
+  /// first got a test that unmounts it.
+  late final WakeLock _wakeLock = ref.read(wakeLockProvider);
+  late final SocketSessionEvents _events = ref.read(sessionEventsProvider);
+  late final SessionVideo _videoRoom = ref.read(sessionVideoProvider);
+
   @override
   void initState() {
     super.initState();
+    // Touched here so the `late` fields resolve while the element is alive, rather than
+    // on first use — which for two of them would be inside `dispose`.
+    _wakeLock;
+    _events;
+    _videoRoom;
     _start();
   }
 
+  /// Stops listening to the room when the screen goes.
+  StreamSubscription<VideoRoomState>? _video;
+
   Future<void> _start() async {
-    // Acquired before anything else and released in `dispose`, so the pairing survives
-    // every path out of this screen — including the ones that throw.
-    await ref.read(wakeLockProvider).acquire();
+    // **Started, not awaited** (`WN-192`). Released in `dispose`, so the pairing still
+    // survives every path out of this screen. Awaiting it put a comfort in front of the
+    // point: a platform whose wake-lock call never returns held `_start` open and the room
+    // was never joined at all. A screen that dims is a nuisance; an appointment that
+    // cannot be entered is a lost appointment, and FR-VID-08 is not a precondition of
+    // FR-VID-04.
+    unawaited(_acquireWakeLock());
+
+    // The call is joined before the server is asked anything, because it is the thing the
+    // user came for and every other read here is commentary on it.
+    await _joinRoom();
 
     final String? room = widget.roomName;
     if (room == null) return;
@@ -81,13 +137,73 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     await _readState();
 
     try {
-      await ref.read(sessionEventsProvider).connect(room);
+      await _events.connect(room);
     } on Object {
       // INT-05's socket is not wired yet. The screen says so and offers a human rather
       // than showing a live session that is not live.
       if (mounted) setState(() => _available = false);
     }
   }
+
+  Future<void> _acquireWakeLock() async {
+    try {
+      await _wakeLock.acquire();
+    } on Object {
+      // Nothing to tell the user, and nothing to stop.
+    }
+  }
+
+  /// Connects to the room and follows it (`WN-192`).
+  ///
+  /// **This is what "nothing happens" was.** The lobby minted a token, `_join` awaited it,
+  /// and no code anywhere opened a room or navigated to this screen: `livekit_client` was
+  /// not a dependency, and nothing in `lib/` pushed `AppRoutes.sessionLive`. Every part of
+  /// the call existed except the call.
+  Future<void> _joinRoom() async {
+    final JoinTicket? ticket = widget.ticket;
+    if (ticket == null) {
+      // Arrived without a ticket — a deep link, or a restored route. The screen says the
+      // session is unavailable and offers the lobby, which is where a ticket comes from.
+      if (mounted) setState(() => _available = false);
+      return;
+    }
+
+    _video = _videoRoom.changes.listen(_onRoomChanged);
+    await _videoRoom.connect(ticket);
+    if (mounted) _onRoomChanged(_videoRoom.state);
+  }
+
+  /// Maps the room's phase onto the one VID-2's screen already draws.
+  ///
+  /// **`failed` is not `ended`.** A session that could not be joined has not concluded, and
+  /// telling a user their notarisation is over when the network dropped would send them
+  /// away from an appointment that is still waiting for them (FR-VID-04).
+  void _onRoomChanged(VideoRoomState room) {
+    if (!mounted) return;
+    setState(() {
+      _available = room.phase != VideoPhase.failed;
+      _state = _state.copyWith(
+        phase: switch (room.phase) {
+          VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
+          VideoPhase.disconnected => ConnectionPhase.ended,
+          // Connected with nobody else in the room is the notary not here yet — which is
+          // exactly what `waitingForNotary` says, and not an error.
+          VideoPhase.connected when room.remotes.isEmpty =>
+            ConnectionPhase.waitingForNotary,
+          VideoPhase.connected => ConnectionPhase.connected,
+          VideoPhase.idle ||
+          VideoPhase.connecting ||
+          VideoPhase.failed => _state.phase,
+        },
+        isMicrophoneOn: room.isMicrophoneOn,
+        isCameraOn: room.isCameraOn,
+        isSpeakerOn: room.isSpeakerOn,
+      );
+      _room = room;
+    });
+  }
+
+  VideoRoomState _room = const VideoRoomState();
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
@@ -113,25 +229,34 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   void dispose() {
     // Not awaited: `dispose` cannot be async, and a lock left held is worse than one
     // released a frame late.
-    ref.read(wakeLockProvider).release();
-    ref.read(sessionEventsProvider).disconnect();
+    unawaited(_video?.cancel());
+    _wakeLock.release();
+    _events.disconnect();
+    // **The room is left too.** A camera still publishing after the user walked out of a
+    // notarial session is a privacy failure, not a tidiness one (SEC-03).
+    unawaited(_videoRoom.disconnect());
     super.dispose();
   }
 
-  void _toggle(SessionControl control) => setState(
-    () => _state = switch (control) {
-      SessionControl.microphone => _state.copyWith(
-        isMicrophoneOn: !_state.isMicrophoneOn,
-      ),
-      SessionControl.camera => _state.copyWith(isCameraOn: !_state.isCameraOn),
-      SessionControl.speaker => _state.copyWith(
-        isSpeakerOn: !_state.isSpeakerOn,
-      ),
+  /// Turns a control into a real change to the published tracks (`WN-192`).
+  ///
+  /// **These used to flip booleans against no media.** The buttons drew themselves muted
+  /// and the microphone stayed live — the worst possible direction for that bug to fail in,
+  /// during a legal proceeding.
+  void _toggle(SessionControl control) {
+    switch (control) {
+      case SessionControl.microphone:
+        unawaited(_videoRoom.setMicrophone(on: !_state.isMicrophoneOn));
+      case SessionControl.camera:
+        unawaited(_videoRoom.setCamera(on: !_state.isCameraOn));
+      case SessionControl.speaker:
+        unawaited(_videoRoom.setSpeaker(on: !_state.isSpeakerOn));
       // Neither of these toggles anything; they are handled by the screen's own
       // callbacks, and reaching here would be a bug rather than a state change.
-      SessionControl.help || SessionControl.leave => _state,
-    },
-  );
+      case SessionControl.help || SessionControl.leave:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -144,6 +269,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       onLeave: () => context.go(AppRoutes.home),
       onRejoin: () => context.go(AppRoutes.sessionLobby),
       onDone: () => context.go(AppRoutes.documents),
+      // The notary's tile. Null while nobody else is in the room, which is the state the
+      // screen already draws as waiting rather than as a blank rectangle.
+      video: _room.remotes.isEmpty
+          ? null
+          : ParticipantVideo(participant: _room.remotes.first),
+      selfView: _room.local?.hasVideo == true
+          ? ParticipantVideo(participant: _room.local!)
+          : null,
     ),
   );
 }

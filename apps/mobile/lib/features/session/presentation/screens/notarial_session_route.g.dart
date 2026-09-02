@@ -178,6 +178,61 @@ final class SessionEventsProvider
 
 String _$sessionEventsHash() => r'5453d93d981c17c16c0c19aaf3f520213a122fd3';
 
+/// The call itself (INT-04, `WN-192`).
+///
+/// **`keepAlive` on purpose.** The room outlives a rebuild of the screen; recreating it
+/// would drop the notary mid-sentence every time the widget tree changed.
+
+@ProviderFor(sessionVideo)
+const sessionVideoProvider = SessionVideoProvider._();
+
+/// The call itself (INT-04, `WN-192`).
+///
+/// **`keepAlive` on purpose.** The room outlives a rebuild of the screen; recreating it
+/// would drop the notary mid-sentence every time the widget tree changed.
+
+final class SessionVideoProvider
+    extends $FunctionalProvider<SessionVideo, SessionVideo, SessionVideo>
+    with $Provider<SessionVideo> {
+  /// The call itself (INT-04, `WN-192`).
+  ///
+  /// **`keepAlive` on purpose.** The room outlives a rebuild of the screen; recreating it
+  /// would drop the notary mid-sentence every time the widget tree changed.
+  const SessionVideoProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionVideoProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionVideoHash();
+
+  @$internal
+  @override
+  $ProviderElement<SessionVideo> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  SessionVideo create(Ref ref) {
+    return sessionVideo(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SessionVideo value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SessionVideo>(value),
+    );
+  }
+}
+
+String _$sessionVideoHash() => r'8cdded33ea6f611ae78b191e6bd5391e9fde0745';
+
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 
 @ProviderFor(sessionRuntime)

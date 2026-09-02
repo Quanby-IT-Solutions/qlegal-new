@@ -328,8 +328,15 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
 
     try {
-      await ref.read(sessionJoinClientProvider).issueJoinToken(id);
-      // VID-2 owns the session itself.
+      final JoinTicket ticket = await ref
+          .read(sessionJoinClientProvider)
+          .issueJoinToken(id);
+      if (!mounted) return;
+      // **The step that was missing** (`WN-192`). The token was minted and then dropped on
+      // the floor: `_join` awaited it, said "VID-2 owns the session itself", and no code
+      // anywhere opened VID-2. Tapping Join did nothing at all, which is the one outcome a
+      // control must never have (WN-089).
+      context.push(AppRoutes.sessionLive, extra: ticket);
     } on Object {
       // INT-04 is not wired. The lobby says so and offers a human, rather than showing
       // an error the user cannot act on.

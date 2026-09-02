@@ -4284,16 +4284,16 @@ abstract class AppL10n {
   /// **'This usually takes {window}.'**
   String vidEndedWhen(String window);
 
-  /// VID-2 / INT-04, INT-05 — the media and realtime providers are not wired. Says the app cannot.
+  /// VID-2 — the session could not be opened. The old wording said running a session in the app was not finished yet, which stopped being true when INT-04 was wired (WN-192): the app can run a session, and this is one that did not start.
   ///
   /// In en, this message translates to:
-  /// **'We can\'t run the session in the app yet'**
+  /// **'We couldn\'t start this session'**
   String get vidSessionUnavailableTitle;
 
-  /// VID-2 / SF-26 — a human is the forward path.
+  /// VID-2 / SF-26 — names the retry first and a person second, because a failed connection is usually worth one more try. Never blames the user's device.
   ///
   /// In en, this message translates to:
-  /// **'Joining a live session from the app isn\'t finished yet. Get in touch and we\'ll arrange it with you.'**
+  /// **'The video wouldn\'t open. Go back to your document and join again — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidSessionUnavailableBody;
 
   /// NOT-1 — the notification centre heading, verbatim from Annex A-2 screen 11.
