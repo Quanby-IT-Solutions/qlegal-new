@@ -21,6 +21,7 @@ class VideoParticipant {
     required this.hasVideo,
     required this.isMuted,
     this.track,
+    this.screenShare,
   });
 
   final String identity;
@@ -35,8 +36,19 @@ class VideoParticipant {
 
   final bool isMuted;
 
-  /// The renderable track, absent when [hasVideo] is false.
+  /// This participant's **camera**, absent when [hasVideo] is false.
   final VideoTrack? track;
+
+  /// This participant's **shared screen**, when they are sharing one (`WN-204`).
+  ///
+  /// **Kept apart from the camera, because they are not interchangeable.** The notary
+  /// sharing their screen is how the client is shown the document they are about to sign —
+  /// the web client treats it as a requirement of a remote notarisation, not a nicety.
+  /// Reading whichever video track happened to be published first, as this did, could put
+  /// the notary's face on screen while the document went unseen.
+  final VideoTrack? screenShare;
+
+  bool get isSharingScreen => screenShare != null;
 }
 
 /// Everything the session screen knows about the call.
@@ -80,6 +92,14 @@ class VideoRoomState {
   /// both the session still runs, and the camera control must say so rather than offering
   /// a tap that fails silently every time (WN-089, SF-08).
   final bool hasCamera;
+
+  /// Whoever is sharing a screen, if anyone (`WN-204`).
+  VideoParticipant? get sharingScreen {
+    for (final VideoParticipant p in participants) {
+      if (p.isSharingScreen) return p;
+    }
+    return null;
+  }
 
   /// The other people in the room. A notarial session with nobody else in it is a user
   /// waiting, which is a different screen from a session in progress.
@@ -268,6 +288,36 @@ class LiveKitSessionVideo implements SessionVideo {
     }
   }
 
+  /// Splits published video tracks into the camera and the shared screen (`WN-204`).
+  ///
+  /// **Generic, and therefore actually testable.** The first version of this lived inline
+  /// and the test that guarded it asserted only that `TrackSource.screenShareVideo` was
+  /// *mentioned* — so routing a shared screen into the camera slot broke the app and
+  /// failed nothing. A rule worth having is a rule something can exercise with real
+  /// values.
+  ///
+  /// An unlabelled video track is treated as a camera rather than dropped: showing it
+  /// somewhere beats showing the user nothing.
+  @visibleForTesting
+  static ({T? camera, T? screen}) sortBySource<T>(
+    Iterable<({TrackSource source, T track})> published,
+  ) {
+    T? camera;
+    T? screen;
+    for (final ({TrackSource source, T track}) pub in published) {
+      switch (pub.source) {
+        case TrackSource.screenShareVideo:
+          screen ??= pub.track;
+        case TrackSource.camera:
+        case TrackSource.unknown:
+        case TrackSource.microphone:
+        case TrackSource.screenShareAudio:
+          camera ??= pub.track;
+      }
+    }
+    return (camera: camera, screen: screen);
+  }
+
   void _refresh() {
     final Room? room = _room;
     if (room == null) return;
@@ -289,13 +339,20 @@ class LiveKitSessionVideo implements SessionVideo {
   }
 
   static VideoParticipant _describe(Participant p, {required bool isLocal}) {
-    VideoTrack? video;
-    for (final TrackPublication<Track> pub in p.videoTrackPublications) {
-      if (pub.subscribed && !pub.muted && pub.track is VideoTrack) {
-        video = pub.track as VideoTrack?;
-        break;
-      }
-    }
+    VideoTrack? camera;
+    VideoTrack? screen;
+    // **Sorted by source, not by order** (`WN-204`). `videoTrackPublications` has no
+    // defined ordering between a camera and a shared screen, so taking the first match
+    // decided which one the client saw by luck.
+    final ({VideoTrack? camera, VideoTrack? screen}) sorted =
+        sortBySource(<({TrackSource source, VideoTrack track})>[
+          for (final TrackPublication<Track> pub in p.videoTrackPublications)
+            if (pub.subscribed && !pub.muted && pub.track is VideoTrack)
+              (source: pub.source, track: pub.track! as VideoTrack),
+        ]);
+    camera = sorted.camera;
+    screen = sorted.screen;
+    final VideoTrack? video = camera;
     final bool muted =
         p.audioTrackPublications.isEmpty ||
         p.audioTrackPublications.every(
@@ -308,9 +365,10 @@ class LiveKitSessionVideo implements SessionVideo {
       name: p.name.isNotEmpty ? p.name : p.identity,
       isLocal: isLocal,
       isSpeaking: p.isSpeaking,
-      hasVideo: video != null,
+      hasVideo: video != null || screen != null,
       isMuted: muted,
       track: video,
+      screenShare: screen,
     );
   }
 
@@ -424,9 +482,17 @@ class UnavailableSessionVideo implements SessionVideo {
 /// A thin wrapper so VID-2's screen never imports the SDK directly — the same reason
 /// [VideoParticipant] exists.
 class ParticipantVideo extends StatelessWidget {
-  const ParticipantVideo({super.key, required this.participant, this.mirror});
+  const ParticipantVideo({
+    super.key,
+    required this.participant,
+    this.mirror,
+    this.showScreenShare = false,
+  });
 
   final VideoParticipant participant;
+
+  /// Render their shared screen rather than their camera (`WN-204`).
+  final bool showScreenShare;
 
   /// Defaults to mirroring the local view only. Seeing yourself un-mirrored is disorienting;
   /// seeing the notary mirrored would flip any document they hold up.
@@ -434,12 +500,16 @@ class ParticipantVideo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final VideoTrack? track = participant.track;
+    final VideoTrack? track = showScreenShare
+        ? participant.screenShare
+        : participant.track;
     if (track == null) return const SizedBox.shrink();
     return VideoTrackRenderer(
       track,
-      fit: VideoViewFit.cover,
-      mirrorMode: (mirror ?? participant.isLocal)
+      // **A shared screen is `contain`, never `cover`.** Cropping a document to fill the
+      // frame can cut off the very clause the client is being asked to sign.
+      fit: showScreenShare ? VideoViewFit.contain : VideoViewFit.cover,
+      mirrorMode: (!showScreenShare && (mirror ?? participant.isLocal))
           ? VideoViewMirrorMode.mirror
           : VideoViewMirrorMode.off,
     );

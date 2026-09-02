@@ -9025,3 +9025,44 @@ for a string nothing renders fails loudly, which is the one merciful kind of wro
 
 Proved by breaking it: wiring Help to an empty callback fails one test, ignoring the
 confirmation fails one, and making the confirm button inert fails one.
+
+## WN-204 — A shared screen and a camera were the same thing
+
+The user asked what happens when the notary shares their screen, and how to choose which
+view they see. The answer was worse than "not built": it was built wrong.
+
+`_describe` walked `videoTrackPublications`, took the **first** subscribed unmuted video
+track and stopped. It never read `pub.source`. LiveKit distinguishes `camera` from
+`screenShareVideo`; mobile treated them as interchangeable, and that list has no defined
+ordering between the two.
+
+**So which one the client saw was a coin toss** — and the web client's gate is titled *"LiveKit
+screen-share requirement for remote notarization meetings"*, meaning the notary sharing their
+screen is how a client is shown the document they are about to sign. A client could have been
+looking at their notary's face while signing a document they never saw. That is not a missing
+feature; it is the wrong thing on screen at the one moment that matters.
+
+**The shared screen takes the stage**, the moment it appears and every time it appears. The
+notary's camera moves to a tile beside the self-view, tapping the tile swaps them, and the
+tile carries a label saying what the tap will show — SF-28 forbids hiding an action behind an
+unannounced gesture. A caption states that the main view *is* a shared screen, because a
+document and a camera pointed at a desk look alike on a phone (SF-07).
+
+**Two details worth keeping.** A shared screen renders `contain`, never `cover`: cropping a
+document to fill a phone can cut off the clause being signed. And the swap preference resets
+when sharing stops, so a choice made minutes ago cannot silently suppress the next document.
+
+**A defect the test found in the tile itself.** `GestureDetector` defaults to
+`deferToChild`, so the parts of the tile the video does not paint — letterboxing around a
+shared screen, or the moment before the first frame — were dead to touch. On a target that
+small, that is most of the mis-taps. It is `HitTestBehavior.opaque` now.
+
+**The seventh check that could not fail, and the fix for the class.** My first test asserted
+that `TrackSource.screenShareVideo` was *mentioned* in the file. Routing a shared screen into
+the camera slot leaves it mentioned, so the app broke and nothing went red. The routing is now
+a generic `sortBySource` that a test drives with real values in both orders — grepping a
+source file for a symbol was never going to check a decision. That is the durable answer to
+six previous instances of the same thing.
+
+Proved by breaking it: routing a screen share to the camera slot fails two tests, never
+resetting the swap preference fails one, and dropping the caption fails one.

@@ -29,6 +29,10 @@ class NotarialSessionScreen extends StatelessWidget {
     this.selfView,
     this.hasCamera = true,
     this.hasMicrophone = true,
+    this.secondaryView,
+    this.onSwapView,
+    this.swapLabel,
+    this.isShowingScreenShare = false,
   });
 
   final NotarialSessionState state;
@@ -60,6 +64,19 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// Whether this device can send audio at all (`WN-200`). The simulator fails this too.
   final bool hasMicrophone;
+
+  /// The notary's other view — their camera while their screen holds the stage, or the
+  /// reverse (`WN-204`). Null when they are not sharing a screen.
+  final Widget? secondaryView;
+
+  /// Swaps [secondaryView] with the main view. Null when there is nothing to swap.
+  final VoidCallback? onSwapView;
+
+  /// What tapping the tile will show, in words — never a bare "switch" (SF-07, SF-28).
+  final String? swapLabel;
+
+  /// Whether the main view is currently the shared screen.
+  final bool isShowingScreenShare;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -150,6 +167,36 @@ class NotarialSessionScreen extends StatelessWidget {
               Positioned.fill(
                 child: video ?? _VideoPlaceholder(notaryName: notaryName),
               ),
+              // **The notary's other view, tappable to swap** (`WN-204`). Sits above the
+              // self-view so the two never overlap, and carries its own label rather than
+              // leaving the swap to be discovered — SF-28 forbids hiding an action behind
+              // an unannounced gesture.
+              if (secondaryView != null && onSwapView != null)
+                Positioned(
+                  right: AppSpacing.md,
+                  bottom: AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
+                  child: Semantics(
+                    label: swapLabel,
+                    button: true,
+                    excludeSemantics: true,
+                    child: QTapTarget(
+                      child: GestureDetector(
+                        // **Opaque, so the whole tile is the target.** The default defers
+                        // to the child, which means any part of the tile the video does
+                        // not paint — letterboxing around a shared screen, or the moment
+                        // before the first frame — is dead to touch. On a target this
+                        // small that is most of the mis-taps (SF-10).
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onSwapView,
+                        child: SizedBox(
+                          width: AppSizing.iconLg * 3,
+                          height: AppSizing.iconLg * 4,
+                          child: secondaryView,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (selfView != null)
                 Positioned(
                   right: AppSpacing.md,
@@ -162,6 +209,16 @@ class NotarialSessionScreen extends StatelessWidget {
                     height: AppSizing.iconLg * 4,
                     child: selfView,
                   ),
+                ),
+              // Says what the main view *is*. A shared document and a camera pointed at a
+              // desk can look alike on a phone, and SF-07 forbids leaving meaning to the
+              // picture alone.
+              if (isShowingScreenShare)
+                Positioned(
+                  top: AppSpacing.md,
+                  left: AppSpacing.md,
+                  right: AppSpacing.md,
+                  child: _ScreenShareNotice(label: l10n.vidScreenShareNotice),
                 ),
               // FR-VID-07 — the interruption covers the video, because a frozen frame
               // behind a banner reads as the session still running.
@@ -538,6 +595,39 @@ class _ControlButton extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// States that the main view is a shared screen (`WN-204`).
+class _ScreenShareNotice extends StatelessWidget {
+  const _ScreenShareNotice({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        // Readable over whatever the document happens to be — a white page behind white
+        // text is the failure this exists to avoid.
+        color: theme.colorScheme.inverseSurface.withValues(alpha: 0.82),
+        borderRadius: AppRadius.smAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xxs,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onInverseSurface,
           ),
         ),
       ),

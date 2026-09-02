@@ -2348,6 +2348,15 @@ class AppL10nEn extends AppL10n {
       'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.';
 
   @override
+  String get vidScreenShareNotice => 'Your notary is sharing their screen';
+
+  @override
+  String get vidSwapToCamera => 'Show your notary instead';
+
+  @override
+  String get vidSwapToScreen => 'Show the shared screen instead';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -5639,6 +5648,17 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidNotaryNotJoinedBody =>
       '«Ÿôû\'řé çôññéçţéð áñð îñ ţĥé řîğĥţ pļáçé. Ţĥéÿ\'ļļ áppéář ĥéřé áš šôôñ áš ţĥéÿ ĵôîñ — pļéášé šţáÿ ôñ ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidScreenShareNotice =>
+      '«Ÿôûř ñôţářÿ îš šĥářîñğ ţĥéîř šçřééñ ng ang mga sa»';
+
+  @override
+  String get vidSwapToCamera => '«Šĥôŵ ÿôûř ñôţářÿ îñšţéáð ng ang mga»';
+
+  @override
+  String get vidSwapToScreen =>
+      '«Šĥôŵ ţĥé šĥářéð šçřééñ îñšţéáð ng ang mga sa»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';

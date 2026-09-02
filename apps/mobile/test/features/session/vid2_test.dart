@@ -42,6 +42,10 @@ void main() {
     String? window,
     bool hasCamera = true,
     bool hasMicrophone = true,
+    Widget? secondaryView,
+    VoidCallback? onSwapView,
+    String? swapLabel,
+    bool isShowingScreenShare = false,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -58,6 +62,10 @@ void main() {
           isAvailable: isAvailable,
           hasCamera: hasCamera,
           hasMicrophone: hasMicrophone,
+          secondaryView: secondaryView,
+          onSwapView: onSwapView,
+          swapLabel: swapLabel,
+          isShowingScreenShare: isShowingScreenShare,
           onToggle: onToggle ?? (SessionControl _) {},
           onHelp: onHelp ?? () {},
           onLeave: onLeave ?? () {},
@@ -631,6 +639,58 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+  });
+
+  group('VID2-T12 — the shared screen says so, and can be swapped (`WN-204`)', () {
+    testWidgets('a screen on the stage is announced, not inferred', (
+      WidgetTester tester,
+    ) async {
+      // A shared document and a camera pointed at a desk look alike on a phone, and SF-07
+      // forbids leaving meaning to the picture.
+      await tester.pumpWidget(
+        session(
+          isShowingScreenShare: true,
+          secondaryView: const SizedBox(key: ValueKey<String>('tile')),
+          onSwapView: () {},
+          swapLabel: 'Show your notary instead',
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Your notary is sharing their screen'), findsOneWidget);
+    });
+
+    testWidgets('the tile swaps, and says what it will show', (
+      WidgetTester tester,
+    ) async {
+      int swaps = 0;
+      await tester.pumpWidget(
+        session(
+          isShowingScreenShare: true,
+          secondaryView: const SizedBox(key: ValueKey<String>('tile')),
+          onSwapView: () => swaps++,
+          swapLabel: 'Show your notary instead',
+        ),
+      );
+      await tester.pump();
+
+      // SF-28 — the action is labelled, not left to be discovered by touching things.
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey<String>('tile'))),
+        matchesSemantics(label: 'Show your notary instead', isButton: true),
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('tile')));
+      await tester.pump();
+      expect(swaps, 1);
+    });
+
+    testWidgets('with nobody sharing, no tile and no notice', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session());
+      await tester.pump();
+      expect(find.textContaining('sharing their screen'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('tile')), findsNothing);
     });
   });
 

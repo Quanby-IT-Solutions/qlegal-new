@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -217,10 +218,20 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isSpeakerOn: room.isSpeakerOn,
       );
       _room = room;
+      // Sharing stopped: forget the swap, so the next shared screen is shown rather than
+      // silently suppressed by a preference the user set minutes ago.
+      if (room.sharingScreen == null) _preferCamera = false;
     });
   }
 
   VideoRoomState _room = const VideoRoomState();
+
+  /// True when the user has chosen the camera over a shared screen (`WN-204`).
+  ///
+  /// **Reset whenever sharing stops**, so a screen that starts again after the user swapped
+  /// away still takes the stage. The default is the document, every time it appears: that
+  /// is the thing they are being asked to sign.
+  bool _preferCamera = false;
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
@@ -275,6 +286,37 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
   }
 
+  /// Whoever is sharing a screen, among the people who are not us.
+  VideoParticipant? get _sharer {
+    for (final VideoParticipant p in _room.remotes) {
+      if (p.isSharingScreen) return p;
+    }
+    return null;
+  }
+
+  /// Whether the shared screen currently holds the main view.
+  bool get _showingScreenShare => _sharer != null && !_preferCamera;
+
+  /// The main stage: the shared screen when there is one and the user has not swapped
+  /// away, otherwise the first remote's camera (`WN-204`).
+  Widget? get _mainView {
+    if (_showingScreenShare) {
+      return ParticipantVideo(participant: _sharer!, showScreenShare: true);
+    }
+    if (_room.remotes.isEmpty) return null;
+    return ParticipantVideo(participant: _room.remotes.first);
+  }
+
+  /// The tile beside it — whichever of the two is not on the stage. Null when nobody is
+  /// sharing, because a tile that duplicates the main view is noise.
+  Widget? get _secondaryView {
+    final VideoParticipant? sharer = _sharer;
+    if (sharer == null) return null;
+    return _showingScreenShare
+        ? ParticipantVideo(participant: sharer)
+        : ParticipantVideo(participant: sharer, showScreenShare: true);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
@@ -301,9 +343,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       onDone: () => context.go(AppRoutes.documents),
       // The notary's tile. Null while nobody else is in the room, which is the state the
       // screen already draws as waiting rather than as a blank rectangle.
-      video: _room.remotes.isEmpty
+      video: _mainView,
+      secondaryView: _secondaryView,
+      onSwapView: _sharer == null
           ? null
-          : ParticipantVideo(participant: _room.remotes.first),
+          : () => setState(() => _preferCamera = !_preferCamera),
+      swapLabel: _sharer == null
+          ? null
+          : _showingScreenShare
+          ? context.l10n.vidSwapToCamera
+          : context.l10n.vidSwapToScreen,
+      isShowingScreenShare: _showingScreenShare,
       selfView: _room.local?.hasVideo == true
           ? ParticipantVideo(participant: _room.local!)
           : null,

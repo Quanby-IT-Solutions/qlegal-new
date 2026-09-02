@@ -2667,6 +2667,15 @@
   "vidNotaryNotJoinedBody": "You're connected and in the right place. They'll appear here as soon as they join — please stay on this screen.",
   "@vidNotaryNotJoinedBody": { "description": "VID-2 — confirms the user's own side is fine before saying what to do, because the first thing someone alone in a meeting doubts is whether they joined correctly. Tells them to stay, since leaving is the failure this screen exists to prevent." },
 
+  "vidScreenShareNotice": "Your notary is sharing their screen",
+  "@vidScreenShareNotice": { "description": "VID-2 — states that the main view is a shared screen rather than leaving the user to work it out from the picture (SF-07). Named as the notary's, because it is their document being shown (WN-204)." },
+
+  "vidSwapToCamera": "Show your notary instead",
+  "@vidSwapToCamera": { "description": "VID-2 — the small tile's action when the shared screen holds the main view. Says what tapping does, never just \"switch\"." },
+
+  "vidSwapToScreen": "Show the shared screen instead",
+  "@vidSwapToScreen": { "description": "VID-2 — the small tile's action when the notary's camera holds the main view." },
+
   "vidSessionTitle": "Notary Session",
   "@vidSessionTitle": { "description": "VID-2 — the session header, verbatim from Annex A-2 screen 7." },
 

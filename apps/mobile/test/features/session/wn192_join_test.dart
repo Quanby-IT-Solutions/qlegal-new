@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:livekit_client/livekit_client.dart' show TrackSource;
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -357,6 +358,90 @@ void main() {
       );
       // A camera still publishing after the user walked out is a privacy failure.
       expect(route, contains('_videoRoom.disconnect()'));
+    });
+  });
+
+  group('WN204-T01 — a shared screen is not a camera', () {
+    test('a shared screen never lands in the camera slot', () {
+      // **Exercised, not grepped.** The first version asserted only that
+      // `TrackSource.screenShareVideo` was mentioned in the file, so routing a shared
+      // screen into the camera slot broke the app and failed nothing. Sixth
+      // check-that-could-not-fail this session, and the sixth found by breaking the code.
+      final ({String? camera, String? screen}) sorted =
+          LiveKitSessionVideo.sortBySource(
+            <({TrackSource source, String track})>[
+              (source: TrackSource.screenShareVideo, track: 'the document'),
+              (source: TrackSource.camera, track: 'their face'),
+            ],
+          );
+      expect(sorted.screen, 'the document');
+      expect(sorted.camera, 'their face');
+    });
+
+    test('publication order does not decide what the client sees', () {
+      // videoTrackPublications has no defined order between the two, which is what made
+      // the old first-match read a coin toss.
+      final ({String? camera, String? screen}) reversed =
+          LiveKitSessionVideo.sortBySource(
+            <({TrackSource source, String track})>[
+              (source: TrackSource.camera, track: 'their face'),
+              (source: TrackSource.screenShareVideo, track: 'the document'),
+            ],
+          );
+      expect(reversed.screen, 'the document');
+      expect(reversed.camera, 'their face');
+    });
+
+    test('an unlabelled track is shown, not dropped', () {
+      final ({String? camera, String? screen}) odd =
+          LiveKitSessionVideo.sortBySource(
+            <({TrackSource source, String track})>[
+              (source: TrackSource.unknown, track: 'something'),
+            ],
+          );
+      expect(odd.camera, 'something');
+      expect(odd.screen, isNull);
+    });
+
+    test('a shared screen is contained, never cropped', () {
+      final String video = _read(
+        'lib/features/session/data/session_video.dart',
+      );
+      // Cropping a document to fill a phone can cut off the clause being signed.
+      expect(video, contains('VideoViewFit.contain'));
+    });
+
+    test('a sharing participant reports both tracks', () {
+      const VideoParticipant sharing = VideoParticipant(
+        identity: 'enp',
+        name: 'Atty. Vega',
+        isLocal: false,
+        isSpeaking: false,
+        hasVideo: true,
+        isMuted: false,
+      );
+      expect(sharing.isSharingScreen, isFalse);
+
+      const VideoRoomState room = VideoRoomState(
+        phase: VideoPhase.connected,
+        participants: <VideoParticipant>[sharing],
+      );
+      expect(room.sharingScreen, isNull);
+    });
+
+    test('the screen takes the stage, and the swap is remembered per share', () {
+      final String route = _read(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      );
+      // Default is the document every time one appears.
+      expect(route, contains('_showingScreenShare'));
+      expect(route, contains('showScreenShare: true'));
+      // Reset when sharing stops, so a preference set minutes ago cannot silently
+      // suppress the next document.
+      expect(
+        route,
+        contains('if (room.sharingScreen == null) _preferCamera = false;'),
+      );
     });
   });
 

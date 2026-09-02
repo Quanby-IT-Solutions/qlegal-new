@@ -4086,6 +4086,24 @@ abstract class AppL10n {
   /// **'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.'**
   String get vidNotaryNotJoinedBody;
 
+  /// VID-2 — states that the main view is a shared screen rather than leaving the user to work it out from the picture (SF-07). Named as the notary's, because it is their document being shown (WN-204).
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is sharing their screen'**
+  String get vidScreenShareNotice;
+
+  /// VID-2 — the small tile's action when the shared screen holds the main view. Says what tapping does, never just "switch".
+  ///
+  /// In en, this message translates to:
+  /// **'Show your notary instead'**
+  String get vidSwapToCamera;
+
+  /// VID-2 — the small tile's action when the notary's camera holds the main view.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the shared screen instead'**
+  String get vidSwapToScreen;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:
