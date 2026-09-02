@@ -4152,6 +4152,12 @@ abstract class AppL10n {
   /// **'Sign now'**
   String get vidSignNow;
 
+  /// VID-2 / SF-26 — the server refused without a sentence we can show. Names the notary as the way forward, because during a session they are the fastest one (WN-211).
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.'**
+  String get vidSignRefusedUnknown;
+
   /// VID-2 — verbatim from Annex A-2 screen 8.
   ///
   /// In en, this message translates to:

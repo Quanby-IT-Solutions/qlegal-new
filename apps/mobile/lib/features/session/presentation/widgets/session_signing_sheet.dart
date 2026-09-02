@@ -3,7 +3,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Signing, over the session (`WN-209`).
@@ -22,26 +21,21 @@ import 'package:mobile/shared/widgets/widgets.dart';
 class SessionSigningSheet extends StatefulWidget {
   const SessionSigningSheet({
     super.key,
-    required this.step,
-    required this.attestation,
-    required this.onAcknowledge,
+    required this.signUrl,
+    required this.refusal,
     required this.onClose,
     this.isBusy = false,
-    this.failed = false,
   });
 
-  final SigningStep step;
+  /// DocOnChain's page for **this** signer, once the server has opened it.
+  final String? signUrl;
 
-  /// The words to acknowledge, fetched from the server. Null when it holds none for this
-  /// act, which is refused rather than papered over.
-  final AttestationText? attestation;
-
-  /// Records the acknowledgement and re-resolves. Returns the next step.
-  final Future<void> Function() onAcknowledge;
+  /// The server's own words for why it would not (`WN-211`). Empty means it refused
+  /// without a sentence worth showing; null means it has not refused.
+  final String? refusal;
 
   final VoidCallback onClose;
   final bool isBusy;
-  final bool failed;
 
   @override
   State<SessionSigningSheet> createState() => _SessionSigningSheetState();
@@ -70,7 +64,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   /// user still needs. Guarded on the URL rather than on a bool, so a *different* link —
   /// a second document — still loads.
   void _loadIfReady() {
-    final String? url = widget.step.signUrl;
+    final String? url = widget.signUrl;
     if (url == null || url.isEmpty || url == _loaded) return;
     _loaded = url;
     _web = WebViewController()
@@ -120,41 +114,20 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   }
 
   Widget _body(ThemeData theme, AppL10n l10n) {
-    if (widget.failed) {
-      return _message(theme, l10n.vidSignFailed, isError: true);
-    }
-
-    // The acknowledgement comes first, and the URL does not exist until it is recorded.
-    if (widget.step.needsAcknowledgement) {
-      final AttestationText? words = widget.attestation;
-      if (words == null) {
-        return _message(theme, l10n.vidSignAcknowledgeMissing, isError: true);
-      }
-      return SingleChildScrollView(
-        padding: AppLayout.pagePadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            // The server's wording, rendered as it came. Nothing is summarised: this is
-            // the sentence the signer is answering for.
-            Text(words.content, style: theme.textTheme.bodyLarge),
-            const SizedBox(height: AppSpacing.lg),
-            QButton.primary(
-              label: l10n.vidSignAcknowledgeConfirm,
-              // SF-08 — disabled while recording, so one acknowledgement cannot be
-              // entered twice against a notarial act, and the reason is stated. The
-              // design system asserts on a disabled control with no explanation, which
-              // is what caught this being omitted.
-              onPressed: widget.isBusy ? null : widget.onAcknowledge,
-              disabledReason: widget.isBusy ? l10n.vidSignAcknowledging : null,
-            ),
-          ],
-        ),
+    final String? refusal = widget.refusal;
+    if (refusal != null) {
+      // **The server's sentence, verbatim where there is one.** Its refusals name the
+      // actual state — waiting on an earlier signer, already signed, not assigned — and
+      // each is more use than anything this screen could infer (`WN-210`).
+      return _message(
+        theme,
+        refusal.isEmpty ? l10n.vidSignRefusedUnknown : refusal,
+        isError: true,
       );
     }
 
     final WebViewController? web = _web;
-    if (web == null) {
+    if (web == null || widget.isBusy) {
       return _message(theme, l10n.vidSignOpening);
     }
     return WebViewWidget(controller: web);

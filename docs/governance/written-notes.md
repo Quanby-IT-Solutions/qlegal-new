@@ -9332,3 +9332,44 @@ somebody drew on purpose. That is a decision for the Client, not a detail to rou
 **Not fixed here, deliberately.** This is the second endpoint I have targeted for one feature
 at the end of a long session, and a third guess is worth less than a correct plan. The
 diagnosis is complete; the build is not.
+
+## WN-211 — Signing, pointed at the endpoint the ENP's own screen uses
+
+`WN-210` established that `WN-209` had wired the wrong route. This is the corrected build.
+
+**`POST /sessions/meetings/{id}/documents/{doc}/initiate-signing`** — the one
+`meeting-signers.service.ts` enforces the signing order on, and the one the web client
+calls. It returns `{ projectUuid, link, kind: "sign" }` and refuses when it is not this
+signer's turn.
+
+**The `enb_signing_status` gate is gone.** It stays `not_started` through the entire meeting
+flow, so gating on it hid the button at exactly the moment the notary was waiting. Whether it
+is this signer's turn is the server's question; the app asks it and shows the answer, rather
+than re-deriving an ordering that would drift from the one the server enforces.
+
+**The email is read at the moment of signing and never kept.** `initiate-signing` validates
+it against the account — *"Signing email must match your account"* — so it is a check, not a
+choice. `ProfileClient` already fetches it for Settings, so no new boundary is crossed and
+`Session` keeps holding tokens and an expiry and no address, which its own comment says is
+deliberate.
+
+**A rule I tried to break, and the gate stopped me.** My first version caught `DioException`
+to show the server's refusal verbatim — *"Wait for earlier signers to finish"* is a far better
+sentence than anything generic. FND-6's shell gate refused the build: protocol errors belong
+inside `ShellInterceptor`, which maps them to copy somebody approved, because a feature
+printing a server's raw sentence is how internals reach a user however useful the sentence
+looks. The client now catches nothing and the screen shows the shell's copy.
+
+**What that costs, recorded rather than hidden.** The user sees an approved but general
+message where the server had a precise one. Closing that properly needs a **stable code** for
+the turn refusal — the shell already carries `serverCode` — which would let approved copy say
+"your notary hasn't reached your turn yet". That is a backend change and it is owed.
+
+Proved by breaking it: pointing the endpoint back at `ien-sign-url` fails one test, and
+catching a protocol exception in the client fails the FND-6 gate — which is how the rule was
+found in the first place.
+
+**Still unproven.** No signing link has been opened from this app. Whether DocOnChain renders
+in an embedded web view is a provider question, and `initiate-signing` also requires the ENP
+to have **plotted the signature fields** first — a precondition on their side, not the
+client's.

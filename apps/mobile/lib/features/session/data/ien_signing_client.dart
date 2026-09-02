@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
 
-/// What the server says about signing this document (`WN-209`).
+/// What the server says about signing this document.
 class SigningStep {
   const SigningStep({
     required this.signUrl,
@@ -50,28 +52,18 @@ class AttestationText {
   final String role;
 }
 
-/// Signing a notarised document, end to end (IEN).
+/// Opening the signer's own DocOnChain link for a meeting document (`WN-211`).
 abstract interface class IenSigningClient {
-  /// The acknowledgement wording for this appointment's act, or null if none matches.
-  Future<AttestationText?> attestationFor({
-    required String notarisationType,
-    required String sessionMode,
-    String role = 'principal',
-  });
-
-  /// Records the acknowledgement. The server refuses anything but a true.
-  Future<void> acknowledge({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  });
-
-  /// Asks where to sign. Returns a null [SigningStep.signUrl] while the acknowledgement
-  /// is outstanding.
-  Future<SigningStep> resolve({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
+  /// Asks for this signer's link.
+  ///
+  /// **Throws whatever the shell made of the refusal**, and catches nothing itself. FND-6
+  /// keeps protocol-level errors inside `ShellInterceptor`, which maps them to a `QFailure`
+  /// with copy somebody approved — a feature printing a server's raw sentence is how
+  /// internals reach a user, however useful the sentence looked.
+  Future<String> openSigningLink({
+    required String meetingId,
+    required String documentId,
+    required String email,
   });
 }
 
@@ -81,77 +73,39 @@ class HttpIenSigningClient implements IenSigningClient {
 
   final Dio _dio;
 
-  static String get templatesEndpoint =>
-      '${ApiConstants.versionedUrl}/ien-attestations/templates';
-  static String attestationEndpoint(String appointmentId) =>
-      '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-attestation';
-  static String signUrlEndpoint(String appointmentId) =>
-      '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-sign-url';
+  /// `POST /sessions/meetings/{id}/documents/{doc}/initiate-signing`.
+  ///
+  /// **This is the endpoint the ENP's own screen uses**, which is the check `WN-210` says I
+  /// failed to make: `resolveIenSignUrl` is a real route on a different flow, and reading
+  /// its schema told me what it does but not whether it was the one.
+  static String endpoint(String meetingId, String documentId) =>
+      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
+      '/documents/$documentId/initiate-signing';
 
   @override
-  Future<AttestationText?> attestationFor({
-    required String notarisationType,
-    required String sessionMode,
-    String role = 'principal',
+  Future<String> openSigningLink({
+    required String meetingId,
+    required String documentId,
+    required String email,
   }) async {
-    final Response<Object?> response = await _dio.get<Object?>(
-      templatesEndpoint,
-    );
-    final Object? body = response.data;
-    final Object? rows = body is Map<String, Object?>
-        ? body['items'] ?? body['data'] ?? body['templates']
-        : body;
-    if (rows is! List) return null;
-
-    for (final Object? row in rows) {
-      if (row is! Map<String, Object?>) continue;
-      // Matched on the act, the setting and who is signing. `signingMode` is deliberately
-      // not part of the match: the server may hold more than one, and showing the right
-      // act's words matters more than picking between two spellings of the same act.
-      if (row['role'] != role) continue;
-      if (row['notarizationType'] != notarisationType) continue;
-      if (row['sessionMode'] != sessionMode) continue;
-      final Object? content = row['content'];
-      if (content is String && content.trim().isNotEmpty) {
-        return AttestationText(content: content.trim(), role: role);
-      }
-    }
-    return null;
-  }
-
-  @override
-  Future<void> acknowledge({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async {
-    await _dio.post<Object?>(
-      attestationEndpoint(appointmentId),
+    final Response<Object?> response = await _dio.post<Object?>(
+      endpoint(meetingId, documentId),
       data: <String, Object?>{
-        'documentFileId': documentFileId,
-        'role': role,
-        // The contract is `z.literal(true)`. Nothing else is an acknowledgement.
-        'acknowledged': true,
-      },
-    );
-  }
-
-  @override
-  Future<SigningStep> resolve({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async {
-    final Response<Object?> response = await _dio.get<Object?>(
-      signUrlEndpoint(appointmentId),
-      queryParameters: <String, Object?>{
-        'documentFileId': documentFileId,
-        'role': role,
+        'meetingId': meetingId,
+        'documentId': documentId,
+        // Validated against the account server-side — "Signing email must match your
+        // account" — so this is a check, not a choice.
+        'email': email,
       },
     );
     final Object? body = response.data;
-    if (body is! Map<String, Object?>) return const SigningStep.unavailable();
-    return SigningStep.fromJson(body);
+    final Object? link = body is Map<String, Object?> ? body['link'] : null;
+    if (link is! String || link.isEmpty) {
+      // A 200 with no link is not a signing session. Refusing here beats handing the web
+      // view an empty string and letting it show a blank page mid-act.
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return link;
   }
 }
 
@@ -160,25 +114,11 @@ class UnavailableIenSigningClient implements IenSigningClient {
   const UnavailableIenSigningClient();
 
   @override
-  Future<AttestationText?> attestationFor({
-    required String notarisationType,
-    required String sessionMode,
-    String role = 'principal',
-  }) async => null;
-
-  @override
-  Future<void> acknowledge({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async {}
-
-  @override
-  Future<SigningStep> resolve({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async => const SigningStep.unavailable();
+  Future<String> openSigningLink({
+    required String meetingId,
+    required String documentId,
+    required String email,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 }
 
 /// What the appointment says about signing (`WN-209`).

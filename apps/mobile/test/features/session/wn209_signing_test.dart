@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -6,144 +8,94 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
-/// `WN-209` — signing, and the acknowledgement that must come first.
+/// `WN-211` — signing opens the signer's own link, and says the server's words when it will not.
 void main() {
-  Widget sheet({
-    required SigningStep step,
-    AttestationText? attestation,
-    Future<void> Function()? onAcknowledge,
-    bool isBusy = false,
-    bool failed = false,
-  }) => MaterialApp(
-    theme: AppTheme.light(),
-    locale: AppLocale.english,
-    localizationsDelegates: AppL10n.localizationsDelegates,
-    supportedLocales: AppLocale.supported,
-    home: Scaffold(
-      body: SessionSigningSheet(
-        step: step,
-        attestation: attestation,
-        isBusy: isBusy,
-        failed: failed,
-        onAcknowledge: onAcknowledge ?? () async {},
-        onClose: () {},
-      ),
-    ),
-  );
-
-  group('the acknowledgement comes before the signature', () {
-    testWidgets("the server's own wording is shown, in full", (
-      WidgetTester tester,
-    ) async {
-      // The statement is the record of intent in a notarial act. It is fetched, never
-      // composed here, and never summarised: this is the sentence being answered for.
-      const String words =
-          'I acknowledge that I am signing this instrument of my own free will, '
-          'and that the notary has confirmed my identity.';
-      await tester.pumpWidget(
-        sheet(
-          step: const SigningStep(
-            signUrl: null,
-            attestationRequired: true,
-            attestationComplete: false,
+  Widget sheet({String? signUrl, String? refusal, bool isBusy = false}) =>
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        home: Scaffold(
+          body: SessionSigningSheet(
+            signUrl: signUrl,
+            refusal: refusal,
+            isBusy: isBusy,
+            onClose: () {},
           ),
-          attestation: const AttestationText(content: words, role: 'principal'),
         ),
       );
+
+  group('a refusal is shown in the server\'s own words', () {
+    testWidgets('waiting on an earlier signer says exactly that', (
+      WidgetTester tester,
+    ) async {
+      // The ENP screen said "wait for earlier signers to finish" while the client had no
+      // button at all (`WN-210`). The client must hear the same sentence, not a guess.
+      const String message =
+          'Wait for earlier signers to finish before opening your signing link';
+      await tester.pumpWidget(sheet(refusal: message));
       await tester.pump();
-      expect(find.text(words), findsOneWidget);
-      expect(find.text('I acknowledge this'), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
     });
 
-    testWidgets('with no wording on file, it refuses rather than invents', (
+    testWidgets('already signed, and not assigned, are its words too', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(
-        sheet(
-          step: const SigningStep(
-            signUrl: null,
-            attestationRequired: true,
-            attestationComplete: false,
-          ),
-        ),
-      );
+      for (final String message in <String>[
+        'You have already signed this document',
+        'You are not assigned to sign this document',
+      ]) {
+        await tester.pumpWidget(sheet(refusal: message));
+        await tester.pump();
+        expect(find.text(message), findsOneWidget, reason: message);
+      }
+    });
+
+    testWidgets('a refusal with no sentence gets ours, not an invented one', (
+      WidgetTester tester,
+    ) async {
+      // Empty means the server refused without something worth showing. Putting words in
+      // its mouth would state a reason nobody stands behind.
+      await tester.pumpWidget(sheet(refusal: ''));
       await tester.pump();
       expect(
-        find.textContaining("couldn't load the statement"),
+        find.textContaining("couldn't open your signing link"),
         findsOneWidget,
       );
-      expect(find.text('I acknowledge this'), findsNothing);
+      expect(find.textContaining('ask them'), findsOneWidget);
     });
 
-    testWidgets('acknowledging twice is not possible (SF-08)', (
+    testWidgets('while it is being asked, it says so', (
       WidgetTester tester,
     ) async {
-      // One acknowledgement, entered once, against a notarial act.
-      await tester.pumpWidget(
-        sheet(
-          isBusy: true,
-          step: const SigningStep(
-            signUrl: null,
-            attestationRequired: true,
-            attestationComplete: false,
-          ),
-          attestation: const AttestationText(
-            content: 'I acknowledge.',
-            role: 'principal',
-          ),
-        ),
-      );
+      await tester.pumpWidget(sheet(isBusy: true));
       await tester.pump();
-      final Finder confirm = find.widgetWithText(
-        ElevatedButton,
-        'I acknowledge this',
-      );
-      if (confirm.evaluate().isNotEmpty) {
-        expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
-      }
+      expect(find.textContaining('Opening the signing page'), findsOneWidget);
     });
   });
 
-  group('what the step means', () {
-    test('no URL until the acknowledgement is recorded', () {
-      const SigningStep before = SigningStep(
-        signUrl: null,
-        attestationRequired: true,
-        attestationComplete: false,
-      );
-      expect(before.needsAcknowledgement, isTrue);
-      expect(before.canOpen, isFalse);
-
-      const SigningStep after = SigningStep(
-        signUrl: 'https://sign.example/abc',
-        attestationRequired: true,
-        attestationComplete: true,
-      );
-      expect(after.needsAcknowledgement, isFalse);
-      expect(after.canOpen, isTrue);
+  group('refusals go through the shell, not around it', () {
+    test('the client catches no protocol exception of its own', () {
+      // FND-6 keeps protocol errors inside ShellInterceptor, which maps them to copy
+      // somebody approved. A feature printing a server's raw sentence is how internals
+      // reach a user, however useful the sentence looked — and the gate refused exactly
+      // that when this first tried to show the server's words verbatim.
+      final String source = File(
+        'lib/features/session/data/ien_signing_client.dart',
+      ).readAsStringSync();
+      expect(source, isNot(contains('on DioException')));
+      expect(source, contains('FailureMapper.of'));
     });
+  });
 
-    test('an unreadable answer is treated as not acknowledged', () {
-      // The failure worth avoiding is letting someone sign a notarial instrument
-      // without the statement they are required to acknowledge.
-      final SigningStep odd = SigningStep.fromJson(<String, Object?>{});
-      expect(odd.attestationRequired, isTrue);
-      expect(odd.attestationComplete, isFalse);
-      expect(odd.needsAcknowledgement, isTrue);
-      expect(const SigningStep.unavailable().needsAcknowledgement, isTrue);
-    });
-
-    test('the act is read from the server, not assumed', () {
-      const AppointmentSigning idle = AppointmentSigning(
-        isActive: false,
-        notarisationType: 'acknowledgment',
-        sessionMode: 'remote',
-      );
-      expect(idle.isActive, isFalse);
+  group('what the app asks for', () {
+    test('the endpoint is the one the ENP screen uses', () {
+      // `WN-210`: reading a contract tells you what a route does, not whether it is the
+      // one. This is the path meeting-signers enforces the signing order on.
       expect(
-        idle.documentFileId,
-        isNull,
-        reason: 'a session with no document is not an error',
+        HttpIenSigningClient.endpoint('apt-1', 'doc-1'),
+        endsWith('/sessions/meetings/apt-1/documents/doc-1/initiate-signing'),
       );
     });
   });

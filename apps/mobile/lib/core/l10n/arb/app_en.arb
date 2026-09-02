@@ -2703,6 +2703,9 @@
   "vidSignNow": "Sign now",
   "@vidSignNow": { "description": "VID-2 — opens signing when the notary has started it. Present tense and immediate, because it appears only while the notary is waiting for this signature (WN-209)." },
 
+  "vidSignRefusedUnknown": "We couldn't open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.",
+  "@vidSignRefusedUnknown": { "description": "VID-2 / SF-26 — the server refused without a sentence we can show. Names the notary as the way forward, because during a session they are the fastest one (WN-211)." },
+
   "vidSignTitle": "Sign this document",
   "@vidSignTitle": { "description": "VID-2 — the signing sheet's heading." },
 

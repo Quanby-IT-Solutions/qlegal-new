@@ -2391,6 +2391,10 @@ class AppL10nEn extends AppL10n {
   String get vidSignNow => 'Sign now';
 
   @override
+  String get vidSignRefusedUnknown =>
+      'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.';
+
+  @override
   String get vidSignTitle => 'Review & Sign';
 
   @override
@@ -5751,6 +5755,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidSignNow => '«Šîğñ ñôŵ ng ang»';
+
+  @override
+  String get vidSignRefusedUnknown =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř šîğñîñğ ļîñķ ĵûšţ ÿéţ. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé — ášķ ţĥém, áñð ţĥéÿ çáñ šţářţ îţ fřôm ţĥéîř šîðé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';

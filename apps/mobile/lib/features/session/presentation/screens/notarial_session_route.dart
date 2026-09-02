@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -19,6 +20,7 @@ import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
@@ -291,14 +293,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Messages that arrived while the panel was closed.
   int _unread = 0;
 
-  /// Signing (`WN-209`). Null until the appointment has been read.
-  SigningStep? _signing;
-  AttestationText? _attestation;
+  /// Signing (`WN-211`).
   String? _documentFileId;
-  bool _signingActive = false;
+  String? _signUrl;
+  String? _signRefusal;
   bool _signingOpen = false;
   bool _signingBusy = false;
-  bool _signingFailed = false;
 
   /// True when the user has chosen the camera over a shared screen (`WN-204`).
   ///
@@ -404,7 +404,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
   }
 
-  /// Reads the appointment for its signing status and its document (`WN-209`).
+  /// Reads which document this session is about (`WN-211`).
+  ///
+  /// **No longer gated on `enb_signing_status`.** That field stays `not_started` through the
+  /// whole meeting flow, so gating on it hid the button at exactly the moment the notary was
+  /// waiting for this signature (`WN-210`). Whether it is this signer's turn is the server's
+  /// question, and it answers it when asked.
   Future<void> _readSigning() async {
     final String? id = widget.appointmentId;
     if (id == null) return;
@@ -412,56 +417,48 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final AppointmentSigning read = await ref
           .read(ienSigningReaderProvider)
           .read(id);
-      if (!mounted) return;
-      setState(() {
-        _signingActive = read.isActive;
-        _documentFileId = read.documentFileId;
-      });
-      if (read.isActive && read.documentFileId != null) {
-        _attestation = await ref
-            .read(ienSigningClientProvider)
-            .attestationFor(
-              notarisationType: read.notarisationType,
-              sessionMode: read.sessionMode,
-            );
-        await _resolveSigning();
-      }
+      if (mounted) setState(() => _documentFileId = read.documentFileId);
     } on Object {
-      // Signing stays unoffered rather than offered and broken. The notary can still ask
-      // in the session, and `WN-089` forbids drawing an action that cannot work.
+      // A session whose document could not be read offers no signing rather than a
+      // control that cannot work (WN-089).
     }
   }
 
-  Future<void> _resolveSigning() async {
+  /// Asks the server to open this signer's link.
+  ///
+  /// The email is read from the profile **at this moment and not kept**: `Session` stores
+  /// tokens and an expiry and deliberately no address, and `initiate-signing` validates it
+  /// against the account anyway — it is a check, not a choice.
+  Future<void> _openSigning() async {
     final String? id = widget.appointmentId;
     final String? doc = _documentFileId;
     if (id == null || doc == null) return;
-    try {
-      final SigningStep step = await ref
-          .read(ienSigningClientProvider)
-          .resolve(appointmentId: id, documentFileId: doc);
-      if (mounted) setState(() => _signing = step);
-    } on Object {
-      if (mounted) setState(() => _signingFailed = true);
-    }
-  }
-
-  /// Records the acknowledgement, then asks again for the URL it unlocks.
-  Future<void> _acknowledge() async {
-    final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
-    if (id == null || doc == null) return;
+    final AppL10n l10n = context.l10n;
     setState(() {
+      _signingOpen = true;
       _signingBusy = true;
-      _signingFailed = false;
+      _signRefusal = null;
+      _signUrl = null;
     });
     try {
-      await ref
+      final String email = (await ref.read(profileClientProvider).me()).email;
+      final String link = await ref
           .read(ienSigningClientProvider)
-          .acknowledge(appointmentId: id, documentFileId: doc);
-      await _resolveSigning();
-    } on Object {
-      if (mounted) setState(() => _signingFailed = true);
+          .openSigningLink(meetingId: id, documentId: doc, email: email);
+      if (mounted) setState(() => _signUrl = link);
+    } on Object catch (error) {
+      // The shell's approved copy for whatever it made of the refusal (FND-6). The
+      // server's own sentences are more specific — "wait for earlier signers", "you have
+      // already signed" — and surfacing them raw is what FND-6 exists to prevent. Owed: a
+      // stable code for the turn refusal, which could carry approved copy of its own.
+      if (mounted) {
+        setState(
+          () => _signRefusal = FailureCopy.of(
+            l10n,
+            FailureMapper.map(error),
+          ).body,
+        );
+      }
     } finally {
       if (mounted) setState(() => _signingBusy = false);
     }
@@ -537,16 +534,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
       // Offered only once the notary has started signing and a document is known.
-      onSign: _signingActive && _documentFileId != null
-          ? () => setState(() => _signingOpen = true)
-          : null,
-      signing: _signingOpen && _signing != null
+      // Offered whenever this session has a document. Whether it is this signer's turn
+      // is the server's to answer, and the sheet shows its answer (`WN-211`).
+      onSign: _documentFileId == null ? null : _openSigning,
+      signing: _signingOpen
           ? SessionSigningSheet(
-              step: _signing!,
-              attestation: _attestation,
+              signUrl: _signUrl,
+              refusal: _signRefusal,
               isBusy: _signingBusy,
-              failed: _signingFailed,
-              onAcknowledge: _acknowledge,
               onClose: () => setState(() => _signingOpen = false),
             )
           : null,
