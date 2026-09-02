@@ -5,8 +5,11 @@ import Link from "next/link"
 import { Calendar03Icon, Clock01Icon, GlobeIcon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { MotionEffect } from "@/features/home/ui/motion-effect"
+import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { SupremeCourtPodcastCard } from "@/features/home/components/supreme-court-podcast-card"
+import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const linkClassName =
 	"text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
@@ -20,12 +23,20 @@ const points = [
 		title: "ENPs",
 		description: "Start a notarization anytime, day or night, including weekends and holidays.",
 		cta: null,
+		button: {
+			label: "Apply as ENP",
+			href: "/enp-commission-application" as Route,
+		},
 	},
 	{
 		icon: Calendar03Icon,
 		title: "No Appointment Needed",
-		description: "Begin your session when your ready. No queues or limited office hours.",
+		description: "Begin your session when you're ready. No queues or limited office hours.",
 		cta: null,
+		button: {
+			label: "Notarize Now",
+			action: "notarize" as const,
+		},
 	},
 	{
 		icon: Video01Icon,
@@ -33,6 +44,7 @@ const points = [
 		description:
 			"Complete your notarization through Remote Electronic Notary Public (REN) or In Person Electronic Notary Public (IEN) sessions depending on your requirements.",
 		cta: null,
+		button: null,
 	},
 	{
 		icon: GlobeIcon,
@@ -43,6 +55,7 @@ const points = [
 			label: "Join Quanby Legal ENP Partner Network",
 			href: "/enp-partner-network" as Route,
 		},
+		button: null,
 	},
 ]
 
@@ -118,6 +131,22 @@ export function Availability() {
 											{point.cta.label}
 										</Link>
 									</>
+								) : null}
+								{point.button ? (
+									<div className="mt-3">
+										{"action" in point.button && point.button.action === "notarize" ? (
+											<LandingNotarizeButton size="sm" className="h-9">
+												{point.button.label}
+											</LandingNotarizeButton>
+										) : (
+											<Link
+												href={point.button.href}
+												className={cn(buttonVariants({ size: "sm" }), "inline-flex h-9")}
+											>
+												{point.button.label}
+											</Link>
+										)}
+									</div>
 								) : null}
 							</dd>
 						</MotionEffect>
