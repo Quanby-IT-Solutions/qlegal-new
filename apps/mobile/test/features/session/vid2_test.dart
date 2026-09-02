@@ -41,6 +41,7 @@ void main() {
     VoidCallback? onRejoin,
     String? window,
     bool hasCamera = true,
+    bool hasMicrophone = true,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -56,6 +57,7 @@ void main() {
           documentReadyWindow: window,
           isAvailable: isAvailable,
           hasCamera: hasCamera,
+          hasMicrophone: hasMicrophone,
           onToggle: onToggle ?? (SessionControl _) {},
           onHelp: onHelp ?? () {},
           onLeave: onLeave ?? () {},
@@ -628,6 +630,44 @@ void main() {
           onSignLater: () {},
           onBack: () {},
         ),
+      );
+    });
+  });
+
+  group('VID2-T10 — a device with no microphone is told so (`WN-200`)', () {
+    testWidgets('the mute control names the device, not a choice', (
+      WidgetTester tester,
+    ) async {
+      // Observed on the simulator: AudioProcessingException(applyFailed), error -4010.
+      // A "Unmute" button on a microphone that never published does nothing, for ever.
+      bool tapped = false;
+      await tester.pumpWidget(
+        session(
+          hasMicrophone: false,
+          onToggle: (SessionControl _) => tapped = true,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('No microphone'), findsOneWidget);
+      await tester.tap(find.text('No microphone'));
+      await tester.pump();
+      expect(tapped, isFalse);
+    });
+
+    testWidgets('losing both says so, and offers a person', (
+      WidgetTester tester,
+    ) async {
+      // Hearing the notary while unable to answer is not a session someone should be
+      // left alone in (SF-26).
+      await tester.pumpWidget(session(hasCamera: false, hasMicrophone: false));
+      await tester.pump();
+      expect(find.textContaining("can't send audio or video"), findsOneWidget);
+      expect(find.textContaining('get in touch'), findsOneWidget);
+      expect(
+        find.textContaining('Audio only'),
+        findsNothing,
+        reason: 'there is no audio either — that notice would be a lie',
       );
     });
   });

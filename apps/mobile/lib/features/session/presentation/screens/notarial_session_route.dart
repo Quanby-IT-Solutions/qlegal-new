@@ -139,9 +139,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     try {
       await _events.connect(room);
     } on Object {
-      // INT-05's socket is not wired yet. The screen says so and offers a human rather
-      // than showing a live session that is not live.
-      if (mounted) setState(() => _available = false);
+      // **The live-status socket is not the call** (`WN-200`). This declared the whole
+      // session unavailable whenever INT-05's socket failed — so a user whose room had
+      // connected a moment earlier was shown "We couldn't start this session" over a
+      // working meeting, and left it. The same one-subsystem-takes-down-everything shape
+      // as the camera in `WN-193`.
+      //
+      // The socket carries live status changes; losing it means the screen will not learn
+      // that the notary ended the session until `_readState` runs again. That is a
+      // degradation, not a failure, and it is not worth throwing away a live call for.
+      if (mounted && _room.phase != VideoPhase.connected) {
+        setState(() => _available = false);
+      }
     }
   }
 
@@ -278,6 +287,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           ? ParticipantVideo(participant: _room.local!)
           : null,
       hasCamera: _room.hasCamera,
+      hasMicrophone: _room.hasMicrophone,
     ),
   );
 }

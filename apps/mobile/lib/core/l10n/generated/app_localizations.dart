@@ -4062,6 +4062,18 @@ abstract class AppL10n {
   /// **'Audio only — this device has no camera we can use. Your notary can still hear you, and the session still counts.'**
   String get vidAudioOnlyNotice;
 
+  /// VID-2 — the microphone control when the device has none, or the permission was refused. Names the state rather than offering a mute that does nothing (WN-089, WN-200).
+  ///
+  /// In en, this message translates to:
+  /// **'No microphone'**
+  String get vidControlMicUnavailable;
+
+  /// VID-2 / SF-26 — both tracks failed, which is the iOS Simulator. Says what still works before what does not, and offers a person, because a notarial act the client cannot speak in needs one.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can\'t send audio or video. You\'re in the session and can see and hear your notary — get in touch if you need to speak to them.'**
+  String get vidNoMediaNotice;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:

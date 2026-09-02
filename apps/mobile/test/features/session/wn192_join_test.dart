@@ -360,6 +360,48 @@ void main() {
     });
   });
 
+  group('WN200-T01 — the status socket is not the call', () {
+    test('a failed socket only closes the screen when the room is not up', () {
+      final String route = _read(
+        'lib/features/session/presentation/screens/notarial_session_route.dart',
+      );
+      // Observed: the room logged "connected", then INT-05's socket failed and the screen
+      // said "We couldn't start this session" over a working meeting. The user left a
+      // call that was running.
+      expect(
+        route,
+        contains('_room.phase != VideoPhase.connected'),
+        reason:
+            'losing live status updates is a degradation; throwing away a connected '
+            'room for it is not',
+      );
+    });
+
+    test('both tracks are guarded, and both are reported', () {
+      final String video = _read(
+        'lib/features/session/data/session_video.dart',
+      );
+      expect(video, contains("what: 'camera'"));
+      expect(video, contains("what: 'microphone'"));
+      expect(video, contains('hasCamera: camera'));
+      expect(video, contains('hasMicrophone: microphone'));
+      // **The unguarded forms must be absent.** Asserting only that `what: 'microphone'`
+      // appears passed while the connect-time publish was unguarded — the setMicrophone
+      // method's own call satisfied it. Fifth check-that-could-not-fail this session,
+      // and the fifth found by breaking the code rather than by reading the test.
+      expect(
+        video,
+        isNot(
+          contains('await room.localParticipant?.setMicrophoneEnabled(true);'),
+        ),
+      );
+      expect(
+        video,
+        isNot(contains('await room.localParticipant?.setCameraEnabled(true);')),
+      );
+    });
+  });
+
   group('WN192-T04 — the unavailable seam refuses rather than pretends', () {
     test('it reports failed, so the screen offers a person', () async {
       final UnavailableSessionVideo video = UnavailableSessionVideo();

@@ -2334,6 +2334,13 @@ class AppL10nEn extends AppL10n {
       'Audio only — this device has no camera we can use. Your notary can still hear you, and the session still counts.';
 
   @override
+  String get vidControlMicUnavailable => 'No microphone';
+
+  @override
+  String get vidNoMediaNotice =>
+      'This device can\'t send audio or video. You\'re in the session and can see and hear your notary — get in touch if you need to speak to them.';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -5610,6 +5617,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidAudioOnlyNotice =>
       '«Áûðîô ôñļÿ — ţĥîš ðévîçé ĥáš ñô çáméřá ŵé çáñ ûšé. Ÿôûř ñôţářÿ çáñ šţîļļ ĥéář ÿôû, áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidControlMicUnavailable => '«Ñô mîçřôpĥôñé ng ang»';
+
+  @override
+  String get vidNoMediaNotice =>
+      '«Ţĥîš ðévîçé çáñ\'ţ šéñð áûðîô ôř vîðéô. Ÿôû\'řé îñ ţĥé šéššîôñ áñð çáñ šéé áñð ĥéář ÿôûř ñôţářÿ — ğéţ îñ ţôûçĥ îf ÿôû ñééð ţô špéáķ ţô ţĥém. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';

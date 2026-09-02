@@ -28,6 +28,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.video,
     this.selfView,
     this.hasCamera = true,
+    this.hasMicrophone = true,
   });
 
   final NotarialSessionState state;
@@ -56,6 +57,9 @@ class NotarialSessionScreen extends StatelessWidget {
   /// Whether this device can send video at all (`WN-198`). False on the iOS Simulator,
   /// which has no camera, and on a phone whose camera permission was refused.
   final bool hasCamera;
+
+  /// Whether this device can send audio at all (`WN-200`). The simulator fails this too.
+  final bool hasMicrophone;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -193,11 +197,13 @@ class NotarialSessionScreen extends StatelessWidget {
           ),
         // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
         // so it is read before the disabled camera button raises the question.
-        if (!hasCamera)
+        if (!hasCamera || !hasMicrophone)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Text(
-              l10n.vidAudioOnlyNotice,
+              // Both gone is a different sentence from video alone: the user can hear
+              // the notary but cannot answer, and that needs a person (SF-26).
+              !hasMicrophone ? l10n.vidNoMediaNotice : l10n.vidAudioOnlyNotice,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
@@ -208,6 +214,7 @@ class NotarialSessionScreen extends StatelessWidget {
           onHelp: onHelp,
           onLeave: onLeave,
           hasCamera: hasCamera,
+          hasMicrophone: hasMicrophone,
         ),
       ],
     );
@@ -375,6 +382,7 @@ class _Controls extends StatelessWidget {
     required this.onHelp,
     required this.onLeave,
     required this.hasCamera,
+    required this.hasMicrophone,
   });
 
   final NotarialSessionState state;
@@ -384,6 +392,9 @@ class _Controls extends StatelessWidget {
 
   /// Whether this device can send video at all (`WN-198`).
   final bool hasCamera;
+
+  /// Whether this device can send audio at all (`WN-200`).
+  final bool hasMicrophone;
 
   static IconData iconFor(SessionControl control, {required bool isActive}) =>
       switch (control) {
@@ -432,21 +443,27 @@ class _Controls extends StatelessWidget {
                 // Those are different facts: one is a choice the user made and can undo,
                 // the other is the device, and offering the first for the second is a
                 // control that cannot succeed (WN-089).
-                label: control == SessionControl.camera && !hasCamera
-                    ? l10n.vidControlCameraUnavailable
-                    : control.labelOf(
-                        l10n,
-                        isActive: state.isControlActive(control),
-                      ),
+                label: switch (control) {
+                  SessionControl.camera when !hasCamera =>
+                    l10n.vidControlCameraUnavailable,
+                  SessionControl.microphone when !hasMicrophone =>
+                    l10n.vidControlMicUnavailable,
+                  _ => control.labelOf(
+                    l10n,
+                    isActive: state.isControlActive(control),
+                  ),
+                },
                 // SF-08 — a disabled control explains itself, and this one's explanation
                 // is its own label plus the notice above the controls.
-                onPressed: control == SessionControl.camera && !hasCamera
-                    ? null
-                    : switch (control) {
-                        SessionControl.help => onHelp,
-                        SessionControl.leave => () => _leave(context),
-                        _ => () => onToggle(control),
-                      },
+                onPressed: switch (control) {
+                  // SF-08 — a disabled control explains itself, and each of these does so
+                  // in its own label plus the notice above the row.
+                  SessionControl.camera when !hasCamera => null,
+                  SessionControl.microphone when !hasMicrophone => null,
+                  SessionControl.help => onHelp,
+                  SessionControl.leave => () => _leave(context),
+                  _ => () => onToggle(control),
+                },
               ),
             ),
         ],

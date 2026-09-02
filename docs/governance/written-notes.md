@@ -8856,3 +8856,53 @@ knowing before someone reads it as a code error.
 
 Verified in the shipped blob against a known-present control: "No camera" 5, "Audio only" 3,
 `WebRTC.framework` present.
+
+## WN-200 — The status socket declared a working meeting dead
+
+The user joined the meeting — the attorney could see them — and the app showed **"We
+couldn't start this session · The video wouldn't open"** over the top of it. The device log
+settles what happened:
+
+```
+[session] no camera: TrackCreateException — at least 1 video or audio track should exist
+[session] no microphone: AudioProcessingException(applyFailed): error -4010
+[session] connected to qlegal-apt-6f6508c…
+```
+
+**The room connected.** The error came from the next line of `_start`: INT-05's live-status
+socket failed, and its catch set `_available = false` unconditionally. So a call that was
+running was hidden behind a screen saying it had not started, and the user left it.
+
+That is `WN-193` again, one subsystem along. There it was the camera taking down the
+connection; here it is the socket taking down the screen. Each time, a part failing is
+allowed to speak for the whole. The socket carries live status changes — losing it means the
+screen learns late that the notary ended the session, which is a degradation, not a failure,
+and not worth throwing away a live call for. It now closes the screen only when the room is
+**not** connected.
+
+**The microphone fails on the simulator too**, and I had not looked. `WN-198` gave the camera
+an honest "No camera" and left the mute button claiming a microphone that never published —
+so the one control a client actually needs mid-notarisation did nothing, silently, for ever.
+The microphone now gets the same treatment, and losing **both** gets its own sentence: the
+user can hear their notary and cannot answer, which is not a session to leave someone alone
+in (SF-26).
+
+**Two process failures of mine, both worth recording.**
+
+*Scripted edits without assertions.* Eight replacements, seven written as bare `.replace()`.
+One anchor was wrong; the exception aborted the script before it wrote, and I read the
+"applied" lines as success while nothing had been saved. `WN-172` recorded this exact lesson
+— assert every anchor — and I did it again. The fix now asserts **all** anchors before
+changing anything, so a miss cannot leave a half-edit either.
+
+*The fifth check that could not fail.* `contains("what: 'microphone'")` is satisfied by
+`setMicrophone`'s own call, so removing the connect-time guard broke the app and failed
+nothing. Found by breaking the code, as all five were. Reading a test still does not tell you
+whether it can fail.
+
+Proved by breaking it: making the socket catch unconditional fails one test, un-guarding the
+microphone publish fails one, and making the mute control tappable without a microphone fails
+one.
+
+Verified in the shipped blob against a known-present control: "No microphone" 3, "send audio
+or video" 3.

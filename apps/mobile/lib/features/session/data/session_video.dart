@@ -48,6 +48,7 @@ class VideoRoomState {
     this.isCameraOn = true,
     this.isSpeakerOn = true,
     this.hasCamera = true,
+    this.hasMicrophone = true,
   });
 
   final VideoPhase phase;
@@ -55,6 +56,13 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Whether this device can send audio at all (`WN-200`).
+  ///
+  /// **The simulator fails this too**, with `AudioProcessingException(applyFailed)`. A
+  /// Mute button on a microphone that never published is the same lie the camera control
+  /// told before `WN-198`.
+  final bool hasMicrophone;
 
   /// Whether this device can send video at all (`WN-198`).
   ///
@@ -83,6 +91,7 @@ class VideoRoomState {
     bool? isCameraOn,
     bool? isSpeakerOn,
     bool? hasCamera,
+    bool? hasMicrophone,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
@@ -90,6 +99,7 @@ class VideoRoomState {
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
     hasCamera: hasCamera ?? this.hasCamera,
+    hasMicrophone: hasMicrophone ?? this.hasMicrophone,
   );
 }
 
@@ -219,6 +229,7 @@ class LiveKitSessionVideo implements SessionVideo {
           // once here rather than re-probed, so the answer cannot change under the user
           // mid-call and leave the control disagreeing with the tracks.
           hasCamera: camera,
+          hasMicrophone: microphone,
         ),
       );
       _refresh();
@@ -286,8 +297,14 @@ class LiveKitSessionVideo implements SessionVideo {
 
   @override
   Future<void> setMicrophone({required bool on}) async {
-    await _room?.localParticipant?.setMicrophoneEnabled(on);
-    _emit(_state.copyWith(isMicrophoneOn: on));
+    // Nothing to unmute. Retrying a publish that already failed logs the same error on
+    // every tap and changes nothing (`WN-200`).
+    if (!_state.hasMicrophone) return;
+    final bool ok = await _publish(
+      () => _room?.localParticipant?.setMicrophoneEnabled(on),
+      what: 'microphone',
+    );
+    _emit(_state.copyWith(isMicrophoneOn: on && ok, hasMicrophone: ok || !on));
     _refresh();
   }
 

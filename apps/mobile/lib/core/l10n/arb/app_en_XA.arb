@@ -662,6 +662,8 @@
   "vidLobbyUnavailableBody": "«Šôméţĥîñğ šţôppéð ûš ôpéñîñğ ţĥé vîðéô. Ţřÿ áğáîñ îñ á môméñţ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "vidControlCameraUnavailable": "«Ñô çáméřá ng ang»",
   "vidAudioOnlyNotice": "«Áûðîô ôñļÿ — ţĥîš ðévîçé ĥáš ñô çáméřá ŵé çáñ ûšé. Ÿôûř ñôţářÿ çáñ šţîļļ ĥéář ÿôû, áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "vidControlMicUnavailable": "«Ñô mîçřôpĥôñé ng ang»",
+  "vidNoMediaNotice": "«Ţĥîš ðévîçé çáñ'ţ šéñð áûðîô ôř vîðéô. Ÿôû'řé îñ ţĥé šéššîôñ áñð çáñ šéé áñð ĥéář ÿôûř ñôţářÿ — ğéţ îñ ţôûçĥ îf ÿôû ñééð ţô špéáķ ţô ţĥém. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»",
   "vidSessionTitle": "«Ñôţářÿ Šéššîôñ ng ang»",
   "vidSessionSecure": "«Šéçûřé ng»",
   "vidSessionElapsed": "«Îñ šéššîôñ fôř {duration} ng ang»",
