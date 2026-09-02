@@ -9293,3 +9293,42 @@ app. Whether it renders in an embedded web view at all is a provider question �
 vendors refuse embedded views on security grounds — and if it does refuse, the fallback is
 the external browser and a manual return. Worth asking them, along with whether a
 signature-submission API exists, which would make the user's second idea real.
+
+## WN-210 — I built signing against the wrong endpoint
+
+The **Sign now** button never appeared. My gate was `enb_signing_status == 'active'`, and all
+four of this client's in-session appointments read `not_started`. The gate behaved correctly;
+the signal was wrong.
+
+**The meeting signing flow is not the one I wired.** It lives in
+`meeting-signers.service.ts` and runs on `meeting_signature_requests` — one row per signer per
+document, each with a `signingOrder` and a status. The invite email states the order plainly:
+*"You sign first. Witnesses (if any) and the notary receive their links only after earlier
+signers finish."* So the ENP's "wait for earlier signers to finish" is correct, and it is
+waiting for the **client** — who had no button.
+
+The signer's link comes from `POST /sessions/meetings/{meetingId}/documents/{documentId}/initiate-signing`,
+which returns `{ projectUuid, link, kind: "sign" }` and enforces, in order: participation in
+the meeting, the document belonging to the appointment, **the ENP having plotted the signature
+fields**, the signing email matching the account, and the turn.
+
+`WN-209` wired `resolveIenSignUrl` instead — a real endpoint, on the IEN attestation path,
+which is a different flow. What shipped is therefore **inert**: the sheet, the web view, the
+single-use link handling and the acknowledgement are sound and reusable, and nothing reaches
+them. I have left them rather than deleted them, and this note is what says so.
+
+**How I got it wrong.** I found `resolveIenSignUrl` by searching the contracts for signing
+routes, read its schema carefully, and never asked the one question that would have caught it:
+*what does the ENP's own screen call?* The answer was two greps away — the phrase the user
+quoted from their screen led straight to it. Reading the contract told me what an endpoint
+does; only the other client tells you which endpoint is **the** one.
+
+**A blocker that is not mine to decide.** `initiate-signing` requires the signer's email, and
+this app deliberately does not store it: `Session` carries the tokens and the expiry, with a
+comment saying the account is reachable "without the user reciting an email address, and OBS-1
+must never see it". Sending it means fetching the profile in-session and crossing a boundary
+somebody drew on purpose. That is a decision for the Client, not a detail to route around.
+
+**Not fixed here, deliberately.** This is the second endpoint I have targeted for one feature
+at the end of a long session, and a third guess is worth less than a correct plan. The
+diagnosis is complete; the build is not.
