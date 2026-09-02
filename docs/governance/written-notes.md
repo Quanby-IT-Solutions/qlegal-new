@@ -8493,3 +8493,61 @@ parameter fails one.
 **Not fixed here, and worth saying.** The client has no push notification when a session
 starts, so this row is only seen by someone who already has the app open and pulls to
 refresh. That is the next thing this flow needs.
+
+## WN-191 — The lobby ran four checks and the server demanded a fifth
+
+The client tapped Join and was told *"We can't let you into this session."* No reason, no
+way forward.
+
+`sessions.service.ts` admits nobody without a row in `liveness_validations` matching this
+user **and this appointment** with `status: 'pass'`. Verified against staging: the client's
+`identity_status` is `verified`, their government ID runs to 2029, the session room exists
+and has not ended — every other gate open. Liveness rows for appointment `86c0e837`: **zero**.
+They hold passes for five *other* appointments, because the check is deliberately per
+appointment: it proves the person in front of the camera now is the account holder.
+
+**The app had no liveness step anywhere in the session feature.** Control-grepped before
+believing it: `liveness` appears in 23 files under `lib/` and none under
+`lib/features/session/`. The gate was therefore unsatisfiable from the app — not "hard to
+pass", *impossible*, for every client and every session since the lobby was written.
+
+**The lobby now runs it as a fifth check**, beside camera, microphone, connection, battery
+and location. Not passed → the row says what the check is and offers **Verify my identity**,
+which starts HyperVerge's hosted flow in the browser. Returning to the app completes the
+attempt and re-reads both the check and the gate — both, because turning the row green while
+`lobbyCheck` still refuses would put the user in front of the same wall with a screen telling
+them they were ready.
+
+**It blocks Join, and that is the honest choice.** WN-089 says never draw a control that
+cannot succeed; the server refuses the join regardless, so a Join button that looks live is a
+lie with a longer walk to the disappointment. The block ships with the action that clears it.
+
+**A refusal is not the same sentence as "not done yet".** Two failure reasons, because
+telling someone who has already tried to try is how a screen loses them. A refusal still
+offers the check again — bad lighting is not a permanent verdict on a person.
+
+**The server's own reason was being thrown away.** `identity_required` arrives with a
+`detail` naming exactly what is missing, and `LobbyDecision.fromJson` never read the field.
+The screen showed *"Something about this session means we can't let you in right now"* — a
+wall built out of a door. The detail is now read and preferred over the general copy, which
+still covers the gates that send none.
+
+**The lobby had no route-level test at all**, which is how a screen shipped asking four
+questions of a server that asks five. That is the seventh instance this session of parts
+built, unit-tested and joined to nothing (`WN-170`, `WN-190`). The new test pumps the real
+route over a fake network and asserts which endpoints it calls; deleting the liveness call
+turns three of its four assertions red.
+
+Proved by breaking it: removing the join block fails one test, un-reading `detail` fails one,
+ignoring `detail` on the screen fails one, and cutting the route's liveness call fails three.
+
+**What I could not prove.** The HyperVerge capture needs a real face on a real camera, so I
+have exercised every branch either side of it — status, start, the browser hand-off, complete,
+the re-read — and not the selfie itself. HyperVerge *is* configured locally
+(`HYPERVERGE_APP_ID`, key, `workflow_onboarding`), unlike TLPE, so the round trip is
+reachable on this machine; confirming it end to end needs a person.
+
+**Owed, and recorded rather than hidden.** The hosted flow redirects to the *web* callback
+page, not back into the app: the user finishes in the browser and switches back by hand,
+which is why resuming is the signal this screen waits on. A real deep link needs a URL scheme
+registered on both platforms and a redirect target DevOps controls.

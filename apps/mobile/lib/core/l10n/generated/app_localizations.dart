@@ -3984,6 +3984,48 @@ abstract class AppL10n {
   /// **'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.'**
   String get vidLobbyGoogleRequiredBody;
 
+  /// VID-1 — the lobby's identity liveness row. Named for what it proves rather than for the provider running it (WN-191).
+  ///
+  /// In en, this message translates to:
+  /// **'Identity check'**
+  String get vidCheckLiveness;
+
+  /// VID-1 / FR-VID-01 — the one-line fix. Says what the check is and why it is not optional, because the server refuses the join without it.
+  ///
+  /// In en, this message translates to:
+  /// **'A quick selfie confirms you\'re the account holder. Your notary can\'t start without it.'**
+  String get vidFixLivenessRequired;
+
+  /// VID-1 — a refusal is not the same sentence as "not done yet": the user has already tried, and the fix names the usual cause rather than repeating the instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'That check didn\'t pass. Try again somewhere brighter, with your face fully in frame.'**
+  String get vidFixLivenessRefused;
+
+  /// VID-1 — starts the provider's hosted check. First person, because the user is confirming themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my identity'**
+  String get vidLivenessVerify;
+
+  /// VID-1 — while the provider is being opened, so a tap that takes a moment does not read as a tap that did nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening…'**
+  String get vidLivenessOpening;
+
+  /// VID-1 / SF-26 — the provider could not be reached. Offers a person, never blames the user's device.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the identity check. Get in touch and we\'ll help you through it.'**
+  String get vidLivenessCouldNotOpen;
+
+  /// VID-1 — confirms the check passed and names what it unblocks, so the user knows the wait is over.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity confirmed. You can join now.'**
+  String get vidLivenessPassed;
+
   /// VID-1 — a closed gate whose specific reason has no approved copy yet. Says only what is certainly true rather than guessing (WN-090).
   ///
   /// In en, this message translates to:

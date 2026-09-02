@@ -30,6 +30,9 @@ class SessionLobbyScreen extends StatelessWidget {
     this.isAvailable = true,
     this.gate,
     this.onOpenSettings,
+    this.onVerifyIdentity,
+    this.isVerifying = false,
+    this.gateDetail,
     this.onJoinAudioOnly,
     this.onGetHelp,
   });
@@ -60,6 +63,17 @@ class SessionLobbyScreen extends StatelessWidget {
 
   /// SEC-10's recovery route for a previously denied permission.
   final VoidCallback? onOpenSettings;
+
+  /// VID-1 — starts the provider's identity check for this appointment (`WN-191`). Null
+  /// where it cannot be offered.
+  final VoidCallback? onVerifyIdentity;
+
+  /// True while the provider is being opened, so the control says so rather than looking
+  /// like a tap that did nothing.
+  final bool isVerifying;
+
+  /// The server's own words for a closed gate, when it sent any (`WN-191`).
+  final String? gateDetail;
 
   /// NFR-OFF-05's fallback, offered only where the provider supports it.
   final VoidCallback? onJoinAudioOnly;
@@ -119,10 +133,12 @@ class SessionLobbyScreen extends StatelessWidget {
       body: l10n.vidLobbyGoogleRequiredBody,
     ),
     // Some gate closed. Which one is not something this screen should guess at in words it
-    // made up.
+    // made up — but when the server sends its own sentence, that beats the general copy,
+    // because it is the only description of this refusal that is certainly accurate
+    // (`WN-191`).
     LobbyGate() => (
       title: l10n.vidLobbyGateBlockedTitle,
-      body: l10n.vidLobbyGateBlockedBody,
+      body: gateDetail ?? l10n.vidLobbyGateBlockedBody,
     ),
     // INT-04: nothing was asked, because the provider is not wired.
     null => (
@@ -234,6 +250,8 @@ class SessionLobbyScreen extends StatelessWidget {
             child: _CheckRow(
               result: readiness.resultFor(check) ?? CheckResult.checking(check),
               onOpenSettings: onOpenSettings,
+              onVerifyIdentity: onVerifyIdentity,
+              isVerifying: isVerifying,
             ),
           ),
         const SizedBox(height: AppSpacing.xs),
@@ -321,10 +339,19 @@ class _IconLine extends StatelessWidget {
 
 /// One check: name, state in words, and — when it needs one — the fix (FR-VID-01).
 class _CheckRow extends StatelessWidget {
-  const _CheckRow({required this.result, required this.onOpenSettings});
+  const _CheckRow({
+    required this.result,
+    required this.onOpenSettings,
+    required this.onVerifyIdentity,
+    required this.isVerifying,
+  });
 
   final CheckResult result;
   final VoidCallback? onOpenSettings;
+
+  /// Runs the provider's identity check (`WN-191`).
+  final VoidCallback? onVerifyIdentity;
+  final bool isVerifying;
 
   static IconData iconFor(CheckState state) => switch (state) {
     CheckState.checking => Icons.more_horiz,
@@ -386,6 +413,29 @@ class _CheckRow extends StatelessWidget {
                     size: AppSizing.iconSm,
                   ),
                   label: Text(l10n.vidOpenSettings),
+                ),
+              ),
+            ),
+          ],
+          // `WN-191` — the identity check, which recovers through the provider rather than
+          // through OS settings. Without this the row states a blocker and offers no way
+          // out of it, which is the shape of a wall.
+          if (result.needsVerification && onVerifyIdentity != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: QTapTarget(
+                child: TextButton.icon(
+                  onPressed: isVerifying ? null : onVerifyIdentity,
+                  icon: const Icon(
+                    Icons.badge_outlined,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(
+                    isVerifying
+                        ? l10n.vidLivenessOpening
+                        : l10n.vidLivenessVerify,
+                  ),
                 ),
               ),
             ),

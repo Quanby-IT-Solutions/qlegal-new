@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
@@ -56,6 +57,10 @@ void main() {
     VoidCallback? onAudioOnly,
     VoidCallback? onSelfView,
     VoidCallback? onAudio,
+    VoidCallback? onVerify,
+    bool isVerifying = false,
+    LobbyGate? gate,
+    String? gateDetail,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -77,6 +82,10 @@ void main() {
           onOpenSettings: onSettings,
           onJoinAudioOnly: onAudioOnly,
           onGetHelp: () {},
+          onVerifyIdentity: onVerify,
+          isVerifying: isVerifying,
+          gate: gate,
+          gateDetail: gateDetail,
         ),
       ),
     ),
@@ -598,6 +607,144 @@ void main() {
           onConfirmAudio: () {},
           onBack: () {},
         ),
+      );
+    });
+  });
+
+  group('VID1-T12 — the identity check the server has always required (`WN-191`)', () {
+    CheckResult liveness(CheckFailure? failure) => failure == null
+        ? const CheckResult.passed(ReadinessCheck.liveness)
+        : CheckResult(
+            check: ReadinessCheck.liveness,
+            state: CheckState.failed,
+            failure: failure,
+          );
+
+    SessionReadiness withLiveness(CheckFailure? failure) => SessionReadiness(
+      results: <CheckResult>[
+        const CheckResult.passed(ReadinessCheck.camera),
+        const CheckResult.passed(ReadinessCheck.microphone),
+        const CheckResult.passed(ReadinessCheck.connection),
+        const CheckResult.passed(ReadinessCheck.battery),
+        liveness(failure),
+      ],
+      hasConfirmedSelfView: true,
+      hasConfirmedAudio: true,
+    );
+
+    testWidgets('an unmet check names itself and offers the way out', (
+      WidgetTester tester,
+    ) async {
+      // The server refuses every join without a liveness pass for this appointment, and
+      // the lobby never asked. The row must both say so and do something about it —
+      // stating a blocker with no action is the wall this replaces.
+      bool asked = false;
+      await tester.pumpWidget(
+        lobby(
+          readiness: withLiveness(CheckFailure.livenessRequired),
+          onVerify: () => asked = true,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Identity check'), findsOneWidget);
+      // The lobby is a long scroll; the row sits below the fold on a small screen.
+      await tester.ensureVisible(find.text('Verify my identity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verify my identity'));
+      await tester.pump();
+      expect(asked, isTrue);
+    });
+
+    test('join is blocked while it is unmet (WN-089)', () {
+      // Drawing a Join the server will refuse is drawing a control that cannot succeed.
+      expect(withLiveness(CheckFailure.livenessRequired).canJoin, isFalse);
+      expect(withLiveness(CheckFailure.livenessRefused).canJoin, isFalse);
+      expect(withLiveness(null).canJoin, isTrue);
+    });
+
+    testWidgets('a refusal is a different sentence from "not done yet"', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        lobby(
+          readiness: withLiveness(CheckFailure.livenessRefused),
+          onVerify: () {},
+        ),
+      );
+      await tester.pump();
+
+      // Telling someone who has already tried to try is how a screen loses their trust.
+      expect(find.textContaining("didn't pass"), findsOneWidget);
+      // Still offered: a lighting problem is not a permanent verdict on the person.
+      expect(find.text('Verify my identity'), findsOneWidget);
+    });
+
+    testWidgets('the control says it is working', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        lobby(
+          readiness: withLiveness(CheckFailure.livenessRequired),
+          onVerify: () {},
+          isVerifying: true,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Opening…'), findsOneWidget);
+      expect(find.text('Verify my identity'), findsNothing);
+    });
+
+    testWidgets("the server's own reason beats the general copy", (
+      WidgetTester tester,
+    ) async {
+      // `identity_required` arrives with a detail naming exactly what is missing, and it
+      // was being thrown away in favour of "Something about this session…".
+      await tester.pumpWidget(
+        lobby(
+          isAvailable: false,
+          gate: LobbyGate.identityRequired,
+          gateDetail: 'Complete the session liveness check in the lobby.',
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.text('Complete the session liveness check in the lobby.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Something about this session'), findsNothing);
+    });
+
+    testWidgets('a gate with no detail keeps the general copy', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        lobby(isAvailable: false, gate: LobbyGate.wrongStatus),
+      );
+      await tester.pump();
+      expect(
+        find.textContaining('Something about this session'),
+        findsOneWidget,
+      );
+    });
+
+    test('a decision reads the detail the server sent', () {
+      final LobbyDecision refused = LobbyDecision.fromJson(<String, Object?>{
+        'kind': 'identity_required',
+        'detail': 'Complete the session liveness check in the lobby.',
+      });
+      expect(refused.gate, LobbyGate.identityRequired);
+      expect(
+        refused.detail,
+        'Complete the session liveness check in the lobby.',
+      );
+
+      // Blank is not a sentence; the general copy is better than an empty panel.
+      expect(
+        LobbyDecision.fromJson(<String, Object?>{
+          'kind': 'wrong_status',
+          'detail': '   ',
+        }).detail,
+        isNull,
       );
     });
   });

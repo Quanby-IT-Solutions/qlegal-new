@@ -54,9 +54,18 @@ class LobbyDecision {
     this.appointmentTitle,
     this.enpName,
     this.participantRole,
+    this.detail,
   });
 
   final LobbyGate gate;
+
+  /// The server's own sentence about why it refused (`WN-191`).
+  ///
+  /// **Read, because it was being thrown away.** `identity_required` arrives with a
+  /// `detail` naming exactly what is missing, and the lobby showed "Something about this
+  /// session means we can't let you in right now" instead — a wall built out of a door.
+  /// Shown only for the gates that carry one; the general copy still covers the rest.
+  final String? detail;
   final String? roomName;
   final String? displayName;
 
@@ -69,7 +78,15 @@ class LobbyDecision {
 
   static LobbyDecision fromJson(Map<String, Object?> json) {
     final LobbyGate gate = LobbyGate.fromWire(json['kind'] as String?);
-    if (!gate.isAdmitted) return LobbyDecision(gate: gate);
+    if (!gate.isAdmitted) {
+      final Object? detail = json['detail'];
+      return LobbyDecision(
+        gate: gate,
+        detail: detail is String && detail.trim().isNotEmpty
+            ? detail.trim()
+            : null,
+      );
+    }
     return LobbyDecision(
       gate: gate,
       roomName: json['livekitRoomName'] as String?,

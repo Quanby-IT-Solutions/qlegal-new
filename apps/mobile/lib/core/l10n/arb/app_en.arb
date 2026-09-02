@@ -2616,6 +2616,27 @@
   "vidLobbyGoogleRequiredBody": "To join as a guest, your account needs to be connected to Google. Get in touch and we'll help you set that up before your session.",
   "@vidLobbyGoogleRequiredBody": { "description": "VID-1 / SF-26 — the forward path is a person until Google sign-in exists in the app (WN-090)." },
 
+  "vidCheckLiveness": "Identity check",
+  "@vidCheckLiveness": { "description": "VID-1 — the lobby's identity liveness row. Named for what it proves rather than for the provider running it (WN-191)." },
+
+  "vidFixLivenessRequired": "A quick selfie confirms you're the account holder. Your notary can't start without it.",
+  "@vidFixLivenessRequired": { "description": "VID-1 / FR-VID-01 — the one-line fix. Says what the check is and why it is not optional, because the server refuses the join without it." },
+
+  "vidFixLivenessRefused": "That check didn't pass. Try again somewhere brighter, with your face fully in frame.",
+  "@vidFixLivenessRefused": { "description": "VID-1 — a refusal is not the same sentence as \"not done yet\": the user has already tried, and the fix names the usual cause rather than repeating the instruction." },
+
+  "vidLivenessVerify": "Verify my identity",
+  "@vidLivenessVerify": { "description": "VID-1 — starts the provider's hosted check. First person, because the user is confirming themselves." },
+
+  "vidLivenessOpening": "Opening…",
+  "@vidLivenessOpening": { "description": "VID-1 — while the provider is being opened, so a tap that takes a moment does not read as a tap that did nothing." },
+
+  "vidLivenessCouldNotOpen": "We couldn't open the identity check. Get in touch and we'll help you through it.",
+  "@vidLivenessCouldNotOpen": { "description": "VID-1 / SF-26 — the provider could not be reached. Offers a person, never blames the user's device." },
+
+  "vidLivenessPassed": "Identity confirmed. You can join now.",
+  "@vidLivenessPassed": { "description": "VID-1 — confirms the check passed and names what it unblocks, so the user knows the wait is over." },
+
   "vidLobbyGateBlockedTitle": "We can't let you into this session",
   "@vidLobbyGateBlockedTitle": { "description": "VID-1 — a closed gate whose specific reason has no approved copy yet. Says only what is certainly true rather than guessing (WN-090)." },
 

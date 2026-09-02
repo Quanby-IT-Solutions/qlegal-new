@@ -178,3 +178,71 @@ final class SessionJoinClientProvider
 }
 
 String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
+
+/// The lobby's identity check (`WN-191`).
+///
+/// **Separate from the join client on purpose.** That one holds the rule that a token is
+/// never minted for a gate it has not seen pass; liveness is a precondition *of* that gate
+/// and knows nothing about tokens. Folding them together would put the admission rule and
+/// the thing it depends on behind one object.
+
+@ProviderFor(sessionLivenessClient)
+const sessionLivenessClientProvider = SessionLivenessClientProvider._();
+
+/// The lobby's identity check (`WN-191`).
+///
+/// **Separate from the join client on purpose.** That one holds the rule that a token is
+/// never minted for a gate it has not seen pass; liveness is a precondition *of* that gate
+/// and knows nothing about tokens. Folding them together would put the admission rule and
+/// the thing it depends on behind one object.
+
+final class SessionLivenessClientProvider
+    extends
+        $FunctionalProvider<
+          SessionLivenessClient,
+          SessionLivenessClient,
+          SessionLivenessClient
+        >
+    with $Provider<SessionLivenessClient> {
+  /// The lobby's identity check (`WN-191`).
+  ///
+  /// **Separate from the join client on purpose.** That one holds the rule that a token is
+  /// never minted for a gate it has not seen pass; liveness is a precondition *of* that gate
+  /// and knows nothing about tokens. Folding them together would put the admission rule and
+  /// the thing it depends on behind one object.
+  const SessionLivenessClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionLivenessClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionLivenessClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<SessionLivenessClient> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  SessionLivenessClient create(Ref ref) {
+    return sessionLivenessClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(SessionLivenessClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<SessionLivenessClient>(value),
+    );
+  }
+}
+
+String _$sessionLivenessClientHash() =>
+    r'192a276e3a3f65291c9f845dd6cbbb4725dbd914';

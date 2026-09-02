@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/data/http_session_liveness.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -35,6 +40,16 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 HttpSessionJoinClient sessionJoinClient(Ref ref) =>
     HttpSessionJoinClient(ref.watch(dioProvider));
 
+/// The lobby's identity check (`WN-191`).
+///
+/// **Separate from the join client on purpose.** That one holds the rule that a token is
+/// never minted for a gate it has not seen pass; liveness is a precondition *of* that gate
+/// and knows nothing about tokens. Folding them together would put the admission rule and
+/// the thing it depends on behind one object.
+@Riverpod(keepAlive: true)
+SessionLivenessClient sessionLivenessClient(Ref ref) =>
+    HttpSessionLivenessClient(ref.watch(dioProvider));
+
 /// VID-1's route — the lobby (FR-VID-01..03).
 class SessionLobbyRoute extends ConsumerStatefulWidget {
   const SessionLobbyRoute({super.key, this.appointmentId, this.scheduledAt});
@@ -46,17 +61,45 @@ class SessionLobbyRoute extends ConsumerStatefulWidget {
   ConsumerState<SessionLobbyRoute> createState() => _SessionLobbyRouteState();
 }
 
-class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
+class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
+    with WidgetsBindingObserver {
   SessionReadiness _readiness = const SessionReadiness();
   bool _available = true;
 
   /// The server's answer, null until the check has run.
   LobbyDecision? _decision;
 
+  /// True while the provider is being opened.
+  bool _verifying = false;
+
+  /// The attempt the user was sent away to complete, held so it can be finished when they
+  /// come back. Null when nothing is outstanding.
+  String? _pendingTransactionId;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _runChecks();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// **The provider runs in the browser, so returning is the only signal we get**
+  /// (`WN-191`, the same shape as `WN-186`'s payment). There is no callback into the app:
+  /// the hosted flow redirects to the *web* callback page, and the user switches back by
+  /// hand. Resuming is therefore when we ask what happened.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _pendingTransactionId != null &&
+        !_verifying) {
+      unawaited(_finishVerification());
+    }
   }
 
   /// Runs all four checks (FR-VID-01).
@@ -84,6 +127,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
       // **before** any token is asked for. A check that cannot run reports unknown, which
       // neither passes nor blocks.
       _location(id),
+      // `WN-191` — the identity check the server has always required and the lobby never
+      // asked about.
+      _liveness(id),
     ]);
 
     // The gate is asked separately from the readiness list because it is a different
@@ -119,6 +165,139 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
       // A check that could not run is unknown, never a pass and never a block.
       return const CheckResult.unknown(ReadinessCheck.location);
     }
+  }
+
+  /// Reads whether this appointment's identity check has been passed (`WN-191`).
+  ///
+  /// **Never starts the provider by itself.** Opening a browser at a user who has just
+  /// arrived in a lobby takes the screen away from them without being asked; the row
+  /// states what is needed and the user chooses when.
+  Future<CheckResult> _liveness(String? appointmentId) async {
+    if (appointmentId == null) {
+      return const CheckResult.unknown(ReadinessCheck.liveness);
+    }
+    try {
+      final SessionLiveness status = await ref
+          .read(sessionLivenessClientProvider)
+          .status(appointmentId);
+      return _asCheck(status);
+    } on Object {
+      // A check that could not run is unknown, never a pass and never a block — the same
+      // rule the location check follows, and for the same reason.
+      return const CheckResult.unknown(ReadinessCheck.liveness);
+    }
+  }
+
+  static CheckResult _asCheck(SessionLiveness status) {
+    if (status.isVerified) {
+      return const CheckResult.passed(ReadinessCheck.liveness);
+    }
+    return CheckResult(
+      check: ReadinessCheck.liveness,
+      state: CheckState.failed,
+      failure: status.wasRefused
+          ? CheckFailure.livenessRefused
+          : CheckFailure.livenessRequired,
+    );
+  }
+
+  /// Sends the user to the provider's hosted check.
+  Future<void> _verify() async {
+    final String? id = widget.appointmentId;
+    if (id == null || _verifying) return;
+    final AppL10n l10n = context.l10n;
+    setState(() => _verifying = true);
+    try {
+      final LivenessStart start = await ref
+          .read(sessionLivenessClientProvider)
+          .start(id);
+      if (!mounted) return;
+
+      // **The server can record a pass without opening anything** — a dev bypass, or a
+      // check already satisfied between the status read and this call. Honouring it saves
+      // the user a selfie they do not owe.
+      if (start.alreadyVerified) {
+        await _refreshLiveness();
+        return;
+      }
+
+      if (!start.canOpen) {
+        _say(l10n.vidLivenessCouldNotOpen);
+        return;
+      }
+
+      final bool opened = await launchUrl(
+        Uri.parse(start.redirectUrl!),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        _say(l10n.vidLivenessCouldNotOpen);
+        return;
+      }
+      // Held so returning to the app can finish the attempt. Set only once the browser
+      // actually opened, or a failed launch would leave the lobby waiting for a result
+      // that was never started.
+      setState(() => _pendingTransactionId = start.transactionId);
+    } on Object {
+      if (mounted) _say(l10n.vidLivenessCouldNotOpen);
+    } finally {
+      if (mounted) setState(() => _verifying = false);
+    }
+  }
+
+  /// Asks the server what the provider decided, once the user is back.
+  Future<void> _finishVerification() async {
+    final String? id = widget.appointmentId;
+    final String? transaction = _pendingTransactionId;
+    if (id == null || transaction == null) return;
+    setState(() => _verifying = true);
+    try {
+      await ref.read(sessionLivenessClientProvider).complete(id, transaction);
+    } on Object {
+      // The attempt may simply not be finished — the user could have switched back
+      // mid-flow. Nothing is claimed either way; the status read below is what decides.
+    }
+    if (!mounted) return;
+    setState(() {
+      _verifying = false;
+      _pendingTransactionId = null;
+    });
+    await _refreshLiveness();
+  }
+
+  /// Re-reads the identity check and, if it now passes, the gate with it.
+  ///
+  /// **Both, because the gate is what actually admits.** Turning the row green while
+  /// `lobbyCheck` still refuses would put the user back in front of the same wall with a
+  /// screen telling them they were ready.
+  Future<void> _refreshLiveness() async {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    final CheckResult result = await _liveness(id);
+    if (!mounted) return;
+    setState(
+      () => _readiness = SessionReadiness(
+        results: <CheckResult>[
+          for (final CheckResult r in _readiness.results)
+            if (r.check != ReadinessCheck.liveness) r,
+          result,
+        ],
+        hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
+        hasConfirmedAudio: _readiness.hasConfirmedAudio,
+      ),
+    );
+    if (result.state == CheckState.passed) {
+      _say(context.l10n.vidLivenessPassed);
+      await _checkGate(id);
+    }
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _checkGate(String appointmentId) async {
@@ -167,9 +346,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
       // **Only when the gate is what closed it.** `_available` also goes false when the
       // join call itself fails with INT-04 unwired, and that is a different sentence.
       gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
+      gateDetail: _decision?.gate.isAdmitted == false
+          ? _decision?.detail
+          : null,
       onJoin: _join,
       onReschedule: () => context.go(AppRoutes.requestWizard),
       onRecheck: _runChecks,
+      onVerifyIdentity: widget.appointmentId == null ? null : _verify,
+      isVerifying: _verifying,
       onConfirmSelfView: () => setState(
         () => _readiness = SessionReadiness(
           results: _readiness.results,

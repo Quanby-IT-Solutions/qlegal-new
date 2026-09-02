@@ -10,7 +10,15 @@ enum ReadinessCheck {
   /// WIR-16 — where the user is. A notarial act has a jurisdiction, so this is not a
   /// technical nicety the user may skip past; it is checked server-side and stated in
   /// plain language.
-  location;
+  location,
+
+  /// The selfie check that proves the person joining is the account holder (`WN-191`).
+  ///
+  /// **The server has always required this and the lobby never offered it.**
+  /// `sessions.service.ts` admits nobody without a `liveness_validations` row for this
+  /// user *and this appointment*, so the gate was unsatisfiable from the app: every
+  /// client, every session, refused with a message that named no cause.
+  liveness;
 
   String labelOf(AppL10n l10n) => switch (this) {
     ReadinessCheck.camera => l10n.vidCheckCamera,
@@ -18,6 +26,7 @@ enum ReadinessCheck {
     ReadinessCheck.connection => l10n.vidCheckConnection,
     ReadinessCheck.battery => l10n.vidCheckBattery,
     ReadinessCheck.location => l10n.vidCheckLocation,
+    ReadinessCheck.liveness => l10n.vidCheckLiveness,
   };
 }
 
@@ -56,6 +65,19 @@ enum CheckFailure {
 
   /// WIR-16 — a VPN or proxy is in the way, so the location we can see is not the user's.
   behindVpn,
+
+  /// The identity check has not been done for this appointment yet (`WN-191`).
+  ///
+  /// Recovers through the provider rather than through OS settings, which is why
+  /// [CheckResult.needsVerification] exists beside `needsSettings`.
+  livenessRequired,
+
+  /// The provider ran the check and refused it.
+  ///
+  /// Its own reason because the fix is different: "do it" and "it did not pass" are not
+  /// the same sentence, and telling someone who has already tried to try is how a screen
+  /// loses their trust.
+  livenessRefused,
 }
 
 /// One check's outcome.
@@ -109,12 +131,22 @@ class CheckResult {
       CheckFailure.batteryLow => l10n.vidFixBatteryLow,
       CheckFailure.outsideJurisdiction => l10n.vidFixOutsideJurisdiction,
       CheckFailure.behindVpn => l10n.vidFixBehindVpn,
+      CheckFailure.livenessRequired => l10n.vidFixLivenessRequired,
+      CheckFailure.livenessRefused => l10n.vidFixLivenessRefused,
     },
     _ => null,
   };
 
   /// Whether this failure recovers through the OS settings page (SEC-10).
   bool get needsSettings => failure == CheckFailure.permissionDenied;
+
+  /// Whether this failure recovers by running the provider's check (`WN-191`).
+  ///
+  /// **A refusal still offers it**, because the provider's own answer to a bad attempt is
+  /// to try again — a lighting problem is not a permanent verdict on the person.
+  bool get needsVerification =>
+      failure == CheckFailure.livenessRequired ||
+      failure == CheckFailure.livenessRefused;
 }
 
 /// Everything the lobby knows about whether the user can join (VID-1).
@@ -153,6 +185,11 @@ class SessionReadiness {
         r.state == CheckState.failed &&
         (r.check == ReadinessCheck.camera ||
             r.check == ReadinessCheck.microphone ||
+            // **Blocking, because the server will refuse the join anyway** (`WN-191`).
+            // Letting the user press Join and be turned away by `lobbyCheck` is drawing a
+            // control that cannot succeed (WN-089); the block here is the honest one, and
+            // it comes with the action that clears it.
+            r.check == ReadinessCheck.liveness ||
             r.failure == CheckFailure.offline),
   );
 

@@ -2289,6 +2289,30 @@ class AppL10nEn extends AppL10n {
       'To join as a guest, your account needs to be connected to Google. Get in touch and we\'ll help you set that up before your session.';
 
   @override
+  String get vidCheckLiveness => 'Identity check';
+
+  @override
+  String get vidFixLivenessRequired =>
+      'A quick selfie confirms you\'re the account holder. Your notary can\'t start without it.';
+
+  @override
+  String get vidFixLivenessRefused =>
+      'That check didn\'t pass. Try again somewhere brighter, with your face fully in frame.';
+
+  @override
+  String get vidLivenessVerify => 'Verify my identity';
+
+  @override
+  String get vidLivenessOpening => 'Opening…';
+
+  @override
+  String get vidLivenessCouldNotOpen =>
+      'We couldn\'t open the identity check. Get in touch and we\'ll help you through it.';
+
+  @override
+  String get vidLivenessPassed => 'Identity confirmed. You can join now.';
+
+  @override
   String get vidLobbyGateBlockedTitle => 'We can\'t let you into this session';
 
   @override
@@ -5532,6 +5556,31 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyGoogleRequiredBody =>
       '«Ţô ĵôîñ áš á ğûéšţ, ÿôûř áççôûñţ ñééðš ţô bé çôññéçţéð ţô Ğôôğļé. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ĥéļp ÿôû šéţ ţĥáţ ûp béfôřé ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidCheckLiveness => '«Îðéñţîţÿ çĥéçķ ng ang»';
+
+  @override
+  String get vidFixLivenessRequired =>
+      '«Á qûîçķ šéļfîé çôñfîřmš ÿôû\'řé ţĥé áççôûñţ ĥôļðéř. Ÿôûř ñôţářÿ çáñ\'ţ šţářţ ŵîţĥôûţ îţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidFixLivenessRefused =>
+      '«Ţĥáţ çĥéçķ ðîðñ\'ţ pášš. Ţřÿ áğáîñ šôméŵĥéřé břîğĥţéř, ŵîţĥ ÿôûř fáçé fûļļÿ îñ fřámé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidLivenessVerify => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
+
+  @override
+  String get vidLivenessOpening => '«Ôpéñîñğ… ng ang»';
+
+  @override
+  String get vidLivenessCouldNotOpen =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé îðéñţîţÿ çĥéçķ. Ğéţ îñ ţôûçĥ áñð ŵé\'ļļ ĥéļp ÿôû ţĥřôûğĥ îţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidLivenessPassed =>
+      '«Îðéñţîţÿ çôñfîřméð. Ÿôû çáñ ĵôîñ ñôŵ. ng ang mga sa ay»';
 
   @override
   String get vidLobbyGateBlockedTitle =>
