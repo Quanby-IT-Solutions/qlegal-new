@@ -216,6 +216,16 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
  */
 const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
+/** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
+const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
+/** Resolved parent-org membership for auto-join skip (GET /profile/me). */
+const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
+/** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
+const PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS = 2 * 60_000
+/** Email search hit on GET /organization/members?search=… */
+const ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS = 5 * 60_000
+/** Negative search — short so post-join roster lag can still resolve. */
+const ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS = 60_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -284,6 +294,22 @@ export class DoconchainAdapterService {
 	private subOrganizationTypesInflight: Promise<
 		Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationTypes"]>>
 	> | null = null
+	private readonly organizationMemberRowsCache = new Map<
+		string,
+		{ expiresAt: number; rows: Array<Record<string, unknown>> }
+	>()
+	private readonly organizationMemberRowsInflight = new Map<
+		string,
+		Promise<Array<Record<string, unknown>>>
+	>()
+	private readonly parentOrgMembershipCache = new Map<
+		string,
+		{ expiresAt: number; value: boolean | "unknown" }
+	>()
+	private readonly organizationMemberSearchCache = new Map<
+		string,
+		{ expiresAt: number; row: Record<string, unknown> | null }
+	>()
 	private sensitiveLoggingWarned = false
 
 	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
@@ -294,6 +320,23 @@ export class DoconchainAdapterService {
 		this.parentOrganizationOverviewInflight = null
 		this.subOrganizationsInflight = null
 		this.subOrganizationTypesInflight = null
+		this.invalidateOrganizationMemberCaches()
+	}
+
+	/** Drop GET /organization/members caches after join, move, or roster mutation. */
+	invalidateOrganizationMemberCaches(email?: string): void {
+		this.organizationMemberRowsCache.clear()
+		this.organizationMemberRowsInflight.clear()
+		if (email) {
+			const normalized = email.trim().toLowerCase()
+			if (normalized) {
+				this.parentOrgMembershipCache.delete(normalized)
+				this.organizationMemberSearchCache.delete(normalized)
+			}
+			return
+		}
+		this.parentOrgMembershipCache.clear()
+		this.organizationMemberSearchCache.clear()
 	}
 
 	isSensitiveLoggingEnabled(): boolean {
@@ -985,6 +1028,7 @@ export class DoconchainAdapterService {
 			json = null
 		}
 		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { memberId, alreadyMember }
 	}
 
@@ -998,8 +1042,13 @@ export class DoconchainAdapterService {
 		const normalized = email.trim().toLowerCase()
 		if (!normalized) return "unknown"
 
+		const cached = this.parentOrgMembershipCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+
 		try {
-			return await this.withParentOrgAuthRetry(async token => {
+			const result = await this.withParentOrgAuthRetry(async token => {
 				const searched = await this.searchOrganizationMemberRowByEmail(token, normalized)
 				if (searched) {
 					const mapped = this.mapOrganizationMemberRow(searched)
@@ -1011,12 +1060,21 @@ export class DoconchainAdapterService {
 				const mapped = this.mapOrganizationMemberRow(match)
 				return isDoconchainParentOrgMemberRow(mapped.organizationId, organizationId)
 			})
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_CACHE_MS,
+				value: result,
+			})
+			return result
 		} catch (err) {
 			this.log.warn(
 				`DC parent membership check failed for ${normalized}: ${
 					err instanceof Error ? err.message : String(err)
 				}`
 			)
+			this.parentOrgMembershipCache.set(normalized, {
+				expiresAt: Date.now() + PARENT_ORG_MEMBERSHIP_UNKNOWN_CACHE_MS,
+				value: "unknown",
+			})
 			return "unknown"
 		}
 	}
@@ -1053,6 +1111,32 @@ export class DoconchainAdapterService {
 	}
 
 	private async fetchOrganizationMemberRowsWithToken(
+		token: string
+	): Promise<Array<Record<string, unknown>>> {
+		const now = Date.now()
+		const cached = this.organizationMemberRowsCache.get(token)
+		if (cached && now < cached.expiresAt) {
+			return cached.rows
+		}
+		const inflight = this.organizationMemberRowsInflight.get(token)
+		if (inflight) return inflight
+
+		const promise = this.fetchOrganizationMemberRowsUncached(token)
+			.then(rows => {
+				this.organizationMemberRowsCache.set(token, {
+					expiresAt: Date.now() + ORGANIZATION_MEMBER_ROWS_CACHE_MS,
+					rows,
+				})
+				return rows
+			})
+			.finally(() => {
+				this.organizationMemberRowsInflight.delete(token)
+			})
+		this.organizationMemberRowsInflight.set(token, promise)
+		return promise
+	}
+
+	private async fetchOrganizationMemberRowsUncached(
 		token: string
 	): Promise<Array<Record<string, unknown>>> {
 		const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
@@ -1324,7 +1408,7 @@ export class DoconchainAdapterService {
 		}
 		const unwrapped = this.unwrapDoconchainData(json)
 		const root = this.asRecord(unwrapped) ?? this.asRecord(json) ?? {}
-		return {
+		const result = {
 			id: this.readStringField(root, "id", "member_id", "memberId") ?? args.memberId,
 			organizationId: this.readStringField(root, "organization_id", "organizationId"),
 			role: this.readStringField(root, "role"),
@@ -1332,6 +1416,8 @@ export class DoconchainAdapterService {
 			name: this.readStringField(root, "name"),
 			status: this.readStringField(root, "status"),
 		}
+		this.invalidateOrganizationMemberCaches(result.email ?? undefined)
+		return result
 	}
 
 	/**
@@ -1384,7 +1470,10 @@ export class DoconchainAdapterService {
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
 		}
-		if (alreadyExists) return { added: false, alreadyExists: true }
+		if (alreadyExists) {
+			this.invalidateOrganizationMemberCaches(args.email)
+			return { added: false, alreadyExists: true }
+		}
 		let json: unknown = null
 		try {
 			json = raw ? JSON.parse(raw) : null
@@ -1397,6 +1486,7 @@ export class DoconchainAdapterService {
 				this.readStringField(root, "message", "error") ?? "DocOnChain rejected the member add"
 			throw new Error(`DC add sub-org member failed: ${detail}`)
 		}
+		this.invalidateOrganizationMemberCaches(args.email)
 		return { added: true, alreadyExists: false }
 	}
 
@@ -1735,14 +1825,24 @@ export class DoconchainAdapterService {
 		token: string,
 		email: string
 	): Promise<Record<string, unknown> | null> {
-		for (const query of [{ search: email }, { email }, { q: email }] as Array<
+		const normalized = email.trim().toLowerCase()
+		const cached = this.organizationMemberSearchCache.get(normalized)
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.row
+		}
+
+		for (const query of [{ search: normalized }, { email: normalized }, { q: normalized }] as Array<
 			Record<string, string>
 		>) {
 			try {
 				const { rows } = await this.fetchOrganizationMembersPageWithToken(token, 1, query)
-				const match = rows.find(row => this.recordMentionsEmail(row, email))
+				const match = rows.find(row => this.recordMentionsEmail(row, normalized))
 				if (match) {
-					this.log.log(`DC parent roster search listed ${email}`)
+					this.log.log(`DC parent roster search listed ${normalized}`)
+					this.organizationMemberSearchCache.set(normalized, {
+						expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_FOUND_CACHE_MS,
+						row: match,
+					})
 					return match
 				}
 			} catch (err) {
@@ -1753,6 +1853,10 @@ export class DoconchainAdapterService {
 				)
 			}
 		}
+		this.organizationMemberSearchCache.set(normalized, {
+			expiresAt: Date.now() + ORGANIZATION_MEMBER_SEARCH_MISS_CACHE_MS,
+			row: null,
+		})
 		return null
 	}
 
@@ -1977,9 +2081,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Expand a one-time `link.doconchain.com/…` edit-draft URL via GET + `redirect: manual`.
-	 * Used after POST …/projects/:uuid/link?user_type=ENTERPRISE_API. The long redirect target
-	 * should already include `user_type=ENTERPRISE_API` and `api=true` (no query tokens).
+	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
+	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -2040,8 +2143,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Returns a short `link.doconchain.com/…` URL;
-	 * expand server-side via {@link expandDoconchainShortPlotLinkOnce} before opening in the browser.
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
+	 * browser (do not expand server-side).
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL

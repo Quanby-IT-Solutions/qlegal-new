@@ -26,8 +26,9 @@ function isDocusignEmbeddedViewUrl(link: string): boolean {
 }
 
 /**
- * Open the plot URL prepared by the backend (edit-draft API + short-link expand).
- * Do not rewrite query params — DocOnChain returns the correct ENTERPRISE_API workspace.
+ * Open the plot URL from POST …/projects/:uuid/link?user_type=ENTERPRISE_API.
+ * Short `link.doconchain.com/…` URLs must be opened in the browser so DocOnChain can redirect
+ * to the ENTERPRISE_API plot workspace (`user_type=ENTERPRISE_API&api=true` on sb-app).
  */
 export function ensureDoconchainPlotLinkForOpen(link: string): string {
 	const trimmed = link.trim()
@@ -41,12 +42,6 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 
 	if (!/^https?:\/\//i.test(trimmed)) {
 		throw new Error("Plot link is not a URL")
-	}
-
-	if (isDoconchainShortPlotLink(trimmed)) {
-		throw new Error(
-			"DocOnChain plot link is not ready (short link). Try Plot Signature Fields again."
-		)
 	}
 
 	return trimmed

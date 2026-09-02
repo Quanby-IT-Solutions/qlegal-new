@@ -121,14 +121,12 @@ describe("isDoconchainPlotLinkRecreateWorthyError", () => {
 })
 
 describe("generateDoconchainPlotLink", () => {
-	it("POST edit-draft, expands short link, returns long ENTERPRISE_API URL as-is", async () => {
+	it("returns the short edit-draft link for the browser to open", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const shortLink = "https://link.doconchain.com/V43fF7KG"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
-		const expandDoconchainShortPlotLinkOnce = jest.fn().mockResolvedValue(
-			"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=enp%40example.com&signer_role=Signer&api=true"
-		)
+		const expandDoconchainShortPlotLinkOnce = jest.fn()
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
@@ -145,10 +143,8 @@ describe("generateDoconchainPlotLink", () => {
 			token: "enp-token",
 			projectUuid: "project-uuid",
 		})
-		expect(expandDoconchainShortPlotLinkOnce).toHaveBeenCalledWith(shortLink)
-		expect(link).toBe(
-			"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=enp%40example.com&signer_role=Signer&api=true"
-		)
+		expect(expandDoconchainShortPlotLinkOnce).not.toHaveBeenCalled()
+		expect(link).toBe(shortLink)
 	})
 
 	it("rejects signer-shell URLs from edit-draft (non-API-integrated project)", async () => {
