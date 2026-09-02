@@ -14,44 +14,36 @@ const EnsCommissionAnnouncement = dynamic(
 		import("@/features/home/ens-commission-announcement").then(
 			mod => mod.EnsCommissionAnnouncement
 		),
-	{ ssr: false, loading: () => <SectionFallback className="min-h-[680px]" /> }
+	{ loading: () => <SectionFallback className="min-h-[680px]" /> }
 )
 const TrustedBy = dynamic(() => import("@/features/home/trusted-by").then(mod => mod.TrustedBy), {
-	ssr: false,
 	loading: () => <SectionFallback className="min-h-40" />,
 })
 const Problem = dynamic(() => import("@/features/home/problem").then(mod => mod.Problem), {
-	ssr: false,
 	loading: () => <SectionFallback className="min-h-[620px]" />,
 })
 const HowItWorks = dynamic(
 	() => import("@/features/home/how-it-works").then(mod => mod.HowItWorks),
 	{
-		ssr: false,
 		loading: () => <SectionFallback id="how-it-works" className="min-h-[760px]" />,
 	}
 )
 const Features = dynamic(() => import("@/features/home/features").then(mod => mod.Features), {
-	ssr: false,
 	loading: () => <SectionFallback id="solutions" className="min-h-[760px]" />,
 })
 const Availability = dynamic(
 	() => import("@/features/home/availability").then(mod => mod.Availability),
 	{
-		ssr: false,
 		loading: () => <SectionFallback className="min-h-[620px]" />,
 	}
 )
 const CTA = dynamic(() => import("@/features/home/cta").then(mod => mod.CTA), {
-	ssr: false,
 	loading: () => <SectionFallback id="get-started" className="min-h-[520px]" />,
 })
 const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => mod.FinalCTA), {
-	ssr: false,
 	loading: () => <SectionFallback className="min-h-[420px]" />,
 })
 const Footer = dynamic(() => import("@/features/home/footer").then(mod => mod.Footer), {
-	ssr: false,
 	loading: () => <SectionFallback id="contact" className="min-h-[520px]" />,
 })
 

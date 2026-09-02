@@ -11,17 +11,17 @@ import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
-	title: "24/7 Electronic Notarization Philippines",
+	title: "Electronic Notarization in the Philippines",
 	description:
-		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+		"Start an electronic notarization request online in the Philippines through Quanby Legal. Supreme Court-accredited ENF workflows, identity verification, ENP review, and sealed records.",
 	alternates: { canonical: "/" },
 	openGraph: {
 		type: "website",
 		siteName: "Quanby Legal",
 		locale: "en_PH",
-		title: "24/7 Electronic Notarization in the Philippines | Quanby Legal",
+		title: "Electronic Notarization in the Philippines | Quanby Legal",
 		description:
-			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+			"Start an electronic notarization request online in the Philippines through Quanby Legal. Supreme Court-accredited ENF workflows, identity verification, ENP review, and sealed records.",
 		url: "/",
 	},
 }

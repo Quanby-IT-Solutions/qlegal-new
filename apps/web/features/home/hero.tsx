@@ -146,7 +146,11 @@ const audiencePaths = [
 		title: "Become an Electronic Notary Public",
 		description:
 			"Apply to become an Electronic Notarial Commissioner with QLegal and obtain the applicable ENF Provider Certification required as part of the Supreme Court ENP application process.",
-		cta: { kind: "link" as const, href: "/enp-commission-application", label: "ENP Application Guide" },
+		cta: {
+			kind: "link" as const,
+			href: "/enp-commission-application",
+			label: "ENP Application Guide",
+		},
 	},
 	{
 		label: "Businesses",
@@ -244,7 +248,7 @@ export function Hero({
 						<div className="flex w-full min-w-0 flex-col items-center gap-4 lg:items-start">
 							<h1 className="w-full min-w-0 text-4xl leading-[1.08] font-bold tracking-tight text-balance sm:text-5xl lg:text-[2.75rem] xl:text-[3.25rem]">
 								Electronic Notarization in the Philippines{" "}
-								<span className="text-[#6f2cd6]">Simple, Secure, and Online</span>
+								<span className="text-[#6f2cd6]">Simple, Secure, and Supreme Court-Accredited</span>
 							</h1>
 							<p className="w-full max-w-2xl text-base leading-6 text-pretty text-slate-600 sm:text-[1.0625rem] dark:text-white/72">
 								Start your electronic notarization from anywhere in the Philippines through QLegal,
@@ -295,7 +299,7 @@ export function Hero({
 								href={"/talk-to-sales" as Route}
 								className="mt-4 inline-flex text-sm font-semibold text-[#6f2cd6] hover:text-[#4b008f]"
 							>
-								For Businesses &amp; Enterprise -&gt;
+								Electronic notarization for businesses and enterprises -&gt;
 							</Link>
 						) : null}
 					</div>
@@ -372,7 +376,8 @@ export function Hero({
 						Choose the Right Path for You
 					</h2>
 					<p className="mx-auto mt-2 max-w-2xl text-center text-sm text-slate-600 sm:text-base dark:text-white/70">
-						Secure, convenient, and legally compliant electronic notarization for every need.
+						Secure, convenient electronic notarization workflows for individuals, lawyers, and
+						organizations in the Philippines.
 					</p>
 
 					<div className="mt-8 grid w-full grid-cols-1 items-stretch gap-5 md:grid-cols-3 lg:gap-6">
@@ -383,7 +388,7 @@ export function Hero({
 							>
 								<div
 									aria-hidden
-									className="pointer-events-none absolute top-5 right-5 h-9 w-16 bg-[radial-gradient(currentColor_1.4px,transparent_1.4px)] text-[#d9c4ff] opacity-70 [background-size:9px_9px] dark:text-white/15"
+									className="pointer-events-none absolute top-5 right-5 h-9 w-16 bg-[radial-gradient(currentColor_1.4px,transparent_1.4px)] [background-size:9px_9px] text-[#d9c4ff] opacity-70 dark:text-white/15"
 								/>
 								<div className="flex items-start gap-4">
 									<span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#efe3ff] text-[#6f2cd6] dark:bg-white/10 dark:text-[#c4a2ff]">
@@ -447,7 +452,7 @@ export function Hero({
 					</div>
 				</div>
 
-				<div className="relative w-full overflow-hidden rounded-3xl border border-[#e6d8ff] bg-[linear-gradient(160deg,#f6efff_0%,#ffffff_45%,#faf4ff_100%)] p-6 shadow-sm backdrop-blur sm:p-10 motion-safe:animate-[landing-content-enter_520ms_cubic-bezier(0.22,1,0.36,1)_400ms_both] dark:border-white/10 dark:bg-white/[0.04]">
+				<div className="relative w-full overflow-hidden rounded-3xl border border-[#e6d8ff] bg-[linear-gradient(160deg,#f6efff_0%,#ffffff_45%,#faf4ff_100%)] p-6 shadow-sm backdrop-blur motion-safe:animate-[landing-content-enter_520ms_cubic-bezier(0.22,1,0.36,1)_400ms_both] sm:p-10 dark:border-white/10 dark:bg-white/[0.04]">
 					<HugeiconsIcon
 						icon={Shield01Icon}
 						strokeWidth={1.2}

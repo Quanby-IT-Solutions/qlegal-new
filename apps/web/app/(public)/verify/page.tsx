@@ -3,9 +3,9 @@ import type { Metadata } from "next"
 import { VerifyCertificateContent } from "@/features/certificate-verification/components/verify-certificate-content"
 
 export const metadata: Metadata = {
-	title: "Verify Certificate",
+	title: "Verify Quanby Legal Certificates and Notarized Documents",
 	description:
-		"Verify Quanby Legal certificates and notarized document records using a certificate ID or QR code.",
+		"Verify Quanby Legal certificates, notarized document records, and electronic notarization details using a certificate ID or QR code.",
 	alternates: { canonical: "/verify" },
 }
 

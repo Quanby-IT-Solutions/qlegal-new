@@ -19,7 +19,7 @@ const plans = [
 		name: "Individual",
 		price: "Free",
 		priceNote: "Forever · No credit card required",
-		tagline: "Perfect for getting started with Quanby Legal",
+		tagline: "For individuals who need eligible documents notarized online",
 		features: [
 			"In-person & remote ENotarization",
 			"Pay-as-you-go ENotarization",
@@ -92,11 +92,11 @@ export function CTA() {
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">Pricing</p>
 					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Start Free. Scale When You Need To.
+						Create an account for free. Scale when you need to.
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						Create your Quanby Legal account for free and access secure, Supreme Court-aligned
-						electric notarization.
+						electronic notarization.
 					</p>
 					<p className="text-muted-foreground mx-auto mt-5 max-w-xl text-justify text-sm leading-relaxed">
 						There is no fee to create an account. When you need a document notarized, you simply pay

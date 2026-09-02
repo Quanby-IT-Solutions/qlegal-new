@@ -23,27 +23,27 @@ const solutions: Solution[] = [
 	{
 		lottieSrc: "/home/lottie/features/device_adaptive.json",
 		lottieClassName: "origin-center translate-x-3 scale-[1.9] sm:translate-x-4 sm:scale-[2]",
-		title: "Device Adaptive",
+		title: "Works on Any Device",
 		description:
-			"Access Quanby Legal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
+			"Access Quanby Legal on your desktop, laptop, tablet, or smartphone with a secure and consistent electronic notarization experience wherever you are.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/liveness_kyc_verification.json",
 		title: "Liveness KYC Verification",
 		description:
-			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation—designed to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
+			"Complete KYC with liveness detection, support for Philippine government-issued IDs, and PSA identity validation to strengthen participant verification during electronic notarization.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/blockchain_secured.json",
 		title: "Blockchain Secured",
 		description:
-			"Every notarized document is protected with an accredited digital notarial seal, backed by blockchain-secured, tamper-evident records that preserve the integrity, authenticity, and complete audit trail of every notarization session.",
+			"Every notarized document is supported by a digital notarial seal and tamper-evident records that help preserve integrity, authenticity, and the audit trail of each notarization session.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/location_verification.json",
 		title: "Location Verification",
 		description:
-			"Detects VPNs, proxies, and suspicious activity while cross-checking device and session location to strengthen in person and remote notarization security.",
+			"Cross-check device and session location signals to strengthen in-person and remote electronic notarization security.",
 	},
 	{
 		imageSrc: "/home/enb_logo/electronic_notarial_book_logo.png",
@@ -51,7 +51,7 @@ const solutions: Solution[] = [
 		imageUnoptimized: true,
 		title: "Electronic Notarial Book",
 		description:
-			"Notarial acts, audit trails, and registry entries are captured and updated in real time eliminating manual logbooks and reconciliation.",
+			"Notarial acts, audit trails, and registry entries are captured in an electronic notarial book, reducing manual logbooks and reconciliation.",
 	},
 	{
 		imageSrc: "/home/24_7_logo/24_7_access.png",
@@ -59,7 +59,7 @@ const solutions: Solution[] = [
 		imageUnoptimized: true,
 		title: "24/7 Document Access",
 		description:
-			"View, print, or download notarized documents, REN recordings, and templates securely anytime, anywhere.",
+			"View, print, or download notarized documents, remote notarization recordings, and templates securely anytime.",
 	},
 ]
 
@@ -149,11 +149,11 @@ export function Features() {
 						A single platform
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						A Solution for every Notarization
+						Electronic notarization tools for every workflow
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						One workflow from intake to sealed document — for clients, notaries, and compliance
-						review.
+						One secure workflow from document intake to sealed record for clients, Electronic
+						Notaries Public, businesses, and compliance reviewers.
 					</p>
 				</MotionEffect>
 

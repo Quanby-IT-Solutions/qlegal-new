@@ -37,10 +37,11 @@ export function FinalCTA({
 					transition={{ duration: 0.5 }}
 				>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
-						Protect your documents with Quanby Legal
+						Start your electronic notarization with Quanby Legal
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						Verify identity, notarize online, and start a trusted workflow in minutes.
+						Upload an eligible document, verify your identity, and connect with a commissioned
+						Electronic Notary Public through a Supreme Court-accredited ENF.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">

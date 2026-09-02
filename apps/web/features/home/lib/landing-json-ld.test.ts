@@ -22,7 +22,11 @@ describe("buildLandingJsonLd", () => {
 						"@id": "https://quanbylegal.com/#electronic-notarization-service",
 						"name": "Electronic notarization in the Philippines",
 						"provider": { "@id": "https://quanbylegal.com/#organization" },
-						"areaServed": "PH",
+						"areaServed": {
+							"@type": "Country",
+							"name": "Philippines",
+						},
+						"serviceType": "Electronic notarization",
 					}),
 				]),
 			})

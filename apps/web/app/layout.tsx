@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
 	description:
-		"Quanby Legal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+		"Quanby Legal is a Supreme Court-accredited Electronic Notarization Facility for the Philippines, supporting online notarization requests, ENP workflows, document signing, notarial registers, and compliance records.",
 	icons: {
 		icon: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
 		apple: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],

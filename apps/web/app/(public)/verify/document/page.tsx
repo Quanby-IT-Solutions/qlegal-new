@@ -4,9 +4,9 @@ import type { Metadata } from "next"
 import { VerifyDocumentContent } from "@/features/document-verification/components/verify-document-content"
 
 export const metadata: Metadata = {
-	title: "Verify Notarized Document",
+	title: "Verify a Notarized Document",
 	description:
-		"Verify the authenticity of a notarized document issued through Quanby Legal using DocOnChain DOC Verify.",
+		"Verify the authenticity of a notarized document issued through Quanby Legal using DocOnChain DOC Verify and electronic notarial record details.",
 	alternates: { canonical: "/verify/document" },
 }
 

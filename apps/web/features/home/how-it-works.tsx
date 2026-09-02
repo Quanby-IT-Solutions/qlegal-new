@@ -25,10 +25,10 @@ const steps: HowItWorksStep[] = [
 		imageSrc: null,
 		imageAlt: null,
 		items: [
-			"Upload Signed or Unsigned Document",
-			"Select In Person (IEN) or Remote (REN) Notarization",
-			"Select Type of Notarial Document",
-			"Submit for Online ENP Review",
+			"Upload your signed or unsigned electronic document",
+			"Choose in-person (IEN) or remote (REN) electronic notarization",
+			"Select the type of notarial act or document",
+			"Submit the request for online ENP review",
 		],
 	},
 	{
@@ -36,7 +36,7 @@ const steps: HowItWorksStep[] = [
 		lottieSrc: "/home/lottie/review_and_pay.json",
 		imageSrc: null,
 		imageAlt: null,
-		items: ["Review ENP Quote", "Pay Online or in Cash"],
+		items: ["Review the ENP quote", "Pay online or in cash, where available"],
 	},
 	{
 		title: "Verify & Sign",
@@ -44,18 +44,18 @@ const steps: HowItWorksStep[] = [
 		imageSrc: null,
 		imageAlt: null,
 		items: [
-			"Liveness and KYC Verification",
-			"Cross checking of location",
-			"Document Contents Acknowledgement",
-			"Sign the Document",
+			"Complete liveness and KYC verification",
+			"Confirm session and location requirements",
+			"Acknowledge the document contents",
+			"Sign the document electronically",
 		],
 	},
 	{
-		title: "Notarize Complete",
+		title: "Notarization Complete",
 		lottieSrc: null,
 		imageSrc: "/home/gold_seal/qlegal_gold_seal.png",
 		imageAlt: "QLegal gold seal",
-		items: ["Notarization Complete", "View and Download"],
+		items: ["Receive the completed notarized document", "View, download, or verify the record"],
 	},
 ]
 
@@ -153,11 +153,12 @@ export function HowItWorks() {
 						How it works
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Get a legally secured document in minutes
+						Complete an electronic notarization request online
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						No office visits No printing. No couriers. Complete the entire notarization process in
-						your browser, anytime 24/7.
+						No unnecessary office visits. No printing. No couriers. Start the electronic
+						notarization workflow in your browser and complete the required ENP review, identity
+						verification, signing, and record steps online.
 					</p>
 				</MotionEffect>
 

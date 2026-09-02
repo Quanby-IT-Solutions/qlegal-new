@@ -56,15 +56,15 @@ export function Problem() {
 
 					<div className="mx-auto max-w-3xl text-center">
 						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-							Built for transactions that demands certainty
+							Built for transactions that demand certainty
 						</p>
 						<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-4xl xl:text-5xl">
 							Every notarization is securely linked to a verified identity
 						</h2>
 						<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
 							From document upload to the notarized file, every step is authenticated, timestamped,
-							and securely associated with the signers verified identity and corresponding notarial
-							act.
+							and securely associated with the signer&apos;s verified identity and corresponding
+							notarial act.
 						</p>
 					</div>
 

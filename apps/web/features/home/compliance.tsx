@@ -12,7 +12,7 @@ const featuredCompliance = {
 	eyebrow: "Accreditation",
 	title: "Supreme Court accredited ENF",
 	description:
-		"QLegal is built for Philippine electronic notarial workflows under Supreme Court eNotary rules — identity assurance, live sessions, sealed documents, and registry-ready records.",
+		"QLegal is built for Philippine electronic notarial workflows under Supreme Court eNotary rules, with identity assurance, live sessions, sealed documents, and registry-ready records.",
 	link: SC_ENOTARY_RULES_URL,
 	linkLabel: "Verify on sc.judiciary.gov.ph",
 	seals: [

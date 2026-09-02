@@ -16,14 +16,15 @@ const linkClassName =
 const points = [
 	{
 		icon: Clock01Icon,
-		title: "ENPs",
-		description: "Start a notarization anytime, day or night, including weekends and holidays.",
+		title: "Electronic Notaries Public",
+		description: "Start a notarization request online and connect with a commissioned ENP.",
 		cta: null,
 	},
 	{
 		icon: Calendar03Icon,
-		title: "No Appointment Needed",
-		description: "Begin your session when your ready. No queues or limited office hours.",
+		title: "Start Anytime",
+		description:
+			"Begin your request when you're ready, without unnecessary queues or office-hour limits.",
 		cta: null,
 	},
 	{
@@ -67,8 +68,8 @@ export function Availability() {
 					</h2>
 					<p className="text-muted-foreground mt-3 text-justify text-base leading-relaxed sm:text-lg">
 						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
-						critical deadline Quanby Legal gives you secure access to electronic notarization
-						whenever you need it.
+						critical deadline, Quanby Legal gives you secure access to electronic notarization
+						workflows whenever you need them.
 					</p>
 				</MotionEffect>
 

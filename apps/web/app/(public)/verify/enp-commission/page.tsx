@@ -4,9 +4,9 @@ import type { Metadata } from "next"
 import { VerifyEnpCommissionContent } from "@/features/enp-commission-verification/components/verify-enp-commission-content"
 
 export const metadata: Metadata = {
-	title: "ENP Commission Status",
+	title: "Verify Electronic Notary Public Commission Status",
 	description:
-		"Verify an Electronic Notary Public commission status from a notarial seal or certificate QR code.",
+		"Verify an Electronic Notary Public commission status in the Philippines from a notarial seal, certificate, or QR code.",
 	alternates: { canonical: "/verify/enp-commission" },
 }
 
