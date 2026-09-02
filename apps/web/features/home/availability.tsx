@@ -6,6 +6,7 @@ import { Calendar03Icon, Clock01Icon, GlobeIcon, Video01Icon } from "@hugeicons/
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+import { SupremeCourtPodcastCard } from "@/features/home/components/supreme-court-podcast-card"
 
 const linkClassName =
 	"text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
@@ -49,28 +50,41 @@ export function Availability() {
 	return (
 		<section aria-labelledby="availability-title" className="border-y">
 			<div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 20 }}
-					transition={{ duration: 0.5 }}
-					className="mb-10 max-w-3xl"
-				>
-					<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
-						Available when your documents can&apos;t wait
-					</p>
-					<h2
-						id="availability-title"
-						className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl"
+				<div className="mb-10 space-y-8">
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 20 }}
+						transition={{ duration: 0.5 }}
+						className="mx-auto max-w-3xl text-center"
 					>
-						Built for time-sensitive notarizations, 24 hours a day
-					</h2>
-					<p className="text-muted-foreground mt-3 text-justify text-base leading-relaxed sm:text-lg">
-						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
-						critical deadline Quanby Legal gives you secure access to electronic notarization
-						whenever you need it.
-					</p>
-				</MotionEffect>
+						<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
+							Available when your documents can&apos;t wait
+						</p>
+						<h2
+							id="availability-title"
+							className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl"
+						>
+							Built for time-sensitive notarizations, 24 hours a day
+						</h2>
+						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
+							Whether you&apos;re closing a transaction, filing a legal document, or meeting a
+							critical deadline Quanby Legal gives you secure access to electronic notarization
+							whenever you need it.
+						</p>
+					</MotionEffect>
+
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 20 }}
+						delay={0.08}
+						transition={{ duration: 0.5 }}
+						className="mx-auto w-full max-w-3xl"
+					>
+						<SupremeCourtPodcastCard />
+					</MotionEffect>
+				</div>
 
 				<dl className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
 					{points.map((point, index) => (
