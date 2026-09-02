@@ -20,6 +20,7 @@
 		"build:ios:release": "flutter build ipa --release --dart-define-from-file=config/production.json --split-debug-info=build/symbols",
 		"clean": "flutter clean",
 		"dev:mobile": "flutter run --dart-define-from-file=config/dev.json",
+		"dev:macos": "flutter run -d macos --dart-define-from-file=config/dev.json",
 		"fmt": "dart format lib test integration_test",
 		"fmt:check": "dart format --output=none --set-exit-if-changed lib test integration_test",
 		"gate:a11y": "node ../../scripts/mobile/a11y-lint.mjs",
