@@ -7,8 +7,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { SupremeCourtPodcastCard } from "@/features/home/components/supreme-court-podcast-card"
 import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
+import { SupremeCourtPodcastCard } from "@/features/home/components/supreme-court-podcast-card"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const linkClassName =

@@ -36,8 +36,7 @@ function plotLinkHasPathSession(url: URL): boolean {
 /** Query token/api_token, or path slug + ENTERPRISE_API API workspace (no query tokens). */
 function plotLinkHasWorkspaceSession(url: URL): boolean {
 	const isEnterpriseApiWorkspace =
-		url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-		url.searchParams.get("api") === "true"
+		url.searchParams.get("user_type") === "ENTERPRISE_API" && url.searchParams.get("api") === "true"
 	if (isEnterpriseApiWorkspace && plotLinkHasPathSession(url) && !plotLinkHasSessionToken(url)) {
 		return true
 	}
@@ -171,19 +170,25 @@ export function finalizeDoconchainPlotLinkForClient(
 }
 
 /**
- * POST edit-draft → expand short link once → return the long ENTERPRISE_API app URL for the browser.
+ * POST edit-draft returns a one-time `link.doconchain.com/…` URL. The browser must follow
+ * that redirect (do not expand server-side — the GET burns the token and often lands on the
+ * wrong shell without ENTERPRISE_API query params).
  */
 export async function materializeDoconchainPlotLinkForClient(
 	dc: DoconchainAdapterService,
 	link: string,
 	projectOwnerEmail: string
 ): Promise<string> {
-	let raw = link.trim()
+	void dc
+	const raw = link.trim()
 	if (!raw) {
 		throw new Error("DocOnChain plot link is empty")
 	}
+	if (!/^https?:\/\//i.test(raw)) {
+		throw new Error(`DocOnChain plot link is not a URL: ${raw.slice(0, 120)}`)
+	}
 	if (isDoconchainShortPlotLink(raw)) {
-		raw = await dc.expandDoconchainShortPlotLinkOnce(raw)
+		return raw
 	}
 	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
 }

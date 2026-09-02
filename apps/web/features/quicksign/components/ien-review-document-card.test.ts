@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	resolveIenDocumentEnpSigned,
 	resolveEffectiveIenDocumentLinksSent,
+	resolveIenDocumentEnpSigned,
 	resolveIenDocumentPartySigningStatus,
 	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"

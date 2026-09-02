@@ -1,8 +1,8 @@
 "use client"
 
+import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
-import * as React from "react"
 import { ArrowRight01Icon, PlayIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -86,7 +86,9 @@ export function SupremeCourtPodcastCard({ className }: { className?: string }) {
 				<button
 					type="button"
 					className="bg-primary text-primary-foreground hover:bg-primary/90 flex shrink-0 items-center justify-between gap-3 rounded-full px-4 py-3 transition sm:min-w-44"
-					aria-label={isPlaying ? "Podcast is playing" : `Play ${SUPREME_COURT_PODCAST.episodeTitle}`}
+					aria-label={
+						isPlaying ? "Podcast is playing" : `Play ${SUPREME_COURT_PODCAST.episodeTitle}`
+					}
 					onClick={() => setIsPlaying(true)}
 				>
 					<HugeiconsIcon icon={PlayIcon} className="size-5 shrink-0" strokeWidth={2} aria-hidden />
