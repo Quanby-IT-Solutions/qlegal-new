@@ -35,7 +35,7 @@ export const REVIEW_SESSION_MODES = [
 		value: "in_person" as const,
 		label: "In-person (IEN)",
 		description:
-			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in the IEN session at the notary's office.",
 	},
 	// Hybrid is implemented end-to-end, but hidden from principal upload until we
 	// re-enable this as a user-facing booking choice.

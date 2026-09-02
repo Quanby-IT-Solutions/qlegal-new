@@ -15,7 +15,10 @@ import {
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useEnpOnboardingSubOrgsQuery } from "@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks"
-import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
+import {
+	defaultEnpOnboardingSubOrgId,
+	EnpOnboardingSubOrgSelect,
+} from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
 import {
 	getStoredEnpOnboardingSubOrgId,
 	isEnpOnboardingSubOrgLocked,
@@ -36,6 +39,7 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 		() => new Set((subOrgsQ.data?.items ?? []).map(item => item.id)),
 		[subOrgsQ.data?.items]
 	)
+	const defaultSubOrgId = defaultEnpOnboardingSubOrgId(subOrgsQ.data?.items ?? [])
 
 	const locked = Boolean(profile.enpOnboardingSubOrgLocked) || isEnpOnboardingSubOrgLocked()
 
@@ -58,9 +62,9 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 	}
 
 	const savePartner = () => {
-		const id = subOrgId.trim()
+		const id = subOrgId.trim() || defaultSubOrgId
 		if (!id) {
-			toast.error("Please select a partner group.")
+			toast.error("Quanby Legal partner group is not available. Try again later.")
 			return
 		}
 		void bootstrap
@@ -84,8 +88,8 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 			<CardHeader className="space-y-1 pb-3">
 				<CardTitle className="text-base">Partner group</CardTitle>
 				<CardDescription>
-					Quanby Legal is the ENP onboarding hub. Your selected partner receives volume credit for
-					your signup.
+					Quanby Legal is the ENP onboarding hub. Select a referring partner, or continue with
+					no partner group.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
@@ -98,7 +102,13 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 						) : null}
 					</p>
 				) : null}
-				<EnpOnboardingSubOrgSelect value={subOrgId} onChange={onChange} locked={locked} />
+				<EnpOnboardingSubOrgSelect
+					value={subOrgId}
+					onChange={onChange}
+					locked={locked}
+					required={false}
+					allowNoPartner
+				/>
 				{!locked && dirty ? (
 					<div className="flex justify-end">
 						<Button type="button" size="sm" disabled={bootstrap.isPending} onClick={savePartner}>

@@ -32,8 +32,34 @@ export function usePresenceStatusQuery(
 	})
 }
 
+export function useEnpAnchorStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.session.presence.getEnpAnchorStatus.queryOptions({
+			input: { appointmentId: appointmentId ?? "__none__" },
+		}),
+		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
+		staleTime: 5_000,
+		refetchInterval: query => {
+			const data = query.state.data as
+				| { anchorCaptured?: boolean; anchorFresh?: boolean }
+				| undefined
+			if (data?.anchorCaptured && data.anchorFresh) return false
+			return 4_000
+		},
+	})
+}
+
 export function useCapturePresenceMutation() {
 	return useMutation({
 		...api.session.presence.capturePresence.mutationOptions(),
+	})
+}
+
+export function useCaptureEnpAnchorMutation() {
+	return useMutation({
+		...api.session.presence.captureEnpAnchor.mutationOptions(),
 	})
 }

@@ -40,6 +40,7 @@ import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/p
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
@@ -540,14 +541,15 @@ export class IenAttestationService {
 
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
-				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-			if (!gateOpen && !priorPresence) {
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		} else {
@@ -560,7 +562,7 @@ export class IenAttestationService {
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		}
@@ -683,28 +685,23 @@ export class IenAttestationService {
 
 	private async assertNonNotarySignersComplete(
 		appointmentId: string,
-		documentFileId: string
+		documentFileId: string,
+		enpUserId: string
 	): Promise<void> {
-		const rows = await db
-			.select({
-				status: meetingSignatureRequests.status,
-				signerRole: meetingSignatureRequests.signerRole,
-			})
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
-				)
-			)
-
-		const pending = rows.filter(r => r.signerRole !== "notary" && r.status !== "signed")
-		if (pending.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
-			})
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
+		await this.meetingSigners.assertIenLiveNonNotaryPartiesComplete(
+			appointmentId,
+			documentFileId,
+			enpUserId,
+			enp.email.trim()
+		)
 	}
 
 	private async assertPrincipalSignedBeforeEnp(

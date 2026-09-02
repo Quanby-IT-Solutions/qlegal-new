@@ -41,8 +41,8 @@ export function PrincipalIenSigningContent() {
 		<div className="w-full space-y-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-					Resume in-person QuickSign sessions when it is your turn to sign. You can leave and return
-					later — your progress is saved on the server.
+					Resume in-person IEN sessions when it is your turn to sign. You can leave and return later
+					— your progress is saved on the server.
 				</p>
 				{layoutReady ? (
 					<div className="hidden sm:block">
@@ -61,8 +61,8 @@ export function PrincipalIenSigningContent() {
 				<div className="text-muted-foreground text-sm">Loading…</div>
 			) : items.length === 0 ? (
 				<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
-					No pending IEN signatures. When your notary starts a QuickSign session and it is your
-					turn, it will appear here.
+					No pending IEN signatures. When your notary starts an IEN session and it is your turn, it
+					will appear here.
 				</div>
 			) : (
 				<div className={getClientAppointmentsListClassName(cardLayout)}>

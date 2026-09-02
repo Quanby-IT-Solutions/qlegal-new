@@ -42,8 +42,7 @@ export async function assertAndRecordTokenPurchaseSupplementAcknowledgement(
 
 	if (acknowledgedSupplement !== true) {
 		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"Read and acknowledge the QLegal Supplement before your first Qredit purchase.",
+			message: "Read and acknowledge the QLegal Supplement before your first Qredit purchase.",
 		})
 	}
 

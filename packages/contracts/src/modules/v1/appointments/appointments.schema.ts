@@ -675,6 +675,8 @@ export const PendingPrincipalIenQuicksignSchema = z.object({
 	enpName: z.string(),
 	scheduledAt: z.string(),
 	signerRole: z.enum(["principal", "witness"]),
+	/** True after the ENP has sent this signer's IEN document signing link. */
+	signingLinksSent: z.boolean(),
 	/** True when prior signers in the turn order have finished. */
 	canSignNow: z.boolean(),
 	appointmentStatus: AppointmentStatusEnum,

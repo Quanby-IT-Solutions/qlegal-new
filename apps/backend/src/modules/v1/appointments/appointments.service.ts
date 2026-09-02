@@ -870,6 +870,8 @@ export class AppointmentsService {
 				scheduledAt: appointments.scheduledAt,
 				enpUserId: appointments.enpUserId,
 				projectTitle: quicksignProjects.title,
+				principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
+				witnessSigningInvitesSentAt: quicksignProjects.witnessSigningInvitesSentAt,
 			})
 			.from(meetingSignatureRequests)
 			.innerJoin(appointments, eq(meetingSignatureRequests.appointmentId, appointments.id))
@@ -933,6 +935,12 @@ export class AppointmentsService {
 			return !rows.some(r => r.signingOrder < mine.signingOrder && r.status !== "signed")
 		}
 
+		function signingLinksSent(row: (typeof pendingRows)[number]): boolean {
+			return row.signerRole === "witness"
+				? Boolean(row.witnessSigningInvitesSentAt)
+				: Boolean(row.principalSigningInviteSentAt)
+		}
+
 		const seen = new Set<string>()
 		const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
 
@@ -948,7 +956,9 @@ export class AppointmentsService {
 				enpName: enpNames.get(row.enpUserId) ?? "Notary",
 				scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
 				signerRole: row.signerRole as "principal" | "witness",
-				canSignNow: canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
+				signingLinksSent: signingLinksSent(row),
+				canSignNow:
+					signingLinksSent(row) && canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
 				appointmentStatus: row.aptStatus,
 			})
 		}

@@ -7,6 +7,7 @@ export const metadata: Metadata = {
 	title: "ENP Commission Status",
 	description:
 		"Verify an Electronic Notary Public commission status from a notarial seal or certificate QR code.",
+	alternates: { canonical: "/verify/enp-commission" },
 }
 
 export default function VerifyEnpCommissionPage() {

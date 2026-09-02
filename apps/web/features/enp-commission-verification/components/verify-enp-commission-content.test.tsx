@@ -2,6 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { VerifyEnpCommissionContent } from "./verify-enp-commission-content"
+
 const replace = vi.fn()
 const lookupEnpCommissionStatus = vi.fn()
 const router = { replace }
@@ -14,8 +16,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("../lib/lookup-enp-commission-status", () => ({
 	lookupEnpCommissionStatus: (...args: unknown[]) => lookupEnpCommissionStatus(...args),
 }))
-
-import { VerifyEnpCommissionContent } from "./verify-enp-commission-content"
 
 describe("VerifyEnpCommissionContent", () => {
 	it("shows a manual lookup form instead of a missing-details dead end", async () => {

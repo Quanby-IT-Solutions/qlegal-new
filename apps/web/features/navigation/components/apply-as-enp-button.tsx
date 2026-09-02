@@ -87,6 +87,7 @@ export function ApplyAsEnpButton({
 	const [partnerDialogOpen, setPartnerDialogOpen] = React.useState(false)
 	const [subOrgId, setSubOrgId] = React.useState("")
 	const [subOrgLocked, setSubOrgLocked] = React.useState(false)
+	const [defaultSubOrgId, setDefaultSubOrgId] = React.useState("")
 
 	const inProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
@@ -113,9 +114,9 @@ export function ApplyAsEnpButton({
 	}, [openPartnerDialog])
 
 	const confirmPartnerAndBootstrap = React.useCallback(() => {
-		const id = subOrgId.trim()
+		const id = subOrgId.trim() || defaultSubOrgId
 		if (!id) {
-			toast.error("Please select a partner group.")
+			toast.error("Quanby Legal partner group is not available. Try again later.")
 			return
 		}
 		void bootstrap
@@ -132,7 +133,7 @@ export function ApplyAsEnpButton({
 			.catch(e => {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start ENP setup. Try again."))
 			})
-	}, [bootstrap, subOrgId, subOrgLocked, router])
+	}, [bootstrap, subOrgId, defaultSubOrgId, subOrgLocked, router])
 
 	const label = bootstrap.isPending
 		? "Starting…"
@@ -210,8 +211,8 @@ export function ApplyAsEnpButton({
 							{inProgress ? "Your partner group" : "Choose your partner group"}
 						</DialogTitle>
 						<DialogDescription>
-							Quanby Legal is the ENP onboarding hub. Select the partner that referred you — they
-							receive volume credit for your signup.
+							Quanby Legal is the ENP onboarding hub. Select the partner that referred you, or
+							continue with no partner group.
 							{selectedPartnerLabel ? (
 								<>
 									{" "}
@@ -225,6 +226,9 @@ export function ApplyAsEnpButton({
 						value={subOrgId}
 						onChange={setSubOrgId}
 						locked={subOrgLocked}
+						required={false}
+						allowNoPartner
+						onDefaultSubOrgIdChange={setDefaultSubOrgId}
 					/>
 					<DialogFooter className="gap-2 sm:gap-0">
 						<Button
@@ -238,7 +242,7 @@ export function ApplyAsEnpButton({
 						<Button
 							type="button"
 							onClick={confirmPartnerAndBootstrap}
-							disabled={bootstrap.isPending || !subOrgId.trim()}
+							disabled={bootstrap.isPending || (!subOrgId.trim() && !defaultSubOrgId)}
 						>
 							{dialogContinueLabel}
 						</Button>

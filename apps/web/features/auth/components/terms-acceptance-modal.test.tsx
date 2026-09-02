@@ -113,8 +113,8 @@ describe("TermsAcceptanceModal", () => {
 		const finalConsentCheckbox = screen.getByRole("checkbox", {
 			name: /i have read and accept the terms/i,
 		})
-		expect(finalConsentCheckbox).toHaveClass("border-[#6d18d8]")
-		expect(finalConsentCheckbox.closest("label")).toHaveClass("border-[#6d18d8]")
+		expect(finalConsentCheckbox).toHaveClass("border-primary")
+		expect(finalConsentCheckbox.closest("label")).toHaveClass("border-primary")
 
 		await user.click(finalConsentCheckbox)
 

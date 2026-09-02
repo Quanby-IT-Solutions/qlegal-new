@@ -1,19 +1,24 @@
 "use client"
 
 import * as React from "react"
-import { CheckmarkCircle02Icon, Message01FreeIcons } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, CheckmarkCircle02Icon, Message01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
-	witnessAttestationApplies,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
 	type QuicksignProject,
+	type SessionSignerRole,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -35,13 +40,14 @@ import {
 	closeDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	useFinalizeQuicksignMutation,
 	useInitiateQuicksignSigningMutation,
 	useQuicksignProjectQuery,
-	useSetQuicksignWitnessesMutation,
+	useSetQuicksignQuoteSignersMutation,
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
@@ -51,12 +57,16 @@ import type {
 	SignerPayload,
 	WitnessPayload,
 } from "../lib/fixtures"
-import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
-	normalizedWitnessPayloads,
-	QuicksignWitnessEditor,
-	witnessesFormValid,
-} from "./quicksign-witness-editor"
+	IenQuoteSignerFields,
+	formatQuoteSignerRoleSummary,
+	padSignersToCount,
+	quoteEditableSignerSlots,
+	quoteSignersMatchQuoteCounts,
+} from "./ien-quote-signer-fields"
+import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
+import { normalizedWitnessPayloads } from "./quicksign-witness-editor"
 
 function buildIenRoleSignUrl(
 	appointmentId: string,
@@ -72,22 +82,108 @@ function buildIenPrincipalSignUrl(appointmentId: string, documentFileId: string)
 	return buildIenRoleSignUrl(appointmentId, documentFileId, "principal")
 }
 
-function witnessesFromProject(project: QuicksignProject | undefined): WitnessPayload[] {
+function signatoryPayloadsFromProject(
+	project: QuicksignProject | undefined,
+	role: "principal" | "witness" | "notary",
+	options?: { excludeEmail?: string; skipFirst?: boolean }
+): WitnessPayload[] {
 	if (!project?.signatories?.length) return []
-	return project.signatories
-		.filter(s => s.role === "witness")
+	const exclude = options?.excludeEmail?.trim().toLowerCase()
+	let rows = project.signatories
+		.filter(s => s.role === role)
 		.sort((a, b) => a.order - b.order)
-		.map(s => {
-			const parts = s.name.trim().split(/\s+/)
-			const firstName = parts[0] ?? ""
-			const lastName = parts.slice(1).join(" ")
-			return { email: s.email, firstName, lastName }
-		})
+	if (exclude) {
+		rows = rows.filter(s => s.email.trim().toLowerCase() !== exclude)
+	}
+	if (options?.skipFirst) rows = rows.slice(1)
+	return rows.map(s => {
+		const parts = s.name.trim().split(/\s+/)
+		const firstName = parts[0] ?? ""
+		const lastName = parts.slice(1).join(" ")
+		return { email: s.email, firstName, lastName }
+	})
+}
+
+function witnessesFromProject(project: QuicksignProject | undefined): WitnessPayload[] {
+	return signatoryPayloadsFromProject(project, "witness")
+}
+
+type QuoteSignerFormState = {
+	additionalPrincipals: WitnessPayload[]
+	additionalEnps: WitnessPayload[]
+	witnesses: WitnessPayload[]
+}
+
+function payloadFromMeetingSigner(signer: {
+	email: string
+	displayName?: string | null
+}): WitnessPayload {
+	const parts = (signer.displayName || "").trim().split(/\s+/).filter(Boolean)
+	return {
+		email: signer.email || "",
+		firstName: parts[0] ?? "",
+		lastName: parts.slice(1).join(" ") || "",
+	}
+}
+
+function payloadFromFinalizeWitnessStatus(witness: {
+	email: string
+	name: string
+}): WitnessPayload {
+	const parts = witness.name.trim().split(/\s+/).filter(Boolean)
+	return {
+		email: witness.email,
+		firstName: parts[0] ?? "",
+		lastName: parts.slice(1).join(" ") || "",
+	}
+}
+
+function quoteSignerPayloadsHaveData(payloads: WitnessPayload[]): boolean {
+	return payloads.some(s => s.email.trim().length > 0)
+}
+
+function pickQuoteSignerPayloads(
+	projectPayloads: WitnessPayload[],
+	meetingPayloads: WitnessPayload[],
+	snapshotPayloads: WitnessPayload[] | undefined,
+	expectedCount: number
+): WitnessPayload[] {
+	if (expectedCount === 0) return []
+	if (quoteSignerPayloadsHaveData(projectPayloads)) {
+		return padSignersToCount(projectPayloads, expectedCount)
+	}
+	if (quoteSignerPayloadsHaveData(meetingPayloads)) {
+		return padSignersToCount(meetingPayloads, expectedCount)
+	}
+	if (snapshotPayloads && quoteSignerPayloadsHaveData(snapshotPayloads)) {
+		return padSignersToCount(snapshotPayloads, expectedCount)
+	}
+	return padSignersToCount(projectPayloads.length ? projectPayloads : meetingPayloads, expectedCount)
+}
+
+function formatSavedSignersSummary(state: QuoteSignerFormState): string {
+	const labels: string[] = []
+	for (const [index, client] of state.additionalPrincipals.entries()) {
+		if (!client.email.trim()) continue
+		const name = [client.firstName, client.lastName].filter(Boolean).join(" ").trim()
+		labels.push(name ? `Client ${index + 2}: ${name}` : `Client ${index + 2}: ${client.email}`)
+	}
+	for (const [index, witness] of state.witnesses.entries()) {
+		if (!witness.email.trim()) continue
+		const name = [witness.firstName, witness.lastName].filter(Boolean).join(" ").trim()
+		labels.push(name ? `Witness ${index + 1}: ${name}` : `Witness ${index + 1}: ${witness.email}`)
+	}
+	for (const [index, enp] of state.additionalEnps.entries()) {
+		if (!enp.email.trim()) continue
+		const name = [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim()
+		labels.push(name ? `ENP ${index + 2}: ${name}` : `ENP ${index + 2}: ${enp.email}`)
+	}
+	return labels.join(" · ")
 }
 
 interface DocumentSignerLink {
 	key: string
-	role: "principal" | "witness"
+	role: "principal" | "witness" | "enp"
 	name: string
 	signUrl: string
 }
@@ -106,14 +202,20 @@ type FinalizeResult = Pick<
 			signedAt: string | null
 			signDocumentUrl?: string
 		}>
+		signingLinksSent?: boolean
 	},
 	| "appointmentId"
 	| "documentFileId"
 	| "clientSignDocumentUrl"
 	| "enpSignDocumentUrl"
 	| "witnessSignerStatuses"
+	| "signingLinksSent"
 > & {
 	signDocumentUrl: string
+}
+
+type QuicksignProjectWithInviteState = QuicksignProject & {
+	principalSigningInviteSentAt?: string | null
 }
 
 interface IenReviewDocumentCardProps {
@@ -121,6 +223,7 @@ interface IenReviewDocumentCardProps {
 	documentIndex: number
 	documentTitle: string
 	principal: SignerPayload
+	sessionSignerRoles: SessionSignerRole[]
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -137,40 +240,94 @@ export function IenReviewDocumentCard({
 	documentIndex,
 	documentTitle,
 	principal,
+	sessionSignerRoles,
 	notarizationType,
 	meeting,
 	onStatusChange,
 	onDocumentCompleteChange,
 }: IenReviewDocumentCardProps) {
 	const [finalizeResult, setFinalizeResult] = React.useState<FinalizeResult | null>(null)
+	const [additionalPrincipals, setAdditionalPrincipals] = React.useState<WitnessPayload[]>([])
+	const [additionalEnps, setAdditionalEnps] = React.useState<WitnessPayload[]>([])
+	const [enpAnchorReady, setEnpAnchorReady] = React.useState(false)
 	const [witnesses, setWitnesses] = React.useState<WitnessPayload[]>([])
-	const [witnessesDirty, setWitnessesDirty] = React.useState(false)
-	const [witnessesExpanded, setWitnessesExpanded] = React.useState(false)
+	const [quoteSignersDirty, setQuoteSignersDirty] = React.useState(false)
+	const [quoteSignersPersisted, setQuoteSignersPersisted] = React.useState(false)
+	const [quoteSignersExpanded, setQuoteSignersExpanded] = React.useState(true)
+	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
+	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 
+	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
-	const project = projectQ.data as QuicksignProject | undefined
+	const project = projectQ.data as QuicksignProjectWithInviteState | undefined
 	const initiateSigning = useInitiateQuicksignSigningMutation()
 	const plotting = useQuicksignPlotting(projectId)
 	const finalizeMeeting = useFinalizeQuicksignMutation()
-	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
+	const setQuoteSignersMutation = useSetQuicksignQuoteSignersMutation()
 
-	const witnessesAllowed = witnessAttestationApplies(notarizationType)
+	const quoteSlots = quoteEditableSignerSlots(sessionSignerRoles)
+	const sessionEnp: SignerPayload = React.useMemo(() => {
+		const profile = profileQ.data
+		const email = profile?.email?.trim() ?? ""
+		const name = profile?.name?.trim() ?? ""
+		const parts = name.split(/\s+/).filter(Boolean)
+		return {
+			email,
+			firstName: parts[0] ?? "",
+			lastName: parts.slice(1).join(" "),
+		}
+	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
-	const linksSent = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const isPreSigned = project?.signingMode === "pre_signed"
-	const showWitnessEditor = true
+	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
+	const liveSigningLinksSent = Boolean(
+		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
+	)
+	const linksSent = isPreSigned ? appointmentPrepared : liveSigningLinksSent
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
-		Boolean(project?.doconchainProjectUuid?.trim()) && (project?.status === "draft" || plotDone)
+		Boolean(project?.doconchainProjectUuid?.trim()) &&
+		(project?.status === "draft" || project?.status === "pending_signatures" || plotDone)
 	const savedWitnessCount = witnessesFromProject(project).length
+	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
+		skipFirst: true,
+	}).length
+	const savedAdditionalEnpCount = signatoryPayloadsFromProject(project, "notary", {
+		excludeEmail: sessionEnp.email,
+	}).length
+	const quoteSignersSavedForQuote =
+		savedWitnessCount === quoteSlots.witnessCount &&
+		savedAdditionalPrincipalCount === quoteSlots.additionalPrincipalCount &&
+		savedAdditionalEnpCount === quoteSlots.additionalEnpCount
+	const quoteSignersCompleteForQuote = quoteSignersMatchQuoteCounts(
+		{ additionalPrincipals, additionalEnps, witnesses },
+		sessionSignerRoles
+	)
+	const editableQuoteSignerCount =
+		quoteSlots.additionalPrincipalCount + quoteSlots.additionalEnpCount + quoteSlots.witnessCount
+	const quoteSignersReadyForPlot =
+		editableQuoteSignerCount === 0 ||
+		(quoteSignersSavedForQuote && quoteSignersCompleteForQuote && !quoteSignersDirty)
+	const quoteSignersSectionSaved =
+		!quoteSignersDirty &&
+		quoteSignersCompleteForQuote &&
+		(quoteSignersReadyForPlot || quoteSignersPersisted)
+	const quoteSignersSectionCollapsible =
+		(quoteSignersSectionSaved || linksSent) && !quoteSignersDirty
+	const savedSignersSummary = formatSavedSignersSummary({
+		additionalPrincipals,
+		additionalEnps,
+		witnesses,
+	})
 
 	const principalLabel =
 		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
 
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
+	const anchorReturnPath = "/ien-session"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
@@ -213,7 +370,11 @@ export function IenReviewDocumentCard({
 		return unsubscribe
 	}, [appointmentId, isPreSigned, refetchEnbSigning])
 
-	const meetingPrincipal = meetingSigners?.signers.find(s => s.role === "principal")
+	const meetingPrincipals = React.useMemo(
+		() => meetingSigners?.signers.filter(s => s.role === "principal") ?? [],
+		[meetingSigners?.signers]
+	)
+	const meetingPrincipal = meetingPrincipals[0]
 	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
 
 	const sessionStartedAtMs = React.useMemo(() => {
@@ -243,51 +404,131 @@ export function IenReviewDocumentCard({
 		meetingNotary?.status === "signed" &&
 		(plotCompletedAtMs !== null ? enpSignedAfterPlot : enpSignedDuringSession)
 
-	const principalSigned =
-		Boolean(project?.signatories?.find(s => s.role === "principal")?.signedAt) ||
-		Boolean(meetingPrincipal?.signedAt) ||
-		meetingPrincipal?.status === "signed"
+	const principalSigned = React.useMemo(() => {
+		const principalSignatories =
+			project?.signatories?.filter(s => s.role === "principal") ?? []
+		if (principalSignatories.length > 0) {
+			return principalSignatories.every(s => Boolean(s.signedAt))
+		}
+		if (meetingPrincipals.length > 0) {
+			return meetingPrincipals.every(s => s.status === "signed" || Boolean(s.signedAt))
+		}
+		return (
+			Boolean(meetingPrincipal?.signedAt) || meetingPrincipal?.status === "signed"
+		)
+	}, [meetingPrincipal, meetingPrincipals, project?.signatories])
 	const meetingWitnesses = React.useMemo(
 		() => meetingSigners?.signers.filter(s => s.role === "witness") ?? [],
 		[meetingSigners?.signers]
 	)
+	const meetingAdditionalEnps = React.useMemo(
+		() =>
+			meetingSigners?.signers.filter(
+				s =>
+					s.role === "notary" &&
+					s.email.trim().toLowerCase() !== sessionEnp.email.trim().toLowerCase()
+			) ?? [],
+		[meetingSigners?.signers, sessionEnp.email]
+	)
 
 	React.useEffect(() => {
-		if (witnessesDirty) return
-		const fromProject = witnessesFromProject(project)
-		if (fromProject.length > 0) {
-			setWitnesses(fromProject)
-			setWitnessesExpanded(true)
-			return
+		if (quoteSignersDirty) return
+
+		const slots = quoteEditableSignerSlots(sessionSignerRoles)
+		const snapshot = quoteSignersSnapshotRef.current
+		const fromProjectWitnesses = witnessesFromProject(project)
+		const fromProjectAdditionalPrincipals = signatoryPayloadsFromProject(project, "principal", {
+			skipFirst: true,
+		})
+		const fromProjectAdditionalEnps = signatoryPayloadsFromProject(project, "notary", {
+			excludeEmail: sessionEnp.email,
+		})
+		const fromMeetingAdditionalPrincipals = meetingPrincipals
+			.slice(1)
+			.map(payloadFromMeetingSigner)
+		const fromMeetingWitnesses = meetingWitnesses.map(payloadFromMeetingSigner)
+		const fromMeetingAdditionalEnps = meetingAdditionalEnps.map(payloadFromMeetingSigner)
+		const fromFinalizeWitnesses =
+			finalizeResult?.witnessSignerStatuses?.map(payloadFromFinalizeWitnessStatus) ?? []
+
+		const nextWitnesses = pickQuoteSignerPayloads(
+			fromProjectWitnesses,
+			fromMeetingWitnesses.length > 0 ? fromMeetingWitnesses : fromFinalizeWitnesses,
+			snapshot?.witnesses,
+			slots.witnessCount
+		)
+		const nextAdditionalPrincipals = pickQuoteSignerPayloads(
+			fromProjectAdditionalPrincipals,
+			fromMeetingAdditionalPrincipals,
+			snapshot?.additionalPrincipals,
+			slots.additionalPrincipalCount
+		)
+		const nextAdditionalEnps = pickQuoteSignerPayloads(
+			fromProjectAdditionalEnps,
+			fromMeetingAdditionalEnps,
+			snapshot?.additionalEnps,
+			slots.additionalEnpCount
+		)
+
+		const nextState: QuoteSignerFormState = {
+			additionalPrincipals: nextAdditionalPrincipals,
+			additionalEnps: nextAdditionalEnps,
+			witnesses: nextWitnesses,
 		}
-		if (meetingWitnesses.length > 0) {
-			setWitnesses(
-				meetingWitnesses.map(w => {
-					const parts = (w.displayName || "").trim().split(/\s+/).filter(Boolean)
-					return {
-						email: w.email || "",
-						firstName: parts[0] ?? "Witness",
-						lastName: parts.slice(1).join(" ") || ".",
-					}
-				})
-			)
-			setWitnessesExpanded(true)
-			return
+
+		const hasHydratedData =
+			quoteSignerPayloadsHaveData(nextState.witnesses) ||
+			quoteSignerPayloadsHaveData(nextState.additionalPrincipals) ||
+			quoteSignerPayloadsHaveData(nextState.additionalEnps)
+
+		if (hasHydratedData || quoteSignersPersisted || linksSent) {
+			quoteSignersSnapshotRef.current = nextState
 		}
-		if (!project) return
-		setWitnesses([])
-	}, [meetingWitnesses, project, witnessesDirty])
+
+		setWitnesses(nextState.witnesses)
+		setAdditionalPrincipals(nextState.additionalPrincipals)
+		setAdditionalEnps(nextState.additionalEnps)
+
+		if (hasHydratedData || quoteSignersPersisted || linksSent) {
+			setQuoteSignersPersisted(true)
+			if (
+				!quoteSignersDirty &&
+				(linksSent || (hasHydratedData && !quoteSignersDidInitialCollapseRef.current))
+			) {
+				setQuoteSignersExpanded(false)
+				quoteSignersDidInitialCollapseRef.current = true
+			}
+		}
+	}, [
+		finalizeResult?.witnessSignerStatuses,
+		linksSent,
+		meetingAdditionalEnps,
+		meetingPrincipals,
+		meetingWitnesses,
+		project,
+		quoteSignersDirty,
+		quoteSignersPersisted,
+		sessionEnp.email,
+		sessionSignerRoles,
+	])
 
 	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
+	const witnessStatusesFromFinalize = finalizeResult?.witnessSignerStatuses ?? []
 	const hasWitnesses =
 		meetingWitnesses.length > 0 ||
 		witnessSignatories.length > 0 ||
-		witnessesFromProject(project).length > 0
+		witnessStatusesFromFinalize.length > 0 ||
+		witnessesFromProject(project).length > 0 ||
+		quoteSlots.witnessCount > 0
 	const witnessesSigned = !hasWitnesses
 		? true
 		: meetingWitnesses.length > 0
 			? meetingWitnesses.every(s => s.status === "signed" || Boolean(s.signedAt))
-			: witnessSignatories.every(s => Boolean(s.signedAt))
+			: witnessSignatories.length > 0
+				? witnessSignatories.every(s => Boolean(s.signedAt))
+				: witnessStatusesFromFinalize.length > 0
+					? witnessStatusesFromFinalize.every(w => w.hasSigned)
+					: false
 	const enpSigned = isPreSigned
 		? enpSignCompletion.localEnpSigned ||
 			project?.signingComplete === true ||
@@ -310,10 +551,7 @@ export function IenReviewDocumentCard({
 	 */
 	const signingComplete = isPreSigned
 		? enpSigned
-		: enpSigned ||
-			project?.status === "completed" ||
-			project?.signingComplete === true ||
-			meetingSigners?.completed === true
+		: partiesDocumentComplete && enpSigned
 	const enbSigningStatus = enbSigningData?.status
 	const enbSigningActive = enbSigningStatus === "active"
 	const enbSigningComplete = enbSigningStatus === "completed"
@@ -324,6 +562,16 @@ export function IenReviewDocumentCard({
 	const signersLocked = isPreSigned
 		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
 		: Boolean(principalSigned || signingComplete || enpSigned)
+	const quoteSignersSaveDisabled =
+		signersLocked ||
+		setQuoteSignersMutation.isPending ||
+		!quoteSignersMatchQuoteCounts(
+			{ additionalPrincipals, additionalEnps, witnesses },
+			sessionSignerRoles
+		) ||
+		(!quoteSignersDirty &&
+			quoteSignersCompleteForQuote &&
+			(quoteSignersReadyForPlot || quoteSignersPersisted))
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
 
@@ -395,6 +643,41 @@ export function IenReviewDocumentCard({
 			},
 		]
 
+		for (const [index, extraPrincipal] of meetingPrincipals.slice(1).entries()) {
+			links.push({
+				key: `principal-${extraPrincipal.email || extraPrincipal.userId || index}`,
+				role: "principal",
+				name: extraPrincipal.displayName || extraPrincipal.email || `Client ${index + 2}`,
+				signUrl: principalSignUrl,
+			})
+		}
+		if (meetingPrincipals.length <= 1) {
+			for (const [index, row] of signatoryPayloadsFromProject(project, "principal", {
+				skipFirst: true,
+			}).entries()) {
+				const name = [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.email
+				links.push({
+					key: `principal-${row.email || index}`,
+					role: "principal",
+					name: name || `Client ${index + 2}`,
+					signUrl: principalSignUrl,
+				})
+			}
+		}
+
+		const additionalEnpRows = signatoryPayloadsFromProject(project, "notary", {
+			excludeEmail: sessionEnp.email,
+		})
+		for (const [index, row] of additionalEnpRows.entries()) {
+			const name = [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.email
+			links.push({
+				key: `enp-${row.email || index}`,
+				role: "enp",
+				name,
+				signUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
+			})
+		}
+
 		if (meetingWitnesses.length > 0) {
 			for (const witness of meetingWitnesses) {
 				links.push({
@@ -439,11 +722,13 @@ export function IenReviewDocumentCard({
 		finalizeResult,
 		isPreSigned,
 		linksSent,
+		meetingPrincipals,
 		meetingWitnesses,
 		principal.email,
 		principalLabel,
 		principalSignUrl,
 		project,
+		sessionEnp.email,
 	])
 
 	const prevPrincipalSignedRef = React.useRef(principalSigned)
@@ -512,27 +797,44 @@ export function IenReviewDocumentCard({
 		return meetingSigner?.status === "signed" || Boolean(meetingSigner?.signedAt)
 	}
 
-	async function handleSaveWitnesses() {
-		if (!witnessesFormValid(witnesses)) {
-			toast.error("Complete every witness field (name and email) or remove the witness row.")
+	async function handleSaveQuoteSigners() {
+		if (editableQuoteSignerCount === 0) return
+		if (
+			!quoteSignersMatchQuoteCounts(
+				{ additionalPrincipals, additionalEnps, witnesses },
+				sessionSignerRoles
+			)
+		) {
+			toast.error("Complete every signer field from your quote (name and email).")
 			return
 		}
 
 		try {
-			await setWitnessesMutation.mutateAsync({
-				id: projectId,
+			const savedState: QuoteSignerFormState = {
+				additionalPrincipals: normalizedWitnessPayloads(additionalPrincipals),
+				additionalEnps: normalizedWitnessPayloads(additionalEnps),
 				witnesses: normalizedWitnessPayloads(witnesses),
+			}
+			quoteSignersSnapshotRef.current = savedState
+			await setQuoteSignersMutation.mutateAsync({
+				id: projectId,
+				additionalPrincipals: savedState.additionalPrincipals,
+				additionalEnps: savedState.additionalEnps,
+				witnesses: savedState.witnesses,
 			})
-			setWitnessesDirty(false)
+			setQuoteSignersDirty(false)
+			setQuoteSignersPersisted(true)
+			setQuoteSignersExpanded(false)
+			quoteSignersDidInitialCollapseRef.current = true
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (plotDone) {
-				toast.success("Witnesses saved. Re-open the plotter to place witness signature fields.")
+				toast.success("Signers saved. Re-open the plotter to place their signature fields.")
 			} else {
-				toast.success("Witnesses saved for this document.")
+				toast.success("Signers saved for this document.")
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not save witnesses for this document."))
+			toast.error(getOrpcMutationErrorMessage(e, "Could not save signers for this document."))
 		}
 	}
 
@@ -545,13 +847,29 @@ export function IenReviewDocumentCard({
 			)
 			return
 		}
-		if (witnessesDirty) {
-			toast.error("Save witnesses for this document before sending signing links.")
+		if (quoteSignersDirty) {
+			toast.error("Save signers for this document before sending signing links.")
 			return
 		}
-		if (linksSent) return
+		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+			toast.error("Complete and save all quote signer slots before sending signing links.")
+			return
+		}
+		if (linksSent) {
+			return
+		}
+		if (!isPreSigned && appointmentId && !enpAnchorReady) {
+			toast.error("Set the ENP signing location before sending signing links.")
+			return
+		}
 
 		try {
+			quoteSignersSnapshotRef.current = {
+				additionalPrincipals: additionalPrincipals.map(s => ({ ...s })),
+				additionalEnps: additionalEnps.map(s => ({ ...s })),
+				witnesses: witnesses.map(s => ({ ...s })),
+			}
+			const prepareOnly = !isPreSigned && !appointmentId
 			const result = (await finalizeMeeting.mutateAsync({
 				id: projectId,
 				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
@@ -559,6 +877,7 @@ export function IenReviewDocumentCard({
 				notarizationType,
 				sessionMode: "in_person",
 				notes: meeting.notes.trim() || undefined,
+				prepareOnly,
 			})) as unknown as FinalizeResult
 
 			setFinalizeResult({
@@ -568,12 +887,20 @@ export function IenReviewDocumentCard({
 				clientSignDocumentUrl: result.clientSignDocumentUrl,
 				enpSignDocumentUrl: result.enpSignDocumentUrl,
 				witnessSignerStatuses: result.witnessSignerStatuses ?? [],
+				signingLinksSent: result.signingLinksSent,
 			})
+			setQuoteSignersExpanded(false)
+			quoteSignersDidInitialCollapseRef.current = true
+			setQuoteSignersPersisted(true)
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (isPreSigned) {
 				toast.success(
 					`Session created for document ${documentIndex}. You can now sign & seal as ENP.`
+				)
+			} else if (!result.signingLinksSent) {
+				toast.success(
+					`Session prepared for document ${documentIndex}. Capture your ENP signing location before sending links.`
 				)
 			} else {
 				const witnessCount = result.witnessSignerStatuses?.length ?? savedWitnessCount
@@ -589,7 +916,7 @@ export function IenReviewDocumentCard({
 			// forcing a second click.
 			try {
 				const refreshed = await projectQ.refetch()
-				const refreshedProject = refreshed.data as QuicksignProject | undefined
+				const refreshedProject = refreshed.data as QuicksignProjectWithInviteState | undefined
 				const appointmentId = refreshedProject?.appointmentId?.trim()
 				const documentFileId = refreshedProject?.documentFileId?.trim()
 				if (appointmentId && documentFileId) {
@@ -600,12 +927,18 @@ export function IenReviewDocumentCard({
 						clientSignDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
 						enpSignDocumentUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
 						witnessSignerStatuses: [],
+						signingLinksSent: Boolean(refreshedProject?.principalSigningInviteSentAt),
 					})
+					setQuoteSignersExpanded(false)
+					quoteSignersDidInitialCollapseRef.current = true
+					setQuoteSignersPersisted(true)
 					onStatusChange?.()
 					toast.success(
 						isPreSigned
 							? `Session is ready for document ${documentIndex}.`
-							: `Signing links are ready for document ${documentIndex}.`
+							: refreshedProject?.principalSigningInviteSentAt
+								? `Signing links are ready for document ${documentIndex}.`
+								: `Session is ready for document ${documentIndex}. Capture your ENP signing location before sending links.`
 					)
 					return
 				}
@@ -617,15 +950,19 @@ export function IenReviewDocumentCard({
 			const displayMessage =
 				(e as { data?: { quicksign?: { code?: string } } })?.data?.quicksign?.code ===
 				"SIGNER_NOT_REGISTERED"
-					? "The principal email must match a registered client account."
+					? "A signer email must match a registered QLegal account (client or ENP)."
 					: message
 			toast.error(displayMessage)
 		}
 	}
 
 	async function handleConfirmPlotDone() {
-		if (witnessesDirty) {
-			toast.error("Save witnesses before confirming plotting.")
+		if (quoteSignersDirty) {
+			toast.error("Save signers before confirming plotting.")
+			return false
+		}
+		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+			toast.error("Complete and save all quote signer slots before plotting.")
 			return false
 		}
 		const ok = await plotting.handleConfirmPlotDone()
@@ -634,8 +971,12 @@ export function IenReviewDocumentCard({
 	}
 
 	async function handlePlotClick() {
-		if (witnessesDirty) {
-			toast.error("Save witnesses for this document before plotting.")
+		if (quoteSignersDirty) {
+			toast.error("Save signers for this document before plotting.")
+			return
+		}
+		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+			toast.error("Complete and save all quote signer slots before plotting.")
 			return
 		}
 
@@ -678,7 +1019,7 @@ export function IenReviewDocumentCard({
 	}
 
 	const sendLoading =
-		finalizeMeeting.isPending || setWitnessesMutation.isPending || initiateSigning.isPending
+		finalizeMeeting.isPending || setQuoteSignersMutation.isPending || initiateSigning.isPending
 
 	React.useEffect(() => {
 		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.
@@ -697,6 +1038,15 @@ export function IenReviewDocumentCard({
 
 	return (
 		<>
+			{!isPreSigned && appointmentId && !linksSent ? (
+				<EnpLocationAnchorCard
+					appointmentId={appointmentId}
+					returnPath={anchorReturnPath}
+					enabled
+					onReady={setEnpAnchorReady}
+					className="mb-3"
+				/>
+			) : null}
 			<div
 				className={cn(
 					"space-y-3 rounded-lg border p-3",
@@ -720,9 +1070,20 @@ export function IenReviewDocumentCard({
 						</p>
 					</div>
 					<div className="flex flex-wrap gap-1.5">
+						{savedAdditionalPrincipalCount > 0 ? (
+							<Badge variant="outline" className="text-[10px] font-normal">
+								{savedAdditionalPrincipalCount + 1} client
+								{savedAdditionalPrincipalCount + 1 === 1 ? "" : "s"}
+							</Badge>
+						) : null}
 						{savedWitnessCount > 0 ? (
 							<Badge variant="outline" className="text-[10px] font-normal">
 								{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
+							</Badge>
+						) : null}
+						{savedAdditionalEnpCount > 0 ? (
+							<Badge variant="outline" className="text-[10px] font-normal">
+								{savedAdditionalEnpCount + 1} ENP{savedAdditionalEnpCount + 1 === 1 ? "" : "s"}
 							</Badge>
 						) : null}
 						{plotDone && !signingComplete ? (
@@ -750,76 +1111,104 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 
-				{showWitnessEditor ? (
-					<div
-						id={tourAnchors.ienAddWitnesses}
-						className="space-y-2 rounded-md border border-dashed p-2.5"
-					>
-						<div className="flex items-center justify-between gap-2">
-							<p className="text-xs font-medium">Signers for this document</p>
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								className="h-7 text-[11px]"
-								disabled={signersLocked}
-								onClick={() => setWitnessesExpanded(open => !open)}
-							>
-								{witnessesExpanded ? "Hide" : "Add witnesses"}
-							</Button>
-						</div>
-
-						{witnessesExpanded ? (
-							<>
-								<QuicksignWitnessEditor
-									witnesses={witnesses}
-									disabled={signersLocked || setWitnessesMutation.isPending}
-									compact
-									onChange={next => {
-										setWitnesses(next)
-										setWitnessesDirty(true)
-									}}
-								/>
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="w-full sm:w-auto"
-									disabled={
-										signersLocked ||
-										setWitnessesMutation.isPending ||
-										!witnessesFormValid(witnesses)
-									}
-									onClick={() => void handleSaveWitnesses()}
-								>
-									{setWitnessesMutation.isPending && <Spinner className="mr-2" />}
-									Save witnesses
-								</Button>
-								{witnessesDirty ? (
+				<Collapsible
+					id={tourAnchors.ienAddWitnesses}
+					open={quoteSignersSectionCollapsible ? quoteSignersExpanded : true}
+					onOpenChange={open => {
+						if (quoteSignersSectionCollapsible) setQuoteSignersExpanded(open)
+					}}
+					className="space-y-2 rounded-md border border-dashed p-2.5"
+				>
+					{quoteSignersSectionCollapsible ? (
+						<CollapsibleTrigger className="group flex w-full items-start justify-between gap-2 text-left">
+							<div className="min-w-0 space-y-1">
+								<p className="text-xs font-medium">Signers for this document</p>
+								<p className="text-muted-foreground text-[11px] leading-snug">
+									{formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
+									{linksSent
+										? "Signing links sent — expand to review signers."
+										: "Signers saved — expand to review or edit."}
+								</p>
+								{savedSignersSummary ? (
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										{isPreSigned
-											? "Save witnesses before sealing so they receive the ENB signing link in Messages."
-											: "Save witnesses before plotting so their fields appear in the signature plotter."}
+										{savedSignersSummary}
 									</p>
 								) : null}
-							</>
-						) : (
-							<p className="text-muted-foreground text-[11px] leading-snug">
-								{savedWitnessCount > 0
-									? `${savedWitnessCount} witness${savedWitnessCount === 1 ? "" : "es"} saved for this document.`
-									: meetingWitnesses.length > 0
-										? `${meetingWitnesses.length} witness${meetingWitnesses.length === 1 ? "" : "es"} on this session (shown under Signing links). Save them here if you need to edit the list.`
-										: witnessesAllowed
-											? isPreSigned
-												? "No witnesses yet. Add them here before you seal if this document requires witness ENB attestation."
-												: "No witnesses yet. Add them here if this document requires witness attestation."
-											: isPreSigned
-												? "Witnesses are optional. Add them here before you seal if the instrument requires witness ENB attestation."
-												: "Witnesses are optional for this notarial act. Add them here if the instrument requires witness signatures."}
-							</p>
-						)}
-					</div>
-				) : null}
+							</div>
+							<HugeiconsIcon
+								icon={ArrowDown01Icon}
+								strokeWidth={2}
+								className="text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+							/>
+						</CollapsibleTrigger>
+					) : (
+						<p className="text-xs font-medium">Signers for this document</p>
+					)}
+					<CollapsibleContent className="space-y-2">
+					<IenQuoteSignerFields
+						sessionSignerRoles={sessionSignerRoles}
+						sessionEnp={sessionEnp}
+						primaryPrincipal={principal}
+						additionalPrincipals={additionalPrincipals}
+						additionalEnps={additionalEnps}
+						witnesses={witnesses}
+						disabled={signersLocked || setQuoteSignersMutation.isPending}
+						hideRoleSummary={quoteSignersSectionCollapsible}
+						idPrefix={`ien-doc-${documentIndex}`}
+						onAdditionalPrincipalsChange={next => {
+							setAdditionalPrincipals(
+								padSignersToCount(next, quoteSlots.additionalPrincipalCount)
+							)
+							setQuoteSignersDirty(true)
+							setQuoteSignersPersisted(false)
+							setQuoteSignersExpanded(true)
+						}}
+						onAdditionalEnpsChange={next => {
+							setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
+							setQuoteSignersDirty(true)
+							setQuoteSignersPersisted(false)
+							setQuoteSignersExpanded(true)
+						}}
+						onWitnessesChange={next => {
+							setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
+							setQuoteSignersDirty(true)
+							setQuoteSignersPersisted(false)
+							setQuoteSignersExpanded(true)
+						}}
+					/>
+					{editableQuoteSignerCount > 0 ? (
+						<>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="w-full sm:w-auto"
+								disabled={quoteSignersSaveDisabled}
+								onClick={() => void handleSaveQuoteSigners()}
+							>
+								{setQuoteSignersMutation.isPending && <Spinner className="mr-2" />}
+								Save signers
+							</Button>
+							{quoteSignersDirty ? (
+								<p className="text-muted-foreground text-[11px] leading-snug">
+									{isPreSigned
+										? "Save signers before sealing so they receive signing links in Messages."
+										: "Save signers before plotting so their fields appear in the signature plotter."}
+								</p>
+							) : quoteSignersReadyForPlot || quoteSignersPersisted ? (
+								<p className="text-muted-foreground text-[11px] leading-snug">
+									Signers saved for this document.
+								</p>
+							) : !quoteSignersReadyForPlot ? (
+								<p className="text-muted-foreground text-[11px] leading-snug">
+									Complete all {editableQuoteSignerCount} editable signer slot
+									{editableQuoteSignerCount === 1 ? "" : "s"} from your quote, then save.
+								</p>
+							) : null}
+						</>
+					) : null}
+					</CollapsibleContent>
+				</Collapsible>
 
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 					{!(isPreSigned && enpSigned) ? (
@@ -828,7 +1217,13 @@ export function IenReviewDocumentCard({
 							size="sm"
 							variant={plotDone ? "outline" : "default"}
 							className="sm:flex-1"
-							disabled={!plotReady || plotting.isPlottingPending || sendLoading || witnessesDirty}
+							disabled={
+								!plotReady ||
+								plotting.isPlottingPending ||
+								sendLoading ||
+								quoteSignersDirty ||
+								(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
+							}
 							onClick={() => void handlePlotClick()}
 						>
 							{plotting.isPlottingPending && <Spinner className="mr-2" />}
@@ -862,7 +1257,9 @@ export function IenReviewDocumentCard({
 								size="sm"
 								variant="default"
 								className="sm:flex-1"
-								disabled={!plotDone || sendLoading || witnessesDirty}
+								disabled={
+									!plotDone || sendLoading || quoteSignersDirty || !quoteSignersReadyForPlot
+								}
 								onClick={() => void handleSendSignLink()}
 							>
 								{sendLoading && <Spinner className="mr-2" />}
@@ -875,11 +1272,22 @@ export function IenReviewDocumentCard({
 							size="sm"
 							variant="default"
 							className="sm:flex-1"
-							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
+							disabled={
+								!plotDone ||
+								linksSent ||
+								sendLoading ||
+								quoteSignersDirty ||
+								(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
+								(appointmentPrepared && !enpAnchorReady)
+							}
 							onClick={() => void handleSendSignLink()}
 						>
 							{sendLoading && <Spinner className="mr-2" />}
-							{linksSent ? "Links sent" : "Send sign links"}
+							{linksSent
+								? "Links sent"
+								: appointmentPrepared
+									? "Send sign links"
+									: "Prepare signing session"}
 						</Button>
 					)}
 				</div>

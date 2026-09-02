@@ -207,7 +207,7 @@ export function DocumentReviewsContent({
 		if (!showEnpIenDemo) return
 		return registerSessionDemoHandlers({
 			switchToApprovedTab: () => setActiveTab("approved"),
-			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToQuicksign: () => router.push("/ien-session"),
 		})
 	}, [showEnpIenDemo, router])
 
