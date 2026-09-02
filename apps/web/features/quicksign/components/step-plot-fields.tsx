@@ -215,30 +215,34 @@ export function StepPlotFields({
 				} else {
 					toast.info("This document is already ready for plotting.")
 				}
+				return true
 			} catch (e) {
 				toast.error(
 					getOrpcMutationErrorMessage(e, "Could not initiate signing projects for this review.")
 				)
+				return false
 			}
-			return
 		}
 
 		try {
 			await initiateSigning.mutateAsync(projectId)
 			await invalidateProject()
 			toast.success("Signing project ready. You can now open the signature plotter.")
+			return true
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not initiate the signing project."))
+			return false
 		}
 	}
 
-	const initiateButtonLabel = multiDocReview
-		? prepareSigning.isPending
-			? `Initiating all ${reviewQueue!.totalDocuments} documents…`
-			: "Initiate Signing Process"
-		: initiateLoading
-			? "Initiating…"
-			: "Initiate Signing Process"
+	async function handleContinueToSendLinks() {
+		if (needsInitiate) {
+			const initiated = await handleInitiateSigning()
+			if (!initiated || !plotDone) return
+		}
+		if (!plotDone) return
+		onContinue()
+	}
 
 	return (
 		<>
@@ -314,19 +318,9 @@ export function StepPlotFields({
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
 								{multiDocReview
-									? "Creates and initiates every document in this review at once. After that, you can plot and send links for each document in any order."
-									: "Create the signing project for this document before plotting signature fields."}
+									? "Continue will create and initiate every document in this review before you plot and send links for each file."
+									: "Continue will create the signing project before you plot signature fields."}
 							</p>
-							<Button
-								type="button"
-								size="sm"
-								className="w-fit self-start"
-								disabled={initiateLoading || isLoading || plotLoading}
-								onClick={() => void handleInitiateSigning()}
-							>
-								{initiateLoading && <Spinner className="mr-2" />}
-								{initiateButtonLabel}
-							</Button>
 						</div>
 					) : signingProjectReady && isReviewQueueFlow && !showReviewDocumentsPanel ? (
 						<div className="space-y-2">
@@ -439,16 +433,18 @@ export function StepPlotFields({
 							<Button
 								type="button"
 								disabled={
-									(!signingProjectReady && isReviewQueueFlow) ||
-									!plotDone ||
+									(!signingProjectReady && isReviewQueueFlow && !needsInitiate) ||
+									(!plotDone && !needsInitiate) ||
 									isLoading ||
 									plotLoading ||
 									initiateLoading ||
 									plotting.isConfirmingPlot
 								}
-								onClick={onContinue}
+								onClick={() => void handleContinueToSendLinks()}
 							>
-								{(isLoading || plotting.isConfirmingPlot) && <Spinner className="mr-2" />}
+								{(isLoading || initiateLoading || plotting.isConfirmingPlot) && (
+									<Spinner className="mr-2" />
+								)}
 								Continue to send links
 							</Button>
 						)}

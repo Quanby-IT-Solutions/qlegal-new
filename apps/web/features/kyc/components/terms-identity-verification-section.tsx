@@ -53,14 +53,14 @@ function statusDescription(status: IdentityStatus, role: UserRole): string {
 function statusBadgeClass(status: IdentityStatus): string {
 	switch (status) {
 		case "verified":
-			return "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
+			return "border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200"
 		case "pending":
-			return "border-amber-400/40 bg-amber-500/15 text-amber-100"
+			return "border-amber-600/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/40 dark:bg-amber-500/15 dark:text-amber-100"
 		case "rejected":
 		case "expired":
-			return "border-red-400/40 bg-red-500/15 text-red-100"
+			return "border-red-600/30 bg-red-500/10 text-red-700 dark:border-red-400/40 dark:bg-red-500/15 dark:text-red-100"
 		default:
-			return "border-white/15 bg-white/[0.06] text-[#d8cdef]"
+			return "border-primary/25 bg-primary/10 text-primary dark:border-white/15 dark:bg-white/[0.06] dark:text-[#d8cdef]"
 	}
 }
 
@@ -107,11 +107,13 @@ export function TermsIdentityVerificationSection({
 			identityStatus === "expired")
 
 	return (
-		<div className="mb-3 rounded-xl border border-[#6d18d8] bg-[#8b5cf6]/12 p-3 sm:p-3.5">
+		<div className="border-primary/30 bg-primary/10 mb-3 rounded-xl border p-3 dark:border-[#6d18d8] dark:bg-[#8b5cf6]/12 sm:p-3.5">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="min-w-0 flex-1 space-y-2">
 					<div className="flex flex-wrap items-center gap-2">
-						<p className="font-poppins text-sm font-bold text-white">Identity verification</p>
+						<p className="text-foreground font-poppins text-sm font-bold">
+							Identity verification
+						</p>
 						<span
 							className={cn(
 								"font-montserrat rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]",
@@ -121,13 +123,15 @@ export function TermsIdentityVerificationSection({
 							{statusLabel(identityStatus)}
 						</span>
 					</div>
-					<p className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] sm:text-xs">
+					<p className="text-muted-foreground font-montserrat text-[11px] leading-relaxed dark:text-[#d8cdef] sm:text-xs">
 						{KYC_VERIFICATION_TEMPORARILY_DISABLED
 							? KYC_VERIFICATION_COMING_SOON_MESSAGE
 							: statusDescription(identityStatus, role)}
 					</p>
 					{hv.error && !kycVerified ? (
-						<p className="font-montserrat text-[11px] leading-relaxed text-red-300">{hv.error}</p>
+						<p className="font-montserrat text-[11px] leading-relaxed text-red-600 dark:text-red-300">
+							{hv.error}
+						</p>
 					) : null}
 					{showWorkflowFlags && !workflowFlagsQ.isLoading ? (
 						<HypervergeWorkflowFlagsPanel

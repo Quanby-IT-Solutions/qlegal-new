@@ -44,6 +44,7 @@ export const QuicksignProjectSchema = z.object({
 	doconchainProjectUuid: z.string().nullable(),
 	appointmentId: z.string().nullable(),
 	plotCompletedAt: z.string().nullable(),
+	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(
 		z.object({
 			id: z.string(),
@@ -140,6 +141,8 @@ export const QuicksignFinalizeSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
 	sessionMode: AppointmentSessionModeEnum.default("hybrid"),
 	notes: z.string().max(1000).optional(),
+	/** For live in-person IEN, create/link the appointment before sending the first signing link. */
+	prepareOnly: z.boolean().optional().default(false),
 })
 
 export const QuicksignSignerStatusSchema = z.object({
@@ -184,6 +187,7 @@ export const QuicksignFinalizeResponseSchema = z.object({
 	principalSignerStatus: QuicksignPrincipalSignerStatusSchema,
 	witnessSignerStatuses: z.array(QuicksignSignerStatusSchema).default([]),
 	documentFileId: z.string(),
+	signingLinksSent: z.boolean().optional(),
 	signingComplete: z.boolean(),
 	registrySynced: z.boolean(),
 })

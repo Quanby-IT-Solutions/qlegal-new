@@ -6,7 +6,7 @@ export default function BookAppointmentsLoading() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Notarize"
-				description="Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+				description="Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
 			/>
 			<BookNotarizationSkeleton />
 		</div>

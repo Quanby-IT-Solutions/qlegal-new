@@ -59,13 +59,7 @@ const steps: HowItWorksStep[] = [
 	},
 ]
 
-function HowItWorksStepCard({
-	step,
-	index,
-}: {
-	step: HowItWorksStep
-	index: number
-}) {
+function HowItWorksStepCard({ step, index }: { step: HowItWorksStep; index: number }) {
 	const [hovered, setHovered] = React.useState(false)
 	const [toggled, setToggled] = React.useState(false)
 	const playing = hovered || toggled

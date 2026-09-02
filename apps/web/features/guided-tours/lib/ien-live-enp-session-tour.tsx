@@ -40,7 +40,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			icon: tourIcon.signature,
 			title: "Plot signatures",
 			content:
-				"The QuickSign wizard guides you through plotting fields and sending signing links for live IEN documents.",
+				"The IEN session flow guides you through plotting fields and sending signing links for live IEN documents.",
 			selector: `#${tourAnchors.ienPlotPanel}`,
 			side: "bottom",
 		},

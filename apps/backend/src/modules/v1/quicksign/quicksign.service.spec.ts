@@ -99,6 +99,9 @@ jest.mock("@repo/db/schema", () => {
 			"signingMode",
 			"doconchainProjectUuid",
 			"plotCompletedAt",
+			"principalSigningInviteSentAt",
+			"witnessSigningInvitesSentAt",
+			"enpSigningInviteSentAt",
 			"appointmentId",
 			"expiresAt",
 			"completedAt",
@@ -287,6 +290,9 @@ const baseProject = {
 	doconchainProjectUuid: "dc-1",
 	notarizedFileObjectId: null,
 	plotCompletedAt: null,
+	principalSigningInviteSentAt: null,
+	witnessSigningInvitesSentAt: null,
+	enpSigningInviteSentAt: null,
 	appointmentId: null,
 	expiresAt: new Date("2026-06-29T00:00:00.000Z"),
 	completedAt: null,
@@ -427,6 +433,7 @@ function createService() {
 		service,
 		dc,
 		doconchainProvision,
+		email,
 		sessions,
 		meetingSigners,
 		ienAttestation,
@@ -710,6 +717,31 @@ describe("QuicksignService", () => {
 			expect(mockDb.insert).not.toHaveBeenCalledWith(appointmentDocumentTypes)
 		})
 
+		it("prepares live in-person IEN without sending the principal link", async () => {
+			const { service, email } = createService()
+			jest
+				.spyOn(service as any, "resolveInstrumentDocumentTypeForAppointment")
+				.mockResolvedValue("Document")
+			mockInsertReturning(appointments, [{ id: "apt-1" }])
+			mockInsertValues(appointmentDocuments)
+			mockSelectLimitRows([])
+			mockSelectRows([])
+			mockUpdateWhere(quicksignProjects)
+
+			const result = await service.finalize(ctx, {
+				id: "qs-1",
+				scheduledAt: "2026-06-15T02:00:00.000Z",
+				durationMinutes: 60,
+				notarizationType: "acknowledgment",
+				sessionMode: "in_person",
+				prepareOnly: true,
+			})
+
+			expect(result.appointmentId).toBe("apt-1")
+			expect(result.signingLinksSent).toBe(false)
+			expect(email.sendQuicksignSessionInvite).not.toHaveBeenCalled()
+		})
+
 		it("returns valid sign URLs when the project is already linked to an appointment", async () => {
 			const { service, meetingSigners } = createService()
 			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
@@ -724,6 +756,15 @@ describe("QuicksignService", () => {
 				clientUserId: "client-1",
 			})
 			mockSelectLimitRows([{ clientUserId: "client-1" }])
+			mockSelectLimitRows([
+				{
+					clientUserId: "client-1",
+					kind: "quicksign",
+					notarizationType: "acknowledgment",
+					sessionMode: "in_person",
+					title: "Document",
+				},
+			])
 
 			const result = await service.finalize(ctx, {
 				id: "qs-1",
@@ -739,6 +780,47 @@ describe("QuicksignService", () => {
 			expect(result.signDocumentUrl).toBe("https://app.test/ien/apt-existing/file-1/enp")
 			expect(result.clientSignDocumentUrl).toBe("https://app.test/appointments/apt-existing/lobby")
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
+		})
+
+		it("sends the principal link for linked live in-person IEN after anchor capture", async () => {
+			const { service, email } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...completedProject,
+				appointmentId: "apt-existing",
+				signingMode: "live",
+				principalSigningInviteSentAt: null,
+			})
+			jest.spyOn(service as any, "assertFreshEnpPresenceAnchor").mockResolvedValue(undefined)
+			jest.spyOn(service as any, "resolveAppointmentDocumentOrdinal").mockResolvedValue(null)
+			jest.spyOn(service as any, "resolveReviewQueueSharedAppointmentId").mockResolvedValue(null)
+			jest.spyOn(service as any, "sendIenSigningLinkDm").mockResolvedValue(undefined)
+			mockSelectLimitRows([{ clientUserId: "client-1" }])
+			mockSelectLimitRows([
+				{
+					clientUserId: "client-1",
+					kind: "quicksign",
+					notarizationType: "acknowledgment",
+					sessionMode: "in_person",
+					title: "Document",
+				},
+			])
+			mockUpdateReturning(quicksignProjects, [{ id: "qs-1" }])
+
+			const result = await service.finalize(ctx, {
+				id: "qs-1",
+				scheduledAt: "2026-06-15T02:00:00.000Z",
+				durationMinutes: 60,
+				notarizationType: "acknowledgment",
+				sessionMode: "in_person",
+			})
+
+			expect(result.signingLinksSent).toBe(true)
+			expect(email.sendQuicksignSessionInvite).toHaveBeenCalledWith(
+				"client@example.com",
+				expect.objectContaining({
+					subject: expect.stringContaining("Document"),
+				})
+			)
 		})
 	})
 

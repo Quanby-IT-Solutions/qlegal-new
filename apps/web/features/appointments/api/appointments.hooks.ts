@@ -510,7 +510,8 @@ export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
 export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
 	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
 		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
-		staleTime: 10 * 1000,
+		staleTime: 0,
+		refetchOnMount: "always",
 		refetchInterval: 15 * 1000,
 		refetchIntervalInBackground: false,
 		refetchOnWindowFocus: true,

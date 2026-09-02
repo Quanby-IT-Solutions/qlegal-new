@@ -110,6 +110,10 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 
 type TokensContentVariant = "full" | "summary"
 
+type TokenPurchaseProfile = NonNullable<ReturnType<typeof useAuthProfileMeQuery>["data"]> & {
+	requiresTokenPurchaseSupplementAcknowledgement?: boolean
+}
+
 /** Profile Qredits: balance + Buy Qredits button; payment happens in a dialog. ENP-only. */
 export function TokensContent({
 	className,
@@ -121,10 +125,11 @@ export function TokensContent({
 }) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
-	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
-	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
+	const profile = profileQ.data as TokenPurchaseProfile | undefined
+	const tokenPurchaseDisabled = profile?.tokenPurchaseModuleEnabled !== true
+	const grantFromSubOrg = profile?.tokenGrantFromSubOrg === true
 	const requiresSupplementAck =
-		profileQ.data?.requiresTokenPurchaseSupplementAcknowledgement === true
+		profile?.requiresTokenPurchaseSupplementAcknowledgement === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)

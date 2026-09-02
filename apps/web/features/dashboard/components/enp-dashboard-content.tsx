@@ -766,10 +766,10 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 								description={pendingLabel}
 							/>
 							<NotarizationServiceRow
-								href="/quicksign"
+								href="/ien-session"
 								icon={SignatureFreeIcons}
-								title="QuickSign"
-								description="Upload and send for signing in minutes."
+								title="IEN Session"
+								description="Resume in-person electronic notarization sessions."
 							/>
 							<NotarizationServiceRow
 								href={verifyDocumentPageHref({}) as Route}

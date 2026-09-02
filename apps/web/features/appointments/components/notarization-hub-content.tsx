@@ -89,7 +89,7 @@ export function NotarizationHubContent() {
 		if (!isEnp) return
 		return registerSessionDemoHandlers({
 			switchToReviewsTab: () => setEnpActiveTab("reviews"),
-			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToQuicksign: () => router.push("/ien-session"),
 			navigateToAppointments: () => {
 				setEnpActiveTab("reviews")
 				router.push("/appointments")

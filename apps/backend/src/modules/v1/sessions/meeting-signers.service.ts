@@ -69,6 +69,11 @@ import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-att
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
+	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
+	isPresenceGateOpenForUser,
+} from "@/modules/v1/sessions/session-presence.service"
+import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
@@ -1716,6 +1721,7 @@ export class MeetingSignersService {
 			documentFileId: documentId,
 			signerUserId: ctx.userId,
 		})
+		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
@@ -1849,6 +1855,7 @@ export class MeetingSignersService {
 			documentFileId: documentId,
 			signerUserId: ctx.userId,
 		})
+		await this.assertIenPresenceBeforeSignLink(apt, ctx.userId)
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
@@ -1940,6 +1947,33 @@ export class MeetingSignersService {
 				message: `Could not generate signing link: ${msg.slice(0, 240)}`,
 			})
 		}
+	}
+
+	private async assertIenPresenceBeforeSignLink(
+		apt: {
+			id: string
+			enpUserId: string
+			kind: "standard" | "quicksign" | "commission_hearing"
+			sessionMode: "remote" | "in_person" | "hybrid"
+		},
+		userId: string
+	): Promise<void> {
+		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
+		const gateOpen = await isPresenceGateOpenForUser(userId, apt.id)
+		if (gateOpen) return
+		const freshAnchor = await hasFreshEnpPresenceAnchor(apt.id)
+		if (userId === apt.enpUserId) {
+			const priorPresence = await hasCapturedInPersonPresence(userId, apt.id)
+			if (priorPresence || freshAnchor) return
+		}
+		if (!freshAnchor) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Set the ENP signing location before opening IEN signing.",
+			})
+		}
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Complete your in-person presence check near the ENP before opening the document to sign.",
+		})
 	}
 
 	async generateMeetingDocumentPlotLink(

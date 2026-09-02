@@ -27,6 +27,7 @@ type QuicksignFinalizeInput = {
 		| "signature_witnessing"
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	notes?: string
+	prepareOnly?: boolean
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -249,6 +250,9 @@ export function useFinalizeQuicksignMutation() {
 			(orpcClient as any).quicksign.finalize(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+			})
 			await queryClient.invalidateQueries({
 				queryKey: api.quicksign.listInPersonSessions.key(),
 			})
