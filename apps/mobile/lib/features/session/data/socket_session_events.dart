@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
@@ -135,21 +136,36 @@ class SocketSessionEvents implements SessionEvents {
     });
     _socket = socket;
 
+    // **This channel used to fail without a word** (`WN-207`). It has three ways to go
+    // wrong — the transport, the gateway's own auth, and room membership — and reported
+    // none of them, so "chat isn't live" was indistinguishable from "chat is broken". The
+    // room id is logged; the token never is (SEC-03).
     socket
       ..onConnect((Object? _) {
+        QDiagnostics.debugPrint('[socket] connected, joining $roomName');
         _emitState(LiveChannelState.live);
         socket.emit(LiveEvents.joinSession, <String, Object?>{
           'roomId': roomName,
         });
       })
-      ..onDisconnect((Object? _) => _emitState(LiveChannelState.reconnecting))
-      ..onConnectError((Object? _) => _emitState(LiveChannelState.unavailable))
+      ..on('ws:joined', (Object? data) {
+        QDiagnostics.debugPrint('[socket] joined: $data');
+      })
+      ..onDisconnect((Object? _) {
+        QDiagnostics.debugPrint('[socket] disconnected');
+        _emitState(LiveChannelState.reconnecting);
+      })
+      ..onConnectError((Object? error) {
+        QDiagnostics.debugPrint('[socket] could not connect: $error');
+        _emitState(LiveChannelState.unavailable);
+      })
       // The gateway's own error channel, not the transport's. `unauthenticated` and
       // `session_forbidden` mean this client will never receive this room's events, so
       // the screen must stop claiming a live view — every other code is one bad message,
       // not a dead channel.
       ..on(LiveEvents.error, (Object? data) {
         final Object? code = data is Map ? data['code'] : null;
+        QDiagnostics.debugPrint('[socket] gateway refused: $code');
         if (code == 'unauthenticated' || code == 'session_forbidden') {
           _emitState(LiveChannelState.unavailable);
         }
@@ -180,6 +196,9 @@ class SocketSessionEvents implements SessionEvents {
         );
         // An unreadable payload is not a message. Emitting a blank one would put an empty
         // bubble in a legal proceeding's transcript.
+        QDiagnostics.debugPrint(
+          '[socket] chat message ${message == null ? 'unreadable' : message.id}',
+        );
         if (message != null && !_chat.isClosed) _chat.add(message);
       });
 
