@@ -528,6 +528,8 @@ export function DocumentReviewCard({
 						<DocumentReviewQreditEstimate
 							reviewRequestId={r.id}
 							expectedSessionSignerCount={r.expectedSessionSignerCount}
+							appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+							sessionMode={r.sessionMode}
 						/>
 					) : null}
 
@@ -689,6 +691,8 @@ export function DocumentReviewCard({
 					<DocumentReviewQreditEstimate
 						reviewRequestId={r.id}
 						expectedSessionSignerCount={r.expectedSessionSignerCount}
+						appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+						sessionMode={r.sessionMode}
 					/>
 				) : null}
 

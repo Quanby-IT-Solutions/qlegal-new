@@ -4,6 +4,7 @@ import * as React from "react"
 
 import {
 	estimateSessionTokenCharge,
+	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
@@ -23,11 +24,17 @@ function sessionSignerCountLabel(count: number, isEstimate: boolean): string {
 	return isEstimate ? base : `${base} Locked when you sent the quote.`
 }
 
+export function consultationQreditCountLabel(isEstimate: boolean): string {
+	const base = "2 participants (you and the client) for this consultation."
+	return isEstimate ? base : `${base} Locked when you sent the quote.`
+}
+
 export type DocumentReviewQreditLiveDraft = {
 	expectedSessionSignerCount: number
 	sessionSignerRoles?: SessionSignerRole[]
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
+	appointmentPurpose?: "notarization" | "consultation"
 }
 
 function mergeLiveDraftPreview(
@@ -39,6 +46,7 @@ function mergeLiveDraftPreview(
 		sessionSignerRoles: liveDraft.sessionSignerRoles,
 		documentCount: liveDraft.documentCount,
 		sessionMode: liveDraft.sessionMode,
+		appointmentPurpose: liveDraft.appointmentPurpose,
 		enpUserId: "preview",
 	})
 
@@ -86,6 +94,8 @@ export function DocumentReviewQreditEstimate({
 	liveDraft,
 	enabled = true,
 	className,
+	appointmentPurpose = "notarization",
+	sessionMode = "remote",
 }: {
 	reviewRequestId: string
 	expectedSessionSignerCount: number
@@ -94,6 +104,8 @@ export function DocumentReviewQreditEstimate({
 	liveDraft?: DocumentReviewQreditLiveDraft | null
 	enabled?: boolean
 	className?: string
+	appointmentPurpose?: "notarization" | "consultation"
+	sessionMode?: "remote" | "in_person" | "hybrid"
 }) {
 	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, { enabled })
 
@@ -103,11 +115,21 @@ export function DocumentReviewQreditEstimate({
 		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
 	}, [estimateQ.data, liveDraft])
 
+	const isConsultation = appointmentPurpose === "consultation"
+	if (isConsultation && !sessionUsesVideoMeeting(sessionMode)) {
+		return null
+	}
+
 	const count =
 		liveDraft?.expectedSessionSignerCount ??
 		preview?.expectedSessionSignerCount ??
 		expectedSessionSignerCount
 	const isEstimate = preview?.isEstimate ?? true
+	const resolvedSignerCountLabel =
+		signerCountLabel ??
+		(isConsultation
+			? consultationQreditCountLabel(isEstimate)
+			: sessionSignerCountLabel(count, isEstimate))
 
 	return (
 		<SessionQreditEstimateCard
@@ -115,7 +137,8 @@ export function DocumentReviewQreditEstimate({
 			preview={preview}
 			isLoading={estimateQ.isLoading}
 			isError={estimateQ.isError}
-			signerCountLabel={signerCountLabel ?? sessionSignerCountLabel(count, isEstimate)}
+			signerCountLabel={resolvedSignerCountLabel}
+			isConsultation={isConsultation}
 		/>
 	)
 }

@@ -9,9 +9,17 @@ export function hasUploadedDocuments(documents: UploadedDocument[]): boolean {
 	return documents.length > 0
 }
 
-/** Request title derived from uploaded filenames until the ENP classifies documents. */
-export function resolveUploadRequestTitle(documents: UploadedDocument[]): string {
-	if (documents.length === 0) return ""
+/**
+ * Request title derived from uploaded filenames until the ENP classifies documents.
+ * Consultation with no files uses a fixed title.
+ */
+export function resolveUploadRequestTitle(
+	documents: UploadedDocument[],
+	options?: { appointmentPurpose?: "notarization" | "consultation" }
+): string {
+	if (documents.length === 0) {
+		return options?.appointmentPurpose === "consultation" ? "Consultation" : ""
+	}
 
 	if (documents.length === 1) {
 		const name = stripPdfExtension(documents[0]!.displayName)
@@ -20,4 +28,14 @@ export function resolveUploadRequestTitle(documents: UploadedDocument[]): string
 
 	const first = stripPdfExtension(documents[0]!.displayName) || "Document"
 	return `${first} + ${documents.length - 1} more`
+}
+
+/** Consultation may submit with no files; notarization always needs files. */
+export function canSubmitDocumentUpload(args: {
+	appointmentPurpose: "notarization" | "consultation"
+	documents: UploadedDocument[]
+	note?: string
+}): boolean {
+	if (args.appointmentPurpose === "consultation") return true
+	return hasUploadedDocuments(args.documents)
 }
