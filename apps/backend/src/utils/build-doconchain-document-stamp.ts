@@ -39,12 +39,30 @@ export function buildDoconchainCommissionStatusUrl(input: {
 	const commission = str(input.commissionNo)
 	const roll = str(input.rollNo)
 	const base = (str(input.publicAppUrl) || DEFAULT_PUBLIC_APP_URL).replace(/\/$/, "")
-	if (!commission || !roll) return base
+	const path = `${base}/verify/enp-commission`
+	if (!commission || !roll) return path
 	const params = new URLSearchParams({
 		commission,
 		roll,
 	})
-	return `${base}/verify/enp-commission?${params.toString()}`
+	return `${path}?${params.toString()}`
+}
+
+/** Read `quanby_url` from a serialized `document_stamp` for safe logging (host + path only). */
+export function describeDoconchainStampQuanbyUrl(documentStampJson: string): string | null {
+	try {
+		const parsed = JSON.parse(documentStampJson) as {
+			quanby_url?: unknown
+			seal?: { quanby_url?: unknown }
+			notary_info?: { quanby_url?: unknown }
+		}
+		const raw = parsed.quanby_url ?? parsed.seal?.quanby_url ?? parsed.notary_info?.quanby_url
+		if (typeof raw !== "string" || !raw.trim()) return null
+		const url = new URL(raw.trim())
+		return `${url.origin}${url.pathname}${url.search}`
+	} catch {
+		return null
+	}
 }
 
 export type DoconchainEnpStampRow = {
@@ -425,25 +443,33 @@ export function buildDoconchainDocumentStampJson(
 		businessAddress,
 	}
 
+	const notaryInfo =
+		layout === "live"
+			? buildLiveNotaryInfo(enp, {
+					...shared,
+					notarialBook: options?.notarialBook,
+					publicAppUrl: options?.publicAppUrl,
+				})
+			: buildPresignedNotaryInfo(enp, {
+					...shared,
+					entryNumber,
+					notarialBook: options?.notarialBook,
+					publicAppUrl: options?.publicAppUrl,
+				})
+
+	const commissionQrUrl = notaryInfo.quanby_url
+
 	const stamp = {
 		seal: {
 			type: "seal",
 			enp_name: sealName,
 			enp_role_number: enpRoleNumber,
+			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
+			quanby_url: commissionQrUrl,
 		},
-		notary_info:
-			layout === "live"
-				? buildLiveNotaryInfo(enp, {
-						...shared,
-						notarialBook: options?.notarialBook,
-						publicAppUrl: options?.publicAppUrl,
-					})
-				: buildPresignedNotaryInfo(enp, {
-						...shared,
-						entryNumber,
-						notarialBook: options?.notarialBook,
-						publicAppUrl: options?.publicAppUrl,
-					}),
+		notary_info: notaryInfo,
+		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.
+		quanby_url: commissionQrUrl,
 	}
 
 	return JSON.stringify(stamp)

@@ -1,10 +1,10 @@
-const mockEnv = {
-	GOOGLE_MAPS_API_KEY: undefined as string | undefined,
-}
-
 jest.mock("@/config/env.config", () => ({
-	env: mockEnv,
+	env: {
+		GOOGLE_MAPS_API_KEY: undefined as string | undefined,
+	},
 }))
+
+import { env } from "@/config/env.config"
 
 import { getCountryFromCoordinates } from "./google-maps-geocode"
 
@@ -12,7 +12,7 @@ describe("getCountryFromCoordinates", () => {
 	const originalFetch = global.fetch
 
 	beforeEach(() => {
-		mockEnv.GOOGLE_MAPS_API_KEY = undefined
+		env.GOOGLE_MAPS_API_KEY = undefined
 	})
 
 	afterEach(() => {
@@ -36,7 +36,7 @@ describe("getCountryFromCoordinates", () => {
 	})
 
 	it("falls back to Google only when OSM fails and a key is configured", async () => {
-		mockEnv.GOOGLE_MAPS_API_KEY = "test-google-key"
+		env.GOOGLE_MAPS_API_KEY = "test-google-key"
 		const fetchMock = jest
 			.fn()
 			.mockResolvedValueOnce({
@@ -67,7 +67,7 @@ describe("getCountryFromCoordinates", () => {
 	})
 
 	it("returns OSM error when both providers fail (not Google billing errors)", async () => {
-		mockEnv.GOOGLE_MAPS_API_KEY = "bad-key"
+		env.GOOGLE_MAPS_API_KEY = "bad-key"
 		const fetchMock = jest
 			.fn()
 			.mockResolvedValueOnce({

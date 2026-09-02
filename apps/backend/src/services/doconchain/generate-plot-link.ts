@@ -189,15 +189,15 @@ export function finalizeDoconchainPlotLinkForClient(
 			"DocOnChain short plot links must be expanded before open. Retry plot signature fields."
 		)
 	}
+	const normalized = normalizeDoconchainPlotLink(link)
+	if (isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
+		assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
+		return normalized
+	}
 	if (rawDoconchainPlotLinkIndicatesNonApiProject(link)) {
 		throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 	}
-	const normalized = normalizeDoconchainPlotLink(link)
-	assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
-	if (!isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
-		throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
-	}
-	return normalized
+	throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
 }
 
 /**
@@ -289,9 +289,9 @@ export async function generateDoconchainPlotLink(
 	}
 
 	/**
-	 * Official Generate Edit Draft flow — return DocOnChain's link **as-is**.
-	 * Do not expand, inject, or strip query params; opening `link.doconchain.com/…`
-	 * in the browser is what works in the DocOnChain API portal.
+	 * Mint edit-draft link, expand short redirects, and inject ENTERPRISE_API workspace
+	 * params before opening in the browser. Raw signer-shell URLs (token + signer_role
+	 * without user_type/rm) open the wrong DocOnChain UI.
 	 */
 	const mintPlotLink = async (): Promise<string> => {
 		const token = await dc.getAccessToken(ownerEmail, {
@@ -306,7 +306,7 @@ export async function generateDoconchainPlotLink(
 		if (!/^https?:\/\//i.test(link)) {
 			throw new Error(`DocOnChain plot link is not a URL: ${link.slice(0, 120)}`)
 		}
-		return link
+		return materializeDoconchainPlotLinkForClient(dc, link, ownerEmail)
 	}
 
 	let lastError: unknown

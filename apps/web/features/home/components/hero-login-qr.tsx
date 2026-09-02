@@ -106,7 +106,7 @@ export function HeroLoginQr({
 		<Link
 			href={"/login" as Route}
 			className={cn(
-				"group border-border/70 bg-card/85 hover:border-primary/35 hover:shadow-primary/10 relative flex overflow-hidden rounded-2xl border shadow-md ring-1 ring-black/5 backdrop-blur-md transition-[border-color,box-shadow,transform] hover:shadow-lg active:scale-[0.99]",
+				"group border-border/70 bg-card/85 hover:border-primary/35 hover:shadow-primary/10 relative flex max-w-full min-w-0 overflow-hidden rounded-2xl border shadow-md ring-1 ring-black/5 backdrop-blur-md transition-[border-color,box-shadow,transform] hover:shadow-lg active:scale-[0.99]",
 				compact
 					? "flex-row items-center gap-3.5 p-3.5 sm:gap-4 sm:p-4"
 					: "flex-col items-center gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5",

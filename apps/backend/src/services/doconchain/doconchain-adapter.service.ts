@@ -4,6 +4,7 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { describeDoconchainStampQuanbyUrl } from "@/utils/build-doconchain-document-stamp"
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -787,9 +788,18 @@ export class DoconchainAdapterService {
 			pdf: args.pdf,
 		})
 
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(args.documentStampJson)
+		if (quanbyUrl) {
+			fields.quanby_url = quanbyUrl
+		}
 		this.log.log(
-			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)}`
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
 		)
+		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
+			this.log.warn(
+				`DC stamp quanby_url uses a loopback host (${quanbyUrl}) — set DOCONCHAIN_COMMISSION_QR_PUBLIC_URL to a public HTTPS origin so the ENP Commission QR opens /verify/enp-commission`
+			)
+		}
 
 		const res = await fetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
