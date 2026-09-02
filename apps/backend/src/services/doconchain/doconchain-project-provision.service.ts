@@ -27,6 +27,10 @@ import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-d
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
+import {
+	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainUnauthorizedError,
+} from "./lib/ensure-doconchain-enp-project-access"
 
 export type DoconchainProjectCreateResult = {
 	uuid: string
@@ -198,28 +202,55 @@ export class DoconchainProjectProvisionService {
 			allowMock: devMock || !this.dc.isConfigured(),
 		}
 		const maxCreateAttempts = 3
-		// One password for the whole create/retry series so DC + our DB never drift across attempts.
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+		let membershipEnsured = false
+
+		const ensureMembership = async (force = false) => {
+			if (membershipEnsured && !force) return
+			await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
+				enpUserId: args.enpUserId,
+				email: enp.email.trim(),
+				firstName: enp.firstName?.trim() ?? "",
+				lastName: enp.lastName?.trim() ?? "",
+			})
+			membershipEnsured = true
+		}
+
+		await ensureMembership()
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
-			// Reuse the ENP JWT across create retries. Reminting revokes the prior DocOnChain
-			// api_token and kills short links that depended on it (SESSION ENDED).
 			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
-			const { uuid } = await this.dc.createProjectFromPdf({
-				token,
-				pdf,
-				// Adapter forces DOCONCHAIN_UPLOAD_FILENAME; title is never used in multipart.
-				filename: DOCONCHAIN_UPLOAD_FILENAME,
-				documentStampJson: docStamp,
-				creatorAsViewer: args.creatorAsViewer ?? false,
-				userListEditable: false,
-				projectType: "DOCUMENT",
-				documentPassword,
-				allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
-			})
+
+			let uuid: string
+			try {
+				const created = await this.dc.createProjectFromPdf({
+					token,
+					pdf,
+					filename: DOCONCHAIN_UPLOAD_FILENAME,
+					documentStampJson: docStamp,
+					creatorAsViewer: args.creatorAsViewer ?? false,
+					userListEditable: false,
+					projectType: "DOCUMENT",
+					documentPassword,
+					allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+				})
+				uuid = created.uuid
+			} catch (createErr) {
+				const msg = createErr instanceof Error ? createErr.message : String(createErr)
+				if (isDoconchainUnauthorizedError(msg) && attempt < maxCreateAttempts - 1) {
+					this.log.warn(
+						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
+					)
+					this.dc.clearTokenCacheForEmail(enp.email)
+					membershipEnsured = false
+					await ensureMembership(true)
+					continue
+				}
+				throw createErr
+			}
 
 			if (token.startsWith("mock_dc_token_")) {
 				return { uuid, documentPassword }

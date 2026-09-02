@@ -179,6 +179,35 @@ export function normalizeDoconchainPlotLink(link: string): string {
 	return url.toString()
 }
 
+/**
+ * Prefer path-session ENTERPRISE_API URLs (no query tokens). Token sessions often rewrite into
+ * the Create Project / guest shell even when `user_type` was present on the first navigation.
+ */
+export function preferEnterpriseApiPlotOpenUrl(link: string): string {
+	const url = new URL(normalizeDoconchainPlotLink(link))
+	const isEnterpriseApi =
+		url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+		url.searchParams.get("api") === "true"
+	if (isEnterpriseApi && plotLinkHasPathSession(url)) {
+		url.searchParams.delete("token")
+		url.searchParams.delete("api_token")
+		url.searchParams.delete("apiToken")
+	}
+	return url.toString()
+}
+
+/** DocOnChain plot sessions must bind to the ENP who owns the project (sub-org accounts vary). */
+function injectPlotLinkOwnerEmail(link: string, projectOwnerEmail: string): string {
+	const owner = projectOwnerEmail.trim().toLowerCase()
+	if (!owner) return link
+	const url = new URL(link)
+	const linkEmail = url.searchParams.get("email")?.trim().toLowerCase()
+	if (!linkEmail || linkEmail !== owner) {
+		url.searchParams.set("email", owner)
+	}
+	return url.toString()
+}
+
 /** Client-ready plot URL with every API workspace param set before opening a browser tab. */
 export function finalizeDoconchainPlotLinkForClient(
 	link: string,
@@ -189,10 +218,22 @@ export function finalizeDoconchainPlotLinkForClient(
 			"DocOnChain short plot links must be expanded before open. Retry plot signature fields."
 		)
 	}
-	const normalized = normalizeDoconchainPlotLink(link)
-	if (isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
-		assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
-		return normalized
+
+	// Token-only signer shells without a path slug cannot be fixed with query params alone.
+	if (
+		rawDoconchainPlotLinkIndicatesNonApiProject(link) &&
+		!plotLinkHasPathSession(new URL(link.trim()))
+	) {
+		throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
+	}
+
+	const opened = injectPlotLinkOwnerEmail(
+		preferEnterpriseApiPlotOpenUrl(link),
+		projectOwnerEmail
+	)
+	if (isDoconchainPlotWorkspaceUrlReady(opened, projectOwnerEmail)) {
+		assertDoconchainEditDraftPlotLink(opened, projectOwnerEmail)
+		return opened
 	}
 	if (rawDoconchainPlotLinkIndicatesNonApiProject(link)) {
 		throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)

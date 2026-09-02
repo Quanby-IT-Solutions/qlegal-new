@@ -4,6 +4,7 @@ import {
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 	normalizeDoconchainPlotLink,
+	preferEnterpriseApiPlotOpenUrl,
 	rawDoconchainPlotLinkIndicatesNonApiProject,
 } from "./generate-plot-link"
 
@@ -108,13 +109,51 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 	it("fixes token-only plot URLs missing API workspace params", () => {
 		const badUrl =
 			"https://stg-app.doconchain.com/UsUsEKnj8EzCVAF?token=REKLEMDPQU&api_token=xyz&page=1&email=mavis%40example.com&signer_role=Signer&api=true"
-		const normalized = normalizeDoconchainPlotLink(badUrl)
-		expect(isDoconchainPlotWorkspaceUrlReady(normalized, owner)).toBe(true)
-		const params = new URL(normalized).searchParams
+		const opened = preferEnterpriseApiPlotOpenUrl(badUrl)
+		expect(isDoconchainPlotWorkspaceUrlReady(opened, owner)).toBe(true)
+		const params = new URL(opened).searchParams
 		expect(params.get("user_type")).toBe("ENTERPRISE_API")
 		expect(params.get("rm")).toBe("true")
+		expect(params.has("token")).toBe(false)
 		expect(() => finalizeDoconchainPlotLinkForClient(badUrl, owner)).not.toThrow()
-		expect(finalizeDoconchainPlotLinkForClient(badUrl, owner)).toBe(normalized)
+		expect(finalizeDoconchainPlotLinkForClient(badUrl, owner)).toBe(opened)
+	})
+
+	it("strips tokens from prelive path-session signer-shell URLs (sb-app)", () => {
+		const raw =
+			"https://sb-app.doconchain.com/DqoKQ1p6GRj2xKH?token=MP4Q2J81C0&api_token=Y210amh3NDU1MDAxeWdhNW83cW1kZWk0dQ&page=1&email=iceiceicebell%40gmail.com&signer_role=Signer&api=true"
+		expect(rawDoconchainPlotLinkIndicatesNonApiProject(raw)).toBe(true)
+		const opened = finalizeDoconchainPlotLinkForClient(raw, "iceiceicebell@gmail.com")
+		const params = new URL(opened).searchParams
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("rm")).toBe("true")
+		expect(params.has("token")).toBe(false)
+		expect(params.has("api_token")).toBe(false)
+		expect(params.get("email")).toBe("iceiceicebell@gmail.com")
+	})
+
+	it("strips query tokens from path-session ENTERPRISE_API plot URLs before open", () => {
+		const pathSession =
+			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?token=MR3GH0DW56&api_token=xyz&page=1&user_type=ENTERPRISE_API&email=mavis%40example.com&signer_role=Signer&api=true"
+		const opened = preferEnterpriseApiPlotOpenUrl(pathSession)
+		const params = new URL(opened).searchParams
+		expect(params.has("token")).toBe(false)
+		expect(params.has("api_token")).toBe(false)
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(isDoconchainPlotWorkspaceUrlReady(opened, owner)).toBe(true)
+		expect(() => finalizeDoconchainPlotLinkForClient(pathSession, owner)).not.toThrow()
+	})
+
+	it("injects project owner email when plot link email is missing or mismatched", () => {
+		const missingEmail =
+			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&signer_role=Signer&api=true"
+		const finalized = finalizeDoconchainPlotLinkForClient(missingEmail, owner)
+		expect(new URL(finalized).searchParams.get("email")).toBe(owner)
+
+		const wrongEmail =
+			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&email=other%40example.com&signer_role=Signer&api=true"
+		const fixed = finalizeDoconchainPlotLinkForClient(wrongEmail, owner)
+		expect(new URL(fixed).searchParams.get("email")).toBe(owner)
 	})
 
 	it("detects plot URLs that still lack workspace params", () => {
