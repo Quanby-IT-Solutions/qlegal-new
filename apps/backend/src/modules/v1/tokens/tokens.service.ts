@@ -62,6 +62,7 @@ import { WalletService } from "@/modules/v1/wallet/wallet.service"
 import {
 	defaultSessionSignerRoles,
 	pickSessionSignerRolesForEstimate,
+	quotedSessionSignerCountForFile,
 } from "./lib/session-signer-roles"
 import {
 	applySessionTokenDebit,
@@ -1033,17 +1034,21 @@ export class TokensService {
 			.select({
 				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
 				sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+				signingMode: documentReviewRequestFiles.signingMode,
 				feePhp: documentReviewRequestFiles.feePhp,
 			})
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
-		const quotedSignerCounts = quotedFiles.map(f => Math.max(2, f.expectedSessionSignerCount ?? 2))
+		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
 		const declaredCount =
 			quotedSignerCounts.length > 0
 				? Math.max(...quotedSignerCounts)
-				: Math.max(2, row.expectedSessionSignerCount ?? 2)
+				: quotedSessionSignerCountForFile({
+						expectedSessionSignerCount: row.expectedSessionSignerCount,
+						signingMode: row.signingMode,
+					})
 		const declaredRoles =
 			quotedFiles.length > 0
 				? pickSessionSignerRolesForEstimate(quotedFiles)
