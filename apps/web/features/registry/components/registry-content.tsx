@@ -392,7 +392,7 @@ export function RegistryContent({
 	)
 }
 
-export function RegistryContentSkeleton() {
+function RegistryContentSkeleton() {
 	const activeBookKey = currentBookYearKey()
 	const activeBookLabel = labelForBookYearKey(activeBookKey)
 	const kpiLabels = ["Total Acts", activeBookLabel, "Pending SC Sync"]
