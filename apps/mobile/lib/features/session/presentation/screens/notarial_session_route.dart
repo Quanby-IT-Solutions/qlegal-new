@@ -277,6 +277,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       selfView: _room.local?.hasVideo == true
           ? ParticipantVideo(participant: _room.local!)
           : null,
+      hasCamera: _room.hasCamera,
     ),
   );
 }

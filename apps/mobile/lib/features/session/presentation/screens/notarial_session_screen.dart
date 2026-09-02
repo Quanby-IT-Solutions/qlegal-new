@@ -27,6 +27,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.documentReadyWindow,
     this.video,
     this.selfView,
+    this.hasCamera = true,
   });
 
   final NotarialSessionState state;
@@ -51,6 +52,10 @@ class NotarialSessionScreen extends StatelessWidget {
   /// the layout is the same either way, so wiring the SDK changes one widget.
   final Widget? video;
   final Widget? selfView;
+
+  /// Whether this device can send video at all (`WN-198`). False on the iOS Simulator,
+  /// which has no camera, and on a phone whose camera permission was refused.
+  final bool hasCamera;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -186,11 +191,23 @@ class NotarialSessionScreen extends StatelessWidget {
               ),
             ),
           ),
+        // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
+        // so it is read before the disabled camera button raises the question.
+        if (!hasCamera)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Text(
+              l10n.vidAudioOnlyNotice,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         _Controls(
           state: state,
           onToggle: onToggle,
           onHelp: onHelp,
           onLeave: onLeave,
+          hasCamera: hasCamera,
         ),
       ],
     );
@@ -357,12 +374,16 @@ class _Controls extends StatelessWidget {
     required this.onToggle,
     required this.onHelp,
     required this.onLeave,
+    required this.hasCamera,
   });
 
   final NotarialSessionState state;
   final void Function(SessionControl) onToggle;
   final VoidCallback onHelp;
   final VoidCallback onLeave;
+
+  /// Whether this device can send video at all (`WN-198`).
+  final bool hasCamera;
 
   static IconData iconFor(SessionControl control, {required bool isActive}) =>
       switch (control) {
@@ -407,15 +428,25 @@ class _Controls extends StatelessWidget {
               child: _ControlButton(
                 control: control,
                 isActive: state.isControlActive(control),
-                label: control.labelOf(
-                  l10n,
-                  isActive: state.isControlActive(control),
-                ),
-                onPressed: switch (control) {
-                  SessionControl.help => onHelp,
-                  SessionControl.leave => () => _leave(context),
-                  _ => () => onToggle(control),
-                },
+                // **The camera says "No camera" rather than "Camera off"** (`WN-198`).
+                // Those are different facts: one is a choice the user made and can undo,
+                // the other is the device, and offering the first for the second is a
+                // control that cannot succeed (WN-089).
+                label: control == SessionControl.camera && !hasCamera
+                    ? l10n.vidControlCameraUnavailable
+                    : control.labelOf(
+                        l10n,
+                        isActive: state.isControlActive(control),
+                      ),
+                // SF-08 — a disabled control explains itself, and this one's explanation
+                // is its own label plus the notice above the controls.
+                onPressed: control == SessionControl.camera && !hasCamera
+                    ? null
+                    : switch (control) {
+                        SessionControl.help => onHelp,
+                        SessionControl.leave => () => _leave(context),
+                        _ => () => onToggle(control),
+                      },
               ),
             ),
         ],
@@ -435,7 +466,9 @@ class _ControlButton extends StatelessWidget {
   final SessionControl control;
   final bool isActive;
   final String label;
-  final VoidCallback onPressed;
+
+  /// Null when the control cannot do anything — the device has no camera.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -445,12 +478,16 @@ class _ControlButton extends StatelessWidget {
     // targets, and a control whose icon is tappable while its own label is not is one the
     // user taps and nothing happens — on the screen where a mis-tap ends a legal
     // proceeding.
+    final bool enabled = onPressed != null;
     return Semantics(
       label: label,
       button: true,
+      enabled: enabled,
       excludeSemantics: true,
       child: QTapTarget(
         child: InkWell(
+          // Null rather than an empty callback: an InkWell with `onTap: () {}` still
+          // ripples, which tells the user something happened when nothing did.
           onTap: onPressed,
           borderRadius: AppRadius.mdAll,
           child: Padding(
@@ -460,7 +497,13 @@ class _ControlButton extends StatelessWidget {
               children: <Widget>[
                 Icon(
                   _Controls.iconFor(control, isActive: isActive),
-                  color: control.isDestructive ? theme.colorScheme.error : null,
+                  // Dimmed **as well as** relabelled and untappable — never colour alone
+                  // (SF-07). The words are what carry it.
+                  color: !enabled
+                      ? theme.disabledColor
+                      : control.isDestructive
+                      ? theme.colorScheme.error
+                      : null,
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 // **The label, always.** FR-VID-04 and SF-07 both prohibit icons alone.

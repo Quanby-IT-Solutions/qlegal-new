@@ -40,6 +40,7 @@ void main() {
     VoidCallback? onLeave,
     VoidCallback? onRejoin,
     String? window,
+    bool hasCamera = true,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
@@ -54,6 +55,7 @@ void main() {
           notaryName: 'Atty. Reyes',
           documentReadyWindow: window,
           isAvailable: isAvailable,
+          hasCamera: hasCamera,
           onToggle: onToggle ?? (SessionControl _) {},
           onHelp: onHelp ?? () {},
           onLeave: onLeave ?? () {},
@@ -627,6 +629,58 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+  });
+
+  group('VID2-T09 — a device with no camera still holds a session (`WN-198`)', () {
+    testWidgets('the camera control names the device, not a choice', (
+      WidgetTester tester,
+    ) async {
+      // "Camera off" is a choice the user made and can undo. "No camera" is the device.
+      // Offering the first for the second is a control that cannot succeed (WN-089).
+      bool tapped = false;
+      await tester.pumpWidget(
+        session(
+          hasCamera: false,
+          onToggle: (SessionControl _) => tapped = true,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('No camera'), findsOneWidget);
+      expect(find.text('Camera off'), findsNothing);
+
+      await tester.tap(find.text('No camera'));
+      await tester.pump();
+      expect(
+        tapped,
+        isFalse,
+        reason: 'retrying a publish that already failed cannot succeed',
+      );
+    });
+
+    testWidgets('it says the session still counts (NFR-OFF-05)', (
+      WidgetTester tester,
+    ) async {
+      // A client mid-notarisation needs to know audio alone is still a valid session.
+      await tester.pumpWidget(session(hasCamera: false));
+      await tester.pump();
+      expect(find.textContaining('Audio only'), findsOneWidget);
+      expect(find.textContaining('still counts'), findsOneWidget);
+    });
+
+    testWidgets('with a camera, nothing changes', (WidgetTester tester) async {
+      bool tapped = false;
+      await tester.pumpWidget(
+        session(onToggle: (SessionControl _) => tapped = true),
+      );
+      await tester.pump();
+
+      expect(find.text('No camera'), findsNothing);
+      expect(find.textContaining('Audio only'), findsNothing);
+      await tester.tap(find.textContaining('Camera'));
+      await tester.pump();
+      expect(tapped, isTrue);
     });
   });
 }

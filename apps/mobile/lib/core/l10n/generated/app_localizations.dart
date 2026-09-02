@@ -4050,6 +4050,18 @@ abstract class AppL10n {
   /// **'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.'**
   String get vidLobbyUnavailableBody;
 
+  /// VID-2 — the camera control when the device has none, or the permission was refused. Names the state rather than offering an action that cannot work (WN-089, WN-198).
+  ///
+  /// In en, this message translates to:
+  /// **'No camera'**
+  String get vidControlCameraUnavailable;
+
+  /// VID-2 / NFR-OFF-05 — says what the user has, why, and that it is sufficient. The last clause matters: a client mid-notarisation needs to know an audio-only session is still valid.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio only — this device has no camera we can use. Your notary can still hear you, and the session still counts.'**
+  String get vidAudioOnlyNotice;
+
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
   /// In en, this message translates to:

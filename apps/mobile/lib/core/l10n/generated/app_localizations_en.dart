@@ -2327,6 +2327,13 @@ class AppL10nEn extends AppL10n {
       'Something stopped us opening the video. Try again in a moment — if it keeps happening, get in touch and we\'ll sort it out with you.';
 
   @override
+  String get vidControlCameraUnavailable => 'No camera';
+
+  @override
+  String get vidAudioOnlyNotice =>
+      'Audio only — this device has no camera we can use. Your notary can still hear you, and the session still counts.';
+
+  @override
   String get vidSessionTitle => 'Notary Session';
 
   @override
@@ -5596,6 +5603,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyUnavailableBody =>
       '«Šôméţĥîñğ šţôppéð ûš ôpéñîñğ ţĥé vîðéô. Ţřÿ áğáîñ îñ á môméñţ — îf îţ ķéépš ĥáppéñîñğ, ğéţ îñ ţôûçĥ áñð ŵé\'ļļ šôřţ îţ ôûţ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidControlCameraUnavailable => '«Ñô çáméřá ng ang»';
+
+  @override
+  String get vidAudioOnlyNotice =>
+      '«Áûðîô ôñļÿ — ţĥîš ðévîçé ĥáš ñô çáméřá ŵé çáñ ûšé. Ÿôûř ñôţářÿ çáñ šţîļļ ĥéář ÿôû, áñð ţĥé šéššîôñ šţîļļ çôûñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';

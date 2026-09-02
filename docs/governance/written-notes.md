@@ -8816,3 +8816,43 @@ Proved live: `/api/v1/appointments` now answers 401 rather than 500.
 **Reported honestly:** the backend typecheck has 18 pre-existing errors in `doconchain`
 files. I measured with and without my change — 18 both ways. None are mine, and none are
 fixed here.
+
+## WN-198 — Audio-only on purpose, instead of by accident
+
+The user asked to "disable the video and just utilise audio so I can join the meeting". The
+join already worked — `WN-193` stopped a camera that would not start from taking the call
+down with it, and the simulator's own log shows it: `[session] no camera:
+TrackCreateException` at 09:25:26, `[session] connected` four seconds later.
+
+**But it was audio-only by accident.** The session offered a camera button labelled "Camera
+off", which is a choice the user made and can undo. On a device with no camera it is not a
+choice, and every tap re-attempted a publish that had already failed and logged an identical
+failure. A control that cannot succeed, which WN-089 exists to forbid.
+
+`hasCamera` is now recorded once, from whether the first publish actually went out, and
+carried to the screen. The camera control reads **"No camera"**, is untappable, is dimmed
+*as well as* relabelled — never colour alone (SF-07) — and reports itself disabled to
+assistive technology. Above the controls sits the reason and, deliberately, its consequence:
+*"Audio only — this device has no camera we can use. Your notary can still hear you, and the
+session still counts."* The last clause is the one that matters. A client part-way through a
+notarisation needs to know an audio-only session is still valid, and NFR-OFF-05 already says
+it is.
+
+**Recorded once rather than re-probed.** A camera answer that changes under the user
+mid-call would leave the control disagreeing with the tracks, which is the two-expressions
+problem again (`WN-184`).
+
+**This is not a switch to turn video off.** It is the app telling the truth about a device
+that has none — the iOS Simulator, and a real phone whose camera permission was refused. A
+phone with a working camera behaves exactly as before, which the third test pins.
+
+Proved by breaking it: making the camera tappable again fails the test.
+
+**An unrelated failure on the way.** The iOS build broke with `Missing package product` for
+nine Swift packages, including `FlutterFramework` itself. Nothing to do with this change —
+Swift Package Manager resolution had gone stale, most likely from building the macOS target
+and opening Xcode against the same checkout. `flutter clean` and `pub get` fixed it. Worth
+knowing before someone reads it as a code error.
+
+Verified in the shipped blob against a known-present control: "No camera" 5, "Audio only" 3,
+`WebRTC.framework` present.

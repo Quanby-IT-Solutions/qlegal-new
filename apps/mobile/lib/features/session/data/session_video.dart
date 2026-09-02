@@ -47,6 +47,7 @@ class VideoRoomState {
     this.isMicrophoneOn = true,
     this.isCameraOn = true,
     this.isSpeakerOn = true,
+    this.hasCamera = true,
   });
 
   final VideoPhase phase;
@@ -54,6 +55,14 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Whether this device can send video at all (`WN-198`).
+  ///
+  /// **False is a property of the device, not a choice the user made.** The iOS Simulator
+  /// has no camera and a phone whose camera permission was denied has none it may use; in
+  /// both the session still runs, and the camera control must say so rather than offering
+  /// a tap that fails silently every time (WN-089, SF-08).
+  final bool hasCamera;
 
   /// The other people in the room. A notarial session with nobody else in it is a user
   /// waiting, which is a different screen from a session in progress.
@@ -73,12 +82,14 @@ class VideoRoomState {
     bool? isMicrophoneOn,
     bool? isCameraOn,
     bool? isSpeakerOn,
+    bool? hasCamera,
   }) => VideoRoomState(
     phase: phase ?? this.phase,
     participants: participants ?? this.participants,
     isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    hasCamera: hasCamera ?? this.hasCamera,
   );
 }
 
@@ -204,6 +215,10 @@ class LiveKitSessionVideo implements SessionVideo {
           phase: VideoPhase.connected,
           isCameraOn: camera,
           isMicrophoneOn: microphone,
+          // A camera that would not publish is one this session does not have. Recorded
+          // once here rather than re-probed, so the answer cannot change under the user
+          // mid-call and leave the control disagreeing with the tracks.
+          hasCamera: camera,
         ),
       );
       _refresh();
@@ -278,8 +293,15 @@ class LiveKitSessionVideo implements SessionVideo {
 
   @override
   Future<void> setCamera({required bool on}) async {
-    await _room?.localParticipant?.setCameraEnabled(on);
-    _emit(_state.copyWith(isCameraOn: on));
+    // **Nothing to turn on.** Retrying a publish that already failed once cannot succeed
+    // and would log an identical failure on every tap; the screen disables the control
+    // instead and says why.
+    if (!_state.hasCamera) return;
+    final bool ok = await _publish(
+      () => _room?.localParticipant?.setCameraEnabled(on),
+      what: 'camera',
+    );
+    _emit(_state.copyWith(isCameraOn: on && ok, hasCamera: ok || !on));
     _refresh();
   }
 
