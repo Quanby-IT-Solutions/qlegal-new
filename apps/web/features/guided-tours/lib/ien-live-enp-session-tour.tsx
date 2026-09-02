@@ -47,9 +47,9 @@ export const ienLiveEnpSessionTour: Tour = {
 		{
 			...dialogStepOptions,
 			icon: tourIcon.users,
-			title: "Add witnesses",
+			title: "Review signers",
 			content:
-				"If the notarial act requires witness attestation, add witnesses here before plotting signature fields.",
+				"ENP and the review client are locked from your quote. Fill in any additional client, ENP, or witness slots before plotting signature fields.",
 			selector: `#${tourAnchors.ienAddWitnesses}`,
 			side: "bottom",
 		},

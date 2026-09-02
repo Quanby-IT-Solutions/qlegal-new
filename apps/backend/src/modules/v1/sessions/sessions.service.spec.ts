@@ -196,16 +196,30 @@ describe("SessionsService video-room eligibility", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
 	})
 
-	it("does not create a LiveKit session room for in-person appointments", async () => {
-		mockSelectLimitOnce([{ id: "apt-1", status: "in_session", sessionMode: "in_person" }])
+	it("does not create a session room for standard in-person appointments", async () => {
+		mockSelectLimitOnce([
+			{ id: "apt-1", status: "in_session", sessionMode: "in_person", kind: "standard" },
+		])
+
+		await service.ensureRoomForAppointment("apt-1")
+
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("creates a session room for in-person QuickSign IEN appointments", async () => {
+		mockSelectLimitOnce([
+			{ id: "apt-1", status: "in_session", sessionMode: "in_person", kind: "quicksign" },
+		])
 		mockSelectLimitOnce([])
 		mockInsertValuesOnce()
 
 		await service.ensureRoomForAppointment("apt-1")
 
-		expect(mockDb.insert).not.toHaveBeenCalled()
+		expect(mockDb.insert).toHaveBeenCalled()
 	})
 
 	it("keeps in-person appointment rooms out of the notarial sessions list", () => {

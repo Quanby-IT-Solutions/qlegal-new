@@ -84,12 +84,20 @@ export class SessionsService {
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
 		const [apt] = await db
-			.select()
+			.select({
+				id: appointments.id,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt || apt.status !== "in_session") return
-		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
+		const needsSessionRoom =
+			sessionUsesVideoMeeting(apt.sessionMode) ||
+			(apt.sessionMode === "in_person" && apt.kind === "quicksign")
+		if (!needsSessionRoom) return
 
 		const [existing] = await db
 			.select({ id: sessionRooms.id })

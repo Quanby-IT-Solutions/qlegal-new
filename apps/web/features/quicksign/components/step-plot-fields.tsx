@@ -205,7 +205,7 @@ export function StepPlotFields({
 				if (multiDocReview) {
 					if (result.initiatedCount > 0 || result.bootstrappedCount > 0 || result.allReady) {
 						toast.success(
-							`All ${result.totalDocuments} documents are ready. Add witnesses per document, then plot and send links below.`
+							`All ${result.totalDocuments} documents are ready. Review signers per document (from your quote), then plot and send links below.`
 						)
 					}
 				} else if (isPreSignedReview && (result.initiatedCount > 0 || result.allReady)) {
@@ -271,13 +271,15 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: add witnesses if needed, plot notary fields, sign as ENP,
-										download the sealed PDF, then complete ENB attestation.
+										Pre-signed review: signers match your quote (ENP and client are locked). Fill
+										in any witness slots, plot notary fields, sign as ENP, download the sealed PDF,
+										then complete ENB attestation.
 									</>
 								) : (
 									<>
-										Add witnesses per document if required, then plot fields and send signing links.
-										Principal: <strong>{signerEmail || "—"}</strong>.
+										Signers match your quote — ENP and client are locked; complete any witness
+										slots per document, then plot fields and send signing links. Principal:{" "}
+										<strong>{signerEmail || "—"}</strong>.
 									</>
 								)}
 							</>
@@ -360,7 +362,7 @@ export function StepPlotFields({
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{ienFromReview && signingMode === "live"
-									? "Add witnesses for this document below if required, then plot and send signing links. "
+									? "Signers were set in your quote — ENP and client are locked. Complete any witness slots below, then plot and send signing links. "
 									: ienFromReview
 										? "Witnesses for this document were saved on the previous step. "
 										: null}
