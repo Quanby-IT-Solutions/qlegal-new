@@ -110,6 +110,9 @@ import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	isConsultationEndSessionBlocked,
+} from "../lib/consultation-meeting-access"
+import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
@@ -278,6 +281,7 @@ export function AppointmentMeetingContent({
 	const noShowCancelStartedRef = React.useRef(false)
 
 	const apt = aptQ.data as Appointment | undefined
+	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
 	const participantsQ = useMeetingSignerParticipantsQuery(
 		apt?.status === "in_session" && isEnp ? appointmentId : undefined
@@ -482,9 +486,13 @@ export function AppointmentMeetingContent({
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
 	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
-	const enbSigningBlocked = isEnp
+	const enbSigningGateBlocked = isEnp
 		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
 		: !enbSigningComplete
+	const enbSigningBlocked = isConsultationEndSessionBlocked({
+		isConsultation,
+		enbSigningBlocked: enbSigningGateBlocked,
+	})
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
@@ -585,7 +593,10 @@ export function AppointmentMeetingContent({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization =
-		isEnp && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
+		isEnp &&
+		!isConsultation &&
+		!enbSigningComplete &&
+		!ienLiveUsesDoconchainPrincipalSignature
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -974,20 +985,26 @@ export function AppointmentMeetingContent({
 		void joinSessionRoom(roomId)
 			.catch(() => undefined)
 			.then(async () => {
-				const result = await startSessionRecording.mutateAsync(roomId)
-				if (result.recordingActive) {
-					setServerRecordingActive(true)
-					setRecordingStartFailed(false)
-					setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
-				} else {
+				if (isConsultation) {
 					setServerRecordingActive(false)
-					setRecordingStartFailed(true)
-					const detail = result.message?.trim()
-					toast.error(
-						detail
-							? `Session recording did not start: ${detail}`
-							: "Session recording did not start."
-					)
+					setRecordingStartFailed(false)
+					setRecordingStartedAt(null)
+				} else {
+					const result = await startSessionRecording.mutateAsync(roomId)
+					if (result.recordingActive) {
+						setServerRecordingActive(true)
+						setRecordingStartFailed(false)
+						setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
+					} else {
+						setServerRecordingActive(false)
+						setRecordingStartFailed(true)
+						const detail = result.message?.trim()
+						toast.error(
+							detail
+								? `Session recording did not start: ${detail}`
+								: "Session recording did not start."
+						)
+					}
 				}
 				if (isEnp) {
 					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
@@ -1154,7 +1171,7 @@ export function AppointmentMeetingContent({
 			toast.error("The client must complete QRPH payment before you can end the session.")
 			return
 		}
-		if (enbSigningBlocked) {
+		if (isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })) {
 			toast.error(
 				ienLiveUsesDoconchainPrincipalSignature
 					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
@@ -1180,7 +1197,9 @@ export function AppointmentMeetingContent({
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
 			toast.success(
-				"Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
+				isConsultation
+					? "Consultation meeting ended."
+					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
 			)
 			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
@@ -1340,13 +1359,16 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
-	const showInviteGuestAction = isEnp && !atSessionSignerCap
+	const showRecordingsTab = !isConsultation
+	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
 	const showEnbSignAction =
+		!isConsultation &&
 		myEnbPending.length > 0 &&
 		enbSigningStatus === "active" &&
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showEnbHandoffAction =
 		isEnp &&
+		!isConsultation &&
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
 		!ienLiveUsesDoconchainPrincipalSignature
@@ -1381,7 +1403,8 @@ export function AppointmentMeetingContent({
 							</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
-						{payload.sessionRoomId ? (
+						{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
+						{payload.sessionRoomId && showRecordingsTab ? (
 							<MeetingRecordingStatusBanner
 								sessionRoomId={payload.sessionRoomId}
 								recordingActive={serverRecordingActive}
@@ -1703,12 +1726,20 @@ export function AppointmentMeetingContent({
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
 											isGuestParticipant
-												? "grid-cols-4"
+												? showRecordingsTab
+													? "grid-cols-4"
+													: "grid-cols-3"
 												: isClient
-													? "grid-cols-5"
-													: isEnp
+													? showRecordingsTab
 														? "grid-cols-5"
 														: "grid-cols-4"
+													: isEnp
+														? showRecordingsTab
+															? "grid-cols-5"
+															: "grid-cols-4"
+														: showRecordingsTab
+															? "grid-cols-4"
+															: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
@@ -1743,9 +1774,11 @@ export function AppointmentMeetingContent({
 												Payment
 											</TabsTrigger>
 										) : null}
-										<TabsTrigger value="recordings" className="text-xs">
-											Recordings
-										</TabsTrigger>
+										{showRecordingsTab ? (
+											<TabsTrigger value="recordings" className="text-xs">
+												Recordings
+											</TabsTrigger>
+										) : null}
 									</TabsList>
 									<TabsContent
 										value="participants"
@@ -1795,27 +1828,29 @@ export function AppointmentMeetingContent({
 											</div>
 										</TabsContent>
 									) : null}
-									<TabsContent
-										value="recordings"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-											<DynamicSessionRecordingsPanel
-												recordings={recordings}
-												getRecordingHref={fileObjectId =>
-													`${env.NEXT_PUBLIC_API_BASE_URL.replace(
-														/\/$/,
-														""
-													)}/v1/files/${encodeURIComponent(fileObjectId)}`
-												}
-												onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
-												isDeletingRecording={fileObjectId =>
-													deleteRecording.isPending &&
-													deleteRecording.variables?.fileObjectId === fileObjectId
-												}
-											/>
-										</div>
-									</TabsContent>
+									{showRecordingsTab ? (
+										<TabsContent
+											value="recordings"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										>
+											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+												<DynamicSessionRecordingsPanel
+													recordings={recordings}
+													getRecordingHref={fileObjectId =>
+														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
+															/\/$/,
+															""
+														)}/v1/files/${encodeURIComponent(fileObjectId)}`
+													}
+													onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
+													isDeletingRecording={fileObjectId =>
+														deleteRecording.isPending &&
+														deleteRecording.variables?.fileObjectId === fileObjectId
+													}
+												/>
+											</div>
+										</TabsContent>
+									) : null}
 								</Tabs>
 							</div>
 						</div>

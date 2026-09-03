@@ -43,10 +43,14 @@ export function isClientNoShowCancellation(apt: Appointment): boolean {
 	)
 }
 
-/** True when session fees were paid and no further meeting documents may be uploaded. */
+/** True when session fees were paid and no further meeting documents may be uploaded.
+ * Consultation meetings keep uploads open after payment (mutual mid-session sharing).
+ */
 export function isMeetingDocumentUploadLocked(
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { isConsultation?: boolean }
 ): boolean {
+	if (options?.isConsultation) return false
 	if (!paymentStatus?.required) return false
 	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }

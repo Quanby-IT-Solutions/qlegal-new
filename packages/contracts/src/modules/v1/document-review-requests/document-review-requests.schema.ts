@@ -125,37 +125,48 @@ export const DocumentReviewRequestSchema = z.object({
 	updatedAt: z.string(),
 })
 
-export const CreateDocumentReviewRequestSchema = z.object({
-	/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
-	enpId: z.string().min(1).optional(),
-	title: z.string().min(1).max(255),
-	note: z.string().max(2000).optional(),
-	notarizationType: AppointmentNotarizationTypeEnum.optional(),
-	sessionMode: AppointmentSessionModeEnum.default("remote"),
-	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
-	signingMode: SigningModeEnum.default("live").optional(),
-	/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
-	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
-	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
-	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
-	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
-	documents: z
-		.array(
-			z.object({
-				fileObjectId: z.string().min(1),
-				displayName: z.string().min(1).max(255).optional(),
-				/** Instrument / document type — set by the ENP when sending a quote. */
-				documentType: z.string().min(1).max(255).optional(),
+export const CreateDocumentReviewRequestSchema = z
+	.object({
+		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+		enpId: z.string().min(1).optional(),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		notarizationType: AppointmentNotarizationTypeEnum.optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
+		signingMode: SigningModeEnum.default("live").optional(),
+		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
+		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
+		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+					/** Instrument / document type — set by the ENP when sending a quote. */
+					documentType: z.string().min(1).max(255).optional(),
+				})
+			)
+			.max(100)
+			.default([]),
+		/** Optional ISO timestamps the client suggests (0–3 allowed) */
+		proposedSlots: z.array(z.string()).max(3).optional().default([]),
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		).optional(),
+	})
+	.superRefine((value, ctx) => {
+		const purpose = value.appointmentPurpose ?? "notarization"
+		if (purpose === "notarization" && value.documents.length < 1) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["documents"],
+				message: "Attach at least one document for notarization.",
 			})
-		)
-		.min(1)
-		.max(100),
-	/** Optional ISO timestamps the client suggests (0–3 allowed) */
-	proposedSlots: z.array(z.string()).max(3).optional().default([]),
-	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
-		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-	).optional(),
-})
+		}
+	})
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
@@ -201,7 +212,18 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
-	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
+	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
+	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
+	consultationFeePhp: z.number().int().positive().optional(),
+}).superRefine((value, ctx) => {
+	if (value.lineItems.length === 0 && !(value.consultationFeePhp && value.consultationFeePhp > 0)) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["consultationFeePhp"],
+			message: "Set a consultation fee when there are no documents to quote.",
+		})
+	}
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({

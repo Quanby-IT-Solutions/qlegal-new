@@ -86,7 +86,14 @@ export function useStartSessionRecordingMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
 				recordingActive: boolean
-				reason?: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+				reason?:
+					| "started"
+					| "already_active"
+					| "not_configured"
+					| "ended"
+					| "finalized"
+					| "failed"
+					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
 			}>,

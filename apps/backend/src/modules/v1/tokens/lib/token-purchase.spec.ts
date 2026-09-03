@@ -116,6 +116,32 @@ describe("session token charge formula (ENP-only payer)", () => {
 		])
 	})
 
+	it("charges only live session for remote consultation", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+		})
+		expect(debits).toEqual([
+			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 2 },
+		])
+	})
+
+	it("skips all debits for in-person consultation", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "consultation",
+		})
+		expect(debits).toEqual([])
+	})
+
 	it("dedupes overlapping user ids and still charges blockchain per participant", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "same",
@@ -198,6 +224,35 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.totalTokens).toBe(5)
 		expect(estimate.livekitTokens).toBe(0)
 		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
+	})
+
+	it("returns zero Qredits for in-person consultation", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "consultation",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(0)
+		expect(estimate.breakdown).toEqual([])
+	})
+
+	it("charges live session only for remote consultation", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 Client Live Session", tokens: 1 },
+			{ label: "ENP Live Session", tokens: 1 },
+		])
 	})
 
 	it("scales all per-participant components with declared signer count", () => {
