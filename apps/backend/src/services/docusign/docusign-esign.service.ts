@@ -4,6 +4,11 @@ import docusign from "docusign-esign"
 import { docusignEmbeddedReturnUrl } from "@/config/env.config"
 
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
+import {
+	planRecipientUpdate,
+	stripTabIdentifiers,
+	type ExistingRecipient,
+} from "./lib/plan-recipient-update"
 
 import { DocusignAuthService } from "./docusign-auth.service"
 
@@ -102,7 +107,16 @@ export class DocusignEsignService {
 		return { envelopeId }
 	}
 
-	/** Replace draft recipients before sender view / send (after witnesses are added). */
+	/**
+	 * Bring draft recipients in line with QLegal's signer list.
+	 *
+	 * Tabs belong to recipients in DocuSign, so deleting a recipient deletes the
+	 * fields the ENP placed on them. This used to delete and recreate everyone
+	 * unconditionally, which silently erased a completed plot whenever the ENP came
+	 * back to QLegal without pressing Send inside Sender View. Now the recipient set
+	 * is only rebuilt when it actually changed, and any placed fields are carried
+	 * across that rebuild.
+	 */
 	async updateDraftSigners(args: {
 		envelopeId: string
 		signers: DocusignEnvelopeSigner[]
@@ -110,34 +124,55 @@ export class DocusignEsignService {
 		const { apiClient, accountId } = await this.auth.getApiClient()
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
 
-		const existing = await envelopesApi.listRecipients(accountId, args.envelopeId)
-		const existingSigners = (existing.signers ?? []).filter((s: { recipientId?: string }) =>
-			Boolean(s.recipientId?.trim())
-		)
-		if (existingSigners.length) {
+		// includeTabs so a rebuild can put the ENP's fields back.
+		const existing = await envelopesApi.listRecipients(accountId, args.envelopeId, {
+			includeTabs: "true",
+		})
+		const existingSigners = (existing.signers ?? []) as ExistingRecipient[]
+
+		const plan = planRecipientUpdate(existingSigners, args.signers)
+		if (plan.action === "keep") {
+			this.log.debug(
+				`DocuSign recipients untouched on …${args.envelopeId.slice(-12)}: ${plan.reason}`
+			)
+			return
+		}
+
+		const withIds = existingSigners.filter(s => Boolean(s.recipientId?.trim()))
+		if (withIds.length) {
 			await envelopesApi.deleteRecipients(accountId, args.envelopeId, {
 				recipients: docusign.Recipients.constructFromObject({
-					signers: existingSigners.map((s: { recipientId?: string }) =>
+					signers: withIds.map(s =>
 						docusign.Signer.constructFromObject({ recipientId: s.recipientId })
 					),
 				}),
 			})
 		}
 
-		const signers = args.signers.map((s, index) =>
-			docusign.Signer.constructFromObject({
+		let carried = 0
+		const signers = args.signers.map((s, index) => {
+			const tabs = plan.tabsByEmail.get(s.email.trim().toLowerCase())
+			if (tabs) carried++
+			return docusign.Signer.constructFromObject({
 				email: s.email,
 				name: s.name,
 				recipientId: String(index + 1),
 				routingOrder: String(s.routingOrder),
 				clientUserId: s.clientUserId,
 				roleName: s.role ?? "signer",
+				// Re-attach without the vendor ids, which belong to the deleted recipients.
+				...(tabs ? { tabs: stripTabIdentifiers(tabs) } : {}),
 			})
-		)
+		})
 
 		await envelopesApi.updateRecipients(accountId, args.envelopeId, {
 			recipients: docusign.Recipients.constructFromObject({ signers }),
 		})
+		if (carried) {
+			this.log.debug(
+				`DocuSign recipients rebuilt on …${args.envelopeId.slice(-12)}; carried placed fields for ${carried} signer(s)`
+			)
+		}
 	}
 
 	/** Embedded sender view — ENP places signature tabs (replaces DocOnChain plot). */
