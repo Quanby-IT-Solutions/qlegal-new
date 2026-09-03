@@ -187,11 +187,11 @@ Recorded in `docs/governance/written-notes.md` **WN-213**. Verified by `apps/bac
 
 | Ticket | Status | What is actually done |
 |---|---|---|
-| **DS-CFG-1** | 🟡 **Part done — start here** | `.env` fixed: the key was valid RSA-2048 but had no PEM armor and was pasted across 25 unquoted lines, so dotenv read only the first 64 characters. Now one quoted line with `\n` escapes; `DOCUSIGN_PRIVATE_KEY_PATH` commented out. **The code ticket is untouched** — `docusignConfigured()` still only checks that variables are non-empty, so it still cannot distinguish a working key from a broken one |
-| **DS-CFG-2** | 🟢 **Substantially done** | Consent granted on the demo account; preflight script written and passing — JWT mints, account `…a1a9d3af` resolves on `demo.docusign.net`, scratch envelope created and voided. Remaining: nothing blocking. Production needs its own grant at DS-CUT-5 |
+| **DS-CFG-1** | ✅ **Done** — `7acc732a` | Key resolution/parsing extracted to `common/security/docusign-private-key.ts`, shared by env validation and the auth service. Boot fails naming the variable at fault when the provider is `docusign` and the key cannot load; `doconchain` validates nothing. `docusignConfigured()` now means the key actually parsed. Parsed key cached for the process lifetime. 16 unit tests; all four boot branches proven in subprocesses; real demo-account JWT minted through the refactored service |
+| **DS-CFG-2** | ✅ **Done** — `9a872530` | Consent granted on the demo account; preflight script written and passing — JWT mints, account `…a1a9d3af` resolves on `demo.docusign.net`, scratch envelope created and voided. Remaining: nothing blocking. Production needs its own grant at DS-CUT-5 |
 | everything else | ⚪ Not started | — |
 
-**Fixing `.env` was a configuration act, not the DS-CFG-1 ticket.** The ticket's substance — fail-fast validation so a broken key fails at boot instead of mid-session — is still open, and it is the smallest available starting point.
+**Wave 1 is complete: the vendor is proven and misconfiguration now fails at boot.** The next ticket is **DS-CUT-1**, which is a decision record owned by the project owner (§0.3) and blocks DS-PRV-1 and everything downstream of it.
 
 ### 2.1 What the switch actually does after each wave
 
