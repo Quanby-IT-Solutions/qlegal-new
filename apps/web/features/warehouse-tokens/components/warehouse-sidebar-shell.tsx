@@ -109,7 +109,7 @@ function WarehouseSidebarNav() {
 						<WarehouseNavLink
 							key={item.href}
 							item={item}
-							isActive={isNavItemActive(pathname, item.href)}
+							isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 							onNavigate={closeMobile}
 						/>
 					))}
