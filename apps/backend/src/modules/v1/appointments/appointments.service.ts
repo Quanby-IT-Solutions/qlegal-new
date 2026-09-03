@@ -1,6 +1,8 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+
+import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
 	and,
 	asc,
@@ -5861,10 +5863,10 @@ export class AppointmentsService {
 			})
 			return fileObjectId
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
+			const msg = describeSigningSetupFailure(e)
+			this.log.error(`meeting signing project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not create the signing project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}

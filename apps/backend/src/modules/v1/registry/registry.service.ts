@@ -79,6 +79,8 @@ import {
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+
+import { registryStorageExpiresAt } from "./lib/registry-storage-expiry"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
@@ -1281,6 +1283,7 @@ export class RegistryService {
 						title: candidate.titleBase,
 						parties: candidate.parties,
 						executedAt: candidate.executedAt,
+						storageExpiresAt: registryStorageExpiresAt(candidate.executedAt),
 						documentUrl: null,
 						bookNo,
 						pageNo,
@@ -2447,6 +2450,7 @@ export class RegistryService {
 				title: data.title,
 				parties: data.parties,
 				executedAt,
+				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: data.documentUrl ?? null,
 				bookNo,
 				pageNo,
@@ -2514,6 +2518,7 @@ export class RegistryService {
 				title: input.draft.documentTitle,
 				parties,
 				executedAt: now,
+				storageExpiresAt: registryStorageExpiresAt(now),
 				documentUrl: null,
 				bookNo,
 				pageNo,
@@ -2955,6 +2960,7 @@ export class RegistryService {
 				title: input.title.trim(),
 				parties: input.parties,
 				executedAt,
+				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: null,
 				bookNo,
 				pageNo,
@@ -3054,6 +3060,7 @@ export class RegistryService {
 				title: args.documentTitle?.trim() || "Document pending notarization",
 				parties: [{ name: "Pending", role: "principal" }],
 				executedAt,
+				storageExpiresAt: registryStorageExpiresAt(executedAt),
 				documentUrl: null,
 				bookNo,
 				pageNo,
