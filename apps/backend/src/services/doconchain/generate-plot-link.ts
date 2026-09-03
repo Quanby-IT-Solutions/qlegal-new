@@ -284,7 +284,7 @@ export async function generateDoconchainPlotLink(
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-				dc.clearTokenCacheForEmail(ownerEmail)
+				await dc.clearTokenCacheForEmail(ownerEmail)
 				continue
 			}
 			throw e instanceof Error ? e : new Error(String(e))
@@ -346,11 +346,11 @@ export async function mintPresignedDoconchainAccessLink(
 						throw e instanceof Error ? e : new Error(String(e))
 					}
 					if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 						continue
 					}
 					if (isDoconchainUnauthorizedError(msg)) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 						break
 					}
 					throw e instanceof Error ? e : new Error(String(e))

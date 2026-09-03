@@ -19,6 +19,11 @@ import {
 	isDoconchainTokenUpstreamOutage,
 	shouldRetryDoconchainGenerateTokenWithJson,
 } from "./doconchain-generate-token-retry.js"
+import {
+	invalidatePersistedDoconchainApiTokensForEmail,
+	loadPersistedDoconchainApiToken,
+	persistDoconchainApiToken,
+} from "./lib/doconchain-api-token-store.js"
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
@@ -164,10 +169,11 @@ function parseJwtExpMs(token: string): number | null {
 }
 
 /**
- * When DocOnChain returns a non-JWT / opaque bearer, avoid reminting every 5 minutes —
- * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
+ * When DocOnChain returns a non-JWT / opaque bearer, reuse for ~6 months (DocOnChain
+ * `api_tokens.expires_at`). Each `/generate/token` call revokes the previous row
+ * (SESSION ENDED / revoked `api_token` on open plot links).
  */
-const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000
 /** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
 const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 
@@ -402,7 +408,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Drop the in-process cached JWT for this email so the next {@link getAccessToken}
+	 * Drop the in-process + persisted JWT for this email so the next {@link getAccessToken}
 	 * calls `POST /api/v2/generate/token`.
 	 *
 	 * **Only call on real 401 / unauthorized responses.** DocOnChain revokes the previous
@@ -410,7 +416,7 @@ export class DoconchainAdapterService {
 	 * open plot/sign browser session with "SESSION ENDED". Do not clear the cache on every
 	 * plot/sign/link mint — reuse one JWT per user until near expiry.
 	 */
-	clearTokenCacheForEmail(email: string): void {
+	async clearTokenCacheForEmail(email: string): Promise<void> {
 		const prefix = email.toLowerCase().trim()
 		if (!prefix) return
 		let removed = 0
@@ -426,6 +432,7 @@ export class DoconchainAdapterService {
 		for (const key of this.tokenOutageUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
 		}
+		await invalidatePersistedDoconchainApiTokensForEmail(prefix)
 		if (removed > 0) {
 			this.log.warn(
 				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
@@ -594,6 +601,22 @@ export class DoconchainAdapterService {
 			return { token: cached.token }
 		}
 
+		// Shared Postgres store — survive process restarts / multi-worker without reminting
+		// (remint revokes prior DocOnChain api_tokens and kills open plot/sign tabs).
+		if (!rateLimited) {
+			const persisted = await loadPersistedDoconchainApiToken({ email, clientKey })
+			if (persisted && this.cachedTokenStillValid(persisted, now, { rateLimited: false })) {
+				this.tokenCache.set(cacheKey, {
+					token: persisted.token,
+					expiresAtMs: persisted.expiresAtMs,
+				})
+				this.log.log(
+					`DC token DB cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))}`
+				)
+				return { token: persisted.token }
+			}
+		}
+
 		if (rateLimited && !cached) {
 			const waitMs = Math.min(rateLimitUntil - now, 60_000)
 			if (waitMs > 0) {
@@ -610,6 +633,12 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 				this.tokenOutageUntil.delete(cacheKey)
+				await persistDoconchainApiToken({
+					email,
+					clientKey,
+					token: result.token,
+					expiresAtMs: expMs,
+				})
 
 				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
@@ -618,7 +647,7 @@ export class DoconchainAdapterService {
 				} else {
 					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
 					this.log.log(
-						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/12h"} token=${this.formatBearerForLogs(result.token)}`
+						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -664,8 +693,9 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **One JWT per DocOnChain user email** is cached in-process and reused until near JWT
-	 * expiry (or until {@link clearTokenCacheForEmail} after a 401). Reminting via
+	 * **One JWT per DocOnChain user email** is cached in-process and in Postgres
+	 * (`doconchain_api_tokens`) and reused until near JWT expiry (or until
+	 * {@link clearTokenCacheForEmail} after a 401). Reminting via
 	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
 	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
 	 *
@@ -5623,7 +5653,7 @@ export class DoconchainAdapterService {
 			let refreshToken = false
 			for (let attempt = 0; attempt < 2; attempt++) {
 				if (refreshToken) {
-					this.clearTokenCacheForEmail(orgEmail)
+					await this.clearTokenCacheForEmail(orgEmail)
 				}
 				const token = await this.getAccessToken(orgEmail, {
 					allowMock: false,
@@ -5754,7 +5784,7 @@ export class DoconchainAdapterService {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
-			this.clearTokenCacheForEmail(orgEmail)
+			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())
 		}
 	}

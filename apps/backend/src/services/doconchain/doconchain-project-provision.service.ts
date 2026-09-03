@@ -244,7 +244,7 @@ export class DoconchainProjectProvisionService {
 					this.log.warn(
 						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
 					)
-					this.dc.clearTokenCacheForEmail(enp.email)
+					await this.dc.clearTokenCacheForEmail(enp.email)
 					membershipEnsured = false
 					await ensureMembership(true)
 					continue

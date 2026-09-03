@@ -531,6 +531,34 @@ export const doconchainSubOrgCredentials = createTable(
 )
 
 /**
+ * Persisted DocOnChain `POST /api/v2/generate/token` bearers.
+ * Reminting for the same api_client+email revokes the prior token (kills open plot/sign tabs).
+ * Tokens are valid ~6 months on DocOnChain — reuse across process restarts / workers.
+ */
+export const doconchainApiTokens = createTable(
+	"doconchain_api_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		email: t.text("email").notNull(),
+		clientKeyFingerprint: t.text("client_key_fingerprint").notNull(),
+		tokenEncrypted: t.text("token_encrypted").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(
+			t.email,
+			t.clientKeyFingerprint
+		),
+		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
+	]
+)
+
+/**
  * Reusable invite token per DocOnChain sub-org (one row; QR/link can be used by many ENPs).
  * Public path: `/join/dc/{token}`
  */
@@ -3934,6 +3962,7 @@ export const relations = defineRelations(
 		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
+		doconchainApiTokens,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
@@ -5067,6 +5096,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
+		doconchainApiTokens,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
