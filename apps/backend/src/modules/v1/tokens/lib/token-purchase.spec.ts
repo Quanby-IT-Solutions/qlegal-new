@@ -125,9 +125,7 @@ describe("session token charge formula (ENP-only payer)", () => {
 			sessionMode: "remote",
 			appointmentPurpose: "consultation",
 		})
-		expect(debits).toEqual([
-			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 2 },
-		])
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_livekit", amountTokens: 2 }])
 	})
 
 	it("skips all debits for in-person consultation", () => {

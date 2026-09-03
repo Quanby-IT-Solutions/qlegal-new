@@ -155,9 +155,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					<SectionHeading
 						icon={File01Icon}
 						title={
-							isConsultation
-								? "Attach documents (optional for Consultation)"
-								: "Attach documents"
+							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
 						}
 						description={
 							isConsultation

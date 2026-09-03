@@ -259,12 +259,21 @@ export async function generateDoconchainPlotLink(
 
 	/**
 	 * POST edit-draft with user_type=ENTERPRISE_API, expand short links, validate the long URL.
+	 * Short links are returned opaque (browser expands them). Before handing any link out,
+	 * confirm `is_api_integration` so we recreate instead of opening the guest/platform shell.
 	 */
 	const mintPlotLink = async (): Promise<string> => {
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
+		const apiIntegrated = await dc.readProjectApiIntegrationFlag({
+			token,
+			projectUuid: args.projectUuid,
+		})
+		if (apiIntegrated === false) {
+			throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
+		}
 		const raw = await dc.getEditDraftProjectLink({
 			token,
 			projectUuid: args.projectUuid,
@@ -284,7 +293,7 @@ export async function generateDoconchainPlotLink(
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-				dc.clearTokenCacheForEmail(ownerEmail)
+				await dc.clearTokenCacheForEmail(ownerEmail)
 				continue
 			}
 			throw e instanceof Error ? e : new Error(String(e))
@@ -334,6 +343,13 @@ export async function mintPresignedDoconchainAccessLink(
 						allowOrgFallback: false,
 						preferGenerated: true,
 					})
+					const apiIntegrated = await dc.readProjectApiIntegrationFlag({
+						token,
+						projectUuid: args.projectUuid,
+					})
+					if (apiIntegrated === false) {
+						throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
+					}
 					const raw = await dc.getEditDraftProjectLink({
 						token,
 						projectUuid: args.projectUuid,
@@ -346,11 +362,11 @@ export async function mintPresignedDoconchainAccessLink(
 						throw e instanceof Error ? e : new Error(String(e))
 					}
 					if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 						continue
 					}
 					if (isDoconchainUnauthorizedError(msg)) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 						break
 					}
 					throw e instanceof Error ? e : new Error(String(e))
