@@ -135,6 +135,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.markTicketViewed)
+	async markTicketViewed(@Session() session: UserSession) {
+		return implement(v1.admin.markTicketViewed).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.markTicketViewed(input.id, actorId)
+		})
+	}
+
 	@Roles("super_admin", "sales")
 	@Implement(v1.admin.listSalesLeads)
 	async listSalesLeads() {
