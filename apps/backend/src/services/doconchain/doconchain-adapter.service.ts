@@ -48,6 +48,7 @@ import {
 	loadPersistedDoconchainApiToken,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
+import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -2950,6 +2951,12 @@ export class DoconchainAdapterService {
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC getProjectDetails skipped: id looks like a vault item UUID (…${projectUuid.slice(-12)}), not create-project uuid`
+			)
+			return null
+		}
 
 		const cacheKey = projectUuid
 		if (!args.bypassCache) {
@@ -2990,6 +2997,12 @@ export class DoconchainAdapterService {
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC project GET skipped: vault item UUID shape …${projectUuid.slice(-12)} (use vault/items, not /projects/{uuid})`
+			)
+			return null
+		}
 
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
@@ -3016,6 +3029,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) return undefined
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
@@ -3101,6 +3115,12 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	): Promise<boolean | null> {
 		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC is_api_integration check skipped: vault item UUID shape …${projectUuid.slice(-12)}`
+			)
+			return null
+		}
 		const parsed = await this.fetchProjectGetJson(token, projectUuid)
 		if (!parsed) return null
 		const record = this.extractProjectGetRecord(parsed)
@@ -3638,6 +3658,14 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) {
+			if (isDoconchainVaultItemUuidShape(projectUuid)) {
+				this.log.warn(
+					`DC projects/…/download skipped: vault item UUID …${projectUuid.slice(-12)} (use vault/items/{uuid}/download)`
+				)
+			}
+			return undefined
+		}
 		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid)
@@ -3764,7 +3792,16 @@ export class DoconchainAdapterService {
 		const root = baseUrl.replace(/\/$/, "")
 		/** Host for vault HTTP only (strips trailing `/api/v2`). Use for resolving relative PDF paths — not the versioned project API base. */
 		const vaultPublicRoot = this.doconchainVaultListHostRoot(baseUrl)
-		const { token, projectUuid } = args
+		const token = args.token
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) {
+			return { outcome: "vault_item_not_found", detail: "Missing DocOnChain project UUID" }
+		}
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC resolveVaultNotarizedPdf: stored id looks like vault item UUID …${projectUuid.slice(-12)} — project APIs will be skipped; vault paths only`
+			)
+		}
 		const listPageCap = Math.min(
 			Math.max(1, args.maxVaultListPages ?? VAULT_LIST_MAX_PAGES),
 			VAULT_LIST_MAX_PAGES
