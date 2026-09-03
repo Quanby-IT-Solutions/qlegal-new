@@ -344,6 +344,40 @@ export class AppointmentsService {
 		}
 	}
 
+	/**
+	 * Pull each party's ink signature into the notarial book when a session ends.
+	 *
+	 * The parties already signed the document, and the provider holds the signature
+	 * image, so the notarial book can be filled from that rather than asking anyone
+	 * to sign a second time. `autoRecordDoconchainEnbSignaturesIfDocumentComplete`
+	 * does exactly that and accepts remote and hybrid sessions — but nothing invoked
+	 * it when a session simply ended, so remote acts landed in the registry with
+	 * "No electronic signatures recorded for this entry yet".
+	 *
+	 * Retried once like the registry populate below: the provider can take a few
+	 * seconds after the last signature before the image is fetchable.
+	 */
+	private recordEnbSignaturesOnMeetingEnd(appointmentId: string): void {
+		const run = async (label: string) => {
+			try {
+				await this.meetingEnbSigning.autoRecordDoconchainEnbSignaturesIfDocumentComplete(
+					appointmentId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB signature capture (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
+				)
+			}
+		}
+
+		void run("immediate")
+		void (async () => {
+			await new Promise(resolve => setTimeout(resolve, 15_000))
+			await run("+15s")
+		})()
+	}
+
 	/** Populate notarial registry from DocOnChain project details (end session only). */
 	private populateNotarialRegistryOnMeetingEnd(
 		appointmentId: string,
@@ -466,6 +500,9 @@ export class AppointmentsService {
 		await this.meetingSigners.refreshMeetingSignaturesFromProvider(appointmentId, enpUserId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+		// Fill the notarial book from the signatures the parties already gave, rather
+		// than asking them to sign again after the session has ended.
+		this.recordEnbSignaturesOnMeetingEnd(appointmentId)
 		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
 
 		const payload = { appointmentId, status: "ended" as const }
