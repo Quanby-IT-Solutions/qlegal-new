@@ -22,6 +22,7 @@ import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { DocumentSigningModule } from "./services/document-signing/document-signing.module"
 import { DocusignModule } from "./services/docusign/docusign.module"
 import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
@@ -51,6 +52,9 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		SessionModule,
 		DoconchainModule,
 		DocusignModule,
+		// DS-PRV-1: vendor-neutral signing contract. Registered so DS-PRV-2 can inject
+		// it; nothing consumes it yet, so this changes no behaviour.
+		DocumentSigningModule,
 		LmsModule,
 		ScRegistryModule,
 		// oRPC setup
