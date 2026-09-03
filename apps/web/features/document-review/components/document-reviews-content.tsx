@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useBookingQuotePaymentReturnFromAltPayNet,
@@ -69,6 +70,9 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
 type StatusTab = DocumentReviewRequest["status"] | "all" | "for_approval"
 
 const TAB_ORDER: { key: StatusTab; label: string; enpOnly?: boolean }[] = [
@@ -113,7 +117,8 @@ function DocumentReviewStatusMobileFilter({
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
 			<SheetTrigger
-				render={<Button type="button" variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
+				nativeButton
+				render={<Button variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
 			>
 				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
 				Filter: {activeLabel}
@@ -166,6 +171,7 @@ export function DocumentReviewsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 	const isMobile = useIsMobile()
 
 	const listQuery = useDocumentReviewRequestsQuery()
@@ -201,7 +207,7 @@ export function DocumentReviewsContent({
 		if (!showEnpIenDemo) return
 		return registerSessionDemoHandlers({
 			switchToApprovedTab: () => setActiveTab("approved"),
-			navigateToQuicksign: () => router.push("/quicksign"),
+			navigateToQuicksign: () => router.push("/ien-session"),
 		})
 	}, [showEnpIenDemo, router])
 
@@ -239,13 +245,20 @@ export function DocumentReviewsContent({
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 		})
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 		})
-		const offUpdated = subscribeQlegalEvent("document-review:updated", () => {
-			void queryClient.invalidateQueries()
+		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			if (payload.reviewRequestId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.get.key({
+						input: { id: payload.reviewRequestId },
+					}),
+				})
+			}
 		})
 		return () => {
 			offOpen()
@@ -319,7 +332,19 @@ export function DocumentReviewsContent({
 		return c
 	}, [dateScopedRequests])
 
-	const visibleTabs = React.useMemo(() => TAB_ORDER.filter(t => !t.enpOnly || isEnp), [isEnp])
+	const visibleTabs = React.useMemo(
+		() =>
+			TAB_ORDER.filter(t => {
+				if (t.enpOnly && !isEnp) return false
+				if (t.key === "open" && isFirmEnp) return false
+				return true
+			}),
+		[isEnp, isFirmEnp]
+	)
+
+	React.useEffect(() => {
+		if (isFirmEnp && activeTab === "open") setActiveTab("all")
+	}, [isFirmEnp, activeTab])
 
 	const filtered = React.useMemo(
 		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),

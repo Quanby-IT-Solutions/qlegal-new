@@ -29,15 +29,22 @@ export function SignConfirmDialog({
 	const label = documentName?.trim() || "this document"
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="z-[200] max-w-md">
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => {
+				if (next) onOpenChange(true)
+			}}
+		>
+			<DialogContent className="z-[200] max-w-md" showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm document signing</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
 						Did you finish signing <strong>{label}</strong> in DocOnChain?
 						<br />
 						<br />
-						Choose <strong>Yes</strong> only if you completed your signature on the document.
+						DocOnChain signing links are single-use after the signer closes. To keep this session
+						moving, either answer records signing as complete.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">
@@ -47,7 +54,7 @@ export function SignConfirmDialog({
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={() => onOpenChange(false)}
+						onClick={onConfirm}
 					>
 						No
 					</Button>

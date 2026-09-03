@@ -28,6 +28,18 @@ describe("file-buckets", () => {
 		expect(() => assertPurposeForBucket("qlegal-documents", "legal_template_upload")).not.toThrow()
 	})
 
+	it("allows org logos in the documents bucket", () => {
+		expect(() => assertPurposeForBucket("qlegal-documents", "org_logo")).not.toThrow()
+	})
+
+	it("rejects non-image MIME types for org logos", () => {
+		expect(() => assertMimeAllowedForPurpose("org_logo", "application/pdf")).toThrow(
+			BadRequestException
+		)
+		expect(() => assertMimeAllowedForPurpose("org_logo", "image/png")).not.toThrow()
+		expect(() => assertMimeAllowedForPurpose("org_logo", "image/svg+xml")).not.toThrow()
+	})
+
 	it("rejects image MIME types for legal template uploads", () => {
 		expect(() => assertMimeAllowedForPurpose("legal_template_upload", "image/png")).toThrow(
 			BadRequestException

@@ -7,7 +7,26 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+} from "../shared/schemas.js"
+
+export {
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	ExpectedSessionSignerCountSchema,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+}
+export type { SessionSignerRole } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -26,11 +45,23 @@ export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPa
 export const DocumentReviewRequestFileSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
+	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
+	documentType: z.string().nullable(),
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	feePhp: z.number().int().nonnegative().nullable(),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.default(0),
+	/** ENP sets when sending a quote: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.default("live"),
+	/** ENP sets per document when sending a quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
@@ -66,8 +97,10 @@ export const DocumentReviewRequestSchema = z.object({
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	quoteNotes: z.string().nullable(),
-	/** Legacy field — timeslot offers were removed; always empty for new quotes. */
+	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
+	/** Firm / sub-org notarization quotes require five ENP availability times. */
+	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
@@ -79,6 +112,12 @@ export const DocumentReviewRequestSchema = z.object({
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	/** Role for each expected session signer across the quoted session. */
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -86,32 +125,48 @@ export const DocumentReviewRequestSchema = z.object({
 	updatedAt: z.string(),
 })
 
-export const CreateDocumentReviewRequestSchema = z.object({
-	/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
-	enpId: z.string().min(1).optional(),
-	title: z.string().min(1).max(255),
-	note: z.string().max(2000).optional(),
-	notarizationType: AppointmentNotarizationTypeEnum.optional(),
-	sessionMode: AppointmentSessionModeEnum.default("remote"),
-	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
-	signingMode: SigningModeEnum.default("live").optional(),
-	/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
-	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
-	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
-	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
-	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
-	documents: z
-		.array(
-			z.object({
-				fileObjectId: z.string().min(1),
-				displayName: z.string().min(1).max(255).optional(),
+export const CreateDocumentReviewRequestSchema = z
+	.object({
+		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
+		enpId: z.string().min(1).optional(),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		notarizationType: AppointmentNotarizationTypeEnum.optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
+		signingMode: SigningModeEnum.default("live").optional(),
+		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
+		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
+		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+					/** Instrument / document type — set by the ENP when sending a quote. */
+					documentType: z.string().min(1).max(255).optional(),
+				})
+			)
+			.max(100)
+			.default([]),
+		/** Optional ISO timestamps the client suggests (0–3 allowed) */
+		proposedSlots: z.array(z.string()).max(3).optional().default([]),
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		).optional(),
+	})
+	.superRefine((value, ctx) => {
+		const purpose = value.appointmentPurpose ?? "notarization"
+		if (purpose === "notarization" && value.documents.length < 1) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["documents"],
+				message: "Attach at least one document for notarization.",
 			})
-		)
-		.min(1)
-		.max(10),
-	/** Optional ISO timestamps the client suggests (0–3 allowed) */
-	proposedSlots: z.array(z.string()).max(3).optional().default([]),
-})
+		}
+	})
 
 export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
@@ -149,18 +204,30 @@ export const RejectDocumentReviewRequestSchema = z.object({
 
 export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/**
-	 * Legacy optional field — timeslot selection was removed. Meeting is created on payment.
-	 * Accepted for backward compatibility but ignored by the server.
+	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
-	quoteProposedSlots: z.array(z.string()).max(10).optional().default([]),
+	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
+	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
-	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
+	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
+	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
+	consultationFeePhp: z.number().int().positive().optional(),
+}).superRefine((value, ctx) => {
+	if (value.lineItems.length === 0 && !(value.consultationFeePhp && value.consultationFeePhp > 0)) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["consultationFeePhp"],
+			message: "Set a consultation fee when there are no documents to quote.",
+		})
+	}
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	/** Legacy optional field — ignored; meeting starts immediately on accept/pay. */
+	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
@@ -170,7 +237,7 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
-	/** Legacy optional field — ignored; checkout no longer locks a timeslot. */
+	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 })
 

@@ -2,6 +2,19 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from "@n
 import { ZodSerializationException } from "nestjs-zod"
 import { ZodError } from "zod"
 
+import { env } from "@/config/env.config"
+
+const PRODUCTION_DETAIL_KEYS = new Set(["code", "issues", "validationIssues"])
+
+function filterProductionDetails(
+	details: Record<string, unknown>
+): Record<string, unknown> | undefined {
+	const safeDetails = Object.fromEntries(
+		Object.entries(details).filter(([key]) => PRODUCTION_DETAIL_KEYS.has(key))
+	)
+	return Object.keys(safeDetails).length > 0 ? safeDetails : undefined
+}
+
 @Catch(HttpException)
 export class HttpExceptionFilter implements ExceptionFilter {
 	private readonly logger = new Logger(HttpExceptionFilter.name)
@@ -64,7 +77,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
 		}
 
 		if (details) {
-			errorObject.details = details
+			const responseDetails =
+				env.NODE_ENV === "production" ? filterProductionDetails(details) : details
+			if (responseDetails) {
+				errorObject.details = responseDetails
+			}
 		}
 
 		const errorResponse = {

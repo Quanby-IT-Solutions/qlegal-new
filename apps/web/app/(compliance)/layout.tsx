@@ -5,7 +5,7 @@ import { SessionRecoveryShell } from "@/features/auth/components/session-recover
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
 import { ComplianceHeader } from "@/features/compliance-audit/components/compliance-header"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -30,12 +30,10 @@ export default async function ComplianceLayout({
 		)
 	}
 
-	const mfa = await loadEmailMfaStatus()
+	const [mfa, profile] = await Promise.all([loadEmailMfaStatus(), loadSessionBootstrap()])
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-
-	const profile = await loadDashboardProfile()
 	const platformOperatorRole =
 		profile?.role === "admin" || profile?.role === "super_admin" ? profile.role : null
 	const isPlatformOperator = platformOperatorRole !== null

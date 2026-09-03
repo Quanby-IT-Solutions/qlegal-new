@@ -9,13 +9,13 @@ describe("buildLmsSsoCreateCodeRequestBody", () => {
 			buildLmsSsoCreateCodeRequestBody({
 				id: "user-1",
 				email: "user@example.com",
-				redirectUri: "https://qlearn.quanbyit.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
+				redirectUri: "https://qlearns.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
 				classCode: "qlegal-12345",
 			})
 		).toEqual({
 			id: "user-1",
 			email: "user@example.com",
-			redirectUri: "https://qlearn.quanbyit.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
+			redirectUri: "https://qlearns.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
 			classCode: "qlegal-12345",
 		})
 	})

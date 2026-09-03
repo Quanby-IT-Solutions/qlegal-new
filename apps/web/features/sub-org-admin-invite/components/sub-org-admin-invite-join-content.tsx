@@ -8,10 +8,10 @@ import { toast } from "sonner"
 
 import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { PasswordInput } from "@/features/auth/components/password-input"
 import {
 	useAcceptSubOrgAdminInviteMutation,
 	useSubOrgAdminInviteResolveQuery,
@@ -103,9 +103,8 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 							<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>
 								<div className="space-y-2">
 									<Label htmlFor="sub-org-admin-password">Password</Label>
-									<Input
+									<PasswordInput
 										id="sub-org-admin-password"
-										type="password"
 										autoComplete="new-password"
 										className="h-11"
 										value={password}
@@ -117,9 +116,8 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 								</div>
 								<div className="space-y-2">
 									<Label htmlFor="sub-org-admin-password-confirm">Confirm password</Label>
-									<Input
+									<PasswordInput
 										id="sub-org-admin-password-confirm"
-										type="password"
 										autoComplete="new-password"
 										className="h-11"
 										value={confirm}

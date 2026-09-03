@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -34,6 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	APPOINTMENTS_PAGE_SIZE,
@@ -76,6 +77,9 @@ import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
 type TabKey = Appointment["status"] | "all"
 
 const TAB_ORDER: { key: TabKey; label: string }[] = [
@@ -88,6 +92,20 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
+
+function parseCalendarDateParam(value: string | null): Date | undefined {
+	if (!value) return undefined
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
+	if (!match) return undefined
+	const year = Number(match[1])
+	const month = Number(match[2])
+	const day = Number(match[3])
+	const date = new Date(year, month - 1, day)
+	if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+		return undefined
+	}
+	return date
+}
 
 export type { AppointmentRowModel }
 
@@ -111,7 +129,8 @@ function AppointmentStatusMobileFilter({
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
 			<SheetTrigger
-				render={<Button type="button" variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
+				nativeButton
+				render={<Button variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
 			>
 				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
 				Filter: {activeLabel}
@@ -154,6 +173,7 @@ function AppointmentStatusMobileFilter({
 
 export function AppointmentsContent() {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -182,6 +202,10 @@ export function AppointmentsContent() {
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
+	const requestedCalendarDate = React.useMemo(
+		() => parseCalendarDateParam(searchParams.get("date")),
+		[searchParams]
+	)
 
 	const clientRenderLayout: ClientAppointmentsLayout =
 		isMobile && layout === "grid" ? "list" : layout
@@ -194,6 +218,7 @@ export function AppointmentsContent() {
 		page: isCalendarLayout ? 1 : page,
 		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
+		excludeInPersonQuicksign: !isClientView,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
@@ -227,13 +252,23 @@ export function AppointmentsContent() {
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("appointments:pending", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		})
-		const offUpdated = subscribeQlegalEvent("appointments:updated", () => {
-			void queryClient.invalidateQueries()
+		const offUpdated = subscribeQlegalEvent("appointments:updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+			if (payload.appointmentId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.appointment.get.key({ input: { id: payload.appointmentId } }),
+				})
+			}
 		})
-		const offPayment = subscribeQlegalEvent("appointments:payment-updated", () => {
-			void queryClient.invalidateQueries()
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+			if (payload.appointmentId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.appointment.get.key({ input: { id: payload.appointmentId } }),
+				})
+			}
 		})
 		return () => {
 			offPending()
@@ -383,6 +418,7 @@ export function AppointmentsContent() {
 				) : clientRenderLayout === "calendar" ? (
 					<ClientAppointmentsCalendar
 						appointments={appointments}
+						initialSelectedDate={requestedCalendarDate}
 						kycVerified={kycVerified}
 						layout={clientRenderLayout}
 						onLayoutChange={handleLayoutChange}
@@ -486,6 +522,7 @@ export function AppointmentsContent() {
 					) : enpRenderLayout === "calendar" ? (
 						<EnpAppointmentsCalendar
 							appointments={appointments}
+							initialSelectedDate={requestedCalendarDate}
 							layout={enpRenderLayout}
 							onLayoutChange={handleEnpLayoutChange}
 							onConfirm={handleConfirm}

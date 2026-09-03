@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -20,6 +20,11 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import {
+	DocumentReviewQreditEstimate,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -60,6 +65,10 @@ function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
 }
 
+function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
+	return enpCanMessageClient(status)
+}
+
 function formatTimestamp(iso: string | Date): string {
 	const d = typeof iso === "string" ? new Date(iso) : iso
 	if (Number.isNaN(d.getTime())) return ""
@@ -72,10 +81,42 @@ function hasQuotedFees(request: DocumentReviewRequest): boolean {
 
 function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
 	return (
-		<div className={cn("rounded-lg border px-3 py-2.5 text-xs leading-relaxed", className)}>
+		<div
+			className={cn(
+				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
+				className
+			)}
+		>
 			{children}
 		</div>
 	)
+}
+
+function groupReviewFilesByDocumentType(
+	files: DocumentReviewRequest["files"]
+): { documentType: string | null; files: DocumentReviewRequest["files"] }[] {
+	const order: (string | null)[] = []
+	const byType = new Map<string | null, DocumentReviewRequest["files"]>()
+
+	for (const file of files) {
+		const key = file.documentType?.trim() || null
+		if (!byType.has(key)) {
+			order.push(key)
+			byType.set(key, [])
+		}
+		byType.get(key)!.push(file)
+	}
+
+	return order.map(documentType => ({
+		documentType,
+		files: byType.get(documentType) ?? [],
+	}))
+}
+
+function reviewFilesGridClass(count: number): string {
+	if (count <= 1) return "grid-cols-1"
+	if (count === 2) return "grid-cols-1 sm:grid-cols-2"
+	return "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
 }
 
 function ReviewRequestFilesList({
@@ -99,82 +140,104 @@ function ReviewRequestFilesList({
 }) {
 	if (files.length === 0) return null
 
+	const groups = groupReviewFilesByDocumentType(files)
+	/** Only label groups when this request has more than one document type. */
+	const showGroupHeaders = groups.length > 1
+	const isPreSigned = signingMode === "pre_signed"
+
 	return (
-		<ul
-			className={cn(
-				"divide-border divide-y overflow-hidden rounded-lg border",
-				compact && "max-h-52 overflow-y-auto",
-				className
-			)}
-		>
-			{files.map(f => {
-				const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
-				const isDownloadBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
-				const anyBusy = fileBusy !== null
-				const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
-				const isPreSigned = signingMode === "pre_signed"
-				return (
-					<li
-						key={f.fileObjectId}
-						className={cn("flex items-center gap-3 px-3 text-xs", compact ? "py-2" : "py-2.5")}
-					>
-						<div className="min-w-0 flex-1">
-							<p className="truncate font-medium" title={f.displayName ?? "Document"}>
-								{f.displayName ?? "Document"}
+		<div className={cn("space-y-3", compact && "max-h-56 overflow-y-auto pr-0.5", className)}>
+			{groups.map(group => (
+				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
+					{showGroupHeaders ? (
+						<div className="flex items-baseline justify-between gap-2">
+							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+								{group.documentType ?? "Documents"}
 							</p>
-							<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-								<span>{formatBytes(f.sizeBytes)}</span>
-								{isPreSigned ? (
-									<>
-										<span aria-hidden>·</span>
-										<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
-											Pre-signed
-										</Badge>
-									</>
-								) : null}
-								{showQuote && f.notarizationType ? (
-									<>
-										<span aria-hidden>·</span>
-										<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
-											{notarizationLabel(f.notarizationType)}
-										</Badge>
-										<span aria-hidden>·</span>
-										<span className="text-foreground font-medium">{formatPhp(f.feePhp!)}</span>
-									</>
-								) : null}
-							</div>
-						</div>
-						<div className="flex shrink-0 items-center gap-0.5">
-							<Button
-								type="button"
-								size="icon-sm"
-								variant="ghost"
-								onClick={() => onView(f.fileObjectId)}
-								disabled={anyBusy}
-								aria-label={`View ${f.displayName ?? "document"}`}
-								title="View"
-							>
-								<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
-							</Button>
-							<Button
-								type="button"
-								size="icon-sm"
-								variant="ghost"
-								onClick={() => onDownload(f.fileObjectId, f.displayName)}
-								disabled={anyBusy}
-								aria-label={`Download ${f.displayName ?? "document"}`}
-								title="Download"
-							>
-								<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" strokeWidth={2} />
-							</Button>
-							<span className="sr-only">
-								{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
+							<span className="text-muted-foreground text-[11px]">
+								{group.files.length} file{group.files.length === 1 ? "" : "s"}
 							</span>
 						</div>
-					</li>
-				)
-			})}
-		</ul>
+					) : null}
+					<ul className={cn("grid gap-2", reviewFilesGridClass(group.files.length))}>
+						{group.files.map(f => {
+							const isViewBusy = fileBusy?.id === f.fileObjectId && fileBusy.action === "view"
+							const isDownloadBusy =
+								fileBusy?.id === f.fileObjectId && fileBusy.action === "download"
+							const anyBusy = fileBusy !== null
+							const showQuote = isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+							return (
+								<li
+									key={f.fileObjectId}
+									className={cn(
+										"bg-background border-border flex items-center gap-2 rounded-lg border px-2.5 text-xs",
+										compact ? "py-2" : "py-2.5"
+									)}
+								>
+									<div className="min-w-0 flex-1">
+										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
+											{f.displayName ?? "Document"}
+										</p>
+										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+											<span>{formatBytes(f.sizeBytes)}</span>
+											{isPreSigned ? (
+												<>
+													<span aria-hidden>·</span>
+													<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
+														Pre-signed
+													</Badge>
+												</>
+											) : null}
+											{showQuote && f.notarizationType ? (
+												<>
+													<span aria-hidden>·</span>
+													<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+														{notarizationLabel(f.notarizationType)}
+													</Badge>
+													<span aria-hidden>·</span>
+													<span className="text-foreground font-medium">
+														{formatPhp(f.feePhp!)}
+													</span>
+												</>
+											) : null}
+										</div>
+									</div>
+									<div className="flex shrink-0 items-center gap-1">
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
+											onClick={() => onView(f.fileObjectId)}
+											disabled={anyBusy}
+											aria-label={`Review ${f.displayName ?? "document"}`}
+										>
+											{isViewBusy ? "Opening…" : "Review"}
+										</Button>
+										<Button
+											type="button"
+											size="icon-sm"
+											variant="ghost"
+											onClick={() => onDownload(f.fileObjectId, f.displayName)}
+											disabled={anyBusy}
+											aria-label={`Download ${f.displayName ?? "document"}`}
+											title="Download"
+										>
+											<HugeiconsIcon
+												icon={Download04FreeIcons}
+												className="size-3.5"
+												strokeWidth={2}
+											/>
+										</Button>
+										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+									</div>
+								</li>
+							)
+						})}
+					</ul>
+				</section>
+			))}
+		</div>
 	)
 }
 
@@ -233,6 +296,14 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
+	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
+		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
+	})
+	const qreditGateTitle =
+		qreditGateQ.insufficientQredits && qreditGateQ.shortfall > 0
+			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+			: undefined
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
@@ -272,9 +343,9 @@ export function DocumentReviewCard({
 		setQuicksignLaunchBusy(true)
 		try {
 			await prepareReviewQuicksignSession(r)
-			router.push("/quicksign")
+			router.push("/ien-session")
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
 		} finally {
 			setQuicksignLaunchBusy(false)
 		}
@@ -314,7 +385,12 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && r.status === "open" && onClaim && (
-				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
+				<Button
+					size="sm"
+					onClick={() => onClaim(r.id)}
+					disabled={claimPending || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+					title={qreditGateTitle}
+				>
 					{claimPending ? "Claiming…" : "Approve"}
 				</Button>
 			)}
@@ -323,7 +399,12 @@ export function DocumentReviewCard({
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 						Reject
 					</Button>
-					<Button size="sm" onClick={() => onSendQuote?.(r)}>
+					<Button
+						size="sm"
+						onClick={() => onSendQuote?.(r)}
+						disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+						title={qreditGateTitle}
+					>
 						Send quote
 					</Button>
 				</>
@@ -387,8 +468,8 @@ export function DocumentReviewCard({
 		) : null
 
 	const cardClassName = cn(
-		approvalGlow &&
-			"animate-document-approved-glow border-primary ring-primary/40 z-10 ring-2 transition-[box-shadow,border-color]"
+		"border-border bg-card border shadow-xs ring-0",
+		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 
 	if (layout === "grid") {
@@ -441,6 +522,15 @@ export function DocumentReviewCard({
 								compact={r.files.length > 3}
 							/>
 						</div>
+					) : null}
+
+					{isEnp && enpShowsTokenEstimate(r.status) ? (
+						<DocumentReviewQreditEstimate
+							reviewRequestId={r.id}
+							expectedSessionSignerCount={r.expectedSessionSignerCount}
+							appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+							sessionMode={r.sessionMode}
+						/>
 					) : null}
 
 					{r.status === "open" ? (
@@ -505,7 +595,7 @@ export function DocumentReviewCard({
 				</div>
 
 				{r.status === "open" && (
-					<ReviewCallout className="border-border bg-muted/30">
+					<ReviewCallout className="bg-muted/50">
 						<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
@@ -516,7 +606,7 @@ export function DocumentReviewCard({
 				)}
 
 				{r.status === "quote_sent" && (
-					<ReviewCallout className="border-border bg-muted/30">
+					<ReviewCallout className="bg-muted/50">
 						<p className="font-medium">
 							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
 						</p>
@@ -596,6 +686,15 @@ export function DocumentReviewCard({
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>
 				)}
+
+				{isEnp && enpShowsTokenEstimate(r.status) ? (
+					<DocumentReviewQreditEstimate
+						reviewRequestId={r.id}
+						expectedSessionSignerCount={r.expectedSessionSignerCount}
+						appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+						sessionMode={r.sessionMode}
+					/>
+				) : null}
 
 				{r.note ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">

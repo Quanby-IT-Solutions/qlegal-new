@@ -152,7 +152,7 @@ Before your first deploy, go to **Settings → Environments** and create `stagin
 | `NEXT_PUBLIC_APP_URL`       | Public web URL            | `https://stg-turbo.quanbyit.com`    | `https://turbo.quanbyit.com`        |
 | `NEXT_PUBLIC_API_BASE_URL`  | Public API URL            | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
 | `NEXT_PUBLIC_WS_ORIGIN`     | Socket.IO origin          | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
-| `BETTER_AUTH_COOKIE_DOMAIN` | Cookie domain for auth    |                                     | `.quanbyit.com`                     |
+| `BETTER_AUTH_COOKIE_DOMAIN` | Cookie domain for auth    | leave unset on single-host staging  | only if web/API are different subdomains (`app.` + `api.`) |
 
 #### Secrets
 

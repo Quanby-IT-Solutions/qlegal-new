@@ -65,9 +65,13 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 
 interface AdminPartnerOrderDetailContentProps {
 	orderId: number
+	ordersBasePath?: string
 }
 
-export function AdminPartnerOrderDetailContent({ orderId }: AdminPartnerOrderDetailContentProps) {
+export function AdminPartnerOrderDetailContent({
+	orderId,
+	ordersBasePath = "/admin/orders",
+}: AdminPartnerOrderDetailContentProps) {
 	const orderQ = useAdminPartnerOrderQuery(orderId)
 	const updateStatus = useUpdateAdminPartnerOrderStatusMutation()
 	const [nextStatus, setNextStatus] = React.useState<PartnerOrderStatus | null>(null)
@@ -107,7 +111,7 @@ export function AdminPartnerOrderDetailContent({ orderId }: AdminPartnerOrderDet
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-3">
 				<Link
-					href={"/admin/orders" as Route}
+					href={ordersBasePath as Route}
 					className="text-muted-foreground text-sm hover:underline"
 				>
 					{"<- Back to orders"}

@@ -1,0 +1,32 @@
+import type { Metadata } from "next"
+
+import { PageHeader } from "@/core/components/page-header"
+import { AdminSalesLeadDetailContent } from "@/features/admin/components/admin-sales-lead-detail-content"
+
+export const metadata: Metadata = {
+	title: "Sales Inquiry",
+}
+
+export default async function SalesLeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
+	const { id } = await params
+	const leadId = Number(id)
+
+	if (!Number.isInteger(leadId) || leadId <= 0) {
+		return (
+			<div className="space-y-6">
+				<PageHeader title="Sales inquiry" description="Inquiry detail" />
+				<p className="text-destructive text-sm">Invalid inquiry ID.</p>
+			</div>
+		)
+	}
+
+	return (
+		<div className="space-y-6">
+			<PageHeader
+				title={`Inquiry #${leadId}`}
+				description="Review contact details and update follow-up status."
+			/>
+			<AdminSalesLeadDetailContent leadId={leadId} leadsBasePath="/sales/leads" />
+		</div>
+	)
+}

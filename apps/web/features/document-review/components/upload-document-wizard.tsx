@@ -11,22 +11,20 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
+import {
+	hasUploadedDocuments,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
 import { DetailsStep, type DetailsFormValue } from "./details-step"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 
-type StepKey = "notary" | "types" | "documents" | "details" | "review"
+type StepKey = "notary" | "documents" | "details" | "review"
 
 const STEPS: { key: StepKey; label: string; description: string }[] = [
 	{
@@ -34,16 +32,13 @@ const STEPS: { key: StepKey; label: string; description: string }[] = [
 		label: "Notary",
 		description: "Choose a notary to review your upload (or pick any available ENP)",
 	},
-	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
-	{ key: "documents", label: "Documents", description: "Upload the PDF(s) you need notarized" },
-	{ key: "details", label: "Details", description: "Document type, notes, and preferred times" },
+	{ key: "documents", label: "Documents", description: "Upload PDFs for your notary to review" },
+	{ key: "details", label: "Details", description: "Notes, session mode, and preferred times" },
 	{ key: "review", label: "Review", description: "Confirm and submit your request" },
 ]
 
 function emptyDetails(): DetailsFormValue {
 	return {
-		instrumentSelected: "",
-		instrumentCustomTitle: "",
 		note: "",
 		notarizationType: "",
 		sessionMode: "remote",
@@ -76,25 +71,27 @@ export function UploadDocumentWizard() {
 
 	const [stepIndex, setStepIndex] = React.useState(0)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
-	const [documentTypeIds, setDocumentTypeIds] = React.useState<string[]>([])
 	const [documents, setDocuments] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [details, setDetails] = React.useState<DetailsFormValue>(emptyDetails)
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
-	const docTypesQ = useEnpDocumentTypesForEnpQuery(notary?.id ?? null)
 
-	const currentStep = STEPS[stepIndex]!
+	const currentStep = React.useMemo(() => {
+		const step = STEPS[stepIndex]!
+		if (step.key === "notary" && profile?.firmBranding) {
+			return {
+				...step,
+				description: `Choose a notary from ${profile.firmBranding.name}`,
+			}
+		}
+		return step
+	}, [stepIndex, profile?.firmBranding])
 
 	const canAdvanceFrom: Record<StepKey, boolean> = {
 		notary: Boolean(notary),
-		types: documentTypeIds.length > 0,
-		documents: documents.length > 0,
-		details:
-			isDocumentInstrumentSelectionValid(
-				details.instrumentSelected,
-				details.instrumentCustomTitle
-			) && details.sessionMode.length > 0,
+		documents: hasUploadedDocuments(documents),
+		details: details.sessionMode.length > 0,
 		review: true,
 	}
 
@@ -113,15 +110,12 @@ export function UploadDocumentWizard() {
 		try {
 			await createMutation.mutateAsync({
 				enpId: notary.id,
-				title: resolveDocumentInstrumentTitle(
-					details.instrumentSelected,
-					details.instrumentCustomTitle
-				),
+				title: resolveUploadRequestTitle(documents),
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
 				appointmentPurpose: "notarization",
-				documentTypeIds,
+				documentTypeIds: [],
 				documents: documents.map(d => ({
 					fileObjectId: d.fileObjectId,
 					displayName: d.displayName,
@@ -153,32 +147,7 @@ export function UploadDocumentWizard() {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{currentStep.key === "notary" && (
-						<NotaryPickerStep
-							selectedId={notary?.id ?? null}
-							onSelect={n => {
-								setNotary(n)
-								setDocumentTypeIds([])
-							}}
-						/>
-					)}
-					{currentStep.key === "types" && (
-						<div className="space-y-3">
-							<div>
-								<p className="text-sm font-medium">Document type(s)</p>
-								<p className="text-muted-foreground text-sm">
-									Choose one or more types provided by the notary. This controls pricing.
-								</p>
-							</div>
-
-							<EnpDocumentTypeMultiSelect
-								types={docTypesQ.data}
-								isLoading={docTypesQ.isLoading}
-								isError={docTypesQ.isError}
-								emptyMessage="This notary is not accepting requests yet."
-								selectedIds={documentTypeIds}
-								onSelectedIdsChange={setDocumentTypeIds}
-							/>
-						</div>
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
 					)}
 					{currentStep.key === "documents" && (
 						<DocumentsUploadStep
@@ -290,26 +259,19 @@ function ReviewSummary({
 
 			<section>
 				<p className="text-muted-foreground text-xs tracking-wide uppercase">Documents</p>
-				<ul className="mt-1 space-y-1">
+				<ul className="mt-1 space-y-2">
 					{documents.map(d => (
 						<li key={d.fileObjectId} className="flex justify-between gap-3">
-							<span className="truncate">{d.displayName}</span>
-							<span className="text-muted-foreground text-xs">{formatBytes(d.sizeBytes)}</span>
+							<span className="min-w-0 truncate">{d.displayName}</span>
+							<span className="text-muted-foreground shrink-0 text-xs">
+								{formatBytes(d.sizeBytes)}
+							</span>
 						</li>
 					))}
 				</ul>
 			</section>
 
 			<section className="grid gap-3 sm:grid-cols-2">
-				<div>
-					<p className="text-muted-foreground text-xs tracking-wide uppercase">Document type</p>
-					<p className="mt-1 font-medium">
-						{resolveDocumentInstrumentTitle(
-							details.instrumentSelected,
-							details.instrumentCustomTitle
-						) || "—"}
-					</p>
-				</div>
 				<div>
 					<p className="text-muted-foreground text-xs tracking-wide uppercase">Session Mode</p>
 					<p className="mt-1 font-medium">{sessionModeLabel(details.sessionMode)}</p>

@@ -111,6 +111,24 @@ export {
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
+	EDST_AMOUNT_PHP,
+	EDST_ATC_CODE,
+	EDST_CERTIFICATE_FOOTER,
+	EDST_COUNT_DEFAULT,
+	EDST_COUNT_MAX,
+	EDST_COUNT_MIN,
+	EDST_HEADER,
+	EDST_STAMP_TITLE,
+	adjustQuotedFeePhpForEdstCount,
+	edstInclusiveFeePhp,
+	feePhpIncludesAttachedEdst,
+	normalizeEdstCount,
+	notarialBookFeePhp,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
+} from "./modules/v1/appointments/edst.schema.js"
+export {
 	defaultSignerAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
@@ -222,7 +240,12 @@ export type {
 	VerifyLocationResult,
 } from "./modules/v1/sessions/location-verification.schema.js"
 export type {
+	CapturePresenceAnchorInput,
 	CapturePresenceInput,
+	PresenceAnchorBlockedReason,
+	PresenceAnchorCaptureResult,
+	PresenceAnchorStatusInput,
+	PresenceAnchorStatusResult,
 	PresenceBlockedReason,
 	PresenceCaptureResult,
 	PresenceStatusInput,
@@ -235,6 +258,20 @@ export type {
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
+export type {
+	SecretaryAppointment,
+	SecretaryAssignedEnp,
+	SecretaryDocumentReview,
+	SecretaryEnbAccessRequest,
+	SecretaryOverview,
+	SecretaryOverviewMetrics,
+	SecretaryQuicksignProject,
+	SecretaryRegistryAct,
+	SecretaryReports,
+	SecretaryRequestFile,
+	SecretaryScopedFilterInput,
+	SecretaryScopedListInput,
+} from "./modules/v1/secretary/secretary.schema.js"
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
@@ -281,9 +318,34 @@ export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
+	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	SESSION_LIVENESS_KYC_QREDITS_PER_PARTICIPANT,
+	sessionLivenessKycLedgerQredits,
+	sessionLivenessKycQredits,
+	clampPreSignedSessionSignerCount,
+	defaultSessionSignerRoles,
+	defaultPreSignedSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
+	migrateSessionSignerRolesToSigningMode,
+	normalizeSessionSignerRoles,
+	normalizePreSignedSessionSignerRoles,
+	normalizeSessionSignerRolesForSigningMode,
+	pickSessionSignerRolesForEstimate,
+	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
+	resizeSessionSignerRoles,
+	sessionParticipantRolesFromSignerRoles,
+	validatePreSignedSessionSignerRoles,
+	validateSessionSignerRoles,
+	validateSessionSignerRolesForSigningMode,
+	SessionSignerRoleSchema,
+	SessionSignerRolesSchema,
+	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
+export type { SessionSignerRole, SessionSigningMode } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -301,14 +363,17 @@ export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
 	DismissGovernmentIdExpiryWarning,
+	IdentityLatestWorkflowFlags,
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
+	SessionBootstrap,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAuditEvent,
 	AdminCancellationAnalytics,
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
@@ -316,8 +381,12 @@ export type {
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncItem,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -328,23 +397,35 @@ export type {
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
 	AdminResendSubOrgAdminInviteResult,
+	AdminInviteFirmClient,
+	AdminFirmClientInvite,
+	AdminListFirmClientInvites,
+	AdminResendFirmClientInvite,
+	AdminResendFirmClientInviteResult,
+	AdminSubOrgUpdate,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
+	AdminListEnpPartnerApplicationsInput,
+	AdminListEnpPartnerApplicationsResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminListUsersInput,
+	AdminListUsersResult,
 	AdminPartnerOrder,
+	AdminEnpPartnerApplication,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminSalesLead,
+	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
@@ -352,9 +433,11 @@ export type {
 	AdminTokenTransactionFilter,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdatePartnerOrderStatusInput,
+	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
+	AdminUserSummary,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
 	ChatbotDocumentUpload,
@@ -362,6 +445,35 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export {
+	CreateEnpPartnerApplicationSchema,
+	EnpPartnerApplicationObjectSchema,
+	EnpPartnerApplicationSchema,
+} from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
+export type {
+	CreateEnpPartnerApplicationInput,
+	EnpPartnerApplication,
+	EnpPartnerApplicationEnpStatus,
+	EnpPartnerApplicationStatus,
+	EnpPartnerApplicationYesNo,
+} from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
+export {
+	CreateOnboardingPartnerSchema,
+	OnboardingPartnerListResultSchema,
+	OnboardingPartnerPublicSchema,
+	OnboardingPartnerResolveSchema,
+	OnboardingPartnerSchema,
+	OnboardingPartnerVolumeResultSchema,
+	UpdateOnboardingPartnerSchema,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
+export type {
+	CreateOnboardingPartner,
+	OnboardingPartner,
+	OnboardingPartnerPublic,
+	OnboardingPartnerResolve,
+	OnboardingPartnerVolumeRow,
+	UpdateOnboardingPartner,
+} from "./modules/v1/onboarding-partners/onboarding-partners.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
@@ -389,6 +501,29 @@ export type {
 	SubOrgAdminInviteAcceptResult,
 	SubOrgAdminInviteResolve,
 } from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
+export type {
+	FirmClientInviteAccept,
+	FirmClientInviteAcceptResult,
+	FirmClientInviteKind,
+	FirmClientInviteResolve,
+	FirmClientJoinLink,
+	FirmClientLeaveOrganizationResult,
+} from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
+export type {
+	CreateEnterpriseIntakeToken,
+	EnterpriseIntakeEnpOption,
+	EnterpriseIntakeEnpTemplateOption,
+	EnterpriseIntakeResolve,
+	EnterpriseIntakeSubmission,
+	EnterpriseIntakeSubmit,
+	EnterpriseIntakeSubmitResult,
+	EnterpriseIntakeToken,
+	EnterpriseIntakeWorkflow,
+	IntakeFieldDefinition,
+	ListEnterpriseIntakeSubmissionsInput,
+	RegisterEnterpriseIntakeTemplate,
+	UpsertEnterpriseIntakeWorkflow,
+} from "./modules/v1/enterprise-intake/enterprise-intake.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
@@ -432,13 +567,24 @@ export type {
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export type {
+	AttestationTemplate,
+	AttestationTemplateKey,
 	IenAttestationEntry,
 	IenAttestationRole,
+	ListAttestationTemplatesResponse,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
 	SigningMode,
+	TemplateReadinessInput,
+	TemplateReadinessResponse,
+	UpsertAttestationTemplate,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
-export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export {
+	IenAttestationRoleEnum,
+	NotarialAttestationActTypeEnum,
+	NotarialAttestationSessionModeEnum,
+	SigningModeEnum,
+} from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
 	IEN_ATTESTATION_CHECKBOX_LABEL,
@@ -513,7 +659,7 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { UserRole } from "./modules/v1/shared/enums.js"
+export type { IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,
@@ -573,17 +719,38 @@ export {
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
+export {
+	buildConsultationSessionTokenBreakdown,
+	buildRenSessionTokenBreakdown,
+	CONSULTATION_SESSION_PARTICIPANT_COUNT,
+	estimateSessionTokenCharge,
+	REN_MEETING_TOKEN_PER_BLOCK,
+	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
+	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+	sessionParticipantRoles,
+	type SessionTokenChargeEstimate,
+	type SessionTokenChargeEstimateInput,
+} from "./modules/v1/tokens/session-token-charge-estimate.js"
 export type {
+	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	PaySubOrgTokenAllocationResult,
-	SubOrgTokenAllocationPayStatus,
+	QuanbyTokenBankTransferInstructions,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
 } from "./modules/v1/sub-org-tokens/sub-org-tokens.schema.js"
+export type {
+	ListPlatformTokenSupplyRequestsResult,
+	PlatformInventory,
+	PlatformTokenLedgerEntry,
+	PlatformTokenSupplyRequest,
+	WarehouseInventory,
+	WarehouseSupplyResult,
+	WarehouseTokenLedgerEntry,
+} from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export type {
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,

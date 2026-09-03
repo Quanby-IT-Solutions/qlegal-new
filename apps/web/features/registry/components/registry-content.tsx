@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
+import type {
+	EnbAccessRequest,
+	RegistryAct as RegistryActApi,
+	SessionBootstrap,
+	UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -55,10 +60,18 @@ const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const registryApi = orpc as any
 
-export function RegistryContent({ initialProfile }: { initialProfile?: UserProfile | null }) {
-	const profileQ = useAuthProfileMeQuery()
-	const profile = (profileQ.data as UserProfile | undefined) ?? initialProfile ?? undefined
-	const role = profile?.role
+export function RegistryContent({
+	initialProfile,
+}: {
+	initialProfile?: UserProfile | SessionBootstrap | null
+}) {
+	const profileQ = useAuthProfileMeQuery(
+		initialProfile && "createdAt" in initialProfile ? initialProfile : undefined
+	)
+	const profile =
+		(profileQ.data as UserProfile | undefined) ??
+		(initialProfile && "createdAt" in initialProfile ? initialProfile : undefined)
+	const role = profile?.role ?? initialProfile?.role
 	const isEnp = role === "enp"
 
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
@@ -175,6 +188,9 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 		r => r.certifiedTrueCopy && r.outcome === "pending"
 	).length
 
+	const storageExpiringCount = acts.filter(a => a.storageStatus === "expiring").length
+	const storageExpiredCount = acts.filter(a => a.storageStatus === "expired").length
+
 	const reviewEnbRequest = React.useCallback(
 		(request: EnbAccessRequest) => {
 			router.push(`/enb-access?decide=${request.id}`)
@@ -280,6 +296,27 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
 						Review requests
 					</Button>
+				</div>
+			) : null}
+
+			{storageExpiredCount > 0 || storageExpiringCount > 0 ? (
+				<div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+					<p>
+						{storageExpiredCount > 0 ? (
+							<>
+								<strong className="font-medium">{storageExpiredCount}</strong> document
+								{storageExpiredCount === 1 ? "" : "s"} have expired free storage
+								{storageExpiringCount > 0 ? " · " : "."}
+							</>
+						) : null}
+						{storageExpiringCount > 0 ? (
+							<>
+								<strong className="font-medium">{storageExpiringCount}</strong> document
+								{storageExpiringCount === 1 ? "" : "s"} expire within 14 days.
+							</>
+						) : null}{" "}
+						Upgrade Storage Period costs 1 token per document for 1 year.
+					</p>
 				</div>
 			) : null}
 

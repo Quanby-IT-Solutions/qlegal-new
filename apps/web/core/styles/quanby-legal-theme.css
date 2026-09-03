@@ -1,0 +1,117 @@
+/**
+ * Quanby Legal theme for the Token Warehouse operator console and /warehouse/signin.
+ * Scoped to `html.warehouse-quanby` so NotarioPH (and firm themes) stay unchanged.
+ *
+ * Brand: Deep purple #4A0173 · Violet #8B30EC · Magenta #D91F8C · Gold #D7AD4B
+ */
+
+html.warehouse-quanby,
+html.warehouse-quanby.dark,
+.warehouse-quanby {
+	--brand-navy: #4a0173;
+	--brand-royal: #8b30ec;
+	--brand-royal-soft: #b57cff;
+	--brand-red: #d91f8c;
+	--brand-gold: #d7ad4b;
+	--brand-gold-soft: #f7f4fb;
+	--brand-white: #ffffff;
+	--brand-dark-gray: #5d536b;
+	--brand-midnight: #13091f;
+	--brand-ink: #13091f;
+	--brand-border: #e8e1f0;
+	--brand-midnight-elevated: #1d0d2e;
+	--brand-midnight-muted: #2a1440;
+
+	--background: var(--brand-midnight);
+	--foreground: var(--brand-white);
+	--primary: var(--brand-royal);
+	--primary-foreground: var(--brand-white);
+	--color-primary: var(--brand-royal);
+	--color-primary-foreground: var(--brand-white);
+	--secondary: var(--brand-midnight-muted);
+	--secondary-foreground: var(--brand-white);
+	--color-secondary: var(--brand-midnight-muted);
+	--color-secondary-foreground: var(--brand-white);
+	--accent: color-mix(in srgb, var(--brand-red) 22%, var(--brand-midnight-elevated));
+	--accent-foreground: var(--brand-white);
+	--color-accent: color-mix(in srgb, var(--brand-red) 22%, var(--brand-midnight-elevated));
+	--color-accent-foreground: var(--brand-white);
+	--muted: var(--brand-midnight-elevated);
+	--muted-foreground: #d5c8e6;
+	--color-muted: var(--brand-midnight-elevated);
+	--color-muted-foreground: #d5c8e6;
+	--card: var(--brand-midnight-elevated);
+	--card-foreground: var(--brand-white);
+	--color-card: var(--brand-midnight-elevated);
+	--color-card-foreground: var(--brand-white);
+	--popover: var(--brand-midnight-muted);
+	--popover-foreground: var(--brand-white);
+	--destructive: #e11d48;
+	--border: color-mix(in srgb, var(--brand-royal) 28%, var(--brand-midnight-elevated));
+	--input: color-mix(in srgb, var(--brand-royal) 28%, var(--brand-midnight-elevated));
+	--ring: var(--brand-royal);
+	--color-border: color-mix(in srgb, var(--brand-royal) 28%, var(--brand-midnight-elevated));
+	--color-ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-gold);
+	--chart-4: var(--brand-gold-soft);
+	--chart-5: color-mix(in srgb, var(--brand-red) 70%, var(--brand-white));
+	--sidebar: var(--brand-midnight-elevated);
+	--sidebar-foreground: var(--brand-white);
+	--sidebar-primary: var(--brand-royal);
+	--sidebar-primary-foreground: var(--brand-white);
+	--sidebar-accent: color-mix(in srgb, var(--brand-royal) 18%, var(--brand-midnight-elevated));
+	--sidebar-accent-foreground: var(--brand-white);
+	--sidebar-border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--sidebar-ring: var(--brand-royal);
+	color-scheme: dark;
+}
+
+html.warehouse-quanby.light,
+html.light .warehouse-quanby {
+	--background: var(--brand-white);
+	--foreground: var(--brand-ink, #13091f);
+	--primary: var(--brand-royal);
+	--primary-foreground: var(--brand-white);
+	--color-primary: var(--brand-royal);
+	--color-primary-foreground: var(--brand-white);
+	--secondary: var(--brand-gold-soft);
+	--secondary-foreground: #13091f;
+	--color-secondary: var(--brand-gold-soft);
+	--color-secondary-foreground: #13091f;
+	--accent: #f3e8ff;
+	--accent-foreground: var(--brand-navy);
+	--color-accent: #f3e8ff;
+	--color-accent-foreground: var(--brand-navy);
+	--muted: var(--brand-gold-soft);
+	--muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 82%, #13091f);
+	--color-muted: var(--brand-gold-soft);
+	--color-muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 82%, #13091f);
+	--card: var(--brand-white);
+	--card-foreground: #13091f;
+	--color-card: var(--brand-white);
+	--color-card-foreground: #13091f;
+	--popover: var(--brand-white);
+	--popover-foreground: #13091f;
+	--destructive: #be123c;
+	--border: var(--brand-border, #e8e1f0);
+	--input: var(--brand-border, #e8e1f0);
+	--ring: var(--brand-royal);
+	--color-border: var(--brand-border, #e8e1f0);
+	--color-ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-navy);
+	--chart-4: var(--brand-gold);
+	--chart-5: color-mix(in srgb, var(--brand-red) 75%, #4a0173);
+	--sidebar: var(--brand-white);
+	--sidebar-foreground: #13091f;
+	--sidebar-primary: var(--brand-royal);
+	--sidebar-primary-foreground: var(--brand-white);
+	--sidebar-accent: var(--brand-gold-soft);
+	--sidebar-accent-foreground: #13091f;
+	--sidebar-border: var(--brand-border, #e8e1f0);
+	--sidebar-ring: var(--brand-royal);
+	color-scheme: light;
+}

@@ -1,24 +1,21 @@
 import { oc } from "@orpc/contract"
 
 import {
+	ApproveSubOrgTokenAllocationInputSchema,
 	CreateEnpTokenGrantRequestInputSchema,
 	CreateSubOrgTokenAllocationInputSchema,
+	CreditSubOrgTokensInputSchema,
+	CreditSubOrgTokensResultSchema,
 	DecideEnpTokenGrantInputSchema,
 	DirectEnpTokenGrantInputSchema,
 	EnpTokenGrantRequestSchema,
-	GetSubOrgTokenAllocationPayStatusInputSchema,
 	ListEnpTokenGrantRequestsResultSchema,
 	ListSubOrgTokenAllocationsInputSchema,
 	ListSubOrgTokenAllocationsResultSchema,
 	ListSubOrgTokenMembersResultSchema,
-	PaySubOrgTokenAllocationInputSchema,
-	PaySubOrgTokenAllocationResultSchema,
-	QuoteSubOrgTokenAllocationInputSchema,
 	RejectSubOrgTokenAllocationInputSchema,
-	SubOrgTokenAllocationPayStatusSchema,
 	SubOrgTokenAllocationRequestSchema,
 	SubOrgTokenGrantResultSchema,
-	SubOrgTokenPaymentBrandsSchema,
 	SubOrgTokenPoolSchema,
 } from "./sub-org-tokens.schema.js"
 
@@ -33,25 +30,36 @@ export const subOrgTokensContract = {
 		.input(ListSubOrgTokenAllocationsInputSchema)
 		.output(ListSubOrgTokenAllocationsResultSchema),
 
-	quoteAllocation: oc
+	approveAllocation: oc
 		.route({
 			method: "POST",
-			path: "/sub-org-tokens/allocations/quote",
-			summary: "Set the PHP price for a pending allocation request (superadmin)",
+			path: "/sub-org-tokens/allocations/approve",
+			summary: "Approve a pending allocation and transfer tokens from NotarioPH (superadmin)",
 			tags: ["Sub-org Tokens"],
 		})
-		.input(QuoteSubOrgTokenAllocationInputSchema)
+		.input(ApproveSubOrgTokenAllocationInputSchema)
 		.output(SubOrgTokenAllocationRequestSchema),
 
 	rejectAllocation: oc
 		.route({
 			method: "POST",
 			path: "/sub-org-tokens/allocations/reject",
-			summary: "Reject a pending or quoted allocation request (superadmin)",
+			summary: "Reject a pending allocation request (superadmin)",
 			tags: ["Sub-org Tokens"],
 		})
 		.input(RejectSubOrgTokenAllocationInputSchema)
 		.output(SubOrgTokenAllocationRequestSchema),
+
+	creditSubOrgTokens: oc
+		.route({
+			method: "POST",
+			path: "/sub-org-tokens/credit",
+			summary:
+				"Credit a sub-org inventory from the NotarioPH pool after offline bank transfer (superadmin)",
+			tags: ["Sub-org Tokens"],
+		})
+		.input(CreditSubOrgTokensInputSchema)
+		.output(CreditSubOrgTokensResultSchema),
 
 	getPool: oc
 		.route({
@@ -66,40 +74,12 @@ export const subOrgTokensContract = {
 		.route({
 			method: "POST",
 			path: "/sub-org-tokens/allocations",
-			summary: "Request tokens from superadmin (sub-org admin)",
+			summary:
+				"Deprecated: firm admins no longer request tokens in-app (use bank transfer + superadmin credit)",
 			tags: ["Sub-org Tokens"],
 		})
 		.input(CreateSubOrgTokenAllocationInputSchema)
 		.output(SubOrgTokenAllocationRequestSchema),
-
-	listPaymentBrands: oc
-		.route({
-			method: "GET",
-			path: "/sub-org-tokens/payment-brands",
-			summary: "List AltPayNet brands for paying a quoted allocation",
-			tags: ["Sub-org Tokens"],
-		})
-		.output(SubOrgTokenPaymentBrandsSchema),
-
-	payAllocation: oc
-		.route({
-			method: "POST",
-			path: "/sub-org-tokens/allocations/pay",
-			summary: "Pay a quoted allocation via AltPayNet (sub-org admin)",
-			tags: ["Sub-org Tokens"],
-		})
-		.input(PaySubOrgTokenAllocationInputSchema)
-		.output(PaySubOrgTokenAllocationResultSchema),
-
-	getPayStatus: oc
-		.route({
-			method: "GET",
-			path: "/sub-org-tokens/allocations/pay/{paymentIntentId}",
-			summary: "Get allocation payment status (optional TLPE sync)",
-			tags: ["Sub-org Tokens"],
-		})
-		.input(GetSubOrgTokenAllocationPayStatusInputSchema)
-		.output(SubOrgTokenAllocationPayStatusSchema),
 
 	listGrantQueue: oc
 		.route({

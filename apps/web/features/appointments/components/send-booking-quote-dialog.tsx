@@ -6,6 +6,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
+	edstInclusiveFeePhp,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -26,9 +32,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/compone
 import { Textarea } from "@/core/components/ui/textarea"
 import { useSendBookingQuoteMutation } from "@/features/appointments/api/appointments.hooks"
 import {
+	asAttestationTemplateReadiness,
+	useIenAttestationTemplateReadinessQuery,
+} from "@/features/appointments/api/ien-attestation.hooks"
+import {
 	useAppointmentAttachmentsQuery,
 	useAppointmentBookedDocumentTypesQuery,
 } from "@/features/appointments/api/meeting.hooks"
+import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
+import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -36,6 +48,8 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -50,6 +64,7 @@ interface QuoteLineDraft {
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
 	enpDocumentTypeId: string
+	edstCount: number
 }
 
 interface SendBookingQuoteDialogProps {
@@ -75,12 +90,36 @@ export function SendBookingQuoteDialog({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [templateEditor, setTemplateEditor] = React.useState<{
+		open: boolean
+		notarizationType: NotarizationType
+	}>({ open: false, notarizationType: "acknowledgment" })
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = actOptions[0] ?? "acknowledgment"
+	const selectedTemplateKeys = React.useMemo(() => {
+		if (!appointment) return []
+		const roles = ["enp", "principal", "witness"] as const
+		return lines.flatMap(line =>
+			roles.map(role => ({
+				notarizationType: line.notarizationType,
+				sessionMode: appointment.sessionMode,
+				signingMode: "live" as const,
+				role,
+			}))
+		)
+	}, [appointment, lines])
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{
+			appointmentId: appointment?.id,
+			selected: selectedTemplateKeys,
+		},
+		{ enabled: open && Boolean(appointment?.id) && selectedTemplateKeys.length > 0 }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 
 	React.useEffect(() => {
 		const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
@@ -92,8 +131,9 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feePhp: defaultType ? String(defaultType.pricePhpSnapshot) : "",
+				feePhp: String(seedQuotedFeePhp(defaultType?.pricePhpSnapshot ?? 0, EDST_COUNT_DEFAULT)),
 				enpDocumentTypeId: defaultType?.id ?? "",
+				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
 		setNotes("")
@@ -110,9 +150,12 @@ export function SendBookingQuoteDialog({
 	function selectBookedType(fileObjectId: string, typeId: string) {
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
+		const stampCount = line?.edstCount ?? EDST_COUNT_DEFAULT
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
-			feePhp: match ? String(match.pricePhpSnapshot) : (line?.feePhp ?? ""),
+			feePhp: match
+				? String(seedQuotedFeePhp(match.pricePhpSnapshot, stampCount))
+				: (line?.feePhp ?? ""),
 		})
 	}
 
@@ -145,8 +188,8 @@ export function SendBookingQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const feePhp = Number.parseInt(line.feePhp, 10)
-			if (!Number.isFinite(feePhp) || feePhp <= 0) {
+			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
+			if (feePhp <= 0) {
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
@@ -154,6 +197,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				edstCount: line.edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -280,13 +324,18 @@ export function SendBookingQuoteDialog({
 													<Label className="text-xs">Fee (PHP)</Label>
 													<Input
 														type="number"
-														min={1}
+														min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
 														step={1}
 														inputMode="numeric"
 														placeholder="e.g. 1500"
 														value={line.feePhp}
 														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
+													<p className="text-muted-foreground text-xs">
+														{edstInclusiveFeePhp(line.edstCount) > 0
+															? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
+															: "Set the notarial fee for this document."}
+													</p>
 												</div>
 											</div>
 											{(bookedTypes?.length ?? 0) > 0 && (
@@ -313,6 +362,35 @@ export function SendBookingQuoteDialog({
 													</Select>
 												</div>
 											)}
+											<EdstQuoteAttach
+												editable
+												count={line.edstCount}
+												documentType={selectedBookedType?.name ?? line.label}
+												onCountChange={edstCount =>
+													patchLine(line.fileObjectId, {
+														edstCount,
+														feePhp: String(
+															adjustQuotedFeePhpForEdstCount(
+																parseQuotedFeePhp(line.feePhp),
+																line.edstCount,
+																edstCount
+															)
+														),
+													})
+												}
+											/>
+											{templateReadiness ? (
+												<AttestationTemplateReadinessStatus
+													readiness={templateReadiness}
+													notarizationType={line.notarizationType}
+													onSetText={() =>
+														setTemplateEditor({
+															open: true,
+															notarizationType: line.notarizationType,
+														})
+													}
+												/>
+											) : null}
 										</div>
 									)
 								})}
@@ -328,6 +406,14 @@ export function SendBookingQuoteDialog({
 									placeholder="Any clarifications about acts or fees…"
 								/>
 							</div>
+
+							{appointment ? (
+								<AppointmentQreditEstimate
+									appointmentId={appointment.id}
+									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
+									enabled={open}
+								/>
+							) : null}
 
 							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
 						</form>
@@ -345,6 +431,13 @@ export function SendBookingQuoteDialog({
 					</DialogFooter>
 				) : null}
 			</DialogContent>
+			<AttestationTemplateEditorDialog
+				open={templateEditor.open}
+				onOpenChange={open => setTemplateEditor(current => ({ ...current, open }))}
+				initialNotarizationType={templateEditor.notarizationType}
+				initialRole="enp"
+				initialSessionMode={appointment?.sessionMode}
+			/>
 		</Dialog>
 	)
 }

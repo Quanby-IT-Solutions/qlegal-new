@@ -18,9 +18,9 @@ import {
 	SheetTrigger,
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { LandingNotarizeLinkButton } from "@/features/home/components/landing-notarize-button"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 export type NavbarItem = {
 	label: string
@@ -29,7 +29,7 @@ export type NavbarItem = {
 
 export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Solutions", href: "#solutions" },
+	{ label: "Features", href: "#solutions" },
 	{ label: "Pricing", href: "#get-started" },
 	{ label: "FAQs", href: "#faqs" },
 	{ label: "Contact", href: "#contact" },
@@ -41,7 +41,7 @@ export function Navbar({
 	items = defaultNavItems,
 }: {
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
@@ -68,8 +68,14 @@ export function Navbar({
 						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
-				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+				<Logo href={"/" as Route} text="QLegal" size="default" />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
+					<Link
+						href={"/enp-commission-application" as Route}
+						className={cn(buttonVariants({ size: "sm" }), "font-medium")}
+					>
+						Apply as ENP
+					</Link>
 					{items.map(item =>
 						item.href.startsWith("#") ? (
 							<a
@@ -105,9 +111,7 @@ export function Navbar({
 							>
 								Log in
 							</Link>
-							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-								Notarize now
-							</Link>
+							<LandingNotarizeLinkButton size="sm" />
 						</>
 					)}
 
@@ -129,6 +133,19 @@ export function Navbar({
 								<SheetTitle>Menu</SheetTitle>
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
+								<SheetClose
+									render={
+										<Link
+											href={"/enp-commission-application" as Route}
+											className={cn(
+												buttonVariants({ size: "lg" }),
+												"h-12 justify-start text-base font-medium"
+											)}
+										/>
+									}
+								>
+									Apply as ENP
+								</SheetClose>
 								{items.map(item =>
 									item.href.startsWith("#") ? (
 										<SheetClose
@@ -165,6 +182,10 @@ export function Navbar({
 								{!user ? (
 									<>
 										<div className="bg-border my-2 h-px" aria-hidden />
+										<LandingNotarizeLinkButton
+											size="lg"
+											className="h-12 w-full justify-start text-base font-medium"
+										/>
 										<SheetClose
 											render={
 												<Link

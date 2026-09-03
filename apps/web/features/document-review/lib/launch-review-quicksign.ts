@@ -53,14 +53,14 @@ export function buildReviewQuicksignBootstrap(
 	return { ...bootstrap, fromReview: true }
 }
 
-/** Prepare session storage and return true when QuickSign can open for this IEN review. */
+/** Prepare session storage and return the bootstrap payload for this IEN review. */
 export async function prepareReviewQuicksignSession(
 	request: DocumentReviewRequest
 ): Promise<ReviewQuicksignBootstrap> {
 	const projectId = request.activeQuicksignProjectId
 	if (!projectId) {
 		throw new Error(
-			"QuickSign is not ready for this review yet. Ask the client to accept the quote first."
+			"IEN session is not ready for this review yet. Ask the client to accept the quote first."
 		)
 	}
 
@@ -76,7 +76,7 @@ export async function prepareReviewQuicksignSession(
 	const project = (await (orpcClient as any).quicksign.get({ id: projectId })) as QuicksignProject
 	const bootstrap = buildReviewQuicksignBootstrap(review, project)
 	if (!bootstrap) {
-		throw new Error("Could not load QuickSign for this review.")
+		throw new Error("Could not load IEN session for this review.")
 	}
 
 	clearPersistedQuicksignSession()

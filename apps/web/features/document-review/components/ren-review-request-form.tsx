@@ -6,7 +6,6 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Label } from "@/core/components/ui/label"
@@ -21,14 +20,14 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
+import {
+	hasUploadedDocuments,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
@@ -36,7 +35,6 @@ function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MOD
 	if (!modes.length) return [...REVIEW_SESSION_MODES]
 	return REVIEW_SESSION_MODES.filter(option => {
 		if (option.value === "remote") return modes.includes("remote")
-		if (option.value === "hybrid") return modes.includes("hybrid")
 		return modes.includes("in-person")
 	})
 }
@@ -63,8 +61,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>(
 		sessionModeOptions[0]?.value ?? "remote"
 	)
-	const [instrumentSelected, setInstrumentSelected] = React.useState("")
-	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -83,14 +79,12 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
-	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
-	const isValid =
-		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
-		uploadedDocs.length > 0
+	const title = resolveUploadRequestTitle(uploadedDocs)
+	const isValid = hasUploadedDocuments(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
 
 		try {
 			await createMutation.mutateAsync({
@@ -158,14 +152,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							{selectedMode.description}
 						</p>
 					) : null}
-
-					<DocumentInstrumentSelect
-						id="review-instrument"
-						selected={instrumentSelected}
-						customTitle={instrumentCustomTitle}
-						onSelectedChange={setInstrumentSelected}
-						onCustomTitleChange={setInstrumentCustomTitle}
-					/>
 
 					<div className="space-y-1.5">
 						<Label htmlFor="review-note">Notes (optional)</Label>

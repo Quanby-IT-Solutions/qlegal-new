@@ -6,6 +6,8 @@ export type SiteRole =
 	| "admin"
 	| "super_admin"
 	| "sub_org_admin"
+	| "secretary"
+	| "warehouse"
 	| "witness"
 	| "attorney_enp"
 
@@ -40,10 +42,10 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
+	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access is for ENA — hidden from ENP sidebar for now.
 	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "Legal Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	{ label: "Ticketing", href: "/ticketing" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
@@ -79,10 +81,33 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Sub-Organizations",
-		shortLabel: "Sub-orgs",
+		label: "ENP Onboarding",
+		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Secretaries",
+		href: "/admin/secretaries" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm branding",
+		shortLabel: "Branding",
+		href: "/admin/branding" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm clients",
+		shortLabel: "Clients",
+		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Enterprise intake",
+		shortLabel: "Intake",
+		href: "/admin/intake" as Route,
+		roles: ["sub_org_admin"],
 	},
 	{
 		label: "Message Filters",
@@ -167,6 +192,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "DocOnChain Parent Sync",
+		shortLabel: "DC Prelive",
+		href: "/admin/doconchain-parent-org" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,
@@ -178,6 +209,28 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/session-usage" as Route,
 		roles: ["super_admin"],
 	},
+]
+
+export const secretaryNavItems: NavItem[] = [
+	{ label: "Overview", href: "/secretary" as Route },
+	{ label: "Requests", href: "/secretary/requests" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
+	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Reports", href: "/secretary/reports" as Route },
+	{ label: "Messages", href: "/secretary/messages" as Route },
+]
+
+export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [
@@ -201,6 +254,10 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 		case "super_admin":
 		case "sub_org_admin":
 			return adminNavItems.filter(item => !item.roles || item.roles.includes(normalizedRole))
+		case "secretary":
+			return secretaryNavItems
+		case "warehouse":
+			return warehouseNavItems
 		case "witness":
 			return witnessNavItems
 		default:

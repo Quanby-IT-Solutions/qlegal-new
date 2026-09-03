@@ -38,6 +38,9 @@ const EXPIRY_FIELD_KEYS = [
 	"license_expiry",
 	"dlExpiry",
 	"dl_expiry",
+	"doe",
+	"expDate",
+	"exp_date",
 ] as const
 
 const FULL_NAME_FIELD_KEYS = [
@@ -126,6 +129,17 @@ function normalizeFieldName(field: string): string {
 const NORMALIZED_EXPIRY_KEYS = new Set(EXPIRY_FIELD_KEYS.map(normalizeFieldName))
 const NORMALIZED_ID_TYPE_KEYS = new Set(ID_TYPE_FIELD_KEYS.map(normalizeFieldName))
 
+/** Nested HyperVerge OCR field keys — `value` is normalized; others may retain printed order. */
+const OCR_NESTED_STRING_KEYS = [
+	"rawValue",
+	"ocrValue",
+	"text",
+	"formattedValue",
+	"raw",
+	"originalValue",
+	"value",
+] as const
+
 function extractOcrValue(fieldValue: unknown): string | undefined {
 	if (typeof fieldValue === "string" && fieldValue.trim()) {
 		return fieldValue.trim()
@@ -137,6 +151,111 @@ function extractOcrValue(fieldValue: unknown): string | undefined {
 		}
 	}
 	return undefined
+}
+
+/** Collect every string candidate from a HyperVerge OCR field (printed + normalized). */
+function collectOcrStringCandidates(fieldValue: unknown): string[] {
+	const out: string[] = []
+	const seen = new Set<string>()
+	const add = (raw: string | undefined) => {
+		if (!raw) return
+		const trimmed = raw.trim()
+		if (!trimmed || seen.has(trimmed)) return
+		seen.add(trimmed)
+		out.push(trimmed)
+	}
+
+	if (typeof fieldValue === "string") {
+		add(fieldValue)
+		return out
+	}
+
+	if (fieldValue && typeof fieldValue === "object") {
+		const obj = fieldValue as Record<string, unknown>
+		for (const key of OCR_NESTED_STRING_KEYS) {
+			if (key in obj && typeof obj[key] === "string") {
+				add(obj[key] as string)
+			}
+		}
+	}
+
+	return out
+}
+
+function isIsoYmdCandidate(raw: string): boolean {
+	return /^\d{4}-\d{2}-\d{2}/.test(raw.trim())
+}
+
+function isSlashOrDashDateCandidate(raw: string): boolean {
+	return /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.test(raw.trim())
+}
+
+/** True when two YMD strings differ only by swapping month and day (e.g. 2030-04-09 vs 2030-09-04). */
+function areDayMonthSwappedYmd(a: string, b: string): boolean {
+	const [y1, m1, d1] = a.split("-").map(Number)
+	const [y2, m2, d2] = b.split("-").map(Number)
+	if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return false
+	return y1 === y2 && m1 === d2 && d1 === m2 && m1 !== m2
+}
+
+/**
+ * Pick the best expiry YMD when HyperVerge returns multiple representations.
+ * Prefer slash/dash strings (printed ID order) over conflicting ISO day/month swaps.
+ */
+function pickBestExpiryYmd(candidates: readonly string[]): string | null {
+	const parsed = candidates
+		.map(raw => ({ raw, ymd: normalizeExpiryToYmd(raw) }))
+		.filter((entry): entry is { raw: string; ymd: string } => entry.ymd !== null)
+
+	if (parsed.length === 0) return null
+	if (parsed.length === 1) return parsed[0]!.ymd
+
+	const slashDash = parsed.filter(entry => isSlashOrDashDateCandidate(entry.raw))
+	const iso = parsed.filter(entry => isIsoYmdCandidate(entry.raw))
+
+	for (const sd of slashDash) {
+		for (const isoEntry of iso) {
+			if (areDayMonthSwappedYmd(sd.ymd, isoEntry.ymd)) {
+				return sd.ymd
+			}
+		}
+	}
+
+	if (slashDash.length > 0) return slashDash[0]!.ymd
+	return parsed[0]!.ymd
+}
+
+function collectExpiryCandidatesFromOcr(ocrData: Record<string, unknown>): string[] {
+	const candidates: string[] = []
+	const seen = new Set<string>()
+	const addAll = (values: string[]) => {
+		for (const value of values) {
+			const trimmed = value.trim()
+			if (!trimmed || seen.has(trimmed)) continue
+			seen.add(trimmed)
+			candidates.push(trimmed)
+		}
+	}
+
+	for (const variation of EXPIRY_FIELD_KEYS) {
+		if (variation in ocrData) {
+			addAll(collectOcrStringCandidates(ocrData[variation]))
+		}
+	}
+
+	const normalizedOcrData = new Map<string, unknown>()
+	for (const [key, value] of Object.entries(ocrData)) {
+		normalizedOcrData.set(normalizeFieldName(key), value)
+	}
+
+	for (const variation of EXPIRY_FIELD_KEYS) {
+		const normalized = normalizeFieldName(variation)
+		if (normalizedOcrData.has(normalized)) {
+			addAll(collectOcrStringCandidates(normalizedOcrData.get(normalized)))
+		}
+	}
+
+	return candidates
 }
 
 function extractFieldFromOcr(
@@ -166,7 +285,13 @@ function extractFieldFromOcr(
 	return undefined
 }
 
-/** Normalize OCR expiry strings to `YYYY-MM-DD` for profile storage. */
+/**
+ * Normalize OCR expiry strings to `YYYY-MM-DD` for profile storage.
+ *
+ * HyperVerge slash/dash dates use DD/MM/YYYY (e.g. `09-08-2029` → August 9).
+ * When both parts are ≤ 12, default to day-first. Use `pickBestExpiryYmd` when HyperVerge
+ * also returns a conflicting ISO date.
+ */
 export function normalizeExpiryToYmd(raw: string): string | null {
 	const trimmed = raw.trim()
 	if (!trimmed) return null
@@ -204,8 +329,9 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 			month = a
 			day = b
 		} else {
-			month = a
-			day = b
+			// Ambiguous dash dates: DD/MM/YYYY (HyperVerge OCR default).
+			day = a
+			month = b
 		}
 		if (month < 1 || month > 12 || day < 1 || day > 31) return null
 		return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
@@ -226,8 +352,9 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 			month = a
 			day = b
 		} else {
-			month = a
-			day = b
+			// Ambiguous slash dates: DD/MM/YYYY (HyperVerge OCR default).
+			day = a
+			month = b
 		}
 		if (month < 1 || month > 12 || day < 1 || day > 31) return null
 		return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
@@ -237,7 +364,9 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 }
 
 function isExpiryFieldKey(key: string): boolean {
-	return NORMALIZED_EXPIRY_KEYS.has(normalizeFieldName(key))
+	const normalized = normalizeFieldName(key)
+	if (normalized.startsWith("invalid")) return false
+	return NORMALIZED_EXPIRY_KEYS.has(normalized)
 }
 
 function isIdTypeFieldKey(key: string): boolean {
@@ -358,9 +487,12 @@ export function extractIdTypeFromLogs(logs: HyperVergeLogsApiResponse): string |
 function expiryFromKeyValueEntry(entry: Record<string, unknown>): string | null {
 	const name = entry.fieldName ?? entry.name ?? entry.key ?? entry.label ?? entry.field
 	if (typeof name !== "string" || !isExpiryFieldKey(name)) return null
-	const raw = extractOcrValue(entry.value ?? entry.fieldValue ?? entry.text)
-	if (!raw) return null
-	return normalizeExpiryToYmd(raw)
+	const candidates = [
+		...collectOcrStringCandidates(entry.value),
+		...collectOcrStringCandidates(entry.fieldValue),
+		...collectOcrStringCandidates(entry.text),
+	]
+	return pickBestExpiryYmd(candidates)
 }
 
 /** Deep-scan HyperVerge payload for any expiry-like field (fallback when module OCR shape differs). */
@@ -388,11 +520,8 @@ export function findExpiryDateInNode(node: unknown): string | null {
 
 		for (const [key, value] of Object.entries(n)) {
 			if (isExpiryFieldKey(key)) {
-				const raw = extractOcrValue(value)
-				if (raw) {
-					const ymd = normalizeExpiryToYmd(raw)
-					if (ymd) return ymd
-				}
+				const ymd = pickBestExpiryYmd(collectOcrStringCandidates(value))
+				if (ymd) return ymd
 			}
 		}
 
@@ -408,9 +537,9 @@ export function findExpiryDateInNode(node: unknown): string | null {
 }
 
 export function extractExpiryDateFromOcr(ocr: Record<string, unknown>): string | null {
-	const raw = extractFieldFromOcr(ocr, EXPIRY_FIELD_KEYS)
-	if (!raw) return findExpiryDateInNode(ocr)
-	return normalizeExpiryToYmd(raw)
+	const fromFields = pickBestExpiryYmd(collectExpiryCandidatesFromOcr(ocr))
+	if (fromFields) return fromFields
+	return findExpiryDateInNode(ocr)
 }
 
 /** Parse expiry from Logs API response (module OCR + deep fallback). */
@@ -442,9 +571,77 @@ function composeLegalDisplayName(parts: {
 		.join(" ")
 }
 
+/** Multi-token surname particles that precede the maternal/core surname (e.g. DE LA RAMA). */
+const COMPOUND_SURNAME_PREFIXES: ReadonlyArray<readonly string[]> = [
+	["de", "la"],
+	["de", "los"],
+	["de", "las"],
+	["van", "der"],
+	["van", "den"],
+	["van", "de"],
+]
+
+/** Single-token particles glued onto the following surname token. */
+const SURNAME_PARTICLES = new Set([
+	"de",
+	"del",
+	"dela",
+	"des",
+	"di",
+	"du",
+	"van",
+	"von",
+	"san",
+	"santa",
+	"sta",
+	"sto",
+	"st.",
+])
+
+/**
+ * Split tokens before the paternal last name into given name(s) + maternal middle.
+ * Keeps multi-word given names in firstName and compound middles like DE LA RAMA together.
+ */
+function splitGivenAndMiddle(head: string[]): { firstName: string; middleName: string } {
+	if (head.length === 0) return { firstName: "", middleName: "" }
+	if (head.length === 1) return { firstName: head[0]!, middleName: "" }
+
+	const coreIdx = head.length - 1
+	let middleStart = coreIdx
+
+	for (const prefix of COMPOUND_SURNAME_PREFIXES) {
+		const start = coreIdx - prefix.length
+		if (start < 0) continue
+		const matches = prefix.every((token, i) => head[start + i]!.toLowerCase() === token)
+		if (matches) {
+			middleStart = start
+			break
+		}
+	}
+
+	if (middleStart === coreIdx && coreIdx >= 1) {
+		const prev = head[coreIdx - 1]!.toLowerCase()
+		if (SURNAME_PARTICLES.has(prev)) {
+			middleStart = coreIdx - 1
+		}
+	}
+
+	const firstName = head.slice(0, middleStart).join(" ")
+	const middleName = head.slice(middleStart).join(" ")
+	if (!firstName.trim()) {
+		return {
+			firstName: head.slice(0, -1).join(" "),
+			middleName: head[coreIdx]!,
+		}
+	}
+	return { firstName, middleName }
+}
+
 /**
  * Parse a free-form OCR full name into first/middle/last.
- * Supports PH `LAST, FIRST MIDDLE` and western `FIRST MIDDLE LAST`.
+ * PH convention: multi-word given names stay in firstName; middleName is the
+ * maternal surname (may include particles like DE LA); lastName is the paternal surname.
+ * Supports `LAST, GIVEN… MIDDLE` and space-separated `GIVEN… MIDDLE LAST`.
  */
 export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | null {
 	const cleaned = sanitizeNamePart(fullName)
@@ -456,8 +653,7 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 		const rest = sanitizeNamePart(restRaw)
 		if (!lastName || !rest) return null
 		const restParts = rest.split(/\s+/).filter(Boolean)
-		const firstName = restParts[0]!
-		const middleName = restParts.slice(1).join(" ")
+		const { firstName, middleName } = splitGivenAndMiddle(restParts)
 		return {
 			firstName,
 			middleName,
@@ -483,9 +679,8 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 			displayName: composeLegalDisplayName({ firstName: parts[0]!, lastName: parts[1]! }),
 		}
 	}
-	const firstName = parts[0]!
 	const lastName = parts[parts.length - 1]!
-	const middleName = parts.slice(1, -1).join(" ")
+	const { firstName, middleName } = splitGivenAndMiddle(parts.slice(0, -1))
 	return {
 		firstName,
 		middleName,
@@ -494,12 +689,27 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 	}
 }
 
+/** True when structured firstName is only the first token of a multi-word PH given name. */
+function isTruncatedGivenName(
+	structuredFirstName: string,
+	fromFullName: LegalNameFromOcr
+): boolean {
+	const givenParts = fromFullName.firstName.split(/\s+/).filter(Boolean)
+	if (givenParts.length < 2) return false
+	return structuredFirstName.toLowerCase() === givenParts[0]!.toLowerCase()
+}
+
 export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalNameFromOcr | null {
 	const firstName = sanitizeNamePart(extractFieldFromOcr(ocr, FIRST_NAME_FIELD_KEYS))
 	const middleName = sanitizeNamePart(extractFieldFromOcr(ocr, MIDDLE_NAME_FIELD_KEYS)) ?? ""
 	const lastName = sanitizeNamePart(extractFieldFromOcr(ocr, LAST_NAME_FIELD_KEYS))
+	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
+	const fromFullName = fullName ? parseFullNameToLegalParts(fullName) : null
 
 	if (firstName && lastName) {
+		if (fromFullName && isTruncatedGivenName(firstName, fromFullName)) {
+			return fromFullName
+		}
 		return {
 			firstName,
 			middleName,
@@ -508,8 +718,7 @@ export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalName
 		}
 	}
 
-	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
-	if (fullName) return parseFullNameToLegalParts(fullName)
+	if (fromFullName) return fromFullName
 
 	// Structured first-only is not enough for platform lastName NOT NULL constraints.
 	if (firstName && !lastName) {

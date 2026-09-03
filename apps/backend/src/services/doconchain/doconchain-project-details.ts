@@ -150,12 +150,69 @@ export function isDoconchainProjectStillDraft(status: string | null | undefined)
 
 /** Match legacy populate rules: COMPLETED status, completed_at, or all signers have signed_at (staging). */
 export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSnapshot): boolean {
+	if (isDoconchainProjectDeclined(details.projectStatus)) return false
+	if (details.signers.some(s => isDoconchainSignerDeclined(s.status))) return false
 	const status = normalizeDoconchainProjectStatus(details.projectStatus)
 	if (status === "COMPLETED" || status === "COMPLETE") return true
 	if (details.completedAt) return true
 	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true
 	return false
 }
+
+const DOCONCHAIN_DECLINED_STATUSES = new Set([
+	"DECLINED",
+	"DECLINE",
+	"REJECTED",
+	"REJECT",
+	"VOID",
+	"VOIDED",
+	"CANCELLED",
+	"CANCELED",
+	"ABANDONED",
+])
+
+/** True when DocOnChain reports the envelope was declined/voided by a recipient. */
+export function isDoconchainProjectDeclined(status: string | null | undefined): boolean {
+	return DOCONCHAIN_DECLINED_STATUSES.has(normalizeDoconchainProjectStatus(status))
+}
+
+/** True when an individual DocOnChain signer declined instead of finishing. */
+export function isDoconchainSignerDeclined(status: string | null | undefined): boolean {
+	return DOCONCHAIN_DECLINED_STATUSES.has(normalizeDoconchainProjectStatus(status))
+}
+
+/** True when the envelope or any signer is declined/voided. */
+export function isDoconchainEnvelopeDeclined(
+	details: Pick<DoconchainProjectDetailsSnapshot, "projectStatus" | "signers">
+): boolean {
+	return (
+		isDoconchainProjectDeclined(details.projectStatus) ||
+		details.signers.some(s => isDoconchainSignerDeclined(s.status))
+	)
+}
+
+/**
+ * Whether a DocOnChain signer finished signing. `signed_at` alone is not enough when the
+ * signer or project was later declined (DC can keep the drawn signature timestamp).
+ */
+export function isDoconchainSignerFinished(signer: {
+	signedAt: Date | null
+	status?: string | null
+}): boolean {
+	if (isDoconchainSignerDeclined(signer.status)) return false
+	const status = normalizeDoconchainProjectStatus(signer.status)
+	if (status === "SIGNED" || status === "COMPLETE" || status === "COMPLETED" || status === "DONE") {
+		return true
+	}
+	if (!signer.signedAt || !status || status === "PENDING" || status === "WAITING") return false
+	return true
+}
+
+export const DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE =
+	"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated. Recreate the signing project to continue."
+
+export const DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE =
+	"DocOnChain does not show your signature yet. Finish signing in the DocOnChain tab before confirming. If you declined or closed without finishing, choose No."
 
 /**
  * Pre-signed IEN: the uploaded PDF may already show the ENP as signed on DocOnChain before the

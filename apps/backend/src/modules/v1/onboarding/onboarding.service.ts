@@ -1,9 +1,15 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import {
+	auditEvents,
+	clientProfiles,
+	enpProfiles,
+	hypervergeTransactions,
+	users,
+} from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
@@ -14,11 +20,8 @@ import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
-import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
-	expireIdentityIfGovernmentIdExpired,
-} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
@@ -30,6 +33,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 const STEP_ORDER = [
@@ -76,13 +80,94 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
+	private readonly log = new Logger(OnboardingService.name)
+
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly tokens: TokensService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly files: FilesService
 	) {}
+
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void syncKycArtifactsFromHyperverge(
+			{ kycLogs: this.hypervergeKycLogs, files: this.files },
+			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
+		)
+	}
+
+	/** Respond to the Web SDK immediately; HyperVerge OCR + token charge can take several seconds. */
+	private scheduleKycSuccessSideEffects(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void (async () => {
+			try {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
+				this.scheduleKycArtifactSync(txn, hvTransactionId)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`KYC success side effects failed for user ${txn.userId} transaction ${hvTransactionId}: ${msg}`
+				)
+			}
+		})()
+	}
+
+	/**
+	 * HyperVerge needs an ENP or client workspace row. Profile UI can show as Principal
+	 * without one (role defaults to client) — create a client profile on demand.
+	 */
+	private async ensureWorkspaceProfileForKyc(userId: string): Promise<{
+		enp: typeof enpProfiles.$inferSelect | undefined
+		client: typeof clientProfiles.$inferSelect | undefined
+	}> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		if (enp || client) return { enp, client }
+
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "No workspace profile found for identity verification.",
+			})
+		}
+
+		const parts = userRow.name.trim().split(/\s+/).filter(Boolean)
+		const firstName = parts[0] || "User"
+		const lastName = parts.length >= 2 ? (parts[parts.length - 1] ?? ".") : "."
+		const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : ""
+		const now = new Date()
+		await db.insert(clientProfiles).values({
+			userId,
+			firstName,
+			middleName,
+			lastName,
+			createdAt: now,
+			updatedAt: now,
+		})
+		const [created] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return { enp: undefined, client: created }
+	}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
 		let [enpRow] = await db
@@ -96,13 +181,11 @@ export class OnboardingService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
-		await expireIdentityIfGovernmentIdExpired(userId)
+		await expireIdentityIfNeeded(userId)
 		if (enpRow) {
-			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {
-			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)
@@ -197,12 +280,7 @@ export class OnboardingService {
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"
 	): Promise<StartAttemptDto> {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
+		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
@@ -240,12 +318,7 @@ export class OnboardingService {
 		userId: string,
 		input: { transactionId: string; status: string }
 	): Promise<SdkCallbackDto> {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
+		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
@@ -283,13 +356,7 @@ export class OnboardingService {
 				now,
 			})
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				this.scheduleKycSuccessSideEffects(txn, tid)
 			}
 			return { ok: true as const }
 		}
@@ -405,13 +472,7 @@ export class OnboardingService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
-			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			this.scheduleKycSuccessSideEffects(txn, tid)
 		}
 
 		return { ok: true as const }

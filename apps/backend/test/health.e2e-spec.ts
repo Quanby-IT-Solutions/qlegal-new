@@ -24,6 +24,7 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 jest.mock("@/config/env.config", () => ({
 	env: {
 		NODE_ENV: "test",
+		HEALTH_DETAIL_TOKEN: "health-secret",
 	},
 }))
 
@@ -43,6 +44,7 @@ const mockDb = db as unknown as {
 }
 
 const HEALTH_ENDPOINT = "/api/v1/health"
+const INTERNAL_HEALTH_ENDPOINT = "/api/v1/internal/health"
 const LIVE_ENDPOINT = "/api/v1/health/live"
 const READY_ENDPOINT = "/api/v1/health/ready"
 
@@ -66,9 +68,9 @@ describe("Health (e2e)", () => {
 	it("returns 200 for liveness without checking the database", async () => {
 		const response = await request(app.getHttpServer()).get(LIVE_ENDPOINT).expect(200)
 
-		expect(response.body).toMatchObject({
+		expect(response.body).toEqual({
 			status: "ok",
-			environment: "test",
+			timestamp: expect.any(String),
 		})
 		expect(mockDb.execute).not.toHaveBeenCalled()
 	})
@@ -84,10 +86,10 @@ describe("Health (e2e)", () => {
 				database: { status: "up" },
 			},
 		})
-		expect(typeof response.body.uptime).toBe("number")
 		expect(response.body.timestamp).toEqual(expect.any(String))
-		expect(response.body.version).toEqual(expect.any(String))
-		expect(response.body.environment).toBe("test")
+		expect(response.body).not.toHaveProperty("uptime")
+		expect(response.body).not.toHaveProperty("version")
+		expect(response.body).not.toHaveProperty("environment")
 	})
 
 	it("returns 503 when readiness database check fails", async () => {
@@ -106,29 +108,38 @@ describe("Health (e2e)", () => {
 		})
 	})
 
-	it("keeps legacy /health as a readiness alias with 503 on failure", async () => {
-		mockDb.execute.mockRejectedValueOnce(new Error("connection refused"))
+	it("keeps legacy /health as a minimal public liveness probe", async () => {
+		const response = await request(app.getHttpServer()).get(HEALTH_ENDPOINT).expect(200)
 
-		const response = await request(app.getHttpServer()).get(HEALTH_ENDPOINT).expect(503)
-
-		expect(response.body).toMatchObject({
-			status: "error",
-			checks: {
-				database: { status: "down" },
-			},
+		expect(response.body).toEqual({
+			status: "ok",
+			timestamp: expect.any(String),
 		})
+		expect(mockDb.execute).not.toHaveBeenCalled()
 	})
 
-	it("returns 200 on legacy /health when the database is up", async () => {
+	it("returns detailed health only from the internal endpoint", async () => {
 		mockDb.execute.mockResolvedValueOnce([{ "?column?": 1 }])
 
-		const response = await request(app.getHttpServer()).get(HEALTH_ENDPOINT).expect(200)
+		const response = await request(app.getHttpServer())
+			.get(INTERNAL_HEALTH_ENDPOINT)
+			.set("Authorization", "Bearer health-secret")
+			.expect(200)
 
 		expect(response.body).toMatchObject({
 			status: "ok",
 			checks: {
 				database: { status: "up" },
 			},
+			environment: "test",
 		})
+		expect(typeof response.body.uptime).toBe("number")
+		expect(response.body.version).toEqual(expect.any(String))
+		expect(response.body.timestamp).toEqual(expect.any(String))
+	})
+
+	it("rejects detailed health requests without the internal token", async () => {
+		await request(app.getHttpServer()).get(INTERNAL_HEALTH_ENDPOINT).expect(401)
+		expect(mockDb.execute).not.toHaveBeenCalled()
 	})
 })

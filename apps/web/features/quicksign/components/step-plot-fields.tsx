@@ -205,7 +205,7 @@ export function StepPlotFields({
 				if (multiDocReview) {
 					if (result.initiatedCount > 0 || result.bootstrappedCount > 0 || result.allReady) {
 						toast.success(
-							`All ${result.totalDocuments} documents are ready. Add witnesses per document, then plot and send links below.`
+							`All ${result.totalDocuments} documents are ready. Review signers per document (from your quote), then plot and send links below.`
 						)
 					}
 				} else if (isPreSignedReview && (result.initiatedCount > 0 || result.allReady)) {
@@ -215,30 +215,34 @@ export function StepPlotFields({
 				} else {
 					toast.info("This document is already ready for plotting.")
 				}
+				return true
 			} catch (e) {
 				toast.error(
 					getOrpcMutationErrorMessage(e, "Could not initiate signing projects for this review.")
 				)
+				return false
 			}
-			return
 		}
 
 		try {
 			await initiateSigning.mutateAsync(projectId)
 			await invalidateProject()
 			toast.success("Signing project ready. You can now open the signature plotter.")
+			return true
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not initiate the signing project."))
+			return false
 		}
 	}
 
-	const initiateButtonLabel = multiDocReview
-		? prepareSigning.isPending
-			? `Initiating all ${reviewQueue!.totalDocuments} documents…`
-			: "Initiate Signing Process"
-		: initiateLoading
-			? "Initiating…"
-			: "Initiate Signing Process"
+	async function handleContinueToSendLinks() {
+		if (needsInitiate) {
+			const initiated = await handleInitiateSigning()
+			if (!initiated || !plotDone) return
+		}
+		if (!plotDone) return
+		onContinue()
+	}
 
 	return (
 		<>
@@ -267,13 +271,15 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: add witnesses if needed, plot notary fields, sign as ENP,
-										download the sealed PDF, then complete ENB attestation.
+										Pre-signed review: signers match your quote (ENP and client are locked). Fill in
+										any witness slots, plot notary fields, sign as ENP, download the sealed PDF,
+										then complete ENB attestation.
 									</>
 								) : (
 									<>
-										Add witnesses per document if required, then plot fields and send signing links.
-										Principal: <strong>{signerEmail || "—"}</strong>.
+										Signers match your quote — ENP and client are locked; complete any witness slots
+										per document, then plot fields and send signing links. Principal:{" "}
+										<strong>{signerEmail || "—"}</strong>.
 									</>
 								)}
 							</>
@@ -312,19 +318,9 @@ export function StepPlotFields({
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
 								{multiDocReview
-									? "Creates and initiates every document in this review at once. After that, you can plot and send links for each document in any order."
-									: "Create the signing project for this document before plotting signature fields."}
+									? "Continue will create and initiate every document in this review before you plot and send links for each file."
+									: "Continue will create the signing project before you plot signature fields."}
 							</p>
-							<Button
-								type="button"
-								size="sm"
-								className="w-fit self-start"
-								disabled={initiateLoading || isLoading || plotLoading}
-								onClick={() => void handleInitiateSigning()}
-							>
-								{initiateLoading && <Spinner className="mr-2" />}
-								{initiateButtonLabel}
-							</Button>
 						</div>
 					) : signingProjectReady && isReviewQueueFlow && !showReviewDocumentsPanel ? (
 						<div className="space-y-2">
@@ -366,7 +362,7 @@ export function StepPlotFields({
 						<>
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{ienFromReview && signingMode === "live"
-									? "Add witnesses for this document below if required, then plot and send signing links. "
+									? "Signers were set in your quote — ENP and client are locked. Complete any witness slots below, then plot and send signing links. "
 									: ienFromReview
 										? "Witnesses for this document were saved on the previous step. "
 										: null}
@@ -437,16 +433,18 @@ export function StepPlotFields({
 							<Button
 								type="button"
 								disabled={
-									(!signingProjectReady && isReviewQueueFlow) ||
-									!plotDone ||
+									(!signingProjectReady && isReviewQueueFlow && !needsInitiate) ||
+									(!plotDone && !needsInitiate) ||
 									isLoading ||
 									plotLoading ||
 									initiateLoading ||
 									plotting.isConfirmingPlot
 								}
-								onClick={onContinue}
+								onClick={() => void handleContinueToSendLinks()}
 							>
-								{(isLoading || plotting.isConfirmingPlot) && <Spinner className="mr-2" />}
+								{(isLoading || initiateLoading || plotting.isConfirmingPlot) && (
+									<Spinner className="mr-2" />
+								)}
 								Continue to send links
 							</Button>
 						)}

@@ -206,7 +206,7 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 	const { session } = ienLiveDemo
 	const principalLabel = session.principalName
 
-	const witnessesExpanded = isPrimary && phaseAtLeast(phase, "plot_signature")
+	const showWitnessSlot = isPrimary && phaseAtLeast(phase, "plot_signature")
 	const plotDone = isPrimary && phaseAtLeast(phase, "plot_confirm")
 	const linksSent = isPrimary && phaseAtLeast(phase, "signing_links")
 	const showEnpSign = isPrimary && phaseAtLeast(phase, "enp_sign")
@@ -245,53 +245,71 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 				</div>
 			</div>
 
-			<div className="space-y-2 rounded-md border border-dashed p-2.5">
-				<div className="flex items-center justify-between gap-2">
-					<p className="text-xs font-medium">Signers for this document</p>
-					{isPrimary ? (
-						<Button
-							type="button"
-							id={tourAnchors.ienAddWitnesses}
-							variant="ghost"
-							size="sm"
-							className="h-7 text-[11px]"
-							tabIndex={-1}
-						>
-							{witnessesExpanded ? "Hide" : "Add witnesses"}
-						</Button>
-					) : (
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							className="h-7 text-[11px]"
-							tabIndex={-1}
-						>
-							Add witnesses
-						</Button>
-					)}
-				</div>
-				{witnessesExpanded ? (
-					<div className="space-y-2">
-						<div className="grid gap-2 sm:grid-cols-2">
-							<div className="space-y-1">
-								<Label className="text-[11px]">Witness email</Label>
-								<Input readOnly tabIndex={-1} value="witness@example.com" className="h-8 text-xs" />
-							</div>
-							<div className="space-y-1">
-								<Label className="text-[11px]">First name</Label>
-								<Input readOnly tabIndex={-1} value="Maria" className="h-8 text-xs" />
+			<div
+				id={isPrimary ? tourAnchors.ienAddWitnesses : undefined}
+				className="space-y-2 rounded-md border border-dashed p-2.5"
+			>
+				<p className="text-xs font-medium">Signers for this document</p>
+				<div className="space-y-2">
+					<p className="text-muted-foreground text-[11px] leading-snug">
+						4 signers from your quote — 1 ENP, 2 clients, 1 witness.
+					</p>
+					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
+						<p className="text-[11px] font-medium">ENP (you)</p>
+						<p className="text-muted-foreground text-[10px]">
+							From your session — not editable here.
+						</p>
+					</div>
+					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
+						<p className="text-[11px] font-medium">Client 1 (review principal)</p>
+						<p className="text-muted-foreground text-[10px]">
+							From the review request — not editable here.
+						</p>
+					</div>
+					{showWitnessSlot ? (
+						<div className="bg-muted/30 space-y-2 rounded-md border p-2.5">
+							<p className="text-[11px] font-medium">Additional client 1</p>
+							<div className="grid gap-2 sm:grid-cols-2">
+								<div className="space-y-1">
+									<Label className="text-[11px]">Email</Label>
+									<Input
+										readOnly
+										tabIndex={-1}
+										value="client2@example.com"
+										className="h-8 text-xs"
+									/>
+								</div>
+								<div className="space-y-1">
+									<Label className="text-[11px]">First name</Label>
+									<Input readOnly tabIndex={-1} value="Juan" className="h-8 text-xs" />
+								</div>
 							</div>
 						</div>
-						<Button type="button" size="sm" variant="outline" tabIndex={-1}>
-							Save witnesses
-						</Button>
-					</div>
-				) : (
-					<p className="text-muted-foreground text-[11px] leading-snug">
-						No witnesses yet. Add them here if this document requires witness attestation.
-					</p>
-				)}
+					) : null}
+					{showWitnessSlot ? (
+						<div className="bg-muted/30 space-y-2 rounded-md border p-2.5">
+							<p className="text-[11px] font-medium">Witness 1</p>
+							<div className="grid gap-2 sm:grid-cols-2">
+								<div className="space-y-1">
+									<Label className="text-[11px]">Email</Label>
+									<Input
+										readOnly
+										tabIndex={-1}
+										value="witness@example.com"
+										className="h-8 text-xs"
+									/>
+								</div>
+								<div className="space-y-1">
+									<Label className="text-[11px]">First name</Label>
+									<Input readOnly tabIndex={-1} value="Maria" className="h-8 text-xs" />
+								</div>
+							</div>
+						</div>
+					) : null}
+					<Button type="button" size="sm" variant="outline" tabIndex={-1}>
+						Save signers
+					</Button>
+				</div>
 			</div>
 
 			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -451,8 +469,9 @@ export function IenSessionQuicksignDemo() {
 						<CardDescription className="text-xs leading-relaxed">
 							{showDocumentsPanel ? (
 								<>
-									Add witnesses per document if required, then plot fields and send signing links.
-									Principal: <strong>{session.principalEmail}</strong>.
+									Signers match your quote — ENP and client are locked. Complete any witness slots,
+									then plot fields and send signing links. Principal:{" "}
+									<strong>{session.principalEmail}</strong>.
 								</>
 							) : (
 								<>
@@ -483,8 +502,8 @@ export function IenSessionQuicksignDemo() {
 							<div className="space-y-3">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{session.documentCount > 1
-										? `All ${session.documentCount} documents are ready. Add witnesses per document if needed, then plot fields, send links, and copy the principal link — work on them in any order.`
-										: "Add witnesses for this document below if required, then plot and send signing links. The document and signers were set up when the client accepted the quote. After initiating the signing project, open the field editor and plot fields for every signer."}
+										? `All ${session.documentCount} documents are ready. Review signers from your quote on each document, then plot fields and send links — work on them in any order.`
+										: "Signers were set when you sent the quote. Complete any witness slots below, then plot and send signing links."}
 								</p>
 								<div className="max-h-[70vh] overflow-auto pr-1">
 									<div className="mx-auto grid max-w-4xl grid-cols-1 gap-4">

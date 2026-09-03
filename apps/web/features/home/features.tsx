@@ -1,55 +1,137 @@
 "use client"
 
-import {
-	File02Icon,
-	Notebook01Icon,
-	SignatureIcon,
-	UserCheck01Icon,
-	UserGroupIcon,
-	Video01Icon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import * as React from "react"
+import Image from "next/image"
 
+import { HowItWorksLottie } from "@/features/home/components/how-it-works-lottie"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
+type Solution = {
+	title: string
+	description: string
+	lottieSrc?: string
+	/** Compensate for extra padding in a Lottie canvas (e.g. device_adaptive). */
+	lottieClassName?: string
+	imageSrc?: string
+	imageAlt?: string
+	/** Preserve PNG transparency — Next optimizer can flatten alpha. */
+	imageUnoptimized?: boolean
+}
+
 /** Platform solutions — Proof-style grid of what the product covers. */
-const solutions = [
+const solutions: Solution[] = [
 	{
-		icon: Video01Icon,
-		title: "Remote notarization",
+		lottieSrc: "/home/lottie/features/device_adaptive.json",
+		lottieClassName: "origin-center translate-x-3 scale-[1.9] sm:translate-x-4 sm:scale-[2]",
+		title: "Device Adaptive",
 		description:
-			"Complete a REN session online — no travel and no office queue, anywhere in the Philippines.",
+			"Access Quanby Legal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
 	},
 	{
-		icon: UserGroupIcon,
-		title: "In-person notarization",
-		description: "Run an IEN session when the document or parties require a face-to-face act.",
+		lottieSrc: "/home/lottie/features/liveness_kyc_verification.json",
+		title: "Liveness KYC Verification",
+		description:
+			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation—designed to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
 	},
 	{
-		icon: UserCheck01Icon,
-		title: "Identity verification",
+		lottieSrc: "/home/lottie/features/blockchain_secured.json",
+		title: "Blockchain Secured",
 		description:
-			"Liveness checks, 13+ government IDs, and PSA validation — aligned with BSP Circulars 1213–1215.",
+			"Every notarized document is protected with an accredited digital notarial seal, backed by blockchain-secured, tamper-evident records that preserve the integrity, authenticity, and complete audit trail of every notarization session.",
 	},
 	{
-		icon: SignatureIcon,
-		title: "Digital seal & audit trail",
+		lottieSrc: "/home/lottie/features/location_verification.json",
+		title: "Location Verification",
 		description:
-			"Each file carries an accredited notarial seal and a tamper-evident trail of the session.",
+			"Detects VPNs, proxies, and suspicious activity while cross-checking device and session location to strengthen in person and remote notarization security.",
 	},
 	{
-		icon: Notebook01Icon,
-		title: "Notarial register",
+		imageSrc: "/home/enb_logo/electronic_notarial_book_logo.png",
+		imageAlt: "Supreme Court Electronic Notary Services seal",
+		imageUnoptimized: true,
+		title: "Electronic Notarial Book",
 		description:
-			"Acts, audit details, and registry entries update as you work — no separate logbook to reconcile.",
+			"Notarial acts, audit trails, and registry entries are captured and updated in real time eliminating manual logbooks and reconciliation.",
 	},
 	{
-		icon: File02Icon,
-		title: "Document review",
+		imageSrc: "/home/24_7_logo/24_7_access.png",
+		imageAlt: "24/7 document access",
+		imageUnoptimized: true,
+		title: "24/7 Document Access",
 		description:
-			"Clients upload first so the notary can approve the file before anything is scheduled.",
+			"View, print, or download notarized documents, REN recordings, and templates securely anytime, anywhere.",
 	},
 ]
+
+function FeatureSolutionCard({ solution, index }: { solution: Solution; index: number }) {
+	const [hovered, setHovered] = React.useState(false)
+	const [toggled, setToggled] = React.useState(false)
+	const hasLottie = Boolean(solution.lottieSrc)
+	const hasImage = Boolean(solution.imageSrc)
+	const playing = hasLottie && (hovered || toggled)
+
+	return (
+		<MotionEffect
+			inView
+			fade
+			slide={{ direction: "up", offset: 20 }}
+			delay={index * 0.04}
+			transition={{ duration: 0.45 }}
+			className="border-border/60 border-t pt-6"
+			onMouseEnter={() => setHovered(true)}
+			onMouseLeave={() => setHovered(false)}
+			onFocus={() => setHovered(true)}
+			onBlur={() => setHovered(false)}
+		>
+			<div
+				className={hasLottie ? "cursor-pointer" : undefined}
+				role={hasLottie ? "button" : undefined}
+				tabIndex={hasLottie ? 0 : undefined}
+				aria-pressed={hasLottie ? toggled : undefined}
+				aria-label={
+					hasLottie
+						? `${solution.title}. ${playing ? "Animation playing" : "Play animation"}`
+						: undefined
+				}
+				onClick={() => {
+					if (!hasLottie) return
+					setToggled(current => !current)
+				}}
+				onKeyDown={event => {
+					if (!hasLottie) return
+					if (event.key !== "Enter" && event.key !== " ") return
+					event.preventDefault()
+					setToggled(current => !current)
+				}}
+			>
+				{hasLottie ? (
+					<div className="mb-4 flex size-20 items-center justify-center overflow-visible sm:size-24">
+						<HowItWorksLottie
+							src={solution.lottieSrc!}
+							playing={playing}
+							className={solution.lottieClassName}
+						/>
+					</div>
+				) : hasImage ? (
+					<div className="mb-4 flex size-20 items-center justify-center sm:size-24">
+						<Image
+							src={solution.imageSrc!}
+							alt={solution.imageAlt ?? ""}
+							width={96}
+							height={96}
+							unoptimized={solution.imageUnoptimized}
+							className="size-full bg-transparent object-contain"
+						/>
+					</div>
+				) : null}
+				<h3 className="text-lg font-semibold tracking-tight">{solution.title}</h3>
+				<p className="text-muted-foreground mt-2 text-justify text-sm leading-relaxed">
+					{solution.description}
+				</p>
+			</div>
+		</MotionEffect>
+	)
+}
 
 export function Features() {
 	return (
@@ -67,9 +149,9 @@ export function Features() {
 						A single platform
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Solutions for every notarization
+						A Solution for every Notarization
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						One workflow from intake to sealed document — for clients, notaries, and compliance
 						review.
 					</p>
@@ -77,28 +159,7 @@ export function Features() {
 
 				<div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
 					{solutions.map((solution, index) => (
-						<MotionEffect
-							key={solution.title}
-							inView
-							fade
-							slide={{ direction: "up", offset: 20 }}
-							delay={index * 0.04}
-							transition={{ duration: 0.45 }}
-							className="border-border/60 border-t pt-6"
-						>
-							<div className="bg-primary/10 text-primary mb-4 flex size-10 items-center justify-center rounded-lg">
-								<HugeiconsIcon
-									icon={solution.icon}
-									strokeWidth={2}
-									className="size-5"
-									aria-hidden
-								/>
-							</div>
-							<h3 className="text-lg font-semibold tracking-tight">{solution.title}</h3>
-							<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-								{solution.description}
-							</p>
-						</MotionEffect>
+						<FeatureSolutionCard key={solution.title} solution={solution} index={index} />
 					))}
 				</div>
 			</div>

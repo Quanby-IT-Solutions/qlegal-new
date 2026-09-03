@@ -20,10 +20,17 @@ const MFA_BYPASS_PATHS = [
 	"/_next",
 	"/login",
 	"/register",
+	"/forgot-password",
+	"/reset-password",
 	"/admin/signin",
 	"/superadmin",
+	"/warehouse/signin",
+	"/accounting/signin",
+	"/sales/signin",
 	"/talk-to-sales",
 	"/order-form",
+	"/enp-partner-network",
+	"/join",
 	"/oauth/callback",
 	"/mfa",
 	"/verify-email",
@@ -45,12 +52,19 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/unsupported-browser.html",
 	"/admin",
 	"/superadmin",
+	"/warehouse",
+	"/accounting",
+	"/sales",
 	"/login",
 	"/register",
+	"/forgot-password",
+	"/reset-password",
 	"/mfa",
 	"/verify-email",
 	"/talk-to-sales",
 	"/order-form",
+	"/enp-partner-network",
+	"/join",
 	"/oauth",
 	"/sso",
 	"/onboarding",
@@ -66,6 +80,62 @@ function isMaintenanceBypass(pathname: string): boolean {
 const MAINTENANCE_STATUS_TTL_MS = 15_000
 const MAINTENANCE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 400 : 1500
 let maintenanceStatusCache: { enabled: boolean; at: number } | null = null
+
+const MFA_STATUS_TTL_MS = 15_000
+const MFA_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 800 : 3000
+type MfaStatusCacheEntry = { enabled: boolean; mfaVerified: boolean; at: number }
+const mfaStatusCache = new Map<string, MfaStatusCacheEntry>()
+
+function sessionCookieCacheKey(req: NextRequest): string | null {
+	for (const c of req.cookies.getAll()) {
+		const name = c.name.toLowerCase()
+		if (
+			name.includes("better-auth") ||
+			name.includes("session_token") ||
+			name.includes("session-token")
+		) {
+			return `${name}=${c.value}`
+		}
+	}
+	return null
+}
+
+function isPrefetchRequest(req: NextRequest): boolean {
+	const purpose = req.headers.get("purpose")?.toLowerCase()
+	if (purpose === "prefetch") return true
+	return req.headers.get("next-router-prefetch") === "1"
+}
+
+type EmailMfaStatusBody = { enabled?: boolean; mfaVerified?: boolean }
+
+function shouldRedirectToMfa(status: EmailMfaStatusBody): boolean {
+	return status.enabled === true && status.mfaVerified === false
+}
+
+function readCachedMfaStatus(cacheKey: string | null): MfaStatusCacheEntry | null {
+	if (!cacheKey) return null
+	const cached = mfaStatusCache.get(cacheKey)
+	if (!cached) return null
+	if (Date.now() - cached.at >= MFA_STATUS_TTL_MS) {
+		mfaStatusCache.delete(cacheKey)
+		return null
+	}
+	return cached
+}
+
+function writeCachedMfaStatus(cacheKey: string | null, body: EmailMfaStatusBody): void {
+	if (!cacheKey || body.enabled === undefined || body.mfaVerified === undefined) return
+	mfaStatusCache.set(cacheKey, {
+		enabled: body.enabled,
+		mfaVerified: body.mfaVerified,
+		at: Date.now(),
+	})
+}
+
+/** Test-only: clears in-memory MFA status cache between vitest cases. */
+export function resetMfaStatusCacheForTests(): void {
+	mfaStatusCache.clear()
+}
 
 async function isDbMaintenanceOn(): Promise<boolean> {
 	const now = Date.now()
@@ -98,7 +168,7 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 	for (const c of req.cookies.getAll()) {
 		const name = c.name.toLowerCase()
 		if (name.includes("better-auth")) return true
-		if (name.includes("session_token")) return true
+		if (name.includes("session_token") || name.includes("session-token")) return true
 	}
 	return false
 }
@@ -110,13 +180,31 @@ function redirectToMfa(req: NextRequest): NextResponse {
 	return NextResponse.redirect(next)
 }
 
+async function fetchEmailMfaStatus(
+	req: NextRequest,
+	opts?: { timeoutMs?: number }
+): Promise<EmailMfaStatusBody | null> {
+	const base = nestApiBase()
+	const version = env.NEXT_PUBLIC_API_VERSION.replace(/^\//, "")
+	const url = `${base}/${version}/email/mfa/status`
+	const cookie = req.headers.get("cookie") ?? ""
+	const res = await fetch(url, {
+		headers: cookie ? { cookie } : undefined,
+		cache: "no-store",
+		signal: AbortSignal.timeout(opts?.timeoutMs ?? MFA_FETCH_TIMEOUT_MS),
+	})
+	if (!res.ok) return null
+	return (await res.json()) as EmailMfaStatusBody
+}
+
 /** Maintenance + MFA gates (imports `@/env`). Called only after legacy-Safari short-circuit. */
 export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> {
 	const { pathname } = req.nextUrl
 
 	if (!isMaintenanceBypass(pathname)) {
 		const envOn = env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		const dbOn = env.NODE_ENV === "development" ? false : await isDbMaintenanceOn()
+		const dbOn =
+			env.NODE_ENV === "development" || env.NODE_ENV === "test" ? false : await isDbMaintenanceOn()
 		if (envOn || dbOn) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"
@@ -129,22 +217,27 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 
 	if (!hasLikelyAuthCookie(req)) return NextResponse.next()
 
-	const base = nestApiBase()
-	const version = env.NEXT_PUBLIC_API_VERSION.replace(/^\//, "")
-	const url = `${base}/${version}/email/mfa/status`
+	const cacheKey = sessionCookieCacheKey(req)
+	const cached = readCachedMfaStatus(cacheKey)
+	if (cached && shouldRedirectToMfa(cached)) {
+		return redirectToMfa(req)
+	}
+
+	if (isPrefetchRequest(req) && cached) {
+		return NextResponse.next()
+	}
 
 	try {
-		const cookie = req.headers.get("cookie") ?? ""
-		const res = await fetch(url, {
-			headers: cookie ? { cookie } : undefined,
-			cache: "no-store",
-			signal: AbortSignal.timeout(env.NODE_ENV === "development" ? 800 : 3000),
+		const data = await fetchEmailMfaStatus(req, {
+			timeoutMs: isPrefetchRequest(req) ? 500 : undefined,
 		})
-		if (!res.ok) return redirectToMfa(req)
-		const data = (await res.json()) as { mfaVerified?: boolean } | null
-		if (data?.mfaVerified !== true) return redirectToMfa(req)
+		if (data) {
+			writeCachedMfaStatus(cacheKey, data)
+			if (shouldRedirectToMfa(data)) return redirectToMfa(req)
+		}
 	} catch {
-		return redirectToMfa(req)
+		const stale = readCachedMfaStatus(cacheKey)
+		if (stale && shouldRedirectToMfa(stale)) return redirectToMfa(req)
 	}
 
 	return NextResponse.next()

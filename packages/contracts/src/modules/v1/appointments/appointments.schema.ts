@@ -8,10 +8,15 @@ import {
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	BoundedJsonRecordSchema,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	ExpectedSessionSignerCountSchema,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
+	SessionSignerRolesSchema,
 	TimestampFields,
+	validateSessionSignerRolesForSigningMode,
 } from "../shared/schemas.js"
+import { EdstCountSchema } from "./edst.schema.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -97,6 +102,11 @@ export const AppointmentSchema = z.object({
 	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
 	/** Present when this appointment was paid using saved credit from a cancelled booking. */
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
+	/** Total signers expected in session (ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	),
+	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	...TimestampFields,
 })
 
@@ -127,6 +137,10 @@ export const CreateAppointmentSchema = z.object({
 		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).max(128).optional(),
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+	).optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 })
 
 export const AppointmentIdSchema = z.object({
@@ -140,6 +154,11 @@ export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
 
 export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	status: AppointmentStatusEnum.optional(),
+	/**
+	 * ENP Sessions tab should show REN/video/hybrid appointments only. In-person QuickSign
+	 * IEN appointments are resumed from the dedicated In-Person Session tab.
+	 */
+	excludeInPersonQuicksign: z.coerce.boolean().optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
@@ -160,7 +179,7 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	amountTokens: z.number().int().nonnegative(),
 	/** Same as amountTokens (total cancel-origin segment). */
 	totalAmountTokens: z.number().int().nonnegative(),
-	/** PHP value of cancel-origin tokens at ₱30/token. */
+	/** PHP value of cancel-origin tokens at ₱50/token. */
 	amountPhp: z.number().int().nonnegative(),
 	/** Same as amountPhp. */
 	totalAmountPhp: z.number().int().nonnegative(),
@@ -235,6 +254,11 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByPrincipal: z.boolean().optional(),
 	/** Notarial fee in PHP when set by the ENP. */
 	feePhp: z.number().int().positive().optional(),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.optional(),
+	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
@@ -258,7 +282,8 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		feePhp: z.number().int().positive(),
+		/** Notarization requires > 0; consultation may use 0. */
+		feePhp: z.number().int().nonnegative(),
 	})
 	.strict()
 
@@ -365,7 +390,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** Remaining online amount due after token credit apply (equals totalFeePhp when no credit applied). */
 	amountDuePhp: z.number().int().nonnegative().optional(),
 	/**
-	 * Tokens required to fully cover `amountDuePhp` at ₱30/token (ceil).
+	 * Tokens required to fully cover `amountDuePhp` at ₱50/token (ceil).
 	 * Present on booking-quote status for the tokens-only checkout path.
 	 */
 	tokensRequired: z.number().int().nonnegative().optional(),
@@ -431,12 +456,48 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
-export const BookingQuoteLineItemSchema = z.object({
-	fileObjectId: z.string().min(1),
-	notarizationType: AppointmentNotarizationTypeEnum,
-	feePhp: z.number().int().positive(),
-	enpDocumentTypeId: z.string().min(1).optional(),
-})
+export const BookingQuoteLineItemSchema = z
+	.object({
+		fileObjectId: z.string().min(1),
+		notarizationType: AppointmentNotarizationTypeEnum,
+		feePhp: z.number().int().positive(),
+		enpDocumentTypeId: z.string().min(1).optional(),
+		/** ENP sets per document: live = unsigned, pre_signed = signed. */
+		signingMode: SigningModeEnum.optional(),
+		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+		/** ENP sets the role for each expected session signer. */
+		sessionSignerRoles: SessionSignerRolesSchema.optional(),
+		/** Free-text instrument name when ENP classifies without a catalog entry. */
+		documentType: z.string().min(1).max(255).optional(),
+		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+		edstCount: EdstCountSchema.optional().default(0),
+	})
+	.superRefine((data, ctx) => {
+		const signingMode = data.signingMode ?? "live"
+		const roles = data.sessionSignerRoles
+		if (!roles) return
+
+		const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
+		if (roleError) {
+			ctx.addIssue({
+				code: "custom",
+				message: roleError,
+				path: ["sessionSignerRoles"],
+			})
+		}
+
+		if (
+			data.expectedSessionSignerCount !== undefined &&
+			data.expectedSessionSignerCount !== roles.length
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "expectedSessionSignerCount must match sessionSignerRoles length",
+				path: ["expectedSessionSignerCount"],
+			})
+		}
+	})
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
@@ -647,6 +708,8 @@ export const PendingPrincipalIenQuicksignSchema = z.object({
 	enpName: z.string(),
 	scheduledAt: z.string(),
 	signerRole: z.enum(["principal", "witness"]),
+	/** True after the ENP has sent this signer's IEN document signing link. */
+	signingLinksSent: z.boolean(),
 	/** True when prior signers in the turn order have finished. */
 	canSignNow: z.boolean(),
 	appointmentStatus: AppointmentStatusEnum,

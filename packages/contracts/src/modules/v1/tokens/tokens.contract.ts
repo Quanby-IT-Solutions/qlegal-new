@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract"
 import {
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	GetDocumentReviewTokenEstimateInputSchema,
 	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
 	SessionTokenChargePreviewSchema,
@@ -70,7 +71,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/purchase",
-			summary: "Create AltPayNet checkout to buy tokens (₱30 = 1 token)",
+			summary: "Create AltPayNet checkout to buy tokens (₱50 = 1 token)",
 			tags: ["Tokens"],
 		})
 		.input(CreateTokenPurchaseInputSchema)
@@ -94,5 +95,15 @@ export const tokensContract = {
 			tags: ["Tokens"],
 		})
 		.input(GetSessionTokenChargePreviewInputSchema)
+		.output(SessionTokenChargePreviewSchema),
+
+	getDocumentReviewTokenEstimate: oc
+		.route({
+			method: "GET",
+			path: "/tokens/review-request-estimate/{reviewRequestId}",
+			summary: "Preview ENP session Qredits from a document review request before appointment",
+			tags: ["Tokens"],
+		})
+		.input(GetDocumentReviewTokenEstimateInputSchema)
 		.output(SessionTokenChargePreviewSchema),
 }

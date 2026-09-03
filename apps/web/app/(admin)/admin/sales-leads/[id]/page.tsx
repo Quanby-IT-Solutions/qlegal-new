@@ -3,7 +3,8 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminSalesLeadDetailContent } from "@/features/admin/components/admin-sales-lead-detail-content"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { isSalesOperator } from "@/features/auth/lib/operator-portal-roles"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: "Sales Inquiry",
@@ -14,8 +15,8 @@ export default async function AdminSalesLeadDetailPage({
 }: {
 	params: Promise<{ id: string }>
 }) {
-	const profile = await loadDashboardProfile()
-	if (profile?.role !== "super_admin") {
+	const profile = await loadSessionBootstrap()
+	if (!isSalesOperator(profile?.role)) {
 		return <AdminForbidden />
 	}
 

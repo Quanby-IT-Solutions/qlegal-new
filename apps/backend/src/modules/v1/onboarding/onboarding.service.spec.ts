@@ -11,11 +11,25 @@ jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 }))
 
 jest.mock("./lib/sync-government-id-expiry-from-kyc", () => ({
-	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({ saved: false, expiryYmd: null })),
+	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({
+		saved: false,
+		expiryYmd: null,
+		typeLabel: null,
+		expiryKind: "unknown" as const,
+	})),
 }))
 
 jest.mock("./lib/sync-platform-name-from-kyc", () => ({
 	syncPlatformNameFromKyc: jest.fn(async () => ({ saved: false, displayName: null })),
+}))
+
+jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
+	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: false })),
+}))
+
+jest.mock("@/modules/v1/files/files.service", () => ({
+	__esModule: true,
+	FilesService: class FilesService {},
 }))
 
 jest.mock("./lib/apply-stale-identity-from-hyperverge", () => ({
@@ -42,6 +56,7 @@ jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	auditEvents: {},
+	users: { id: "users.id" },
 	clientProfiles: { userId: "clientProfiles.userId" },
 	enpProfiles: { userId: "enpProfiles.userId" },
 	hypervergeTransactions: { id: "hypervergeTransactions.id", hvTransactionId: "hvTransactionId" },
@@ -67,9 +82,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({
-	expireEnpIdentityIfNeeded: jest.fn(async () => {}),
-	expireClientIdentityIfNeeded: jest.fn(async () => {}),
-	expireIdentityIfGovernmentIdExpired: jest.fn(async () => {}),
+	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
 
 describe("OnboardingService", () => {
@@ -91,6 +104,10 @@ describe("OnboardingService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb = require("@/common/database/database.client").db
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockDb.update.mockReset()
+		mockDb.transaction.mockReset()
 		const tokens = {
 			assertMinimumAvailableTokens: jest.fn(async () => undefined),
 			chargeKycToken: jest.fn(async () => ({ charged: true, availableTokens: 0, tokenDebt: 0 })),
@@ -103,7 +120,8 @@ describe("OnboardingService", () => {
 			integration as never,
 			{} as never,
 			tokens as never,
-			lmsSync as never
+			lmsSync as never,
+			{} as never
 		)
 	})
 
@@ -213,9 +231,68 @@ describe("OnboardingService", () => {
 
 			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
 		})
+
+		it("creates a client profile when none exists so verification can start", async () => {
+			// enp missing, client missing, then users lookup, then created client reload
+			mockDb.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [],
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [],
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [{ id: "u1", name: "Clarence Vega", deletedAt: null }],
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [{ userId: "u1", firstName: "Clarence", lastName: "Vega" }],
+						}),
+					}),
+				})
+
+			const clientInsert = jest.fn(async () => undefined)
+			mockDb.insert.mockReturnValueOnce({ values: clientInsert })
+			hypervergeClient.startAttempt.mockResolvedValueOnce({
+				transactionId: "tid-new",
+				sdkToken: "sdk-token",
+				appId: "app-id",
+				workflowId: "wf-id",
+				sdkVersion: "1.2.3",
+			})
+			mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
+
+			const out = await service.startHypervergeAttempt("u1", "onboarding")
+
+			expect(clientInsert).toHaveBeenCalledWith(
+				expect.objectContaining({
+					userId: "u1",
+					firstName: "Clarence",
+					lastName: "Vega",
+				})
+			)
+			expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "onboarding")
+			expect(out.transactionId).toBe("tid-new")
+			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
+		})
 	})
 
 	describe("syncHypervergeSdkCallback", () => {
+		const flushMicrotasks = () => new Promise<void>(resolve => setTimeout(resolve, 0))
+
 		function mockProfileSelects() {
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -288,6 +365,7 @@ describe("OnboardingService", () => {
 				transactionId: "tid-1",
 				status: "success",
 			})
+			await flushMicrotasks()
 
 			expect(out).toEqual({ ok: true })
 			expect((service as any).tokens.chargeKycToken).toHaveBeenCalledWith({

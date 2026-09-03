@@ -6,11 +6,20 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { createPortal } from "react-dom"
 
+import {
+	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
+	parseQuotedFeePhp,
+	seedQuotedFeePhp,
+} from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { QuoteSigningModeField } from "@/features/document-review/components/quote-signing-mode-field"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -29,6 +38,10 @@ export function EnpSendQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
+	const [edstCount, setEdstCount] = React.useState(EDST_COUNT_DEFAULT)
+	const [feePhp, setFeePhp] = React.useState(() =>
+		seedQuotedFeePhp(ienLiveDemo.quote.feePhp, EDST_COUNT_DEFAULT)
+	)
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -52,8 +65,8 @@ export function EnpSendQuoteDemoDialog() {
 					<div className="space-y-2 pb-1 text-left">
 						<h2 className="text-lg font-medium">Send quote</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							Validate the document and set per-document fees. When the client pays, the visit is
-							confirmed immediately — no timeslot selection.
+							Review each document and send quote for client to review. EDST is non-refundable. Once
+							completed go to Appointments for plotting of signatures.
 						</p>
 					</div>
 
@@ -98,15 +111,10 @@ export function EnpSendQuoteDemoDialog() {
 									</div>
 									<div className="space-y-2">
 										<Label htmlFor="ien-demo-rq-fee">Fee (PHP)</Label>
-										<Input
-											id="ien-demo-rq-fee"
-											readOnly
-											tabIndex={-1}
-											value={String(ienLiveDemo.quote.feePhp)}
-										/>
+										<Input id="ien-demo-rq-fee" readOnly tabIndex={-1} value={String(feePhp)} />
 									</div>
 									<div className="space-y-2 sm:col-span-2">
-										<Label>Notarial service (optional)</Label>
+										<Label>Document type</Label>
 										<Select value="jurat" disabled>
 											<SelectTrigger className="w-full">
 												{ienLiveDemo.quote.notarialServiceLabel}
@@ -118,7 +126,30 @@ export function EnpSendQuoteDemoDialog() {
 											</SelectContent>
 										</Select>
 									</div>
+									<div className="space-y-2 sm:col-span-2">
+										<QuoteSigningModeField
+											idPrefix="ien-demo-rq-signing"
+											value="pre_signed"
+											onChange={() => {}}
+											disabled
+										/>
+									</div>
 								</div>
+								<EdstQuoteAttach
+									editable
+									count={edstCount}
+									documentType={ienLiveDemo.upload.fileName}
+									onCountChange={nextCount => {
+										setFeePhp(current =>
+											adjustQuotedFeePhpForEdstCount(
+												parseQuotedFeePhp(current),
+												edstCount,
+												nextCount
+											)
+										)
+										setEdstCount(nextCount)
+									}}
+								/>
 							</article>
 						</section>
 
@@ -141,7 +172,7 @@ export function EnpSendQuoteDemoDialog() {
 						Total quoted{" "}
 						<span className="text-foreground inline-flex items-baseline gap-1 text-base font-semibold tabular-nums">
 							<span>₱</span>
-							<span>{ienLiveDemo.quote.feePhp.toLocaleString("en-PH")}</span>
+							<span>{feePhp.toLocaleString("en-PH")}</span>
 						</span>
 					</p>
 					<div

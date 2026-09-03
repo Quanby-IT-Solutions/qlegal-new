@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import {
 	notarialActAttestationHeading,
 	type IenAttestationRole,
@@ -9,6 +11,7 @@ import {
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
+import { resolveIenAttestationPromptText } from "@/features/appointments/lib/attestation-template-readiness"
 import {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
@@ -19,12 +22,15 @@ export function IenAttestationPrompt({
 	role,
 	notarizationType = "acknowledgment",
 	attestationText,
+	recordedAcknowledgmentText,
 	documentTitle,
 	acknowledged,
 	onAcknowledgedChange,
 	disabled = false,
 	compact = false,
 	hideDocumentTitle = false,
+	hideHeading = false,
+	unframed = false,
 	layout = "stack",
 	className,
 }: {
@@ -33,6 +39,8 @@ export function IenAttestationPrompt({
 	notarizationType?: NotarialAttestationActType
 	/** When omitted, falls back to generic IEN acknowledgment text for the role. */
 	attestationText?: string
+	/** Snapshot captured when the signer already confirmed. Always wins over live template text. */
+	recordedAcknowledgmentText?: string
 	documentTitle?: string
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
@@ -41,6 +49,10 @@ export function IenAttestationPrompt({
 	compact?: boolean
 	/** Hide document title when it is already shown elsewhere on the page. */
 	hideDocumentTitle?: boolean
+	/** Hide the act heading and instructional hint when the surrounding card already labels the step. */
+	hideHeading?: boolean
+	/** Remove the outer prompt frame when this is already inside a card. */
+	unframed?: boolean
 	/**
 	 * `banner` — short horizontal tile for the signing gate (text + checkbox in one band).
 	 * `stack` — classic vertical prompt.
@@ -50,7 +62,22 @@ export function IenAttestationPrompt({
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
 	const heading = notarialActAttestationHeading({ notarizationType, role })
-	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
+	const liveText = resolveIenAttestationPromptText({
+		recordedAcknowledgmentText,
+		resolvedAttestationText: attestationText,
+		fallbackText: IEN_ATTESTATION_TEXTS[role],
+	})
+	const [frozenText, setFrozenText] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		if (acknowledged) {
+			setFrozenText(current => current ?? liveText)
+			return
+		}
+		setFrozenText(null)
+	}, [acknowledged, liveText])
+
+	const bodyText = frozenText ?? liveText
 	const isBanner = layout === "banner"
 	const hint =
 		notarizationType === "jurat"
@@ -66,28 +93,34 @@ export function IenAttestationPrompt({
 	return (
 		<div
 			className={cn(
-				"rounded-xl border",
-				isBanner
-					? "bg-card border-border space-y-2.5 p-3 shadow-xs"
-					: compact
-						? "bg-muted/30 border-border space-y-2 p-2.5"
-						: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+				unframed
+					? "flex h-full flex-col space-y-3"
+					: [
+							"rounded-xl border",
+							isBanner
+								? "bg-card border-border space-y-2.5 p-3 shadow-xs"
+								: compact
+									? "bg-muted/30 border-border space-y-2 p-2.5"
+									: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+						],
 				className
 			)}
 		>
-			<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
-				<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
-					{heading}
-				</p>
-				{documentTitle && !hideDocumentTitle ? (
-					<p className="text-muted-foreground text-xs">
-						Document: <span className="text-foreground font-medium">{documentTitle}</span>
+			{!hideHeading ? (
+				<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
+					<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
+						{heading}
 					</p>
-				) : null}
-				{!compact && !isBanner ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
-				) : null}
-			</div>
+					{documentTitle && !hideDocumentTitle ? (
+						<p className="text-muted-foreground text-xs">
+							Document: <span className="text-foreground font-medium">{documentTitle}</span>
+						</p>
+					) : null}
+					{!compact && !isBanner ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
+					) : null}
+				</div>
+			) : null}
 
 			<div
 				className={cn(

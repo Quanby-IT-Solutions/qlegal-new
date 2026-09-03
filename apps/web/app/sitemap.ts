@@ -19,6 +19,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
 			changeFrequency: "monthly",
 			priority: 0.8,
 		},
+		{
+			url: `${base}/enp-partner-network`,
+			lastModified,
+			changeFrequency: "monthly",
+			priority: 0.7,
+		},
 		{ url: `${base}/verify`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/verify/document`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{
@@ -27,6 +33,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 			changeFrequency: "monthly",
 			priority: 0.7,
 		},
-		{ url: `${base}/login`, lastModified, changeFrequency: "monthly", priority: 0.4 },
+		{ url: `${base}/privacy-policy`, lastModified, changeFrequency: "yearly", priority: 0.3 },
+		{ url: `${base}/terms-of-use`, lastModified, changeFrequency: "yearly", priority: 0.3 },
 	]
 }

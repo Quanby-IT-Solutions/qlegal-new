@@ -17,14 +17,19 @@ import { emailVerificationContract } from "./email-verification/email-verificati
 import { enbAccessContract } from "./enb-access/enb-access.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
+import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
+import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { v1Example } from "./examples/v1.example.js"
+import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { homeContract } from "./home/home.contract.js"
+import { ienAttestationContract } from "./ien-attestation/ien-attestation.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
+import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
@@ -32,6 +37,7 @@ import { platformModulesContract } from "./platform-modules/platform-modules.con
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
+import { secretaryContract } from "./secretary/secretary.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
@@ -42,6 +48,7 @@ import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
+import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
 
 /**
  * V1 contract router (versioned paths: /v1/*)
@@ -55,7 +62,10 @@ export const v1Contract = oc.prefix("/v1").router(
 		ticket: ticketContract,
 		ticketing: ticketingContract,
 		salesLead: salesLeadContract,
+		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
+		enpPartnerApplication: enpPartnerApplicationContract,
+		onboardingPartners: onboardingPartnersContract,
 		maintenance: maintenanceContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
@@ -66,6 +76,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		payment: paymentsContract,
 		subOrg: subOrgsContract,
 		appointment: appointmentsContract,
+		ienAttestation: ienAttestationContract,
 		session: sessionsContract,
 		quicksign: quicksignContract,
 		registry: registryContract,
@@ -78,7 +89,10 @@ export const v1Contract = oc.prefix("/v1").router(
 		admin: adminContract,
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
+		firmClientInvite: firmClientInviteContract,
+		enterpriseIntake: enterpriseIntakeContract,
 		subOrgTokens: subOrgTokensContract,
+		warehouseTokens: warehouseTokensContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,

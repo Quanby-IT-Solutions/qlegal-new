@@ -1,17 +1,18 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import type {
-	InviteSessionGuestInput,
-	JoinTokenPayload,
-	LobbyCheckResult,
-	NotarialSession,
-	SessionChatMessage,
-	SessionGuestIntendedRole,
-	SessionStatus,
-	SignerAppearanceMode,
+import {
+	sessionUsesVideoMeeting,
+	type InviteSessionGuestInput,
+	type JoinTokenPayload,
+	type LobbyCheckResult,
+	type NotarialSession,
+	type SessionChatMessage,
+	type SessionGuestIntendedRole,
+	type SessionStatus,
+	type SignerAppearanceMode,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -45,6 +46,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -82,11 +84,16 @@ export class SessionsService {
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
 		const [apt] = await db
-			.select()
+			.select({
+				id: appointments.id,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt || apt.status !== "in_session") return
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
 
 		const [existing] = await db
 			.select({ id: sessionRooms.id })
@@ -179,6 +186,9 @@ export class SessionsService {
 		if (apt.status !== "in_session") {
 			return { kind: "wrong_status", status: apt.status }
 		}
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
+			return { kind: "wrong_status", status: apt.status }
+		}
 
 		/** Recover if status flipped to in_session but room insert failed/was skipped. */
 		let sessionRoom = room
@@ -208,6 +218,9 @@ export class SessionsService {
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
+			if (!isLegacyCommissionHearingAppointment) {
+				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId)
+			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
 				const profileKyc = await assertProfileKycVerified(ctx.userId, role)
 				if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }
@@ -345,7 +358,14 @@ export class SessionsService {
 		sessionRoomId: string
 	): Promise<{
 		recordingActive: boolean
-		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		reason:
+			| "started"
+			| "already_active"
+			| "not_configured"
+			| "ended"
+			| "finalized"
+			| "failed"
+			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
 	}> {
@@ -355,7 +375,14 @@ export class SessionsService {
 
 	private async ensureServerRecording(sessionRoomId: string): Promise<{
 		recordingActive: boolean
-		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		reason:
+			| "started"
+			| "already_active"
+			| "not_configured"
+			| "ended"
+			| "finalized"
+			| "failed"
+			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
 	}> {
@@ -379,6 +406,20 @@ export class SessionsService {
 				reason: "ended",
 				message: "This meeting has ended.",
 				recordingStartedAt: room?.recordingStartedAt?.toISOString() ?? null,
+			}
+		}
+
+		const [apt] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, room.appointmentId))
+			.limit(1)
+		if ((apt?.appointmentPurpose ?? "notarization") === "consultation") {
+			return {
+				recordingActive: false,
+				reason: "skipped",
+				message: "Server recording is not used for consultation sessions.",
+				recordingStartedAt: null,
 			}
 		}
 		// One recording per appointment: never start again after finalize.
@@ -683,6 +724,20 @@ export class SessionsService {
 		if (apt.id !== input.appointmentId) {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Guest invites are not available for consultation sessions. Only the ENP and client join this meeting.",
+			})
+		}
+
+		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
+		const slotsUsed = await this.countSessionSignerSlots(apt.id, apt.enpUserId, apt.clientUserId)
+		if (slotsUsed >= signerCap) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This session allows up to ${signerCap} participants (set when you sent the quote). You cannot invite additional signers during the session.`,
+			})
+		}
 
 		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
@@ -812,7 +867,12 @@ export class SessionsService {
 			.select({ room: sessionRooms, apt: appointments })
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
-			.where(or(eq(appointments.clientUserId, ctx.userId), eq(appointments.enpUserId, ctx.userId)))
+			.where(
+				and(
+					or(eq(appointments.clientUserId, ctx.userId), eq(appointments.enpUserId, ctx.userId)),
+					ne(appointments.sessionMode, "in_person")
+				)
+			)
 			.orderBy(desc(sessionRooms.createdAt))
 
 		return this.shapeMany(roomRows.map(r => ({ ...r.room, appointment: r.apt })))
@@ -1042,6 +1102,53 @@ export class SessionsService {
 			.where(eq(sessionRooms.id, sessionRoomId))
 
 		return { token, expiresAt }
+	}
+
+	private async countSessionSignerSlots(
+		appointmentId: string,
+		enpUserId: string,
+		clientUserId: string
+	): Promise<number> {
+		const slots = new Set<string>([enpUserId, clientUserId])
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room?.id) return slots.size
+
+		const guestRows = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+		for (const guest of guestRows) {
+			if (guest.userId && guest.userId !== enpUserId && guest.userId !== clientUserId) {
+				slots.add(guest.userId)
+			}
+		}
+
+		const inviteRows = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+		for (const invite of inviteRows) {
+			if (
+				invite.inviteeUserId &&
+				invite.inviteeUserId !== enpUserId &&
+				invite.inviteeUserId !== clientUserId
+			) {
+				slots.add(invite.inviteeUserId)
+				continue
+			}
+			const email = invite.inviteeEmail?.trim().toLowerCase()
+			if (email) slots.add(`pending:${email}`)
+		}
+
+		return slots.size
 	}
 
 	private async assertEnpActiveSessionRoom(

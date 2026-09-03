@@ -1,41 +1,26 @@
-import { Injectable, ServiceUnavailableException } from "@nestjs/common"
-import { execFile } from "node:child_process"
-import { randomUUID } from "node:crypto"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common"
 
-export type DocumentConversionOptions = {
-	libreOfficeBin: string
-}
+import { convertDocxBufferToPdfWithPdfLib } from "./docx-buffer-to-pdf"
 
+/**
+ * DOCX → PDF for legal templates and enterprise intake.
+ * Uses mammoth + pdf-lib (same approach as browser meeting-document uploads).
+ * No LibreOffice install required on developer machines or in Docker images.
+ */
 @Injectable()
 export class DocumentConversionService {
-	constructor(private readonly options: DocumentConversionOptions) {}
+	private readonly log = new Logger(DocumentConversionService.name)
 
 	async convertDocxToPdf(
 		docxBuffer: Buffer
 	): Promise<{ buffer: Buffer; mimeType: "application/pdf" }> {
-		const directory = await mkdtemp(join(tmpdir(), "qlegal-docx-"))
-		const fileName = randomUUID()
-		const docxPath = join(directory, `${fileName}.docx`)
-		const pdfPath = join(directory, `${fileName}.pdf`)
-
 		try {
-			await writeFile(docxPath, docxBuffer)
-			await new Promise<void>((resolve, reject) => {
-				execFile(
-					this.options.libreOfficeBin,
-					["--headless", "--convert-to", "pdf", "--outdir", directory, docxPath],
-					{ timeout: 30000 },
-					error => (error ? reject(error) : resolve())
-				)
-			})
-			return { buffer: await readFile(pdfPath), mimeType: "application/pdf" }
-		} catch {
+			return await convertDocxBufferToPdfWithPdfLib(docxBuffer)
+		} catch (error) {
+			this.log.warn(
+				`DOCX→PDF conversion failed: ${error instanceof Error ? error.message : String(error)}`
+			)
 			throw new ServiceUnavailableException("PDF export is unavailable")
-		} finally {
-			await rm(directory, { force: true, recursive: true }).catch(() => undefined)
 		}
 	}
 }

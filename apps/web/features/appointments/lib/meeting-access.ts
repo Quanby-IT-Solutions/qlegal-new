@@ -1,5 +1,6 @@
 import {
 	CLIENT_NO_SHOW_CANCEL_REASON,
+	sessionUsesVideoMeeting,
 	type Appointment,
 	type MeetingPaymentStatus,
 } from "@repo/contracts"
@@ -10,8 +11,10 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
 /**
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
+ * Pure in-person IEN appointments never use a LiveKit lobby.
  */
 export function canAccessMeetingLobby(apt: Appointment): boolean {
+	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
 }
 
@@ -40,10 +43,14 @@ export function isClientNoShowCancellation(apt: Appointment): boolean {
 	)
 }
 
-/** True when session fees were paid and no further meeting documents may be uploaded. */
+/** True when session fees were paid and no further meeting documents may be uploaded.
+ * Consultation meetings keep uploads open after payment (mutual mid-session sharing).
+ */
 export function isMeetingDocumentUploadLocked(
-	paymentStatus?: MeetingPaymentStatus | null
+	paymentStatus?: MeetingPaymentStatus | null,
+	options?: { isConsultation?: boolean }
 ): boolean {
+	if (options?.isConsultation) return false
 	if (!paymentStatus?.required) return false
 	return paymentStatus.paid === true && paymentStatus.status === "succeeded"
 }

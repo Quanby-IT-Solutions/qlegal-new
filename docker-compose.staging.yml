@@ -70,12 +70,13 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
-      # Next rewrites + RSC server fetches (must match backend service name on Docker network)
+      # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
       - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
+      - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
       - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
       - ONBOARDING_MANUAL_UNLOCK_PASSWORD=${ONBOARDING_MANUAL_UNLOCK_PASSWORD:-}
     depends_on:
@@ -100,13 +101,15 @@ services:
       - BETTER_AUTH_URL=${BETTER_AUTH_URL}
       - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
       - BETTER_AUTH_COOKIE_DOMAIN=${BETTER_AUTH_COOKIE_DOMAIN}
+      # Staging operator bootstrap — unset in true production
+      - DEV_WAREHOUSE_PASSWORD=${DEV_WAREHOUSE_PASSWORD:-}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
       # QLearn LMS — ENP onboarding certification course handoff
-      # MUST be https://qlearn-core.quanbyit.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
+      # MUST be https://core.qlearns.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
       - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
       - LMS_INTEGRATION_API_KEY=${LMS_INTEGRATION_API_KEY}
       - LMS_INTEGRATION_COURSE_URL=${LMS_INTEGRATION_COURSE_URL}

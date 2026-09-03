@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -29,7 +29,12 @@ function useIenLiveDemo() {
 
 function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
 	return (
-		<div className={cn("rounded-lg border px-3 py-2.5 text-xs leading-relaxed", className)}>
+		<div
+			className={cn(
+				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
+				className
+			)}
+		>
 			{children}
 		</div>
 	)
@@ -116,15 +121,16 @@ export function EnpIenSessionApprovedCard() {
 									</div>
 								</div>
 
-								<div className="flex shrink-0 items-center gap-0.5">
+								<div className="flex shrink-0 items-center gap-1">
 									<Button
 										type="button"
-										size="icon-sm"
-										variant="ghost"
+										size="sm"
+										variant="outline"
+										className="h-7 px-2.5 text-xs"
 										tabIndex={-1}
-										aria-label="View"
+										aria-label="Review"
 									>
-										<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+										Review
 									</Button>
 
 									<Button

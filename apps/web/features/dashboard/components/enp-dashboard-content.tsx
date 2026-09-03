@@ -58,7 +58,6 @@ import {
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
-import { IdentityVerificationBanner } from "@/features/dashboard/components/identity-verification-banner"
 // import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
@@ -499,8 +498,6 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
-			<IdentityVerificationBanner profile={profile} />
-
 			<ClientTokenBalanceBanner role={profile.role} />
 
 			{profile.commissionApplicationsModuleEnabled && latestCommissionHearing?.scheduledAt ? (
@@ -584,7 +581,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<div className="grid gap-4 xl:grid-cols-3">
 					<VizBentoTile
 						fillHeight
-						label={lmsEnabled ? "Your QLearn Certificate" : "Your Certificate"}
+						label={lmsEnabled ? "Your QLegal ENP Certificate" : "Your Certificate"}
 						icon={LicenseFreeIcons}
 						className="min-h-[360px]"
 					>
@@ -667,7 +664,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 												rel="noopener noreferrer"
 												className={buttonVariants({ variant: "outline", size: "sm" })}
 											>
-												QLearn
+												QLegal ENP Course
 											</Link>
 										) : null}
 										{lmsEnabled ? (
@@ -769,10 +766,10 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 								description={pendingLabel}
 							/>
 							<NotarizationServiceRow
-								href="/quicksign"
+								href="/ien-session"
 								icon={SignatureFreeIcons}
-								title="QuickSign"
-								description="Upload and send for signing in minutes."
+								title="IEN Session"
+								description="Resume in-person electronic notarization sessions."
 							/>
 							<NotarizationServiceRow
 								href={verifyDocumentPageHref({}) as Route}

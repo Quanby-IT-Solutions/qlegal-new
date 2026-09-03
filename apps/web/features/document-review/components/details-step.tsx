@@ -2,7 +2,6 @@
 
 import * as React from "react"
 
-import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -24,8 +23,6 @@ import {
 } from "../lib/constants"
 
 export interface DetailsFormValue {
-	instrumentSelected: string
-	instrumentCustomTitle: string
 	note: string
 	notarizationType: WizardNotarizationType | ""
 	sessionMode: WizardSessionMode
@@ -58,32 +55,23 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 
 	return (
 		<div className="space-y-5">
-			<div className="grid gap-4 sm:grid-cols-2">
-				<DocumentInstrumentSelect
-					id="dr-instrument"
-					selected={value.instrumentSelected}
-					customTitle={value.instrumentCustomTitle}
-					onSelectedChange={v => patch({ instrumentSelected: v })}
-					onCustomTitleChange={v => patch({ instrumentCustomTitle: v })}
-				/>
-				<div className="space-y-1.5">
-					<Label htmlFor="dr-mode">Preferred Session Mode</Label>
-					<Select
-						value={value.sessionMode}
-						onValueChange={v => patch({ sessionMode: v as WizardSessionMode })}
-					>
-						<SelectTrigger id="dr-mode" className="w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{SESSION_MODE_OPTIONS.map(m => (
-								<SelectItem key={m.value} value={m.value}>
-									{m.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
+			<div className="space-y-1.5">
+				<Label htmlFor="dr-mode">Preferred Session Mode</Label>
+				<Select
+					value={value.sessionMode}
+					onValueChange={v => patch({ sessionMode: v as WizardSessionMode })}
+				>
+					<SelectTrigger id="dr-mode" className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{SESSION_MODE_OPTIONS.map(m => (
+							<SelectItem key={m.value} value={m.value}>
+								{m.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
 			</div>
 
 			<div className="space-y-1.5">

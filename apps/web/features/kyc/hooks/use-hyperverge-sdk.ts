@@ -9,11 +9,14 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import { pollProfileAfterKycSuccess } from "@/features/kyc/lib/profile-government-id-details-pending"
 import {
 	useDismissIdentityExpiryNoticeMutation,
 	useStartHypervergeAttemptMutation,
@@ -38,6 +41,7 @@ declare global {
 }
 
 export interface UseHyperVergeSdkOptions {
+	initialProfile?: UserProfile | null
 	/** `onboarding` = full KYC; `liveness` = selfie-only (session lobby). Default onboarding. */
 	workflow?: HypervergeWorkflowKind
 	/** When true, clears post-expiry notice before launching (quanby profile / dialog parity). Default true. */
@@ -72,13 +76,20 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		onCompleteRef.current = options.onComplete
 	}, [options.onComplete])
 
-	const profileQ = useAuthProfileMeQuery()
+	const profileQ = useAuthProfileMeQuery(options.initialProfile)
 	const startMut = useStartHypervergeAttemptMutation()
 	const syncMut = useSyncHypervergeSdkCallbackMutation()
 	const dismissMut = useDismissIdentityExpiryNoticeMutation()
 	const [status, setStatus] = useState<"idle" | "loading" | "launching" | "done">("idle")
 	const [error, setError] = useState<string | null>(null)
 	const busyRef = useRef(false)
+
+	useEffect(() => {
+		const profile = profileQ.data as UserProfile | undefined
+		if (profile?.identityStatus === "verified") {
+			setError(null)
+		}
+	}, [profileQ.data])
 
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
@@ -106,12 +117,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		const renewalPending =
-			workflow === "onboarding" &&
-			profile.identityStatus === "unverified" &&
-			profile.identityLastExpiredAt !== null &&
-			profile.identityLastExpiredAt !== undefined &&
-			String(profile.identityLastExpiredAt).length > 0
+		const renewalPending = workflow === "onboarding" && isIdentityRenewalPending(profile)
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(
@@ -142,7 +148,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			}) => Promise<StartHypervergeAttemptResponse>
 			attempt = await startMutate({ workflow })
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Could not start verification"
+			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false
@@ -196,38 +202,37 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 
 		try {
-			await HyperKYCModule.launch(config, (result: { status: string }) => {
-				const raw = (result?.status ?? "").trim()
-				const previousDisplayName =
-					[
-						profile.firstName?.trim() ?? "",
-						profile.middleName?.trim() ?? "",
-						profile.lastName?.trim() ?? "",
-					]
-						.filter(Boolean)
-						.join(" ") ||
-					profile.name?.trim() ||
-					""
+			const previousDisplayName =
+				[
+					profile.firstName?.trim() ?? "",
+					profile.middleName?.trim() ?? "",
+					profile.lastName?.trim() ?? "",
+				]
+					.filter(Boolean)
+					.join(" ") ||
+				profile.name?.trim() ||
+				""
 
-				void (
-					syncMut.mutateAsync as unknown as (input: {
-						transactionId: string
-						status: string
-					}) => Promise<unknown>
-				)({
-					transactionId: attempt.transactionId,
-					status: raw || "unknown",
-				})
-					.then(async () => {
-						const s = raw.toLowerCase().replace(/\s+/g, "_")
-						if (s === "auto_approved" || s === "approved" || s === "success") {
-							toast.success(
-								"Verification recorded — your status will update when processing completes."
-							)
-							if (workflow === "onboarding") {
-								try {
-									const refreshed = await profileQ.refetch()
-									const next = refreshed.data as UserProfile | undefined
+			const finishedStatus = await new Promise<string>((resolve, reject) => {
+				void HyperKYCModule.launch(config, (result: { status: string }) => {
+					const raw = (result?.status ?? "").trim()
+					void (
+						syncMut.mutateAsync as unknown as (input: {
+							transactionId: string
+							status: string
+						}) => Promise<unknown>
+					)({
+						transactionId: attempt.transactionId,
+						status: raw || "unknown",
+					})
+						.then(async () => {
+							const s = raw.toLowerCase().replace(/\s+/g, "_")
+							if (s === "auto_approved" || s === "approved" || s === "success") {
+								toast.success("Identity verification completed.")
+								setError(null)
+								if (workflow === "onboarding") {
+									// Refetch until verified and government ID OCR fields are synced (~22s max).
+									const next = await pollProfileAfterKycSuccess(() => profileQ.refetch())
 									const nextDisplayName = next
 										? [
 												next.firstName?.trim() ?? "",
@@ -247,32 +252,46 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 									) {
 										toast.success("Your name was updated from your verified ID.")
 									}
-								} catch {
-									// Profile refetch is best-effort; verification already succeeded.
 								}
+							} else if (s === "auto_declined" || s === "declined") {
+								toast.error("Verification was declined. You can try again with clearer documents.")
+							} else if (s === "needs_review" || s === "manual_review") {
+								toast.message("Verification is under review.")
+							} else if (s === "user_cancelled" || s === "user_canceled") {
+								toast.message("Verification cancelled.")
+							} else if (s === "error") {
+								toast.error("Something went wrong during verification.")
 							}
-						} else if (s === "auto_declined" || s === "declined") {
-							toast.error("Verification was declined. You can try again with clearer documents.")
-						} else if (s === "needs_review" || s === "manual_review") {
-							toast.message("Verification is under review.")
-						} else if (s === "user_cancelled" || s === "user_canceled") {
-							toast.message("Verification cancelled.")
-						} else if (s === "error") {
-							toast.error("Something went wrong during verification.")
-						}
-						onCompleteRef.current?.(s)
-					})
-					.catch(() => {
-						toast.error("Could not save verification result. Check your connection and try again.")
-						onCompleteRef.current?.("error")
-					})
-					.finally(() => {
-						busyRef.current = false
-						setStatus("done")
-					})
+							resolve(s)
+						})
+						.catch(async err => {
+							const next = await pollProfileAfterKycSuccess(() => profileQ.refetch(), {
+								maxAttempts: 8,
+								intervalMs: 500,
+							})
+							if (next?.identityStatus === "verified") {
+								toast.success("Identity verification completed.")
+								setError(null)
+								resolve(raw.toLowerCase().replace(/\s+/g, "_"))
+								return
+							}
+							const msg = getOrpcMutationErrorMessage(
+								err,
+								"Could not save verification result. Check your connection and try again."
+							)
+							toast.error(msg)
+							reject(new Error(msg))
+						})
+				}).catch((err: unknown) => {
+					reject(err instanceof Error ? err : new Error("Verification failed to open"))
+				})
 			})
+
+			onCompleteRef.current?.(finishedStatus)
+			busyRef.current = false
+			setStatus("done")
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Verification failed to open"
+			const msg = getOrpcMutationErrorMessage(e, "Verification failed to open")
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false

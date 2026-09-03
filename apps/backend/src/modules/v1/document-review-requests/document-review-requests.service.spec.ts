@@ -10,4 +10,12 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(guardedPruneCalls).toHaveLength(3)
 	})
+
+	it("requires attestation templates before approving a review for QuickSign", () => {
+		const approveForQuicksign = source.slice(source.indexOf("private async approveForQuicksign"))
+		expect(approveForQuicksign).toContain("assertSelectedTemplatesReady")
+		expect(approveForQuicksign.indexOf("assertSelectedTemplatesReady")).toBeLessThan(
+			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
+		)
+	})
 })

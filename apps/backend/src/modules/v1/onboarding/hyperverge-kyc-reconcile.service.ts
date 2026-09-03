@@ -1,15 +1,17 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
 const BATCH_SIZE = 25
 const STARTED_MIN_AGE_MS = 15 * 60_000
@@ -24,13 +26,20 @@ export type HypervergeKycReconcileResult = {
 	failed: number
 }
 
+export type HypervergeKycArtifactReconcileResult = {
+	scanned: number
+	synced: number
+	failed: number
+}
+
 @Injectable()
 export class HypervergeKycReconcileService {
 	private readonly log = new Logger(HypervergeKycReconcileService.name)
 
 	constructor(
 		private readonly kycLogs: HypervergeKycLogsService,
-		private readonly webhook: HypervergeWebhookService
+		private readonly webhook: HypervergeWebhookService,
+		private readonly files: FilesService
 	) {}
 
 	async reconcileStuckTransactions(now = new Date()): Promise<HypervergeKycReconcileResult> {
@@ -106,6 +115,45 @@ export class HypervergeKycReconcileService {
 			this.log.log(JSON.stringify({ event: "hyperverge_kyc_reconcile", ...result }))
 		}
 
+		const artifactResult = await this.reconcileMissingKycArtifacts(now)
+		if (artifactResult.synced > 0 || artifactResult.failed > 0) {
+			this.log.log(
+				JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult })
+			)
+		}
+
+		return result
+	}
+
+	async reconcileMissingKycArtifacts(
+		_now = new Date()
+	): Promise<HypervergeKycArtifactReconcileResult> {
+		const rows = await this.selectSuccessMissingArtifacts(BATCH_SIZE)
+		const result: HypervergeKycArtifactReconcileResult = {
+			scanned: rows.length,
+			synced: 0,
+			failed: 0,
+		}
+
+		for (const txn of rows) {
+			const transactionId = txn.hvTransactionId?.trim()
+			if (!transactionId) continue
+			if (workflowKindFromTxnRaw(txn.rawResponseJson) === "liveness") continue
+
+			try {
+				const out = await syncKycArtifactsFromHyperverge(
+					{ kycLogs: this.kycLogs, files: this.files },
+					{ txnId: txn.id, userId: txn.userId, hvTransactionId: transactionId }
+				)
+				if (out.synced) result.synced += 1
+			} catch (error) {
+				result.failed += 1
+				this.log.warn(
+					`KYC artifact reconcile failed for ${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		}
+
 		return result
 	}
 
@@ -166,6 +214,9 @@ export class HypervergeKycReconcileService {
 				webhookReceivedAt: hypervergeTransactions.webhookReceivedAt,
 				selfieFileId: hypervergeTransactions.selfieFileId,
 				idImageFileId: hypervergeTransactions.idImageFileId,
+				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
+				ocrJson: hypervergeTransactions.ocrJson,
+				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,
@@ -185,6 +236,24 @@ export class HypervergeKycReconcileService {
 				)
 			)
 			.orderBy(desc(hypervergeTransactions.updatedAt))
+			.limit(limit)
+	}
+
+	private selectSuccessMissingArtifacts(limit: number): Promise<HypervergeTxn[]> {
+		if (limit <= 0) return Promise.resolve([])
+		return db
+			.select()
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					isNull(hypervergeTransactions.deletedAt),
+					isNotNull(hypervergeTransactions.hvTransactionId),
+					eq(hypervergeTransactions.status, "success"),
+					or(isNull(hypervergeTransactions.idImageFileId), isNull(hypervergeTransactions.ocrJson)),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') = ''`
+				)
+			)
+			.orderBy(asc(hypervergeTransactions.updatedAt))
 			.limit(limit)
 	}
 

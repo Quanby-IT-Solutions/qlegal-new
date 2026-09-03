@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -46,7 +48,7 @@ export function AuthEmailCredentialsForm({
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
 	const inputClassName =
-		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
+		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#0a1a3d] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-[#5b8dff]/50"
 	const labelClassName = "dark:text-white/85"
 
 	const loginMutation = useLoginMutation({ postAuthRedirectPath })
@@ -59,7 +61,10 @@ export function AuthEmailCredentialsForm({
 
 	const form = useForm({
 		defaultValues: {
-			name: "",
+			firstName: "",
+			middleName: "",
+			lastName: "",
+			suffix: "",
 			email: "",
 			password: "",
 		},
@@ -74,7 +79,10 @@ export function AuthEmailCredentialsForm({
 		onSubmit: async ({ value }) => {
 			if (isRegister) {
 				await registerMutation.mutateAsync({
-					name: value.name,
+					firstName: value.firstName,
+					middleName: value.middleName,
+					lastName: value.lastName,
+					suffix: value.suffix,
 					email: value.email,
 					password: value.password,
 				})
@@ -96,35 +104,119 @@ export function AuthEmailCredentialsForm({
 			<AuthFormError error={error} isError={isError} />
 			<FieldGroup className="gap-2.5">
 				{isRegister ? (
-					<div className="grid gap-2.5 sm:grid-cols-2">
-						<form.Field
-							name="name"
-							children={field => {
-								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-								return (
-									<Field data-invalid={isInvalid}>
-										<FieldLabel htmlFor="auth-name" className={labelClassName}>
-											Full name
-										</FieldLabel>
-										<Input
-											id="auth-name"
-											name={field.name}
-											type="text"
-											value={field.state.value}
-											onBlur={field.handleBlur}
-											onChange={e => field.handleChange(e.target.value)}
-											aria-invalid={isInvalid}
-											autoComplete="name"
-											placeholder="Juan Dela Cruz"
-											required
-											disabled={busy}
-											className={inputClassName}
-										/>
-										{isInvalid && <FieldError errors={field.state.meta.errors} />}
-									</Field>
-								)
-							}}
-						/>
+					<>
+						<div className="grid gap-2.5 sm:grid-cols-2">
+							<form.Field
+								name="firstName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-first-name" className={labelClassName}>
+												First name
+											</FieldLabel>
+											<Input
+												id="auth-first-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="given-name"
+												placeholder="Juan"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="lastName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-last-name" className={labelClassName}>
+												Last name
+											</FieldLabel>
+											<Input
+												id="auth-last-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="family-name"
+												placeholder="Dela Cruz"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="middleName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-middle-name" className={labelClassName}>
+												Middle name <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-middle-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="additional-name"
+												placeholder="Santos"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="suffix"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-suffix" className={labelClassName}>
+												Suffix <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-suffix"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="honorific-suffix"
+												placeholder="Jr., III"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+						</div>
 						<form.Field
 							name="email"
 							children={field => {
@@ -153,7 +245,7 @@ export function AuthEmailCredentialsForm({
 								)
 							}}
 						/>
-					</div>
+					</>
 				) : (
 					<form.Field
 						name="email"
@@ -191,9 +283,19 @@ export function AuthEmailCredentialsForm({
 						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 						return (
 							<Field data-invalid={isInvalid}>
-								<FieldLabel htmlFor="auth-password" className={labelClassName}>
-									Password
-								</FieldLabel>
+								<div className="flex items-center justify-between gap-2">
+									<FieldLabel htmlFor="auth-password" className={labelClassName}>
+										Password
+									</FieldLabel>
+									{isRegister ? null : (
+										<Link
+											href={"/forgot-password" as Route}
+											className="text-primary text-xs font-medium hover:underline dark:text-violet-200"
+										>
+											Forgot password?
+										</Link>
+									)}
+								</div>
 								<PasswordInput
 									id="auth-password"
 									name={field.name}
@@ -220,6 +322,7 @@ export function AuthEmailCredentialsForm({
 						onConsentChange={setHasConsented}
 						disabled={busy}
 						actionLabel="Create account"
+						variant="inline"
 					/>
 				) : null}
 
@@ -228,7 +331,7 @@ export function AuthEmailCredentialsForm({
 						type="button"
 						variant="outline"
 						data-testid="continue-with-google"
-						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#3d2f55] dark:text-white dark:hover:bg-[#463560]"
+						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
 						disabled={busy || !hasConsented}
 						onClick={onGoogleSignIn}
 					>

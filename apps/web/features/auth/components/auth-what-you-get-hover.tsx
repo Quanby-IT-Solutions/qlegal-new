@@ -7,7 +7,7 @@ import { cn } from "@/core/lib/utils"
 const FEATURES = [
 	{ id: "notarization", label: "Supreme Court compliant notarization" },
 	{ id: "kyc", label: "Secure sign-in with identity verification" },
-	{ id: "sessions", label: "QuickSign or live remote notary sessions" },
+	{ id: "sessions", label: "IEN or live remote notary sessions" },
 	{ id: "dashboard", label: "One dashboard for appointments and registry" },
 ] as const
 

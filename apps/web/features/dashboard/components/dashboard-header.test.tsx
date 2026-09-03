@@ -26,7 +26,17 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: vi.fn(),
+	}),
+}))
+
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -41,6 +51,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
 		ibpDate: null,
@@ -55,6 +67,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -77,7 +90,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 
@@ -88,17 +102,17 @@ describe("DashboardHeader", () => {
 		expect(screen.getByRole("heading", { name: "Welcome back, Maya" })).toBeInTheDocument()
 
 		const actions = screen.getByLabelText("Dashboard quick actions")
-		const buttons = within(actions).getAllByRole("button")
 
-		expect(buttons.map(button => button.textContent)).toEqual(["Take a Tour"])
+		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+		expect(within(actions).queryByText("Apply as ENP")).not.toBeInTheDocument()
 	})
 
 	it("keeps the ENP application action in the mobile client action group", () => {
 		render(<DashboardHeader initialProfile={profile()} />)
 
 		const actions = screen.getByLabelText("Dashboard mobile quick actions")
-		const buttons = within(actions).getAllByRole("button")
 
-		expect(buttons.map(button => button.textContent)).toEqual(["Apply as ENP", "Take a Tour"])
+		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
+		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
 	})
 })

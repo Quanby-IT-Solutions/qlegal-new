@@ -18,7 +18,6 @@ import {
 	useMaintenanceNoticesQuery,
 } from "@/features/dashboard/api/dashboard.hooks"
 import { ClientActivityBento } from "@/features/dashboard/components/client-dashboard-bento"
-import { IdentityVerificationBanner } from "@/features/dashboard/components/identity-verification-banner"
 
 const EnpDashboard = dynamic(
 	() =>
@@ -72,8 +71,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-
-			<IdentityVerificationBanner profile={profile} />
 
 			<ClientActivityBento
 				profile={profile}
@@ -170,6 +167,21 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	if (isAdminRole(profile.role)) {
 		if (typeof window !== "undefined") window.location.replace("/admin")
+		return null
+	}
+
+	if (profile.role === "warehouse") {
+		if (typeof window !== "undefined") window.location.replace("/warehouse")
+		return null
+	}
+
+	if (profile.role === "accounting") {
+		if (typeof window !== "undefined") window.location.replace("/accounting")
+		return null
+	}
+
+	if (profile.role === "sales") {
+		if (typeof window !== "undefined") window.location.replace("/sales")
 		return null
 	}
 

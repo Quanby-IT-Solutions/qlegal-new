@@ -1,10 +1,4 @@
-function plotLinkHasSessionToken(url: URL): boolean {
-	return (
-		url.searchParams.has("token") ||
-		url.searchParams.has("api_token") ||
-		url.searchParams.has("apiToken")
-	)
-}
+import { isDocusignEmbeddedReturnPath } from "./docusign-return-path"
 
 function isDoconchainShortPlotLink(link: string): boolean {
 	try {
@@ -14,7 +8,6 @@ function isDoconchainShortPlotLink(link: string): boolean {
 	}
 }
 
-/** DocuSign embedded sender/recipient views — do not apply DocOnChain workspace params. */
 function isDocusignEmbeddedViewUrl(link: string): boolean {
 	try {
 		const host = new URL(link.trim()).hostname.toLowerCase()
@@ -26,52 +19,16 @@ function isDocusignEmbeddedViewUrl(link: string): boolean {
 		) {
 			return true
 		}
-		// Same-origin return page used after DocuSign Send / Finish.
-		const path = new URL(link.trim()).pathname
-		return path.includes("/quicksign/docusign-return")
+		return isDocusignEmbeddedReturnPath(link)
 	} catch {
-		return false
-	}
-}
-
-/** Mirrors backend normalize — adds API plot workspace params DocOnChain sometimes omits. */
-function normalizeDoconchainPlotLink(link: string): string {
-	const url = new URL(link.trim())
-	const looksLikePlotLink =
-		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
-		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
-		plotLinkHasSessionToken(url)
-
-	if (!looksLikePlotLink) return url.toString()
-
-	if (!url.searchParams.has("page")) {
-		url.searchParams.set("page", "1")
-	}
-	url.searchParams.set("api", "true")
-	url.searchParams.set("user_type", "ENTERPRISE_API")
-	url.searchParams.set("rm", "true")
-	return url.toString()
-}
-
-function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
-	if (isDoconchainShortPlotLink(link)) return true
-
-	try {
-		const url = new URL(link.trim())
-		if (url.searchParams.get("api") !== "true") return false
-		if (url.searchParams.get("user_type") !== "ENTERPRISE_API") return false
-		if (url.searchParams.get("rm") !== "true") return false
-		if (!plotLinkHasSessionToken(url)) return false
-		if (url.searchParams.get("signer_role")?.trim().toLowerCase() === "viewer") return false
-		return true
-	} catch {
-		return false
+		return isDocusignEmbeddedReturnPath(link)
 	}
 }
 
 /**
- * Normalize/validate a plot link before opening in a new tab.
- * DocuSign embedded sender views pass through; DocOnChain links keep workspace param checks.
+ * Open the plot URL from POST …/projects/:uuid/link?user_type=ENTERPRISE_API.
+ * Short `link.doconchain.com/…` URLs must be opened in the browser so DocOnChain can redirect
+ * to the ENTERPRISE_API plot workspace (`user_type=ENTERPRISE_API&api=true` on sb-app).
  */
 export function ensureDoconchainPlotLinkForOpen(link: string): string {
 	const trimmed = link.trim()
@@ -79,16 +36,13 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 		throw new Error("Plot link is empty")
 	}
 
-	if (isDocusignEmbeddedViewUrl(trimmed) || isDoconchainShortPlotLink(trimmed)) {
+	if (isDocusignEmbeddedViewUrl(trimmed)) {
 		return trimmed
 	}
 
-	const normalized = normalizeDoconchainPlotLink(trimmed)
-	if (!isDoconchainPlotWorkspaceUrlReady(normalized)) {
-		throw new Error(
-			"DocOnChain plot link is missing API workspace parameters. Try Plot Signature Fields again."
-		)
+	if (!/^https?:\/\//i.test(trimmed)) {
+		throw new Error("Plot link is not a URL")
 	}
 
-	return normalized
+	return trimmed
 }

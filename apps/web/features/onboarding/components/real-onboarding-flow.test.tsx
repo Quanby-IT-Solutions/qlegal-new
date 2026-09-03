@@ -27,6 +27,10 @@ vi.mock("@/features/onboarding/components/enp-cert-exam-step", () => ({
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn(),
+	}),
 	useCancelEnpOnboardingMutation: () => ({
 		isPending: false,
 		mutateAsync: vi.fn(),
@@ -37,7 +41,19 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/enp-onboarding/api/enp-onboarding-sub-orgs.hooks", () => ({
+	useEnpOnboardingSubOrgsQuery: () => ({
+		isPending: false,
+		isError: false,
+		data: {
+			items: [{ id: "suborg_quanby", name: "Quanby Legal" }],
+		},
+	}),
+}))
+
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -52,6 +68,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: true,
 		ibpDate: null,
@@ -66,6 +84,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
@@ -88,7 +107,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 
@@ -137,10 +157,22 @@ describe("RealOnboardingFlow", () => {
 
 		expect(screen.getByText("Identity verification required")).toBeInTheDocument()
 		expect(
-			screen.getByText(/verify your identity on your profile before you can apply as an enp/i)
+			screen.getByText(/we need to verify your identity before you can apply as an enp/i)
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
+	})
+
+	it("shows the partner group card only on the first ENP step", async () => {
+		const { unmount } = await renderFlow(profile())
+
+		expect(screen.getAllByText("Partner group")).not.toHaveLength(0)
+
+		unmount()
+		await renderFlow(profile({ onboardingStep: "certification_course" }))
+
+		expect(screen.queryByText("Partner group")).not.toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Certification course" })).toBeInTheDocument()
 	})
 
 	it("blocks practice profile save when phone does not have nine local digits", async () => {

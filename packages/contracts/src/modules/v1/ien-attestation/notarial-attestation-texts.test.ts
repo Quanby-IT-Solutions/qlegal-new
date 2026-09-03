@@ -73,7 +73,7 @@ describe("notarialActAttestationHeading", () => {
 })
 
 describe("enbSignatureAckTextFor", () => {
-	it("returns the book-entry confirmation independent of act attestation text", () => {
+	it("returns the book-entry confirmation independent of act attestation template", () => {
 		expect(
 			enbSignatureAckTextFor({
 				notarizationType: "jurat",

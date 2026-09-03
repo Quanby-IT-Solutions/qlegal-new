@@ -9,6 +9,8 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { cn } from "@/core/lib/utils"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import { QuoteLineSessionDetails } from "@/features/document-review/components/quote-line-session-details"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isPrincipalDemoActive,
@@ -78,14 +80,24 @@ export function PrincipalReviewQuoteDemoDialog() {
 						</div>
 
 						<ul className="space-y-2">
-							<li className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm">
-								<div className="min-w-0">
-									<p className="truncate font-medium">{ienLiveDemo.upload.fileName}</p>
-									<p className="text-muted-foreground text-xs">
-										{ienLiveDemo.quote.notarialActLabel}
-									</p>
+							<li className="space-y-3 rounded-lg border p-3 text-sm">
+								<div className="flex items-start justify-between gap-3">
+									<div className="min-w-0 space-y-2">
+										<div>
+											<p className="truncate font-medium">{ienLiveDemo.upload.fileName}</p>
+											<p className="text-muted-foreground text-xs">
+												{ienLiveDemo.quote.notarialActLabel}
+											</p>
+										</div>
+										<QuoteLineSessionDetails
+											documentType={ienLiveDemo.upload.title}
+											signingMode="live"
+											expectedSessionSignerCount={2}
+										/>
+									</div>
+									<p className="shrink-0 font-medium">₱{quoteTotalPhp.toLocaleString("en-PH")}</p>
 								</div>
-								<p className="shrink-0 font-medium">₱{quoteTotalPhp.toLocaleString("en-PH")}</p>
+								<EdstQuoteAttach count={1} documentType={ienLiveDemo.upload.title} />
 							</li>
 						</ul>
 

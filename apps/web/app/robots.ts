@@ -15,6 +15,7 @@ const PRIVATE_PATHS = [
 	"/recordings",
 	"/signed",
 	"/appointments",
+	"/ien-session",
 	"/quicksign",
 	"/enb-access",
 	"/tokens",

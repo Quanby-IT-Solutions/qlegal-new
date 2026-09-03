@@ -1,0 +1,164 @@
+"use client"
+
+import * as React from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { toast } from "sonner"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useCreateDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+
+import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
+import {
+	clearLandingPendingUploadDraft,
+	hasLandingPendingUploadDraft,
+	loadLandingPendingUploadDraftFiles,
+	readLandingPendingUploadDraftMeta,
+} from "../lib/landing-pending-upload-draft"
+
+function mutationErrorMessage(error: unknown): string {
+	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
+	const maybeMessage = (error as { message?: unknown }).message
+	if (typeof maybeMessage === "string" && maybeMessage.trim()) return maybeMessage
+	const shape = error as { data?: { message?: unknown } }
+	if (typeof shape.data?.message === "string" && shape.data.message.trim())
+		return shape.data.message
+	return "Could not submit your upload. Try again."
+}
+
+export function LandingUploadResumeHandler() {
+	const router = useRouter()
+	const pathname = usePathname()
+	const searchParams = useSearchParams()
+	const profileQ = useAuthProfileMeQuery()
+	const createMutation = useCreateDocumentReviewRequestMutation()
+	const [kycDialogOpen, setKycDialogOpen] = React.useState(false)
+	const resumeAttemptedRef = React.useRef(false)
+
+	const shouldResume =
+		searchParams.get("resumeLandingUpload") === "1" || hasLandingPendingUploadDraft()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+
+	const clearResumeQuery = React.useCallback(() => {
+		const params = new URLSearchParams(searchParams.toString())
+		params.delete("resumeLandingUpload")
+		const qs = params.toString()
+		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}, [pathname, router, searchParams])
+
+	const submitPendingDraft = React.useCallback(async () => {
+		const meta = readLandingPendingUploadDraftMeta()
+		if (!meta) {
+			clearResumeQuery()
+			return
+		}
+
+		const files = await loadLandingPendingUploadDraftFiles(meta)
+		const isConsultation = meta.appointmentPurpose === "consultation"
+		if (files.length === 0 && !isConsultation) {
+			await clearLandingPendingUploadDraft()
+			clearResumeQuery()
+			toast.error("Your saved upload could not be found. Please upload your documents again.")
+			return
+		}
+
+		const uploadedDocs = []
+		for (const file of files) {
+			const pdfFile = new File([file.blob], file.displayName, {
+				type: file.mimeType || "application/pdf",
+				lastModified: Date.now(),
+			})
+			const { fileObjectId } = await uploadOpenDocumentFile({ file: pdfFile })
+			uploadedDocs.push({
+				fileObjectId,
+				displayName: file.displayName,
+				sizeBytes: file.sizeBytes,
+				mimeType: file.mimeType,
+			})
+		}
+
+		const title = resolveUploadRequestTitle(uploadedDocs, {
+			appointmentPurpose: meta.appointmentPurpose,
+		})
+		await createMutation.mutateAsync({
+			title,
+			note: meta.note,
+			sessionMode: meta.sessionMode,
+			signingMode: "live",
+			appointmentPurpose: meta.appointmentPurpose,
+			documentTypeIds: [],
+			documents: uploadedDocs.map(doc => ({
+				fileObjectId: doc.fileObjectId,
+				displayName: doc.displayName,
+			})),
+			proposedSlots: [],
+		})
+
+		await clearLandingPendingUploadDraft()
+		clearResumeQuery()
+		toast.success(
+			meta.appointmentPurpose === "consultation"
+				? uploadedDocs.length > 0
+					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+					: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
+				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+		)
+	}, [clearResumeQuery, createMutation])
+
+	React.useEffect(() => {
+		if (!shouldResume || resumeAttemptedRef.current) return
+		if (profileQ.isLoading) return
+		if (!profile) {
+			if (searchParams.get("resumeLandingUpload") === "1") {
+				clearResumeQuery()
+			}
+			return
+		}
+
+		const meta = readLandingPendingUploadDraftMeta()
+		if (!meta) {
+			clearResumeQuery()
+			return
+		}
+
+		resumeAttemptedRef.current = true
+
+		if (!kycVerified) {
+			setKycDialogOpen(true)
+			toast.message("Verify your identity to finish submitting your document.")
+			return
+		}
+
+		void submitPendingDraft().catch(error => {
+			resumeAttemptedRef.current = false
+			toast.error(mutationErrorMessage(error))
+		})
+	}, [
+		clearResumeQuery,
+		kycVerified,
+		profile,
+		profileQ.isLoading,
+		searchParams,
+		shouldResume,
+		submitPendingDraft,
+	])
+
+	return profile ? (
+		<ProfileKycRequiredDialog
+			open={kycDialogOpen}
+			onOpenChange={setKycDialogOpen}
+			profile={profile}
+			context="booking"
+			onVerified={() => {
+				void submitPendingDraft().catch(error => {
+					toast.error(mutationErrorMessage(error))
+				})
+			}}
+		/>
+	) : null
+}

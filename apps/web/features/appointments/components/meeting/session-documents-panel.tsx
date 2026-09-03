@@ -55,9 +55,10 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
-import { useMeetingScreenShareGate } from "@/features/appointments/components/meeting-screen-share-gate"
+import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -85,6 +86,7 @@ import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
+	useMeetingSigningUpdatedSync,
 	usePrincipalMeetingDocumentUploadMutation,
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"
@@ -458,8 +460,10 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
+	documentFeesEditable,
 	sessionMode,
 	clientUserId,
+	expectedSessionSignerCount,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -485,8 +489,10 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
+	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	expectedSessionSignerCount?: number
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -494,6 +500,10 @@ function DocumentInstrumentCard({
 		{
 			pollWhileSigning: sessionPollsDoconchain && !isConsultationViewOnly,
 		}
+	)
+	useMeetingSigningUpdatedSync(
+		isConsultationViewOnly ? undefined : meetingId,
+		isConsultationViewOnly ? undefined : attachment.fileObjectId
 	)
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -516,10 +526,11 @@ function DocumentInstrumentCard({
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
 	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
 	const signingComplete =
-		signersResult?.completed === true ||
-		(signersResult?.totalCount !== undefined &&
-			signersResult.totalCount > 0 &&
-			signersResult.signedCount === signersResult.totalCount)
+		signersResult?.doconchainDeclined !== true &&
+		(signersResult?.completed === true ||
+			(signersResult?.totalCount !== undefined &&
+				signersResult.totalCount > 0 &&
+				signersResult.signedCount === signersResult.totalCount))
 	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const waitForSealedPdf =
@@ -660,7 +671,7 @@ function DocumentInstrumentCard({
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
-	const showFeeEditor = !isConsultationViewOnly && isEnp && !signingComplete
+	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
 	const showFeeReadOnly =
 		!showFeeEditor &&
 		!isConsultationViewOnly &&
@@ -1083,6 +1094,8 @@ function DocumentInstrumentCard({
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 								sessionMode={sessionMode}
 								clientUserId={clientUserId}
+								expectedSessionSignerCount={expectedSessionSignerCount}
+								documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
 							/>
 						) : null}
 					</>
@@ -1129,7 +1142,6 @@ export function SessionDocumentsPanel({
 	paymentStatus,
 	documentSigning,
 	documentPlotting,
-	requireScreenShare = false,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -1140,8 +1152,6 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	/** Remote REN: block plot/sign until LiveKit screen share is active. */
-	requireScreenShare?: boolean
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
@@ -1164,37 +1174,13 @@ export function SessionDocumentsPanel({
 		(appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
-	const screenShareRequiredForSigning = requireScreenShare && !isInPersonQuickSign
-	const { ensureScreenShareForSigning } = useMeetingScreenShareGate(screenShareRequiredForSigning)
-
-	const gatedDocumentSigning = React.useMemo(
-		() => ({
-			...documentSigning,
-			handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => {
-				void (async () => {
-					if (!(await ensureScreenShareForSigning())) return
-					documentSigning.handleSignClick(email, documentId, role)
-				})()
-			},
-		}),
-		[documentSigning, ensureScreenShareForSigning]
-	)
-
-	const gatedDocumentPlotting = React.useMemo((): ReturnType<typeof useMeetingPlotting> => {
-		return {
-			...documentPlotting,
-			handlePlotClick: async (documentId: string): Promise<void> => {
-				if (!(await ensureScreenShareForSigning())) return
-				await documentPlotting.handlePlotClick(documentId)
-			},
-		}
-	}, [documentPlotting, ensureScreenShareForSigning])
 
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
+	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+		refetchIntervalMs: !socketConnected && appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 
@@ -1235,6 +1221,7 @@ export function SessionDocumentsPanel({
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
 			appearanceMode: p.appearanceMode,
+			pendingJoin: p.pendingJoin,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(
@@ -1243,10 +1230,19 @@ export function SessionDocumentsPanel({
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email
-	const canUploadDocuments = isEnp || (isClient && !isGuestParticipant && items.length === 0)
+	const canUploadDocuments = canUploadMeetingDocuments({
+		isConsultation: isConsultationViewOnly,
+		isEnp,
+		isClient,
+		isGuestParticipant,
+		documentCount: items.length,
+	})
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus, {
+		isConsultation: isConsultationViewOnly,
+	})
+	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
@@ -1368,21 +1364,35 @@ export function SessionDocumentsPanel({
 					)
 					return
 				}
-				if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
-					toast.error("Enter a notarization fee greater than zero (PHP).")
-					return
+				if (isConsultationViewOnly) {
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: 0,
+					})
+				} else {
+					if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
+						toast.error("Enter a notarization fee greater than zero (PHP).")
+						return
+					}
+					const { fileObjectId } = await uploadAppointmentAttachmentFile({
+						file: payload.file,
+						subOrgId,
+					})
+					await linkDoc.mutateAsync({
+						fileObjectId,
+						documentName: payload.documentName,
+						documentType: payload.documentType,
+						enpDocumentTypeId: payload.enpDocumentTypeId,
+						feePhp: payload.feePhp,
+					})
 				}
-				const { fileObjectId } = await uploadAppointmentAttachmentFile({
-					file: payload.file,
-					subOrgId,
-				})
-				await linkDoc.mutateAsync({
-					fileObjectId,
-					documentName: payload.documentName,
-					documentType: payload.documentType,
-					enpDocumentTypeId: payload.enpDocumentTypeId,
-					feePhp: payload.feePhp,
-				})
 			} else {
 				await principalUpload.mutateAsync({
 					file: payload.file,
@@ -1415,16 +1425,18 @@ export function SessionDocumentsPanel({
 				enpUserId={enpUserId}
 				currentUserId={currentUserId}
 				currentUserEmail={currentUserEmail}
-				documentSigning={gatedDocumentSigning}
-				documentPlotting={gatedDocumentPlotting}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
+				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
+				expectedSessionSignerCount={appointment?.expectedSessionSignerCount}
 			/>
 		))
 	}
@@ -1436,7 +1448,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — both parties can view and download the documents below. DocOnChain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here. DocOnChain signing is not available."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
@@ -1638,6 +1650,7 @@ export function SessionDocumentsPanel({
 					}}
 					isSubmitting={isUploadSubmitting}
 					isEnp={isEnp}
+					consultationMode={isConsultationViewOnly}
 					bookedDocumentType={uploadTarget}
 					defaultFeePhp={uploadTarget?.pricePhpSnapshot}
 					notarizationType={appointment.notarizationType}

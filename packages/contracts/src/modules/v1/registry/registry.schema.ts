@@ -79,6 +79,12 @@ export const RegistryActSchema = z.object({
 	partyIdentityEvidence: z.array(RegistryPartyIdentityEvidenceSchema).default([]),
 	/** ENB inspect/copy and certified true copy requests linked to this entry. */
 	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
+	/** Free/paid ENB PDF storage entitlement end (ISO). Default: executedAt + 90 days. */
+	storageExpiresAt: z.string(),
+	/** Derived from storageExpiresAt vs now. */
+	storageStatus: z.enum(["active", "expiring", "expired"]),
+	/** Whole days until storageExpiresAt (negative when expired). */
+	storageDaysRemaining: z.number().int(),
 	...TimestampFields,
 })
 

@@ -3,19 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	MeetingPaymentBrands,
-	PaySubOrgTokenAllocationResult,
-	SubOrgTokenAllocationPayStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
 } from "@repo/contracts"
 
-import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -26,10 +23,6 @@ export const subOrgTokenAllocationsQueryKey = ["sub-org-tokens", "allocations"] 
 export const subOrgTokenGrantsQueryKey = ["sub-org-tokens", "grants"] as const
 export const subOrgTokenMembersQueryKey = ["sub-org-tokens", "members"] as const
 export const myEnpGrantRequestsQueryKey = ["sub-org-tokens", "enp-requests"] as const
-
-export function subOrgTokenPayStatusQueryKey(paymentIntentId: string): unknown[] {
-	return ["sub-org-tokens", "pay", paymentIntentId]
-}
 
 export function useSubOrgTokenPoolQuery(enabled = true) {
 	return useQuery<SubOrgTokenPool>({
@@ -50,12 +43,15 @@ export function useSubOrgTokenAllocationsQuery(enabled = true) {
 	})
 }
 
-export function useQuoteSubOrgTokenAllocationMutation() {
+export function useApproveSubOrgTokenAllocationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { requestId: string; amountPhp: number }) =>
-			api().quoteAllocation(input) as Promise<SubOrgTokenAllocationRequest>,
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: subOrgTokenAllocationsQueryKey }),
+		mutationFn: (input: { requestId: string }) =>
+			api().approveAllocation(input) as Promise<SubOrgTokenAllocationRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: subOrgTokenAllocationsQueryKey })
+			void queryClient.invalidateQueries({ queryKey: ["warehouse-tokens", "platform"] })
+		},
 	})
 }
 
@@ -68,84 +64,15 @@ export function useRejectSubOrgTokenAllocationMutation() {
 	})
 }
 
-export function useCreateSubOrgTokenAllocationMutation() {
+export function useCreditSubOrgTokensMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { requestedTokens: number }) =>
-			api().createAllocation(input) as Promise<SubOrgTokenAllocationRequest>,
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: subOrgTokenPoolQueryKey }),
-	})
-}
-
-export function useSubOrgTokenPaymentBrandsQuery(enabled = true) {
-	return useQuery<MeetingPaymentBrands>({
-		queryKey: ["sub-org-tokens", "payment-brands"],
-		queryFn: () => api().listPaymentBrands() as Promise<MeetingPaymentBrands>,
-		enabled,
-		staleTime: 60 * 1000,
-	})
-}
-
-export function patchSubOrgTokenPayStatusCache(
-	queryClient: ReturnType<typeof useQueryClient>,
-	paymentIntentId: string,
-	data: PaySubOrgTokenAllocationResult | SubOrgTokenAllocationPayStatus
-) {
-	const status: SubOrgTokenAllocationPayStatus = {
-		paymentIntentId: data.paymentIntentId,
-		status: data.status,
-		paid: "paid" in data ? Boolean(data.paid) : data.status === "succeeded",
-		amountPhp: data.amountPhp,
-		tokensToCredit: data.tokensToCredit,
-		checkoutUrl: data.checkoutUrl,
-		qrCode: data.qrCode,
-		selectedPaymentBrand: data.selectedPaymentBrand,
-		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
-	}
-	queryClient.setQueryData(subOrgTokenPayStatusQueryKey(paymentIntentId), status)
-}
-
-/** Bound to the quoted allocation so brand changes auto-create checkout like client token purchase. */
-export function usePaySubOrgTokenAllocationMutation(requestId: string | null) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input?: { paymentOptionCode?: string }) => {
-			if (!requestId) {
-				throw new Error("No quoted allocation to pay")
-			}
-			return api().payAllocation({
-				requestId,
-				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
-			}) as Promise<PaySubOrgTokenAllocationResult>
-		},
-		onSuccess: result => {
-			storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
-			patchSubOrgTokenPayStatusCache(queryClient, result.paymentIntentId, result)
-			void queryClient.invalidateQueries({
-				queryKey: subOrgTokenPayStatusQueryKey(result.paymentIntentId),
-			})
-		},
-	})
-}
-
-export function useSubOrgTokenPayStatusQuery(
-	paymentIntentId: string,
-	opts?: { enabled?: boolean; syncFromRemote?: boolean; tlpeTransactionId?: string }
-) {
-	const id = paymentIntentId.trim()
-	return useQuery<SubOrgTokenAllocationPayStatus>({
-		queryKey: subOrgTokenPayStatusQueryKey(id),
-		queryFn: () =>
-			api().getPayStatus({
-				paymentIntentId: id,
-				...(opts?.syncFromRemote ? { syncFromRemote: true } : {}),
-				...(opts?.tlpeTransactionId ? { tlpeTransactionId: opts.tlpeTransactionId } : {}),
-			}) as Promise<SubOrgTokenAllocationPayStatus>,
-		enabled: Boolean(id) && opts?.enabled !== false,
-		refetchInterval: query => {
-			const status = query.state.data
-			if (!status || status.paid || status.status === "succeeded") return false
-			return 4000
+		mutationFn: (input: { subOrgId: string; tokens: number }) =>
+			api().creditSubOrgTokens(input) as Promise<CreditSubOrgTokensResult>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: subOrgTokenAllocationsQueryKey })
+			void queryClient.invalidateQueries({ queryKey: subOrgTokenPoolQueryKey })
+			void queryClient.invalidateQueries({ queryKey: ["warehouse-tokens", "platform"] })
 		},
 	})
 }

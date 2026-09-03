@@ -3,12 +3,35 @@ export interface EnpGuideExternalLink {
 	href: string
 }
 
+export interface EnpGuideBullet {
+	text: string
+	/** Optional phrase inside `text` that should become a clickable link. */
+	linkLabel?: string
+	href?: string
+}
+
+export interface EnpGuideRichPart {
+	text: string
+	href?: string
+	/** Internal Next.js route when set (takes precedence over external `href`). */
+	route?: string
+	bold?: boolean
+}
+
 export interface EnpGuideStep {
+	id: string
 	title: string
-	paragraphs: string[]
-	bullets?: string[]
+	paragraphs: EnpGuideRichPart[][]
+	bulletsTitle?: string
+	bullets?: EnpGuideBullet[]
 	links?: EnpGuideExternalLink[]
 	note?: string
+}
+
+export interface EnpGuideJourneyStep {
+	label: string
+	href: string
+	external?: boolean
 }
 
 export interface EnpGuideCta {
@@ -18,214 +41,212 @@ export interface EnpGuideCta {
 	description: string
 }
 
+const SC_PORTAL = "https://portal.judiciary.gov.ph/"
+const SC_APPLICATION_FORM = "https://sc.judiciary.gov.ph/enotarization/enp-application-form/"
+const JEPS = "https://epayment.judiciary.gov.ph/"
+const ENS_NAV_GUIDE =
+	"https://sc.judiciary.gov.ph/wp-content/uploads/2026/08/ENS-draft-eNotarization-Navigation-Guide-v1.pdf"
+
+/** Public Apply as ENP guide — How to Become a QLegal ENP Partner. */
 export const ENP_COMMISSION_GUIDE = {
-	title: "Become an Electronic Notary Public (ENP)",
-	subtitle: "Provide secure, convenient electronic notarization through QLegal.",
-	intro: [
-		"Are you a Philippine lawyer interested in providing electronic notarization services?",
-		"Apply for an Electronic Notarial Commission (ENC) with the Supreme Court of the Philippines and enroll with QLegal, an Electronic Notarization Facility (ENF), to conduct electronic notarial acts through a secure digital platform.",
-		"Electronic notarization is governed by the Supreme Court's Rules on Electronic Notarization, A.M. No. 24-10-14-SC. It is an alternative to traditional notarization and applies to eligible electronic documents.",
-	],
-	whoCanApply: {
-		title: "Who Can Apply?",
-		intro:
-			"You may apply for an Electronic Notarial Commission if you meet the qualifications prescribed by the Supreme Court.",
-		qualificationsIntro: "An applicant must:",
-		qualifications: [
-			"Be a Member of the Philippine Bar in good standing;",
-			"Be compliant with Mandatory Continuing Legal Education (MCLE) requirements;",
-			"Be compliant with Unified Legal Aid Service (ULAS) requirements;",
-			"Have been a resident of the Philippines for at least one (1) year;",
-			"Maintain a regular place of work or business anywhere in the Philippines; and",
-			"Not have been convicted by final judgment of any crime involving moral turpitude.",
-		],
-		important:
-			"Enrollment with QLegal does not by itself make a lawyer an Electronic Notary Public. The Electronic Notarial Commission is issued by the Supreme Court through its Electronic Notary Services.",
-		journeyHref: "https://sc.judiciary.gov.ph/enotarization/enp-journey/",
-	},
-	whatYouWillNeed: {
-		title: "What You Will Need",
-		intro:
-			"The Supreme Court currently identifies the following documentary requirements for an ENP application:",
-		requirements: [
-			"Passport-sized photograph taken within 30 days prior to filing the application;",
-			"Proof of payment of the application fee through the Judiciary ePayment System (JePS);",
-			"Certificate of Good Standing issued by the Office of the Bar Confidant (OBC);",
-			"Certificate of No Pending Case issued by the Integrated Bar of the Philippines (IBP);",
-			"Affidavit of Undertaking to Execute Notarial Acts in accordance with the Rules on Electronic Notarization;",
-			"Affidavit of Undertaking to comply with the Electronic Notarization Data Sharing Guidelines;",
-			"Digital copy of your Electronic Notarial Seal; and",
-			"Electronic Facility Provider Certification through QLegal onboarding.",
-		],
-		assistance:
-			"QLegal can assist you with the QLegal enrollment process and the applicable Electronic Facility Provider Certification.",
-	},
-	processTitle: "How the QLegal + Supreme Court Process Works",
+	badge: "Apply as an ENP",
+	title: "How to Become a QLegal ENP Partner",
+	subtitle:
+		"A simple, guided process from QLegal registration to Supreme Court ENP commissioning and account activation.",
 	steps: [
 		{
-			title: "Step 1: Create Your QLegal Account",
+			id: "register",
+			title: "Step 1 — Register as an Applicant-ENP",
 			paragraphs: [
-				"Create your professional QLegal account and complete your ENP profile.",
-				"During enrollment, you will complete the required QLegal onboarding and orientation covering the QLegal ENF, its available functions and features, and the electronic notarization workflow.",
-				"Upon successful completion of the applicable QLegal enrollment requirements, QLegal will issue your Electronic Facility Provider Certification, which you may include among the documentary requirements for your Supreme Court ENP application.",
-			],
-			note: "Your QLegal certification is not an Electronic Notarial Commission. The authority to commission an ENP remains with the Supreme Court.",
-		},
-		{
-			title: "Step 2: Register for a Philippine Judiciary Platform (PJP) Account",
-			paragraphs: [
-				"Before submitting your ENP application, register for an account with the Philippine Judiciary Platform (PJP).",
-				"According to the Supreme Court, Philippine Bar members registering with the PJP should prepare:",
-			],
-			bullets: [
-				"Latest unretouched photograph;",
-				"Government-issued ID, front and back; and",
-				"Company ID or a second government-issued ID, front and back.",
+				[
+					{
+						text: "Create your QLegal FREE account",
+					},
+				],
 			],
 			links: [
 				{
-					label: "PJP / eNotary Application Portal",
-					href: "https://sc.judiciary.gov.ph/enotarization/enp-application-portal/",
+					label: "Create QLegal account",
+					href: "https://stg-qlegal.quanbyit.com/register",
 				},
 			],
-			note: "The Supreme Court states that applicants may use a valid professional email address and are not limited to a PJ365 email address.",
 		},
 		{
-			title: "Step 3: Prepare Your Supreme Court ENP Application",
+			id: "verify",
+			title: "Step 2 — Complete QLegal Verification",
 			paragraphs: [
-				"Complete the Supreme Court's Electronic Notarial Commission application and prepare all required supporting documents.",
-				"The Supreme Court's current ENP application process consists of:",
+				[
+					{
+						text: "Verify your identity by Liveness and KYC. Click Apply as ENP in your dashboard. Fill up and save your professional information.",
+					},
+				],
 			],
+		},
+		{
+			id: "certify",
+			title: "Step 3 — Complete the QLegal ENP Certification Course",
+			paragraphs: [
+				[
+					{
+						text: "Click open course on QLearn. Complete the QLegal course covering electronic notarization, QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will automatically receive your ",
+					},
+					{ text: "QLegal ENP Certificate", bold: true },
+					{ text: "." },
+				],
+			],
+		},
+		{
+			id: "apply-sc",
+			title: "Step 4 — Apply for Your Supreme Court ENP Commission",
+			paragraphs: [
+				[
+					{ text: "Download and save your certificate. Start your application through the " },
+					{
+						text: "Supreme Court Electronic Notarization Portal",
+						href: SC_PORTAL,
+					},
+					{ text: "." },
+				],
+			],
+			bulletsTitle: "Key documents to prepare:",
 			bullets: [
-				"PJP account registration;",
-				"Access to the eNotary Portal;",
-				"Completion of the eNotary Application Form;",
-				"Uploading of the documentary requirements;",
-				"Submission of the application;",
-				"Processing of the application;",
-				"Posting of notice and conduct of a Virtual Summary Hearing, including the applicable opposition process;",
-				"Action by the Electronic Notary Administrator (ENA); and",
-				"Issuance of the Electronic Notarial Commission if the application is approved.",
+				{
+					text: "ENP Application Form",
+					linkLabel: "ENP Application Form",
+					href: SC_APPLICATION_FORM,
+				},
+				{
+					text: "₱3,000 application fee — proof of payment through the Judiciary ePayment System (JePS)",
+					linkLabel: "Judiciary ePayment System (JePS)",
+					href: JEPS,
+				},
+				{ text: "IBP Certificate of No Pending Case" },
+				{ text: "MCLE Certificate" },
+				{ text: "Current Professional Tax Receipt (PTR)" },
+				{
+					text: "Electronic Notarization Facility (ENF) Provider Certification (QLegal ENP Certificate)",
+				},
+			],
+			links: [
+				{ label: "Supreme Court Electronic Notarization Portal", href: SC_PORTAL },
+				{ label: "ENP Application Form", href: SC_APPLICATION_FORM },
+				{ label: "Judiciary ePayment System (JePS)", href: JEPS },
+				{ label: "ENS eNotarization Navigation Guide (PDF)", href: ENS_NAV_GUIDE },
+			],
+		},
+		{
+			id: "hearing",
+			title: "After you submit — Assessment, Virtual Summary Hearing, and Commission",
+			paragraphs: [
+				[
+					{ text: "After submission, the " },
+					{ text: "Electronic Notary Services (ENS)", bold: true },
+					{
+						text: " conducts an initial assessment and verifies the completeness and correctness of your application.",
+					},
+				],
+				[
+					{ text: "Qualified applicants are then scheduled for a " },
+					{ text: "Virtual Summary Hearing", bold: true },
+					{ text: ", where their knowledge of the " },
+					{ text: "Rules on Electronic Notarization", bold: true },
+					{ text: " and proper use of an " },
+					{ text: "Electronic Notarization Facility (ENF)", bold: true },
+					{ text: " are assessed." },
+				],
+				[
+					{ text: "Upon successful evaluation, the Supreme Court issues the " },
+					{
+						text: "Certificate Evidencing the Electronic Notarial Commission",
+						bold: true,
+					},
+					{ text: "." },
+				],
+			],
+			links: [{ label: "ENS eNotarization Navigation Guide (PDF)", href: ENS_NAV_GUIDE }],
+		},
+		{
+			id: "submit-commission",
+			title: "Step 5 — Submit Your Commission to QLegal",
+			paragraphs: [
+				[
+					{
+						text: "Upload your Supreme Court ENP Commission Certificate to your QLegal dashboard and message QLegal Tech Support for ENP account activation.",
+					},
+				],
 			],
 			links: [
 				{
-					label: "Judiciary ePayment System (JePS)",
-					href: "https://epayment.judiciary.gov.ph/",
+					label: "Go to dashboard",
+					href: "https://stg-qlegal.quanbyit.com/login",
 				},
 				{
-					label: "eNotary Application Portal",
-					href: "https://sc.judiciary.gov.ph/enotarization/enp-application-portal/",
-				},
-				{
-					label: "eNotary Application Form",
-					href: "https://sc.judiciary.gov.ph/enotarization/enp-application-form/",
-				},
-				{
-					label: "Supreme Court eNotary Resources",
-					href: "https://sc.judiciary.gov.ph/enotarization/enp-journey/",
+					label: "Contact support",
+					href: "https://stg-qlegal.quanbyit.com/talk-to-sales",
 				},
 			],
-			note: "Applicants should always use the current links and instructions published by the Supreme Court, as online portals and procedures may be updated.",
 		},
 		{
-			title: "Step 4: Complete the Supreme Court Commissioning Process",
+			id: "activate",
+			title: "Step 6 — Activate Your QLegal ENP Account",
 			paragraphs: [
-				"After submission, your application will undergo the Supreme Court's prescribed review and commissioning process.",
-				"This includes the applicable notice, Virtual Summary Hearing, opposition period/process, and action by the Electronic Notary Administrator.",
-				"QLegal does not determine whether an applicant is qualified for an Electronic Notarial Commission and cannot guarantee approval.",
-				"The Supreme Court determines whether an applicant is granted an Electronic Notarial Commission.",
+				[
+					{ text: "Once certified, your Applicant-ENP account is upgraded to a " },
+					{ text: "Certified ENP Account", bold: true },
+					{
+						text: ", giving you access to the applicable QLegal electronic notarization tools and enabling you to serve clients through the platform.",
+					},
+				],
+				[
+					{
+						text: "Once certified, you are now part of QLegal ENP Partner Network.",
+					},
+				],
 			],
 		},
-		{
-			title: "Step 5: Receive Your Electronic Notarial Commission",
-			paragraphs: [
-				"If your application is approved, the Supreme Court will issue your Electronic Notarial Commission (ENC).",
-				"Once commissioned, you become an Electronic Notary Public (ENP) authorized to perform electronic notarial acts in accordance with the Rules on Electronic Notarization.",
-				"The Supreme Court states that a commissioned ENP may perform electronic notarial acts for principals located anywhere in the Philippines.",
-				"An ENP may also perform Remote Electronic Notarization for a principal located outside the Philippines when the conditions prescribed by the Supreme Court are satisfied, including the principal's presence at a Philippine embassy, consular office, or Philippine Honorary Consul's office and confirmation by the designated officer.",
-			],
-		},
-		{
-			title: "Step 6: Activate Your QLegal ENP Account",
-			paragraphs: [
-				"After receiving your Electronic Notarial Commission, upload your commission status certificate in your QLegal account. QLegal will verify your commissioned ENP status and, upon completion of the applicable activation requirements, your QLegal ENP account will become active.",
-				"Your account may then provide access to the applicable QLegal electronic notarization functions and services. QLegal is an Electronic Notarization Facility; it does not issue the Electronic Notarial Commission.",
-			],
-		},
-		{
-			title: "Step 7: Start Electronic Notarization",
-			paragraphs: [
-				"Once your QLegal ENP account has been activated, you may use QLegal's accredited Electronic Notarization Facility to perform electronic notarial acts authorized under the Rules.",
-				"The Supreme Court's Rules on Electronic Notarization cover:",
-			],
-			bullets: [
-				"Acknowledgment by Electronic Means",
-				"Affirmation or Oath by Electronic Means",
-				"Jurat by Electronic Means",
-				"Signature Witnessing by Electronic Means",
-			],
-			note: "Notarial wills and depositions are not covered by the Rules on Electronic Notarization.",
-		},
-	] satisfies EnpGuideStep[],
-	ienRen: {
-		title: "IEN and REN under the Supreme Court framework",
-		items: [
+	] as EnpGuideStep[],
+	journey: {
+		title: "Your Journey to Becoming a QLegal ENP",
+		steps: [
+			{ label: "Register", href: "/register" },
+			{ label: "Verify", href: "#verify" },
+			{ label: "Get QLegal Certified", href: "#certify" },
 			{
-				label: "IEN",
-				text: "the principal and witnesses, if any, physically appear before the ENP while using the ENF.",
+				label: "Apply to the Supreme Court",
+				href: SC_PORTAL,
+				external: true,
 			},
+			{ label: "Virtual Hearing", href: "#hearing" },
+			{ label: "Get Commissioned", href: "#submit-commission" },
+			{ label: "Activate Your ENP Account", href: "#activate" },
 			{
-				label: "REN",
-				text: "the principal and witnesses, if any, appear before the ENP through the ENF's videoconferencing facility.",
+				label: "Join QLegal ENP Partner Network",
+				href: "/enp-partner-network",
 			},
-		],
-		support:
-			"QLegal supports the electronic notarization workflow through the applicable In-Person Electronic Notarization (IEN) and/or Remote Electronic Notarization (REN) capabilities of the ENF.",
-	},
-	whatQLegalProvides: {
-		title: "What QLegal Provides",
-		intro:
-			"As an ENF, QLegal is designed to provide the secure technology and features required for electronic notarization, subject to the applicable Supreme Court Rules and Guidelines.",
-		capabilitiesIntro: "These include capabilities such as:",
-		capabilities: [
-			"Electronic document upload and management;",
-			"Secure document viewing and transmission;",
-			"Electronic signatures;",
-			"Electronic Notarial Seal;",
-			"e-KYC and identity verification;",
-			"Multi-factor authentication;",
-			"Liveness detection and anti-spoofing;",
-			"Secure videoconferencing for REN;",
-			"Geolocation;",
-			"VPN detection and blocking;",
-			"Real-time document viewing and signing;",
-			"Electronic Notarial Book functionality;",
-			"Transaction records and audit trails; and",
-			"Other applicable support and compliance features.",
-		],
-		note: "The Supreme Court's ENF requirements specifically identify capabilities including IEN/REN functionality, e-KYC, MFA, liveness/anti-spoofing, electronic signatures and seals, secure document handling, HD videoconferencing, minimum internet-speed information, geolocation, and VPN detection/blocking.",
+		] satisfies EnpGuideJourneyStep[],
 	},
 	cta: {
-		title: "Ready to Become a QLegal Electronic Notary Public?",
-		subtitle: "Start your QLegal ENP enrollment today.",
+		title: "Ready to become a QLegal ENP Partner?",
+		subtitle:
+			"Quanby Legal is the ENP onboarding hub. Start enrollment, or contact our team if you already have your commission.",
 		actions: [
 			{
 				label: "Start ENP Enrollment",
 				href: "/register",
 				variant: "default",
-				description: "Create your QLegal account and begin ENP enrollment.",
+				description: "Create your QLegal account and begin as an Applicant-ENP.",
 			},
 			{
-				label: "Activate My QLegal ENP Account",
-				href: "/login",
+				label: "Open Supreme Court Portal",
+				href: SC_PORTAL,
 				variant: "outline",
-				description: "Already have an Electronic Notarial Commission?",
+				description: "Apply for your Electronic Notarial Commission with the Supreme Court.",
 			},
 			{
-				label: "Contact QLegal Support",
-				href: "/talk-to-sales",
+				label: "Join ENP Partner Network",
+				href: "/enp-partner-network",
 				variant: "secondary",
-				description: "Need assistance with your application?",
+				description: "Submit the QLegal ENP Partner Network application form.",
 			},
 		] satisfies EnpGuideCta[],
 	},

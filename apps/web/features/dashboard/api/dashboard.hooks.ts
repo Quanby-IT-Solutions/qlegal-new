@@ -1,19 +1,48 @@
-import { useQuery } from "@tanstack/react-query"
+import * as React from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { EnpDocumentTypeOverview, MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type {
+	EnpDocumentTypeOverview,
+	MaintenanceWindow,
+	SessionBootstrap,
+	UserProfile,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
+import { authProfileShouldPreferIncoming } from "@/features/dashboard/lib/auth-profile-cache"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
 export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
+	const queryClient = useQueryClient()
+	const queryOptions = api.authProfile.me.queryOptions({
+		staleTime: 60 * 1000,
+	}) as { queryKey: unknown[] }
+
+	React.useEffect(() => {
+		if (!initialProfile) return
+		const cached = queryClient.getQueryData<UserProfile>(queryOptions.queryKey)
+		if (authProfileShouldPreferIncoming(cached, initialProfile)) {
+			queryClient.setQueryData(queryOptions.queryKey, initialProfile)
+		}
+	}, [initialProfile, queryClient, queryOptions.queryKey])
+
 	return useQuery<UserProfile>({
-		...api.authProfile.me.queryOptions({
-			staleTime: 60 * 1000,
-		}),
+		...queryOptions,
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
+			: {}),
+	})
+}
+
+export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | null) {
+	return useQuery<SessionBootstrap>({
+		...api.authProfile.bootstrap.queryOptions({
+			staleTime: 60 * 1000,
+		}),
+		...(initialBootstrap !== null && initialBootstrap !== undefined
+			? { initialData: initialBootstrap }
 			: {}),
 	})
 }

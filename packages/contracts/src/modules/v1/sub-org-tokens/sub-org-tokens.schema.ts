@@ -1,11 +1,7 @@
 import { z } from "zod"
 
-import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
-import { PaymentIntentStatusEnum } from "../shared/enums.js"
-
 export const SUB_ORG_TOKEN_REQUEST_MIN = 1 as const
 export const SUB_ORG_TOKEN_REQUEST_MAX = 100_000 as const
-export const SUB_ORG_TOKEN_QUOTE_MAX_PHP = 10_000_000 as const
 
 export const SubOrgTokenAllocationStatusEnum = z.enum([
 	"pending",
@@ -13,6 +9,7 @@ export const SubOrgTokenAllocationStatusEnum = z.enum([
 	"rejected",
 	"cancelled",
 	"paid",
+	"approved",
 ])
 
 export const EnpTokenGrantStatusEnum = z.enum(["pending", "approved", "rejected", "cancelled"])
@@ -35,10 +32,20 @@ export const SubOrgTokenLedgerEntrySchema = z.object({
 	createdAt: z.string(),
 })
 
+export const QuanbyTokenBankTransferInstructionsSchema = z.object({
+	bankName: z.string().nullable(),
+	accountName: z.string().nullable(),
+	accountNumber: z.string().nullable(),
+	notes: z.string().nullable(),
+	/** Reference price used for offline restock (₱ per token). */
+	phpPerToken: z.number().int().positive(),
+})
+
 export const SubOrgTokenPoolSchema = z.object({
 	subOrgId: z.string(),
 	subOrgName: z.string(),
 	availableTokens: z.number().int().nonnegative(),
+	/** @deprecated Firm admins no longer create allocation requests; always null for new clients. */
 	openAllocation: z
 		.object({
 			id: z.string(),
@@ -48,8 +55,23 @@ export const SubOrgTokenPoolSchema = z.object({
 			createdAt: z.string(),
 		})
 		.nullable(),
+	bankTransfer: QuanbyTokenBankTransferInstructionsSchema,
 	recentLedger: z.array(SubOrgTokenLedgerEntrySchema),
 	updatedAt: z.string(),
+})
+
+export const CreditSubOrgTokensInputSchema = z.object({
+	subOrgId: z.string().min(1),
+	tokens: z.number().int().min(SUB_ORG_TOKEN_REQUEST_MIN).max(SUB_ORG_TOKEN_REQUEST_MAX),
+})
+
+export const CreditSubOrgTokensResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	tokensCredited: z.number().int().positive(),
+	availableTokens: z.number().int().nonnegative(),
+	expectedAmountPhp: z.number().int().nonnegative(),
 })
 
 export const SubOrgTokenAllocationRequestSchema = z.object({
@@ -82,48 +104,13 @@ export const CreateSubOrgTokenAllocationInputSchema = z.object({
 	requestedTokens: z.number().int().min(SUB_ORG_TOKEN_REQUEST_MIN).max(SUB_ORG_TOKEN_REQUEST_MAX),
 })
 
-export const QuoteSubOrgTokenAllocationInputSchema = z.object({
+export const ApproveSubOrgTokenAllocationInputSchema = z.object({
 	requestId: z.string().min(1),
-	amountPhp: z.number().int().positive().max(SUB_ORG_TOKEN_QUOTE_MAX_PHP),
 })
 
 export const RejectSubOrgTokenAllocationInputSchema = z.object({
 	requestId: z.string().min(1),
 	reason: z.string().trim().max(500).optional(),
-})
-
-export const PaySubOrgTokenAllocationInputSchema = z.object({
-	requestId: z.string().min(1),
-	paymentOptionCode: z.string().min(1).optional(),
-})
-
-export const PaySubOrgTokenAllocationResultSchema = z.object({
-	paymentIntentId: z.string(),
-	checkoutUrl: z.string().nullable(),
-	tokensToCredit: z.number().int().positive(),
-	amountPhp: z.number().int().positive(),
-	status: PaymentIntentStatusEnum,
-	qrCode: z.string().nullable().optional(),
-	selectedPaymentBrand: z.string().nullable().optional(),
-	tlpeTestMode: z.boolean().optional(),
-})
-
-export const GetSubOrgTokenAllocationPayStatusInputSchema = z.object({
-	paymentIntentId: z.string().min(1),
-	syncFromRemote: z.coerce.boolean().optional(),
-	tlpeTransactionId: z.string().min(1).optional(),
-})
-
-export const SubOrgTokenAllocationPayStatusSchema = z.object({
-	paymentIntentId: z.string(),
-	status: PaymentIntentStatusEnum,
-	paid: z.boolean(),
-	amountPhp: z.number().int().nonnegative(),
-	tokensToCredit: z.number().int().nonnegative(),
-	checkoutUrl: z.string().nullable().optional(),
-	qrCode: z.string().nullable().optional(),
-	selectedPaymentBrand: z.string().nullable().optional(),
-	availableTokens: z.number().int().nonnegative().optional(),
 })
 
 export const EnpTokenGrantRequestSchema = z.object({
@@ -173,16 +160,16 @@ export const ListSubOrgTokenMembersResultSchema = z.object({
 	items: z.array(SubOrgTokenMemberSchema),
 })
 
-export const SubOrgTokenPaymentBrandsSchema = MeetingPaymentBrandsSchema
-
 export type SubOrgTokenPool = z.infer<typeof SubOrgTokenPoolSchema>
+export type QuanbyTokenBankTransferInstructions = z.infer<
+	typeof QuanbyTokenBankTransferInstructionsSchema
+>
 export type SubOrgTokenAllocationRequest = z.infer<typeof SubOrgTokenAllocationRequestSchema>
 export type ListSubOrgTokenAllocationsResult = z.infer<
 	typeof ListSubOrgTokenAllocationsResultSchema
 >
-export type PaySubOrgTokenAllocationResult = z.infer<typeof PaySubOrgTokenAllocationResultSchema>
-export type SubOrgTokenAllocationPayStatus = z.infer<typeof SubOrgTokenAllocationPayStatusSchema>
 export type EnpTokenGrantRequest = z.infer<typeof EnpTokenGrantRequestSchema>
 export type ListEnpTokenGrantRequestsResult = z.infer<typeof ListEnpTokenGrantRequestsResultSchema>
 export type SubOrgTokenGrantResult = z.infer<typeof SubOrgTokenGrantResultSchema>
 export type ListSubOrgTokenMembersResult = z.infer<typeof ListSubOrgTokenMembersResultSchema>
+export type CreditSubOrgTokensResult = z.infer<typeof CreditSubOrgTokensResultSchema>

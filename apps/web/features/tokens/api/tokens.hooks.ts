@@ -23,6 +23,8 @@ import { orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const authProfileApi = () => (orpcClient as any).authProfile
 
 export const LAST_TOKEN_PURCHASE_INTENT_KEY = "qlegal:token-purchase:last-intent-id"
 
@@ -304,7 +306,10 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 	useTlpePaymentReturnRefetch(syncFromReturn, "/profile?focus=tokens")
 }
 
-export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
+export function useCreateTokenPurchaseMutation(
+	amountPhp: number | null,
+	opts?: { acknowledgedSupplement?: true }
+) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input?: { paymentOptionCode?: string }) => {
@@ -314,15 +319,28 @@ export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 			return tokensApi().purchase({
 				amountPhp,
 				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+				...(opts?.acknowledgedSupplement ? { acknowledgedSupplement: true as const } : {}),
 			}) as Promise<CreateTokenPurchaseResult>
 		},
 		onSuccess: async result => {
 			storeLastTokenPurchaseIntentId(result.paymentIntentId)
 			storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
 			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
-			await queryClient.invalidateQueries({
-				queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
-			})
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
+				}),
+				...(opts?.acknowledgedSupplement
+					? [
+							queryClient.invalidateQueries({
+								queryKey: authProfileApi().me.queryOptions().queryKey,
+							}),
+						]
+					: []),
+				...(result.status === "succeeded"
+					? [queryClient.invalidateQueries({ queryKey: ["tokens"] })]
+					: []),
+			])
 		},
 	})
 }

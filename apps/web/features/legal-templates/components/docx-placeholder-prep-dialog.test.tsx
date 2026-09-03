@@ -51,10 +51,10 @@ describe("DocxPlaceholderPrepDialog", () => {
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(screen.getByRole("button", { name: /^insert$/i }))
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
-		expect(screen.getByText("{{client_name}}", { selector: "li" })).toBeInTheDocument()
+		expect(screen.getAllByText("{{client_name}}").length).toBeGreaterThan(0)
 
 		await user.click(screen.getByRole("button", { name: /use prepared docx/i }))
 
@@ -77,17 +77,17 @@ describe("DocxPlaceholderPrepDialog", () => {
 		})) as HTMLTextAreaElement
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
-		expect(screen.getByRole("heading", { name: /live preview/i })).toBeInTheDocument()
-		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
+		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getAllByText("Client:").length).toBeGreaterThan(0)
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(screen.getByRole("button", { name: /^insert$/i }))
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
 		expect(
 			screen.getByText("{{client_name}}", { selector: "[data-placeholder-token]" })
 		).toBeInTheDocument()
-		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
+		expect(screen.getAllByText("Client:").length).toBeGreaterThan(0)
 	}, 15_000)
 
 	it("inserts at the last textarea selection after focus moves to the key input", async () => {
@@ -106,16 +106,13 @@ describe("DocxPlaceholderPrepDialog", () => {
 		textarea.setSelectionRange(0, 3)
 		fireEvent.select(textarea)
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(screen.getByRole("button", { name: /^insert$/i }))
 
 		expect(textarea).toHaveValue("{{client_name}}ent:")
 	})
 
-	it("alerts and does not prepare when no placeholder has been detected", async () => {
-		const user = userEvent.setup()
+	it("does not allow preparing when no placeholder has been detected", async () => {
 		const onPrepared = vi.fn()
-		const alertMock = vi.fn()
-		vi.stubGlobal("alert", alertMock)
 
 		render(
 			<DocxPlaceholderPrepDialog
@@ -127,12 +124,10 @@ describe("DocxPlaceholderPrepDialog", () => {
 		)
 
 		await screen.findByRole("textbox", { name: /document text/i })
-		await user.click(screen.getByRole("button", { name: /use prepared docx/i }))
+		expect(screen.getByText(/no placeholders yet/i)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /use prepared docx/i })).toBeDisabled()
 
-		expect(alertMock).toHaveBeenCalledWith(expect.stringContaining("placeholder"))
 		expect(onPrepared).not.toHaveBeenCalled()
 		expect(createPreparedDocxFileMock).not.toHaveBeenCalled()
-
-		vi.unstubAllGlobals()
 	})
 })

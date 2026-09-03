@@ -3,13 +3,13 @@
 import * as React from "react"
 import type { Route } from "next"
 import dynamic from "next/dynamic"
-import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -31,12 +31,14 @@ import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
+import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote-paid-notifier"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
@@ -65,17 +67,25 @@ const GuidedTourLaunchers = dynamic(
 	{ ssr: false }
 )
 
-// Premium Inline SVGs for Visual Identity
-const LogoIcon = () => (
-	<Image
-		src="/LOGO.png"
-		alt="Q Legal Logo"
-		width={36}
-		height={36}
-		className="pointer-events-none size-9 object-contain select-none"
-		priority
-	/>
-)
+const brandName = (profile?: UserProfile | SessionBootstrap | null) =>
+	profile?.firmBranding?.name ?? LANDING_BRAND.name
+
+function SiteBrandMark({
+	profile,
+	size = 36,
+}: {
+	profile?: UserProfile | SessionBootstrap | null
+	size?: number
+}) {
+	return (
+		<LogoIcon
+			size={size >= 36 ? "lg" : "default"}
+			src={profile?.firmBranding?.logoUrl}
+			alt={`${brandName(profile)} logo`}
+			className="pointer-events-none size-9 select-none"
+		/>
+	)
+}
 
 const PlusIcon = ({ className }: { className?: string }) => (
 	<svg
@@ -226,7 +236,7 @@ const MenuIcon = ({ className }: { className?: string }) => (
 interface SiteNavProps {
 	user: { name: string; email: string; image?: string | null } | null
 	role: SiteRole | null
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	complianceAuditAccess?: boolean
 }
 
@@ -295,7 +305,7 @@ export function SiteNav({
 	const { resolvedTheme, setTheme } = useThemeTransition()
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
-	const profileQ = useAuthProfileMeQuery(initialProfile)
+	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
 
 	React.useEffect(() => {
@@ -322,7 +332,12 @@ export function SiteNav({
 
 		return (
 			<GuidedToursProvider>
-				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isEnpRole ? (
+					<>
+						<EnpDocumentUploadNotifier />
+						<EnpQuotePaidNotifier />
+					</>
+				) : null}
 				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				{node}
 				<GuidedTourLaunchers role={activeRole} />
@@ -338,7 +353,12 @@ export function SiteNav({
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
-				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isEnpRole ? (
+					<>
+						<EnpDocumentUploadNotifier />
+						<EnpQuotePaidNotifier />
+					</>
+				) : null}
 				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -451,10 +471,10 @@ export function SiteNav({
 							whileTap={{ scale: 0.95 }}
 							className="relative flex items-center justify-center"
 						>
-							<LogoIcon />
+							<SiteBrandMark profile={profile} />
 						</motion.div>
-						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
-							Quanby Legal
+						<span className="from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
+							{brandName(profile)}
 						</span>
 					</Link>
 
@@ -756,8 +776,8 @@ export function SiteNav({
 								className="flex items-center gap-3"
 								onClick={() => setMobileMenuOpen(false)}
 							>
-								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<SiteBrandMark profile={profile} />
+								<span className="text-lg font-bold tracking-tight">{brandName(profile)}</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}

@@ -71,7 +71,11 @@ function statusBadgeVariant(
 	}
 }
 
-export function AdminSalesLeadsContent() {
+export function AdminSalesLeadsContent({
+	leadsBasePath = "/admin/sales-leads",
+}: {
+	leadsBasePath?: string
+}) {
 	const router = useRouter()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
@@ -223,7 +227,7 @@ export function AdminSalesLeadsContent() {
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() => router.push(`/admin/sales-leads/${lead.id}`)}
+												onClick={() => router.push(`${leadsBasePath}/${lead.id}`)}
 											>
 												View
 											</Button>

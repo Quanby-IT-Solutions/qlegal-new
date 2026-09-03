@@ -18,6 +18,7 @@ import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
 } from "@/features/appointments/api/session-liveness.hooks"
+import { mapHypervergeWorkflowFlagsForUser } from "@/features/kyc/lib/map-hyperverge-workflow-flag-for-user"
 
 interface LivenessDecision {
 	isLive: boolean
@@ -46,6 +47,10 @@ interface LobbyHypervergeLivenessCheckProps {
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
+	title?: string
+	compactDescription?: string
+	description?: string
+	verifiedMessage?: string
 }
 
 function decisionBadgeLabel(decision: LivenessDecision | null | undefined, isVerified: boolean) {
@@ -69,7 +74,7 @@ function LivenessDecisionFlags({
 }) {
 	const approved = decision.isApproved
 	const textSize = compact ? "text-xs" : "text-sm"
-	const flags = Array.from(new Set(decision.qualityIssues ?? [])).filter(Boolean)
+	const flags = mapHypervergeWorkflowFlagsForUser(decision.qualityIssues ?? [])
 	const onlyEmptyFlagsMessage =
 		approved && flags.length === 1 && flags[0]!.toLowerCase().includes("no flags were found")
 
@@ -99,7 +104,7 @@ function LivenessDecisionFlags({
 				</p>
 			) : null}
 			<div className="space-y-1">
-				<p className={cn("text-muted-foreground font-medium", textSize)}>Flags</p>
+				<p className={cn("text-muted-foreground font-medium", textSize)}>What to fix</p>
 				{flags.length > 0 ? (
 					<ul className={cn("list-disc space-y-0.5 pl-4", textSize)}>
 						{flags.map(issue => (
@@ -139,6 +144,10 @@ export function LobbyHypervergeLivenessCheck({
 	onVerifiedChange,
 	className,
 	compact = false,
+	title = "Identity liveness",
+	compactDescription = "Quick selfie check to confirm you are the signed-in account holder.",
+	description = "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens.",
+	verifiedMessage,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
@@ -195,11 +204,9 @@ export function LobbyHypervergeLivenessCheck({
 	return (
 		<Card className={cn("flex h-full flex-col shadow-xs", className)}>
 			<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
-				<CardTitle className={compact ? "text-sm" : "text-base"}>Identity liveness</CardTitle>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>{title}</CardTitle>
 				<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
-					{compact
-						? "Quick selfie check to confirm you are the signed-in account holder."
-						: "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens."}
+					{compact ? compactDescription : description}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className={cn("space-y-3", compact && "mt-auto space-y-2 px-3 pt-0 pb-3")}>
@@ -238,7 +245,8 @@ export function LobbyHypervergeLivenessCheck({
 							compact ? "text-xs" : "text-sm"
 						)}
 					>
-						{compact ? "Confirm location next." : "Confirm your location below to continue."}
+						{verifiedMessage ??
+							(compact ? "Confirm location next." : "Confirm your location below to continue.")}
 					</p>
 				) : null}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}

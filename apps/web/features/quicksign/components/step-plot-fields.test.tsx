@@ -1,0 +1,167 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { StepPlotFields } from "./step-plot-fields"
+
+const { initiateSigning, markPlotComplete, onContinue, prepareSigning, toastError, toastSuccess } =
+	vi.hoisted(() => ({
+		initiateSigning: vi.fn(),
+		markPlotComplete: vi.fn(),
+		onContinue: vi.fn(),
+		prepareSigning: vi.fn(),
+		toastError: vi.fn(),
+		toastSuccess: vi.fn(),
+	}))
+
+vi.mock("sonner", () => ({
+	toast: {
+		error: toastError,
+		info: vi.fn(),
+		success: toastSuccess,
+	},
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpc: {
+		documentReviewRequest: { key: () => ["documentReviewRequest"] },
+		quicksign: {
+			key: () => ["quicksign"],
+			get: { key: () => ["quicksign", "get"] },
+		},
+	},
+	orpcClient: {},
+}))
+
+vi.mock("../api/use-quicksign-plotting", () => ({
+	useQuicksignPlotting: () => ({
+		handleConfirmPlotDone: markPlotComplete,
+		handlePlotClick: vi.fn(),
+		isConfirmingPlot: false,
+		isPlottingPending: false,
+		plotConfirmOpen: false,
+		setPlotConfirmOpen: vi.fn(),
+	}),
+}))
+
+vi.mock("../api/quicksign.hooks", () => ({
+	useInitiateQuicksignSigningMutation: () => ({
+		isPending: false,
+		mutateAsync: initiateSigning,
+	}),
+	useQuicksignProjectQuery: () => ({
+		data: {
+			id: "qs-1",
+			status: "pending_signatures",
+			doconchainProjectUuid: null,
+		},
+		isSuccess: true,
+	}),
+	useQuicksignProjectsQuery: () => ({
+		data: [],
+		isSuccess: true,
+	}),
+}))
+
+vi.mock("@/features/document-review/api/document-review.hooks", () => ({
+	useDocumentReviewRequestQuery: () => ({
+		data: null,
+		isSuccess: true,
+	}),
+	usePrepareReviewQuicksignSigningMutation: () => ({
+		isPending: false,
+		mutateAsync: prepareSigning,
+	}),
+}))
+
+vi.mock("@/features/appointments/components/meeting/dialogs/plot-confirm-dialog", () => ({
+	PlotConfirmDialog: () => null,
+}))
+
+vi.mock("./ien-review-documents-panel", () => ({
+	IenReviewDocumentsPanel: () => <div>Ien review documents</div>,
+}))
+
+function renderPlotFields(overrides: Partial<React.ComponentProps<typeof StepPlotFields>> = {}) {
+	const queryClient = new QueryClient({
+		defaultOptions: {
+			mutations: { retry: false },
+			queries: { retry: false },
+		},
+	})
+
+	return render(
+		<QueryClientProvider client={queryClient}>
+			<StepPlotFields
+				projectId="qs-1"
+				projectRef="QS-1"
+				documentTitle="AffidavitOfDiscrepancy.pdf"
+				signerEmail="lxlmiraculum@gmail.com"
+				ienFromReview
+				reviewQueue={null}
+				plotCompletedAt={null}
+				isLoading={false}
+				error={null}
+				onContinue={onContinue}
+				onStartAnother={() => {}}
+				{...overrides}
+			/>
+		</QueryClientProvider>
+	)
+}
+
+describe("StepPlotFields", () => {
+	beforeEach(() => {
+		initiateSigning.mockReset()
+		initiateSigning.mockResolvedValue({})
+		markPlotComplete.mockReset()
+		onContinue.mockReset()
+		prepareSigning.mockReset()
+		toastError.mockReset()
+		toastSuccess.mockReset()
+	})
+
+	it("does not show a standalone initiate button in live IEN mode", () => {
+		renderPlotFields()
+
+		expect(screen.queryByRole("button", { name: /initiate signing process/i })).toBeNull()
+		expect(screen.getByRole("button", { name: /continue to send links/i })).toBeEnabled()
+	})
+
+	it("initiates the signing project from Continue when the project is not ready", async () => {
+		const user = userEvent.setup()
+		renderPlotFields()
+
+		await user.click(screen.getByRole("button", { name: /continue to send links/i }))
+
+		await waitFor(() => {
+			expect(initiateSigning).toHaveBeenCalledWith("qs-1")
+		})
+		expect(onContinue).not.toHaveBeenCalled()
+	})
+
+	it("shows an error and does not continue when hidden initiation fails", async () => {
+		const user = userEvent.setup()
+		initiateSigning.mockRejectedValueOnce(new Error("DocOnChain failed"))
+		renderPlotFields()
+
+		await user.click(screen.getByRole("button", { name: /continue to send links/i }))
+
+		await waitFor(() => {
+			expect(toastError).toHaveBeenCalled()
+		})
+		expect(onContinue).not.toHaveBeenCalled()
+	})
+
+	it("continues when plotting is complete and the signing project is ready", async () => {
+		const user = userEvent.setup()
+		renderPlotFields({
+			plotCompletedAt: "2026-09-01T00:00:00.000Z",
+		})
+
+		await user.click(screen.getByRole("button", { name: /continue to send links/i }))
+
+		expect(onContinue).toHaveBeenCalled()
+	})
+})

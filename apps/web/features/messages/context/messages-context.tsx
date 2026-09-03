@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import { scan } from "@/core/lib/content-filter/client-filter"
 import { authClient } from "@/services/better-auth/auth-client"
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import {
 	emitQlegalClientEvent,
 	ensureQlegalSocketConnected,
@@ -25,7 +25,16 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
-import { uploadDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
+import {
+	clearSecretaryComposeDraft,
+	readSecretaryComposeDraft,
+	type SecretaryComposeAttachment,
+} from "@/features/messages/lib/secretary-compose-draft"
+import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
+import {
+	dmFileUrlFromObjectId,
+	uploadDmAttachmentFile,
+} from "@/features/messages/lib/upload-dm-attachment"
 
 type MessagesContextValue = {
 	loadingConversations: boolean
@@ -46,9 +55,12 @@ type MessagesContextValue = {
 	isOpeningConversation: boolean
 	isPeerTyping: boolean
 	typingParticipantName: string | null
+	pendingSharedFiles: SecretaryComposeAttachment[]
+	composeSourceLabel: string | null
 	setSelectedId: React.Dispatch<React.SetStateAction<string>>
 	setDraft: React.Dispatch<React.SetStateAction<string>>
 	clearSelectedConversation: () => void
+	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null }) => void
@@ -57,6 +69,8 @@ type MessagesContextValue = {
 		existingConversationId?: string | null
 	) => Promise<{ ok: boolean; message?: string }>
 }
+
+type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
 
 const MessagesContext = React.createContext<MessagesContextValue | null>(null)
 
@@ -67,6 +81,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
 	const conversationParam = searchParams.get("conversation")
+	const draftParam = searchParams.get("draft")
+	const ticketIdParam = searchParams.get("ticketId")
+	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
@@ -77,6 +94,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 	const [selectedId, setSelectedId] = React.useState("")
 	const [draft, setDraft] = React.useState("")
+	const [pendingSharedFiles, setPendingSharedFiles] = React.useState<SecretaryComposeAttachment[]>(
+		[]
+	)
+	const [composeSourceLabel, setComposeSourceLabel] = React.useState<string | null>(null)
 	const filterTermsQuery = useFilterTerms()
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
@@ -95,6 +116,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const markReadRef = React.useRef(markRead)
+	const consumedDraftParamRef = React.useRef("")
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -108,16 +130,36 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const typingTimeoutsRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
 	React.useEffect(() => {
-		const deepLinkedConversation = conversationParam
-			? conversations.find(conversation => conversation.id === conversationParam)
-			: undefined
-
-		if (deepLinkedConversation) {
-			if (selectedId !== deepLinkedConversation.id) {
-				setSelectedId(deepLinkedConversation.id)
-			}
+		if (!conversationParam) return
+		if (selectedId !== conversationParam) {
+			setSelectedId(conversationParam)
 		}
-	}, [conversationParam, conversations, selectedId])
+	}, [conversationParam, selectedId])
+
+	React.useEffect(() => {
+		if (!draftParam || !selectedId) return
+		const draftKey = `${selectedId}:${draftParam}`
+		if (consumedDraftParamRef.current === draftKey) return
+		consumedDraftParamRef.current = draftKey
+		setDraft(draftParam)
+	}, [draftParam, selectedId])
+
+	React.useEffect(() => {
+		if (!selectedId) {
+			setPendingSharedFiles([])
+			setComposeSourceLabel(null)
+			return
+		}
+		const composeDraft = readSecretaryComposeDraft()
+		if (composeDraft && composeDraft.conversationId === selectedId) {
+			setPendingSharedFiles(composeDraft.attachments)
+			setComposeSourceLabel(composeDraft.sourceLabel || null)
+			clearSecretaryComposeDraft(selectedId)
+			return
+		}
+		setPendingSharedFiles([])
+		setComposeSourceLabel(null)
+	}, [selectedId])
 
 	React.useEffect(() => {
 		ensureQlegalSocketConnected()
@@ -195,33 +237,82 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
+	const consumedTicketStatusUpdateRef = React.useRef("")
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
 			const text = draft.trim()
 			const file = opts?.file ?? null
-			if ((!text && !file) || !selectedId) return
+			const sharedFiles = pendingSharedFiles
+			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
 			if (text && draftFilter.blocked.length > 0) return
 
 			const run = async () => {
 				try {
-					let fileUrl: string | undefined
+					if (file) setIsUploadingAttachment(true)
+
 					if (file) {
-						setIsUploadingAttachment(true)
 						const uploaded = await uploadDmAttachmentFile({
 							file,
 							conversationId: selectedId,
 						})
-						fileUrl = uploaded.fileUrl
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: file.name,
+							type: "file",
+							fileUrl: uploaded.fileUrl,
+						})
 					}
-					await send.mutateAsync({
-						conversationId: selectedId,
-						content: text || (file ? file.name : ""),
-						type: fileUrl ? "file" : "text",
-						fileUrl,
-					})
+
+					for (const shared of sharedFiles) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: serializeSecretaryDocumentShare(shared),
+							type: "file",
+							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+						})
+					}
+
+					if (text) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: text,
+							type: "text",
+						})
+					}
+
 					setDraft("")
+					setPendingSharedFiles([])
+					setComposeSourceLabel(null)
+					clearSecretaryComposeDraft(selectedId)
+
+					const ticketId = Number(ticketIdParam)
+					if (
+						Number.isInteger(ticketId) &&
+						ticketId > 0 &&
+						ticketStatusParam === "received" &&
+						consumedTicketStatusUpdateRef.current !== `${ticketId}:${selectedId}`
+					) {
+						try {
+							await (
+								orpcClient as {
+									admin: {
+										updateTicketStatus: (input: {
+											id: number
+											status: TicketStatus
+										}) => Promise<unknown>
+									}
+								}
+							).admin.updateTicketStatus({ id: ticketId, status: "in_progress" })
+							consumedTicketStatusUpdateRef.current = `${ticketId}:${selectedId}`
+							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
+						} catch {
+							toast.error("Message sent, but the ticket status could not be updated.")
+						}
+					}
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -239,7 +330,16 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[draft, draftFilter.blocked.length, selectedId, send]
+		[
+			draft,
+			draftFilter.blocked.length,
+			pendingSharedFiles,
+			queryClient,
+			selectedId,
+			send,
+			ticketIdParam,
+			ticketStatusParam,
+		]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {
@@ -249,6 +349,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const clearSelectedConversation = React.useCallback(() => {
 		setSelectedId("")
+		setPendingSharedFiles([])
+		setComposeSourceLabel(null)
+	}, [])
+
+	const clearPendingSharedFile = React.useCallback((fileObjectId: string) => {
+		setPendingSharedFiles(prev => prev.filter(file => file.fileObjectId !== fileObjectId))
 	}, [])
 
 	const startConversationWithPeer = React.useCallback(
@@ -306,9 +412,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
+			pendingSharedFiles,
+			composeSourceLabel,
 			setSelectedId,
 			setDraft,
 			clearSelectedConversation,
+			clearPendingSharedFile,
 			setTyping,
 			loadOlderMessages,
 			sendMessage,
@@ -331,7 +440,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
+			pendingSharedFiles,
+			composeSourceLabel,
 			clearSelectedConversation,
+			clearPendingSharedFile,
 			setTyping,
 			loadOlderMessages,
 			sendMessage,

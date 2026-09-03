@@ -11,25 +11,25 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
 export const metadata: Metadata = {
-	title: "Book Appointment",
+	title: "Notarize",
 }
 
 export default async function BookAppointmentsPage() {
-	const initialProfile = await loadDashboardProfile()
+	const initialProfile = await loadSessionBootstrap()
 	const moduleEnabled = initialProfile?.notarizeModuleEnabled === true
 
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Book Appointment"
+				title="Notarize"
 				description={
 					moduleEnabled
-						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
 						: "Notarization is temporarily paused on this platform."
 				}
 				actions={

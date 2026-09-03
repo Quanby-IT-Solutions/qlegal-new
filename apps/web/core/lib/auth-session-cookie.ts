@@ -1,12 +1,18 @@
-/** Better Auth session cookies (see `better-auth.session_token` in devtools). */
-const AUTH_SESSION_COOKIE_MARKERS = [
-	"better-auth.session_token",
-	"better-auth.session_data",
-	"__Secure-better-auth.session_token",
-] as const
+/** Better Auth session cookies (see `better-auth.session_token` in DevTools). */
+const AUTH_SESSION_COOKIE_NAME = /^(?:__secure-)?better-auth\.session(?:_token|-token)(?:\.\d+)?$/i
+const AUTH_SESSION_DATA_COOKIE_NAME = /^(?:__secure-)?better-auth\.session_data$/i
+
+export function isAuthSessionCookieName(name: string): boolean {
+	const normalized = name.trim()
+	if (!normalized) return false
+	return AUTH_SESSION_COOKIE_NAME.test(normalized) || AUTH_SESSION_DATA_COOKIE_NAME.test(normalized)
+}
 
 export function hasLikelyAuthSessionCookie(cookieHeader: string): boolean {
-	const normalized = cookieHeader.trim().toLowerCase()
-	if (!normalized) return false
-	return AUTH_SESSION_COOKIE_MARKERS.some(marker => normalized.includes(marker.toLowerCase()))
+	const header = cookieHeader.trim()
+	if (!header) return false
+	return header.split(";").some(part => {
+		const name = part.trim().split("=")[0]?.trim() ?? ""
+		return isAuthSessionCookieName(name)
+	})
 }

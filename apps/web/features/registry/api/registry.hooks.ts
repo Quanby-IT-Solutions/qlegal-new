@@ -154,3 +154,16 @@ export function useUpsertProtestProceedingsMutation() {
 		},
 	})
 }
+
+export function useUpgradeRegistryStorageMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (actId: string) => (orpcClient as any).registry.upgradeStorage({ id: actId }),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.registry.list.key() }),
+				queryClient.invalidateQueries({ queryKey: ["tokens"] }),
+			])
+		},
+	})
+}

@@ -12,6 +12,8 @@ type IdentitySource = {
 	identityVerifiedAt: Date | null
 	identityLastExpiredAt: Date | null
 	governmentIdValidUntil: Date | null
+	governmentIdType: string | null
+	governmentIdExpiryKind: "dated" | "none" | "unknown"
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	latestHypervergeTxnId: string | null
@@ -47,6 +49,8 @@ export type EnpIdentitySeedFromClient = {
 	identityVerifiedAt: Date
 	identityLastExpiredAt: null
 	governmentIdValidUntil: Date | null
+	governmentIdType: string | null
+	governmentIdExpiryKind: "dated" | "none" | "unknown"
 	latestHypervergeTxnId: string | null
 }
 
@@ -63,6 +67,8 @@ export function enpIdentitySeedFromClient(
 		identityVerifiedAt: client.identityVerifiedAt,
 		identityLastExpiredAt: null,
 		governmentIdValidUntil: client.governmentIdValidUntil,
+		governmentIdType: client.governmentIdType,
+		governmentIdExpiryKind: client.governmentIdExpiryKind,
 		latestHypervergeTxnId: client.latestHypervergeTxnId,
 	}
 }

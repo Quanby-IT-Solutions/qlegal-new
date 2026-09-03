@@ -47,6 +47,15 @@ jest.mock("@repo/db/schema", () => {
 jest.mock("./docx-template-utils", () => ({
 	extractDocxPlaceholderKeys: jest.fn(),
 	extractDocxPreviewText: jest.fn(),
+	isDocxFile: jest.fn((mimeType: string, fileName?: string | null) => {
+		if (
+			mimeType.trim().toLowerCase() ===
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+		) {
+			return true
+		}
+		return (fileName?.trim().toLowerCase() ?? "").endsWith(".docx")
+	}),
 	isDocxMimeType: jest.fn(),
 	renderDocxTemplate: jest.fn(),
 }))

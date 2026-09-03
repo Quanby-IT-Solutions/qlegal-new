@@ -6,10 +6,16 @@
 export const MEETING_DOCUMENT_ACCEPT =
 	".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/jpg"
 
-export const MEETING_DOCUMENT_HINT =
-	"PDF, Word (.docx), or image (JPG/PNG) — max 20MB. Word and images convert to PDF on your device before upload."
+/** Per-file and total batch cap for principal / review document uploads. */
+export const MEETING_DOCUMENT_MAX_BYTES = 25 * 1024 * 1024
 
-const MAX_BYTES = 20 * 1024 * 1024
+export const MEETING_DOCUMENT_HINT =
+	"PDF, Word (.docx), or image (JPG/PNG) — up to 25MB total per request. Word and images convert to PDF on your device before upload."
+
+export const MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT =
+	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device before upload."
+
+const MAX_BYTES = MEETING_DOCUMENT_MAX_BYTES
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const PAGE_W = 612
 const PAGE_H = 792
@@ -54,7 +60,7 @@ function isImageFile(file: File): boolean {
 /** Validates a user-picked source file before optional client-side conversion. */
 export function validateMeetingDocumentSourceFile(file: File): string | null {
 	if (file.size <= 0) return "File is empty."
-	if (file.size > MAX_BYTES) return "File must be 20MB or smaller."
+	if (file.size > MAX_BYTES) return "File must be 25MB or smaller."
 	if (!isPdfFile(file) && !isDocxFile(file) && !isImageFile(file)) {
 		return "Upload a PDF, Word (.docx), or image (JPG/PNG)."
 	}
@@ -176,7 +182,7 @@ export async function ensureMeetingDocumentPdf(file: File): Promise<File> {
 			const pdf = await imageToPdfFile(file)
 			if (pdf.size > MAX_BYTES) {
 				throw new MeetingDocumentConversionError(
-					"Converted PDF is larger than 20MB. Use a smaller image or export a PDF yourself."
+					"Converted PDF is larger than 25MB. Use a smaller image or export a PDF yourself."
 				)
 			}
 			return pdf
@@ -185,7 +191,7 @@ export async function ensureMeetingDocumentPdf(file: File): Promise<File> {
 			const pdf = await docxToPdfFile(file)
 			if (pdf.size > MAX_BYTES) {
 				throw new MeetingDocumentConversionError(
-					"Converted PDF is larger than 20MB. Export a PDF from Word and try again."
+					"Converted PDF is larger than 25MB. Export a PDF from Word and try again."
 				)
 			}
 			return pdf

@@ -21,6 +21,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -67,8 +68,10 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
+import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
+import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
 function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
@@ -82,12 +85,12 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Fixed whole-PHP packs (₱30 = 1 token). No free-form / decimal amounts. */
+/** Fixed whole-PHP packs (₱50 = 1 token). No free-form / decimal amounts. */
 const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
-	30, 60, 90, 150, 300, 600, 1_500, 3_000, 6_000, 15_000,
+	50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000,
 ]
 
-const DEFAULT_PURCHASE_PHP = 300
+const DEFAULT_PURCHASE_PHP = 500
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(
@@ -105,14 +108,30 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 	return base
 }
 
-/** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. ENP-only. */
-export function TokensContent(_props: { role: "enp" }) {
+type TokensContentVariant = "full" | "summary"
+
+type TokenPurchaseProfile = NonNullable<ReturnType<typeof useAuthProfileMeQuery>["data"]> & {
+	requiresTokenPurchaseSupplementAcknowledgement?: boolean
+}
+
+/** Profile Qredits: balance + Buy Qredits button; payment happens in a dialog. ENP-only. */
+export function TokensContent({
+	className,
+	variant = "full",
+}: {
+	role: "enp"
+	variant?: TokensContentVariant
+	className?: string
+}) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
-	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
-	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
+	const profile = profileQ.data as TokenPurchaseProfile | undefined
+	const tokenPurchaseDisabled = profile?.tokenPurchaseModuleEnabled !== true
+	const grantFromSubOrg = profile?.tokenGrantFromSubOrg === true
+	const requiresSupplementAck = profile?.requiresTokenPurchaseSupplementAcknowledgement === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
+	const [grantOpen, setGrantOpen] = React.useState(false)
 	const [grantTokens, setGrantTokens] = React.useState("10")
 	const searchParams = useSearchParams()
 	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
@@ -123,7 +142,9 @@ export function TokensContent(_props: { role: "enp" }) {
 	const focusTokens = searchParams.get("focus") === "tokens"
 
 	const balanceQ = useTokenBalanceQuery()
+	const [supplementOpen, setSupplementOpen] = React.useState(false)
 	const [buyOpen, setBuyOpen] = React.useState(false)
+	const [supplementAckChecked, setSupplementAckChecked] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
@@ -150,7 +171,11 @@ export function TokensContent(_props: { role: "enp" }) {
 		amountPhp % TOKEN_PHP_PER_TOKEN === 0
 
 	const lockedAmountKey = amountValid ? String(amountPhp) : ""
-	const createPayment = useCreateTokenPurchaseMutation(amountValid ? amountPhp : null)
+	const supplementAckReady = !requiresSupplementAck || supplementAckChecked
+	const createPayment = useCreateTokenPurchaseMutation(
+		amountValid ? amountPhp : null,
+		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
+	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
 	const trackIntentId = React.useCallback(
@@ -176,8 +201,8 @@ export function TokensContent(_props: { role: "enp" }) {
 			setConfirmingReturn(false)
 			toast.success(
 				typeof status.availableTokens === "number"
-					? `${formatTokens(status.tokensToCredit)} tokens credited · balance ${formatTokens(status.availableTokens)}`
-					: `${formatTokens(status.tokensToCredit)} tokens credited`
+					? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
+					: `${formatQreditsLabel(status.tokensToCredit)} credited`
 			)
 			void balanceQ.refetch()
 		},
@@ -194,8 +219,26 @@ export function TokensContent(_props: { role: "enp" }) {
 	}, [isPaymentReturn, returnPaymentIntentId, trackIntentId])
 
 	React.useEffect(() => {
-		if (focusTokens && !tokenPurchaseDisabled && !grantFromSubOrg) setBuyOpen(true)
-	}, [focusTokens, tokenPurchaseDisabled, grantFromSubOrg])
+		if (!focusTokens) return
+		if (grantFromSubOrg) {
+			const hasPending = myGrantsQ.data?.items.some(item => item.status === "pending")
+			if (!hasPending) setGrantOpen(true)
+			return
+		}
+		if (tokenPurchaseDisabled) return
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
+	}, [
+		focusTokens,
+		tokenPurchaseDisabled,
+		grantFromSubOrg,
+		myGrantsQ.data,
+		requiresSupplementAck,
+		supplementAckChecked,
+	])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
 	React.useEffect(() => {
@@ -267,7 +310,7 @@ export function TokensContent(_props: { role: "enp" }) {
 			? {
 					paymentIntentId: createPayment.data.paymentIntentId,
 					status: createPayment.data.status,
-					paid: false,
+					paid: createPayment.data.status === "succeeded",
 					amountPhp: createPayment.data.amountPhp,
 					tokensToCredit: createPayment.data.tokensToCredit,
 					checkoutUrl: createPayment.data.checkoutUrl,
@@ -374,8 +417,17 @@ export function TokensContent(_props: { role: "enp" }) {
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setSupplementAckChecked(false)
 		setAmountPhp(DEFAULT_PURCHASE_PHP)
 		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+	}
+
+	function beginPurchaseFlow() {
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
 	}
 
 	function openBuyDialog() {
@@ -383,6 +435,11 @@ export function TokensContent(_props: { role: "enp" }) {
 			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
 			return
 		}
+		beginPurchaseFlow()
+	}
+
+	function handleSupplementContinue() {
+		setSupplementAckChecked(true)
 		setBuyOpen(true)
 	}
 
@@ -394,6 +451,7 @@ export function TokensContent(_props: { role: "enp" }) {
 		setBuyOpen(open)
 		if (!open) {
 			void balanceQ.refetch()
+			setSupplementAckChecked(false)
 			if (paid) resetPurchaseState()
 		}
 	}
@@ -408,23 +466,32 @@ export function TokensContent(_props: { role: "enp" }) {
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
 	const balanceErrorMessage = balanceQ.isError
-		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load token balance.")
+		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load Qredit balance.")
 		: null
+	const isSummary = variant === "summary"
 
 	return (
-		<div id="profile-tokens" className="scroll-mt-24 space-y-6">
-			<section className="space-y-4">
+		<div
+			id="profile-tokens"
+			className={cn("scroll-mt-24", isSummary ? "space-y-3" : "space-y-6", className)}
+		>
+			<section
+				className={cn(
+					"space-y-4",
+					isSummary && "border-border/80 bg-card rounded-lg border p-4 shadow-sm"
+				)}
+			>
 				<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<div className="flex min-w-0 items-center gap-4 sm:gap-5">
-						<TokenCoinMark />
+					<div className={cn("flex min-w-0 items-center gap-4 sm:gap-5", isSummary && "sm:gap-4")}>
+						<TokenCoinMark className={isSummary ? "size-10" : undefined} />
 						<div className="min-w-0">
 							<div className="flex items-center gap-1.5">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Available tokens
+									Available Qredits
 								</p>
 								<Popover>
 									<PopoverTrigger
-										aria-label="How tokens work"
+										aria-label="How Qredits work"
 										className="text-muted-foreground hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
 									>
 										<HugeiconsIcon
@@ -438,26 +505,26 @@ export function TokensContent(_props: { role: "enp" }) {
 										side="bottom"
 										className="w-[min(22rem,calc(100vw-2rem))] p-3"
 									>
-										<p className="mb-2 text-sm font-medium">How tokens work</p>
+										<p className="mb-2 text-sm font-medium">How Qredits work</p>
 										<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
 											<li>
 												New accounts start with{" "}
 												<span className="text-foreground font-medium">
-													{TOKEN_SIGNUP_BONUS} free tokens
+													{TOKEN_SIGNUP_BONUS} free Qredits
 												</span>
 												.
 											</li>
 											<li>
-												When a session ends, you are charged session tokens for every registered
+												When a session ends, you are charged session Qredits for every registered
 												participant (client, you, and witnesses):{" "}
 												<span className="text-foreground font-medium">1 liveness</span> and{" "}
 												<span className="text-foreground font-medium">1 LiveKit</span> each, plus{" "}
 												<span className="text-foreground font-medium">
-													1 token per notarized document
+													1 Qredit per notarized document
 												</span>
 												, and{" "}
 												<span className="text-foreground font-medium">
-													1 KYC token per completed appointment
+													1 KYC Qredit per completed appointment
 												</span>
 												.
 											</li>
@@ -470,7 +537,7 @@ export function TokensContent(_props: { role: "enp" }) {
 												) before starting another session.
 											</li>
 											<li>
-												1 token also applies if you run{" "}
+												1 Qredit also applies if you run{" "}
 												<span className="text-foreground font-medium">
 													identity verification (KYC)
 												</span>{" "}
@@ -479,7 +546,7 @@ export function TokensContent(_props: { role: "enp" }) {
 											<li>
 												{grantFromSubOrg
 													? "Grants from your sub-organization admin credit your balance; if you have debt, grants repay debt first."
-													: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 token).`}
+													: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 Qredit).`}
 											</li>
 										</ul>
 									</PopoverContent>
@@ -493,7 +560,12 @@ export function TokensContent(_props: { role: "enp" }) {
 								</p>
 							) : (
 								<>
-									<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+									<p
+										className={cn(
+											"font-poppins text-foreground mt-1 font-bold tracking-tight tabular-nums",
+											isSummary ? "text-2xl" : "text-3xl sm:text-4xl"
+										)}
+									>
 										{formatTokens(availableTokens)}
 									</p>
 									{fromCancellationTokens > 0 ? (
@@ -513,9 +585,12 @@ export function TokensContent(_props: { role: "enp" }) {
 										<Button
 											type="button"
 											disabled
-											className="shrink-0 cursor-not-allowed self-start opacity-60 sm:self-center"
+											className={cn(
+												"shrink-0 cursor-not-allowed self-start opacity-60",
+												isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+											)}
 										>
-											Buy Tokens
+											Buy Qredits
 										</Button>
 									}
 								/>
@@ -535,18 +610,20 @@ export function TokensContent(_props: { role: "enp" }) {
 						<Button
 							type="button"
 							onClick={openBuyDialog}
-							className="shrink-0 self-start sm:self-center"
+							className={cn(
+								"shrink-0 self-start",
+								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+							)}
 						>
-							Buy Tokens
+							Buy Qredits
 						</Button>
 					)}
 				</div>
 
-				{tokenDebt > 0 ? (
+				{tokenDebt > 0 && !isSummary ? (
 					<div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
 						<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-							Outstanding debt: {formatTokens(tokenDebt)} token
-							{tokenDebt === 1 ? "" : "s"}
+							Outstanding debt: {formatQreditsLabel(tokenDebt)}
 						</p>
 						<p className="text-muted-foreground text-xs">
 							{grantFromSubOrg
@@ -584,12 +661,12 @@ export function TokensContent(_props: { role: "enp" }) {
 				) : null}
 			</section>
 
-			{grantFromSubOrg ? (
+			{grantFromSubOrg && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">
 					<div>
-						<h2 className="text-sm font-semibold">Request tokens from your admin</h2>
+						<h2 className="text-sm font-semibold">Request Qredits from your admin</h2>
 						<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-							Firm ENPs receive tokens from the sub-organization inventory. Your admin reviews each
+							Firm ENPs receive Qredits from the sub-organization inventory. Your admin reviews each
 							request.
 						</p>
 					</div>
@@ -597,51 +674,25 @@ export function TokensContent(_props: { role: "enp" }) {
 						<p className="text-sm">
 							Pending request:{" "}
 							<span className="font-medium tabular-nums">
-								{formatTokens(pendingGrant.requestedTokens)} tokens
+								{formatQreditsLabel(pendingGrant.requestedTokens)}
 							</span>
 						</p>
 					) : (
-						<form
-							className="flex flex-wrap items-end gap-2"
-							onSubmit={e => {
-								e.preventDefault()
-								const requestedTokens = Math.floor(Number(grantTokens))
-								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-									toast.error("Enter a positive token amount")
-									return
-								}
-								createGrantM.mutate(
-									{ requestedTokens },
-									{
-										onSuccess: () => {
-											toast.success("Request sent to your sub-organization admin")
-											setGrantTokens("10")
-										},
-										onError: err => toast.error(getOrpcMutationErrorMessage(err)),
-									}
-								)
+						<Button
+							type="button"
+							onClick={() => {
+								setGrantTokens("10")
+								setGrantOpen(true)
 							}}
 						>
-							<div className="space-y-1">
-								<Label htmlFor="enp-grant-tokens">Tokens</Label>
-								<Input
-									id="enp-grant-tokens"
-									className="w-28"
-									inputMode="numeric"
-									value={grantTokens}
-									onChange={e => setGrantTokens(e.target.value)}
-								/>
-							</div>
-							<Button type="submit" disabled={createGrantM.isPending}>
-								Request tokens
-							</Button>
-						</form>
+							Request Qredits
+						</Button>
 					)}
 					{recentGrants.length > 0 ? (
 						<ul className="space-y-1.5 text-sm">
 							{recentGrants.map(item => (
 								<li key={item.id} className="flex items-center justify-between gap-3">
-									<span className="tabular-nums">{formatTokens(item.requestedTokens)} tokens</span>
+									<span className="tabular-nums">{formatQreditsLabel(item.requestedTokens)}</span>
 									<span className="text-muted-foreground text-xs capitalize">{item.status}</span>
 								</li>
 							))}
@@ -650,11 +701,84 @@ export function TokensContent(_props: { role: "enp" }) {
 				</section>
 			) : null}
 
+			{!isSummary ? (
+				<Dialog
+					open={grantOpen}
+					onOpenChange={open => {
+						setGrantOpen(open)
+						if (!open) setGrantTokens("10")
+					}}
+				>
+					<DialogContent className="sm:max-w-md">
+						<form
+							className="grid gap-4"
+							onSubmit={e => {
+								e.preventDefault()
+								const requestedTokens = Math.floor(Number(grantTokens))
+								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
+									toast.error("Enter a positive Qredit amount")
+									return
+								}
+								createGrantM.mutate(
+									{ requestedTokens },
+									{
+										onSuccess: () => {
+											toast.success("Request sent to your sub-organization admin")
+											setGrantTokens("10")
+											setGrantOpen(false)
+										},
+										onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+									}
+								)
+							}}
+						>
+							<DialogHeader>
+								<DialogTitle>Request Qredits</DialogTitle>
+								<DialogDescription>
+									Enter how many Qredits you need. Your sub-organization admin will review this
+									request.
+								</DialogDescription>
+							</DialogHeader>
+							<div className="space-y-2">
+								<Label htmlFor="enp-grant-tokens">Qredits</Label>
+								<Input
+									id="enp-grant-tokens"
+									inputMode="numeric"
+									value={grantTokens}
+									onChange={e => setGrantTokens(e.target.value)}
+								/>
+							</div>
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => setGrantOpen(false)}
+									disabled={createGrantM.isPending}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={createGrantM.isPending}>
+									{createGrantM.isPending ? "Sending…" : "Send request"}
+								</Button>
+							</DialogFooter>
+						</form>
+					</DialogContent>
+				</Dialog>
+			) : null}
+
+			<TokenPurchaseSupplementDialog
+				open={supplementOpen}
+				onOpenChange={setSupplementOpen}
+				onContinue={handleSupplementContinue}
+			/>
+
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Buy Tokens</DialogTitle>
-						<DialogDescription>Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.</DialogDescription>
+						<DialogTitle>Buy Qredits</DialogTitle>
+						<DialogDescription>
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.
+						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">
@@ -686,7 +810,7 @@ export function TokensContent(_props: { role: "enp" }) {
 										>
 											<p className="text-sm font-semibold tabular-nums">{formatPhp(preset)}</p>
 											<p className="text-muted-foreground text-xs tabular-nums">
-												{formatTokens(tokens)} token{tokens === 1 ? "" : "s"}
+												{formatQreditsLabel(tokens)}
 											</p>
 										</button>
 									)
@@ -695,7 +819,7 @@ export function TokensContent(_props: { role: "enp" }) {
 							{amountValid ? (
 								<p className="text-sm font-medium">
 									Total due: {formatPhp(amountPhp)} · You get{" "}
-									{formatTokens(tokensFromPhp(amountPhp))} tokens
+									{formatQreditsLabel(tokensFromPhp(amountPhp))}
 								</p>
 							) : null}
 						</div>
@@ -714,7 +838,7 @@ export function TokensContent(_props: { role: "enp" }) {
 									</AlertTitle>
 									<AlertDescription>
 										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatTokens(status?.tokensToCredit ?? tokensFromPhp(amountPhp))} tokens
+											{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
 											credited
 											{status?.availableTokens !== undefined
 												? ` · balance ${formatTokens(status.availableTokens)}`
@@ -762,7 +886,7 @@ export function TokensContent(_props: { role: "enp" }) {
 								{visaClickToPaySelected ? (
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										Visa Click to Pay is only available for booking quotes. Choose another payment
-										method to buy tokens.
+										method to buy Qredits.
 									</p>
 								) : null}
 

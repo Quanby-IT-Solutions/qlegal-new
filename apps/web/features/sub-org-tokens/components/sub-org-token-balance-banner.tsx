@@ -24,7 +24,6 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 
 	const tokens = poolQ.data?.availableTokens ?? 0
 	const pendingGrants = grantsQ.data?.items.length ?? 0
-	const open = poolQ.data?.openAllocation ?? null
 
 	return (
 		<section className="bg-card flex flex-col gap-4 rounded-xl border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -42,15 +41,9 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 							{pendingGrants.toLocaleString("en-PH")} pending ENP request
 							{pendingGrants === 1 ? "" : "s"}
 						</p>
-					) : open ? (
-						<p className="text-muted-foreground mt-1 text-sm">
-							{open.status === "quoted"
-								? "Quote ready to pay"
-								: "Waiting for superadmin to set a price"}
-						</p>
 					) : (
 						<p className="text-muted-foreground mt-1 text-sm">
-							Grant these to ENPs in {poolQ.data?.subOrgName ?? "your organization"}
+							Grant to ENPs · restock via bank transfer (see Manage tokens)
 						</p>
 					)}
 				</div>
@@ -59,7 +52,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 				href={"/admin/tokens" as Route}
 				className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
 			>
-				{open?.status === "quoted" ? "Pay quote" : "Manage tokens"}
+				Manage tokens
 			</Link>
 		</section>
 	)

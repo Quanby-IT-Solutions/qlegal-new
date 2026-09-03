@@ -4,7 +4,13 @@ import { and, eq, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import { getAuth } from "@repo/auth"
-import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	secretarySubOrgMemberships,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
 
 import { qlegalRoleFromProfiles } from "@/modules/v1/auth-profile/lib/effective-app-role"
 
@@ -86,14 +92,21 @@ export class SessionContextService {
 		let enpRows: Array<typeof enpProfiles.$inferSelect> = []
 		let clientRows: Array<typeof clientProfiles.$inferSelect> = []
 		let ownedRows: Array<{ id: string }> = []
+		let secretaryMembershipRows: Array<{ subOrgId: string }> = []
 		try {
-			;[enpRows, clientRows, ownedRows] = await Promise.all([
+			;[enpRows, clientRows, ownedRows, secretaryMembershipRows] = await Promise.all([
 				db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
 				db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
 				db
 					.select({ id: subOrgs.id })
 					.from(subOrgs)
 					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
+				userRow.platformRole === "secretary"
+					? db
+							.select({ subOrgId: secretarySubOrgMemberships.subOrgId })
+							.from(secretarySubOrgMemberships)
+							.where(eq(secretarySubOrgMemberships.secretaryUserId, userId))
+					: Promise.resolve([]),
 			])
 		} catch (error: unknown) {
 			console.error("SessionContextService.profile/suborg lookup failed", {
@@ -116,11 +129,17 @@ export class SessionContextService {
 		for (const r of ownedRows) {
 			subOrgIdSet.add(r.id)
 		}
+		for (const r of secretaryMembershipRows) {
+			subOrgIdSet.add(r.subOrgId)
+		}
 		if (enpRow?.subOrgId) {
 			subOrgIdSet.add(enpRow.subOrgId)
 		}
 		if (clientRow?.subOrgId) {
 			subOrgIdSet.add(clientRow.subOrgId)
+		}
+		if (clientRow?.firmSubOrgId) {
+			subOrgIdSet.add(clientRow.firmSubOrgId)
 		}
 
 		const role: QlegalRole = qlegalRoleFromProfiles(userRow.platformRole, enpRow, clientRow)

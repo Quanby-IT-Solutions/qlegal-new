@@ -4,6 +4,8 @@ import type { NextFunction, Request, Response } from "express"
 
 import { env } from "@/config/env.config"
 
+import { parseCorsOrigins } from "./cors-origins.config"
+
 const logger = new Logger("AppConfig")
 
 // The only route that needs a body limit above the global default: chatbot OCR uploads
@@ -49,7 +51,7 @@ function configureBodyParser(app: INestApplication): void {
  * Configure CORS for the application
  */
 export function configureCors(app: INestApplication): void {
-	const origins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
+	const origins = parseCorsOrigins(env.CORS_ORIGINS, env.NODE_ENV)
 	app.enableCors({
 		origin: origins,
 		credentials: true,

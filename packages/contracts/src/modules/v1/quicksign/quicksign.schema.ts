@@ -6,7 +6,7 @@ import {
 } from "../appointments/appointments.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
 
 /** Machine-readable codes returned on `ORPCError` via `data.quicksign.code` for UI recovery (Flow 8). */
 export const QuicksignErrorCodeSchema = z.enum([
@@ -44,6 +44,7 @@ export const QuicksignProjectSchema = z.object({
 	doconchainProjectUuid: z.string().nullable(),
 	appointmentId: z.string().nullable(),
 	plotCompletedAt: z.string().nullable(),
+	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(
 		z.object({
 			id: z.string(),
@@ -109,10 +110,23 @@ export const QuicksignAddSignerSchema = z.object({
 	order: z.number().int().min(1).optional(),
 })
 
-export const QuicksignSetWitnessesSchema = z.object({
+export const QuicksignSetQuoteSignersSchema = z.object({
 	id: z.coerce.string(),
-	witnesses: z.array(QuicksignSignerInputSchema).max(2),
+	/** Extra client slots beyond the review principal (quote `principalCount - 1`). */
+	additionalPrincipals: z
+		.array(QuicksignSignerInputSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.default([]),
+	/** Extra ENP slots beyond the session notary (quote `enpCount - 1`). */
+	additionalEnps: z
+		.array(QuicksignSignerInputSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.default([]),
+	witnesses: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 })
+
+/** @deprecated Prefer `QuicksignSetQuoteSignersSchema` — same shape with optional party arrays. */
+export const QuicksignSetWitnessesSchema = QuicksignSetQuoteSignersSchema
 
 export const QuicksignFinalizeSchema = z.object({
 	id: z.coerce.string(),
@@ -130,6 +144,8 @@ export const QuicksignFinalizeSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.default("acknowledgment"),
 	sessionMode: AppointmentSessionModeEnum.default("hybrid"),
 	notes: z.string().max(1000).optional(),
+	/** For live in-person IEN, create/link the appointment before sending the first signing link. */
+	prepareOnly: z.boolean().optional().default(false),
 })
 
 export const QuicksignSignerStatusSchema = z.object({
@@ -174,6 +190,7 @@ export const QuicksignFinalizeResponseSchema = z.object({
 	principalSignerStatus: QuicksignPrincipalSignerStatusSchema,
 	witnessSignerStatuses: z.array(QuicksignSignerStatusSchema).default([]),
 	documentFileId: z.string(),
+	signingLinksSent: z.boolean().optional(),
 	signingComplete: z.boolean(),
 	registrySynced: z.boolean(),
 })

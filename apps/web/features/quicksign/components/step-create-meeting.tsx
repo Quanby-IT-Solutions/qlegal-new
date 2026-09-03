@@ -455,6 +455,7 @@ export function StepCreateMeeting({
 											principalLabel={principalLabel}
 											qrLabel={`QR code for ${principalLabel} to sign the document`}
 											compact
+											showOpenButton={false}
 										/>
 									) : null}
 								</div>
@@ -553,6 +554,7 @@ export function StepCreateMeeting({
 														principalLabel={witness.displayName || "the witness"}
 														qrLabel={`QR code for ${witness.displayName || "the witness"} to sign the document`}
 														compact
+														showOpenButton={false}
 													/>
 												) : null}
 											</div>
@@ -707,8 +709,8 @@ export function StepCreateMeeting({
 						</p>
 					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
-							Other documents from this review may still need signatures. Use Appointments →
-							QuickSign to resume any in-progress document.
+							Other documents from this review may still need signatures. Use Appointments → IEN
+							Session to resume any in-progress document.
 						</p>
 					) : null}
 
