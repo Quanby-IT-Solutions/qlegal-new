@@ -16,6 +16,8 @@ export interface NavItem {
 	/** Shorter label for the desktop header bar. */
 	shortLabel?: string
 	href: Route<string>
+	/** Exact matching is for section landing pages whose href prefixes sibling routes. */
+	activeMatch?: "exact" | "prefix"
 	roles?: SiteRole[]
 	/** Desktop: show under the More menu instead of the main bar. */
 	overflow?: boolean
@@ -205,7 +207,7 @@ export const adminNavItems: NavItem[] = [
 ]
 
 export const secretaryNavItems: NavItem[] = [
-	{ label: "Overview", href: "/secretary" as Route },
+	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },
@@ -267,7 +269,12 @@ export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavIte
 	return getNavItemsByRole(role)
 }
 
-export function isNavItemActive(pathname: string, href: string): boolean {
+export function isNavItemActive(
+	pathname: string,
+	href: string,
+	activeMatch: NavItem["activeMatch"] = "prefix"
+): boolean {
+	if (activeMatch === "exact") return pathname === href
 	return pathname === href || pathname.startsWith(`${href}/`)
 }
 

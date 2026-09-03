@@ -747,6 +747,9 @@ export const AdminTicketSchema = z.object({
 	concern: z.string(),
 	status: TicketStatusSchema,
 	authorId: z.string().nullable(),
+	firstViewedAt: z.string().nullable(),
+	firstViewedByUserId: z.string().nullable(),
+	isUnread: z.boolean(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
@@ -756,6 +759,7 @@ export const AdminListTicketsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
 	priority: TicketPrioritySchema.optional(),
+	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
 	q: z.string().trim().max(255).optional(),
 })
 
@@ -772,6 +776,8 @@ export const AdminUpdateTicketStatusSchema = z.object({
 	id: z.coerce.number().int().positive(),
 	status: TicketStatusSchema,
 })
+
+export const AdminMarkTicketViewedSchema = AdminTicketIdSchema
 
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
@@ -805,6 +811,7 @@ export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
+export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>
 
 export const AdminSalesLeadSchema = z.object({
 	id: z.number().int().positive(),

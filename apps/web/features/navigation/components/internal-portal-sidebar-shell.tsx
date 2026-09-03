@@ -113,7 +113,7 @@ function PortalSidebarNav({
 						<PortalNavLink
 							key={item.href}
 							item={item}
-							isActive={isNavItemActive(pathname, item.href)}
+							isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 							onNavigate={closeMobile}
 						/>
 					))}
