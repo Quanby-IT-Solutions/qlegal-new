@@ -81,20 +81,13 @@ export function SubmitTicketContent() {
 
 	return (
 		<section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-			<header className="flex flex-wrap items-center justify-between gap-4">
+			<header>
 				<div>
 					<h1 className="text-2xl font-semibold tracking-normal">Support tickets</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
 						Submit a ticket and review updates from QLegal support.
 					</p>
 				</div>
-				<SubmitTicketDialog
-					open={dialogOpen}
-					onOpenChange={setDialogOpen}
-					onSubmitted={ticket => setSelectedTicketId(ticket.id)}
-				>
-					<Button type="button">Submit ticket</Button>
-				</SubmitTicketDialog>
 			</header>
 
 			{ticketsQ.isPending ? (
@@ -113,7 +106,10 @@ export function SubmitTicketContent() {
 					{ticketsQ.error instanceof Error ? ticketsQ.error.message : "Could not load tickets."}
 				</p>
 			) : tickets.length === 0 ? (
-				<div className="border-border bg-card text-card-foreground rounded-lg border p-6">
+				<section
+					aria-label="Submitted tickets"
+					className="border-border bg-card text-card-foreground rounded-lg border p-6"
+				>
 					<div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
 						<p className="text-muted-foreground text-sm">No tickets yet.</p>
 						<SubmitTicketDialog
@@ -124,10 +120,20 @@ export function SubmitTicketContent() {
 							<Button type="button">Submit ticket</Button>
 						</SubmitTicketDialog>
 					</div>
-				</div>
+				</section>
 			) : (
 				<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-					<div className="min-w-0 space-y-4">
+					<section aria-label="Submitted tickets" className="min-w-0 space-y-4">
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<h2 className="text-base font-semibold tracking-normal">Submitted tickets</h2>
+							<SubmitTicketDialog
+								open={dialogOpen}
+								onOpenChange={setDialogOpen}
+								onSubmitted={ticket => setSelectedTicketId(ticket.id)}
+							>
+								<Button type="button">Submit ticket</Button>
+							</SubmitTicketDialog>
+						</div>
 						<UserTicketTable
 							tickets={tickets}
 							selectedTicketId={selectedTicketId}
@@ -159,7 +165,7 @@ export function SubmitTicketContent() {
 								</Button>
 							</div>
 						</div>
-					</div>
+					</section>
 					<UserTicketDetail ticketId={selectedTicketId} />
 				</div>
 			)}
