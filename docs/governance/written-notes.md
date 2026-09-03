@@ -9562,3 +9562,37 @@ resolution is a regression against a stated requirement, not merely a style pref
 **Consequence for DS-PRV-3:** the provider column it adds must record the vendor **actually used** for
 each project. That is exactly what per-firm selection will read, so the two requirements converge on one
 column rather than competing.
+
+---
+
+## WN-217 — DS-PRV-2 is not 29 mechanical edits; only a minority reduce to interface calls
+
+**Recorded:** 2026-09-03 · **Ticket:** DS-PRV-2 · **Status: scope finding, needs owner acknowledgement**
+
+DS-PRV-2 is written as a behaviour-preserving refactor of ~29 call sites. Two are now migrated
+(`9df030e8` ENB signature, `d7e431c2` registry provenance). Attempting the third established that
+**the remaining sites are not mechanical**, and the ticket's own "must not change what any provider
+does" clause is what stops them.
+
+**Three distinct categories, only one of which is a refactor:**
+
+| Category | Sites | Why it is not mechanical |
+|---|---|---|
+| **Per-vendor domain logic** | quicksign `:2998`, `:2947`, `:1399`; meeting-signers `:473`, `:606` | The branches are not plumbing. DocOnChain's uses `isDoconchainEnvelopeDeclined`, `isDoconchainProjectCompleted`, `isDoconchainSignerFinished` and a pre-signed rule where only the ENP's signature counts; DocuSign's compares recipient statuses to loaded signers. Unifying them **changes one provider's behaviour** — either DocOnChain loses declined-detection and the pre-signed rule, or DocuSign gains them |
+| **Blocked on DS-SEAL-1** | provision `:140`; meeting-signers `:1845`, `:2060`; quicksign `:1651`, `:1979`, `:1539` | These create or plot documents. Routing them through the interface needs `createDraft`/`openAuthoringView` wired, which needs provider-neutral stamping — otherwise the adapter uploads an unstamped PDF, which is F-06 |
+| **Owned by another ticket** | notarized-pdf-archive `:151`, `:347`, `:408`, `:679`, `:852` | These are *validation relaxations* (F-07), not routing decisions. DS-PRV-2's technical notes say to preserve them exactly and let **DS-SEAL-2** remove them deliberately. Migrating them here would conflate two tickets |
+
+**Consequence for the plan.** DS-PRV-2 cannot complete before DS-SEAL-1, and DS-SEAL-1 currently
+depends on DS-PRV-2 (via DS-CFG-3). That is a **dependency cycle in the ticket file**, not a scheduling
+accident. It resolves by splitting DS-PRV-2:
+
+- **DS-PRV-2a** — sites that reduce to interface calls. Two done; the rest of this category is small.
+- **DS-PRV-2b** — creation/plot sites, sequenced **after** DS-SEAL-1.
+- The archive sites move to **DS-SEAL-2**, where the ticket already says they belong.
+
+**Recommendation:** re-scope DS-PRV-2 along those lines and re-sequence DS-SEAL-1 to depend only on
+DS-PRV-2a. The alternative — unifying the domain logic — is a behaviour change that needs its own
+acceptance criteria and its own decision, not a refactor ticket.
+
+**Owner action:** approve the split, or state that behaviour changes are acceptable inside DS-PRV-2 and
+which provider's semantics should win where they differ.
