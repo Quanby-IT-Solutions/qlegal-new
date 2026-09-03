@@ -13,7 +13,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 const webDir = resolve(scriptDir, "..")
 const repoRoot = resolve(webDir, "../..")
 const backendDir = resolve(repoRoot, "apps/backend")
-const defaultBackendOrigin = "http://127.0.0.1:3080"
+const defaultBackendOrigin = "http://127.0.0.1:3200"
 const backendOrigin = (process.env.BACKEND_PROXY_ORIGIN ?? defaultBackendOrigin).replace(/\/$/, "")
 const healthUrl = `${backendOrigin}/api/v1/health/ready`
 const isWindows = process.platform === "win32"

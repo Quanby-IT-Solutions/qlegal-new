@@ -4,13 +4,13 @@ import { getApiUrl, getAppUrl, getInitials } from "./utils"
 
 describe("getAppUrl", () => {
 	it("returns the app URL from env", () => {
-		expect(getAppUrl()).toBe("http://localhost:3001")
+		expect(getAppUrl()).toBe("http://localhost:3201")
 	})
 })
 
 describe("getApiUrl", () => {
 	it("returns the versioned API URL from env", () => {
-		expect(getApiUrl()).toBe("http://localhost:3001/api/v1")
+		expect(getApiUrl()).toBe("http://localhost:3201/api/v1")
 	})
 })
 

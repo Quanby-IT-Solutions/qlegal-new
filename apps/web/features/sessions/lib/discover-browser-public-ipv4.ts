@@ -8,7 +8,7 @@ import {
  * Discover the browser's public IPv4 egress address.
  *
  * Uses an external ipify request (routes through VPN/proxy) with WebRTC STUN
- * fallback. Required because local dev API calls (`localhost:3001` → Nest) bypass
+ * fallback. Required because local dev API calls (`localhost:3201` → Nest) bypass
  * browser VPN tunnels — the server never sees the VPN exit IP otherwise.
  */
 export async function discoverBrowserPublicIpv4(): Promise<string | null> {

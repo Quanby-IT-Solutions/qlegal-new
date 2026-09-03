@@ -42,10 +42,10 @@ jest.mock("@repo/db/schema", () => {
 jest.mock("@/config/env.config", () => ({
 	env: {
 		NODE_ENV: "test",
-		CORS_ORIGINS: "http://localhost:3001",
+		CORS_ORIGINS: "http://localhost:3201",
 		SESSION_DEV_RELAX_IDENTITY: "false",
 	},
-	publicAppUrl: "http://localhost:3001",
+	publicAppUrl: "http://localhost:3201",
 }))
 
 jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({

@@ -32,7 +32,7 @@ void main() {
     test('the port and path are otherwise untouched', () {
       // Only the host is translated: a rewrite that also moved the port or dropped
       // `/api` would swap one unreachable address for another.
-      expect(AppConfig.apiBaseUrl, endsWith(':3080/api'));
+      expect(AppConfig.apiBaseUrl, endsWith(':3200/api'));
     });
 
     test('the configured value is preserved for inspection', () {

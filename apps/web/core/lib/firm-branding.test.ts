@@ -37,7 +37,7 @@ describe("contrastForeground", () => {
 
 describe("absoluteApiFileUrl", () => {
 	it("prefixes relative file paths with the API base", () => {
-		expect(absoluteApiFileUrl("/v1/files/logo-1")).toBe("http://localhost:3001/api/v1/files/logo-1")
+		expect(absoluteApiFileUrl("/v1/files/logo-1")).toBe("http://localhost:3201/api/v1/files/logo-1")
 		expect(absoluteApiFileUrl("  ")).toBeNull()
 	})
 })

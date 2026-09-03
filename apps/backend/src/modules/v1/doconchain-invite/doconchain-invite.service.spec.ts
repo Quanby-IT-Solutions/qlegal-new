@@ -7,7 +7,7 @@ import {
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
-	publicAppUrl: () => "http://localhost:3000",
+	publicAppUrl: () => "http://localhost:3200",
 	doconchainOrgEmailFallback: () => null,
 }))
 

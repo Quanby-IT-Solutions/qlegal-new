@@ -46,7 +46,7 @@ jest.mock("@repo/db/schema", () => {
 
 jest.mock("@/config/env.config", () => ({
 	env: { LIVEKIT_API_KEY: "test", LIVEKIT_API_SECRET: "test" },
-	publicAppUrl: "http://localhost:3000",
+	publicAppUrl: "http://localhost:3200",
 }))
 
 jest.mock("@/services/livekit/livekit-token.service", () => ({

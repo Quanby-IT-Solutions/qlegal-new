@@ -42,8 +42,8 @@ pnpm dev
 
 ```
 ├── apps/
-│   ├── web/           # Next.js frontend (port 3001)
-│   ├── backend/       # NestJS API (port 3000)
+│   ├── web/           # Next.js frontend (port 3201)
+│   ├── backend/       # NestJS API (port 3200)
 │   └── mobile/        # Flutter app
 ├── packages/
 │   ├── auth/          # Shared auth config

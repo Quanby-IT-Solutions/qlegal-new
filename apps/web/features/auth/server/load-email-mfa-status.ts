@@ -7,7 +7,7 @@ function nestApiBase(): string {
 	const internal = env.INTERNAL_API_BASE_URL?.replace(/\/$/, "")
 	if (internal) return internal
 	if (env.NODE_ENV === "development") {
-		const proxyOrigin = env.BACKEND_PROXY_ORIGIN?.replace(/\/$/, "") ?? "http://127.0.0.1:3080"
+		const proxyOrigin = env.BACKEND_PROXY_ORIGIN?.replace(/\/$/, "") ?? "http://127.0.0.1:3200"
 		return `${proxyOrigin}/api`
 	}
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")

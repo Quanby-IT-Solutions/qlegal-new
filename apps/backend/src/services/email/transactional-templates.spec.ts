@@ -1,9 +1,9 @@
 import { renderTransactionalEmail } from "./transactional-templates"
 
 jest.mock("@/config/env.config", () => ({
-	publicAppUrl: () => "http://localhost:3001",
-	privacyPolicyUrl: () => "http://localhost:3001/privacy",
-	termsUrl: () => "http://localhost:3001/terms",
+	publicAppUrl: () => "http://localhost:3201",
+	privacyPolicyUrl: () => "http://localhost:3201/privacy",
+	termsUrl: () => "http://localhost:3201/terms",
 }))
 
 describe("password_reset transactional email", () => {

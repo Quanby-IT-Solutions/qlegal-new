@@ -118,7 +118,7 @@ describe("AUTH-1 — SEC-01: TLS on every shipped environment", () => {
 	it("exempts the development loopback, where no real credential exists", () => {
 		assert.deepEqual(
 			findCleartextEnvironments({
-				"dev.json": JSON.stringify({ APP_ENV: "development", API_BASE_URL: "http://10.0.2.2:3080/api" }),
+				"dev.json": JSON.stringify({ APP_ENV: "development", API_BASE_URL: "http://10.0.2.2:3200/api" }),
 			}),
 			[]
 		)

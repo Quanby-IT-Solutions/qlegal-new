@@ -33,8 +33,8 @@ test.describe("authenticated home page", () => {
 		// Important: this suite uses a shared `storageState` file. Clicking Logout invalidates the
 		// session token server-side, which can make other authenticated tests flaky when run in parallel.
 		// Refresh the session token for THIS test only before logging out.
-		const authApi = process.env.E2E_AUTH_API_URL ?? "http://localhost:3000/api/v1/auth/"
-		const webOrigin = process.env.BASE_URL ?? "http://localhost:3001"
+		const authApi = process.env.E2E_AUTH_API_URL ?? "http://localhost:3200/api/v1/auth/"
+		const webOrigin = process.env.BASE_URL ?? "http://localhost:3201"
 		const testEmail = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
 		const testPassword = process.env.E2E_TEST_PASSWORD ?? "Password123"
 

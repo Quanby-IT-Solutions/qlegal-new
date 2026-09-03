@@ -25,7 +25,7 @@ class AppConfig {
   /// Base URL of the Client's API, exactly as configured for this build.
   static const String configuredApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3080/api',
+    defaultValue: 'http://10.0.2.2:3200/api',
   );
 
   /// Base URL of the Client's API. The app consumes only published `/api/v1` contracts (TS-05).

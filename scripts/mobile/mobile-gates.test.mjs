@@ -374,7 +374,7 @@ describe("TC-REL-1-10 — config files must carry no credentials", () => {
 	it("allows ordinary non-secret configuration", () => {
 		const report = new GateReport()
 		checkConfigFilesCarryNoSecrets(report, {
-			"dev.json": JSON.stringify({ API_BASE_URL: "http://10.0.2.2:3080/api", API_VERSION: "v1" }),
+			"dev.json": JSON.stringify({ API_BASE_URL: "http://10.0.2.2:3200/api", API_VERSION: "v1" }),
 		})
 		assert.deepEqual(report.failures, [])
 	})

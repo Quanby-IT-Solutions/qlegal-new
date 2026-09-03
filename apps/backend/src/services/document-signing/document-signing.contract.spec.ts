@@ -6,8 +6,8 @@ jest.mock("@/config/env.config", () => ({
 	doconchainDevMockOnFailure: () => false,
 	doconchainOrgEmailFallback: () => undefined,
 	usesDocusignForLiveSigning: () => false,
-	publicAppUrl: () => "http://localhost:3001",
-	docusignEmbeddedReturnUrl: () => "http://localhost:3001/quicksign/docusign-return",
+	publicAppUrl: () => "http://localhost:3201",
+	docusignEmbeddedReturnUrl: () => "http://localhost:3201/quicksign/docusign-return",
 }))
 
 import { env } from "@/config/env.config"

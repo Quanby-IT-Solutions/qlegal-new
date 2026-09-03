@@ -9,11 +9,11 @@ if (isCI && !hasBackend) {
 	throw new Error(
 		"[e2e] CI requires E2E_AUTH_API_URL so authenticated Playwright projects run. " +
 			"Set it to the Better Auth base URL with a trailing slash " +
-			"(e.g. http://127.0.0.1:3080/api/v1/auth/)."
+			"(e.g. http://127.0.0.1:3200/api/v1/auth/)."
 	)
 }
 
-const baseURL = process.env.BASE_URL ?? "http://localhost:3001"
+const baseURL = process.env.BASE_URL ?? "http://localhost:3201"
 
 export default defineConfig({
 	globalSetup: "./global-setup.ts",

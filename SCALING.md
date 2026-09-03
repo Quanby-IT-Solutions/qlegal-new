@@ -92,7 +92,7 @@ Autoscaling checklist when replicas > 1:
 pnpm --filter @repo/backend test -- sliding-window-rate-limit distributed-lock payment-intent-settlement.cron
 
 # With Redis (two backends)
-REDIS_URL=redis://127.0.0.1:6379/0 PORT=3080 pnpm --filter @repo/backend start &
+REDIS_URL=redis://127.0.0.1:6379/0 PORT=3200 pnpm --filter @repo/backend start &
 REDIS_URL=redis://127.0.0.1:6379/0 PORT=3081 pnpm --filter @repo/backend start &
 # Confirm only one cron owner logs settlement/refund work per hour
 # Confirm rate limits are shared across ports

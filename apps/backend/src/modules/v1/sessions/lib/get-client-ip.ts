@@ -54,7 +54,7 @@ export function getLocationClientIp(req: Request): string | null {
 /**
  * Resolve the client IP for VPN checks.
  *
- * Local dev routes API calls through Next.js (`localhost:3001` → Nest), which
+ * Local dev routes API calls through Next.js (`localhost:3201` → Nest), which
  * bypasses browser VPN tunnels — the server only sees `127.0.0.1`. The browser
  * reports its real egress IP via `browserPublicIp` (ipify / WebRTC) so VPN
  * detection still works.

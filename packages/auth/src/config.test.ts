@@ -24,7 +24,7 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			origins: [
 				"https://stg-qlegal.quanbyai.com",
 				"https://causal-clapping-urgent.ngrok-free.dev",
-				"http://localhost:3001",
+				"http://localhost:3201",
 			],
 		})
 
@@ -216,7 +216,7 @@ describe("assertProductionOAuthConfig (ATH-5)", () => {
 		expect(() =>
 			assertProductionOAuthConfig({
 				nodeEnv: "development",
-				betterAuthUrl: "http://localhost:3001",
+				betterAuthUrl: "http://localhost:3201",
 			})
 		).not.toThrow()
 
@@ -252,14 +252,14 @@ describe("resolveUseSecureCookies (ATH-5)", () => {
 		expect(
 			resolveUseSecureCookies({
 				nodeEnv: "development",
-				baseURL: "http://localhost:3001",
+				baseURL: "http://localhost:3201",
 			})
 		).toBe(false)
 
 		expect(
 			resolveUseSecureCookies({
 				nodeEnv: undefined,
-				baseURL: "http://localhost:3001",
+				baseURL: "http://localhost:3201",
 			})
 		).toBe(false)
 	})

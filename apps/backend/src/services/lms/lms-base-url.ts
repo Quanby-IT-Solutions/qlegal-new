@@ -62,5 +62,5 @@ export function validateLmsIntegrationBaseUrl(
 }
 
 export function formatLmsMisconfigurationHint(baseUrl: string | null): string {
-	return `Verify LMS_INTEGRATION_BASE_URL is ${QLEARN_CORE_BASE_URL} (not stg-qlegal.quanbyai.com or http://backend:3000/api/v1). Current: ${baseUrl ?? "(unset)"}`
+	return `Verify LMS_INTEGRATION_BASE_URL is ${QLEARN_CORE_BASE_URL} (not stg-qlegal.quanbyai.com or http://backend:3200/api/v1). Current: ${baseUrl ?? "(unset)"}`
 }

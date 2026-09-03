@@ -33,7 +33,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	publicAppUrl: () => "http://localhost:3000",
+	publicAppUrl: () => "http://localhost:3200",
 }))
 
 const dbMock = db as unknown as {
@@ -232,7 +232,7 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 			complianceAuditAccess: false,
 		})
 		expect(result).toEqual({
-			inviteUrl: "http://localhost:3000/join/firm/enp-join-token-value",
+			inviteUrl: "http://localhost:3200/join/firm/enp-join-token-value",
 			orgName: "Armando",
 		})
 	})

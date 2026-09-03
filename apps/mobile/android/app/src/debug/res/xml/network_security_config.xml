@@ -3,7 +3,7 @@
   HRD-1 / SEC-01 — the debug-build network policy.
 
   Cleartext is permitted to the emulator loopback and nowhere else, because the local
-  backend runs on http://10.0.2.2:3080. Kept in src/debug/ so it is compiled into debug
+  backend runs on http://10.0.2.2:3200. Kept in src/debug/ so it is compiled into debug
   artifacts only: a release build cannot pick this file up, and no attribute in the main
   manifest can be edited to make it.
 -->

@@ -82,10 +82,10 @@ jobs:
     env:
       # Disposable CI-only values — required so backend env validation (CFG-1: `CI` alone no
       # longer skips it) has something to validate. Not real credentials, never used to connect.
-      CORS_ORIGINS: http://localhost:3001,http://localhost:3000
+      CORS_ORIGINS: http://localhost:3201,http://localhost:3200
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/qlegal_test
       BETTER_AUTH_SECRET: 98b998cb88eec2efeec90d414a3075326f7734ff78ab60a5839e5e2a19ebab90
-      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3001,http://localhost:3000
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3201,http://localhost:3200
 
     steps:
       - name: Check out code
@@ -271,20 +271,20 @@ jobs:
       E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/qlegal_e2e
       # Disposable, random, CI-only — not a real secret. Must not match CFG-1's placeholder markers.
       BETTER_AUTH_SECRET: 98b998cb88eec2efeec90d414a3075326f7734ff78ab60a5839e5e2a19ebab90
-      BETTER_AUTH_URL: http://localhost:3001
-      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
+      BETTER_AUTH_URL: http://localhost:3201
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3201,http://127.0.0.1:3201
       COMPLIANCE_EXPORT_SIGNING_KEY: e2e-ci-placeholder-signing-key
-      CORS_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
-      NEXT_PUBLIC_APP_URL: http://localhost:3001
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:3001/api
+      CORS_ORIGINS: http://localhost:3201,http://127.0.0.1:3201
+      NEXT_PUBLIC_APP_URL: http://localhost:3201
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:3201/api
       NEXT_PUBLIC_API_VERSION: v1
-      BACKEND_PROXY_ORIGIN: http://127.0.0.1:3080
-      INTERNAL_API_BASE_URL: http://127.0.0.1:3080/api
-      E2E_AUTH_API_URL: http://127.0.0.1:3080/api/v1/auth/
+      BACKEND_PROXY_ORIGIN: http://127.0.0.1:3200
+      INTERNAL_API_BASE_URL: http://127.0.0.1:3200/api
+      E2E_AUTH_API_URL: http://127.0.0.1:3200/api/v1/auth/
       E2E_TEST_EMAIL: e2e@qlegal.local
       E2E_TEST_PASSWORD: Password123!
       E2E_TEST_NAME: E2E CI User
-      BASE_URL: http://localhost:3001
+      BASE_URL: http://localhost:3201
       # Do not set NODE_ENV=production at job level — that would omit install of
       # Playwright and other package devDependencies.
 
@@ -378,18 +378,18 @@ jobs:
         if: steps.should-run.outputs.run == 'true'
         run: |
           pnpm --filter @repo/backend start &
-          npx wait-on "http-get://127.0.0.1:3080/api/v1/health/ready" --timeout 120000
+          npx wait-on "http-get://127.0.0.1:3200/api/v1/health/ready" --timeout 120000
         env:
-          PORT: "3080"
+          PORT: "3200"
           NODE_ENV: test
 
       - name: Start web app in background
         if: steps.should-run.outputs.run == 'true'
         run: |
           node apps/web/.next/standalone/apps/web/server.js &
-          npx wait-on http://localhost:3001/login --timeout 60000
+          npx wait-on http://localhost:3201/login --timeout 60000
         env:
-          PORT: 3001
+          PORT: 3201
           HOSTNAME: 0.0.0.0
           NODE_ENV: production
 

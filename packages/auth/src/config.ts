@@ -28,7 +28,7 @@ export const authEnv = createEnv({
 		BETTER_AUTH_COOKIE_DOMAIN: z.string().optional(),
 		/**
 		 * Public origin used for OAuth redirect_uri and auth URLs (must match the tab
-		 * origin). In dev, default `http://localhost:3001` (Next.js; `/api` proxies to Nest).
+		 * origin). In dev, default `http://localhost:3201` (Next.js; `/api` proxies to Nest).
 		 * If this points at a different host/port than the browser, Google’s callback
 		 * will not receive OAuth state cookies → `please_restart_the_process`.
 		 */
@@ -60,7 +60,7 @@ export const authEnv = createEnv({
  */
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
-const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3201"
 const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
 
 function isMfaRequiredAuthPath(path?: string): boolean {
@@ -663,7 +663,7 @@ function authCookieCleanupPlugin() {
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
-	// redirect_uri targets Next (:3001), not the proxied Nest listener (:3000).
+	// redirect_uri targets Next (:3201), not the proxied Nest listener (:3200).
 	const nodeEnv = process.env.NODE_ENV ?? "development"
 	if (nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
 	return undefined

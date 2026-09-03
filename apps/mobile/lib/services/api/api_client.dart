@@ -52,7 +52,7 @@ Future<Dio> createDio(
   // `WN-102` removed this header, reasoning that a native client has no page origin and
   // that the API's address was not in `BETTER_AUTH_TRUSTED_ORIGINS`. The first half is true
   // of browsers and irrelevant here; the second was a misreading — Better Auth accepts a
-  // request's **own** origin, which is why `:3080` works while the configured list names
+  // request's **own** origin, which is why `:3200` works while the configured list names
   // only the web app. The `INVALID_ORIGIN` in the report that prompted the removal came
   // from a `redirectTo` built as an absolute URL, which `WN-101` had already fixed.
   final backendOrigin = Uri.parse(ApiConstants.baseUrl).origin;

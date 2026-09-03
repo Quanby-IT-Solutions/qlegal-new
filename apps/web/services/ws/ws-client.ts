@@ -164,13 +164,13 @@ function backendOrigin(): string {
 			: env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "")
 
 	// Default: same-origin. Next.js rewrites proxy `/socket.io/*` to the Nest backend.
-	// This avoids hardcoding ports (your backend might run on :3080, not :3000).
+	// This avoids hardcoding ports (your backend might run on :3200, not :3200).
 	if (appOrigin) {
 		return appOrigin
 	}
 
 	// Fallback for non-browser contexts (should not happen because this module is `"use client"`).
-	return env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
+	return env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "http://localhost:3201"
 }
 
 /**

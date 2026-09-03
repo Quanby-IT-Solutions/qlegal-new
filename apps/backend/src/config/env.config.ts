@@ -16,7 +16,7 @@ export const env = createEnv({
 	server: {
 		// Server
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-		PORT: z.coerce.number().int().positive().default(3000),
+		PORT: z.coerce.number().int().positive().default(3200),
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
@@ -103,7 +103,7 @@ export const env = createEnv({
 
 		/** ClamAV daemon used exclusively by the file-scan worker. */
 		/**
-		 * Gotenberg's base URL, e.g. `http://gotenberg:3000` (`WN-173`).
+		 * Gotenberg's base URL, e.g. `http://gotenberg:3202` (`WN-173`).
 		 *
 		 * **Optional, and its absence is a behaviour rather than a failure.** With it, Word
 		 * documents are converted to PDF by LibreOffice — faithfully, and including the
@@ -391,7 +391,7 @@ export const env = createEnv({
 		/** Shared secret: Nest → Python `X-Internal-Token`, and Python → Nest resolve callback. */
 		CONTRACT_AI_INTERNAL_TOKEN: z.string().optional(),
 		/**
-		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3000).
+		 * Base URL the AI container uses to reach this API for `resolve-download` (e.g. http://host.docker.internal:3200).
 		 * Defaults to http://127.0.0.1:{PORT} when unset.
 		 */
 		INTERNAL_API_BASE_URL: z.string().url().optional(),
@@ -616,7 +616,7 @@ export function publicAppUrl(): string {
 	if (explicit) return explicit.replace(/\/$/, "")
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
-	return "http://localhost:3001"
+	return "http://localhost:3201"
 }
 
 /**
@@ -627,13 +627,13 @@ export function tlpePaymentReturnBaseUrl(): string {
 	const explicit = env.PUBLIC_APP_URL?.trim()
 	if (explicit) return explicit.replace(/\/$/, "")
 	if (env.NODE_ENV === "development") {
-		return "http://localhost:3001"
+		return "http://localhost:3201"
 	}
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	const frontend = process.env.FRONTEND_URL?.trim()
 	if (frontend) return frontend.replace(/\/$/, "")
-	return "http://localhost:3001"
+	return "http://localhost:3201"
 }
 
 /** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */

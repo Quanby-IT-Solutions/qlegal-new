@@ -11,9 +11,9 @@ One container and one environment variable, on **staging and production**.
 gotenberg:
   image: gotenberg/gotenberg:8
   expose:
-    - "3000"          # no published port — see "Why it must not be public"
+    - "3202"          # no published port — see "Why it must not be public"
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://localhost:3000/health || exit 1"]
+    test: ["CMD-SHELL", "curl -fsS http://localhost:3200/health || exit 1"]
     interval: 30s
     timeout: 10s
     retries: 5
@@ -26,7 +26,7 @@ gotenberg:
 And on the **backend** service:
 
 ```
-DOCUMENT_CONVERTER_URL=http://gotenberg:3000
+DOCUMENT_CONVERTER_URL=http://gotenberg:3202
 ```
 
 That is the whole change. No credentials, no external account, no licence. The image is
@@ -85,7 +85,7 @@ network.
 ## How to verify it worked
 
 1. `docker compose ps` — the `gotenberg` service is `healthy`.
-2. From the backend container: `curl -fsS http://gotenberg:3000/health` returns OK.
+2. From the backend container: `curl -fsS http://gotenberg:3202/health` returns OK.
 3. Upload a `.docx` through the app or the web client, then check the backend log for:
 
 ```
@@ -123,7 +123,7 @@ is what people hit when they try to reproduce locally.
 | | |
 |---|---|
 | **Add** | `gotenberg/gotenberg:8` container, internal network only, no published ports |
-| **Set** | `DOCUMENT_CONVERTER_URL=http://gotenberg:3000` on the backend |
+| **Set** | `DOCUMENT_CONVERTER_URL=http://gotenberg:3202` on the backend |
 | **Where** | staging **and** production |
 | **Needs** | nothing external — no keys, no account, no licence |
 | **Verify** | backend log shows `Converted … to application/pdf in …ms` |
