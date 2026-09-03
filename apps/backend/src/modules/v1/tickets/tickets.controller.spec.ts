@@ -42,6 +42,13 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 }))
 
 describe("TicketsController read authorization", () => {
+	it("registers static mine read routes before dynamic ticket id routes", () => {
+		const names = Object.getOwnPropertyNames(TicketsController.prototype)
+
+		expect(names.indexOf("listMyTickets")).toBeLessThan(names.indexOf("getTicket"))
+		expect(names.indexOf("getMyTicket")).toBeLessThan(names.indexOf("getTicket"))
+	})
+
 	it.each(["listTickets", "getTicket"] as const)(
 		"protects %s with session and admin role guards",
 		handlerName => {

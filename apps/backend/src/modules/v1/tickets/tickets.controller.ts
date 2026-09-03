@@ -23,23 +23,6 @@ export class TicketsController {
 		})
 	}
 
-	@Implement(v1.ticket.get)
-	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("admin", "super_admin")
-	async getTicket() {
-		return implement(v1.ticket.get).handler(async ({ input }) => {
-			return this.ticketsService.findOne({ id: input.id })
-		})
-	}
-
-	@Implement(v1.ticket.submit)
-	@AllowAnonymous()
-	async submitTicket() {
-		return implement(v1.ticket.submit).handler(async ({ input }) => {
-			return this.ticketsService.submit({ payload: input })
-		})
-	}
-
 	@Implement(v1.ticket.listMine)
 	@UseGuards(QlegalSessionGuard)
 	async listMyTickets(@Session() session: UserSession) {
@@ -57,6 +40,23 @@ export class TicketsController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.ticketsService.getMine({ authorId: actorId, id: input.id })
+		})
+	}
+
+	@Implement(v1.ticket.get)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	async getTicket() {
+		return implement(v1.ticket.get).handler(async ({ input }) => {
+			return this.ticketsService.findOne({ id: input.id })
+		})
+	}
+
+	@Implement(v1.ticket.submit)
+	@AllowAnonymous()
+	async submitTicket() {
+		return implement(v1.ticket.submit).handler(async ({ input }) => {
+			return this.ticketsService.submit({ payload: input })
 		})
 	}
 

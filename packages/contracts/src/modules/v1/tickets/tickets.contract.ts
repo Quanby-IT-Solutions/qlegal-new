@@ -24,21 +24,6 @@ export const ticketContract = {
 		})
 		.output(z.array(TicketSchema)),
 
-	/**
-	 * Get a single ticket by ID
-	 * GET /tickets/{id}
-	 */
-	get: oc
-		.route({
-			method: "GET",
-			path: "/tickets/{id}",
-			summary: "Get ticket by ID",
-			description: "Retrieve a single support ticket by its ID",
-			tags: ["Tickets"],
-		})
-		.input(TicketIdSchema)
-		.output(TicketSchema),
-
 	listMine: oc
 		.route({
 			method: "GET",
@@ -61,6 +46,32 @@ export const ticketContract = {
 		.input(TicketIdSchema)
 		.output(TicketSchema),
 
+	submitMine: oc
+		.route({
+			method: "POST",
+			path: "/tickets/mine",
+			summary: "Submit my support ticket",
+			description: "Submit a support ticket for the authenticated user",
+			tags: ["Tickets"],
+		})
+		.input(CreateTicketSchema)
+		.output(TicketSchema),
+
+	/**
+	 * Get a single ticket by ID
+	 * GET /tickets/{id}
+	 */
+	get: oc
+		.route({
+			method: "GET",
+			path: "/tickets/{id}",
+			summary: "Get ticket by ID",
+			description: "Retrieve a single support ticket by its ID",
+			tags: ["Tickets"],
+		})
+		.input(TicketIdSchema)
+		.output(TicketSchema),
+
 	/**
 	 * Submit a new ticket
 	 * POST /tickets
@@ -73,17 +84,6 @@ export const ticketContract = {
 			description: "Submit a new support ticket",
 			tags: ["Tickets"],
 			spec: spec => ({ ...spec, security: [] }),
-		})
-		.input(CreateTicketSchema)
-		.output(TicketSchema),
-
-	submitMine: oc
-		.route({
-			method: "POST",
-			path: "/tickets/mine",
-			summary: "Submit my support ticket",
-			description: "Submit a support ticket for the authenticated user",
-			tags: ["Tickets"],
 		})
 		.input(CreateTicketSchema)
 		.output(TicketSchema),
