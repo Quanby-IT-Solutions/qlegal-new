@@ -27,13 +27,14 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
+import type { DocumentSigningProvider } from "@/services/document-signing/document-signing.types"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
+import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
@@ -105,7 +106,7 @@ export class MeetingEnbSigningService {
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly dc: DoconchainAdapterService,
-		private readonly docusign: DocusignEsignService,
+		private readonly signing: DocumentSigningRegistry,
 		private readonly messages: MessagesService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
@@ -1731,50 +1732,9 @@ export class MeetingEnbSigningService {
 			})
 		}
 
-		if (usesDocusignForLiveSigning(qs?.signingMode)) {
-			const dataUrl = await this.docusign.getRecipientSignatureImageAsDataUrl({
-				envelopeId: projectUuid,
-				clientUserId: args.signerUserId,
-				email: signerEmail,
-			})
-			if (!dataUrl || dataUrl.length < 32) {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						"DocuSign has no signature image for this party yet. Ask them to finish signing the document, then try again.",
-				})
-			}
-			if (dataUrl.length > 600_000) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "DocuSign signature image is too large to store in the notarial book",
-				})
-			}
-			this.log.log(
-				`ENB: recorded DocuSign signature for ${args.signerUserId} appointment=${args.apt.id}`
-			)
-			return dataUrl
-		}
-
-		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
-	}
-
-	private async resolveDoconchainPrincipalSignatureDataUrl(args: {
-		apt: typeof appointments.$inferSelect
-		documentFileId: string
-		signerUserId: string
-	}): Promise<string> {
-		const qs = await this.loadMeetingDoconchainProject(
-			args.apt.enpUserId,
-			args.documentFileId,
-			args.apt.id
-		)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain project is missing for this document — cannot record the ENB signature",
-			})
-		}
-
+		// DS-PRV-2: ask the active provider rather than branching on which vendor it is.
+		// The happy path costs exactly what it did before — one provider call — and the
+		// state read below happens only when there is already an error to explain.
 		const [enp] = await db
 			.select({ email: users.email })
 			.from(users)
@@ -1783,77 +1743,89 @@ export class MeetingEnbSigningService {
 		const enpEmail = enp?.email?.trim()
 		if (!enpEmail) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Notary account email is required to fetch the DocOnChain signature",
+				message: "Notary account email is required to fetch the e-sign signature",
 			})
 		}
 
-		const emails = await this.loadUserEmails([args.signerUserId])
-		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
-		if (!signerEmail) {
+		const provider = this.signing.resolve({ signingMode: qs?.signingMode })
+		const ctx = { enpUserId: args.apt.enpUserId, enpEmail }
+
+		if (!provider.capabilities.signatureImage) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Signer email is required to match their DocOnChain signature",
+				message:
+					"The configured e-sign provider cannot supply signature images, which the notarial book requires.",
 			})
 		}
 
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-		const details = await this.dc.getProjectDetails({
-			token,
-			projectUuid,
-			bypassCache: true,
+		const dataUrl = await provider.fetchSignatureImage({
+			ctx,
+			vendorDocumentId: projectUuid,
+			party: { email: signerEmail, qlegalUserId: args.signerUserId },
 		})
-		if (!details) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not load the DocOnChain project to record the ENB signature",
-			})
-		}
 
-		const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === signerEmail)
-		if (!dcSigner) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This party was not found among DocOnChain signers for this document. They must have a DocOnChain signature before confirming the notarial book.",
-			})
-		}
-
-		const signerStatus = (dcSigner.status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
-		const looksSigned =
-			Boolean(dcSigner.signedAt) ||
-			signerStatus === "SIGNED" ||
-			signerStatus === "COMPLETE" ||
-			signerStatus === "COMPLETED" ||
-			signerStatus === "DONE"
-		if (!looksSigned) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This party must finish signing the document in DocOnChain before confirming the notarial book",
-			})
-		}
-
-		const signatureUrl = dcSigner.signatureUrl?.trim()
-		if (!signatureUrl?.startsWith("http")) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain has no signature image for this party yet. Ask them to finish signing the document, then try again.",
-			})
-		}
-
-		const dataUrl = await this.dc.fetchSignatureImageAsDataUrl(signatureUrl)
 		if (!dataUrl || dataUrl.length < 32) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not download the principal’s DocOnChain signature image. Please try again.",
-			})
+			// Only now spend a read to say *why* — so the specific diagnostics the
+			// DocOnChain path gave are preserved, and DocuSign gains them.
+			throw await this.explainMissingSignature({ provider, ctx, projectUuid, signerEmail })
 		}
 		if (dataUrl.length > 600_000) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "DocOnChain signature image is too large to store in the notarial book",
+				message: "The signature image is too large to store in the notarial book",
 			})
 		}
 
 		this.log.log(
-			`ENB IEN: recorded DocOnChain signature for ${args.signerUserId} appointment=${args.apt.id} source=${dcSigner.signatureSource ?? "—"}`
+			`ENB: recorded ${provider.id} signature for ${args.signerUserId} appointment=${args.apt.id}`
 		)
 		return dataUrl
 	}
+
+	/**
+	 * Turn "no signature image" into the most specific message the provider's state
+	 * supports. Runs only on the failure path, so it adds no cost to a successful
+	 * notarial-book entry.
+	 */
+	private async explainMissingSignature(args: {
+		provider: DocumentSigningProvider
+		ctx: { enpUserId: string; enpEmail: string }
+		projectUuid: string
+		signerEmail: string
+	}): Promise<ORPCError<string, unknown>> {
+		const generic = new ORPCError("BAD_REQUEST", {
+			message:
+				"There is no signature image for this party yet. Ask them to finish signing the document, then try again.",
+		})
+		try {
+			const state = await args.provider.getState({
+				ctx: args.ctx,
+				vendorDocumentId: args.projectUuid,
+			})
+			const party = state.parties.find(p => p.email === args.signerEmail)
+			if (!party) {
+				return new ORPCError("BAD_REQUEST", {
+					message:
+						"This party was not found among the signers for this document. They must sign it before the notarial book can be confirmed.",
+				})
+			}
+			if (party.status !== "completed") {
+				return new ORPCError("BAD_REQUEST", {
+					message:
+						"This party must finish signing the document before confirming the notarial book",
+				})
+			}
+			return generic
+		} catch {
+			// The diagnostic read is best-effort; never let it mask the real failure.
+			return generic
+		}
+	}
+
+	/**
+	 * DS-PRV-2: the DocOnChain-specific signature fetch that lived here is now
+	 * DoconchainSigningAdapter.fetchSignatureImage — the provider path is preserved,
+	 * not deleted, and resolveEsignPrincipalSignatureDataUrl reaches it through the
+	 * interface like every other vendor.
+	 */
 
 	private async areMeetingSignaturesComplete(
 		appointmentId: string,
