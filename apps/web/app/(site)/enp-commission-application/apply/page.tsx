@@ -11,6 +11,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { resolveModuleAvailability } from "@/features/dashboard/server/module-availability"
 import { EnpCommissionApplicationContent } from "@/features/enp-commission-application/components/enp-commission-application-content"
 
 export const metadata: Metadata = {
@@ -21,7 +22,9 @@ export const metadata: Metadata = {
 
 export default async function EnpCommissionApplicationPage() {
 	const initialProfile = await loadDashboardProfile()
-	const moduleEnabled = initialProfile?.commissionApplicationsModuleEnabled === true
+	const availability = resolveModuleAvailability(initialProfile, "commissionApplicationsModuleEnabled")
+	const moduleEnabled = availability === "enabled"
+	const availabilityUnknown = availability === "unknown"
 
 	return (
 		<div className="w-full space-y-6">
@@ -46,10 +49,11 @@ export default async function EnpCommissionApplicationPage() {
 			) : (
 				<Card>
 					<CardHeader>
-						<CardTitle>Applications not open</CardTitle>
+						<CardTitle>{availabilityUnknown ? "We could not load this page" : "Applications not open"}</CardTitle>
 						<CardDescription>
-							The Electronic Notarial Commission application module is currently disabled. You can
-							continue using other notarial features when your commission status allows.
+							{availabilityUnknown
+								? "We could not reach your account just now, so we cannot tell whether applications are open. This is usually temporary — please try again."
+								: "The Electronic Notarial Commission application module is currently disabled. You can continue using other notarial features when your commission status allows."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent>

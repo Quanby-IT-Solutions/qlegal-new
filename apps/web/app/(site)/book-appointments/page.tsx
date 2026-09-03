@@ -12,6 +12,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { resolveModuleAvailability } from "@/features/dashboard/server/module-availability"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
@@ -21,7 +22,9 @@ export const metadata: Metadata = {
 
 export default async function BookAppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
-	const moduleEnabled = initialProfile?.notarizeModuleEnabled === true
+	const availability = resolveModuleAvailability(initialProfile, "notarizeModuleEnabled")
+	const moduleEnabled = availability === "enabled"
+	const availabilityUnknown = availability === "unknown"
 
 	return (
 		<div className="space-y-6">
@@ -50,10 +53,11 @@ export default async function BookAppointmentsPage() {
 			) : (
 				<Card>
 					<CardHeader>
-						<CardTitle>Notarization paused</CardTitle>
+						<CardTitle>{availabilityUnknown ? "We could not load this page" : "Notarization paused"}</CardTitle>
 						<CardDescription>
-							Notarization will resume once Electronic Notaries Public (ENPs) are accredited by the
-							Supreme Court. You can continue using other features in the meantime.
+							{availabilityUnknown
+								? "We could not reach your account just now, so we cannot tell whether this is available. This is usually temporary — please try again."
+								: "Notarization will resume once Electronic Notaries Public (ENPs) are accredited by the Supreme Court. You can continue using other features in the meantime."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
