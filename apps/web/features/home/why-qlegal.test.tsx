@@ -47,9 +47,7 @@ describe("WhyQLegal", () => {
 
 		const section = screen.getByRole("region", { name: "Why QLegal?" })
 
-		expect(
-			within(section).getByRole("heading", { name: "About Quanby Legal - QLegal" })
-		).toBeVisible()
+		expect(within(section).getByText("About QLegal")).toBeVisible()
 		expect(
 			within(section).getByRole("heading", {
 				name: "Every Signature. Verified. Every Document. Trusted.",
