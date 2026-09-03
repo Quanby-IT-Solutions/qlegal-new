@@ -37,6 +37,7 @@ function fakeProvider(
 			signatureImage: true,
 			perPartyReturnUrl: true,
 			reportsFieldPlacement: false,
+			vaultProvenance: false,
 			...capabilities,
 		},
 		isConfigured: () => configured,
@@ -61,6 +62,13 @@ describe("document signing contract (DS-PRV-1 / F-16, F-18)", () => {
 			const adapter = new DoconchainSigningAdapter({ isConfigured: () => true } as never)
 			expect(adapter.capabilities.perPartyReturnUrl).toBe(false)
 			expect(adapter.capabilities.signatureImage).toBe(true)
+		})
+
+		it("only DocOnChain declares vault provenance — the registry branches on that, not on vendor", () => {
+			const dc = new DoconchainSigningAdapter({ isConfigured: () => true } as never)
+			const ds = new DocusignSigningAdapter({ isConfigured: () => true } as never)
+			expect(dc.capabilities.vaultProvenance).toBe(true)
+			expect(ds.capabilities.vaultProvenance).toBe(false)
 		})
 
 		it("asking for an undeclared capability fails with a named, actionable error", async () => {

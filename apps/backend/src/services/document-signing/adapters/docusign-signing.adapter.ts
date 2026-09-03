@@ -34,6 +34,8 @@ export class DocusignSigningAdapter implements DocumentSigningProvider {
 		perPartyReturnUrl: true,
 		/** No equivalent of Adobe's `hasFormFieldData`. */
 		reportsFieldPlacement: false,
+		/** DocuSign has no vault; the registry reads its state through getState(). */
+		vaultProvenance: false,
 	}
 
 	constructor(private readonly docusign: DocusignEsignService) {}

@@ -77,6 +77,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -84,7 +85,7 @@ import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-ada
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
-import { env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { env } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
@@ -471,6 +472,7 @@ export class RegistryService {
 		private readonly scRegistry: ScRegistryAdapterService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
+		private readonly signing: DocumentSigningRegistry,
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
@@ -1026,7 +1028,14 @@ export class RegistryService {
 				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
-				const useDocusignLive = usesDocusignForLiveSigning(project.signingMode)
+				// DS-PRV-2: branch on the declared capability, not on which vendor it is.
+				// The registry reads vault provenance (project details, document code)
+				// directly from DocOnChain; vendors without a vault report completion
+				// through the provider interface instead. Per WN-215 the vault stays a
+				// DocOnChain capability, so this distinction is durable.
+				const signingProvider = this.signing.resolve({ signingMode: project.signingMode })
+				const readsVaultProvenance = signingProvider.capabilities.vaultProvenance
+				const useDocusignLive = !readsVaultProvenance
 				if (!isPreSignedProject && projectUuid) {
 					if (useDocusignLive) {
 						await this.syncMeetingSignaturesFromDocusignForRegistry(
@@ -1067,11 +1076,11 @@ export class RegistryService {
 				let dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
 				if (useDocusignLive && projectUuid) {
 					try {
-						const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
-						dcCompleted =
-							envelopeStatus.status === "completed" ||
-							envelopeStatus.status === "signed" ||
-							meetingSignaturesComplete
+						const state = await signingProvider.getState({
+							ctx: { enpUserId: args.enpUserId, enpEmail },
+							vendorDocumentId: projectUuid,
+						})
+						dcCompleted = state.status === "completed" || meetingSignaturesComplete
 					} catch {
 						dcCompleted = meetingSignaturesComplete
 					}

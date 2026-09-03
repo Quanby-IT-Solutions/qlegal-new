@@ -34,6 +34,8 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 		signatureImage: true,
 		perPartyReturnUrl: false,
 		reportsFieldPlacement: false,
+		/** The registry reads DocOnChain vault provenance directly (WN-215). */
+		vaultProvenance: true,
 	}
 
 	constructor(private readonly dc: DoconchainAdapterService) {}

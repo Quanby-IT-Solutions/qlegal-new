@@ -101,6 +101,14 @@ export type SigningCapabilities = {
 	perPartyReturnUrl: boolean
 	/** Adobe: true — only Adobe reports whether fields were placed. */
 	reportsFieldPlacement: boolean
+	/**
+	 * Whether the vendor holds the document in a vault whose provenance the registry
+	 * reads directly. DocOnChain does; DocuSign and Adobe do not, so for those the
+	 * registry takes completion state from {@link DocumentSigningProvider.getState}
+	 * instead. Per WN-215 the vault stays a DocOnChain capability, so this is a
+	 * durable distinction rather than a migration artefact.
+	 */
+	vaultProvenance: boolean
 }
 
 export type SigningCapability = keyof SigningCapabilities
