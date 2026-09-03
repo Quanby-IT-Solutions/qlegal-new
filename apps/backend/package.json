@@ -128,6 +128,7 @@
 		},
 		"coverageDirectory": "../coverage",
 		"testEnvironment": "node",
+		"maxWorkers": 2,
 		"moduleNameMapper": {
 			"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
 			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",

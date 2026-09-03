@@ -28,9 +28,11 @@ const VALID_PRODUCTION_ENV: Record<string, string> = {
 
 /** Boots `env.config` in a real subprocess under the given (fully-replaced) env — no mocking. */
 function bootEnvConfig(env: Record<string, string | undefined>): { ok: boolean; stderr: string } {
+	// Node 26 emits DEP0205 while tsx initializes its loader. It is a Node runtime
+	// warning, rather than output from the environment configuration being tested.
 	const result = spawnSync(process.execPath, [TSX_CLI, LOAD_ENV_CONFIG_SCRIPT], {
 		cwd: BACKEND_ROOT,
-		env: env as NodeJS.ProcessEnv,
+		env: { ...env, NODE_NO_WARNINGS: "1" } as NodeJS.ProcessEnv,
 		encoding: "utf8",
 	})
 	return { ok: result.status === 0, stderr: result.stderr ?? "" }
