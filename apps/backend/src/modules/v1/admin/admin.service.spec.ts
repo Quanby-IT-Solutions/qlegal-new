@@ -1602,6 +1602,34 @@ describe("AdminService markTicketViewed", () => {
 		expect(auditValues).not.toHaveBeenCalled()
 	})
 
+	it("returns the current viewed ticket when another admin wins the first-view race", async () => {
+		const service = createService()
+		const firstViewedAt = new Date("2026-09-03T01:30:00.000Z")
+		const firstSelect = mockSelectWhereLimitRows([ticketRow()])
+		const secondSelect = mockSelectWhereLimitRows([
+			ticketRow({
+				firstViewedAt,
+				firstViewedByUserId: "winning-admin",
+			}),
+		])
+		dbMock.select
+			.mockReturnValueOnce({ from: firstSelect.from })
+			.mockReturnValueOnce({ from: secondSelect.from })
+		mockUpdateReturningRows([])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.markTicketViewed(42, "losing-admin")
+
+		expect(result).toMatchObject({
+			id: 42,
+			firstViewedAt: "2026-09-03T01:30:00.000Z",
+			firstViewedByUserId: "winning-admin",
+			isUnread: false,
+		})
+		expect(dbMock.select).toHaveBeenCalledTimes(2)
+		expect(auditValues).not.toHaveBeenCalled()
+	})
+
 	it("filters unread tickets in listTickets", async () => {
 		const service = createService()
 		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])

@@ -2376,15 +2376,17 @@ export class AdminService {
 			.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
 			.returning()
 
-		const result = updated ?? existing
-
 		if (updated) {
 			await this.insertAudit(actorUserId, "admin_ticket_viewed", "tickets", String(id), {
 				firstView: true,
 			})
+			return this.toAdminTicket(updated)
 		}
 
-		return this.toAdminTicket(result)
+		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
+
+		return this.toAdminTicket(current)
 	}
 
 	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
