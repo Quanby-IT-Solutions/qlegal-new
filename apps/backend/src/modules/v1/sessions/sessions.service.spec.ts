@@ -318,8 +318,9 @@ describe("SessionsService startServerRecording", () => {
 			{} as never,
 			{} as never
 		)
-		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess =
-			jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
+			.fn()
+			.mockResolvedValue(undefined)
 
 		mockSelectLimitOnce([
 			{
@@ -346,10 +347,7 @@ describe("SessionsService startServerRecording", () => {
 
 describe("AppointmentsService consultation end-session source guard", () => {
 	it("skips ENB readiness assert for consultation appointments", () => {
-		const source = readFileSync(
-			join(__dirname, "../appointments/appointments.service.ts"),
-			"utf8"
-		)
+		const source = readFileSync(join(__dirname, "../appointments/appointments.service.ts"), "utf8")
 		const start = source.indexOf('} else if (status === "ended") {')
 		const end = source.indexOf("} else {", start + 1)
 		expect(start).toBeGreaterThan(-1)

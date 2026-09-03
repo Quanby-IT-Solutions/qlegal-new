@@ -2,11 +2,7 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import {
-	File01Icon,
-	NoteIcon,
-	UserMultiple02Icon,
-} from "@hugeicons/core-free-icons"
+import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
@@ -23,6 +19,7 @@ import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-re
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
@@ -30,7 +27,6 @@ import {
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 import { UploadModeSection } from "./upload-mode-section"
-import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -224,9 +220,7 @@ export function PrincipalUploadDocumentForm({
 					<SectionHeading
 						icon={File01Icon}
 						title={
-							isConsultation
-								? "Attach documents (optional for Consultation)"
-								: "Attach documents"
+							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
 						}
 						description={
 							isConsultation
