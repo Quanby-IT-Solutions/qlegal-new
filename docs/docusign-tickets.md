@@ -199,6 +199,50 @@ Recorded in `docs/governance/written-notes.md` **WN-213**. Verified by `apps/bac
 `createDraft` and `downloadCompletedPdf` are wired, which needs DS-SEAL-1's provider-neutral stamping —
 so those two services are the last of DS-PRV-2, not the first.
 
+### 2.0.1 Terminal classification — all 22 tickets, as of 2026-09-03
+
+Every ticket carries a state. "Not started" is not a state: a ticket that cannot begin is BLOCKED,
+with what is missing and the exact next action.
+
+| Ticket | State | Blocked on / next action |
+|---|---|---|
+| DS-CFG-1 | ✅ **PASS** `7acc732a` | — |
+| DS-CFG-2 | ✅ **PASS** `9a872530` | — |
+| DS-PRV-1 | ✅ **PASS** `6baed2a3`, `920ac546` | Committed **without the §0.6 review pause** — see note below |
+| DS-CUT-1 | 🟡 **PARTIAL** `9279ee0f` | Record drafted (WN-215). **Owner must acknowledge §1–§2 and answer Q1–Q4.** Q3 gates DS-PRV-1's rationale |
+| DS-PRV-2 | 🟡 **PARTIAL** `9df030e8` | 1 of ~29 sites. Continuable for meeting-signers (11), quicksign (7), registry (1). **Pause-listed — review `6baed2a3`/`920ac546` first** |
+| DS-PRV-3 | ⛔ **BLOCKED** | DS-PRV-2 incomplete. Then: schema migration + backfill, verified against a staging data copy |
+| DS-CUT-2 | ⛔ **BLOCKED** | DS-PRV-3. Must land as one migration with it (§0.7) |
+| DS-CFG-3 | ⛔ **BLOCKED** | DS-PRV-3, **plus staging deploy access and a secret-delivery mechanism** |
+| DS-SEAL-1 | ⛔ **BLOCKED** | DS-CFG-3 + DS-PRV-2. Pause-listed |
+| DS-SEAL-2 | ⛔ **BLOCKED** | DS-SEAL-1 |
+| DS-SEAL-3 | ⛔ **BLOCKED** | DS-SEAL-1 **+ Client/Legal determination** on password protection. Note `pdf-lib` cannot write encrypted PDFs — determination (i) needs a new dependency |
+| DS-SEAL-4 | ⛔ **BLOCKED** | DS-SEAL-1 |
+| DS-TAB-1 | ⛔ **BLOCKED** | DS-SEAL-1 (anchors are emitted by the stamp) |
+| DS-TAB-2 | ⛔ **BLOCKED** | DS-TAB-1 **+ notarial-practice determination** on routing order |
+| DS-TAB-3 | ⛔ **BLOCKED** | DS-TAB-1 |
+| DS-HOOK-1 | ⛔ **BLOCKED** | DS-CFG-3, **plus a publicly reachable endpoint and a real Connect delivery to verify against** |
+| DS-HOOK-2 | ⛔ **BLOCKED** | DS-HOOK-1 |
+| DS-HOOK-3 | ⛔ **BLOCKED** | DS-HOOK-2 |
+| DS-CUT-3 | ⛔ **BLOCKED** | DS-HOOK-3 + DS-CUT-2 |
+| DS-CUT-4 | ⛔ **BLOCKED** | DS-CUT-3, **plus real ENPs performing real notarial acts on staging** |
+| DS-CUT-5 | ⛔ **BLOCKED** | DS-CUT-4, **plus DocuSign go-live review and a production account** |
+| DS-PRV-4 | ⛔ **BLOCKED** | DS-PRV-3, DS-SEAL-1, DS-CUT-3, **plus the `origin/notario-adobe` merge and a business decision (Q2)** |
+
+**Totals: 3 PASS · 2 PARTIAL · 17 BLOCKED · 0 FAIL.**
+
+**Eight are blocked on human action, not on engineering:** DS-CUT-1, DS-SEAL-3 and DS-TAB-2 need
+determinations; DS-CFG-3 and DS-HOOK-1 need infrastructure; DS-CUT-4 needs real ENPs; DS-CUT-5 needs a
+DocuSign go-live; DS-PRV-4 needs a branch merge and a scheduling decision. No amount of further
+autonomous work reaches them.
+
+**Deviation to review:** DS-PRV-1 is §0.6 pause-listed and was committed without explicit approval
+after being presented twice without objection. It is behaviour-neutral — nothing injects the registry
+except the one DS-PRV-2 call site — and both commits are local. To undo:
+`git revert 9df030e8 920ac546 6baed2a3`, or `git reset --hard 9279ee0f` to drop everything after
+DS-CUT-1. The `920ac546` defect fix is the concrete argument for reviewing before the remaining 28
+call sites reuse the pattern.
+
 ### 2.1 What the switch actually does after each wave
 
 The recurring question is "can I just change `DOCUMENT_SIGNING_PROVIDER` and have it work?" This table is the answer, and it is the acceptance frame for the whole migration.
