@@ -34,6 +34,7 @@ import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isUsableImageDataUrl } from "@/common/media/image-data-url"
 import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -568,6 +569,70 @@ export class MeetingEnbSigningService {
 	 * Also safe to call after the appointment ended / ENB was marked completed, to backfill
 	 * signatures that a premature finalize previously skipped.
 	 */
+	/**
+	 * Re-capture notarial-book signatures whose stored image is unusable.
+	 *
+	 * Signatures captured before the DocuSign transport was fixed were written as
+	 * corrupted bytes: readable header, noise after it, undrawable. The main
+	 * capture loop only visits rows still marked pending, so those rows would show
+	 * a broken image in the notarial book forever. This repairs them in place —
+	 * only the image is rewritten, never the signature's time or acknowledgment,
+	 * because those record what the party actually did and are not ours to restate.
+	 */
+	private async repairUnusableEnbSignatureImages(
+		apt: typeof appointments.$inferSelect
+	): Promise<number> {
+		const rows = await db
+			.select()
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					eq(meetingEnbSignatureRequests.appointmentId, apt.id),
+					eq(meetingEnbSignatureRequests.status, "signed")
+				)
+			)
+
+		let repaired = 0
+		for (const row of rows) {
+			if (isUsableImageDataUrl(row.signatureImageData)) continue
+			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+
+			const [act] = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(eq(registryActs.id, row.registryActId))
+				.limit(1)
+			const fileId = parseFileObjectIdFromDescription(act?.description)
+			if (!fileId) continue
+
+			try {
+				const signatureImageData = await this.resolveEsignPrincipalSignatureDataUrl({
+					apt,
+					documentFileId: fileId,
+					signerUserId: row.signerUserId,
+				})
+				if (!isUsableImageDataUrl(signatureImageData)) continue
+				await db
+					.update(meetingEnbSignatureRequests)
+					.set({ signatureImageData, updatedAt: new Date() })
+					.where(eq(meetingEnbSignatureRequests.id, row.id))
+				repaired++
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`ENB signature repair skipped appointment=${apt.id} request=${row.id}: ${msg.slice(0, 160)}`
+				)
+			}
+		}
+
+		if (repaired > 0) {
+			this.log.log(
+				`ENB: repaired ${repaired} unreadable signature image(s) for appointment=${apt.id}`
+			)
+		}
+		return repaired
+	}
+
 	async autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void> {
 		const [apt] = await db
 			.select()
@@ -578,6 +643,9 @@ export class MeetingEnbSigningService {
 		if (apt.kind === "commission_hearing") return
 		if (apt.status !== "in_session" && apt.status !== "ended") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		// Heal anything already recorded but unreadable before considering new captures.
+		await this.repairUnusableEnbSignatureImages(apt)
 
 		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
 			includeNotary: true,

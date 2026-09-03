@@ -4,7 +4,7 @@ import docusign from "docusign-esign"
 import { docusignEmbeddedReturnUrl } from "@/config/env.config"
 
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
-import { toImageDataUrl } from "./lib/image-data-url"
+import { toImageDataUrl } from "@/common/media/image-data-url"
 import {
 	planRecipientUpdate,
 	stripTabIdentifiers,
@@ -377,7 +377,7 @@ export class DocusignEsignService {
 		// back as UTF-8-decoded strings, which turns every non-ASCII byte into U+FFFD
 		// and cannot be undone. A real capture came through 95.6% 0xFD — a valid
 		// GIF header followed by noise, which the notarial book then rendered as a
-		// black box. See lib/image-data-url.ts.
+		// black box. See common/media/image-data-url.ts.
 		const { accessToken, basePath, accountId: restAccountId } = await this.auth.getRestContext()
 
 		const tryFetch = async (includeChrome: boolean): Promise<Buffer | null> => {

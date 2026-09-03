@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs"
 
-import { detectImageMimeType, looksTextMangled, toImageDataUrl } from "./image-data-url"
+import {
+	detectImageMimeType,
+	isUsableImageDataUrl,
+	looksTextMangled,
+	toImageDataUrl,
+} from "./image-data-url"
 
 const gif = (payload: Buffer = Buffer.alloc(0)) =>
 	Buffer.concat([Buffer.from("GIF89a", "ascii"), payload])
@@ -97,5 +102,33 @@ describe("toImageDataUrl", () => {
 		;(maybe ? it : it.skip)("rejects it", () => {
 			expect(toImageDataUrl(maybe as Buffer)).toBeNull()
 		})
+	})
+})
+
+describe("isUsableImageDataUrl — decides whether a stored row needs re-capture", () => {
+	it("accepts a well-formed stored signature", () => {
+		expect(isUsableImageDataUrl(toImageDataUrl(gif(noise(256))))).toBe(true)
+	})
+
+	it("rejects the corrupted shape written before the transport was fixed", () => {
+		const mangled = Buffer.concat([
+			Buffer.from("GIF89a", "ascii"),
+			Buffer.from(Array.from({ length: 400 }, () => 0xfd)),
+		])
+		expect(isUsableImageDataUrl(`data:image/png;base64,${mangled.toString("base64")}`)).toBe(false)
+	})
+
+	it("rejects a payload whose bytes are not an image, however it is labelled", () => {
+		const html = Buffer.from("<html>error</html>")
+		expect(isUsableImageDataUrl(`data:image/gif;base64,${html.toString("base64")}`)).toBe(false)
+	})
+
+	it("rejects anything that is not a base64 data URL", () => {
+		expect(isUsableImageDataUrl(null)).toBe(false)
+		expect(isUsableImageDataUrl(undefined)).toBe(false)
+		expect(isUsableImageDataUrl("")).toBe(false)
+		expect(isUsableImageDataUrl("https://example.test/sig.png")).toBe(false)
+		expect(isUsableImageDataUrl("data:image/gif,notbase64")).toBe(false)
+		expect(isUsableImageDataUrl("data:image/gif;base64,")).toBe(false)
 	})
 })

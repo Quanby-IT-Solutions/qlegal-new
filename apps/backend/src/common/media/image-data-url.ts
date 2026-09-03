@@ -71,3 +71,28 @@ export function toImageDataUrl(buf: Buffer | null | undefined): string | null {
 	if (looksTextMangled(buf)) return null
 	return `data:${mime};base64,${buf.toString("base64")}`
 }
+
+/**
+ * Whether a stored data URL still holds a usable image.
+ *
+ * Rows written before the transport was fixed carry a corrupted payload that no
+ * renderer can draw. Checking the stored value lets those rows be re-captured
+ * rather than left showing a broken image in the notarial book forever.
+ */
+export function isUsableImageDataUrl(value: string | null | undefined): boolean {
+	const raw = value?.trim()
+	if (!raw?.startsWith("data:")) return false
+	const comma = raw.indexOf(",")
+	if (comma < 0) return false
+	if (!raw.slice(0, comma).includes(";base64")) return false
+	const body = raw.slice(comma + 1)
+	if (body.length < 32) return false
+	let buf: Buffer
+	try {
+		buf = Buffer.from(body, "base64")
+	} catch {
+		return false
+	}
+	if (!detectImageMimeType(buf)) return false
+	return !looksTextMangled(buf)
+}
