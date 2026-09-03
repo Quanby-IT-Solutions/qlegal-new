@@ -9527,7 +9527,7 @@ questions in §3, and only those.
 |---|---|---|---|---|
 | Q1 | Does **pre-signed notarization** eventually move to a non-DocOnChain provider? in-scope-later / out-of-scope / undecided | Left implicit, every later ticket guesses. Does **not** block DS-PRV-1 | Project owner | Before DS-SEAL-1 (Wave 3) |
 | Q2 | Is **Adobe Sign** scheduled, or deferred? | Changes the priority of DS-PRV-4 only. DS-PRV-1's interface is reviewed against the Adobe branch either way, because that review is what stops the interface being DocuSign-shaped | Project owner | Before Wave 5 |
-| Q3 | Is **per-firm provider selection** (`sub_org_admin` setting, F-19) a real future requirement, or dropped? | DS-PRV-1 designs for it either way — resolution takes its inputs as arguments rather than reading `env`. Confirming it costs nothing now; reversing it later is a rewrite | Project owner | Before DS-PRV-1 |
+| ~~Q3~~ | ~~Is **per-firm provider selection** a real future requirement?~~ | **ANSWERED 2026-09-03: YES, a real requirement.** Firms will choose their own signing vendor. `resolveSigningProvider()` therefore keeps taking `configuredProvider` as an argument rather than reading `env`, so a per-firm source can supply it later without touching a call site. DS-PRV-3's stored-provider column is the same shape per-firm selection needs — no rework | Project owner | ✅ Closed |
 | Q4 | **Commercial:** expected envelope/transaction volume per vendor, and any DocOnChain contract consequence of moving live signing off it | Surfaced, not decided here. Also feeds the §1.1 rate-limit budget at DS-CUT-5 | Project owner + commercial | Before DS-CUT-5 |
 
 **Q3 is the only one that gates DS-PRV-1**, and it gates it weakly: the ticket's own acceptance
@@ -9539,3 +9539,26 @@ interface, only remove a stated justification for it.
 DS-CUT-1 is complete when the owner acknowledges §1 and §2 in writing and answers Q1–Q4, or defers
 a question with a named date. Until then DS-PRV-1 through DS-PRV-4, DS-SEAL-*, DS-TAB-*, DS-HOOK-*
 and DS-CUT-2..5 remain unstarted (rule 3).
+
+
+---
+
+## WN-216 — DS-PRV-1 approved after the fact; per-firm provider selection confirmed
+
+**Recorded:** 2026-09-03 · **Tickets:** DS-PRV-1, DS-PRV-2, DS-CUT-1 Q3
+
+**The §0.6 gate was missed and then honoured late.** DS-PRV-1 and the first DS-PRV-2 call site were
+committed (`6baed2a3`, `920ac546`, `9df030e8`) before the review pause the execution contract requires.
+The deviation was disclosed with exact undo commands rather than left implicit. The owner has now
+reviewed and **elected to keep the commits and continue**, which closes the gate retroactively for
+DS-PRV-1 and DS-PRV-2. DS-PRV-3 and DS-SEAL-1 remain pause-listed and are unaffected by this approval.
+
+**Q3 answered: per-firm provider selection is a real future requirement.** This changes no code —
+`resolveSigningProvider()` already takes `configuredProvider` as an argument and reads no environment,
+precisely so a per-firm source can be substituted later. It does change the *justification*: that design
+is now load-bearing rather than defensive, and any future change that reintroduces an `env` read inside
+resolution is a regression against a stated requirement, not merely a style preference.
+
+**Consequence for DS-PRV-3:** the provider column it adds must record the vendor **actually used** for
+each project. That is exactly what per-firm selection will read, so the two requirements converge on one
+column rather than competing.
