@@ -204,26 +204,38 @@ export const todos = createTable("todos", t => ({
 // TICKETS
 // ============================================================================
 
-export const tickets = createTable("tickets", t => ({
-	id: t.serial("id").primaryKey(),
-	name: t.text("name").notNull(),
-	email: t.text("email").notNull(),
-	subject: t.text("subject").notNull(),
-	priority: t
-		.text("priority")
-		.notNull()
-		.default("medium")
-		.$type<"low" | "medium" | "high" | "urgent">(),
-	concern: t.text("concern").notNull(),
-	status: t
-		.text("status")
-		.notNull()
-		.default("received")
-		.$type<"received" | "in_progress" | "resolved" | "closed">(),
-	authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const tickets = createTable(
+	"tickets",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		name: t.text("name").notNull(),
+		email: t.text("email").notNull(),
+		subject: t.text("subject").notNull(),
+		priority: t
+			.text("priority")
+			.notNull()
+			.default("medium")
+			.$type<"low" | "medium" | "high" | "urgent">(),
+		concern: t.text("concern").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
+		firstViewedAt: t.timestamp("first_viewed_at"),
+		firstViewedByUserId: t
+			.text("first_viewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
+		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
+		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
+	]
+)
 
 // ============================================================================
 // SALES LEADS (Talk to Sales)
