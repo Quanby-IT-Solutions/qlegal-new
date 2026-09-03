@@ -15,6 +15,9 @@ const baseTicketSchema = z.object({
 	concern: z.string().min(1, "Concern is required").max(5000, "Concern too long"),
 	status: TicketStatusSchema.default("received"),
 	authorId: z.string().nullable(),
+	firstViewedAt: z.string().nullable(),
+	firstViewedByUserId: z.string().nullable(),
+	isUnread: z.boolean(),
 	createdAt: z
 		.union([z.date(), z.string()])
 		.transform(val => (typeof val === "string" ? new Date(val) : val)),
@@ -36,3 +39,41 @@ export const CreateTicketSchema = TicketSchema.pick({
 	priority: true,
 	concern: true,
 })
+
+export const TicketTimelineItemSchema = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("submitted"),
+		label: z.string(),
+		occurredAt: z.string(),
+	}),
+	z.object({
+		type: z.literal("viewed"),
+		label: z.string(),
+		occurredAt: z.string(),
+		actorUserId: z.string().nullable(),
+	}),
+	z.object({
+		type: z.literal("status"),
+		label: z.string(),
+		occurredAt: z.string(),
+		from: TicketStatusSchema.nullable(),
+		to: TicketStatusSchema,
+	}),
+])
+
+export const ListMyTicketsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	status: TicketStatusSchema.optional(),
+})
+
+export const ListMyTicketsResultSchema = z.object({
+	items: z.array(TicketSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export type Ticket = z.infer<typeof TicketSchema>
+export type CreateTicketInput = z.infer<typeof CreateTicketSchema>
+export type ListMyTicketsInput = z.infer<typeof ListMyTicketsInputSchema>
+export type ListMyTicketsResult = z.infer<typeof ListMyTicketsResultSchema>
+export type TicketTimelineItem = z.infer<typeof TicketTimelineItemSchema>
