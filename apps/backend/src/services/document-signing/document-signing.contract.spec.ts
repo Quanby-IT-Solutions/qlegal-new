@@ -187,6 +187,119 @@ describe("document signing contract (DS-PRV-1 / F-16, F-18)", () => {
 		})
 	})
 
+	describe("fetchSignatureImage returns a data URL from every provider, never a vendor URL", () => {
+		it("converts DocOnChain's S3 URL, bypassing the project cache as the ENB path does", async () => {
+			const calls: Array<Record<string, unknown>> = []
+			const dc = {
+				isConfigured: () => true,
+				getAccessToken: async (email: string, opts: unknown) => {
+					calls.push({ email, opts })
+					return "tok"
+				},
+				getProjectDetails: async (a: Record<string, unknown>) => {
+					calls.push(a)
+					return {
+						projectStatus: "COMPLETED",
+						completedAt: null,
+						signers: [
+							{
+								email: "Signer@Example.test",
+								firstName: "S",
+								lastName: "One",
+								status: "SIGNED",
+								signedAt: new Date(),
+								sequence: 1,
+								role: "Signer",
+								signatureUrl: "https://s3.example.test/sig.png",
+								signatureSource: "draw",
+							},
+						],
+					}
+				},
+				fetchSignatureImageAsDataUrl: async (url: string) => {
+					calls.push({ fetched: url })
+					return "data:image/png;base64,AAAA"
+				},
+			} as never
+
+			const adapter = new DoconchainSigningAdapter(dc)
+			await expect(
+				adapter.fetchSignatureImage({
+					ctx,
+					vendorDocumentId: "uuid",
+					party: { email: "signer@example.test" },
+				})
+			).resolves.toBe("data:image/png;base64,AAAA")
+
+			expect(calls).toContainEqual({ fetched: "https://s3.example.test/sig.png" })
+			// A signature applied moments ago must not be read through the cache.
+			expect(calls.some(c => c.bypassCache === true)).toBe(true)
+			// Reads use the plain ENP token, not the org fallback.
+			expect(calls[0]).toEqual({
+				email: ctx.enpEmail,
+				opts: { allowOrgFallback: false, preferGenerated: false },
+			})
+		})
+
+		it("returns null when the party has signed nothing yet, rather than a bare URL", async () => {
+			const dc = {
+				isConfigured: () => true,
+				getAccessToken: async () => "tok",
+				getProjectDetails: async () => ({
+					projectStatus: "IN_PROGRESS",
+					completedAt: null,
+					signers: [
+						{
+							email: "signer@example.test",
+							firstName: "S",
+							lastName: "One",
+							status: "SENT",
+							signedAt: null,
+							sequence: 1,
+							role: "Signer",
+							signatureUrl: null,
+							signatureSource: null,
+						},
+					],
+				}),
+				fetchSignatureImageAsDataUrl: async () => "should-not-be-called",
+			} as never
+			const adapter = new DoconchainSigningAdapter(dc)
+			await expect(
+				adapter.fetchSignatureImage({
+					ctx,
+					vendorDocumentId: "uuid",
+					party: { email: "signer@example.test" },
+				})
+			).resolves.toBeNull()
+		})
+
+		it("mints a link-capable token for signing and authoring views, not a read token", async () => {
+			const opts: unknown[] = []
+			const dc = {
+				isConfigured: () => true,
+				getAccessToken: async (_e: string, o: unknown) => {
+					opts.push(o)
+					return "tok"
+				},
+				getSignLink: async () => "https://dc.example.test/sign",
+				getEditDraftProjectLink: async () => "https://dc.example.test/plot",
+			} as never
+			const adapter = new DoconchainSigningAdapter(dc)
+			await adapter.openSigningView({
+				ctx,
+				vendorDocumentId: "uuid",
+				party: { email: "a@b.test" },
+			})
+			await adapter.openAuthoringView({ ctx, vendorDocumentId: "uuid" })
+			// A static org token cannot generate links on ENP-owned projects.
+			expect(opts).toEqual([
+				{ allowOrgFallback: false, preferGenerated: true },
+				{ allowOrgFallback: false, preferGenerated: true },
+			])
+		})
+	})
+
 	describe("DocOnChain's unwired methods fail loudly rather than silently dropping the stamp", () => {
 		it("createDraft names DS-PRV-2 instead of uploading an unstamped PDF (F-06)", async () => {
 			const adapter = new DoconchainSigningAdapter({ isConfigured: () => true } as never)

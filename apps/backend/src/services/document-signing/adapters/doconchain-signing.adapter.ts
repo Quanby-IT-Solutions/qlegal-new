@@ -42,8 +42,18 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 		return this.dc.isConfigured()
 	}
 
-	private token(ctx: SigningContext): Promise<string> {
-		return this.dc.getAccessToken(ctx.enpEmail, { preferGenerated: true })
+	/**
+	 * Token options are not uniform across DocOnChain calls and must not be made so:
+	 * link generation needs a per-ENP minted JWT (`preferGenerated`) because a static
+	 * org token cannot generate links on ENP-owned projects, while reads use the
+	 * plain ENP token without org fallback. Each method passes what that call site
+	 * uses today, so migrating a caller cannot silently change DocOnChain behaviour.
+	 */
+	private token(ctx: SigningContext, options?: { preferGenerated?: boolean }): Promise<string> {
+		return this.dc.getAccessToken(ctx.enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: options?.preferGenerated ?? false,
+		})
 	}
 
 	async createDraft(): Promise<{ vendorDocumentId: string }> {
@@ -65,7 +75,7 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 		parties: SigningPartyInput[]
 	}): Promise<void> {
 		assertSigningCapability(this, "updateDraftParties")
-		const token = await this.token(args.ctx)
+		const token = await this.token(args.ctx, { preferGenerated: true })
 		for (const party of args.parties) {
 			const [firstName, ...rest] = party.name.trim().split(/\s+/)
 			await this.dc.addSigner({
@@ -86,7 +96,7 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 		ctx: SigningContext
 		vendorDocumentId: string
 	}): Promise<{ url: string }> {
-		const token = await this.token(args.ctx)
+		const token = await this.token(args.ctx, { preferGenerated: true })
 		const url = await this.dc.getEditDraftProjectLink({
 			token,
 			projectUuid: args.vendorDocumentId,
@@ -99,7 +109,7 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 		vendorDocumentId: string
 		party: { email: string }
 	}): Promise<{ url: string }> {
-		const token = await this.token(args.ctx)
+		const token = await this.token(args.ctx, { preferGenerated: true })
 		const url = await this.dc.getSignLink({
 			token,
 			projectUuid: args.vendorDocumentId,
@@ -146,14 +156,21 @@ export class DoconchainSigningAdapter implements DocumentSigningProvider {
 	}): Promise<string | null> {
 		assertSigningCapability(this, "signatureImage")
 		const token = await this.token(args.ctx)
+		// bypassCache: a signature applied moments ago must not be read through the
+		// short-lived project cache, which is what the ENB path does today.
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.vendorDocumentId,
+			bypassCache: true,
 		})
 		if (!details) return null
 		const email = args.party.email?.trim().toLowerCase() ?? null
 		const match = details.signers.find(s => s.email.trim().toLowerCase() === email)
-		return match?.signatureUrl ?? null
+		const signatureUrl = match?.signatureUrl?.trim()
+		if (!signatureUrl?.startsWith("http")) return null
+		// DocOnChain hands back an S3 URL; the interface promises a data URL, as
+		// DocuSign already returns. Converting here keeps callers provider-neutral.
+		return this.dc.fetchSignatureImageAsDataUrl(signatureUrl)
 	}
 
 	async downloadCompletedPdf(): Promise<Buffer> {
