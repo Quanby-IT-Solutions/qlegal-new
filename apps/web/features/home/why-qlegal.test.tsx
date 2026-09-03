@@ -1,0 +1,134 @@
+import { render, screen, within } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+
+import { WhyQLegal } from "./why-qlegal"
+
+vi.mock("@/features/home/components/landing-notarize-button", () => ({
+	LandingNotarizeButton: ({
+		className,
+		children,
+	}: {
+		className?: string
+		children?: React.ReactNode
+	}) => (
+		<button type="button" className={className}>
+			{children}
+		</button>
+	),
+}))
+
+vi.mock("@/features/home/ui/motion-effect", () => ({
+	MotionEffect: ({
+		children,
+		inView: _inView,
+		fade: _fade,
+		slide: _slide,
+		delay: _delay,
+		transition: _transition,
+		...props
+	}: {
+		children: React.ReactNode
+		inView?: boolean
+		fade?: boolean
+		slide?: unknown
+		delay?: number
+		transition?: unknown
+		[key: string]: unknown
+	}) => (
+		<div data-slot="motion-effect" {...props}>
+			{children}
+		</div>
+	),
+}))
+
+describe("WhyQLegal", () => {
+	it("presents each supplied Why QLegal story in its own animated row", () => {
+		render(<WhyQLegal />)
+
+		const section = screen.getByRole("region", { name: "Why QLegal?" })
+
+		expect(
+			within(section).getByRole("heading", { name: "About Quanby Legal - QLegal" })
+		).toBeVisible()
+		expect(
+			within(section).getByRole("heading", {
+				name: "Every Signature. Verified. Every Document. Trusted.",
+			})
+		).toBeVisible()
+		expect(
+			within(section).getByRole("heading", {
+				name: "Electronic Notarization Is Just the Beginning",
+			})
+		).toBeVisible()
+		expect(
+			within(section).getByText("Secure the Transaction. Verify the Identity. Preserve the Trust.")
+		).toBeVisible()
+
+		const expectedStories = [
+			["Every Signature. Verified. Every Document. Trusted.", "/about/qlegal1.jpg"],
+			["Secure Your Business. Build Trust with QLegal.", "/about/qlegal2.jpg"],
+			["Pioneering the Future of Digital Trust", "/about/qlegal3.jpg"],
+			["Technology Verifies. Humans Build Trust.", "/about/qlegal4.jpg"],
+			["Human Trust, Powered by Technology", "/about/qlegal7.jpg"],
+			["Defining What Matters: Trust in Every Digital Transaction", "/about/qlegal5.jpg"],
+			["Compliance at the Core", "/about/qlegal6.jpg"],
+			["Built to Protect What Matters", "/about/qlegal8.jpg"],
+			["Electronic Notarization Is Just the Beginning", "/about/qlegal9.jpg"],
+		] as const
+
+		const rows = within(section).getAllByTestId("why-qlegal-row")
+		expect(rows).toHaveLength(9)
+		expect(within(section).getAllByRole("img")).toHaveLength(9)
+
+		for (const [index, [title, imagePath]] of expectedStories.entries()) {
+			const row = rows[index]
+			expect(within(row).getByRole("heading", { name: title })).toBeVisible()
+			expect(decodeURIComponent(within(row).getByRole("img").getAttribute("src") ?? "")).toContain(
+				imagePath
+			)
+			expect(row).toHaveAttribute("data-slot", "motion-effect")
+		}
+	})
+
+	it("uses stacked mobile rows that become two columns on larger screens", () => {
+		render(<WhyQLegal />)
+
+		const rows = screen.getAllByTestId("why-qlegal-row")
+		expect(rows).toHaveLength(9)
+		for (const row of rows) {
+			expect(row).toHaveClass("grid")
+			expect(row).toHaveClass("lg:grid-cols-2")
+		}
+	})
+
+	it("emphasizes the Quanby Legal or QLegal name in purple", () => {
+		render(<WhyQLegal />)
+
+		const name = screen.getByText("Quanby Legal or QLegal")
+		expect(name.tagName).toBe("STRONG")
+		expect(name).toHaveClass("font-bold", "text-primary")
+	})
+
+	it("ends with a responsive gradient call to action", () => {
+		render(<WhyQLegal />)
+
+		const heading = screen.getByRole("heading", {
+			name: "Secure the Transaction. Verify the Identity. Preserve the Trust.",
+		})
+		expect(heading).toHaveClass(
+			"inline",
+			"bg-linear-to-r",
+			"from-[rgb(91,26,128)]",
+			"to-[rgb(233,30,140)]",
+			"bg-clip-text",
+			"text-transparent"
+		)
+
+		const notarizeButton = screen.getByRole("button", { name: "Notarize Now" })
+		const applyLink = screen.getByRole("link", { name: "Apply as an ENP" })
+		expect(applyLink).toHaveAttribute("href", "/enp-commission-application")
+		expect(notarizeButton).toHaveClass("w-full", "sm:w-auto")
+		expect(applyLink).toHaveClass("w-full", "sm:w-auto")
+		expect(notarizeButton.parentElement).toHaveClass("flex-col", "sm:flex-row")
+	})
+})

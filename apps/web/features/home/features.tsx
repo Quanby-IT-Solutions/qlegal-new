@@ -25,7 +25,7 @@ const solutions: Solution[] = [
 		lottieClassName: "origin-center translate-x-3 scale-[1.9] sm:translate-x-4 sm:scale-[2]",
 		title: "Device Adaptive",
 		description:
-			"Access Quanby Legal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
+			"Access QLegal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/liveness_kyc_verification.json",
@@ -146,7 +146,7 @@ export function Features() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						A single platform
+						PLATFORM FEATURES
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						A Solution for every Notarization
