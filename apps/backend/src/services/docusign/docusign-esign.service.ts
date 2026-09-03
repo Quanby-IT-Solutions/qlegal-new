@@ -4,6 +4,7 @@ import docusign from "docusign-esign"
 import { docusignEmbeddedReturnUrl } from "@/config/env.config"
 
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
+import { toImageDataUrl } from "./lib/image-data-url"
 import {
 	planRecipientUpdate,
 	stripTabIdentifiers,
@@ -372,23 +373,30 @@ export class DocusignEsignService {
 		}
 		if (!recipientId) return null
 
+		// Fetched directly rather than through the SDK: the SDK hands binary bodies
+		// back as UTF-8-decoded strings, which turns every non-ASCII byte into U+FFFD
+		// and cannot be undone. A real capture came through 95.6% 0xFD — a valid
+		// GIF header followed by noise, which the notarial book then rendered as a
+		// black box. See lib/image-data-url.ts.
+		const { accessToken, basePath, accountId: restAccountId } = await this.auth.getRestContext()
+
 		const tryFetch = async (includeChrome: boolean): Promise<Buffer | null> => {
+			const url =
+				`${basePath}/v2.1/accounts/${encodeURIComponent(restAccountId)}` +
+				`/envelopes/${encodeURIComponent(args.envelopeId)}` +
+				`/recipients/${encodeURIComponent(recipientId!)}/signature_image` +
+				`?include_chrome=${includeChrome ? "true" : "false"}`
 			try {
-				const image = await envelopesApi.getRecipientSignatureImage(
-					accountId,
-					args.envelopeId,
-					recipientId!,
-					{ includeChrome: includeChrome ? "true" : "false" }
-				)
-				if (Buffer.isBuffer(image)) return image
-				if (image instanceof Uint8Array) return Buffer.from(image)
-				if (typeof image === "string") return Buffer.from(image, "binary")
-				if (image && typeof image === "object" && "data" in (image as object)) {
-					const data = (image as { data: unknown }).data
-					if (Buffer.isBuffer(data)) return data
-					if (data instanceof Uint8Array) return Buffer.from(data)
+				const res = await fetch(url, {
+					headers: { Authorization: `Bearer ${accessToken}`, Accept: "image/*" },
+				})
+				if (!res.ok) {
+					this.log.debug(
+						`DocuSign signature image envelope=…${args.envelopeId.slice(-12)} recipient=${recipientId} chrome=${includeChrome}: HTTP ${res.status}`
+					)
+					return null
 				}
-				return null
+				return Buffer.from(await res.arrayBuffer())
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(
@@ -399,8 +407,16 @@ export class DocusignEsignService {
 		}
 
 		const buf = (await tryFetch(false)) ?? (await tryFetch(true))
-		if (!buf?.length) return null
-		return `data:image/png;base64,${buf.toString("base64")}`
+		// Labels the bytes with what they actually are — DocuSign returns GIF here,
+		// not PNG — and refuses anything unidentifiable rather than storing a broken
+		// image in the notarial book.
+		const dataUrl = toImageDataUrl(buf)
+		if (!dataUrl && buf?.length) {
+			this.log.warn(
+				`DocuSign signature image envelope=…${args.envelopeId.slice(-12)} recipient=${recipientId} was not a usable image (${buf.length} bytes); not recorded`
+			)
+		}
+		return dataUrl
 	}
 
 	async downloadCombinedPdf(envelopeId: string): Promise<Buffer> {

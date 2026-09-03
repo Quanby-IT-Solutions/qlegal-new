@@ -29,6 +29,24 @@ export class DocusignAuthService {
 		return `https://${oauthHost}/oauth/auth?response_type=code&scope=${scopes}&client_id=${clientId}&redirect_uri=${redirectUri}`
 	}
 
+	/**
+	 * Token, base path and account for calls that must bypass the SDK.
+	 *
+	 * The SDK decodes some binary responses as text, which destroys them
+	 * irrecoverably (see lib/image-data-url.ts). Endpoints returning images are
+	 * fetched directly instead, and need these three values.
+	 *
+	 * The access token must never be logged.
+	 */
+	async getRestContext(): Promise<{ accessToken: string; basePath: string; accountId: string }> {
+		const session = await this.getSession()
+		return {
+			accessToken: session.accessToken,
+			basePath: session.basePath,
+			accountId: session.accountId,
+		}
+	}
+
 	async getApiClient(): Promise<{ apiClient: any; accountId: string }> {
 		const session = await this.getSession()
 		const apiClient = new docusign.ApiClient()
