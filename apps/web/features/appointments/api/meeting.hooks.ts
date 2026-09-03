@@ -467,13 +467,17 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
-	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
 				documentId: documentId ?? "__skip__",
+				// Without this the endpoint answers from stored rows and never asks the
+				// provider, so a poll could not discover a signature — which is the whole
+				// point of polling here. The server throttles the provider read to once
+				// every 8s, so asking on every poll costs one vendor call, not one each.
+				awaitDoconchainSync: true,
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
@@ -494,18 +498,17 @@ export function useListMeetingDocumentSignersQuery(
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 
-			// A connected socket used to switch polling off entirely, on the assumption
-			// that we would be told. We are not: the signing provider pushes nothing, and
-			// the websocket event is emitted by the very sync that polling triggers. With
-			// nobody polling, a signature went unnoticed until an unrelated refetch ran,
-			// which is why "waiting on others" sat stale for minutes.
+			// Polling used to stop entirely while a socket was connected, on the
+			// assumption that we would be told. We are not: the signing provider pushes
+			// nothing (F-10), and the websocket event is emitted by the very sync that
+			// polling triggers. Nobody looked, so nobody announced.
 			//
-			// The socket still earns its keep — one participant's poll notifies everyone
-			// else instantly — so it buys a slower cadence rather than none.
-			const slow = (ms: number) => (socketConnected ? ms * 2 : ms)
-			if (data.totalCount === 0) return slow(10_000)
-			if (!data.completed) return slow(5_000)
-			if (!data.notarizedPdfReady) return slow(15_000)
+			// The interval is not stretched for a connected socket either. The polling
+			// client is the one that *discovers* the change; the socket only relays that
+			// discovery to everyone else. Slowing the discoverer slows everyone.
+			if (data.totalCount === 0) return 10_000
+			if (!data.completed) return 4_000
+			if (!data.notarizedPdfReady) return 15_000
 			return false
 		},
 		refetchIntervalInBackground: false,

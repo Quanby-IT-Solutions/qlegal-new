@@ -2280,6 +2280,15 @@ export class MeetingSignersService {
 			return { ok: true }
 		}
 
+		const readSignerStatus = async (): Promise<string | undefined> => {
+			const [fresh] = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.id, row.id))
+				.limit(1)
+			return fresh?.status
+		}
+
 		if (projectUuid && qs && usesDocusignForLiveSigning(qs.signingMode)) {
 			try {
 				await this.syncMeetingSignaturesFromDocusign(apt.id, documentId, projectUuid, apt.enpUserId)
@@ -2287,12 +2296,30 @@ export class MeetingSignersService {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(`Post-sign DocuSign sync skipped: ${msg.slice(0, 120)}`)
 			}
-			const [syncedRow] = await db
-				.select({ status: meetingSignatureRequests.status })
-				.from(meetingSignatureRequests)
-				.where(eq(meetingSignatureRequests.id, row.id))
-				.limit(1)
-			if (syncedRow?.status === "signed") {
+			let syncedStatus = await readSignerStatus()
+
+			// DocuSign is eventually consistent: the signer's browser can return before
+			// the envelope reports them completed. Refusing on the first look was correct
+			// but premature — it pushed a signature that had just happened onto the next
+			// poll, which is what made "waiting on others" linger after everyone had
+			// signed. Retry briefly instead. This weakens nothing: the signature is still
+			// only recorded once the provider confirms it, just not on the first attempt.
+			for (let attempt = 0; attempt < 4 && syncedStatus !== "signed"; attempt++) {
+				await new Promise(resolve => setTimeout(resolve, 700))
+				try {
+					await this.syncMeetingSignaturesFromDocusign(
+						apt.id,
+						documentId,
+						projectUuid,
+						apt.enpUserId
+					)
+				} catch {
+					/* transient; the next attempt or a later poll will catch it */
+				}
+				syncedStatus = await readSignerStatus()
+			}
+
+			if (syncedStatus === "signed") {
 				signerStatus = "signed"
 			} else {
 				// The provider owns the signature, and it says this party has not signed.
