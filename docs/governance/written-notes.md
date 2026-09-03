@@ -9487,3 +9487,55 @@ references mean the security series and are correct as they stand.
 **`SEAL`, `TAB` and `CUT` were free**, but are prefixed anyway. A series that is half-prefixed
 is worse than either alternative: it invites exactly the "is this ours?" question the prefix
 exists to answer.
+
+---
+
+## WN-215 — Provider boundary: which vendor owns what, and how many vendors we support
+
+**Recorded:** 2026-09-03 · **Ticket:** DS-CUT-1 · **Status: DRAFT — awaiting written acknowledgement by the project owner**
+
+DS-CUT-1 blocks DS-PRV-1 and everything downstream. Most of it is not a judgement call: the code
+already draws the boundary, and this record states it. What genuinely needs deciding is the four
+questions in §3, and only those.
+
+### 1. Capability ownership — established from the code, not proposed
+
+| Capability | Owner after this migration | Evidence |
+|---|---|---|
+| Live IEN signing | **Selected provider** (`DOCUMENT_SIGNING_PROVIDER`) | `usesDocusignForLiveSigning()` already routes it |
+| Live REN signing | **Selected provider** | same helper, same call sites |
+| Pre-signed notarization | **DocOnChain, always** | `env.config.ts:650` returns `false` for `signingMode === "pre_signed"` before consulting the switch |
+| Organization / sub-organization member provisioning | **DocOnChain** | `doconchain-adapter.service.ts` — `autoJoinMemberInOrganization`, `fetchSubOrganizationMembers`, `moveOrganizationMember` et al. Consumed only by `admin`, `auth-profile` and `doconchain-invite`; **no signing path touches them**, so they are cleanly separable |
+| Document vault | **DocOnChain** | `GET /vault/items` throughout the adapter |
+| Public verification | **DocOnChain today → must become provider-neutral** | `verify.service.ts:69` injects only `DoconchainAdapterService` and calls `resolveDoconchainVerifyUserUuid`. A DocuSign document has no DocOnChain project to resolve. **DS-SEAL-4 owns closing this**; it is a defect the migration creates, not a boundary choice |
+| Notarial seal rendering | **QLegal, in-house, provider-neutral** | Today DocOnChain renders it and the DocuSign path drops it (F-06). DS-SEAL-1 moves rendering in-house so it is identical under every vendor |
+| Remote online notarization via DocuSign Notary | **Excluded — permanently** | RON for supported US jurisdictions only; does not satisfy Philippine e-notarization (A.M. No. 20-07-04-SC). The SDK ships `NotaryApi`/`NotarySeal`; they must not be adopted. Recorded so this is not revisited informally (F-14) |
+
+### 2. Standing constraints this record fixes
+
+- **Both providers remain in the codebase.** `DOCUMENT_SIGNING_PROVIDER` is the only supported
+  mechanism for choosing between them. No ticket may delete a provider's path; rollback and the
+  Adobe option both depend on every path staying live (rule 4).
+- **This is a live-signing swap, not a vendor removal.** DocOnChain remains a hard dependency for
+  four capabilities above regardless of how much signing moves.
+- **Switch semantics** (DS-PRV-3): new documents follow the setting; existing documents follow
+  their history.
+
+### 3. OPEN — these four need the project owner, and nothing else does
+
+| # | Question | Why it matters | Owner | Needed by |
+|---|---|---|---|---|
+| Q1 | Does **pre-signed notarization** eventually move to a non-DocOnChain provider? in-scope-later / out-of-scope / undecided | Left implicit, every later ticket guesses. Does **not** block DS-PRV-1 | Project owner | Before DS-SEAL-1 (Wave 3) |
+| Q2 | Is **Adobe Sign** scheduled, or deferred? | Changes the priority of DS-PRV-4 only. DS-PRV-1's interface is reviewed against the Adobe branch either way, because that review is what stops the interface being DocuSign-shaped | Project owner | Before Wave 5 |
+| Q3 | Is **per-firm provider selection** (`sub_org_admin` setting, F-19) a real future requirement, or dropped? | DS-PRV-1 designs for it either way — resolution takes its inputs as arguments rather than reading `env`. Confirming it costs nothing now; reversing it later is a rewrite | Project owner | Before DS-PRV-1 |
+| Q4 | **Commercial:** expected envelope/transaction volume per vendor, and any DocOnChain contract consequence of moving live signing off it | Surfaced, not decided here. Also feeds the §1.1 rate-limit budget at DS-CUT-5 | Project owner + commercial | Before DS-CUT-5 |
+
+**Q3 is the only one that gates DS-PRV-1**, and it gates it weakly: the ticket's own acceptance
+criteria already require designing for per-firm selection. A "dropped" answer would not change the
+interface, only remove a stated justification for it.
+
+### 4. What acknowledgement means
+
+DS-CUT-1 is complete when the owner acknowledges §1 and §2 in writing and answers Q1–Q4, or defers
+a question with a named date. Until then DS-PRV-1 through DS-PRV-4, DS-SEAL-*, DS-TAB-*, DS-HOOK-*
+and DS-CUT-2..5 remain unstarted (rule 3).
