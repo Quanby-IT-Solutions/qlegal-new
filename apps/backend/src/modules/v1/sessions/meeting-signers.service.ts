@@ -58,6 +58,7 @@ import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeAlreadySent } from "@/services/docusign/lib/envelope-status"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
@@ -1844,6 +1845,25 @@ export class MeetingSignersService {
 
 		if (usesDocusignForLiveSigning(qs?.signingMode)) {
 			try {
+				const returnUrl = docusignEmbeddedReturnUrl({
+					kind: "plot",
+					projectId: qs?.id,
+					meetingId,
+					documentId,
+				})
+
+				// The ENP may already have pressed Send inside DocuSign's Sender View,
+				// which ships the envelope immediately. Re-tagging a sent envelope is a
+				// 400, so hand back the return page and let the meeting tab mark plotting
+				// complete — the same guard QuickSign's plot path applies.
+				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+				if (isDocusignEnvelopeAlreadySent(envelopeStatus.status)) {
+					this.log.debug(
+						`generateMeetingDocumentPlotLink (DocuSign, already sent) appointment=${apt.id} document=${documentId} envelope=…${projectUuid.slice(-12)}`
+					)
+					return { plotLink: returnUrl, projectUuid }
+				}
+
 				const envelopeSigners = this.buildDocusignSignersFromMeetingAssignments({
 					enpUserId: apt.enpUserId,
 					enpEmail: enp.email,
@@ -1857,12 +1877,7 @@ export class MeetingSignersService {
 				})
 				const { url } = await this.docusign.createSenderView({
 					envelopeId: projectUuid,
-					returnUrl: docusignEmbeddedReturnUrl({
-						kind: "plot",
-						projectId: qs?.id,
-						meetingId,
-						documentId,
-					}),
+					returnUrl,
 				})
 				this.log.debug(
 					`generateMeetingDocumentPlotLink (DocuSign) appointment=${apt.id} document=${documentId} envelope=…${projectUuid.slice(-12)}`

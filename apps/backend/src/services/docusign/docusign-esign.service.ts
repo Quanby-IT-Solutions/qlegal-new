@@ -3,6 +3,8 @@ import docusign from "docusign-esign"
 
 import { docusignEmbeddedReturnUrl } from "@/config/env.config"
 
+export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
+
 import { DocusignAuthService } from "./docusign-auth.service"
 
 export type DocusignEnvelopeSigner = {
