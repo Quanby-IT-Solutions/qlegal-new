@@ -43,6 +43,27 @@ export class SecretaryController {
 		})
 	}
 
+	@Implement(v1.secretary.cancelledAppointments)
+	async cancelledAppointments(@Req() req: Request) {
+		return implement(v1.secretary.cancelledAppointments).handler(async ({ input }) => {
+			return this.service.listCancelledAppointments(secretaryUserId(req), input)
+		})
+	}
+
+	@Implement(v1.secretary.reassignmentCandidates)
+	async reassignmentCandidates(@Req() req: Request) {
+		return implement(v1.secretary.reassignmentCandidates).handler(async ({ input }) => {
+			return this.service.listReassignmentCandidates(secretaryUserId(req), input.appointmentId)
+		})
+	}
+
+	@Implement(v1.secretary.createReassignmentProposal)
+	async createReassignmentProposal(@Req() req: Request) {
+		return implement(v1.secretary.createReassignmentProposal).handler(async ({ input }) => {
+			return this.service.createReassignmentProposal(secretaryUserId(req), input)
+		})
+	}
+
 	@Implement(v1.secretary.documentReviews)
 	async documentReviews(@Req() req: Request) {
 		return implement(v1.secretary.documentReviews).handler(async ({ input }) => {

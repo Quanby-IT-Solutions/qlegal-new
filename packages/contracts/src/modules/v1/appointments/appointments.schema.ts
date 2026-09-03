@@ -56,6 +56,31 @@ export const AppointmentAppliedSavedPaymentCreditSchema = z.object({
 	...PaymentSettlementFieldsSchema.shape,
 })
 
+export const AppointmentReassignmentProposalStatusEnum = z.enum([
+	"pending",
+	"accepted",
+	"denied",
+	"withdrawn",
+	"expired",
+])
+
+export const AppointmentReassignmentProposalSchema = z.object({
+	id: z.string(),
+	appointmentId: z.string(),
+	originalEnpUserId: z.string(),
+	originalEnpName: z.string(),
+	proposedEnpUserId: z.string(),
+	proposedEnpName: z.string(),
+	status: AppointmentReassignmentProposalStatusEnum,
+	secretaryNote: z.string().nullable(),
+	clientDecisionReason: z.string().nullable(),
+	acceptedReplacementAppointmentId: z.string().nullable(),
+	decidedAt: z.string().nullable(),
+	expiresAt: z.string().nullable(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
 export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
@@ -102,6 +127,8 @@ export const AppointmentSchema = z.object({
 	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
 	/** Present when this appointment was paid using saved credit from a cancelled booking. */
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
+	/** Pending or recently decided ENP replacement request tied to this cancelled appointment. */
+	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable().optional(),
 	/** Total signers expected in session (ENP + principal + co-signers). */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
@@ -522,6 +549,11 @@ export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
 
+export const DecideAppointmentReassignmentInputSchema = AppointmentIdSchema.extend({
+	proposalId: z.string().min(1),
+	reason: z.string().trim().max(1000).optional(),
+})
+
 export const SigningScreenShareTargetKindSchema = z.enum(["document", "enb_entry"])
 export const SigningScreenShareSignerRoleSchema = z.enum(["notary", "principal", "witness", "enp"])
 
@@ -730,6 +762,10 @@ export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
+export type AppointmentReassignmentProposal = z.infer<typeof AppointmentReassignmentProposalSchema>
+export type DecideAppointmentReassignmentInput = z.infer<
+	typeof DecideAppointmentReassignmentInputSchema
+>
 export type ClientSavedPaymentCredit = z.infer<typeof ClientSavedPaymentCreditSchema>
 export type ClientPendingCancellationFee = z.infer<typeof ClientPendingCancellationFeeSchema>
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>

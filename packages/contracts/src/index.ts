@@ -78,6 +78,7 @@ export type {
 	Appointment,
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
+	AppointmentReassignmentProposal,
 	AppointmentListResponse,
 	ClientPendingCancellationFee,
 	ClientSavedPaymentCredit,
@@ -89,6 +90,7 @@ export type {
 	BookingQuotePaymentStatus,
 	CancelAppointment,
 	CreateBookingQuotePaymentResult,
+	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	SendBookingQuote,
 	BookingQuoteLineItem,
@@ -217,6 +219,8 @@ export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.
 export type {
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
+	SecretaryCancelledAppointment,
+	CreateSecretaryReassignmentProposalInput,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
 	SecretaryOverview,
@@ -225,6 +229,7 @@ export type {
 	SecretaryRegistryAct,
 	SecretaryReports,
 	SecretaryRequestFile,
+	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "./modules/v1/secretary/secretary.schema.js"
