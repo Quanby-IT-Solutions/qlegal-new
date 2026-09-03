@@ -407,6 +407,7 @@ export type {
 	ListMyTicketsInput,
 	ListMyTicketsResult,
 	Ticket,
+	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateEnpPartnerApplicationSchema,

@@ -35,24 +35,62 @@ describe("user ticket table and detail helpers", () => {
 		)
 	})
 
-	it("builds the submitted, viewed, and latest status timeline in ascending date order", () => {
+	it("builds the full ticket timeline in descending date order", () => {
 		const timeline = buildUserTicketTimeline(
 			createTicket({
 				status: "resolved",
 				firstViewedAt: "2026-09-01T12:00:00.000Z",
 				updatedAt: new Date("2026-09-01T15:00:00.000Z"),
+				timeline: [
+					{
+						type: "submitted",
+						label: "Ticket submitted",
+						occurredAt: "2026-09-01T10:00:00.000Z",
+					},
+					{
+						type: "status",
+						label: "Status: Received",
+						occurredAt: "2026-09-01T10:00:00.000Z",
+						from: null,
+						to: "received",
+					},
+					{
+						type: "viewed",
+						label: "Viewed by support",
+						occurredAt: "2026-09-01T12:00:00.000Z",
+						actorUserId: "admin_1",
+					},
+					{
+						type: "status",
+						label: "Status: In progress",
+						occurredAt: "2026-09-01T13:00:00.000Z",
+						from: "received",
+						to: "in_progress",
+					},
+					{
+						type: "status",
+						label: "Status: Resolved",
+						occurredAt: "2026-09-01T15:00:00.000Z",
+						from: "in_progress",
+						to: "resolved",
+					},
+				],
 			})
 		)
 
 		expect(timeline.map(item => item.label)).toEqual([
-			"Ticket submitted",
-			"Viewed by support",
 			"Status: Resolved",
+			"Status: In progress",
+			"Viewed by support",
+			"Status: Received",
+			"Ticket submitted",
 		])
 		expect(timeline.map(item => item.occurredAt)).toEqual([
-			"2026-09-01T10:00:00.000Z",
-			"2026-09-01T12:00:00.000Z",
 			"2026-09-01T15:00:00.000Z",
+			"2026-09-01T13:00:00.000Z",
+			"2026-09-01T12:00:00.000Z",
+			"2026-09-01T10:00:00.000Z",
+			"2026-09-01T10:00:00.000Z",
 		])
 	})
 })

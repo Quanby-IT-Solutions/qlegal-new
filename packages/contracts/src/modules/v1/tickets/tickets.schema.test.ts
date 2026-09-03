@@ -46,11 +46,28 @@ it("parses read state on a ticket", () => {
 		firstViewedAt: null,
 		firstViewedByUserId: null,
 		isUnread: true,
+		timeline: [
+			{
+				type: "submitted",
+				label: "Ticket submitted",
+				occurredAt: "2026-09-03T01:00:00.000Z",
+			},
+			{
+				type: "status",
+				label: "Status: Received",
+				occurredAt: "2026-09-03T01:00:00.000Z",
+				from: null,
+				to: "received",
+			},
+		],
 		createdAt: "2026-09-03T01:00:00.000Z",
 		updatedAt: "2026-09-03T01:00:00.000Z",
 	})
 
 	expect(result.success).toBe(true)
+	if (result.success) {
+		expect(result.data.timeline).toHaveLength(2)
+	}
 })
 
 it("defaults my ticket pagination", () => {

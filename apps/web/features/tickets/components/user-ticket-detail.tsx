@@ -1,6 +1,6 @@
 "use client"
 
-import type { Ticket } from "@repo/contracts"
+import type { Ticket, TicketTimelineItem } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -9,11 +9,6 @@ import { useMyTicketQuery } from "@/features/tickets/api/tickets.hooks"
 
 interface UserTicketDetailProps {
 	ticketId: number | null
-}
-
-interface UserTicketTimelineItem {
-	label: string
-	occurredAt: string
 }
 
 function prettyLabel(value: string): string {
@@ -51,8 +46,27 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 }
 
 export function buildUserTicketTimeline(ticket: Ticket): UserTicketTimelineItem[] {
-	const items: UserTicketTimelineItem[] = [
+	const items = ticket.timeline.length ? ticket.timeline : buildFallbackTimeline(ticket)
+
+	return [...items].sort((a, b) => {
+		const diff = new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
+		if (diff !== 0) return diff
+		return timelineTypeRank(a.type) - timelineTypeRank(b.type)
+	})
+}
+
+type UserTicketTimelineItem = TicketTimelineItem
+
+function timelineTypeRank(type: TicketTimelineItem["type"]): number {
+	if (type === "status") return 0
+	if (type === "viewed") return 1
+	return 2
+}
+
+function buildFallbackTimeline(ticket: Ticket): TicketTimelineItem[] {
+	const items: TicketTimelineItem[] = [
 		{
+			type: "submitted",
 			label: "Ticket submitted",
 			occurredAt: toIsoString(ticket.createdAt),
 		},
@@ -60,17 +74,22 @@ export function buildUserTicketTimeline(ticket: Ticket): UserTicketTimelineItem[
 
 	if (ticket.firstViewedAt) {
 		items.push({
+			type: "viewed",
 			label: "Viewed by support",
 			occurredAt: ticket.firstViewedAt,
+			actorUserId: ticket.firstViewedByUserId,
 		})
 	}
 
 	items.push({
+		type: "status",
 		label: `Status: ${prettyLabel(ticket.status)}`,
 		occurredAt: toIsoString(ticket.updatedAt),
+		from: null,
+		to: ticket.status,
 	})
 
-	return items.sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+	return items
 }
 
 export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {

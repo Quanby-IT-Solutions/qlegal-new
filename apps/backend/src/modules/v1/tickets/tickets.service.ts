@@ -1,17 +1,126 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
-import { and, count, desc, eq } from "drizzle-orm"
+import { and, count, desc, eq, inArray } from "drizzle-orm"
 
-import { tickets } from "@repo/db/schema"
+import { type TicketTimelineItem } from "@repo/contracts"
+import { auditEvents, tickets } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
 
 type CreateTicketInput = V1Inputs["ticket"]["submit"]
 type TicketIdInput = V1Inputs["ticket"]["get"]
+type TicketRow = typeof tickets.$inferSelect
+type TicketAuditEventRow = typeof auditEvents.$inferSelect
+type TicketStatus = TicketRow["status"]
+
+function prettyLabel(value: string): string {
+	return value.replace(/_/g, " ").replace(/^\w/, char => char.toUpperCase())
+}
+
+function isTicketStatus(value: unknown): value is TicketStatus {
+	return (
+		value === "received" ||
+		value === "in_progress" ||
+		value === "resolved" ||
+		value === "closed"
+	)
+}
+
+function readStatusPayload(payload: unknown): { from: TicketStatus | null; to: TicketStatus } | null {
+	if (!payload || typeof payload !== "object") return null
+	const record = payload as Record<string, unknown>
+	if (!isTicketStatus(record.to)) return null
+	return {
+		from: isTicketStatus(record.from) ? record.from : null,
+		to: record.to,
+	}
+}
 
 @Injectable()
 export class TicketsService {
-	private toTicket(row: typeof tickets.$inferSelect) {
+	private buildTimeline(row: TicketRow, auditRows: TicketAuditEventRow[] = []): TicketTimelineItem[] {
+		const timeline: TicketTimelineItem[] = [
+			{
+				type: "submitted",
+				label: "Ticket submitted",
+				occurredAt: row.createdAt.toISOString(),
+			},
+			{
+				type: "status",
+				label: "Status: Received",
+				occurredAt: row.createdAt.toISOString(),
+				from: null,
+				to: "received",
+			},
+		]
+		let hasCurrentStatus = row.status === "received"
+		let hasViewedEvent = false
+
+		for (const audit of auditRows) {
+			if (audit.eventType === "admin_ticket_viewed") {
+				hasViewedEvent = true
+				timeline.push({
+					type: "viewed",
+					label: "Viewed by support",
+					occurredAt: audit.occurredAt.toISOString(),
+					actorUserId: audit.actorUserId,
+				})
+				continue
+			}
+
+			if (audit.eventType !== "admin_ticket_status_updated") continue
+			const statusPayload = readStatusPayload(audit.payload)
+			if (!statusPayload) continue
+			hasCurrentStatus ||= statusPayload.to === row.status
+			timeline.push({
+				type: "status",
+				label: `Status: ${prettyLabel(statusPayload.to)}`,
+				occurredAt: audit.occurredAt.toISOString(),
+				from: statusPayload.from,
+				to: statusPayload.to,
+			})
+		}
+
+		if (row.firstViewedAt && !hasViewedEvent) {
+			timeline.push({
+				type: "viewed",
+				label: "Viewed by support",
+				occurredAt: row.firstViewedAt.toISOString(),
+				actorUserId: row.firstViewedByUserId,
+			})
+		}
+
+		if (!hasCurrentStatus) {
+			timeline.push({
+				type: "status",
+				label: `Status: ${prettyLabel(row.status)}`,
+				occurredAt: row.updatedAt.toISOString(),
+				from: null,
+				to: row.status,
+			})
+		}
+
+		return timeline.sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+	}
+
+	private async listTicketTimelineAudits(id: number) {
+		return db
+			.select()
+			.from(auditEvents)
+			.where(
+				and(
+					inArray(auditEvents.eventType, [
+						"admin_ticket_status_updated",
+						"admin_ticket_viewed",
+					]),
+					eq(auditEvents.targetTable, "tickets"),
+					eq(auditEvents.targetId, String(id))
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+	}
+
+	private toTicket(row: TicketRow, auditRows: TicketAuditEventRow[] = []) {
 		return {
 			id: row.id,
 			name: row.name,
@@ -24,6 +133,7 @@ export class TicketsService {
 			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
 			firstViewedByUserId: row.firstViewedByUserId,
 			isUnread: row.firstViewedAt === null,
+			timeline: this.buildTimeline(row, auditRows),
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -84,7 +194,8 @@ export class TicketsService {
 			.where(and(eq(tickets.id, id), eq(tickets.authorId, authorId)))
 			.limit(1)
 		if (!ticket) throw new NotFoundException(`Ticket with ID ${id} not found`)
-		return this.toTicket(ticket)
+		const auditRows = await this.listTicketTimelineAudits(id)
+		return this.toTicket(ticket, auditRows)
 	}
 
 	async submitMine({
