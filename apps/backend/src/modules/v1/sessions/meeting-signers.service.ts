@@ -72,6 +72,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
+import { ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE } from "./lib/esign-signature-messages"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
@@ -2287,6 +2288,17 @@ export class MeetingSignersService {
 				.limit(1)
 			if (syncedRow?.status === "signed") {
 				signerStatus = "signed"
+			} else {
+				// The provider owns the signature, and it says this party has not signed.
+				// Returning from the embedded view proves only that the tab closed —
+				// DocuSign sends the same return URL for ttl_expired, cancel, decline and
+				// session_timeout as it does for signing_complete. Without this the code
+				// fell through and recorded a signature the vendor never saw, which is the
+				// one thing a notarial register must never do. DocOnChain already refuses
+				// here via assertDoconchainAllowsMarkSigned; this makes the two symmetric.
+				throw new ORPCError("BAD_REQUEST", {
+					message: ESIGN_SIGNATURE_NOT_FINISHED_MESSAGE,
+				})
 			}
 		}
 

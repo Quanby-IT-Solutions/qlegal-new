@@ -275,11 +275,22 @@ export function useDocumentSigning(meetingId: string) {
 			if (data.meetingId && data.meetingId !== meetingId) return
 			const documentId = data.documentId ?? signPopupDocumentIdRef.current
 			if (!documentId) return
+			// DocuSign uses one return URL for every ending. Auto-confirming here used
+			// to claim "your signature was recorded" after ttl_expired or decline.
+			if (data.succeeded === false) {
+				signMarkTriggeredRef.current = false
+				signPopupDocumentIdRef.current = null
+				toast.error(
+					"DocuSign closed without recording your signature. Open the document and sign again."
+				)
+				void refetchDocumentSigners(documentId)
+				return
+			}
 			void finishSignAfterDocuSignReturn(documentId)
 		}
 		window.addEventListener("message", onMessage)
 		return () => window.removeEventListener("message", onMessage)
-	}, [finishSignAfterDocuSignReturn, meetingId])
+	}, [finishSignAfterDocuSignReturn, meetingId, refetchDocumentSigners])
 
 	const openDoconchainSigning = React.useCallback(
 		async (email: string, documentId: string) => {
