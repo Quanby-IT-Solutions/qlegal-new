@@ -9408,3 +9408,82 @@ grep version passed.
 **Still unproven**, and unchanged from `WN-211`: no signing link has been opened from this
 app, `initiate-signing` requires the ENP to have plotted the signature fields first, and
 whether DocOnChain renders inside an embedded web view is a question for the provider.
+
+---
+
+## WN-213 — DocuSign is authenticated and provably usable; the switch is still not safe to flip
+
+**Recorded:** 2026-09-03 · **Ticket:** DS-CFG-1, DS-CFG-2 (`docs/docusign-tickets.md`)
+
+**JWT consent granted** for integration key `48d9d357-…c477` on the DocuSign **developer/demo**
+account, impersonating user `ecd4fc12-…a346`, scopes `signature impersonation`. Resolved account
+`…a1a9d3af`, base URI `https://demo.docusign.net`. Consent is per key **per environment** — this
+grant does **not** carry to production, which needs its own grant against `account.docusign.com`
+at DS-CUT-5.
+
+**Proved, not assumed.** `apps/backend/scripts/docusign-preflight.mjs` mints a real JWT, resolves
+the account, creates a scratch envelope and voids it. It passed. The envelope is draft-only and
+never sent, so no email leaves DocuSign and no residue remains on the account.
+
+**The key was present but unusable, in two ways at once.** `DOCUSIGN_PRIVATE_KEY` held all 1,592
+base64 characters of a valid RSA-2048 PKCS#1 key, but carried no `-----BEGIN RSA PRIVATE KEY-----`
+armor and was pasted across 25 unquoted lines — so dotenv read only the first 64 characters.
+Either fault alone fails. Reformatted to one quoted line with `\n` escapes;
+`DOCUSIGN_PRIVATE_KEY_PATH` stays commented out because `loadPrivateKey()` checks it **first** and
+a stale path silently overrides the PEM.
+
+**`docusignConfigured()` still cannot tell a working key from a broken one.** It tests only that
+the variables are non-empty (`env.config.ts:618-625`). Before this fix the configured path was
+`C:/docusign-quickstart/…`, absent on every non-Windows machine — so the guard returned true, every
+signing call routed to DocuSign, and the first token mint died on `ENOENT` mid-session with no
+fallback (`doconchain-project-provision.service.ts:139` returns the DocuSign branch
+unconditionally). That is DS-CFG-1's remaining work and it is not done.
+
+**`DOCUMENT_SIGNING_PROVIDER` remains `doconchain`, deliberately.** Authentication working is not
+the same as the switch being safe. Two conditions still block it, both recorded in
+`docs/docusign-tickets.md` §2.1:
+
+1. **Switching back would strand documents (F-15).** `quicksign_projects` has no provider column
+   (`packages/db/src/schema.ts:2391-2392`); read paths infer the vendor from the *current* env. Flip
+   back and a DocuSign envelope ID is handed to the DocOnChain adapter as a project UUID. DS-PRV-3
+   fixes this and must land before DocuSign creates its first real document.
+2. **Documents would carry no notarial seal (F-06).** The DocuSign path uploads the raw PDF and
+   skips the stamp the DocOnChain path burns in; `requireReadableSeal` is disabled wherever DocuSign
+   is active, so nothing detects it. DS-SEAL-1 and DS-SEAL-2.
+
+**Still unproven:** no document has been signed through DocuSign inside QLegal. The preflight proves
+the vendor and the credentials, not the signing flow.
+
+---
+
+## WN-214 — The DocuSign ticket IDs collided with the security series, and would have poisoned git history
+
+**Recorded:** 2026-09-03 · **Ticket:** DS-CFG-1 (`docs/docusign-tickets.md`)
+
+**Caught at the first commit, not after twenty-two.** `docusign-tickets.md` was authored with
+epic keys `CFG`, `PRV`, `SEAL`, `TAB`, `HOOK`, `CUT`. Three of those are already taken in this
+repository, meaning entirely different work:
+
+- `CFG-1`…`CFG-7` — the security/config series. **`CFG-7` is the commit at `HEAD`**
+  ("silence tsx loader deprecation in fixture"), and branches `308-cfg-1-…` through
+  `314-cfg-7-…` exist.
+- `PRV-1`…`PRV-4` — sensitive-logging and DocOnChain secret encryption. Branch
+  `315-prv-1-production-guards-on-sensitive-value-logging`, branch
+  `317-prv-3-encrypt-and-mask-doconchain-sub-org-secrets`, and a committed spec file
+  `services/doconchain/doconchain-adapter.prv-1.spec.ts` that means the *other* PRV-1.
+- `HOOK-01`…`HOOK-04` — `docs/security/`. Only zero-padding separated them from `HOOK-1`.
+
+A commit reading `PRV-3: persist the provider per document` would sit in the same log as
+`PRV-3: encrypt and mask doconchain sub-org secrets`. Anyone grepping the history for a ticket
+would get two unrelated answers, and the ambiguity would be permanent.
+
+**Resolution: the whole DocuSign series is namespaced `DS-`.** `DS-CFG-1`, `DS-PRV-3`,
+`DS-SEAL-1`, `DS-HOOK-1`, and so on, including the appendix tickets (`DS-GOV-D1`). `DS-` was
+verified unused. The epic structure is unchanged; only the prefix moved. Applied to
+`docusign-tickets.md`, `docusign-goal-prompt.md`, and the `WN-213` entry above — the other
+9,400 lines of this register were deliberately left untouched, since their `CFG-*`/`PRV-*`
+references mean the security series and are correct as they stand.
+
+**`SEAL`, `TAB` and `CUT` were free**, but are prefixed anyway. A series that is half-prefixed
+is worse than either alternative: it invites exactly the "is this ours?" question the prefix
+exists to answer.
