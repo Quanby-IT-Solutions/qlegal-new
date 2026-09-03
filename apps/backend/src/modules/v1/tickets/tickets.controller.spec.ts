@@ -61,7 +61,7 @@ describe("TicketsController read authorization", () => {
 			switchToHttp: () => ({ getRequest: () => ({}) }),
 			getHandler: () => Function.prototype,
 			getClass: () => Function,
-		} as Parameters<QlegalSessionGuard["canActivate"]>[0]
+		} as unknown as Parameters<QlegalSessionGuard["canActivate"]>[0]
 
 		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
 	})

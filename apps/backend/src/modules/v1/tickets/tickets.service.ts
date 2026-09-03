@@ -60,14 +60,16 @@ export class TicketsService {
 		const filters = [eq(tickets.authorId, authorId)]
 		if (input.status) filters.push(eq(tickets.status, input.status))
 		const where = and(...filters)
+		const limit = typeof input.limit === "number" ? input.limit : 20
+		const offset = typeof input.offset === "number" ? input.offset : 0
 		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
 		const rows = await db
 			.select()
 			.from(tickets)
 			.where(where)
 			.orderBy(desc(tickets.createdAt))
-			.limit(input.limit)
-			.offset(input.offset)
+			.limit(limit)
+			.offset(offset)
 
 		return {
 			items: rows.map(row => this.toTicket(row)),
