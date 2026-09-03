@@ -781,6 +781,62 @@ export class MeetingSignersService {
 		}
 	}
 
+	/**
+	 * Pull the latest signature state for every document on an appointment, from
+	 * whichever provider owns it.
+	 *
+	 * Signature state only advances when something asks: there is no provider
+	 * webhook yet (F-10), so `meeting_signature_requests` is updated by the meeting
+	 * screen polling. Ending a session is therefore a race — an ENP who ends
+	 * promptly after the last party signs can beat the poll, leaving the requests
+	 * unsigned, the QuickSign project not marked completed, and no registry act
+	 * written. Ending a meeting now refreshes first so completion depends on the
+	 * provider's state rather than on a poll having happened to land.
+	 */
+	async refreshMeetingSignaturesFromProvider(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		const enpEmail = enp?.email?.trim()
+		if (!enpEmail) return
+
+		for (const doc of docRows) {
+			try {
+				const qs = await this.loadQuicksignProjectForDocument(
+					enpUserId,
+					doc.fileObjectId,
+					appointmentId
+				)
+				const projectUuid = qs?.doconchainProjectUuid?.trim()
+				if (!projectUuid) continue
+				await this.syncMeetingSignaturesFromDoconchain(
+					appointmentId,
+					doc.fileObjectId,
+					projectUuid,
+					enpEmail,
+					enpUserId
+				)
+			} catch (e) {
+				// Best effort: a provider that is briefly unreachable must not block the
+				// ENP from ending the session.
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Signature refresh on meeting end skipped document=${doc.fileObjectId}: ${msg.slice(0, 160)}`
+				)
+			}
+		}
+	}
+
 	private async syncMeetingSignaturesFromDoconchain(
 		appointmentId: string,
 		documentFileId: string,

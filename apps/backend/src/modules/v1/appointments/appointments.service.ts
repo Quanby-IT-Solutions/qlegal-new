@@ -191,6 +191,10 @@ const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
 		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
 
+const getMeetingSignersService = () =>
+	require("../sessions/meeting-signers.service")
+		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
+
 const getRegistryService = () =>
 	require("../registry/registry.service")
 		.RegistryService as typeof import("../registry/registry.service").RegistryService
@@ -298,7 +302,9 @@ export class AppointmentsService {
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
-		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>
+		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>,
+		@Inject(forwardRef(() => getMeetingSignersService()))
+		private readonly meetingSigners: InstanceType<ReturnType<typeof getMeetingSignersService>>
 	) {}
 
 	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
@@ -453,6 +459,11 @@ export class AppointmentsService {
 		if (!updated) return false
 
 		await this.sessions.endRoomForAppointment(appointmentId)
+		// Pull the provider's latest signature state before deciding what completed.
+		// Nothing pushes signatures to us (F-10), so without this an ENP who ends the
+		// session promptly after the last party signs can beat the meeting screen's
+		// poll — leaving the project unfinished and no registry act written.
+		await this.meetingSigners.refreshMeetingSignaturesFromProvider(appointmentId, enpUserId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
 		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
