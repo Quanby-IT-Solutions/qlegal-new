@@ -25,7 +25,8 @@ export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | n
 		const res = await fetch(url, {
 			headers: { cookie },
 			cache: "no-store",
-			signal: AbortSignal.timeout(env.NODE_ENV === "development" ? 2_500 : 8_000),
+			// Development is the slower environment; it must not get the tighter budget.
+			signal: AbortSignal.timeout(8_000),
 		})
 		if (!res.ok) return null
 		return (await res.json()) as { mfaVerified: boolean }

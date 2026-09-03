@@ -25,7 +25,8 @@ function nestApiBase(): string {
 }
 
 /** Fail fast in dev when Nest is overloaded instead of hanging the whole RSC tree. */
-const PROFILE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 2_500 : 8_000
+/** Development gets at least production's budget — it is the slower environment. */
+const PROFILE_FETCH_TIMEOUT_MS = 8_000
 
 /**
  * Loads the current user profile on the server (RSC) using the browser Cookie header.
@@ -45,9 +46,21 @@ export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> 
 			cache: "no-store",
 			signal: AbortSignal.timeout(PROFILE_FETCH_TIMEOUT_MS),
 		})
-		if (!res.ok) return null
+		if (!res.ok) {
+			// eslint-disable-next-line no-console -- server-only diagnostic; silence here is what hid this failure
+			console.warn(`[dashboard-profile] ${url} responded ${res.status}`)
+			return null
+		}
 		return (await res.json()) as UserProfile
-	} catch {
+	} catch (error) {
+		const reason =
+			error instanceof Error && error.name === "TimeoutError"
+				? `timed out after ${PROFILE_FETCH_TIMEOUT_MS}ms`
+				: error instanceof Error
+					? error.message
+					: String(error)
+		// eslint-disable-next-line no-console -- server-only diagnostic; silence here is what hid this failure
+		console.warn(`[dashboard-profile] ${url} failed: ${reason}`)
 		return null
 	}
 })
