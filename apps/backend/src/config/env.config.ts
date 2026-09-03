@@ -317,6 +317,14 @@ export const env = createEnv({
 		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
 		DOCUSIGN_PRIVATE_KEY: z.string().optional(),
 		DOCUSIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
+		/**
+		 * HMAC secret for DocuSign Connect deliveries (DS-HOOK-1). Unset means the
+		 * webhook rejects every request — polling still works, so an unconfigured
+		 * secret degrades responsiveness rather than correctness.
+		 */
+		DOCUSIGN_CONNECT_SECRET: z.string().optional(),
+		/** Public URL DocuSign posts Connect deliveries to. Defaults to PUBLIC_APP_URL. */
+		DOCUSIGN_CONNECT_WEBHOOK_URL: z.string().url().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),

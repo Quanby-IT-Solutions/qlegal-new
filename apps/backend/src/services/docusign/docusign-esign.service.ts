@@ -5,6 +5,7 @@ import { docusignEmbeddedReturnUrl } from "@/config/env.config"
 
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
 import { toImageDataUrl } from "@/common/media/image-data-url"
+import { buildDocusignEventNotification } from "./lib/event-notification"
 import {
 	planRecipientUpdate,
 	stripTabIdentifiers,
@@ -97,6 +98,12 @@ export class DocusignEsignService {
 			documents: [document],
 			recipients: docusign.Recipients.constructFromObject({ signers }),
 			status: "created",
+			// DS-HOOK-1: without this DocuSign tells us nothing and signature state only
+			// advances when someone polls. Attached per envelope rather than configured
+			// account-wide so envelopes that are not ours never reach our endpoint.
+			...(buildDocusignEventNotification()
+				? { eventNotification: buildDocusignEventNotification() }
+				: {}),
 		})
 
 		const result = await envelopesApi.createEnvelope(accountId, { envelopeDefinition })
