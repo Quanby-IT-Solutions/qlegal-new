@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import type { Appointment } from "@repo/contracts"
+import type { Appointment, MeetingPaymentStatus } from "@repo/contracts"
 
 import {
 	canAccessMeetingLobby,
+	isMeetingDocumentUploadLocked,
+	isMeetingScreenShareRequired,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "./meeting-access"
@@ -45,8 +47,33 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 		refundRequestStatus: null,
 		releasedPaymentCredit: null,
 		appliedSavedPaymentCredit: null,
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
 		createdAt: new Date("2026-08-10T09:00:00.000Z"),
 		updatedAt: new Date("2026-08-10T09:00:00.000Z"),
+		...overrides,
+	}
+}
+
+function meetingPaymentStatus(
+	overrides: Partial<MeetingPaymentStatus> = {}
+): MeetingPaymentStatus {
+	return {
+		appointmentId: "apt_123",
+		required: true,
+		totalFeePhp: 100,
+		breakdown: {
+			notarialFeePhp: 100,
+			convenienceFeePhp: 0,
+			processingFeePhp: 0,
+			vatPhp: 0,
+			totalPhp: 100,
+		},
+		paid: true,
+		paymentIntentId: null,
+		status: "succeeded",
+		qrCode: null,
+		checkoutUrl: null,
 		...overrides,
 	}
 }
@@ -97,39 +124,70 @@ describe("canAccessMeetingLobby", () => {
 	})
 })
 
-describe("isMeetingDocumentUploadLocked", () => {
-	it("locks notarization uploads after succeeded payment", async () => {
-		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+describe("isMeetingScreenShareRequired", () => {
+	const remoteNotarization = {
+		kind: "standard" as const,
+		sessionMode: "remote" as const,
+		appointmentPurpose: "notarization" as const,
+	}
+
+	it("returns false when env flag is off", () => {
 		expect(
-			isMeetingDocumentUploadLocked({
-				required: true,
-				paid: true,
-				status: "succeeded",
-				amountPhp: 100,
-				currency: "PHP",
-				notarialFeePhp: 100,
-				edstFeePhp: 0,
-				paymentIntentId: null,
+			isMeetingScreenShareRequired({
+				requireScreenShareEnv: false,
+				...remoteNotarization,
+			})
+		).toBe(false)
+	})
+
+	it("returns true for remote notarization when env flag is on", () => {
+		expect(
+			isMeetingScreenShareRequired({
+				requireScreenShareEnv: true,
+				...remoteNotarization,
 			})
 		).toBe(true)
 	})
 
-	it("keeps consultation uploads open after payment", async () => {
-		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+	it("returns false for consultation even when env flag is on", () => {
 		expect(
-			isMeetingDocumentUploadLocked(
-				{
-					required: true,
-					paid: true,
-					status: "succeeded",
-					amountPhp: 100,
-					currency: "PHP",
-					notarialFeePhp: 100,
-					edstFeePhp: 0,
-					paymentIntentId: null,
-				},
-				{ isConsultation: true }
-			)
+			isMeetingScreenShareRequired({
+				requireScreenShareEnv: true,
+				...remoteNotarization,
+				appointmentPurpose: "consultation",
+			})
+		).toBe(false)
+	})
+
+	it("returns false for in-person even when env flag is on", () => {
+		expect(
+			isMeetingScreenShareRequired({
+				requireScreenShareEnv: true,
+				...remoteNotarization,
+				sessionMode: "in_person",
+			})
+		).toBe(false)
+	})
+
+	it("returns false for commission hearings even when env flag is on", () => {
+		expect(
+			isMeetingScreenShareRequired({
+				requireScreenShareEnv: true,
+				...remoteNotarization,
+				kind: "commission_hearing",
+			})
+		).toBe(false)
+	})
+})
+
+describe("isMeetingDocumentUploadLocked", () => {
+	it("locks notarization uploads after succeeded payment", () => {
+		expect(isMeetingDocumentUploadLocked(meetingPaymentStatus())).toBe(true)
+	})
+
+	it("keeps consultation uploads open after payment", () => {
+		expect(
+			isMeetingDocumentUploadLocked(meetingPaymentStatus(), { isConsultation: true })
 		).toBe(false)
 	})
 })

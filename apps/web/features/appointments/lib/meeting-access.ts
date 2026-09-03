@@ -56,6 +56,23 @@ export function isMeetingDocumentUploadLocked(
 }
 
 /**
+ * True when the meeting UI must block until the participant shares a tab/screen.
+ * Gated by `NEXT_PUBLIC_MEETING_REQUIRE_SCREEN_SHARE=true`; consultation and in-person never require it.
+ */
+export function isMeetingScreenShareRequired(input: {
+	requireScreenShareEnv: boolean
+	kind: Appointment["kind"]
+	sessionMode: Appointment["sessionMode"]
+	appointmentPurpose: Appointment["appointmentPurpose"]
+}): boolean {
+	if (!input.requireScreenShareEnv) return false
+	if (input.kind === "commission_hearing") return false
+	if (input.sessionMode === "in_person") return false
+	if ((input.appointmentPurpose ?? "notarization") === "consultation") return false
+	return true
+}
+
+/**
  * True when clients/witnesses must not view or download notarized PDFs until session payment succeeds.
  * ENP is never locked.
  */

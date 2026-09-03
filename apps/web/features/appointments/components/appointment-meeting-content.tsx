@@ -115,6 +115,7 @@ import {
 import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
+	isMeetingScreenShareRequired,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "../lib/meeting-access"
@@ -1709,9 +1710,13 @@ export function AppointmentMeetingContent({
 									}
 									requireScreenShare={
 										apt !== undefined &&
-										apt.kind !== "commission_hearing" &&
-										apt.sessionMode !== "in_person" &&
-										(apt.appointmentPurpose ?? "notarization") !== "consultation"
+										isMeetingScreenShareRequired({
+											requireScreenShareEnv:
+												env.NEXT_PUBLIC_MEETING_REQUIRE_SCREEN_SHARE === "true",
+											kind: apt.kind,
+											sessionMode: apt.sessionMode,
+											appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+										})
 									}
 								/>
 							</div>

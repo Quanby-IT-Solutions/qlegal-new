@@ -17,7 +17,7 @@ export function MeetingVideoStage({
 	requireScreenShare = false,
 }: {
 	requireCamera?: boolean
-	/** Remote notarization: screen share must stay on so signing is recorded. */
+	/** When true, blocks controls until tab/screen share starts (see NEXT_PUBLIC_MEETING_REQUIRE_SCREEN_SHARE). */
 	requireScreenShare?: boolean
 }) {
 	const tracks = useTracks(

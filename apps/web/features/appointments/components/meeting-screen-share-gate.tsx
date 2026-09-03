@@ -26,7 +26,7 @@ function isUserCancel(error: unknown) {
 	)
 }
 
-/** LiveKit screen-share requirement for remote notarization meetings. */
+/** LiveKit screen-share gate for remote notarization when requireScreenShare is true. */
 function useMeetingScreenShareGate() {
 	const { isScreenShareEnabled, localParticipant } = useLocalParticipant()
 	const [isStarting, setIsStarting] = React.useState(false)
@@ -72,7 +72,7 @@ function useMeetingScreenShareGate() {
 	}
 }
 
-/** Blocks the meeting controls until the user starts screen sharing. */
+/** Blocks meeting controls until screen sharing starts when requireScreenShare is true (env-gated). */
 export function MeetingScreenShareRequiredGuard({
 	children,
 	requireScreenShare = false,
