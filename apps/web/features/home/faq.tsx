@@ -6,96 +6,55 @@ import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
-import { cn } from "@/core/lib/utils"
-import { FaqBlocks } from "@/features/home/components/faq-blocks"
-import { FaqDocumentModal } from "@/features/home/components/faq-document-modal"
 import {
-	faqBlocksToPlainText,
-	faqCategories,
-	faqs,
-	type FaqCategory,
-	type FaqEntry,
-} from "@/features/home/lib/faq-content"
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/core/components/ui/accordion"
+import { faqSections } from "@/features/home/lib/faq-accordion-content"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-const faqsWithPlainText: Array<FaqEntry & { answer: string }> = faqs.map(faq => ({
-	...faq,
-	answer: faqBlocksToPlainText(faq.blocks),
-}))
 
 const faqJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "FAQPage",
-	"mainEntity": faqsWithPlainText.map(faq => ({
-		"@type": "Question",
-		"name": faq.question,
-		"acceptedAnswer": {
-			"@type": "Answer",
-			"text": faq.answer,
-		},
-	})),
+	"mainEntity": faqSections.flatMap(section =>
+		section.items.map(faq => ({
+			"@type": "Question",
+			"name": faq.question,
+			"acceptedAnswer": { "@type": "Answer", "text": faq.answer },
+		}))
+	),
 }
 
 export function FAQ() {
-	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
 	const [query, setQuery] = React.useState("")
-	const [selectedFaq, setSelectedFaq] = React.useState<FaqEntry | null>(null)
-	const [faqHistory, setFaqHistory] = React.useState<FaqEntry[]>([])
-
-	function openFaq(faq: FaqEntry) {
-		setFaqHistory([])
-		setSelectedFaq(faq)
-	}
-
-	function openNestedFaq(question: string) {
-		const nestedFaq = faqs.find(faq => faq.question === question)
-		if (!nestedFaq || !selectedFaq) return
-		setFaqHistory(history => [...history, selectedFaq])
-		setSelectedFaq(nestedFaq)
-	}
-
-	function closeFaqDialog(open: boolean) {
-		if (open) return
-		const previous = faqHistory.at(-1)
-		if (previous) {
-			goBackInFaq()
-			return
-		}
-		setSelectedFaq(null)
-		setFaqHistory([])
-	}
-
-	function goBackInFaq() {
-		const previous = faqHistory.at(-1)
-		if (!previous) return
-		setFaqHistory(history => history.slice(0, -1))
-		setSelectedFaq(previous)
-	}
-
+	const [openSection, setOpenSection] = React.useState<string | null>(null)
 	const normalizedQuery = query.trim().toLowerCase()
 	const isSearching = normalizedQuery.length > 0
 
-	const matchedFaqs = React.useMemo(() => {
-		if (!isSearching) return faqsWithPlainText
-		return faqsWithPlainText.filter(
-			faq =>
-				faq.question.toLowerCase().includes(normalizedQuery) ||
-				faq.answer.toLowerCase().includes(normalizedQuery) ||
-				faq.category.toLowerCase().includes(normalizedQuery)
-		)
+	const visibleSections = React.useMemo(() => {
+		if (!isSearching) return faqSections
+
+		return faqSections
+			.map(section => ({
+				...section,
+				items: section.items.filter(
+					faq =>
+						faq.question.toLowerCase().includes(normalizedQuery) ||
+						faq.answer.toLowerCase().includes(normalizedQuery) ||
+						section.title.toLowerCase().includes(normalizedQuery)
+				),
+			}))
+			.filter(section => section.items.length > 0)
 	}, [isSearching, normalizedQuery])
 
-	const visibleFaqs = React.useMemo(() => {
-		if (isSearching) return matchedFaqs
-		return faqsWithPlainText.filter(faq => faq.category === activeCategory && !faq.nestedUnder)
-	}, [activeCategory, isSearching, matchedFaqs])
-
-	const lastSelectedFaqRef = React.useRef<FaqEntry | null>(null)
-	if (selectedFaq) lastSelectedFaqRef.current = selectedFaq
-	const displayedFaq = selectedFaq ?? lastSelectedFaqRef.current
-	const displayedDocumentFaq = displayedFaq?.sectionNav ? displayedFaq : null
-	const displayedSimpleFaq = displayedFaq && !displayedFaq.sectionNav ? displayedFaq : null
+	const resultCount = visibleSections.reduce((count, section) => count + section.items.length, 0)
+	const openSections = isSearching
+		? visibleSections.map(section => section.title)
+		: openSection
+			? [openSection]
+			: []
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
@@ -106,7 +65,7 @@ export function FAQ() {
 
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 
-			<div className="relative z-10 mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -114,7 +73,9 @@ export function FAQ() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-8 max-w-2xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+						Frequently Asked Questions
+					</p>
 					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
 						Choose the account that fits your needs
 					</h2>
@@ -149,109 +110,57 @@ export function FAQ() {
 					</label>
 				</MotionEffect>
 
-				{!isSearching ? (
-					<div
-						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-						role="tablist"
-						aria-label="FAQ categories"
-					>
-						{faqCategories.map(category => {
-							const isActive = activeCategory === category
-							return (
-								<button
-									key={category}
-									type="button"
-									role="tab"
-									aria-selected={isActive}
-									aria-controls="faq-panel"
-									onClick={() => setActiveCategory(category)}
-									className={cn(
-										"shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium tracking-tight transition-colors",
-										isActive
-											? "border-primary text-foreground"
-											: "text-muted-foreground hover:text-foreground border-transparent"
-									)}
-								>
-									{category}
-								</button>
-							)
-						})}
-					</div>
-				) : (
+				{isSearching ? (
 					<p className="text-muted-foreground mt-8 text-center text-sm">
-						{matchedFaqs.length === 0
+						{resultCount === 0
 							? "No matching questions."
-							: `${matchedFaqs.length} ${matchedFaqs.length === 1 ? "result" : "results"}`}
+							: `${resultCount} ${resultCount === 1 ? "result" : "results"}`}
 					</p>
-				)}
+				) : null}
 
 				<div
 					id="faq-panel"
-					role="tabpanel"
-					aria-label={isSearching ? "Search results" : `${activeCategory} questions`}
-					className="divide-border/60 mt-2 divide-y"
+					role="region"
+					aria-label={isSearching ? "Search results" : "FAQ questions"}
+					className="mt-8"
 				>
-					{visibleFaqs.length === 0 ? (
+					{visibleSections.length === 0 ? (
 						<p className="text-muted-foreground py-8 text-center text-sm">
-							No questions in this category.
+							No questions available.
 						</p>
 					) : (
-						visibleFaqs.map(faq => (
-							<button
-								key={faq.question}
-								type="button"
-								onClick={() => openFaq(faq)}
-								className="hover:text-primary group flex w-full items-start justify-between gap-4 py-5 text-left transition-colors"
-							>
-								<span className="min-w-0 flex-1">
-									{isSearching ? (
-										<span className="text-primary/80 mb-1.5 block text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
-											{faq.category}
-										</span>
-									) : null}
-									<span className="text-[0.95rem] font-semibold tracking-tight sm:text-base">
-										{faq.question}
-									</span>
-								</span>
-								<HugeiconsIcon
-									icon={ArrowRight01Icon}
-									strokeWidth={2}
-									className="text-muted-foreground group-hover:text-primary mt-0.5 size-4 shrink-0 transition-colors"
-									aria-hidden
-								/>
-							</button>
-						))
+						<Accordion
+							value={openSections}
+							multiple={isSearching}
+							onValueChange={values => {
+								if (!isSearching) setOpenSection((values.at(-1) as string | undefined) ?? null)
+							}}
+							className="divide-border/60 divide-y"
+						>
+							{visibleSections.map(section => (
+								<AccordionItem key={section.title} value={section.title} className="w-full">
+									<AccordionTrigger className="text-primary py-5 text-xl font-bold tracking-tight hover:no-underline sm:text-2xl">
+										{section.title}
+									</AccordionTrigger>
+									<AccordionContent className="pb-4">
+										<Accordion className="divide-border/60 divide-y">
+											{section.items.map(faq => (
+												<AccordionItem key={faq.question} value={faq.question}>
+													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
+														{faq.question}
+													</AccordionTrigger>
+													<AccordionContent className="text-muted-foreground space-y-4 pb-5 leading-relaxed whitespace-pre-line">
+														{faq.answer}
+													</AccordionContent>
+												</AccordionItem>
+											))}
+										</Accordion>
+									</AccordionContent>
+								</AccordionItem>
+							))}
+						</Accordion>
 					)}
 				</div>
-
-				<Dialog open={selectedFaq !== null} onOpenChange={closeFaqDialog}>
-					{displayedDocumentFaq ? (
-						<FaqDocumentModal
-							faq={displayedDocumentFaq}
-							onBack={selectedFaq && faqHistory.length > 0 ? goBackInFaq : undefined}
-						/>
-					) : displayedSimpleFaq ? (
-						<DialogContent className="max-h-[min(85vh,720px)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
-							<DialogHeader className="border-border/60 border-b px-5 py-4 pr-12 sm:text-left">
-								{selectedFaq && faqHistory.length > 0 ? (
-									<button
-										type="button"
-										onClick={goBackInFaq}
-										className="text-muted-foreground hover:text-foreground mb-2 text-xs font-medium"
-									>
-										Back
-									</button>
-								) : null}
-								<DialogTitle className="text-base leading-snug font-semibold tracking-tight sm:text-lg">
-									{displayedSimpleFaq.question}
-								</DialogTitle>
-							</DialogHeader>
-							<div className="max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4">
-								<FaqBlocks blocks={displayedSimpleFaq.blocks} onNestedFaqClick={openNestedFaq} />
-							</div>
-						</DialogContent>
-					) : null}
-				</Dialog>
 
 				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
 					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
