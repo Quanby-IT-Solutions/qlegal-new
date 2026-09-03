@@ -605,10 +605,16 @@ export class MeetingSignersService {
 			opts?.awaitDoconchainSync &&
 			projectUuid &&
 			(apt.status === "in_session" || apt.status === "confirmed") &&
-			!usesDocusignForLiveSigning(qs?.signingMode)
+			// DocuSign used to be excluded here, which left nothing to discover a
+			// signature: the provider pushes nothing (F-10), and the websocket event is
+			// emitted *by* this sync, so with no sync there was no event either. The ENP
+			// sat on "waiting on others" until some unrelated refetch happened to run.
+			// Throttled rather than excluded, so a burst of polls costs one vendor read.
+			!this.isDcSignerSyncThrottled(apt.id, documentId)
 		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
+				this.markDcSignerSyncRan(apt.id, documentId)
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
 				await this.syncMeetingSignaturesFromDoconchain(

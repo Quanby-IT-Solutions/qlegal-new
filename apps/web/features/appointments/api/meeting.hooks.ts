@@ -480,7 +480,6 @@ export function useListMeetingDocumentSignersQuery(
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (socketConnected) return false
 			if (!options?.pollWhileSigning) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
@@ -493,10 +492,20 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			if (!data.completed) return 5_000
-			if (!data.notarizedPdfReady) return 15_000
+
+			// A connected socket used to switch polling off entirely, on the assumption
+			// that we would be told. We are not: the signing provider pushes nothing, and
+			// the websocket event is emitted by the very sync that polling triggers. With
+			// nobody polling, a signature went unnoticed until an unrelated refetch ran,
+			// which is why "waiting on others" sat stale for minutes.
+			//
+			// The socket still earns its keep — one participant's poll notifies everyone
+			// else instantly — so it buys a slower cadence rather than none.
+			const slow = (ms: number) => (socketConnected ? ms * 2 : ms)
+			if (data.totalCount === 0) return slow(10_000)
+			if (!data.completed) return slow(5_000)
+			if (!data.notarizedPdfReady) return slow(15_000)
 			return false
 		},
 		refetchIntervalInBackground: false,

@@ -48,6 +48,12 @@ function rawText(pdf: Buffer): string {
 	return pdf.toString("latin1")
 }
 
+// Each case renders a real PDF and, in one case, a QR image. That is ~0.5s when the
+// machine is idle but comfortably past jest's 5s default when a full suite runs
+// alongside anything else — it failed exactly that way once. The work is genuine, so
+// give it room rather than making the assertions weaker.
+jest.setTimeout(30_000)
+
 describe("notarial certificate renderer (DS-SEAL-1 / F-06)", () => {
 	describe("the certificate is appended, never overlaid", () => {
 		it("adds exactly one page and leaves the original pages intact", async () => {
