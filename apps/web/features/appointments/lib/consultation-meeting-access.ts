@@ -9,10 +9,7 @@ export function canUploadMeetingDocuments(input: {
 	if (input.isConsultation) {
 		return input.isEnp || (input.isClient && !input.isGuestParticipant)
 	}
-	return (
-		input.isEnp ||
-		(input.isClient && !input.isGuestParticipant && input.documentCount === 0)
-	)
+	return input.isEnp || (input.isClient && !input.isGuestParticipant && input.documentCount === 0)
 }
 
 /** Consultation: ENP may end anytime (no ENB / complete-notarization gate). */

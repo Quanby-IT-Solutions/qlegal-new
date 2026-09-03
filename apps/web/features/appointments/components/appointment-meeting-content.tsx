@@ -62,9 +62,9 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -109,10 +109,8 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
+import { isConsultationEndSessionBlocked } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
-import {
-	isConsultationEndSessionBlocked,
-} from "../lib/consultation-meeting-access"
 import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
@@ -605,10 +603,7 @@ export function AppointmentMeetingContent({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization =
-		isEnp &&
-		!isConsultation &&
-		!enbSigningComplete &&
-		!ienLiveUsesDoconchainPrincipalSignature
+		isEnp && !isConsultation && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -1183,7 +1178,9 @@ export function AppointmentMeetingContent({
 			toast.error("The client must complete QRPH payment before you can end the session.")
 			return
 		}
-		if (isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })) {
+		if (
+			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
+		) {
 			toast.error(
 				ienLiveUsesDoconchainPrincipalSignature
 					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
