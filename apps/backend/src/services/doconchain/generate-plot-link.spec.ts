@@ -132,6 +132,7 @@ describe("generateDoconchainPlotLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce,
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		const link = await generateDoconchainPlotLink(dc as never, {
@@ -147,6 +148,27 @@ describe("generateDoconchainPlotLink", () => {
 		expect(link).toBe(shortLink)
 	})
 
+	it("rejects when the project is not API-integrated (forces recreate)", async () => {
+		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest.fn()
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce: jest.fn(),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(false),
+		}
+
+		await expect(
+			generateDoconchainPlotLink(dc as never, {
+				projectUuid: "project-uuid",
+				projectOwnerEmail: "enp@example.com",
+			})
+		).rejects.toThrow(/not api-integrated/i)
+		expect(getEditDraftProjectLink).not.toHaveBeenCalled()
+	})
+
 	it("rejects signer-shell URLs from edit-draft (non-API-integrated project)", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const signerShell =
@@ -158,6 +180,7 @@ describe("generateDoconchainPlotLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		await expect(
@@ -184,6 +207,7 @@ describe("generateDoconchainPlotLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		const link = await generateDoconchainPlotLink(dc as never, {
@@ -213,6 +237,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			getEditDraftProjectLink,
 			getSignLink: jest.fn(),
 			expandDoconchainShortPlotLinkOnce: jest.fn(),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {
@@ -252,6 +277,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 				completedAt: null,
 				signers: [],
 			}),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {
@@ -290,6 +316,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 				completedAt: null,
 				signers: [],
 			}),
+			readProjectApiIntegrationFlag: jest.fn().mockResolvedValue(true),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {

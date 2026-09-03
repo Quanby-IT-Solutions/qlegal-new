@@ -19,11 +19,6 @@ import {
 	isDoconchainTokenUpstreamOutage,
 	shouldRetryDoconchainGenerateTokenWithJson,
 } from "./doconchain-generate-token-retry.js"
-import {
-	invalidatePersistedDoconchainApiTokensForEmail,
-	loadPersistedDoconchainApiToken,
-	persistDoconchainApiToken,
-} from "./lib/doconchain-api-token-store.js"
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
@@ -48,6 +43,11 @@ import {
 	parseDoconchainVerificationDetails,
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
+import {
+	invalidatePersistedDoconchainApiTokensForEmail,
+	loadPersistedDoconchainApiToken,
+	persistDoconchainApiToken,
+} from "./lib/doconchain-api-token-store.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -553,6 +553,49 @@ export class DoconchainAdapterService {
 		return `${email.toLowerCase()}::${keyFingerprint}`
 	}
 
+	/**
+	 * `POST /api/v2/auth/verify?user_type=ENTERPRISE_API` — confirm a persisted Bearer is still
+	 * accepted by DocOnChain before reuse. Reminting without this would revoke a still-valid token.
+	 *
+	 * - `valid` — 2xx
+	 * - `invalid` — 401 (remint)
+	 * - `skipped` — missing invite code / mock token / network / non-401 errors (fail-open: keep token)
+	 */
+	private async verifyEnterpriseApiToken(token: string): Promise<"valid" | "invalid" | "skipped"> {
+		const inviteCode = env.DOCONCHAIN_ORG_INVITE_CODE?.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!inviteCode || !baseUrl || token.startsWith("mock_dc_token_")) {
+			return "skipped"
+		}
+
+		try {
+			const res = await fetch(
+				`${baseUrl.replace(/\/$/, "")}/api/v2/auth/verify?user_type=ENTERPRISE_API`,
+				{
+					method: "POST",
+					headers: {
+						"Authorization": `Bearer ${token}`,
+						"Content-Type": "application/json",
+						"Accept": "application/json",
+					},
+					body: JSON.stringify({ org_invite_code: inviteCode }),
+				}
+			)
+			if (res.status === 401) return "invalid"
+			if (res.ok) return "valid"
+			const snippet = (await res.text()).slice(0, 160)
+			this.log.warn(`DC auth/verify unexpected status=${res.status} body=${snippet}`)
+			return "skipped"
+		} catch (err) {
+			this.log.warn(
+				`DC auth/verify failed (keeping cached token): ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return "skipped"
+		}
+	}
+
 	private async mintAndCacheTokenForEmail(
 		email: string,
 		baseUrl: string,
@@ -606,14 +649,23 @@ export class DoconchainAdapterService {
 		if (!rateLimited) {
 			const persisted = await loadPersistedDoconchainApiToken({ email, clientKey })
 			if (persisted && this.cachedTokenStillValid(persisted, now, { rateLimited: false })) {
-				this.tokenCache.set(cacheKey, {
-					token: persisted.token,
-					expiresAtMs: persisted.expiresAtMs,
-				})
-				this.log.log(
-					`DC token DB cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))}`
-				)
-				return { token: persisted.token }
+				const verify = await this.verifyEnterpriseApiToken(persisted.token)
+				if (verify === "invalid") {
+					this.log.warn(
+						`DC token DB cache rejected by auth/verify email=${email}; clearing and reminting`
+					)
+					this.tokenCache.delete(cacheKey)
+					await invalidatePersistedDoconchainApiTokensForEmail(email)
+				} else {
+					this.tokenCache.set(cacheKey, {
+						token: persisted.token,
+						expiresAtMs: persisted.expiresAtMs,
+					})
+					this.log.log(
+						`DC token DB cache hit email=${email} verify=${verify} expiresInSec=${Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))}`
+					)
+					return { token: persisted.token }
+				}
 			}
 		}
 
@@ -695,8 +747,9 @@ export class DoconchainAdapterService {
 	 *
 	 * **One JWT per DocOnChain user email** is cached in-process and in Postgres
 	 * (`doconchain_api_tokens`) and reused until near JWT expiry (or until
-	 * {@link clearTokenCacheForEmail} after a 401). Reminting via
-	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
+	 * {@link clearTokenCacheForEmail} after a 401). On DB hydrate, tokens are checked with
+	 * `POST /api/v2/auth/verify` when `DOCONCHAIN_ORG_INVITE_CODE` is set; 401 clears and remints.
+	 * Reminting via `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
 	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that

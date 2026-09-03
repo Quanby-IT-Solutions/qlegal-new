@@ -550,10 +550,7 @@ export const doconchainApiTokens = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(
-			t.email,
-			t.clientKeyFingerprint
-		),
+		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(t.email, t.clientKeyFingerprint),
 		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
 	]
 )

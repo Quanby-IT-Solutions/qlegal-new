@@ -111,9 +111,7 @@ describe("doconchain-api-token-store", () => {
 			tokenEncrypted: string
 		}
 		expect(inserted.email).toBe("enp@example.com")
-		expect(inserted.clientKeyFingerprint).toBe(
-			doconchainApiTokenClientKeyFingerprint("client-key")
-		)
+		expect(inserted.clientKeyFingerprint).toBe(doconchainApiTokenClientKeyFingerprint("client-key"))
 		expect(inserted.tokenEncrypted.startsWith("qlegal:v1:aes-256-gcm:")).toBe(true)
 		expect(onConflictDoUpdate).toHaveBeenCalled()
 	})
