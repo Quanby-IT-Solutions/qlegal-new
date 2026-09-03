@@ -189,9 +189,15 @@ Recorded in `docs/governance/written-notes.md` **WN-213**. Verified by `apps/bac
 |---|---|---|
 | **DS-CFG-1** | ✅ **Done** — `7acc732a` | Key resolution/parsing extracted to `common/security/docusign-private-key.ts`, shared by env validation and the auth service. Boot fails naming the variable at fault when the provider is `docusign` and the key cannot load; `doconchain` validates nothing. `docusignConfigured()` now means the key actually parsed. Parsed key cached for the process lifetime. 16 unit tests; all four boot branches proven in subprocesses; real demo-account JWT minted through the refactored service |
 | **DS-CFG-2** | ✅ **Done** — `9a872530` | Consent granted on the demo account; preflight script written and passing — JWT mints, account `…a1a9d3af` resolves on `demo.docusign.net`, scratch envelope created and voided. Remaining: nothing blocking. Production needs its own grant at DS-CUT-5 |
+| **DS-CUT-1** | 🟡 **Drafted** — `9279ee0f` | WN-215 published: capability ownership established from code; DocuSign Notary exclusion recorded. **Awaiting owner acknowledgement and Q1–Q4** |
+| **DS-PRV-1** | ✅ **Done** — `6baed2a3`, `920ac546` | Interface, capability model, resolver reading no env, registry, DocuSign + DocOnChain adapters, Nest wiring with a startup capability gate. Designed against the Adobe branch too — four divergences (return-URL binding, party identity, signing-view args, auth scope) would have made a DocuSign-shaped interface unimplementable. 30 tests; zero behaviour change |
+| **DS-PRV-2** | 🟡 **1 of ~29 call sites** — `9df030e8` | ENB notarial-book signature routed through the interface. Remaining: meeting-signers (11), notarized-pdf-archive (8), quicksign (7), registry (1), doconchain-project-provision (1) |
 | everything else | ⚪ Not started | — |
 
-**Wave 1 is complete: the vendor is proven and misconfiguration now fails at boot.** The next ticket is **DS-CUT-1**, which is a decision record owned by the project owner (§0.3) and blocks DS-PRV-1 and everything downstream of it.
+**Wave 1 complete; Wave 2 under way.** DS-PRV-2's remaining call sites are the next code work. Note that
+`doconchain-project-provision` and `notarized-pdf-archive` cannot be fully migrated until the adapter's
+`createDraft` and `downloadCompletedPdf` are wired, which needs DS-SEAL-1's provider-neutral stamping —
+so those two services are the last of DS-PRV-2, not the first.
 
 ### 2.1 What the switch actually does after each wave
 
