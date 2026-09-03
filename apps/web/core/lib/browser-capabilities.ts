@@ -24,3 +24,15 @@ export function needsLegacyBrowserNotice(): boolean {
 	if (typeof window === "undefined") return false
 	return !canUseGoogleMapsUi()
 }
+
+/** Whether the browser exposes tab/screen capture (missing on most phones/tablets). */
+export function canShareScreen(): boolean {
+	return (
+		typeof navigator !== "undefined" &&
+		typeof navigator.mediaDevices?.getDisplayMedia === "function"
+	)
+}
+
+export function shouldRequireMeetingScreenShare(requireScreenShare: boolean): boolean {
+	return requireScreenShare && canShareScreen()
+}

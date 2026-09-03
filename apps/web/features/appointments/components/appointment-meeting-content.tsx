@@ -64,6 +64,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { joinSessionRoom, leaveSessionRoom, subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -239,6 +240,7 @@ export function AppointmentMeetingContent({
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const canShareScreen = useCanShareScreen()
 	const isGuestInvite = Boolean(guestInviteToken)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
@@ -302,6 +304,13 @@ export function AppointmentMeetingContent({
 		apt !== undefined &&
 		apt.sessionMode !== "in_person" &&
 		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+
+	const requireMeetingScreenShare =
+		apt !== undefined &&
+		apt.kind !== "commission_hearing" &&
+		apt.sessionMode !== "in_person" &&
+		(apt.appointmentPurpose ?? "notarization") !== "consultation" &&
+		canShareScreen
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
@@ -505,6 +514,10 @@ export function AppointmentMeetingContent({
 			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
+			if (!canShareScreen) {
+				void afterReady()
+				return
+			}
 			const gate = signingScreenShareGateRef.current
 			if (!gate) {
 				toast.error("Meeting controls are still loading. Try signing again in a moment.")
@@ -512,7 +525,7 @@ export function AppointmentMeetingContent({
 			}
 			gate.requireScreenShareBeforeSigning(input, afterReady)
 		},
-		[]
+		[canShareScreen]
 	)
 
 	function handleDeleteRecording(fileObjectId: string) {
@@ -1707,12 +1720,7 @@ export function AppointmentMeetingContent({
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
 									}
-									requireScreenShare={
-										apt !== undefined &&
-										apt.kind !== "commission_hearing" &&
-										apt.sessionMode !== "in_person" &&
-										(apt.appointmentPurpose ?? "notarization") !== "consultation"
-									}
+									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
