@@ -16,7 +16,16 @@ jest.mock("@repo/db/schema", () => ({
 }))
 
 jest.mock("@/config/api-versions.config", () => ({
-	v1: { ticket: { list: {}, get: {}, submit: {} } },
+	v1: {
+		ticket: {
+			list: {},
+			get: {},
+			submit: {},
+			listMine: {},
+			getMine: {},
+			submitMine: {},
+		},
+	},
 }))
 
 jest.mock("@orpc/nest", () => ({
@@ -29,6 +38,7 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@thallesp/nestjs-better-auth", () => ({
 	AllowAnonymous: () => () => undefined,
+	Session: () => () => undefined,
 }))
 
 describe("TicketsController read authorization", () => {
@@ -55,4 +65,13 @@ describe("TicketsController read authorization", () => {
 
 		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
 	})
+
+	it.each(["listMyTickets", "getMyTicket", "submitMyTicket"] as const)(
+		"protects %s with the session guard",
+		handlerName => {
+			const handler = TicketsController.prototype[handlerName]
+
+			expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([QlegalSessionGuard])
+		}
+	)
 })
