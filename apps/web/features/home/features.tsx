@@ -37,7 +37,7 @@ const solutions: Solution[] = [
 		lottieSrc: "/home/lottie/features/blockchain_secured.json",
 		title: "Blockchain Secured",
 		description:
-			"Every notarized document is protected with an accredited digital notarial seal, backed by blockchain-secured, tamper-evident records that preserve the integrity, authenticity, and complete audit trail of every notarization session.",
+			"Every notarized document is protected by a digital notarial seal and blockchain-secured in tamper-evident records ensuring authenticity, integrity, and a verifiable audit trail.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/location_verification.json",

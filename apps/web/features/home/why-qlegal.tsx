@@ -209,7 +209,7 @@ export function WhyQLegal() {
 						About QLegal
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						About Quanby Legal - QLegal
+						Why QLegal?
 					</h2>
 					<div className="text-muted-foreground mt-6 space-y-4 text-left text-base leading-relaxed sm:text-lg">
 						<p>

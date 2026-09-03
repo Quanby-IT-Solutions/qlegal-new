@@ -73,7 +73,7 @@ describe("FAQ", () => {
 		).toHaveAttribute("aria-expanded", "false")
 	})
 
-	it("preserves the supplied ENP application answer exactly", async () => {
+	it("shows the ENP application instructions with an emphasized action", async () => {
 		const user = userEvent.setup()
 		render(<FAQ />)
 
@@ -83,9 +83,28 @@ describe("FAQ", () => {
 		)
 		expect(
 			screen.getByText(
-				"Refund eligibility is determined by the cancellation reason, transaction status, Electronic Notary Public (ENP) policies, and governing QLegal terms. Approved refunds are processed in strict accordance with the prevailing refund policy. Please note that consumed Qredits are entirely non-refundable."
+				"Create your QLegal account, obtain your Supreme Court Electronic Notarial Commission, then complete QLegal’s KYC, certification, and ENP onboarding requirements."
 			)
 		).toBeVisible()
+
+		const applicationAction = screen.getByText("“Apply as an ENP”")
+		expect(applicationAction.tagName).toBe("STRONG")
+		expect(applicationAction.parentElement).toHaveTextContent(
+			"Click “Apply as an ENP” for complete instructions."
+		)
+
+		const onboardingRequirements = screen.getByText(
+			"QLegal’s ENP onboarding, KYC, certification, and facility requirements"
+		)
+		expect(onboardingRequirements.tagName).toBe("STRONG")
+		expect(onboardingRequirements.parentElement).toHaveTextContent(
+			"Once commissioned, complete QLegal’s ENP onboarding, KYC, certification, and facility requirements to activate your ENP account and start providing electronic notarization services through QLegal. Click Apply as an ENP for complete instruction."
+		)
+
+		expect(screen.getByRole("link", { name: "Apply as an ENP" })).toHaveAttribute(
+			"href",
+			"/enp-commission-application"
+		)
 	})
 
 	it("automatically expands every matching section during search", async () => {

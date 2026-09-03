@@ -27,6 +27,49 @@ const faqJsonLd = {
 	),
 }
 
+const emphasizedFaqText = "“Apply as an ENP”"
+const onboardingRequirements =
+	"QLegal’s ENP onboarding, KYC, certification, and facility requirements"
+const commissionedInstructionsPrefix = "Once commissioned, complete "
+const commissionedInstructionsMiddle =
+	" to activate your ENP account and start providing electronic notarization services through QLegal. Click "
+const commissionedInstructionsSuffix = " for complete instruction."
+
+function FaqAnswer({ answer }: { answer: string }) {
+	return answer.split("\n\n").map(paragraph => {
+		if (paragraph.startsWith(commissionedInstructionsPrefix)) {
+			return (
+				<p key={paragraph}>
+					{commissionedInstructionsPrefix}
+					<strong className="text-foreground font-bold">{onboardingRequirements}</strong>
+					{commissionedInstructionsMiddle}
+					<Link
+						href={"/enp-commission-application" as Route}
+						className="text-primary font-medium underline underline-offset-2"
+					>
+						Apply as an ENP
+					</Link>
+					{commissionedInstructionsSuffix}
+				</p>
+			)
+		}
+
+		const [beforeEmphasis, afterEmphasis] = paragraph.split(emphasizedFaqText)
+
+		return (
+			<p key={paragraph}>
+				{beforeEmphasis}
+				{afterEmphasis === undefined ? null : (
+					<>
+						<strong className="text-foreground font-bold">{emphasizedFaqText}</strong>
+						{afterEmphasis}
+					</>
+				)}
+			</p>
+		)
+	})
+}
+
 export function FAQ() {
 	const [query, setQuery] = React.useState("")
 	const [openSection, setOpenSection] = React.useState<string | null>(null)
@@ -149,8 +192,8 @@ export function FAQ() {
 													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
 														{faq.question}
 													</AccordionTrigger>
-													<AccordionContent className="text-muted-foreground space-y-4 pb-5 leading-relaxed whitespace-pre-line">
-														{faq.answer}
+													<AccordionContent className="text-muted-foreground space-y-4 pb-5 leading-relaxed">
+														<FaqAnswer answer={faq.answer} />
 													</AccordionContent>
 												</AccordionItem>
 											))}
