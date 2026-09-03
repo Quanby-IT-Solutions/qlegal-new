@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { readFileSync } from "node:fs"
 import docusign from "docusign-esign"
 
+import { loadDocusignPrivateKeyPem } from "@/common/security/docusign-private-key"
 import { docusignConfigured, env } from "@/config/env.config"
 
 type CachedToken = {
@@ -15,6 +15,7 @@ type CachedToken = {
 export class DocusignAuthService {
 	private readonly log = new Logger(DocusignAuthService.name)
 	private cache: CachedToken | null = null
+	private privateKeyPem: string | null = null
 
 	isConfigured(): boolean {
 		return docusignConfigured()
@@ -106,15 +107,18 @@ export class DocusignAuthService {
 		return this.cache
 	}
 
+	/**
+	 * Resolved once and held for the process lifetime — a token mint every hour
+	 * must not re-read the key file (CFG-1 technical notes). Resolution and
+	 * parsing are shared with the boot-time env validation so the two agree.
+	 */
 	private loadPrivateKey(): Buffer {
-		const keyPath = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim()
-		if (keyPath) {
-			return readFileSync(keyPath)
+		if (!this.privateKeyPem) {
+			this.privateKeyPem = loadDocusignPrivateKeyPem({
+				privateKeyPath: env.DOCUSIGN_PRIVATE_KEY_PATH,
+				privateKey: env.DOCUSIGN_PRIVATE_KEY,
+			})
 		}
-		const pem = env.DOCUSIGN_PRIVATE_KEY?.trim()
-		if (!pem) {
-			throw new Error("DOCUSIGN_PRIVATE_KEY_PATH or DOCUSIGN_PRIVATE_KEY is required")
-		}
-		return Buffer.from(pem.replace(/\\n/g, "\n"), "utf8")
+		return Buffer.from(this.privateKeyPem, "utf8")
 	}
 }

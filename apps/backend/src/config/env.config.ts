@@ -1,6 +1,10 @@
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
+import {
+	docusignPrivateKeyLoads,
+	loadDocusignPrivateKeyPem,
+} from "@/common/security/docusign-private-key"
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
 /**
@@ -270,7 +274,38 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+		/**
+		 * CFG-1 (F-02): when the switch selects DocuSign, the credentials it needs are
+		 * validated here at module load — including actually parsing the signing key —
+		 * so a misconfiguration fails the boot rather than the first notarial session.
+		 * Selecting `doconchain` runs no DocuSign validation and requires no DocuSign
+		 * variable, so rolling back stays costless.
+		 */
+		DOCUMENT_SIGNING_PROVIDER: z
+			.enum(["docusign", "doconchain"])
+			.default("doconchain")
+			.superRefine((provider, ctx) => {
+				if (provider !== "docusign") return
+
+				const addIssue = (message: string) => ctx.addIssue({ code: "custom", message })
+
+				if (!process.env.DOCUSIGN_INTEGRATION_KEY?.trim()) {
+					addIssue(
+						"DOCUSIGN_INTEGRATION_KEY is required when DOCUMENT_SIGNING_PROVIDER=docusign"
+					)
+				}
+				if (!process.env.DOCUSIGN_USER_ID?.trim()) {
+					addIssue("DOCUSIGN_USER_ID is required when DOCUMENT_SIGNING_PROVIDER=docusign")
+				}
+				try {
+					loadDocusignPrivateKeyPem({
+						privateKeyPath: process.env.DOCUSIGN_PRIVATE_KEY_PATH,
+						privateKey: process.env.DOCUSIGN_PRIVATE_KEY,
+					})
+				} catch (error) {
+					addIssue(error instanceof Error ? error.message : String(error))
+				}
+			}),
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
@@ -615,12 +650,37 @@ export function doconchainDevMockOnFailure(): boolean {
 	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
 }
 
+/**
+ * Memo for the key probe below. `usesDocusignForLiveSigning()` is evaluated on
+ * hot paths, so the key is parsed once per distinct configuration rather than on
+ * every call (CFG-1 technical notes). Keyed on the inputs so a test that changes
+ * them is not served a stale answer.
+ */
+let docusignKeyProbe: { path: string; pem: string; loads: boolean } | null = null
+
+/**
+ * True only when DocuSign could actually authenticate — the key is resolved and
+ * parsed, not merely named. Previously this returned true for a key path that
+ * did not exist, so the guard passed and the first token mint died on ENOENT
+ * mid-session (F-02).
+ */
 export function docusignConfigured(): boolean {
 	const integrationKey = env.DOCUSIGN_INTEGRATION_KEY?.trim()
 	const userId = env.DOCUSIGN_USER_ID?.trim()
-	const hasKeyPath = Boolean(env.DOCUSIGN_PRIVATE_KEY_PATH?.trim())
-	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
-	return Boolean(integrationKey && userId && (hasKeyPath || hasKeyPem))
+	if (!integrationKey || !userId) return false
+
+	const path = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim() ?? ""
+	const pem = env.DOCUSIGN_PRIVATE_KEY?.trim() ?? ""
+	if (!path && !pem) return false
+
+	if (docusignKeyProbe?.path !== path || docusignKeyProbe?.pem !== pem) {
+		docusignKeyProbe = {
+			path,
+			pem,
+			loads: docusignPrivateKeyLoads({ privateKeyPath: path, privateKey: pem }),
+		}
+	}
+	return docusignKeyProbe.loads
 }
 
 /** Browser return URL after DocuSign embedded sender/recipient views. */
