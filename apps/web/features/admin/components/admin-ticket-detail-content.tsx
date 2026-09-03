@@ -210,6 +210,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	const openConversation = useOpenDmConversationMutation()
 	const resolvePeerByEmail = useResolveDmPeerByEmailMutation()
 	const [nextStatus, setNextStatus] = React.useState<TicketStatus | null>(null)
+	const attemptedViewedTicketId = React.useRef<number | null>(null)
 
 	React.useEffect(() => {
 		if (ticketQ.data) {
@@ -218,9 +219,19 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	}, [ticketQ.data])
 
 	React.useEffect(() => {
-		if (!ticketQ.data?.isUnread || isMarkingViewed) return
-		void markViewedAsync({ id: ticketQ.data.id })
-	}, [ticketQ.data?.id, ticketQ.data?.isUnread, isMarkingViewed, markViewedAsync])
+		const ticket = ticketQ.data
+		if (!ticket?.isUnread || isMarkingViewed || attemptedViewedTicketId.current === ticket.id) {
+			return
+		}
+		attemptedViewedTicketId.current = ticket.id
+		void markViewedAsync({ id: ticket.id })
+	}, [ticketQ.data, isMarkingViewed, markViewedAsync])
+
+	React.useEffect(() => {
+		if (ticketQ.data?.id !== attemptedViewedTicketId.current) {
+			attemptedViewedTicketId.current = null
+		}
+	}, [ticketQ.data?.id])
 
 	async function onUpdateStatus() {
 		if (!nextStatus) return
