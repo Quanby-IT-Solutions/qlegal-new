@@ -375,6 +375,7 @@ export type {
 	AdminListTokenTransactionsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminEnpPartnerApplication,
 	AdminRefundExecutionResult,
@@ -401,6 +402,12 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	CreateTicketInput,
+	ListMyTicketsInput,
+	ListMyTicketsResult,
+	Ticket,
+} from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateEnpPartnerApplicationSchema,
 	EnpPartnerApplicationObjectSchema,

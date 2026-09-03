@@ -86,6 +86,7 @@ export function AdminTicketsContent() {
 	const ticketsQ = useAdminTicketsQuery({
 		limit: PAGE_SIZE,
 		offset,
+		readStatus: "all",
 		...(query ? { q: query } : {}),
 		...(status !== "all" ? { status } : {}),
 		...(priority !== "all" ? { priority } : {}),
