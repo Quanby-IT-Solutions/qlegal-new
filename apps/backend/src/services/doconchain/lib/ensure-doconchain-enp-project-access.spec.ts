@@ -55,9 +55,9 @@ function mockSubOrgQuery(rows: unknown[]) {
 
 describe("isDoconchainUnauthorizedError", () => {
 	it("detects 401 and E_UNAUTHORIZED_ACCESS", () => {
-		expect(isDoconchainUnauthorizedError('DC create project 401: {"message":"E_UNAUTHORIZED_ACCESS"}')).toBe(
-			true
-		)
+		expect(
+			isDoconchainUnauthorizedError('DC create project 401: {"message":"E_UNAUTHORIZED_ACCESS"}')
+		).toBe(true)
 		expect(isDoconchainUnauthorizedError("Unauthorized access")).toBe(true)
 		expect(isDoconchainUnauthorizedError("project not found")).toBe(false)
 	})

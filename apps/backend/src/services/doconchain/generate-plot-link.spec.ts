@@ -126,9 +126,11 @@ describe("generateDoconchainPlotLink", () => {
 		const shortLink = "https://link.doconchain.com/V43fF7KG"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
-		const expandDoconchainShortPlotLinkOnce = jest.fn().mockResolvedValue(
-			"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=enp%40example.com&signer_role=Signer&api=true"
-		)
+		const expandDoconchainShortPlotLinkOnce = jest
+			.fn()
+			.mockResolvedValue(
+				"https://sb-app.doconchain.com/20Lm58e1A3Dakgr?page=1&user_type=ENTERPRISE_API&email=enp%40example.com&signer_role=Signer&api=true"
+			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,

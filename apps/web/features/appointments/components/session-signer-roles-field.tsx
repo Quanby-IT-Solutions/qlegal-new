@@ -55,10 +55,7 @@ function preSignedSignerOptionLabel(count: number): string {
 	return `${count} signers during session`
 }
 
-function roleLabel(
-	role: SessionSignerRole,
-	signingMode: SessionSigningMode
-): string {
+function roleLabel(role: SessionSignerRole, signingMode: SessionSigningMode): string {
 	const options = signingMode === "pre_signed" ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	return options.find(option => option.value === role)?.label ?? role
 }
@@ -115,7 +112,9 @@ export function SessionSignerRolesField({
 		? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
 		: EXPECTED_SESSION_SIGNER_COUNT_MIN
 	const roles =
-		value.length >= minCount ? value.filter(role => !isPreSigned || role !== "principal") : defaultRolesForMode(signingMode)
+		value.length >= minCount
+			? value.filter(role => !isPreSigned || role !== "principal")
+			: defaultRolesForMode(signingMode)
 	const validationMessage = isPreSigned
 		? validatePreSignedSessionSignerRoles(roles)
 		: validateSessionSignerRoles(roles)

@@ -5,8 +5,7 @@ import { redirectAuthenticatedFromGuestAuth } from "@/features/auth/server/redir
 
 export const metadata: Metadata = {
 	title: "Join QLegal for Business",
-	description:
-		"Create a QLegal business account for your firm, ENP practice, or enterprise team.",
+	description: "Create a QLegal business account for your firm, ENP practice, or enterprise team.",
 }
 
 export default async function BusinessRegisterPage() {
