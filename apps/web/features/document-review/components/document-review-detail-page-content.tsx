@@ -19,6 +19,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -77,6 +78,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		})
 	}, [refetchReviewRequest, reviewRequestId])
 
+	const request = requestQ.data
+	const approvedMeetingAppointmentId =
+		request?.status === "approved" &&
+		request.approvedPath === "meeting" &&
+		request.approvedAppointmentId
+			? request.approvedAppointmentId
+			: undefined
+	const approvedMeetingQ = useAppointmentQuery(approvedMeetingAppointmentId)
+	const refetchApprovedMeeting = approvedMeetingQ.refetch
+
+	React.useEffect(() => {
+		if (!approvedMeetingAppointmentId) return
+		return subscribeQlegalEvent("appointments:updated", payload => {
+			if (payload.appointmentId !== approvedMeetingAppointmentId) return
+			void refetchApprovedMeeting()
+		})
+	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
+
 	if (requestQ.isPending) {
 		return <LoadingState message="Loading upload..." />
 	}
@@ -87,7 +106,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		)
 	}
 
-	const request = requestQ.data
 	if (!request) {
 		return (
 			<EmptyState
@@ -98,15 +116,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
-	const approvedMeetingHref =
-		request.status === "approved" &&
-		request.approvedPath === "meeting" &&
-		request.approvedAppointmentId
-			? (`/appointments/${request.approvedAppointmentId}` as Route)
-			: null
+	const approvedMeetingHref = approvedMeetingAppointmentId
+		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
+		: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
-	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp)
-	const showWaitingForEnp = Boolean(approvedMeetingHref && !isAssignedEnp)
+	const approvedMeetingStarted =
+		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
+	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
+	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
+	const showWaitingForEnp = Boolean(approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted)
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -209,6 +227,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Start meeting
+						</Link>
+					) : null}
+					{showJoinMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Join meeting
 						</Link>
 					) : null}
 					{showWaitingForEnp ? (
