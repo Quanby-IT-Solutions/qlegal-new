@@ -64,6 +64,7 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
+import { EnpClientInviteSidebarQr } from "@/features/enp-client-invite/components/enp-client-invite-sidebar-qr"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
@@ -362,6 +363,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
+						{profile?.role === "enp" && !profile.firmBranding ? (
+							<EnpClientInviteSidebarQr enabled />
+						) : null}
 						{user ? <EnpUserMenu user={user} /> : null}
 					</SidebarFooter>
 					<SidebarRail />

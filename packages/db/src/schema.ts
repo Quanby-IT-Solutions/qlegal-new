@@ -1123,7 +1123,11 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.array()
 		.notNull()
 		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
-	/** Reusable client-join QR for this firm ENP. Distinct from the firm-wide legacy token. */
+	/**
+	 * Reusable client invite QR token (plaintext so the ENP can display the URL).
+	 * Firm ENPs use `/join/firm/{token}`; independent ENPs use `/join/enp/{token}`.
+	 * Distinct from the firm-wide legacy token on `sub_orgs`.
+	 */
 	clientJoinToken: t.text("client_join_token").unique(),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),

@@ -22,6 +22,7 @@ import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-par
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
+import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
@@ -85,6 +86,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
+		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
 		WarehouseTokensModule,
