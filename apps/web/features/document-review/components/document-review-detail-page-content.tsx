@@ -18,6 +18,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -67,6 +68,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const refetchReviewRequest = requestQ.refetch
+
+	React.useEffect(() => {
+		return subscribeQlegalEvent("document-review:updated", payload => {
+			if (payload.reviewRequestId !== reviewRequestId) return
+			void refetchReviewRequest()
+		})
+	}, [refetchReviewRequest, reviewRequestId])
 
 	if (requestQ.isPending) {
 		return <LoadingState message="Loading upload..." />

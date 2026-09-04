@@ -62,6 +62,8 @@ const requestFixture: DocumentReviewRequest = {
 }
 
 let requestData = requestFixture
+const refetchMock = vi.fn()
+const socketHandlers = new Map<string, (payload: never) => void>()
 
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -70,7 +72,14 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		data: requestData,
 		isPending: false,
 		isError: false,
-		refetch: vi.fn(),
+		refetch: refetchMock,
+	}),
+}))
+
+vi.mock("@/services/ws/ws-client", () => ({
+	subscribeQlegalEvent: vi.fn((event: string, handler: (payload: never) => void) => {
+		socketHandlers.set(event, handler)
+		return () => socketHandlers.delete(event)
 	}),
 }))
 
@@ -95,6 +104,8 @@ vi.mock("./send-review-quote-dialog", () => ({
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		requestData = requestFixture
+		refetchMock.mockReset()
+		socketHandlers.clear()
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
@@ -121,5 +132,23 @@ describe("DocumentReviewDetailPageContent", () => {
 			"/appointments/apt_123"
 		)
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
+	})
+
+	it("refetches the focused upload when its websocket update arrives", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "quote_sent",
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "other_review",
+			status: "quote_sent",
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
 	})
 })
