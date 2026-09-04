@@ -829,6 +829,30 @@ export class DoconchainAdapterService {
 			}
 		}
 
+		if (useSubOrgCredentials && !options?.forceParentCredentials) {
+			const parentCredentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
+				forceParent: true,
+			})
+			if (parentCredentials?.clientKey && parentCredentials.clientSecret) {
+				const parentMinted = await this.mintAndCacheTokenForEmail(
+					emailPrimary,
+					baseUrl,
+					parentCredentials.clientKey,
+					parentCredentials.clientSecret
+				)
+				if ("token" in parentMinted) {
+					this.log.warn(
+						`DocOnChain sub-org token generation failed for ${emailPrimary}; using parent credentials for the same ENP email. ${lastTokenFailure ? `Last sub-org failure: ${lastTokenFailure}` : ""}`
+					)
+					return parentMinted.token
+				}
+				lastTokenFailure = parentMinted.failure
+				this.log.warn(
+					`DC parent-credential token fallback failed for ${emailPrimary}: ${parentMinted.failure.replace(/^[^:]+:\s*/, "")}`
+				)
+			}
+		}
+
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
 		// fall back instead of hard-failing QuickSign / meeting notarized PDF flows.
 		if (staticToken && !useSubOrgCredentials) {

@@ -3,9 +3,13 @@ import { Logger } from "@nestjs/common"
 import { env } from "@/config/env.config"
 
 import { describeDoconchainUrlForLog, DoconchainAdapterService } from "./doconchain-adapter.service"
+import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
+		DOCONCHAIN_API_URL: "https://sb-api2.doconchain.com",
+		DOCONCHAIN_CLIENT_KEY: "parent-key",
+		DOCONCHAIN_CLIENT_SECRET: "parent-secret",
 		DOCONCHAIN_LOG_SENSITIVE: "false" as string | undefined,
 		NODE_ENV: "test",
 	},
@@ -13,10 +17,18 @@ jest.mock("@/config/env.config", () => ({
 	doconchainOrgEmailFallback: () => undefined,
 }))
 
+jest.mock("./lib/resolve-doconchain-api-credentials", () => ({
+	resolveDoconchainApiCredentialsForEmail: jest.fn(),
+}))
+
 const mutableEnv = env as {
+	DOCONCHAIN_API_URL: string | undefined
+	DOCONCHAIN_CLIENT_KEY: string | undefined
+	DOCONCHAIN_CLIENT_SECRET: string | undefined
 	DOCONCHAIN_LOG_SENSITIVE: string | undefined
 	NODE_ENV: string
 }
+const resolveCredentialsMock = resolveDoconchainApiCredentialsForEmail as jest.Mock
 
 function logSensitiveEnabled(service = new DoconchainAdapterService()): boolean {
 	return service.isSensitiveLoggingEnabled()
@@ -114,6 +126,71 @@ describe("describeDoconchainUrlForLog", () => {
 				hasApiTrue: false,
 				hasToken: false,
 			})
+		)
+	})
+})
+
+describe("DoconchainAdapterService token credential fallback", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mutableEnv.DOCONCHAIN_API_URL = "https://sb-api2.doconchain.com"
+		mutableEnv.DOCONCHAIN_CLIENT_KEY = "parent-key"
+		mutableEnv.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
+		mutableEnv.NODE_ENV = "test"
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, options?: { forceParent?: boolean }) =>
+				options?.forceParent
+					? {
+							source: "parent",
+							clientKey: "parent-key",
+							clientSecret: "parent-secret",
+						}
+					: {
+							source: "sub-org",
+							clientKey: "sub-org-key",
+							clientSecret: "sub-org-secret",
+							subOrganizationUuid: "sub-org-uuid",
+						}
+		)
+	})
+
+	it("tries parent credentials for the same ENP when sub-org credentials cannot mint a token", async () => {
+		const service = new DoconchainAdapterService()
+		const mint = jest
+			.spyOn(service as never, "mintAndCacheTokenForEmail" as never)
+			.mockResolvedValueOnce({
+				failure: 'enp@example.com: 400 {"message":"User not found."}',
+			} as never)
+			.mockResolvedValueOnce({ token: "parent-enp-token" } as never)
+
+		await expect(
+			service.getAccessToken("enp@example.com", {
+				allowMock: false,
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+		).resolves.toBe("parent-enp-token")
+
+		expect(resolveCredentialsMock).toHaveBeenNthCalledWith(1, "enp@example.com", {
+			forceParent: undefined,
+		})
+		expect(resolveCredentialsMock).toHaveBeenNthCalledWith(2, "enp@example.com", {
+			forceParent: true,
+		})
+		expect(mint).toHaveBeenNthCalledWith(
+			1,
+			"enp@example.com",
+			"https://sb-api2.doconchain.com",
+			"sub-org-key",
+			"sub-org-secret"
+		)
+		expect(mint).toHaveBeenNthCalledWith(
+			2,
+			"enp@example.com",
+			"https://sb-api2.doconchain.com",
+			"parent-key",
+			"parent-secret"
 		)
 	})
 })
