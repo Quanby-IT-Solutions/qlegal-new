@@ -62,6 +62,11 @@ export class AdobeSignAuthService {
 		)
 	}
 
+	/** Whether authHeaders() will use OAuth (vs the Integration Key fallback) right now. */
+	isUsingOAuth(): boolean {
+		return this.oauthReady
+	}
+
 	async authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
 		if (!this.isConfigured()) {
 			throw new Error("Adobe Sign is not configured")

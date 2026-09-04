@@ -114,4 +114,37 @@ export class AdobeSignOAuthController {
 			res.status(502).send(`Adobe Sign OAuth exchange failed: ${escapeHtml(msg.slice(0, 500))}`)
 		}
 	}
+
+	/**
+	 * Exercises the full auth chain for real — refreshes an OAuth access token
+	 * (or falls back to the Integration Key) and makes one live, read-only
+	 * Adobe call (GET /users) — so "is this actually working" has a real
+	 * answer instead of just checking that env vars are present.
+	 */
+	@Get("status")
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async status(@Res() res: Response) {
+		const usingOAuth = this.auth.isUsingOAuth()
+		try {
+			const headers = await this.auth.authHeaders()
+			const usersRes = await fetch(`${this.auth.baseUrl}/api/rest/v6/users`, { headers })
+			const body = await usersRes.json().catch(() => null)
+			if (!usersRes.ok) {
+				res.status(502).json({ usingOAuth, ok: false, status: usersRes.status, body })
+				return
+			}
+			const users = (body as { userInfoList?: Array<{ email?: string; isAccountAdmin?: boolean }> })
+				.userInfoList
+			res.json({
+				usingOAuth,
+				ok: true,
+				accountUserCount: users?.length ?? 0,
+				accountEmails: users?.map(u => u.email) ?? [],
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			res.status(502).json({ usingOAuth, ok: false, error: msg.slice(0, 500) })
+		}
+	}
 }
