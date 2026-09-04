@@ -95,4 +95,21 @@ describe("QuoteAvailabilitySlotsFields", () => {
 		expect(screen.getByRole("button", { name: "14:00" })).toBeDisabled()
 		expect(screen.getByRole("button", { name: "14:30" })).toBeEnabled()
 	})
+
+	it("allows same-day evening slots that are still in the future", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date("2026-09-04T17:36:00"))
+
+		render(
+			<QuoteAvailabilitySlotsFields
+				values={emptyQuoteAvailabilitySlotValues()}
+				onChange={vi.fn()}
+			/>
+		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Slot 1" }))
+
+		expect(screen.getByRole("button", { name: "17:30" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "18:00" })).toBeEnabled()
+	})
 })

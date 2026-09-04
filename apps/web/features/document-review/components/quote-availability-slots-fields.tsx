@@ -57,6 +57,11 @@ const TIME_SLOTS = [
 	"16:30",
 	"17:00",
 	"17:30",
+	"18:00",
+	"18:30",
+	"19:00",
+	"19:30",
+	"20:00",
 ]
 
 function toDatetimeLocalValue(date: Date, time: string): string {
