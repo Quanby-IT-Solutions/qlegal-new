@@ -247,8 +247,8 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore Quanby Legal demos, enterprise
-								plans, integrations and customized solutions.
+								requirements and our team will help you explore QLegal demos, enterprise plans,
+								integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
