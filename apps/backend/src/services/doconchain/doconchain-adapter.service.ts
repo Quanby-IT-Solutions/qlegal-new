@@ -1582,52 +1582,16 @@ export class DoconchainAdapterService {
 			} catch (addErr) {
 				directAddErr = addErr
 				this.log.warn(
-					`DC add sub-org member failed for ${email}; trying existing-member move: ${
+					`DC add sub-org member failed for ${email}; skipping organization-member fallback: ${
 						addErr instanceof Error ? addErr.message : String(addErr)
 					}`
 				)
 			}
 
 			if (await inTargetOrg()) return
-
-			const { ids: memberIds, foundInRoster } = await this.collectMemberIdsForMove(
-				token,
-				email,
-				null
-			)
-			if (memberIds.length === 0) {
-				if (await waitUntilInTargetOrg()) return
-				if (directAddErr instanceof Error) throw directAddErr
-				throw new Error(
-					foundInRoster
-						? `Found ${email} in DocOnChain but did not get a member id to move into the sub-organization`
-						: `Could not find existing DocOnChain member ${email} to move into the sub-organization`
-				)
-			}
-
-			let lastMoveErr: unknown
-			for (const memberId of memberIds) {
-				try {
-					await this.moveOrganizationMemberWithToken(token, {
-						memberId,
-						organizationId: numericOrgId,
-						role,
-					})
-					return
-				} catch (err) {
-					lastMoveErr = err
-					this.log.warn(
-						`DC move failed for ${email} memberId=${memberId} org=${numericOrgId}: ${
-							err instanceof Error ? err.message : String(err)
-						}`
-					)
-				}
-			}
-
 			if (await waitUntilInTargetOrg()) return
-			throw lastMoveErr instanceof Error
-				? lastMoveErr
-				: new Error(`Failed to add ${email} to the sub-organization`)
+			if (directAddErr instanceof Error) throw directAddErr
+			throw new Error(`Failed to add ${email} to the sub-organization`)
 		})
 	}
 

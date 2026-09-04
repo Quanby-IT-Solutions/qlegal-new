@@ -214,9 +214,10 @@ describe("DoconchainAdapterService sub-org member join", () => {
 		jest
 			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
 			.mockRejectedValue(new Error("DC add sub-org member failed (400): invalid payload") as never)
-		jest
+		const collectMemberIdsForMove = jest
 			.spyOn(service as never, "collectMemberIdsForMove" as never)
 			.mockResolvedValue({ ids: [], foundInRoster: false } as never)
+		const getAccessToken = jest.spyOn(service, "getAccessToken")
 		const autoJoin = jest.spyOn(service, "autoJoinMemberInOrganization")
 
 		await expect(
@@ -231,6 +232,11 @@ describe("DoconchainAdapterService sub-org member join", () => {
 		).rejects.toThrow("DC add sub-org member failed (400): invalid payload")
 
 		expect(autoJoin).not.toHaveBeenCalled()
+		expect(collectMemberIdsForMove).not.toHaveBeenCalled()
+		expect(getAccessToken).not.toHaveBeenCalledWith(
+			"enp@example.com",
+			expect.objectContaining({ preferGenerated: true })
+		)
 	})
 
 	it("mints the join token from the target sub-org credentials", async () => {
