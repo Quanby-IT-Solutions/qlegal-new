@@ -203,7 +203,7 @@ export function WhyQLegal() {
 		<section
 			id="why-qlegal"
 			aria-labelledby="why-qlegal-heading"
-			className="relative scroll-mt-20 overflow-hidden py-20 lg:py-28"
+			className="relative scroll-mt-20 overflow-hidden pt-20 pb-0 lg:pt-28"
 		>
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<div className="mx-auto max-w-4xl text-center">
@@ -278,11 +278,11 @@ export function WhyQLegal() {
 					))}
 				</div>
 
-				<div className="mt-20 text-center lg:mt-28">
-					<h2 className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl sm:whitespace-nowrap lg:text-4xl">
+				<div className="mt-20 text-center lg:mt-20">
+					<h2 className="mx-auto block max-w-6xl bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-center text-2xl font-bold tracking-tight text-transparent sm:text-3xl lg:text-5xl">
 						Secure the Transaction. Verify the Identity. Preserve the Trust.
 					</h2>
-					<div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+					<div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
 						<LandingNotarizeButton className="h-12 w-full px-7 text-base sm:w-auto">
 							Notarize Now
 						</LandingNotarizeButton>

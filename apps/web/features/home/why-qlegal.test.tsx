@@ -128,23 +128,32 @@ describe("WhyQLegal", () => {
 	it("ends with a responsive gradient call to action", () => {
 		render(<WhyQLegal />)
 
+		const section = screen.getByRole("region", { name: "Why QLegal?" })
+		expect(section).toHaveClass("pb-0", "lg:pt-28")
+
 		const heading = screen.getByRole("heading", {
 			name: "Secure the Transaction. Verify the Identity. Preserve the Trust.",
 		})
 		expect(heading).toHaveClass(
-			"inline",
+			"block",
+			"mx-auto",
+			"max-w-6xl",
+			"text-center",
 			"bg-linear-to-r",
 			"from-[rgb(91,26,128)]",
 			"to-[rgb(233,30,140)]",
 			"bg-clip-text",
-			"text-transparent"
+			"text-transparent",
+			"lg:text-5xl"
 		)
+		expect(heading).not.toHaveClass("sm:whitespace-nowrap")
+		expect(heading.parentElement).toHaveClass("lg:mt-20")
 
 		const notarizeButton = screen.getByRole("button", { name: "Notarize Now" })
 		const applyLink = screen.getByRole("link", { name: "Apply as an ENP" })
 		expect(applyLink).toHaveAttribute("href", "/enp-commission-application")
 		expect(notarizeButton).toHaveClass("w-full", "sm:w-auto")
 		expect(applyLink).toHaveClass("w-full", "sm:w-auto")
-		expect(notarizeButton.parentElement).toHaveClass("flex-col", "sm:flex-row")
+		expect(notarizeButton.parentElement).toHaveClass("mt-6", "flex-col", "sm:flex-row")
 	})
 })
