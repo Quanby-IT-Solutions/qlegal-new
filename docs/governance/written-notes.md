@@ -9596,3 +9596,151 @@ acceptance criteria and its own decision, not a refactor ticket.
 
 **Owner action:** approve the split, or state that behaviour changes are acceptable inside DS-PRV-2 and
 which provider's semantics should win where they differ.
+
+---
+
+## WN-218 — Mobile completed half a notarial act and reported the other half as done
+
+**Recorded:** 2026-09-04 · **Ticket:** VID-2 (signing) · **Status: built, one behaviour needs the Client's confirmation**
+
+The mobile signer's journey stopped at "open a signing link". Three separate defects followed from
+that, and each of them is visible only from the notary's side of the session.
+
+**1. The app could not tell a signature from a refusal.** `SessionSigningSheet` loaded the provider's
+URL into a `WebViewController` with **no navigation delegate at all**. DocuSign returns to one
+address for every ending — `signing_complete`, `decline`, `ttl_expired`, `cancel` — distinguished
+only by an `event` query parameter, exactly as `apps/web`'s `docusign-embedded-return-client.tsx`
+records. With nothing reading it, arriving at the return URL was indistinguishable from finishing.
+
+**2. Nothing ever called `mark-signed`.** The sheet closed and the server was never told. The signer's
+row stayed `pending`, the next signer's `initiate-signing` stayed refused, and the notary watched a
+session stall on a signature that already existed with the provider. `apps/web` has made this call
+since its signing tab first opened; the mobile client never did.
+
+**3. The notarial book entry did not exist on mobile.** Under Rule §4 the parties sign the ENB entry
+as well as the document, and `meeting-enb-signing.service.ts` enforces it: `canEndSession` stays
+false while any assigned principal owes a book signature. A signer on a phone could finish everything
+the app showed them and still leave an appointment the notary could not close, with nothing on
+screen explaining why. `/sessions/meetings/{id}/enb-signing` and `.../enb-signing/sign` were never
+called from Flutter.
+
+**What was built.** The return URL is parsed (`docusign_return.dart`) and only `signing_complete` is
+read as a signature; `decline` and `id_check_failed` are recorded as refusals and deliberately do
+**not** call `mark-signed`; everything else is an abandoned attempt the signer may retry. Where the
+provider has no return URL to intercept — DocOnChain — dismissing the sheet reconciles against
+`/signers` with `awaitDoconchainSync`, which is how `apps/web` resolves the same ambiguity. The book
+entry is a sheet of its own, and `session:meeting-signing-updated` / `session:enb-signing` are now
+subscribed so a turn arriving is visible without the user thinking to try.
+
+**The judgement that needs confirming.** `SignMeetingEnbEntryInputSchema` takes the
+acknowledgement text **from the client**, and `apps/web` supplies a hard-coded `ENB_ACK_TEXT`. Both
+clients must file the same sentence or the notarial book holds two different acknowledgements for
+one act, so the mobile constant is transcribed from the web modal verbatim and a test asserts they
+still match. It is deliberately **not** in the LOC-1 catalogue: `pnpm l10n:pseudo` rewrites the
+catalogue on every locale sweep, and an acknowledgement drawn from it would be *submitted* as
+`«Î áçķñôŵļéðğé…»` and stored as the signer's own words.
+
+The consequence is that a Filipino-language signer currently reads and files an English legal
+sentence. That is the honest state — the sentence they file is the sentence they read — but it is
+not the right end state.
+
+**Owner action:** supply approved Filipino wording for the ENB acknowledgement, and confirm whether
+the *filed* record should stay English while the *displayed* text is translated, or whether both
+should follow the signer's locale. The second reading means the notarial book holds entries in two
+languages, which is a decision for whoever is accountable for the act rather than for the Developer.
+
+**Also raised:** `vidSignTitle` was defined twice in `app_en.arb` with different values — "Sign this
+document" at one site and "Review & Sign" at another — so the second silently won and the signing
+sheet was headed with screen 8's title. The sheet's heading is now `vidSignSheetTitle`. The other
+duplicate keys in that file (`navHome`, `onbIntentSign` and six more) hold identical values on both
+sites and are harmless, but they are the same latent shape.
+
+---
+
+## WN-219 — The signer could not clear the gate the server puts in front of signing
+
+**Recorded:** 2026-09-04 · **Ticket:** VID-2 (signing) · **Status: built; one additive server change made**
+
+`WN-218` completed the mobile signer's journey up to the point where the server would let
+them start. It would not. `initiateMeetingSigning` calls
+`assertUserAttestationBeforeMeetingSign`, which refuses with *"Acknowledge the notarial
+certification before signing this document"* until the signer has recorded their own
+pre-sign attestation — and `requiresNotarialAttestation()` makes that mandatory for every
+`kind: "standard"` appointment. That is every ordinary notarial session, not an edge case.
+Only commission hearings and remote/hybrid QuickSign are exempt.
+
+**The step had been designed and dropped.** `SigningStep` and `AttestationText` sat in
+`ien_signing_client.dart` referenced by nothing, and four approved catalogue strings —
+`vidSignAcknowledgeConfirm`, `vidSignAcknowledgeMissing`, `vidSignAcknowledging`,
+`vidSignNotReady` — were read by no screen. The copy existed; the screen did not.
+
+**Why this needed a server change, and why it is additive.** The wording is resolved
+server-side at the moment of recording: `resolveAttestationText` prefers an ENP's own
+template and falls back to the system default, then files whatever it picked. No route
+returned that sentence to a client beforehand, and none returned the *role* the caller
+would acknowledge in — which `recordAppointmentAttestation` validates and answers FORBIDDEN
+on, so a client guessing `principal` sends every witness into a refusal it cannot clear.
+
+`ListIenAttestationsResponseSchema` gains three optional fields — `viewerRole`,
+`viewerAcknowledgmentText`, `viewerAcknowledged` — resolved through the *same call the
+recorder makes*. Existing consumers are unaffected: the fields are optional and `apps/web`
+ignores them.
+
+**The defect this closes is not only mobile's.** `apps/web` renders the prompt from
+`resolveRenAttestationText`, a **client-side** table in `@repo/contracts`. Where an ENP has
+configured a custom template, the sentence the signer reads on web is not the sentence the
+server files under their name. Nothing in this change alters web's behaviour, but the field
+it can switch to now exists.
+
+**Owner action:** none required for mobile. Recommended for web — point
+`IenAttestationPrompt`'s `attestationText` at `viewerAcknowledgmentText` and retire the
+client-side default table, so that on both clients the statement displayed is provably the
+statement recorded. Raised here rather than fixed unilaterally because it changes what a
+signer sees on a screen that is already in production use.
+
+## WN-220 — The signature the notary had not made room for yet
+
+**Reported from a device:** the **Sign now** button was on screen while the ENP had neither
+plotted the signature fields nor initiated signing. It was not a rendering accident. The
+button was doing exactly what `WN-218` told it to.
+
+`SigningJourney.canSignDocument` answers true for `SigningStage.unknown` as well as
+`signDocument`, and an empty roster resolved to `unknown` — "the notary not having assigned
+signers yet", treated as an absence of information so the control stayed available. Before
+plotting there are no `meeting_signature_requests` rows, so that is the state every session
+passes through. The status line has nothing to say for `unknown` either, so what the signer
+got was a bare primary button and no sentence.
+
+**That bias was deliberate and I am keeping it.** `WN-210` was the opposite failure: a gate
+guessing from `enb_signing_status` hid the button at the exact moment the notary was waiting
+for the client, and the session stalled on a control that was never drawn. Failing open was
+the right correction. It was applied one step too widely.
+
+**The signal was already here, and nothing read it.**
+`listMeetingDocumentSigners` returns `plotCompletedAt`; `MeetingDocumentSigners` parses it
+and exposes `fieldsPlaced`, with a comment saying "until then there is nowhere on the page
+for a signature to go". `SigningJourney` never took it. Someone plumbed the answer to the
+client and left the last three inches unconnected — the whole of this defect.
+
+This is not a second guess at the server's rule, it is the server's own column:
+`initiateMeetingSigning` calls `assertMeetingDocumentPlotCompleted` on the same
+`plotCompletedAt`, before it checks the signer at all, and answers "Signature fields have not
+been plotted yet." A button whose only outcome is that refusal is the mistake
+`SigningStage.acknowledge` already exists to prevent, one precondition earlier.
+
+**Narrow on purpose.** The new `awaitingPlot` stage is reached from the two places that
+would otherwise offer the control — the empty roster, and this signer's own turn — and from
+nowhere else. A signer waiting on somebody ahead of them still reads "waiting for Atty.
+Reyes", which is the more useful sentence and is not made false by the fields being absent;
+a refusal still ends the act and outranks everything. Ordered plot-before-acknowledgement
+because the server asserts them in that order, and collecting an acknowledgement that is
+then refused for a different reason is worse than not asking.
+
+**`WN-210` cannot come back through this door.** The gate fires only where `roster` is
+non-null — a definite answer from the server. An unread roster still returns `unknown` and
+still offers the button, which is the case `WN-210` was about, and there is a test named for
+it.
+
+**Not covered here:** the refusal copy. `FailureMapper` still maps the server's plot refusal
+to generic failure text, so a signer who reaches it another way is told less than the server
+said. The stable-code work `WN-211` records as owed would fix that too.
