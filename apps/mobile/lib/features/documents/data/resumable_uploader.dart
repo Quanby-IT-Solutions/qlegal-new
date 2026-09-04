@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -99,6 +100,9 @@ class ResumableDocumentUploader implements DocumentUploader {
     // No id means there is nowhere to send the bytes. Sending them anyway would be a
     // progress bar over nothing.
     if (id is! String || id.isEmpty) {
+      QDiagnostics.debugPrint(
+        '[upload] begin returned no uploadId — cannot start (`WN-221`)',
+      );
       throw FailureMapper.of(FailureKind.server);
     }
     return id;
@@ -127,6 +131,10 @@ class ResumableDocumentUploader implements DocumentUploader {
     if (received <= offset) {
       // The server accepted the request but is no further on. Continuing would loop
       // forever against a server that is not storing anything.
+      QDiagnostics.debugPrint(
+        '[upload] chunk accepted but the server did not advance: '
+        'sent at offset $offset, server holds $received (`WN-221`)',
+      );
       throw FailureMapper.of(FailureKind.server);
     }
     return received;
@@ -140,6 +148,9 @@ class ResumableDocumentUploader implements DocumentUploader {
     if (received is num) return received.toInt();
     // An unreadable offset is not zero. Restarting from zero on a bad reply would send the
     // whole document again, which is the outcome this ticket exists to prevent.
+    QDiagnostics.debugPrint(
+      '[upload] no readable `receivedBytes` in the reply (`WN-221`)',
+    );
     throw FailureMapper.of(FailureKind.server);
   }
 
@@ -153,6 +164,9 @@ class ResumableDocumentUploader implements DocumentUploader {
         : null;
     if (id is! String || id.isEmpty) {
       // A 2xx with no id means the document is somewhere the app can never refer to again.
+      QDiagnostics.debugPrint(
+        '[upload] complete returned no fileObjectId (`WN-221`)',
+      );
       throw FailureMapper.of(FailureKind.server);
     }
     return id;

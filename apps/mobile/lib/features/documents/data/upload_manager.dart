@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 
@@ -154,9 +156,22 @@ class UploadManager {
         remoteId: remoteId,
         sentBytes: task.totalBytes,
       );
-    } on Object {
+    } on Object catch (error) {
       final UploadTask current = _tasks[task.id]!;
       final bool offline = _connectivity.isOffline;
+
+      // **Says why** (`WN-221`). This catch recorded nothing, and neither does the network
+      // layer, so a failed upload produced "That didn't send" and not one line anywhere
+      // explaining it — the same silence `WN-212` cost two rounds on. The kind and support
+      // code are what separate a refused file from a dropped connection from a server
+      // fault, and none of that reached a log.
+      QDiagnostics.debugPrint(
+        '[upload] attempt ${current.attempts}/$maxAttempts failed for '
+        '${current.displayName} (${current.sentBytes}/${current.totalBytes} bytes, '
+        'offline=$offline): ${error is QFailure ? '${error.kind.name} '
+                  '[${error.supportCode}]' : error}',
+      );
+
       if (offline) {
         // **Parking a task needs something that will wake it** (`WN-220`).
         //
