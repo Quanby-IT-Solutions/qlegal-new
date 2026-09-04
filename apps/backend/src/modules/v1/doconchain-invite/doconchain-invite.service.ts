@@ -12,6 +12,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
 import { decideDetachEnpFromFirm } from "./lib/detach-enp-from-firm"
@@ -66,11 +67,23 @@ export class DoconchainInviteService {
 
 		await this.assertEmailEligibleForEnpOrgInvite(email)
 
+		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (parentOrganizationId) {
+			await this.dc.autoJoinMemberToOrganization({
+				email,
+				firstName,
+				lastName,
+				role,
+				organizationId: parentOrganizationId,
+			})
+		}
+
 		await this.dc.joinMemberToDoconchainSubOrganization({
 			email,
 			firstName,
 			lastName,
-			role: "Member",
+			role,
 			doconchainOrganizationId: row.doconchainOrganizationId,
 			subOrganizationUuid: row.subOrganizationUuid,
 		})
