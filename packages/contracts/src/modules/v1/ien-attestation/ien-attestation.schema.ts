@@ -54,6 +54,26 @@ export const ListIenAttestationsResponseSchema = z.object({
 	requiredRoles: z.array(IenAttestationRoleEnum),
 	attestationRequired: z.boolean(),
 	signingMode: SigningModeEnum,
+	/**
+	 * The capacity the **calling user** would acknowledge in, or null when they owe no
+	 * attestation on this document. `recordIenAttestation` validates the `role` it is sent
+	 * against exactly this value and answers FORBIDDEN on a mismatch, so a client that
+	 * guesses `principal` sends a witness into a refusal it cannot act on.
+	 */
+	viewerRole: IenAttestationRoleEnum.nullable().optional(),
+	/**
+	 * The sentence that will actually be filed if the caller acknowledges now — resolved
+	 * by the same path the recorder uses (an ENP's custom template first, the system
+	 * default otherwise), or the snapshot already recorded when they have acknowledged.
+	 *
+	 * **The point is that display and record cannot diverge.** The text is resolved
+	 * server-side at the moment of recording, so a client rendering its own copy of the
+	 * default files whatever the ENP configured while showing the signer something else.
+	 * Null when no text is configured for the role, which `recordIenAttestation` refuses.
+	 */
+	viewerAcknowledgmentText: z.string().nullable().optional(),
+	/** Whether the calling user has already acknowledged in [viewerRole]. */
+	viewerAcknowledged: z.boolean().optional(),
 })
 
 export const ResolveIenSignUrlResponseSchema = z.object({
