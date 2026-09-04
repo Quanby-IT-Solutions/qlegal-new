@@ -176,7 +176,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 									<div className="flex justify-center">
 										<span
 											className={cn(
-												"mt-1 size-2 rounded-full bg-foreground",
+												"bg-foreground mt-1 size-2 rounded-full",
 												index < timeline.length - 1 &&
 													"after:bg-border relative after:absolute after:top-2 after:left-1/2 after:h-10 after:w-px after:-translate-x-1/2"
 											)}

@@ -2336,10 +2336,7 @@ export class AdminService {
 			.from(auditEvents)
 			.where(
 				and(
-					inArray(auditEvents.eventType, [
-						"admin_ticket_status_updated",
-						"admin_ticket_viewed",
-					]),
+					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
 					eq(auditEvents.targetTable, "tickets"),
 					eq(auditEvents.targetId, String(id))
 				)

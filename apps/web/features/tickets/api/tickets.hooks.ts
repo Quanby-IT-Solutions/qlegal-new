@@ -37,8 +37,9 @@ export function useSubmitMyTicketMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: CreateTicketInput) =>
-			(orpcClient as { ticket: { submitMine: (input: CreateTicketInput) => Promise<Ticket> } })
-				.ticket.submitMine(input),
+			(
+				orpcClient as { ticket: { submitMine: (input: CreateTicketInput) => Promise<Ticket> } }
+			).ticket.submitMine(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.ticket.listMine.key() })
 		},

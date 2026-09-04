@@ -42,6 +42,8 @@ function mutationErrorMessage(error: unknown): string {
 interface PrincipalUploadDocumentFormProps {
 	onCancel?: () => void
 	onSubmitted?: () => void
+	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
+	lockedEnp?: { id: string; displayName: string } | null
 }
 
 function SectionHeading({
@@ -71,6 +73,7 @@ function SectionHeading({
 export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
+	lockedEnp = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
 	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
@@ -79,6 +82,9 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+
+	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
+	const requiresNotaryPick = isFirmClient && !lockedEnp
 
 	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
 	// it so the identity-verification dialog is the only overlay.
@@ -109,7 +115,8 @@ export function PrincipalUploadDocumentForm({
 			note,
 		}) &&
 		Boolean(title) &&
-		(!isFirmClient || Boolean(notary))
+		(!requiresNotaryPick || Boolean(notary)) &&
+		(!lockedEnp || Boolean(lockedEnp.id))
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -120,7 +127,8 @@ export function PrincipalUploadDocumentForm({
 			!title ||
 			createMutation.isPending ||
 			docsUploading ||
-			(isFirmClient && !notary)
+			(requiresNotaryPick && !notary) ||
+			(lockedEnp && !lockedEnp.id)
 		)
 			return
 
@@ -132,7 +140,7 @@ export function PrincipalUploadDocumentForm({
 				signingMode: "live",
 				appointmentPurpose,
 				documentTypeIds: [],
-				enpId: notary?.id,
+				enpId: targetEnpId ?? undefined,
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
@@ -140,13 +148,15 @@ export function PrincipalUploadDocumentForm({
 				proposedSlots: [],
 			})
 			toast.success(
-				isFirmClient
-					? "Document sent to your firm’s notary."
-					: appointmentPurpose === "consultation"
-						? uploadedDocs.length > 0
-							? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
-							: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
-						: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+				lockedEnp
+					? `Document sent to ${lockedEnp.displayName}.`
+					: isFirmClient
+						? "Document sent to your firm’s notary."
+						: appointmentPurpose === "consultation"
+							? uploadedDocs.length > 0
+								? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+								: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
+							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
 			if (onSubmitted) {
 				onSubmitted()
@@ -172,7 +182,21 @@ export function PrincipalUploadDocumentForm({
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
-				{isFirmClient ? (
+				{lockedEnp ? (
+					<section className="space-y-3">
+						<SectionHeading
+							icon={UserMultiple02Icon}
+							title="Your notary"
+							description="This upload goes directly to the notary whose invite you scanned."
+						/>
+						<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+							<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
+							<p className="text-muted-foreground mt-0.5 text-xs">
+								No approval needed — they receive your upload automatically.
+							</p>
+						</div>
+					</section>
+				) : isFirmClient ? (
 					<section className="space-y-3">
 						<SectionHeading
 							icon={UserMultiple02Icon}
@@ -228,13 +252,13 @@ export function PrincipalUploadDocumentForm({
 								: undefined
 						}
 					/>
-					{isFirmClient && !notary ? (
+					{requiresNotaryPick && !notary ? (
 						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
 							Select one of your firm’s notaries above before attaching files.
 						</p>
 					) : (
 						<DocumentsUploadStep
-							notaryId={notary?.id ?? null}
+							notaryId={targetEnpId}
 							uploaded={uploadedDocs}
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}

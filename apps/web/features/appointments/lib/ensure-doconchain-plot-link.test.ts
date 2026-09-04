@@ -11,8 +11,22 @@ describe("ensureDoconchainPlotLinkForOpen", () => {
 		expect(ensureDoconchainPlotLinkForOpen(short)).toBe(short)
 	})
 
-	it("opens expanded edit-draft URLs as-is", () => {
-		expect(ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)).toBe(goldEditDraftUrl)
+	it("normalizes expanded edit-draft URLs with rm=true", () => {
+		const out = ensureDoconchainPlotLinkForOpen(goldEditDraftUrl)
+		expect(new URL(out).searchParams.get("rm")).toBe("true")
+		expect(new URL(out).searchParams.get("api")).toBe("true")
+		expect(new URL(out).searchParams.get("user_type")).toBe("ENTERPRISE_API")
+	})
+
+	it("normalizes token shell URLs into ENTERPRISE_API workspace", () => {
+		const shell =
+			"https://sb-app.doconchain.com/UsUsEKnj8EzCVAF?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer"
+		const out = ensureDoconchainPlotLinkForOpen(shell)
+		const params = new URL(out).searchParams
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("api")).toBe("true")
+		expect(params.get("rm")).toBe("true")
+		expect(params.has("token")).toBe(true)
 	})
 
 	it("rejects empty and non-URL values", () => {

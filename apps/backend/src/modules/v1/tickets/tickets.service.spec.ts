@@ -41,7 +41,11 @@ const eqMock = jest.fn((column: unknown, value: unknown) => ({ type: "eq", colum
 const andMock = jest.fn((...conditions: unknown[]) => ({ type: "and", conditions }))
 const countMock = jest.fn(() => "count(*)")
 const descMock = jest.fn((column: unknown) => ({ type: "desc", column }))
-const inArrayMock = jest.fn((column: unknown, values: unknown[]) => ({ type: "inArray", column, values }))
+const inArrayMock = jest.fn((column: unknown, values: unknown[]) => ({
+	type: "inArray",
+	column,
+	values,
+}))
 
 jest.mock("drizzle-orm", () => ({
 	and: (...args: unknown[]) => andMock(...args),

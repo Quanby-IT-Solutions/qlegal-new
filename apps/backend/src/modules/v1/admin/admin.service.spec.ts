@@ -298,7 +298,9 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 	}
 }
 
-function ticketRow(overrides: Partial<typeof tickets.$inferSelect> = {}): typeof tickets.$inferSelect {
+function ticketRow(
+	overrides: Partial<typeof tickets.$inferSelect> = {}
+): typeof tickets.$inferSelect {
 	const now = new Date("2026-08-17T00:00:00.000Z")
 	return {
 		id: 42,
@@ -317,7 +319,11 @@ function ticketRow(overrides: Partial<typeof tickets.$inferSelect> = {}): typeof
 	}
 }
 
-function objectGraphContainsReference(value: unknown, target: unknown, seen = new Set<unknown>()): boolean {
+function objectGraphContainsReference(
+	value: unknown,
+	target: unknown,
+	seen = new Set<unknown>()
+): boolean {
 	if (value === target) return true
 	if (!value || typeof value !== "object") return false
 	if (seen.has(value)) return false
@@ -1835,9 +1841,7 @@ describe("AdminService markTicketViewed", () => {
 		const orderBy = jest.fn().mockReturnValue({ limit })
 		const listWhere = jest.fn().mockReturnValue({ orderBy })
 		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
-		dbMock.select
-			.mockReturnValueOnce({ from: countFrom })
-			.mockReturnValueOnce({ from: listFrom })
+		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
 
 		await service.listTickets({ limit: 20, offset: 0, readStatus: "unread" })
 
