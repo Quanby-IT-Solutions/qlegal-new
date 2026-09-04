@@ -1510,7 +1510,7 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Add a member to a DocOnChain sub-org.
-	 * Prefer POST sub-org members; fall back to auto-join, then parent join + move.
+	 * Prefer POST sub-org members; fall back to moving an existing organization member.
 	 * A successful DocOnChain add/move is enough — the sub-org member list can lag.
 	 */
 	async joinMemberToDoconchainSubOrganization(args: {
@@ -1521,13 +1521,6 @@ export class DoconchainAdapterService {
 		doconchainOrganizationId: string
 		subOrganizationUuid: string
 	}): Promise<void> {
-		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!parentOrganizationId) {
-			throw new Error(
-				"DocOnChain parent organization ID is not configured (DOCONCHAIN_ORGANIZATION_ID)."
-			)
-		}
-
 		const email = args.email.trim().toLowerCase()
 		const role = args.role?.trim() || "Member"
 		const targetOrgId = args.doconchainOrganizationId.trim()
@@ -1570,8 +1563,9 @@ export class DoconchainAdapterService {
 		}
 
 		await this.withParentOrgAuthRetry(async token => {
+			let directAddErr: unknown
 			try {
-				const addResult = await this.addMemberToDoconchainSubOrganizationWithToken(token, {
+				await this.addMemberToDoconchainSubOrganizationWithToken(token, {
 					email: args.email.trim(),
 					firstName: args.firstName.trim(),
 					lastName: args.lastName.trim(),
@@ -1581,101 +1575,42 @@ export class DoconchainAdapterService {
 					organizationName: live?.name,
 					organizationType: live?.type,
 				})
-				if (await waitUntilInTargetOrg()) return
-				this.log.warn(
-					`DC add sub-org member ${addResult.alreadyExists ? "already-exists" : "ok"} for ${email} but they are not in the sub-org roster; trying move`
-				)
+				return
 			} catch (addErr) {
+				directAddErr = addErr
 				this.log.warn(
-					`DC add sub-org member failed for ${email}; trying auto-join + move: ${
+					`DC add sub-org member failed for ${email}; trying existing-member move: ${
 						addErr instanceof Error ? addErr.message : String(addErr)
-					}`
-				)
-			}
-
-			let directMemberId: string | null = null
-			try {
-				const directJoin = await this.autoJoinMemberInOrganization({
-					token,
-					email: args.email.trim(),
-					firstName: args.firstName.trim(),
-					lastName: args.lastName.trim(),
-					role,
-					organizationId: numericOrgId,
-				})
-				directMemberId = directJoin.memberId
-				if (await waitUntilInTargetOrg()) return
-				if (directMemberId) {
-					try {
-						await this.moveOrganizationMemberWithToken(token, {
-							memberId: directMemberId,
-							organizationId: numericOrgId,
-							role,
-						})
-						if (await waitUntilInTargetOrg()) return
-					} catch (moveErr) {
-						this.log.warn(
-							`DC move of directly resolved member failed for ${email}: ${
-								moveErr instanceof Error ? moveErr.message : String(moveErr)
-							}`
-						)
-					}
-				}
-			} catch (directErr) {
-				this.log.warn(
-					`DC direct sub-org auto-join failed for ${email}; trying parent join + move: ${
-						directErr instanceof Error ? directErr.message : String(directErr)
 					}`
 				)
 			}
 
 			if (await inTargetOrg()) return
 
-			const joined = await this.autoJoinMemberInOrganization({
-				token,
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role,
-				organizationId: parentOrganizationId,
-			})
-
 			const { ids: memberIds, foundInRoster } = await this.collectMemberIdsForMove(
 				token,
 				email,
-				directMemberId ?? joined.memberId
+				null
 			)
 			if (memberIds.length === 0) {
 				if (await waitUntilInTargetOrg()) return
+				if (directAddErr instanceof Error) throw directAddErr
 				throw new Error(
 					foundInRoster
-						? `Joined parent org and found ${email} but DocOnChain did not return a member id to move into the sub-organization`
-						: `Joined parent org but could not find member ${email} to move into the sub-organization`
+						? `Found ${email} in DocOnChain but did not get a member id to move into the sub-organization`
+						: `Could not find existing DocOnChain member ${email} to move into the sub-organization`
 				)
 			}
 
 			let lastMoveErr: unknown
 			for (const memberId of memberIds) {
 				try {
-					const moved = await this.moveOrganizationMemberWithToken(token, {
+					await this.moveOrganizationMemberWithToken(token, {
 						memberId,
 						organizationId: numericOrgId,
 						role,
 					})
-					if (await waitUntilInTargetOrg()) return
-					if (
-						this.sameDoconchainOrgId(moved.organizationId, numericOrgId) ||
-						this.sameDoconchainOrgId(moved.organizationId, targetOrgId) ||
-						this.sameDoconchainOrgId(moved.organizationId, liveUuid)
-					) {
-						if (await waitUntilInTargetOrg()) return
-					}
-					lastMoveErr = new Error(
-						`DC move returned 200 for ${email} but they are not listed in the sub-organization`
-					)
-					this.log.warn(
-						`DC move returned 200 for ${email} memberId=${memberId} target=${numericOrgId} responseOrg=${moved.organizationId ?? "none"}; roster still empty`
-					)
+					return
 				} catch (err) {
 					lastMoveErr = err
 					this.log.warn(
@@ -1784,19 +1719,6 @@ export class DoconchainAdapterService {
 		throw new Error(
 			`DocOnChain move requires a numeric organization_id; "${raw.slice(0, 36)}" is not a live sub-organization id`
 		)
-	}
-
-	private sameDoconchainOrgId(
-		left: string | null | undefined,
-		right: string | null | undefined
-	): boolean {
-		const a = left?.trim()
-		const b = right?.trim()
-		if (!a || !b) return false
-		if (a === b) return true
-		const na = Number(a)
-		const nb = Number(b)
-		return Number.isFinite(na) && Number.isFinite(nb) && na === nb
 	}
 
 	private async findOrganizationMemberRowByEmailWithRetry(
