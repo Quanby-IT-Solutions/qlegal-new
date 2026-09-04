@@ -256,68 +256,27 @@ export class DoconchainProjectProvisionService {
 				return { uuid, documentPassword }
 			}
 
-			// Prelive sometimes flips `is_api_integration` a moment after create — poll briefly
-			// before treating 0 as final (avoids burning create quotas on a race).
-			const apiIntegrated = await this.waitForProjectApiIntegrationFlag({
+			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
+			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
 				token,
 				projectUuid: uuid,
-				logContext: args.logContext,
 			})
-			if (apiIntegrated !== false) {
-				if (this.dc.isSensitiveLoggingEnabled()) {
-					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
-				} else {
-					this.log.debug(
-						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
-					)
-				}
-				return { uuid, documentPassword }
-			}
-
-			if (attempt < maxCreateAttempts - 1) {
+			if (apiIntegrated === false) {
 				this.log.warn(
-					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} has is_api_integration=0; retrying create (${attempt + 2}/${maxCreateAttempts})`
+					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
 				)
-				continue
 			}
-
-			throw new Error(
-				`DocOnChain project is not api-integrated (is_api_integration=0) after ${maxCreateAttempts} creates with user_type=ENTERPRISE_API. This is a DocOnChain project-flag issue — recreate cannot fix it until DocOnChain enables api_integration on create for this org.`
-			)
+			if (this.dc.isSensitiveLoggingEnabled()) {
+				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+				)
+			}
+			return { uuid, documentPassword }
 		}
 
 		throw new Error("Could not create DocOnChain project")
-	}
-
-	/**
-	 * Read `is_api_integration` with a short poll. Returns:
-	 * - `true` when flag is 1
-	 * - `false` when flag stays 0 after polls
-	 * - `null` when the field is missing / unreadable (fail-open: accept the project)
-	 */
-	private async waitForProjectApiIntegrationFlag(args: {
-		token: string
-		projectUuid: string
-		logContext: string
-	}): Promise<boolean | null> {
-		const pollDelaysMs = [0, 750, 1500]
-		let last: boolean | null = null
-		for (let i = 0; i < pollDelaysMs.length; i++) {
-			const delay = pollDelaysMs[i] ?? 0
-			if (delay > 0) await new Promise(r => setTimeout(r, delay))
-			last = await this.dc.readProjectApiIntegrationFlag({
-				token: args.token,
-				projectUuid: args.projectUuid,
-			})
-			if (last === true) return true
-			if (last === null) return null
-			if (i < pollDelaysMs.length - 1) {
-				this.log.debug(
-					`DC project ${args.logContext} uuid=…${args.projectUuid.slice(-12)} is_api_integration=0; rechecking (${i + 2}/${pollDelaysMs.length})`
-				)
-			}
-		}
-		return last
 	}
 
 	private async createDocusignEnvelopeFromPdfFile(

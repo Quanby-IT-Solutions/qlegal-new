@@ -45,7 +45,6 @@ import {
 } from "./doconchain-verification-details.js"
 import {
 	invalidatePersistedDoconchainApiTokensForEmail,
-	loadPersistedDoconchainApiToken,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
 import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
@@ -460,16 +459,6 @@ export class DoconchainAdapterService {
 		return 10_000
 	}
 
-	private cachedTokenStillValid(
-		cached: TokenCacheEntry | undefined,
-		now: number,
-		opts: { rateLimited: boolean }
-	): cached is TokenCacheEntry {
-		if (!cached || now >= cached.expiresAtMs) return false
-		if (opts.rateLimited) return true
-		return now < cached.expiresAtMs - 30_000
-	}
-
 	private async requestGenerateToken(
 		endpoint: string,
 		clientKey: string,
@@ -554,49 +543,6 @@ export class DoconchainAdapterService {
 		return `${email.toLowerCase()}::${keyFingerprint}`
 	}
 
-	/**
-	 * `POST /api/v2/auth/verify?user_type=ENTERPRISE_API` — confirm a persisted Bearer is still
-	 * accepted by DocOnChain before reuse. Reminting without this would revoke a still-valid token.
-	 *
-	 * - `valid` — 2xx
-	 * - `invalid` — 401 (remint)
-	 * - `skipped` — missing invite code / mock token / network / non-401 errors (fail-open: keep token)
-	 */
-	private async verifyEnterpriseApiToken(token: string): Promise<"valid" | "invalid" | "skipped"> {
-		const inviteCode = env.DOCONCHAIN_ORG_INVITE_CODE?.trim()
-		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
-		if (!inviteCode || !baseUrl || token.startsWith("mock_dc_token_")) {
-			return "skipped"
-		}
-
-		try {
-			const res = await fetch(
-				`${baseUrl.replace(/\/$/, "")}/api/v2/auth/verify?user_type=ENTERPRISE_API`,
-				{
-					method: "POST",
-					headers: {
-						"Authorization": `Bearer ${token}`,
-						"Content-Type": "application/json",
-						"Accept": "application/json",
-					},
-					body: JSON.stringify({ org_invite_code: inviteCode }),
-				}
-			)
-			if (res.status === 401) return "invalid"
-			if (res.ok) return "valid"
-			const snippet = (await res.text()).slice(0, 160)
-			this.log.warn(`DC auth/verify unexpected status=${res.status} body=${snippet}`)
-			return "skipped"
-		} catch (err) {
-			this.log.warn(
-				`DC auth/verify failed (keeping cached token): ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-			return "skipped"
-		}
-	}
-
 	private async mintAndCacheTokenForEmail(
 		email: string,
 		baseUrl: string,
@@ -638,37 +584,8 @@ export class DoconchainAdapterService {
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
 
-		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
-			this.logDcVerbose(
-				`DC token cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))}`
-			)
-			return { token: cached.token }
-		}
-
-		// Shared Postgres store — survive process restarts / multi-worker without reminting
-		// (remint revokes prior DocOnChain api_tokens and kills open plot/sign tabs).
-		if (!rateLimited) {
-			const persisted = await loadPersistedDoconchainApiToken({ email, clientKey })
-			if (persisted && this.cachedTokenStillValid(persisted, now, { rateLimited: false })) {
-				const verify = await this.verifyEnterpriseApiToken(persisted.token)
-				if (verify === "invalid") {
-					this.log.warn(
-						`DC token DB cache rejected by auth/verify email=${email}; clearing and reminting`
-					)
-					this.tokenCache.delete(cacheKey)
-					await invalidatePersistedDoconchainApiTokensForEmail(email)
-				} else {
-					this.tokenCache.set(cacheKey, {
-						token: persisted.token,
-						expiresAtMs: persisted.expiresAtMs,
-					})
-					this.log.log(
-						`DC token DB cache hit email=${email} verify=${verify} expiresInSec=${Math.max(0, Math.floor((persisted.expiresAtMs - now) / 1000))}`
-					)
-					return { token: persisted.token }
-				}
-			}
-		}
+		// Always call POST /api/v2/generate/token. Cached / Postgres bearers can stay
+		// accepted locally after DocOnChain has already revoked them.
 
 		if (rateLimited && !cached) {
 			const waitMs = Math.min(rateLimitUntil - now, 60_000)
@@ -698,9 +615,8 @@ export class DoconchainAdapterService {
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
 				} else {
-					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
 					this.log.log(
-						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
+						`DC token minted email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -746,12 +662,9 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **One JWT per DocOnChain user email** is cached in-process and in Postgres
-	 * (`doconchain_api_tokens`) and reused until near JWT expiry (or until
-	 * {@link clearTokenCacheForEmail} after a 401). On DB hydrate, tokens are checked with
-	 * `POST /api/v2/auth/verify` when `DOCONCHAIN_ORG_INVITE_CODE` is set; 401 clears and remints.
-	 * Reminting via `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
-	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
+	 * Always mints via `POST /api/v2/generate/token` (in-process / Postgres reuse is skipped).
+	 * Concurrent mints for the same email+client are coalesced. DocOnChain revokes the previous
+	 * `api_tokens` row for that client/user, which can SESSION-END open plot/sign tabs.
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
