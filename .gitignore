@@ -70,8 +70,15 @@ yarn-error.log*
 !*.tfvars.example
 
 # local env files
-.env
-.env*.local
+#
+# `.env*` rather than `.env` alone: `.env.staging` / `.env.production` were **not**
+# covered before, so a real environment file dropped beside the app would have been
+# committed with its secrets. The negation keeps the four checked-in `*.example`
+# templates tracked, which is the only kind of env file that belongs in the repo.
+.env*
+!.env.example
+!**/.env.example
+!.env.load-test.example
 .venv/
 *.pyc
 # vercel
