@@ -1,7 +1,7 @@
 import * as React from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import {
 	emptyQuoteAvailabilitySlotValues,
@@ -14,8 +14,14 @@ beforeAll(() => {
 	}
 })
 
+afterEach(() => {
+	vi.useRealTimers()
+})
+
 describe("QuoteAvailabilitySlotsFields", () => {
-	it("uses a calendar time-slot picker for the five ENP availability slots", async () => {
+	it("uses five slot buttons that open a calendar time picker", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date("2026-09-04T08:00:00"))
 		const onChange = vi.fn()
 
 		function ControlledSlots() {
@@ -35,16 +41,58 @@ describe("QuoteAvailabilitySlotsFields", () => {
 
 		expect(screen.queryByLabelText("Time 1")).not.toBeInTheDocument()
 		expect(screen.getByText("0 of 5 selected")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Slot 1" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Slot 5" })).toBeVisible()
+		expect(screen.queryByRole("button", { name: "09:00" })).not.toBeInTheDocument()
 
-		await userEvent.click(screen.getByRole("button", { name: "09:00" }))
-		await userEvent.click(screen.getByRole("button", { name: "09:30" }))
-		await userEvent.click(screen.getByRole("button", { name: "10:00" }))
-		await userEvent.click(screen.getByRole("button", { name: "10:30" }))
-		await userEvent.click(screen.getByRole("button", { name: "11:00" }))
+		fireEvent.click(screen.getByRole("button", { name: "Slot 1" }))
 
-		expect(screen.getByText("5 of 5 selected")).toBeVisible()
+		expect(screen.getByRole("dialog", { name: "Select slot 1" })).toBeVisible()
+		fireEvent.click(screen.getByRole("button", { name: "09:00" }))
+
+		expect(screen.queryByRole("dialog", { name: "Select slot 1" })).not.toBeInTheDocument()
+		expect(screen.getByText("1 of 5 selected")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Slot 1" })).not.toBeInTheDocument()
+		expect(screen.queryByText(/^Slot 1:/)).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /Sep .*9:00 AM/ })).toHaveClass("bg-primary/10")
+
 		const latestValues = onChange.mock.calls.at(-1)?.[0] as string[]
 		expect(latestValues).toHaveLength(5)
-		expect(latestValues.every(Boolean)).toBe(true)
+		expect(latestValues[0]).toContain("T09:00")
+	})
+
+	it("closes the slot calendar when the user clicks outside the dialog", async () => {
+		render(
+			<QuoteAvailabilitySlotsFields
+				values={emptyQuoteAvailabilitySlotValues()}
+				onChange={vi.fn()}
+			/>
+		)
+
+		await userEvent.click(screen.getByRole("button", { name: "Slot 1" }))
+
+		expect(screen.getByRole("dialog", { name: "Select slot 1" })).toBeVisible()
+		await userEvent.click(document.querySelector("[data-slot='dialog-overlay']")!)
+
+		await waitFor(() => {
+			expect(screen.queryByRole("dialog", { name: "Select slot 1" })).not.toBeInTheDocument()
+		})
+	})
+
+	it("disables past times when selecting a slot for today", async () => {
+		vi.useFakeTimers()
+		vi.setSystemTime(new Date("2026-09-04T14:20:00"))
+
+		render(
+			<QuoteAvailabilitySlotsFields
+				values={emptyQuoteAvailabilitySlotValues()}
+				onChange={vi.fn()}
+			/>
+		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Slot 1" }))
+
+		expect(screen.getByRole("button", { name: "14:00" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "14:30" })).toBeEnabled()
 	})
 })
