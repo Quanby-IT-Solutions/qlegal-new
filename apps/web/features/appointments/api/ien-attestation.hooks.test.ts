@@ -85,4 +85,37 @@ describe("useIenAttestationTemplateReadinessQuery", () => {
 			})
 		)
 	})
+
+	it("can request readiness from selected acts without appointment inference", () => {
+		useIenAttestationTemplateReadinessQuery({
+			selected: [
+				{
+					notarizationType: "acknowledgment",
+					sessionMode: "remote",
+					signingMode: "live",
+					role: "enp",
+				},
+			],
+		})
+
+		expect(mocks.useQuery).toHaveBeenCalledWith(
+			expect.objectContaining({
+				enabled: true,
+				queryKey: [
+					"ienAttestation",
+					"templateReadiness",
+					{
+						selected: [
+							{
+								notarizationType: "acknowledgment",
+								sessionMode: "remote",
+								signingMode: "live",
+								role: "enp",
+							},
+						],
+					},
+				],
+			})
+		)
+	})
 })

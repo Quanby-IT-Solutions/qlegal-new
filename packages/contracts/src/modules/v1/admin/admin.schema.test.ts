@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	AdminListTicketsInputSchema,
 	AdminListUsersResultSchema,
+	AdminMarkTicketViewedSchema,
 	AdminSubOrgUpdateSchema,
+	AdminTicketSchema,
 	AdminUserSchema,
 } from "./admin.schema.js"
 
@@ -116,4 +119,34 @@ describe("AdminSubOrgUpdateSchema", () => {
 		expect(parsed.primaryColor).toBeNull()
 		expect(parsed.logoFileObjectId).toBeNull()
 	})
+})
+
+it("parses admin ticket read metadata", () => {
+	const result = AdminTicketSchema.safeParse({
+		id: 8,
+		name: "Grace Hopper",
+		email: "grace@example.test",
+		subject: "Account issue",
+		priority: "high",
+		concern: "I cannot see my document.",
+		status: "received",
+		authorId: "user_8",
+		firstViewedAt: "2026-09-03T02:00:00.000Z",
+		firstViewedByUserId: "admin_1",
+		isUnread: false,
+		createdAt: "2026-09-03T01:00:00.000Z",
+		updatedAt: "2026-09-03T01:00:00.000Z",
+	})
+
+	expect(result.success).toBe(true)
+})
+
+it("parses ticket read status filter", () => {
+	const result = AdminListTicketsInputSchema.parse({ readStatus: "unread" })
+
+	expect(result.readStatus).toBe("unread")
+})
+
+it("parses mark ticket viewed input", () => {
+	expect(AdminMarkTicketViewedSchema.parse({ id: 8 })).toEqual({ id: 8 })
 })

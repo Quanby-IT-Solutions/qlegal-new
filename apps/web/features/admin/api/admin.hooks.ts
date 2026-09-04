@@ -37,6 +37,7 @@ import type {
 	AdminListTicketsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
@@ -145,6 +146,25 @@ export function useUpdateAdminTicketStatusMutation() {
 					}
 				}
 			).admin.updateTicketStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
+		},
+	})
+}
+
+export function useMarkAdminTicketViewedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminMarkTicketViewedInput) =>
+			(
+				orpcClient as {
+					admin: {
+						markTicketViewed: (input: AdminMarkTicketViewedInput) => Promise<AdminTicket>
+					}
+				}
+			).admin.markTicketViewed(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })

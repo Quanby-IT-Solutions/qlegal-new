@@ -252,11 +252,20 @@ export function AppointmentLobbyContent({
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
 	)
+	const templateReadinessSelected = React.useMemo(() => {
+		if (!aptHint) return undefined
+		return (["enp", "principal", "witness"] satisfies IenAttestationRole[]).map(role => ({
+			notarizationType: aptHint.notarizationType,
+			role,
+			sessionMode: aptHint.sessionMode,
+			signingMode: documentSigningMode,
+		}))
+	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
-			appointmentId,
+			selected: templateReadinessSelected,
 		},
-		{ enabled: isEnpLobbyHint }
+		{ enabled: isEnpLobbyHint && Boolean(templateReadinessSelected?.length) }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: isEnpLobbyHint })

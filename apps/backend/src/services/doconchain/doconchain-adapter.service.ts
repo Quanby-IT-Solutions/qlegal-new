@@ -44,6 +44,11 @@ import {
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
 import {
+	invalidatePersistedDoconchainApiTokensForEmail,
+	persistDoconchainApiToken,
+} from "./lib/doconchain-api-token-store.js"
+import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
+import {
 	collectMemberListCandidates,
 	collectMemberRows,
 	isNumericDoconchainId,
@@ -164,10 +169,11 @@ function parseJwtExpMs(token: string): number | null {
 }
 
 /**
- * When DocOnChain returns a non-JWT / opaque bearer, avoid reminting every 5 minutes —
- * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
+ * When DocOnChain returns a non-JWT / opaque bearer, reuse for ~6 months (DocOnChain
+ * `api_tokens.expires_at`). Each `/generate/token` call revokes the previous row
+ * (SESSION ENDED / revoked `api_token` on open plot links).
  */
-const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000
 /** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
 const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
 
@@ -402,7 +408,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Drop the in-process cached JWT for this email so the next {@link getAccessToken}
+	 * Drop the in-process + persisted JWT for this email so the next {@link getAccessToken}
 	 * calls `POST /api/v2/generate/token`.
 	 *
 	 * **Only call on real 401 / unauthorized responses.** DocOnChain revokes the previous
@@ -410,7 +416,7 @@ export class DoconchainAdapterService {
 	 * open plot/sign browser session with "SESSION ENDED". Do not clear the cache on every
 	 * plot/sign/link mint — reuse one JWT per user until near expiry.
 	 */
-	clearTokenCacheForEmail(email: string): void {
+	async clearTokenCacheForEmail(email: string): Promise<void> {
 		const prefix = email.toLowerCase().trim()
 		if (!prefix) return
 		let removed = 0
@@ -426,6 +432,7 @@ export class DoconchainAdapterService {
 		for (const key of this.tokenOutageUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenOutageUntil.delete(key)
 		}
+		await invalidatePersistedDoconchainApiTokensForEmail(prefix)
 		if (removed > 0) {
 			this.log.warn(
 				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
@@ -450,16 +457,6 @@ export class DoconchainAdapterService {
 			}
 		}
 		return 10_000
-	}
-
-	private cachedTokenStillValid(
-		cached: TokenCacheEntry | undefined,
-		now: number,
-		opts: { rateLimited: boolean }
-	): cached is TokenCacheEntry {
-		if (!cached || now >= cached.expiresAtMs) return false
-		if (opts.rateLimited) return true
-		return now < cached.expiresAtMs - 30_000
 	}
 
 	private async requestGenerateToken(
@@ -587,12 +584,8 @@ export class DoconchainAdapterService {
 		const rateLimited = now < rateLimitUntil
 		const cached = this.tokenCache.get(cacheKey)
 
-		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
-			this.logDcVerbose(
-				`DC token cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))}`
-			)
-			return { token: cached.token }
-		}
+		// Always call POST /api/v2/generate/token. Cached / Postgres bearers can stay
+		// accepted locally after DocOnChain has already revoked them.
 
 		if (rateLimited && !cached) {
 			const waitMs = Math.min(rateLimitUntil - now, 60_000)
@@ -610,15 +603,20 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 				this.tokenOutageUntil.delete(cacheKey)
+				await persistDoconchainApiToken({
+					email,
+					clientKey,
+					token: result.token,
+					expiresAtMs: expMs,
+				})
 
 				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
 				} else {
-					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
 					this.log.log(
-						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/12h"} token=${this.formatBearerForLogs(result.token)}`
+						`DC token minted email=${email} jwtExp=${jwtExp ? "yes" : "opaque/6mo"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -664,10 +662,9 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **One JWT per DocOnChain user email** is cached in-process and reused until near JWT
-	 * expiry (or until {@link clearTokenCacheForEmail} after a 401). Reminting via
-	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
-	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
+	 * Always mints via `POST /api/v2/generate/token` (in-process / Postgres reuse is skipped).
+	 * Concurrent mints for the same email+client are coalesced. DocOnChain revokes the previous
+	 * `api_tokens` row for that client/user, which can SESSION-END open plot/sign tabs.
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
@@ -2867,6 +2864,12 @@ export class DoconchainAdapterService {
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC getProjectDetails skipped: id looks like a vault item UUID (…${projectUuid.slice(-12)}), not create-project uuid`
+			)
+			return null
+		}
 
 		const cacheKey = projectUuid
 		if (!args.bypassCache) {
@@ -2907,6 +2910,12 @@ export class DoconchainAdapterService {
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC project GET skipped: vault item UUID shape …${projectUuid.slice(-12)} (use vault/items, not /projects/{uuid})`
+			)
+			return null
+		}
 
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
@@ -2933,6 +2942,7 @@ export class DoconchainAdapterService {
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) return undefined
 		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
@@ -3018,6 +3028,12 @@ export class DoconchainAdapterService {
 		projectUuid: string
 	): Promise<boolean | null> {
 		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC is_api_integration check skipped: vault item UUID shape …${projectUuid.slice(-12)}`
+			)
+			return null
+		}
 		const parsed = await this.fetchProjectGetJson(token, projectUuid)
 		if (!parsed) return null
 		const record = this.extractProjectGetRecord(parsed)
@@ -3555,6 +3571,14 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		diag?: DcDownloadProbeDiag
 	): Promise<string | undefined> {
+		if (!projectUuid.trim() || isDoconchainVaultItemUuidShape(projectUuid)) {
+			if (isDoconchainVaultItemUuidShape(projectUuid)) {
+				this.log.warn(
+					`DC projects/…/download skipped: vault item UUID …${projectUuid.slice(-12)} (use vault/items/{uuid}/download)`
+				)
+			}
+			return undefined
+		}
 		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid)
@@ -3681,7 +3705,16 @@ export class DoconchainAdapterService {
 		const root = baseUrl.replace(/\/$/, "")
 		/** Host for vault HTTP only (strips trailing `/api/v2`). Use for resolving relative PDF paths — not the versioned project API base. */
 		const vaultPublicRoot = this.doconchainVaultListHostRoot(baseUrl)
-		const { token, projectUuid } = args
+		const token = args.token
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) {
+			return { outcome: "vault_item_not_found", detail: "Missing DocOnChain project UUID" }
+		}
+		if (isDoconchainVaultItemUuidShape(projectUuid)) {
+			this.log.warn(
+				`DC resolveVaultNotarizedPdf: stored id looks like vault item UUID …${projectUuid.slice(-12)} — project APIs will be skipped; vault paths only`
+			)
+		}
 		const listPageCap = Math.min(
 			Math.max(1, args.maxVaultListPages ?? VAULT_LIST_MAX_PAGES),
 			VAULT_LIST_MAX_PAGES
@@ -5623,7 +5656,7 @@ export class DoconchainAdapterService {
 			let refreshToken = false
 			for (let attempt = 0; attempt < 2; attempt++) {
 				if (refreshToken) {
-					this.clearTokenCacheForEmail(orgEmail)
+					await this.clearTokenCacheForEmail(orgEmail)
 				}
 				const token = await this.getAccessToken(orgEmail, {
 					allowMock: false,
@@ -5754,7 +5787,7 @@ export class DoconchainAdapterService {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
-			this.clearTokenCacheForEmail(orgEmail)
+			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())
 		}
 	}

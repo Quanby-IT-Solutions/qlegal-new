@@ -27,6 +27,7 @@ import {
 	CreateMeetingDocumentProjectInputSchema,
 	CreateMeetingPaymentInputSchema,
 	CreateMeetingPaymentResultSchema,
+	DecideAppointmentReassignmentInputSchema,
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
@@ -476,6 +477,26 @@ export const appointmentsContract = {
 		})
 		.input(GetClientCancelPreviewInputSchema)
 		.output(ClientCancelPreviewSchema),
+
+	acceptEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/accept",
+			summary: "Accept a proposed replacement ENP for a cancelled appointment",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
+
+	denyEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/deny",
+			summary: "Deny a proposed replacement ENP and keep cancellation credit in wallet",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
 
 	recordIenAttestation: oc
 		.route({
