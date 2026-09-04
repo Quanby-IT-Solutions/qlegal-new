@@ -47,7 +47,6 @@ describe("WhyQLegal", () => {
 
 		const section = screen.getByRole("region", { name: "Why QLegal?" })
 
-		expect(within(section).getByText("About QLegal")).toBeVisible()
 		expect(
 			within(section).getByRole("heading", {
 				name: "Every Signature. Verified. Every Document. Trusted.",
@@ -80,12 +79,24 @@ describe("WhyQLegal", () => {
 
 		for (const [index, [title, imagePath]] of expectedStories.entries()) {
 			const row = rows[index]
-			expect(within(row).getByRole("heading", { name: title })).toBeVisible()
+			const heading = within(row).getByRole("heading", { name: title })
+			expect(heading).toBeVisible()
+			expect(heading).toHaveClass("text-primary")
 			expect(decodeURIComponent(within(row).getByRole("img").getAttribute("src") ?? "")).toContain(
 				imagePath
 			)
 			expect(row).toHaveAttribute("data-slot", "motion-effect")
 		}
+	})
+
+	it("starts with the Why QLegal heading without an About QLegal label", () => {
+		render(<WhyQLegal />)
+
+		const section = screen.getByRole("region", { name: "Why QLegal?" })
+		expect(within(section).queryByText("About QLegal")).not.toBeInTheDocument()
+		const headings = within(section).getAllByRole("heading", { name: "Why QLegal?" })
+		expect(headings[0]).toHaveClass("bg-linear-to-r", "bg-clip-text", "text-transparent")
+		expect(headings[1]).not.toHaveClass("text-transparent")
 	})
 
 	it("uses stacked mobile rows that become two columns on larger screens", () => {
@@ -96,6 +107,13 @@ describe("WhyQLegal", () => {
 		for (const row of rows) {
 			expect(row).toHaveClass("grid")
 			expect(row).toHaveClass("lg:grid-cols-2")
+
+			const heading = within(row).getByRole("heading", { level: 3 })
+			expect(heading).toHaveClass("text-3xl", "sm:text-3xl")
+
+			for (const description of row.querySelectorAll("p")) {
+				expect(description).toHaveClass("text-sm", "sm:text-lg")
+			}
 		}
 	})
 

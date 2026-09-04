@@ -6,7 +6,7 @@ import { StartNotarialBookTourButton } from "@/features/guided-tours/components/
 import { RegistryContent } from "@/features/registry/components/registry-content"
 
 export const metadata: Metadata = {
-	title: "Notarial Book",
+	title: "Electronic Notarial Book",
 }
 
 export default async function RegistryPage() {
@@ -17,8 +17,8 @@ export default async function RegistryPage() {
 	return (
 		<div className="w-full min-w-0 space-y-6">
 			<PageHeader
-				title="Notarial Book"
-				description="Browse and manage your electronic notarial book entries."
+				title="Electronic Notarial Book"
+				description="Browse and manage your electronic notarial book entries. At the end of each month, ENPs must submit and sync their ENB with the Supreme Court within 10 days after month-end even when there are no notarization transactions."
 				actions={<StartNotarialBookTourButton />}
 			/>
 			<RegistryContent initialProfile={initialProfile} />

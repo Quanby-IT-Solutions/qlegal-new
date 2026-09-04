@@ -20,18 +20,6 @@ type HowItWorksStep = {
 
 const steps: HowItWorksStep[] = [
 	{
-		title: "Upload Document",
-		lottieSrc: "/home/lottie/upload_a_document_2.json",
-		imageSrc: null,
-		imageAlt: null,
-		items: [
-			"Upload Signed or Unsigned Document",
-			"Select In Person (IEN) or Remote (REN) Notarization",
-			"Select Type of Notarial Document",
-			"Submit for Online ENP Review",
-		],
-	},
-	{
 		title: "Review & Pay",
 		lottieSrc: "/home/lottie/review_and_pay.json",
 		imageSrc: null,
@@ -161,7 +149,7 @@ export function HowItWorks() {
 					</p>
 				</MotionEffect>
 
-				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
 					{steps.map((step, index) => (
 						<li key={step.title} className="flex">
 							<HowItWorksStepCard step={step} index={index} />

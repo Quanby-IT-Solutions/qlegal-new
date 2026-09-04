@@ -106,12 +106,12 @@ export function Hero({
 						</div>
 
 						<div className="flex w-full min-w-0 flex-col items-center gap-4 lg:items-start">
-							<h1 className="w-full min-w-0 text-3xl leading-[1.15] font-bold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-5xl xl:max-w-[34rem] xl:text-5xl 2xl:max-w-[38rem] 2xl:text-6xl">
+							<h1 className="w-full min-w-0 text-[2.5rem] leading-[1.15] font-bold tracking-tight text-balance sm:text-5xl md:text-6xl lg:text-6xl xl:max-w-[34rem] xl:text-6xl 2xl:max-w-[38rem] 2xl:text-7xl">
 								<span className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
 									Electronic Notarial Facility Built for the Digital Economy
 								</span>
 							</h1>
-							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-base leading-relaxed text-pretty sm:text-lg lg:mx-0 lg:text-lg xl:max-w-none xl:text-xl">
+							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-none xl:text-lg">
 								<p className="text-foreground font-semibold">
 									Not just a place to ENotarize. A facility that connects trust.
 								</p>

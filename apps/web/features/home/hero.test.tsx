@@ -15,11 +15,17 @@ describe("Hero", () => {
 	it("shows the digital economy message and links to Why QLegal", () => {
 		render(<Hero />)
 
-		expect(
-			screen.getByRole("heading", {
-				name: "Electronic Notarial Facility Built for the Digital Economy",
-			})
-		).toBeInTheDocument()
+		const heading = screen.getByRole("heading", {
+			name: "Electronic Notarial Facility Built for the Digital Economy",
+		})
+		expect(heading).toBeInTheDocument()
+		expect(heading).toHaveClass("text-[2.5rem]", "sm:text-5xl", "md:text-6xl", "2xl:text-7xl")
+		expect(heading.nextElementSibling).toHaveClass(
+			"text-xs",
+			"sm:text-base",
+			"lg:text-base",
+			"xl:text-lg"
+		)
 		expect(
 			screen.getByText("Not just a place to ENotarize. A facility that connects trust.")
 		).toBeInTheDocument()

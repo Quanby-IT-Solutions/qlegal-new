@@ -28,20 +28,16 @@ describe("HowItWorks", () => {
 	it("plays the assigned Lottie when a step card is toggled", () => {
 		render(<HowItWorks />)
 
-		expect(screen.getByTestId("lottie-/home/lottie/upload_a_document_2.json")).toHaveAttribute(
-			"data-playing",
-			"false"
-		)
 		expect(screen.getByTestId("lottie-/home/lottie/review_and_pay.json")).toBeInTheDocument()
 		expect(screen.getByTestId("lottie-/home/lottie/review_and_sign.json")).toBeInTheDocument()
 
-		fireEvent.click(screen.getByRole("button", { name: /upload document/i }))
+		fireEvent.click(screen.getByRole("button", { name: /review & pay/i }))
 
-		expect(screen.getByTestId("lottie-/home/lottie/upload_a_document_2.json")).toHaveAttribute(
+		expect(screen.getByTestId("lottie-/home/lottie/review_and_pay.json")).toHaveAttribute(
 			"data-playing",
 			"true"
 		)
-		expect(screen.getByTestId("lottie-/home/lottie/review_and_pay.json")).toHaveAttribute(
+		expect(screen.getByTestId("lottie-/home/lottie/review_and_sign.json")).toHaveAttribute(
 			"data-playing",
 			"false"
 		)
@@ -70,5 +66,16 @@ describe("HowItWorks", () => {
 			expect(screen.getByText(item)).toBeInTheDocument()
 		}
 		expect(screen.getByRole("heading", { name: "Notarization Complete" })).toBeInTheDocument()
+	})
+
+	it("removes the upload step and renumbers the remaining three-column workflow", () => {
+		render(<HowItWorks />)
+
+		expect(screen.queryByRole("heading", { name: "Upload Document" })).not.toBeInTheDocument()
+		for (const number of ["1", "2", "3"]) {
+			expect(screen.getByText(number)).toBeInTheDocument()
+		}
+		expect(screen.queryByText("4")).not.toBeInTheDocument()
+		expect(document.querySelector("#how-it-works ol")).toHaveClass("lg:grid-cols-3")
 	})
 })

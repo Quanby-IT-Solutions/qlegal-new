@@ -18,13 +18,13 @@ const stories: Array<{
 		alt: "QLegal secure digital notarization and identity verification platform",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Every Signature. Verified. Every Document. Trusted.
 				</h3>
 				<h4 className="mt-7 text-xl font-bold tracking-tight sm:text-2xl">
 					Who signed this document? Was it really them?
 				</h4>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					With QLegal, identity and signatures are verified through a secure, traceable notarization
 					process giving you confidence in who signed, what they signed, and when they signed it.
 				</p>
@@ -36,19 +36,19 @@ const stories: Array<{
 		alt: "Business team completing a secure digital transaction with QLegal",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Secure Your Business. Build Trust with QLegal.
 				</h3>
-				<p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-5 text-sm leading-relaxed sm:text-lg">
 					Customers expect convenience. They want to sign, verify, and complete transactions
 					digitally without unnecessary trips to your office.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					QLegal helps your business move at the speed of the digital economy, combining secure
 					identity verification, electronic signatures, and notarization into a seamless digital
 					experience.
 				</p>
-				<p className="mt-4 text-base leading-relaxed font-semibold sm:text-lg">
+				<p className="mt-4 text-sm leading-relaxed font-semibold sm:text-lg">
 					Evolve your transactions. Strengthen trust. Stay ahead with QLegal.
 				</p>
 			</>
@@ -59,20 +59,20 @@ const stories: Array<{
 		alt: "QLegal pioneering trusted digital notarization in the Philippines",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Pioneering the Future of Digital Trust
 				</h3>
-				<p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-5 text-sm leading-relaxed sm:text-lg">
 					As one of the first Supreme Court-accredited Electronic Notarization Facilities in the
 					Philippines, QLegal is helping redefine how trust is built in the digital economy.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					By bringing notarization online, QLegal goes beyond convenience combining identity
 					verification, secure electronic signatures, and electronic notarization to help businesses
 					know who they are dealing with, confidently complete transactions, and protect every
 					agreement with trusted, verifiable records.
 				</p>
-				<p className="mt-4 text-base leading-relaxed font-semibold sm:text-lg">
+				<p className="mt-4 text-sm leading-relaxed font-semibold sm:text-lg">
 					The future of notarization is digital. The future of trust is QLegal.
 				</p>
 			</>
@@ -83,16 +83,16 @@ const stories: Array<{
 		alt: "Technology and Electronic Notaries Public working together through QLegal",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Technology Verifies. Humans Build Trust.
 				</h3>
-				<p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-5 text-sm leading-relaxed sm:text-lg">
 					QLegal combines AI-powered identity verification with trusted Supreme Court of the
 					Philippines Commissioned Electronic Notaries Public (ENPs). Technology makes verification
 					scalable, while ENPs provide the human judgment and professional accountability at the
 					heart of every notarization.
 				</p>
-				<p className="mt-4 text-base leading-relaxed font-semibold sm:text-lg">
+				<p className="mt-4 text-sm leading-relaxed font-semibold sm:text-lg">
 					Digital trust, powered by technology and secured by people.
 				</p>
 			</>
@@ -103,13 +103,13 @@ const stories: Array<{
 		alt: "Trusted Electronic Notaries Public supporting secure digital verification",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Human Trust, Powered by Technology
 				</h3>
-				<p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-5 text-sm leading-relaxed sm:text-lg">
 					Technology enables scale. Trusted ENPs provide confidence.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					QLegal combines secure digital verification with the professional judgment of Electronic
 					Notaries Public (ENPs). Every notarization is supported by a trusted human professional
 					who helps establish identity, confirm intent, and perform the notarial act in accordance
@@ -123,14 +123,14 @@ const stories: Array<{
 		alt: "QLegal compliance and trust controls for digital transactions",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Defining What Matters: Trust in Every Digital Transaction
 				</h3>
-				<p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-5 text-sm leading-relaxed sm:text-lg">
 					QLegal is built around a simple mission: make critical transactions more secure,
 					verifiable, and trustworthy in the digital economy.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					Electronic notarization is more than moving a signature online. It is about establishing
 					who signed, what they signed, when they signed, and whether the transaction can be
 					trusted.
@@ -143,11 +143,13 @@ const stories: Array<{
 		alt: "QLegal compliance controls for electronic notarization",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">Compliance at the Core</h3>
-				<p className="mt-5 text-base leading-relaxed font-semibold sm:text-lg">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
+					Compliance at the Core
+				</h3>
+				<p className="mt-5 text-sm leading-relaxed font-semibold sm:text-lg">
 					Trust starts with compliance.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					QLegal is designed around applicable Philippine laws, Supreme Court rules, electronic
 					notarization requirements, and data protection standards. Compliance is embedded into the
 					platform from identity verification and electronic signing to notarization records and
@@ -161,13 +163,13 @@ const stories: Array<{
 		alt: "QLegal protecting identities, signatures, and electronic documents",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Built to Protect What Matters
 				</h3>
-				<p className="mt-5 text-base leading-relaxed font-semibold sm:text-lg">
+				<p className="mt-5 text-sm leading-relaxed font-semibold sm:text-lg">
 					Your identity, signature, and documents deserve more than a digital checkbox.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					QLegal helps protect businesses and individuals against impersonation, forgery,
 					unauthorized changes, and disputes through identity verification, secure electronic
 					signatures, digital notarial seals, tamper-evident records, and verifiable audit trails.
@@ -180,13 +182,13 @@ const stories: Array<{
 		alt: "QLegal infrastructure for trusted digital transactions",
 		content: (
 			<>
-				<h3 className="text-2xl font-bold tracking-tight sm:text-3xl">
+				<h3 className="text-primary text-3xl font-bold tracking-tight sm:text-3xl">
 					Electronic Notarization Is Just the Beginning
 				</h3>
-				<p className="mt-5 text-base leading-relaxed font-semibold sm:text-lg">
+				<p className="mt-5 text-sm leading-relaxed font-semibold sm:text-lg">
 					QLegal is building the infrastructure for trusted digital transactions.
 				</p>
-				<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+				<p className="text-muted-foreground mt-4 text-sm leading-relaxed sm:text-lg">
 					From individuals and professionals to businesses and organizations, QLegal brings IEN and
 					REN into a seamless digital experience making notarization more accessible while creating
 					a stronger foundation for trust across the digital economy.
@@ -205,10 +207,7 @@ export function WhyQLegal() {
 		>
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<div className="mx-auto max-w-4xl text-center">
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						About QLegal
-					</p>
-					<h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+					<h2 className="inline-block bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-4xl lg:text-5xl">
 						Why QLegal?
 					</h2>
 					<div className="text-muted-foreground mt-6 space-y-4 text-left text-base leading-relaxed sm:text-lg">
