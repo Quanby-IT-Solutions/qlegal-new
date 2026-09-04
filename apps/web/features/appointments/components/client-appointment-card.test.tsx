@@ -135,4 +135,42 @@ describe("ClientAppointmentCard", () => {
 
 		expect(screen.getByRole("dialog", { name: "Review notary quote" })).toBeVisible()
 	})
+
+	it("links each card to the focused appointment page", () => {
+		render(<ClientAppointmentCard appointment={appointment()} kycVerified />)
+
+		const focusedLinks = screen.getAllByRole("link", { name: "View details" })
+
+		expect(focusedLinks.length).toBeGreaterThan(0)
+		for (const link of focusedLinks) {
+			expect(link).toHaveAttribute("href", "/appointments/apt_123")
+		}
+	})
+
+	it("shows a compact cancelled payment status without a booking CTA", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({
+					status: "cancelled",
+					declineReason: "Schedule conflict",
+					cancelledBy: "enp",
+					quoteTotalPhp: 37,
+					releasedPaymentCredit: {
+						amountPhp: 37,
+						status: "on_hold",
+						settlementStatus: "available",
+						appliedToAppointmentId: null,
+						appliedToAppointmentTitle: null,
+					},
+				})}
+				kycVerified
+			/>
+		)
+
+		expect(screen.getByText("Payment status")).toBeVisible()
+		expect(screen.getByText(/available in your wallet/i)).toBeVisible()
+		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()
+		expect(screen.queryByText("How to use your credit")).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Book appointment" })).not.toBeInTheDocument()
+	})
 })

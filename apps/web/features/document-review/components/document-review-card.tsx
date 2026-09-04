@@ -35,6 +35,7 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import { resolveDocumentReviewDetailHref } from "../lib/document-review-detail-route"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import {
@@ -308,6 +309,7 @@ export function DocumentReviewCard({
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const showConsultationBadge = isEnp && isConsultation
+	const detailHref = resolveDocumentReviewDetailHref(r)
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -355,12 +357,7 @@ export function DocumentReviewCard({
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
-		Boolean(
-			!isNotarizationComplete &&
-			r.status === "approved" &&
-			r.approvedPath === "meeting" &&
-			r.approvedAppointmentId
-		)
+		Boolean(detailHref)
 
 	const actionButtons = (
 		<>
@@ -409,14 +406,11 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			)}
-			{!isNotarizationComplete &&
-				r.status === "approved" &&
-				r.approvedPath === "meeting" &&
-				r.approvedAppointmentId && (
-					<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
-						Go to Appointments
-					</Link>
-				)}
+			{detailHref ? (
+				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+					View details
+				</Link>
+			) : null}
 			{isEnp && isApprovedIenQuicksign && (
 				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
@@ -642,7 +636,7 @@ export function DocumentReviewCard({
 							<p className="text-muted-foreground mt-0.5">
 								{r.quoteScheduledAt
 									? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
-									: "Check Appointments to join the session"}
+									: "The appointment session is ready."}
 							</p>
 						</ReviewCallout>
 					)}

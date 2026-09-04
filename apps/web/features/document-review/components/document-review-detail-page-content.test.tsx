@@ -1,0 +1,125 @@
+import { render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { DocumentReviewRequest } from "@repo/contracts"
+
+import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
+
+const requestFixture: DocumentReviewRequest = {
+	id: "review_123",
+	clientId: "client_123",
+	clientName: "Maya Cruz",
+	clientEmail: "maya@example.com",
+	enpId: "enp_123",
+	enpName: "Atty. Reyes",
+	title: "Affidavit",
+	note: "Need notarization.",
+	notarizationType: "acknowledgment",
+	sessionMode: "remote",
+	signingMode: "live",
+	appointmentPurpose: "notarization",
+	status: "quote_sent",
+	proposedSlots: [],
+	rejectionReason: null,
+	declineReason: null,
+	quoteSentAt: "2026-09-04T01:00:00.000Z",
+	quoteNotes: "Ready for payment.",
+	quoteProposedSlots: [],
+	requiresQuoteAvailabilitySlots: false,
+	quoteScheduledAt: null,
+	quoteDurationMinutes: null,
+	quoteTotalPhp: 1500,
+	quoteAppointmentId: "apt_quote",
+	approvedAppointmentId: null,
+	approvedPath: null,
+	activeQuicksignProjectId: null,
+	quicksignQueue: null,
+	notarizationComplete: false,
+	expectedSessionSignerCount: 2,
+	sessionSignerRoles: ["enp", "principal"],
+	respondedAt: null,
+	files: [
+		{
+			fileObjectId: "file_123",
+			displayName: "affidavit.pdf",
+			documentType: "Affidavit",
+			mimeType: "application/pdf",
+			sizeBytes: 1024,
+			sortOrder: 0,
+			notarizationType: "acknowledgment",
+			feePhp: 1500,
+			edstCount: 0,
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: ["enp", "principal"],
+			enpDocumentTypeId: null,
+			quicksignProjectId: null,
+			createdAt: "2026-09-04T00:00:00.000Z",
+		},
+	],
+	createdAt: "2026-09-04T00:00:00.000Z",
+	updatedAt: "2026-09-04T01:00:00.000Z",
+}
+
+let requestData = requestFixture
+
+vi.mock("@/features/document-review/api/document-review.hooks", () => ({
+	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useDocumentReviewRequestQuery: () => ({
+		data: requestData,
+		isPending: false,
+		isError: false,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({ data: { role: "user" } }),
+}))
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn() }),
+}))
+
+vi.mock("./document-review-quote-dialog", () => ({
+	DocumentReviewQuoteDialog: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">Quote dialog</div> : null,
+}))
+
+vi.mock("./send-review-quote-dialog", () => ({
+	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">Send quote dialog</div> : null,
+}))
+
+describe("DocumentReviewDetailPageContent", () => {
+	beforeEach(() => {
+		requestData = requestFixture
+	})
+
+	it("renders a focused upload page with the current quote action", () => {
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("heading", { name: "Affidavit" })).toBeVisible()
+		expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
+		expect(screen.getByText("affidavit.pdf")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+	})
+
+	it("uses an appointment-details handoff after payment instead of an open-session action", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: "View appointment" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123"
+		)
+		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
+	})
+})

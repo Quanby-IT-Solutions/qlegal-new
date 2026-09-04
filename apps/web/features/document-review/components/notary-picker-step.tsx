@@ -7,7 +7,6 @@ import type { NotaryDirectoryEntry } from "@repo/contracts"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
 import { Card } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
@@ -123,15 +122,6 @@ export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps
 							</Card>
 						)
 					})}
-				</div>
-			)}
-
-			{selectedId && (
-				<div className="border-primary/30 bg-primary/5 flex items-center justify-between rounded-lg border p-3 text-sm">
-					<span className="text-muted-foreground">A notary is selected</span>
-					<Button variant="ghost" size="sm" onClick={() => setQuery("")}>
-						Change selection
-					</Button>
 				</div>
 			)}
 		</div>
