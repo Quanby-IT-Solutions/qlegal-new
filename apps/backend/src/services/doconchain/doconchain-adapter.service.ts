@@ -1499,7 +1499,7 @@ export class DoconchainAdapterService {
 		role: string
 		organizationId: string
 	}): Promise<void> {
-		await this.withSubOrgAuthRetry(liveUuid, numericOrgId, async token => {
+		await this.withParentOrgAuthRetry(async token => {
 			await this.autoJoinMemberInOrganization({
 				token,
 				email: args.email.trim(),

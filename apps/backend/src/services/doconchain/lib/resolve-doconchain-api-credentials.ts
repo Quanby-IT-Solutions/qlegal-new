@@ -103,6 +103,7 @@ export async function resolveDoconchainApiCredentialsForEmail(
 			.limit(1)
 
 		const clientKey = row?.clientKey?.trim()
+		if (!row) return parent
 		const clientSecret = row
 			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
 			: null
@@ -155,6 +156,7 @@ export async function resolveDoconchainApiCredentialsForSubOrganization(
 			.limit(1)
 
 		const clientKey = row?.clientKey?.trim()
+		if (!row) return null
 		const clientSecret = row
 			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
 			: null

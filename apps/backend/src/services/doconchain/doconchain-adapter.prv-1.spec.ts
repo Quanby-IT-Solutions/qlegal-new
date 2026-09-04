@@ -203,7 +203,16 @@ describe("DoconchainAdapterService sub-org member join", () => {
 		} as never)
 		jest.spyOn(service, "fetchSubOrganizationMembers").mockResolvedValue([])
 		jest
-			.spyOn(service as never, "withSubOrgAuthRetry" as never)
+			.spyOn(
+				service as unknown as {
+					withSubOrgAuthRetry: (
+						subOrganizationUuid: string,
+						doconchainOrganizationId: string,
+						operation: (token: string) => Promise<unknown>
+					) => Promise<unknown>
+				},
+				"withSubOrgAuthRetry"
+			)
 			.mockImplementation(async (
 				_subOrganizationUuid: string,
 				_doconchainOrganizationId: string,
