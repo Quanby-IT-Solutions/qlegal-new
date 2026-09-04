@@ -99,7 +99,8 @@ function createService(
 			attachExistingEnpByEmail: jest.fn(),
 			detachExistingEnpByEmail: jest.fn(),
 			...invites,
-		} as never
+		} as never,
+		{} as never
 	)
 }
 
@@ -1117,6 +1118,62 @@ describe("AdminService sub-org admin provisioning", () => {
 			"vega.clarence.09@gmail.com",
 			"firm-org-1"
 		)
+	})
+
+	it("returns DocOnChain members and detaches QLegal firm users before deleting a sub-org", async () => {
+		const events: string[] = []
+		const moveOrganizationMember = jest.fn().mockImplementation(async ({ memberId }) => {
+			events.push(`move:${memberId}`)
+			return {}
+		})
+		const deleteSubOrganization = jest.fn().mockImplementation(async () => {
+			events.push("delete-sub-org")
+			return { message: "deleted" }
+		})
+		const detachExistingEnpByEmail = jest.fn().mockImplementation(async (email: string) => {
+			events.push(`detach:${email}`)
+			return true
+		})
+		const service = createService(
+			{
+				deleteSubOrganization,
+				fetchSubOrganizationMembers: jest.fn().mockResolvedValue([
+					{ id: "owner-1", email: "owner@example.com", role: "Owner" },
+					{ id: "admin-1", email: "admin@example.com", role: "Admin" },
+					{ id: "secretary-1", email: "secretary@example.com", role: "Member" },
+				]),
+				moveOrganizationMember,
+			},
+			{ detachExistingEnpByEmail }
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+		mockAuditInsert()
+		dbMock.delete.mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+
+		await service.deleteDoconchainSubOrg("dc-sub-uuid-1", "admin-user-1")
+
+		expect(moveOrganizationMember).toHaveBeenCalledWith({
+			memberId: "admin-1",
+			organizationId: "parent-org-1",
+			role: "Member",
+		})
+		expect(moveOrganizationMember).toHaveBeenCalledWith({
+			memberId: "secretary-1",
+			organizationId: "parent-org-1",
+			role: "Member",
+		})
+		expect(moveOrganizationMember).not.toHaveBeenCalledWith(
+			expect.objectContaining({ memberId: "owner-1" })
+		)
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith("admin@example.com", "firm-org-1")
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith("secretary@example.com", "firm-org-1")
+		expect(events).toEqual([
+			"move:admin-1",
+			"detach:admin@example.com",
+			"move:secretary-1",
+			"detach:secretary@example.com",
+			"delete-sub-org",
+		])
 	})
 })
 

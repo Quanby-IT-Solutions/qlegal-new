@@ -3481,6 +3481,7 @@ export class AdminService {
 
 	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {
 		const uuid = subOrganizationUuid.trim()
+		await this.returnDoconchainSubOrgMembersToParent(uuid)
 		const result = await this.dc.deleteSubOrganization(uuid)
 		await db
 			.delete(doconchainSubOrgCredentials)
@@ -3496,6 +3497,46 @@ export class AdminService {
 			{ uuid, message: result.message }
 		)
 		return { ok: true as const, message: result.message }
+	}
+
+	private async qlegalSubOrgIdForDoconchainUuid(subOrganizationUuid: string): Promise<string | null> {
+		const [invite] = await db
+			.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+			.from(doconchainSubOrgInvites)
+			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid.trim()))
+			.limit(1)
+		return invite?.qlegalSubOrgId ?? null
+	}
+
+	private async returnDoconchainSubOrgMembersToParent(subOrganizationUuid: string): Promise<void> {
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId) {
+			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+		}
+		const uuid = subOrganizationUuid.trim()
+		const members = await this.dc.fetchSubOrganizationMembers(uuid)
+		const qlegalSubOrgId = await this.qlegalSubOrgIdForDoconchainUuid(uuid)
+		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
+
+		for (const member of members) {
+			const role = (member.role ?? "").trim().toLowerCase()
+			const email = member.email.trim().toLowerCase()
+			if (role === "owner") continue
+			if (parentOrgEmail && email === parentOrgEmail) continue
+			if (!member.id) {
+				throw new Error(
+					`Cannot remove DocOnChain sub-org member ${email || member.name}: missing member id`
+				)
+			}
+			await this.dc.moveOrganizationMember({
+				memberId: member.id,
+				organizationId: parentOrganizationId,
+				role: "Member",
+			})
+			if (qlegalSubOrgId && email) {
+				await this.doconchainInvites.detachExistingEnpByEmail(email, qlegalSubOrgId)
+			}
+		}
 	}
 
 	async listDoconchainSubOrgMembers(
