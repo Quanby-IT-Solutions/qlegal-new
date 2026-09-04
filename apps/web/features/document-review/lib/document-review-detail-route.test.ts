@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
-import { resolveDocumentReviewDetailHref } from "./document-review-detail-route"
+import {
+	resolveCreatedDocumentReviewRedirectHref,
+	resolveDocumentReviewDetailHref,
+} from "./document-review-detail-route"
 
 function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
 	return {
@@ -72,5 +75,13 @@ describe("resolveDocumentReviewDetailHref", () => {
 				})
 			)
 		).toBeNull()
+	})
+})
+
+describe("resolveCreatedDocumentReviewRedirectHref", () => {
+	it("redirects a newly created upload to its focused detail page", () => {
+		expect(resolveCreatedDocumentReviewRedirectHref({ id: "review_new" })).toBe(
+			"/upload-document/review_new"
+		)
 	})
 })

@@ -21,3 +21,9 @@ export function resolveDocumentReviewDetailHref(request: DocumentReviewRequest):
 
 	return `/upload-document/${request.id}` as Route
 }
+
+export function resolveCreatedDocumentReviewRedirectHref(
+	request: Pick<DocumentReviewRequest, "id">
+): Route {
+	return `/upload-document/${request.id}` as Route
+}

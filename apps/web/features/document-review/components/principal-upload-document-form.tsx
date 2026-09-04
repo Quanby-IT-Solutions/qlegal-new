@@ -20,6 +20,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
+import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	canSubmitDocumentUpload,
 	resolveUploadRequestTitle,
@@ -124,7 +125,7 @@ export function PrincipalUploadDocumentForm({
 			return
 
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
@@ -149,9 +150,8 @@ export function PrincipalUploadDocumentForm({
 			)
 			if (onSubmitted) {
 				onSubmitted()
-			} else {
-				router.push("/book-appointments")
 			}
+			router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
