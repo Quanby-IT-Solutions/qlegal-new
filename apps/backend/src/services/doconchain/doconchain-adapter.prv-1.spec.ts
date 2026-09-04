@@ -5,8 +5,6 @@ import { env } from "@/config/env.config"
 import { describeDoconchainUrlForLog, DoconchainAdapterService } from "./doconchain-adapter.service"
 import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials"
 
-const mockDoconchainOrgEmailFallback = jest.fn()
-
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_API_URL: "https://sb-api2.doconchain.com",
@@ -16,7 +14,7 @@ jest.mock("@/config/env.config", () => ({
 		NODE_ENV: "test",
 	},
 	doconchainDevMockOnFailure: () => false,
-	doconchainOrgEmailFallback: () => mockDoconchainOrgEmailFallback(),
+	doconchainOrgEmailFallback: () => undefined,
 }))
 
 jest.mock("./lib/resolve-doconchain-api-credentials", () => ({
@@ -140,7 +138,6 @@ describe("DoconchainAdapterService token credential fallback", () => {
 		mutableEnv.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
 		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
 		mutableEnv.NODE_ENV = "test"
-		mockDoconchainOrgEmailFallback.mockReturnValue("org@example.com")
 		resolveCredentialsMock.mockImplementation(
 			async (_email: string, options?: { forceParent?: boolean }) =>
 				options?.forceParent
@@ -158,49 +155,12 @@ describe("DoconchainAdapterService token credential fallback", () => {
 		)
 	})
 
-	it("tries sub-org credentials with the configured org email when the ENP email cannot mint a token", async () => {
+	it("tries parent credentials for the same ENP when sub-org credentials cannot mint a token", async () => {
 		const service = new DoconchainAdapterService()
 		const mint = jest
 			.spyOn(service as never, "mintAndCacheTokenForEmail" as never)
 			.mockResolvedValueOnce({
 				failure: 'enp@example.com: 400 {"message":"User not found."}',
-			} as never)
-			.mockResolvedValueOnce({ token: "sub-org-token" } as never)
-
-		await expect(
-			service.getAccessToken("enp@example.com", {
-				allowMock: false,
-				allowOrgFallback: false,
-				preferGenerated: true,
-			})
-		).resolves.toBe("sub-org-token")
-
-		expect(resolveCredentialsMock).toHaveBeenCalledTimes(1)
-		expect(mint).toHaveBeenNthCalledWith(
-			1,
-			"enp@example.com",
-			"https://sb-api2.doconchain.com",
-			"sub-org-key",
-			"sub-org-secret"
-		)
-		expect(mint).toHaveBeenNthCalledWith(
-			2,
-			"org@example.com",
-			"https://sb-api2.doconchain.com",
-			"sub-org-key",
-			"sub-org-secret"
-		)
-	})
-
-	it("tries parent credentials when both sub-org ENP and org-email token minting fail", async () => {
-		const service = new DoconchainAdapterService()
-		const mint = jest
-			.spyOn(service as never, "mintAndCacheTokenForEmail" as never)
-			.mockResolvedValueOnce({
-				failure: 'enp@example.com: 400 {"message":"User not found."}',
-			} as never)
-			.mockResolvedValueOnce({
-				failure: 'org@example.com: 400 {"message":"User not found."}',
 			} as never)
 			.mockResolvedValueOnce({ token: "parent-enp-token" } as never)
 
@@ -219,7 +179,14 @@ describe("DoconchainAdapterService token credential fallback", () => {
 			forceParent: true,
 		})
 		expect(mint).toHaveBeenNthCalledWith(
-			3,
+			1,
+			"enp@example.com",
+			"https://sb-api2.doconchain.com",
+			"sub-org-key",
+			"sub-org-secret"
+		)
+		expect(mint).toHaveBeenNthCalledWith(
+			2,
 			"enp@example.com",
 			"https://sb-api2.doconchain.com",
 			"parent-key",
