@@ -2,13 +2,16 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CreateSecretaryReassignmentProposalInputSchema,
 	SecretaryAssignedEnpSchema,
 	SecretaryOverviewSchema,
 	SecretaryPaginatedAppointmentsSchema,
+	SecretaryPaginatedCancelledAppointmentsSchema,
 	SecretaryPaginatedDocumentReviewsSchema,
 	SecretaryPaginatedEnbAccessRequestsSchema,
 	SecretaryPaginatedQuicksignProjectsSchema,
 	SecretaryPaginatedRegistryActsSchema,
+	SecretaryReassignmentCandidateSchema,
 	SecretaryReportsSchema,
 	SecretaryScopedFilterInputSchema,
 	SecretaryScopedListInputSchema,
@@ -43,6 +46,36 @@ export const secretaryContract = {
 		})
 		.input(SecretaryScopedListInputSchema)
 		.output(SecretaryPaginatedAppointmentsSchema),
+
+	cancelledAppointments: oc
+		.route({
+			method: "GET",
+			path: "/secretary/appointments/cancelled",
+			summary: "List ENP-cancelled appointments that can be reassigned by a secretary",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryScopedListInputSchema)
+		.output(SecretaryPaginatedCancelledAppointmentsSchema),
+
+	reassignmentCandidates: oc
+		.route({
+			method: "GET",
+			path: "/secretary/appointments/{appointmentId}/reassignment-candidates",
+			summary: "List replacement ENP candidates for a cancelled appointment",
+			tags: ["Secretary"],
+		})
+		.input(z.object({ appointmentId: z.string().min(1) }))
+		.output(z.array(SecretaryReassignmentCandidateSchema)),
+
+	createReassignmentProposal: oc
+		.route({
+			method: "POST",
+			path: "/secretary/appointments/{appointmentId}/reassignment-proposals",
+			summary: "Propose a replacement ENP for an ENP-cancelled appointment",
+			tags: ["Secretary"],
+		})
+		.input(CreateSecretaryReassignmentProposalInputSchema)
+		.output(SecretaryPaginatedCancelledAppointmentsSchema.shape.items.element),
 
 	documentReviews: oc
 		.route({

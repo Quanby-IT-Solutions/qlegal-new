@@ -2264,6 +2264,9 @@ export class AdminService {
 			concern: row.concern,
 			status: row.status,
 			authorId: row.authorId,
+			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+			firstViewedByUserId: row.firstViewedByUserId,
+			isUnread: row.firstViewedAt === null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -2278,6 +2281,14 @@ export class AdminService {
 
 		if (input.priority) {
 			filters.push(eq(tickets.priority, input.priority))
+		}
+
+		if (input.readStatus === "unread") {
+			filters.push(isNull(tickets.firstViewedAt))
+		}
+
+		if (input.readStatus === "viewed") {
+			filters.push(sql`${tickets.firstViewedAt} is not null`)
 		}
 
 		const q = input.q?.trim()
@@ -2325,7 +2336,10 @@ export class AdminService {
 			.from(auditEvents)
 			.where(
 				and(
-					eq(auditEvents.eventType, "admin_ticket_status_updated"),
+					inArray(auditEvents.eventType, [
+						"admin_ticket_status_updated",
+						"admin_ticket_viewed",
+					]),
 					eq(auditEvents.targetTable, "tickets"),
 					eq(auditEvents.targetId, String(id))
 				)
@@ -2341,6 +2355,38 @@ export class AdminService {
 			occurredAt: r.occurredAt.toISOString(),
 			payload: (r.payload as Record<string, unknown> | null) ?? null,
 		}))
+	}
+
+	async markTicketViewed(id: number, actorUserId: string): Promise<AdminTicket> {
+		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!existing) throw new NotFoundException(`Ticket ${id} not found`)
+
+		if (existing.firstViewedAt) {
+			return this.toAdminTicket(existing)
+		}
+
+		const viewedAt = new Date()
+		const [updated] = await db
+			.update(tickets)
+			.set({
+				firstViewedAt: viewedAt,
+				firstViewedByUserId: actorUserId,
+				updatedAt: new Date(),
+			})
+			.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
+			.returning()
+
+		if (updated) {
+			await this.insertAudit(actorUserId, "admin_ticket_viewed", "tickets", String(id), {
+				firstView: true,
+			})
+			return this.toAdminTicket(updated)
+		}
+
+		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
+
+		return this.toAdminTicket(current)
 	}
 
 	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {

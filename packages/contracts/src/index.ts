@@ -78,6 +78,7 @@ export type {
 	Appointment,
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
+	AppointmentReassignmentProposal,
 	AppointmentListResponse,
 	ClientPendingCancellationFee,
 	ClientSavedPaymentCredit,
@@ -89,6 +90,7 @@ export type {
 	BookingQuotePaymentStatus,
 	CancelAppointment,
 	CreateBookingQuotePaymentResult,
+	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	SendBookingQuote,
 	BookingQuoteLineItem,
@@ -217,6 +219,8 @@ export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.
 export type {
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
+	SecretaryCancelledAppointment,
+	CreateSecretaryReassignmentProposalInput,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
 	SecretaryOverview,
@@ -225,6 +229,7 @@ export type {
 	SecretaryRegistryAct,
 	SecretaryReports,
 	SecretaryRequestFile,
+	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "./modules/v1/secretary/secretary.schema.js"
@@ -375,6 +380,7 @@ export type {
 	AdminListTokenTransactionsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
+	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminEnpPartnerApplication,
 	AdminRefundExecutionResult,
@@ -401,6 +407,13 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export type {
+	CreateTicketInput,
+	ListMyTicketsInput,
+	ListMyTicketsResult,
+	Ticket,
+	TicketTimelineItem,
+} from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateEnpPartnerApplicationSchema,
 	EnpPartnerApplicationObjectSchema,

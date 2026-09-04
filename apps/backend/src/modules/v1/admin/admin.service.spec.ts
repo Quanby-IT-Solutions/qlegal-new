@@ -6,6 +6,7 @@ import {
 	auditEvents,
 	doconchainSubOrgCredentials,
 	secretarySubOrgMemberships,
+	tickets,
 	users,
 } from "@repo/db/schema"
 
@@ -190,6 +191,14 @@ function mockAuditInsert() {
 	return { auditValues }
 }
 
+function mockUpdateReturningRows(rows: unknown[]) {
+	const returning = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ returning })
+	const set = jest.fn().mockReturnValue({ where })
+	dbMock.update.mockReturnValue({ set })
+	return { returning, set, where }
+}
+
 function mockSelectChain(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
 	const where = jest.fn().mockImplementation(() => ({
@@ -286,6 +295,40 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		updatedAt: now,
 		...overrides,
 	}
+}
+
+function ticketRow(overrides: Partial<typeof tickets.$inferSelect> = {}): typeof tickets.$inferSelect {
+	const now = new Date("2026-08-17T00:00:00.000Z")
+	return {
+		id: 42,
+		name: "Maria Santos",
+		email: "maria@example.com",
+		subject: "Billing concern",
+		priority: "medium",
+		concern: "I need help with billing.",
+		status: "open",
+		authorId: "client-1",
+		firstViewedAt: null,
+		firstViewedByUserId: null,
+		createdAt: now,
+		updatedAt: now,
+		...overrides,
+	}
+}
+
+function objectGraphContainsReference(value: unknown, target: unknown, seen = new Set<unknown>()): boolean {
+	if (value === target) return true
+	if (!value || typeof value !== "object") return false
+	if (seen.has(value)) return false
+	seen.add(value)
+
+	for (const key of Reflect.ownKeys(value)) {
+		if (objectGraphContainsReference((value as Record<PropertyKey, unknown>)[key], target, seen)) {
+			return true
+		}
+	}
+
+	return false
 }
 
 function mockProvisionTransaction(firmId = "firm-org-1") {
@@ -1485,6 +1528,128 @@ describe("AdminService secretary management", () => {
 				subOrgId: "firm-sub-org-1",
 				createdByUserId: subOrgAdminCtx.userId,
 			})
+		)
+	})
+})
+
+describe("AdminService markTicketViewed", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		dbMock.select.mockReset()
+		dbMock.insert.mockReset()
+		dbMock.update.mockReset()
+	})
+
+	it("sets firstViewedAt and firstViewedByUserId when the ticket is unread", async () => {
+		const service = createService()
+		const existing = ticketRow()
+		const viewedAt = new Date("2026-09-03T01:00:00.000Z")
+		const updated = ticketRow({
+			firstViewedAt: viewedAt,
+			firstViewedByUserId: "super-admin-1",
+			updatedAt: viewedAt,
+		})
+		mockSelectWhereLimitRows([existing])
+		const { set } = mockUpdateReturningRows([updated])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.markTicketViewed(42, "super-admin-1")
+
+		expect(result).toMatchObject({
+			id: 42,
+			firstViewedAt: "2026-09-03T01:00:00.000Z",
+			firstViewedByUserId: "super-admin-1",
+			isUnread: false,
+		})
+		expect(set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				firstViewedAt: expect.any(Date),
+				firstViewedByUserId: "super-admin-1",
+				updatedAt: expect.any(Date),
+			})
+		)
+		expect(auditValues).toHaveBeenCalledTimes(1)
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "super-admin-1",
+				eventType: "admin_ticket_viewed",
+				targetTable: "tickets",
+				targetId: "42",
+				payload: { firstView: true },
+			})
+		)
+	})
+
+	it("does not overwrite firstViewedAt when the ticket was already viewed", async () => {
+		const service = createService()
+		const firstViewedAt = new Date("2026-09-02T12:00:00.000Z")
+		mockSelectWhereLimitRows([
+			ticketRow({
+				firstViewedAt,
+				firstViewedByUserId: "original-admin",
+			}),
+		])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.markTicketViewed(42, "super-admin-1")
+
+		expect(result).toMatchObject({
+			firstViewedAt: "2026-09-02T12:00:00.000Z",
+			firstViewedByUserId: "original-admin",
+			isUnread: false,
+		})
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(auditValues).not.toHaveBeenCalled()
+	})
+
+	it("returns the current viewed ticket when another admin wins the first-view race", async () => {
+		const service = createService()
+		const firstViewedAt = new Date("2026-09-03T01:30:00.000Z")
+		const firstSelect = mockSelectWhereLimitRows([ticketRow()])
+		const secondSelect = mockSelectWhereLimitRows([
+			ticketRow({
+				firstViewedAt,
+				firstViewedByUserId: "winning-admin",
+			}),
+		])
+		dbMock.select
+			.mockReturnValueOnce({ from: firstSelect.from })
+			.mockReturnValueOnce({ from: secondSelect.from })
+		mockUpdateReturningRows([])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.markTicketViewed(42, "losing-admin")
+
+		expect(result).toMatchObject({
+			id: 42,
+			firstViewedAt: "2026-09-03T01:30:00.000Z",
+			firstViewedByUserId: "winning-admin",
+			isUnread: false,
+		})
+		expect(dbMock.select).toHaveBeenCalledTimes(2)
+		expect(auditValues).not.toHaveBeenCalled()
+	})
+
+	it("filters unread tickets in listTickets", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+
+		await service.listTickets({ limit: 20, offset: 0, readStatus: "unread" })
+
+		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.firstViewedAt)).toBe(
+			true
+		)
+		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.firstViewedAt)).toBe(
+			true
 		)
 	})
 })

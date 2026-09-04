@@ -1,6 +1,7 @@
 export type SecretaryRequestsView =
 	| "needs_quote"
 	| "quote_sent"
+	| "cancelled"
 	| "closed"
 	| "appointments"
 	| "quicksign"
@@ -13,19 +14,14 @@ export const SECRETARY_REQUEST_VIEWS: Array<{
 }> = [
 	{ id: "needs_quote", label: "Needs quote" },
 	{ id: "quote_sent", label: "Quote sent" },
+	{ id: "cancelled", label: "Cancelled" },
 	{ id: "closed", label: "Closed" },
 	{ id: "appointments", label: "Appointments" },
-	{ id: "quicksign", label: "QuickSign" },
+	{ id: "quicksign", label: "IEN session" },
 ]
 
 export const SECRETARY_CLOSED_UPLOAD_STATUSES = ["rejected", "declined", "cancelled"] as const
-export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = [
-	"confirmed",
-	"in_session",
-	"ended",
-	"cancelled",
-	"declined",
-] as const
+export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = ["confirmed", "in_session", "ended"] as const
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
 	pending: "Pending",
@@ -98,7 +94,7 @@ export function partitionSecretaryAppointments<T extends { status: string; sched
 	const past: T[] = []
 
 	for (const row of rows) {
-		if (row.status === "pending" || row.status === "quote_sent") continue
+		if (!(SECRETARY_BOOKED_APPOINTMENT_STATUSES as readonly string[]).includes(row.status)) continue
 		if (row.status === "in_session") {
 			inSession.push(row)
 			continue

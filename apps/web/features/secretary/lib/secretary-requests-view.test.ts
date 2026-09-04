@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
 	appointmentStatusLabel,
 	partitionSecretaryAppointments,
+	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
 	secretaryRequestsViewFromSearch,
@@ -14,6 +16,10 @@ function params(query: string) {
 }
 
 describe("secretary requests view", () => {
+	it("labels quicksign work as IEN session in the requests tabs", () => {
+		expect(SECRETARY_REQUEST_VIEWS.find(view => view.id === "quicksign")?.label).toBe("IEN session")
+	})
+
 	it("defaults to needs quote and keeps quote sent out of appointments", () => {
 		expect(secretaryRequestsViewFromSearch(params(""))).toBe("needs_quote")
 		expect(secretaryAppointmentsWhenFromParam(null)).toBe("upcoming")
@@ -29,10 +35,17 @@ describe("secretary requests view", () => {
 				appointmentsWhen: "upcoming",
 			}).toString()
 		).toBe("view=quote_sent")
+		expect(
+			secretaryRequestsSearchParams({
+				view: "cancelled",
+				appointmentsWhen: "upcoming",
+			}).toString()
+		).toBe("view=cancelled")
 	})
 
 	it("reads flattened view params and older tab URLs", () => {
 		expect(secretaryRequestsViewFromSearch(params("view=appointments"))).toBe("appointments")
+		expect(secretaryRequestsViewFromSearch(params("view=cancelled"))).toBe("cancelled")
 		expect(secretaryRequestsViewFromSearch(params("tab=appointments"))).toBe("appointments")
 		expect(secretaryRequestsViewFromSearch(params("tab=uploads&filter=quote_sent"))).toBe(
 			"quote_sent"
@@ -44,13 +57,16 @@ describe("secretary requests view", () => {
 		expect(secretaryStatusListParam(["confirmed", "in_session", "ended"])).toBe(
 			"confirmed,in_session,ended"
 		)
+		expect(SECRETARY_BOOKED_APPOINTMENT_STATUSES).toEqual(["confirmed", "in_session", "ended"])
 	})
 
-	it("hides quote-sent and pending rows from booked appointment buckets", () => {
+	it("hides non-booked rows from booked appointment buckets", () => {
 		const partitioned = partitionSecretaryAppointments(
 			[
 				{ id: "quoted", status: "quote_sent", scheduledAt: "2026-08-20T10:00:00.000Z" },
 				{ id: "pending", status: "pending", scheduledAt: "2026-08-20T10:00:00.000Z" },
+				{ id: "cancelled", status: "cancelled", scheduledAt: "2026-08-18T10:00:00.000Z" },
+				{ id: "declined", status: "declined", scheduledAt: "2026-08-18T10:00:00.000Z" },
 				{ id: "soon", status: "confirmed", scheduledAt: "2026-08-20T10:00:00.000Z" },
 				{ id: "live", status: "in_session", scheduledAt: "2026-08-19T10:00:00.000Z" },
 				{ id: "old", status: "confirmed", scheduledAt: "2026-08-18T10:00:00.000Z" },

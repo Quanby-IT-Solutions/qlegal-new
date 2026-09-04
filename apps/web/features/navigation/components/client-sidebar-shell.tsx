@@ -214,7 +214,7 @@ function ClientSidebarNav({
 										<ClientNavLink
 											key={item.href}
 											item={item}
-											isActive={isNavItemActive(pathname, item.href)}
+											isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 											unreadMsgCount={unreadMsgCount}
 											onNavigate={closeMobile}
 										/>

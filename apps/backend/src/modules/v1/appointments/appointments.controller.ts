@@ -502,6 +502,24 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.acceptEnpReassignment)
+	async acceptEnpReassignment(@Session() session: UserSession) {
+		return implement(v1.appointment.acceptEnpReassignment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.acceptEnpReassignment(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.denyEnpReassignment)
+	async denyEnpReassignment(@Session() session: UserSession) {
+		return implement(v1.appointment.denyEnpReassignment).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.denyEnpReassignment(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.recordIenAttestation)
 	async recordIenAttestation(@Session() session: UserSession) {
 		return implement(v1.appointment.recordIenAttestation).handler(async ({ input, context }) => {

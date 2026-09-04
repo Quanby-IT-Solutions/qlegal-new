@@ -1,0 +1,46 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import type {
+	CreateTicketInput,
+	ListMyTicketsInput,
+	ListMyTicketsResult,
+	Ticket,
+} from "@repo/contracts"
+
+import { orpc, orpcClient } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+export function useMyTicketsQuery(input: ListMyTicketsInput) {
+	return useQuery<ListMyTicketsResult>({
+		...api.ticket.listMine.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useMyTicketQuery(id: number | null) {
+	return useQuery<Ticket>({
+		...api.ticket.getMine.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && Number(id) > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useSubmitMyTicketMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateTicketInput) =>
+			(orpcClient as { ticket: { submitMine: (input: CreateTicketInput) => Promise<Ticket> } })
+				.ticket.submitMine(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.ticket.listMine.key() })
+		},
+	})
+}

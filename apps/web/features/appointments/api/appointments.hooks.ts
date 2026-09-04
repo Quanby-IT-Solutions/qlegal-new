@@ -8,6 +8,7 @@ import type {
 	BookingQuotePaymentStatus,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
+	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
@@ -359,6 +360,28 @@ export function useApplyClientNoShowMutation() {
 	return useMutation({
 		mutationFn: async (input: { id: string }) =>
 			(orpcClient as any).appointment.applyClientNoShow(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useAcceptEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.acceptEnpReassignment(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useDenyEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.denyEnpReassignment(input) as Promise<Appointment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},

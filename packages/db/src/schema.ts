@@ -204,26 +204,38 @@ export const todos = createTable("todos", t => ({
 // TICKETS
 // ============================================================================
 
-export const tickets = createTable("tickets", t => ({
-	id: t.serial("id").primaryKey(),
-	name: t.text("name").notNull(),
-	email: t.text("email").notNull(),
-	subject: t.text("subject").notNull(),
-	priority: t
-		.text("priority")
-		.notNull()
-		.default("medium")
-		.$type<"low" | "medium" | "high" | "urgent">(),
-	concern: t.text("concern").notNull(),
-	status: t
-		.text("status")
-		.notNull()
-		.default("received")
-		.$type<"received" | "in_progress" | "resolved" | "closed">(),
-	authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const tickets = createTable(
+	"tickets",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		name: t.text("name").notNull(),
+		email: t.text("email").notNull(),
+		subject: t.text("subject").notNull(),
+		priority: t
+			.text("priority")
+			.notNull()
+			.default("medium")
+			.$type<"low" | "medium" | "high" | "urgent">(),
+		concern: t.text("concern").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
+		firstViewedAt: t.timestamp("first_viewed_at"),
+		firstViewedByUserId: t
+			.text("first_viewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
+		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
+		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
+	]
+)
 
 // ============================================================================
 // SALES LEADS (Talk to Sales)
@@ -2182,6 +2194,66 @@ export const appointments = createTable(
 	]
 )
 
+export type AppointmentReassignmentProposalStatus =
+	| "pending"
+	| "accepted"
+	| "denied"
+	| "withdrawn"
+	| "expired"
+
+export const appointmentReassignmentProposals = createTable(
+	"appointment_reassignment_proposals",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		originalEnpUserId: t
+			.text("original_enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		proposedEnpUserId: t
+			.text("proposed_enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<AppointmentReassignmentProposalStatus>(),
+		secretaryNote: t.text("secretary_note"),
+		clientDecisionReason: t.text("client_decision_reason"),
+		acceptedReplacementAppointmentId: t
+			.text("accepted_replacement_appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
+		decidedByUserId: t.text("decided_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		decidedAt: t.timestamp("decided_at"),
+		expiresAt: t.timestamp("expires_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("appointment_reassignment_proposals_appointment_idx").on(t.appointmentId),
+		index("appointment_reassignment_proposals_original_enp_idx").on(t.originalEnpUserId),
+		index("appointment_reassignment_proposals_proposed_enp_idx").on(t.proposedEnpUserId),
+		index("appointment_reassignment_proposals_requested_by_idx").on(t.requestedByUserId),
+		index("appointment_reassignment_proposals_status_idx").on(t.status),
+		uniqueIndex("appointment_reassignment_proposals_pending_appointment_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
+
 /** Per-appointment HyperVerge hosted liveness (`workflow_liveness`) — quanby-legal parity. */
 export const livenessValidations = createTable(
 	"liveness_validations",
@@ -4004,6 +4076,7 @@ export const relations = defineRelations(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		appointmentReassignmentProposals,
 		livenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
@@ -4105,6 +4178,14 @@ export const relations = defineRelations(
 			appointmentsAsEnp: r.many.appointments({
 				from: r.users.id,
 				to: r.appointments.enpUserId,
+			}),
+			appointmentReassignmentProposalsRequested: r.many.appointmentReassignmentProposals({
+				from: r.users.id,
+				to: r.appointmentReassignmentProposals.requestedByUserId,
+			}),
+			appointmentReassignmentProposalsDecided: r.many.appointmentReassignmentProposals({
+				from: r.users.id,
+				to: r.appointmentReassignmentProposals.decidedByUserId,
 			}),
 			quicksignProjectsAsEnp: r.many.quicksignProjects({
 				from: r.users.id,
@@ -4675,6 +4756,40 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.paymentIntents.appointmentId,
 			}),
+			reassignmentProposals: r.many.appointmentReassignmentProposals({
+				from: r.appointments.id,
+				to: r.appointmentReassignmentProposals.appointmentId,
+			}),
+			acceptedReassignmentProposals: r.many.appointmentReassignmentProposals({
+				from: r.appointments.id,
+				to: r.appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+			}),
+		},
+		appointmentReassignmentProposals: {
+			appointment: r.one.appointments({
+				from: r.appointmentReassignmentProposals.appointmentId,
+				to: r.appointments.id,
+			}),
+			acceptedReplacementAppointment: r.one.appointments({
+				from: r.appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+				to: r.appointments.id,
+			}),
+			originalEnp: r.one.users({
+				from: r.appointmentReassignmentProposals.originalEnpUserId,
+				to: r.users.id,
+			}),
+			proposedEnp: r.one.users({
+				from: r.appointmentReassignmentProposals.proposedEnpUserId,
+				to: r.users.id,
+			}),
+			requestedBy: r.one.users({
+				from: r.appointmentReassignmentProposals.requestedByUserId,
+				to: r.users.id,
+			}),
+			decidedBy: r.one.users({
+				from: r.appointmentReassignmentProposals.decidedByUserId,
+				to: r.users.id,
+			}),
 		},
 		quicksignProjects: {
 			enp: r.one.users({
@@ -5138,6 +5253,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		examAttempts,
 		examAttemptAnswers,
 		appointments,
+		appointmentReassignmentProposals,
 		livenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
