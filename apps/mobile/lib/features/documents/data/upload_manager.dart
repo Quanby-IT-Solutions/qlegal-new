@@ -157,6 +157,20 @@ class UploadManager {
     } on Object {
       final UploadTask current = _tasks[task.id]!;
       final bool offline = _connectivity.isOffline;
+      if (offline) {
+        // **Parking a task needs something that will wake it** (`WN-220`).
+        //
+        // `waitingForConnection` is resumed by `_onConnectivityChanged`, which fires on a
+        // *change* — and the monitor only rechecks while a recheck timer is running, which
+        // only `reportPossibleLoss` and `check` start. A task parked on a monitor that is
+        // not watching waits for an event that will never arrive, and because that state
+        // is neither terminal nor retryable, `DocumentIntake` waits with it: the wizard's
+        // future never completes and the screen sits there for good.
+        //
+        // Asking the monitor to check guarantees the recheck loop exists. Not awaited: the
+        // task is already parked, and the answer arrives as a notification either way.
+        _connectivity.check().ignore();
+      }
       _tasks[task.id] = current.copyWith(
         // Offline is a pause. Anything else, once the attempts are used up, is a failure
         // the user is asked about — and until then the queue tries again itself.

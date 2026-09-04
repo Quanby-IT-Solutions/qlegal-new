@@ -9744,3 +9744,54 @@ it.
 **Not covered here:** the refusal copy. `FailureMapper` still maps the server's plot refusal
 to generic failure text, so a signer who reaches it another way is told less than the server
 said. The stable-code work `WN-211` records as owed would fix that too.
+
+---
+
+## WN-220 — The upload worked; the screen just never said so
+
+**Recorded:** 2026-09-04 · **Ticket:** DOC-1 (upload feedback) · **Status: built**
+
+Reported as "I uploaded a document on mobile and nothing happens". Nothing was wrong
+with the upload. `AddDocumentScreen` took `onChoose`, `onBack`, `constraints` and
+`rejection` — **no busy state, no progress, nothing** — and its route held a `_busy`
+flag it used only to silence the tap handlers:
+
+```dart
+onChoose: _busy ? (DocumentSource _) {} : _choose,
+```
+
+So choosing a file closed the picker and returned the user to a screen identical to the
+one they left, while `ResumableDocumentUploader` ran a `POST /files/uploads`, a `PATCH`
+per megabyte and a `/complete` behind it. The taps they would make to check were the ones
+`_busy` swallowed, so it did not merely look dead — it behaved dead.
+
+**The data and the copy both already existed.** `UploadManager` has emitted the whole
+queue on every chunk since DOC-1, and `DocumentIntake` subscribed to that stream purely
+to resolve a completer; nothing drew it. Six approved strings —
+`docUploadQueuedLabel`, `docUploadSendingLabel`, `docUploadWaitingLabel`,
+`docUploadCompletedLabel`, `docUploadRetry`, `docUploadPagesKept` — were read by no
+screen in the app. This is the third instance of that shape in two days (`WN-218`'s
+`vidSign*`, `WN-219`'s `vidSignAcknowledge*`), and the pattern is worth naming: copy is
+approved with the design, the screen ships without the state, and the strings sit as the
+only evidence that a state was ever intended.
+
+**A second, worse defect found while reading it.** `UploadTask.isTerminal` is `completed`
+alone and `offersRetry` is `failed` alone, so `waitingForConnection` is **neither** —
+`DocumentIntake._upload`'s completer never resolves for a task parked offline. Resumption
+depends on `_onConnectivityChanged`, which fires on a connectivity *change*, and the
+monitor only rechecks while a recheck timer is running — started by `reportPossibleLoss`
+or `check`, neither of which the manager called. A task parked on a monitor that is not
+watching waits for an event that never arrives, and the wizard waits with it: `_busy`
+stays true for ever, with no timeout and no message. `_send` now asks the monitor to
+check when it parks, which guarantees the recheck loop exists.
+
+**What was ruled out**, recorded so it is not re-investigated: all four BEN-5 routes are
+live on staging (401, not 404); the client payloads match `beginUpload` / `append` /
+`complete` exactly; `express.raw` is correctly scoped to `PATCH /api/v1/files/uploads/{id}`
+so chunks are not rejected as non-Buffer; and the wizard's `push` / `pop` round trip is
+sound. `/request/new/document` is the only entry point — the Documents tab has no upload
+action at all, which is worth knowing before someone reports the same symptom from there.
+
+**Owner action:** none. Noted for DSG-1: a screen whose approved copy includes states the
+screen does not render is the recurring failure here, and the string-lint gate cannot see
+it — it only catches literals, never a catalogue key nothing reads.

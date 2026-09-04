@@ -5,6 +5,8 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_task.dart';
+import 'package:mobile/features/documents/presentation/widgets/upload_progress_card.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Three plainly-labelled routes on one screen (DOC-1, FR-DOC-01, FR-DOC-03).
@@ -20,11 +22,24 @@ class AddDocumentScreen extends StatelessWidget {
     required this.onBack,
     this.constraints = const UploadConstraints.undecided(),
     this.rejection,
+    this.upload,
+    this.onRetryUpload,
   });
 
   final void Function(DocumentSource source) onChoose;
   final VoidCallback onBack;
   final UploadConstraints constraints;
+
+  /// The document currently on its way to the server, when there is one (`WN-220`).
+  ///
+  /// **This screen used to show nothing at all while an upload ran.** Its route held a
+  /// `_busy` flag, used it only to silence the tap handlers, and passed it no further — so
+  /// choosing a file closed the picker and returned the user to a screen identical to the
+  /// one they left, with a chunked upload running invisibly behind it.
+  final UploadTask? upload;
+
+  /// Retries [upload] after a failure. Null while there is nothing to retry.
+  final VoidCallback? onRetryUpload;
 
   /// Set when the last choice was refused (FR-DOC-03). Shown in place, above the routes,
   /// so the next attempt is made with the reason still on screen.
@@ -113,6 +128,11 @@ class AddDocumentScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
+
+                    if (upload case final UploadTask task) ...<Widget>[
+                      UploadProgressCard(task: task, onRetry: onRetryUpload),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
 
                     if (refusal != null) ...<Widget>[
                       Semantics(

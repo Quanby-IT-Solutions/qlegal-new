@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -52,6 +55,46 @@ class AddDocumentRoute extends ConsumerStatefulWidget {
 class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
   UploadRejection? _rejection;
   bool _busy = false;
+
+  /// The upload the user is waiting on, redrawn on every chunk (`WN-220`).
+  ///
+  /// **`_busy` alone was never enough.** It silenced the tap handlers and was passed no
+  /// further, so a running upload looked exactly like an idle screen — and the taps that
+  /// would have revealed otherwise were the ones it swallowed. `UploadManager` has emitted
+  /// the whole queue on every chunk since DOC-1; nothing had ever subscribed to draw it.
+  UploadTask? _upload;
+  StreamSubscription<List<UploadTask>>? _queue;
+
+  @override
+  void initState() {
+    super.initState();
+    // Read, not watched: the manager is `keepAlive` and app-wide, and this screen wants
+    // its stream rather than a rebuild on the notifier's identity.
+    _queue = ref.read(uploadManagerProvider).changes.listen((
+      List<UploadTask> tasks,
+    ) {
+      if (!mounted) return;
+      setState(() => _upload = _current(tasks));
+    });
+  }
+
+  /// The one worth showing: whatever is still in flight, else the most recent ending.
+  ///
+  /// The queue drains one at a time, so "the first unfinished task" is the one this screen
+  /// started. Falling back to the last entry keeps a failure on screen after the queue has
+  /// gone quiet, rather than clearing the only explanation the user has.
+  static UploadTask? _current(List<UploadTask> tasks) {
+    for (final UploadTask task in tasks) {
+      if (task.state != UploadState.completed) return task;
+    }
+    return tasks.isEmpty ? null : tasks.last;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_queue?.cancel());
+    super.dispose();
+  }
 
   /// Non-null once the user is photographing pages.
   CaptureSession? _session;
@@ -188,10 +231,17 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       );
     }
 
+    final UploadTask? upload = _upload;
     return AddDocumentScreen(
       onChoose: _busy ? (DocumentSource _) {} : _choose,
       onBack: widget.onBack,
       rejection: _rejection,
+      // Cleared once it is done: the wizard has already taken the id and moved on, and a
+      // "Sent" card left behind on the choices reads as something still to deal with.
+      upload: upload?.state == UploadState.completed ? null : upload,
+      onRetryUpload: upload != null && upload.offersRetry
+          ? () => unawaited(ref.read(uploadManagerProvider).retry(upload.id))
+          : null,
     );
   }
 }
