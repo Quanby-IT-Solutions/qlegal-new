@@ -59,7 +59,10 @@ import {
 	preferNumericDoconchainIds,
 	resolveNumericOrganizationId,
 } from "./lib/numeric-org-id.js"
-import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials.js"
+import {
+	resolveDoconchainApiCredentialsForEmail,
+	resolveDoconchainApiCredentialsForSubOrganization,
+} from "./lib/resolve-doconchain-api-credentials.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -1496,7 +1499,7 @@ export class DoconchainAdapterService {
 		role: string
 		organizationId: string
 	}): Promise<void> {
-		await this.withParentOrgAuthRetry(async token => {
+		await this.withSubOrgAuthRetry(liveUuid, numericOrgId, async token => {
 			await this.autoJoinMemberInOrganization({
 				token,
 				email: args.email.trim(),
@@ -1562,7 +1565,7 @@ export class DoconchainAdapterService {
 			return false
 		}
 
-		await this.withParentOrgAuthRetry(async token => {
+		await this.withSubOrgAuthRetry(liveUuid, numericOrgId, async token => {
 			let directAddErr: unknown
 			try {
 				await this.addMemberToDoconchainSubOrganizationWithToken(token, {
@@ -5713,6 +5716,59 @@ export class DoconchainAdapterService {
 			await this.clearTokenCacheForEmail(orgEmail)
 			return operation(await this.getParentOrgAccessToken())
 		}
+	}
+
+	private async withSubOrgAuthRetry<T>(
+		subOrganizationUuid: string,
+		doconchainOrganizationId: string,
+		operation: (token: string) => Promise<T>
+	): Promise<T> {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		if (!orgEmail) {
+			throw new Error("DocOnChain org email is not configured (DOCONCHAIN_ORG_EMAIL).")
+		}
+		try {
+			return await operation(
+				await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId)
+			)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
+			this.log.warn("DC sub-org API returned 401; clearing org token cache and retrying once")
+			await this.clearTokenCacheForEmail(orgEmail)
+			return operation(await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId))
+		}
+	}
+
+	private async getSubOrgAccessToken(
+		subOrganizationUuid: string,
+		doconchainOrganizationId: string
+	): Promise<string> {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		if (!orgEmail) {
+			throw new Error("DocOnChain org email is not configured (DOCONCHAIN_ORG_EMAIL).")
+		}
+		const credentials = await resolveDoconchainApiCredentialsForSubOrganization(
+			subOrganizationUuid,
+			doconchainOrganizationId
+		)
+		if (!credentials?.clientKey || !credentials.clientSecret) {
+			throw new Error(
+				`No stored DocOnChain client credentials for sub-organization ${subOrganizationUuid}`
+			)
+		}
+		const minted = await this.mintAndCacheTokenForEmail(
+			orgEmail,
+			baseUrl,
+			credentials.clientKey,
+			credentials.clientSecret
+		)
+		if ("token" in minted) return minted.token
+		throw new Error(`Could not obtain DocOnChain sub-org token. Last failure: ${minted.failure}`)
 	}
 
 	private async getParentOrgAccessToken(): Promise<string> {

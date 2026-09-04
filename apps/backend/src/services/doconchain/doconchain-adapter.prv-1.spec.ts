@@ -3,7 +3,10 @@ import { Logger } from "@nestjs/common"
 import { env } from "@/config/env.config"
 
 import { describeDoconchainUrlForLog, DoconchainAdapterService } from "./doconchain-adapter.service"
-import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials"
+import {
+	resolveDoconchainApiCredentialsForEmail,
+	resolveDoconchainApiCredentialsForSubOrganization,
+} from "./lib/resolve-doconchain-api-credentials"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -14,11 +17,12 @@ jest.mock("@/config/env.config", () => ({
 		NODE_ENV: "test",
 	},
 	doconchainDevMockOnFailure: () => false,
-	doconchainOrgEmailFallback: () => undefined,
+	doconchainOrgEmailFallback: () => "org@example.com",
 }))
 
 jest.mock("./lib/resolve-doconchain-api-credentials", () => ({
 	resolveDoconchainApiCredentialsForEmail: jest.fn(),
+	resolveDoconchainApiCredentialsForSubOrganization: jest.fn(),
 }))
 
 const mutableEnv = env as {
@@ -29,6 +33,7 @@ const mutableEnv = env as {
 	NODE_ENV: string
 }
 const resolveCredentialsMock = resolveDoconchainApiCredentialsForEmail as jest.Mock
+const resolveSubOrgCredentialsMock = resolveDoconchainApiCredentialsForSubOrganization as jest.Mock
 
 function logSensitiveEnabled(service = new DoconchainAdapterService()): boolean {
 	return service.isSensitiveLoggingEnabled()
@@ -198,9 +203,13 @@ describe("DoconchainAdapterService sub-org member join", () => {
 		} as never)
 		jest.spyOn(service, "fetchSubOrganizationMembers").mockResolvedValue([])
 		jest
-			.spyOn(service as never, "withParentOrgAuthRetry" as never)
-			.mockImplementation(async (operation: (token: string) => Promise<unknown>) =>
-				operation("parent-token")
+			.spyOn(service as never, "withSubOrgAuthRetry" as never)
+			.mockImplementation(async (
+				_subOrganizationUuid: string,
+				_doconchainOrganizationId: string,
+				operation: (token: string) => Promise<unknown>
+			) =>
+				operation("target-sub-org-token")
 			)
 		jest
 			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
@@ -222,5 +231,53 @@ describe("DoconchainAdapterService sub-org member join", () => {
 		).rejects.toThrow("DC add sub-org member failed (400): invalid payload")
 
 		expect(autoJoin).not.toHaveBeenCalled()
+	})
+
+	it("mints the join token from the target sub-org credentials", async () => {
+		const service = new DoconchainAdapterService()
+		jest.spyOn(service as never, "resolveLiveSubOrganization" as never).mockResolvedValue({
+			id: "173",
+			uuid: "sub-org-uuid",
+			name: "Testing 1",
+			type: "Department",
+		} as never)
+		jest.spyOn(service, "fetchSubOrganizationMembers").mockResolvedValue([])
+		resolveSubOrgCredentialsMock.mockResolvedValue({
+			source: "sub-org",
+			clientKey: "target-sub-org-key",
+			clientSecret: "target-sub-org-secret",
+			subOrganizationUuid: "sub-org-uuid",
+		})
+		const mint = jest
+			.spyOn(service as never, "mintAndCacheTokenForEmail" as never)
+			.mockResolvedValue({ token: "target-sub-org-token" } as never)
+		const add = jest
+			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
+			.mockResolvedValue({ added: true, alreadyExists: false } as never)
+
+		await service.joinMemberToDoconchainSubOrganization({
+			email: "enp@example.com",
+			firstName: "ENP",
+			lastName: "User",
+			role: "Member",
+			doconchainOrganizationId: "173",
+			subOrganizationUuid: "sub-org-uuid",
+		})
+
+		expect(resolveSubOrgCredentialsMock).toHaveBeenCalledWith("sub-org-uuid", "173")
+		expect(mint).toHaveBeenCalledWith(
+			"org@example.com",
+			"https://sb-api2.doconchain.com",
+			"target-sub-org-key",
+			"target-sub-org-secret"
+		)
+		expect(add).toHaveBeenCalledWith(
+			"target-sub-org-token",
+			expect.objectContaining({
+				email: "enp@example.com",
+				numericOrganizationId: "173",
+				subOrganizationUuid: "sub-org-uuid",
+			})
+		)
 	})
 })
