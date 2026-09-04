@@ -10,11 +10,11 @@ import { UploadDocumentDialog } from "@/features/document-review/components/uplo
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
-	type EnpClientInviteTarget,
 	writeEnpClientInviteTarget,
+	type EnpClientInviteTarget,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
-import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
 export function BookNotarizationPageActions() {
 	const router = useRouter()
@@ -74,9 +74,7 @@ export function BookNotarizationPageActions() {
 				open={open}
 				onOpenChange={handleOpenChange}
 				lockedEnp={
-					lockedEnp
-						? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName }
-						: null
+					lockedEnp ? { id: lockedEnp.enpId, displayName: lockedEnp.enpDisplayName } : null
 				}
 			/>
 		</span>

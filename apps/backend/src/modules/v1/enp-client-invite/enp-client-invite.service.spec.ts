@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
 
+import { db } from "@/common/database/database.client"
 import { newFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -23,8 +24,6 @@ jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 jest.mock("@/modules/v1/firm-client-invite/lib/invite-token", () => ({
 	newFirmClientInviteToken: jest.fn(),
 }))
-
-import { db } from "@/common/database/database.client"
 
 const firmSubOrgIdForEnpUserMock = firmSubOrgIdForEnpUser as jest.MockedFunction<
 	typeof firmSubOrgIdForEnpUser

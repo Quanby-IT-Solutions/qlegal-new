@@ -57,6 +57,7 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { EnpClientInviteSidebarQr } from "@/features/enp-client-invite/components/enp-client-invite-sidebar-qr"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -64,7 +65,6 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
-import { EnpClientInviteSidebarQr } from "@/features/enp-client-invite/components/enp-client-invite-sidebar-qr"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"

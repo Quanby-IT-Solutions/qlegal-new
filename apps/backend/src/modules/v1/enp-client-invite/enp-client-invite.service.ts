@@ -9,10 +9,10 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { newFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 function formatEnpDisplayName(row: {
 	prefix: string | null
@@ -58,9 +58,7 @@ export class EnpClientInviteService {
 			throw new ForbiddenException("ENP profile not found")
 		}
 		if (enp.certificateStatus !== "certified") {
-			throw new BadRequestException(
-				"Complete certification before sharing a client upload QR code"
-			)
+			throw new BadRequestException("Complete certification before sharing a client upload QR code")
 		}
 
 		const enpDisplayName = formatEnpDisplayName(enp)
