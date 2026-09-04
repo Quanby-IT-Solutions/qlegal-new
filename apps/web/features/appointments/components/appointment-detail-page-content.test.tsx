@@ -50,6 +50,10 @@ const appointmentFixture: Appointment = {
 }
 
 let appointmentData = appointmentFixture
+let profileData = {
+	id: "client_123",
+	identityStatus: "verified",
+}
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({
@@ -62,7 +66,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
-		data: { identityStatus: "verified" },
+		data: profileData,
 	}),
 }))
 
@@ -82,6 +86,10 @@ vi.mock("./booking-quote-review-dialog", () => ({
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
 		appointmentData = appointmentFixture
+		profileData = {
+			id: "client_123",
+			identityStatus: "verified",
+		}
 	})
 
 	it("renders a focused appointment page with the current quote action", async () => {
@@ -112,6 +120,30 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("Waiting for ENP to start")).toBeVisible()
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+	})
+
+	it("shows start meeting for the ENP on a paid confirmed appointment", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting only after the session starts", () => {

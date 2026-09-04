@@ -194,11 +194,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	}
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
+	const showStartAction =
+		usesMeetingLobby && appointment.status === "confirmed" && isEnpForAppointment && kycVerified
 	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
-	const showWaitingForEnp = usesMeetingLobby && appointment.status === "confirmed" && kycVerified
+	const showWaitingForEnp =
+		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const showAppointmentListLink =
+		appointment.status !== "confirmed" && appointment.status !== "in_session"
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
@@ -214,12 +220,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
-					<Link
-						href={"/appointments" as Route}
-						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
-					>
-						Back to appointment list
-					</Link>
+					{showAppointmentListLink ? (
+						<Link
+							href={"/appointments" as Route}
+							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
+						>
+							Back to appointment list
+						</Link>
+					) : null}
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold">{appointment.title}</h1>
@@ -245,6 +253,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<Button type="button" onClick={() => setQuoteReviewOpen(true)}>
 							Review quote
 						</Button>
+					) : null}
+					{showStartAction ? (
+						<Link
+							href={`/appointments/${appointment.id}/lobby` as Route}
+							className={buttonVariants()}
+						>
+							Start meeting
+						</Link>
 					) : null}
 					{showJoinAction ? (
 						<Link
