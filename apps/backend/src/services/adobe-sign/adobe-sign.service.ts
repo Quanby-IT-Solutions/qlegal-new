@@ -25,6 +25,25 @@ function formatAdobeSignApiError(status: number, body: unknown, fallback: string
 }
 
 /**
+ * Adobe dev support's suggested fix for the internal (licensed) signer being
+ * stopped at Adobe's own login screen instead of signing straight through the
+ * token-bearing URL: `nochrome` strips Adobe's page chrome for a clean embed,
+ * `autologin` is meant to authenticate off the URL's own token instead of
+ * prompting a separate Adobe login. Exact semantics unconfirmed by us —
+ * relaying Adobe's naming as given; adjust if their behavior differs.
+ */
+function appendSigningUrlParams(rawUrl: string): string {
+	try {
+		const url = new URL(rawUrl)
+		url.searchParams.set("nochrome", "true")
+		url.searchParams.set("autologin", "true")
+		return url.toString()
+	} catch {
+		return rawUrl
+	}
+}
+
+/**
  * Adobe Acrobat Sign REST v6 wrapper, mirroring DocusignEsignService's public
  * surface so callers can branch on provider without caring about the vendor
  * shape (same pattern as DoconchainAdapterService / DocusignEsignService).
@@ -53,7 +72,7 @@ export class AdobeSignService {
 		const url = `${this.auth.baseUrl}/api/rest/v6${path}`
 		const res = await fetch(url, {
 			...init,
-			headers: this.auth.authHeaders(init.headers),
+			headers: await this.auth.authHeaders(init.headers),
 		})
 		return res
 	}
@@ -301,7 +320,7 @@ export class AdobeSignService {
 						`No Adobe Sign signing URL found for ${args.signerEmail}. Re-plot and confirm all parties are on the agreement.`
 					)
 				}
-				return { url: match.esignUrl }
+				return { url: appendSigningUrlParams(match.esignUrl) }
 			} catch (e) {
 				lastError = e
 				const msg = e instanceof Error ? e.message : String(e)

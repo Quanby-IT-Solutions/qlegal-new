@@ -289,15 +289,30 @@ export const env = createEnv({
 
 		/**
 		 * Adobe Acrobat Sign — Integration Key auth (static bearer token, Enterprise-tier
-		 * accounts only). Required when DOCUMENT_SIGNING_PROVIDER=adobe_sign.
+		 * accounts only). Legacy fallback: used only when the OAuth vars below are not
+		 * fully configured (no refresh token yet). Adobe recommends OAuth over this.
 		 */
 		ADOBE_SIGN_INTEGRATION_KEY: z.string().optional(),
 		/**
 		 * Account's API shard, e.g. https://api.sg1.adobesign.com — not fixed, discovered per
 		 * account via `GET /api/rest/v6/baseUris` with the integration key as Bearer token.
+		 * Also used to derive the OAuth token/authorize hosts (api.<shard> / secure.<shard>).
 		 */
 		ADOBE_SIGN_API_BASE_URL: z.string().url().optional(),
 		ADOBE_SIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
+		/**
+		 * Adobe Acrobat Sign — OAuth app credentials (preferred over the Integration Key
+		 * above). From the OAuth API application registered in Adobe Sign account settings.
+		 */
+		ADOBE_SIGN_OAUTH_CLIENT_ID: z.string().optional(),
+		ADOBE_SIGN_OAUTH_CLIENT_SECRET: z.string().optional(),
+		/**
+		 * Minted once via GET /api/v1/adobe-sign/oauth/authorize -> consent -> callback.
+		 * Long-lived; Adobe may rotate it on refresh (logged when that happens — update
+		 * this var and restart if so). Auth falls back to the Integration Key above until
+		 * this is set.
+		 */
+		ADOBE_SIGN_OAUTH_REFRESH_TOKEN: z.string().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),
@@ -704,9 +719,24 @@ export function usesDocusignForLiveSigning(signingMode: string | null | undefine
 }
 
 export function adobeSignConfigured(): boolean {
-	const integrationKey = env.ADOBE_SIGN_INTEGRATION_KEY?.trim()
 	const baseUrl = env.ADOBE_SIGN_API_BASE_URL?.trim()
-	return Boolean(integrationKey && baseUrl)
+	if (!baseUrl) return false
+	const oauthReady = Boolean(
+		env.ADOBE_SIGN_OAUTH_CLIENT_ID?.trim() &&
+			env.ADOBE_SIGN_OAUTH_CLIENT_SECRET?.trim() &&
+			env.ADOBE_SIGN_OAUTH_REFRESH_TOKEN?.trim()
+	)
+	const integrationKeyReady = Boolean(env.ADOBE_SIGN_INTEGRATION_KEY?.trim())
+	return oauthReady || integrationKeyReady
+}
+
+/** OAuth app registered but not yet carrying a refresh token — /oauth/authorize can mint one. */
+export function adobeSignOAuthAppConfigured(): boolean {
+	return Boolean(
+		env.ADOBE_SIGN_OAUTH_CLIENT_ID?.trim() &&
+			env.ADOBE_SIGN_OAUTH_CLIENT_SECRET?.trim() &&
+			env.ADOBE_SIGN_API_BASE_URL?.trim()
+	)
 }
 
 /** Browser return URL after Adobe Sign embedded authoring/signing views. */
