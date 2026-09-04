@@ -3034,14 +3034,32 @@ export class AdminService {
 		}
 
 		const [existingUser] = await db
-			.select({ id: users.id })
+			.select({ id: users.id, platformRole: users.platformRole, deletedAt: users.deletedAt })
 			.from(users)
 			.where(sql`lower(${users.email}) = ${adminEmail}`)
 			.limit(1)
-		if (existingUser) {
+		if (existingUser && existingUser.platformRole !== "sub_org_admin") {
 			throw new BadRequestException(
 				"A user with this email already exists. Choose a unique work email for the sub-org admin."
 			)
+		}
+		if (existingUser) {
+			const [activeOwnedFirm] = await db
+				.select({ id: subOrgs.id })
+				.from(subOrgs)
+				.where(
+					and(
+						eq(subOrgs.ownerId, existingUser.id),
+						eq(subOrgs.kind, "firm"),
+						isNull(subOrgs.deletedAt)
+					)
+				)
+				.limit(1)
+			if (activeOwnedFirm) {
+				throw new BadRequestException(
+					"A user with this email already exists. Choose a unique work email for the sub-org admin."
+				)
+			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
 			throw new BadRequestException(
@@ -3087,22 +3105,35 @@ export class AdminService {
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
-		const adminUserId = randomUUID()
+		const adminUserId = existingUser?.id ?? randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
 		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
 		const doconchainOrganizationId =
 			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
 
 		const provisioned = await db.transaction(async tx => {
-			await tx.insert(users).values({
-				id: adminUserId,
-				name: adminName,
-				email: adminEmail,
-				emailVerified: true,
-				platformRole: "sub_org_admin",
-				createdAt: now,
-				updatedAt: now,
-			})
+			if (existingUser) {
+				await tx
+					.update(users)
+					.set({
+						name: adminName,
+						emailVerified: true,
+						platformRole: "sub_org_admin",
+						deletedAt: null,
+						updatedAt: now,
+					})
+					.where(eq(users.id, adminUserId))
+			} else {
+				await tx.insert(users).values({
+					id: adminUserId,
+					name: adminName,
+					email: adminEmail,
+					emailVerified: true,
+					platformRole: "sub_org_admin",
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
 
 			const [firm] = await tx
 				.insert(subOrgs)
@@ -3154,15 +3185,35 @@ export class AdminService {
 				})
 			}
 
-			await tx.insert(subOrgAdminInvites).values({
-				userId: adminUserId,
-				subOrgId: firm.id,
-				email: adminEmail,
-				tokenHash,
-				expiresAt,
-				createdAt: now,
-				updatedAt: now,
-			})
+			const [existingAdminInvite] = await tx
+				.select()
+				.from(subOrgAdminInvites)
+				.where(eq(subOrgAdminInvites.userId, adminUserId))
+				.limit(1)
+
+			if (existingAdminInvite) {
+				await tx
+					.update(subOrgAdminInvites)
+					.set({
+						subOrgId: firm.id,
+						email: adminEmail,
+						tokenHash,
+						expiresAt,
+						acceptedAt: null,
+						updatedAt: now,
+					})
+					.where(eq(subOrgAdminInvites.id, existingAdminInvite.id))
+			} else {
+				await tx.insert(subOrgAdminInvites).values({
+					userId: adminUserId,
+					subOrgId: firm.id,
+					email: adminEmail,
+					tokenHash,
+					expiresAt,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
 
 			return { qlegalSubOrgId: firm.id }
 		})
@@ -3478,7 +3529,11 @@ export class AdminService {
 
 	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {
 		const uuid = subOrganizationUuid.trim()
+		const qlegalSubOrgId = await this.returnDoconchainSubOrgMembersToParent(uuid)
 		const result = await this.dc.deleteSubOrganization(uuid)
+		if (qlegalSubOrgId) {
+			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId)
+		}
 		await db
 			.delete(doconchainSubOrgCredentials)
 			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
@@ -3493,6 +3548,78 @@ export class AdminService {
 			{ uuid, message: result.message }
 		)
 		return { ok: true as const, message: result.message }
+	}
+
+	private async qlegalSubOrgIdForDoconchainUuid(subOrganizationUuid: string): Promise<string | null> {
+		const [invite] = await db
+			.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+			.from(doconchainSubOrgInvites)
+			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid.trim()))
+			.limit(1)
+		return invite?.qlegalSubOrgId ?? null
+	}
+
+	private async returnDoconchainSubOrgMembersToParent(
+		subOrganizationUuid: string
+	): Promise<string | null> {
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId) {
+			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+		}
+		const uuid = subOrganizationUuid.trim()
+		const members = await this.dc.fetchSubOrganizationMembers(uuid)
+		const qlegalSubOrgId = await this.qlegalSubOrgIdForDoconchainUuid(uuid)
+		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
+
+		for (const member of members) {
+			const role = (member.role ?? "").trim().toLowerCase()
+			const email = member.email.trim().toLowerCase()
+			if (role === "owner") continue
+			if (parentOrgEmail && email === parentOrgEmail) continue
+			if (!member.id) {
+				throw new Error(
+					`Cannot remove DocOnChain sub-org member ${email || member.name}: missing member id`
+				)
+			}
+			await this.dc.moveOrganizationMember({
+				memberId: member.id,
+				organizationId: parentOrganizationId,
+				role: "Member",
+			})
+			if (qlegalSubOrgId && email) {
+				await this.doconchainInvites.detachExistingEnpByEmail(email, qlegalSubOrgId)
+			}
+		}
+		return qlegalSubOrgId
+	}
+
+	private async retireQlegalSubOrgAccounts(qlegalSubOrgId: string): Promise<void> {
+		const [firm] = await db
+			.select({ ownerId: subOrgs.ownerId })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, qlegalSubOrgId))
+			.limit(1)
+		const secretaryRows = await db
+			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
+			.from(secretarySubOrgMemberships)
+			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
+			.where(
+				and(
+					eq(secretarySubOrgMemberships.subOrgId, qlegalSubOrgId),
+					eq(users.platformRole, "secretary")
+				)
+			)
+		const userIds = new Set<string>()
+		if (firm?.ownerId) userIds.add(firm.ownerId)
+		for (const row of secretaryRows) userIds.add(row.secretaryUserId)
+		for (const userId of userIds) {
+			await softDeleteUserById(userId)
+		}
+		const now = new Date()
+		await db
+			.update(subOrgs)
+			.set({ deletedAt: now, updatedAt: now })
+			.where(eq(subOrgs.id, qlegalSubOrgId))
 	}
 
 	async listDoconchainSubOrgMembers(

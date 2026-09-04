@@ -103,6 +103,12 @@ export function ClientAppointmentCard({
 
 	const actionControls = (
 		<>
+			<Link
+				href={`/appointments/${a.id}` as Route}
+				className={cn(buttonVariants({ size: joinButtonSize, variant: "outline" }), "inline-flex")}
+			>
+				View details
+			</Link>
 			{a.status === "quote_sent" ? (
 				<Button type="button" size={joinButtonSize} onClick={() => setQuoteReviewOpen(true)}>
 					Review quote

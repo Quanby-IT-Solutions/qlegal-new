@@ -103,6 +103,7 @@ export async function resolveDoconchainApiCredentialsForEmail(
 			.limit(1)
 
 		const clientKey = row?.clientKey?.trim()
+		if (!row) return parent
 		const clientSecret = row
 			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
 			: null
@@ -123,4 +124,55 @@ export async function resolveDoconchainApiCredentialsForEmail(
 	}
 
 	return parent
+}
+
+export async function resolveDoconchainApiCredentialsForSubOrganization(
+	subOrganizationUuid: string,
+	doconchainOrganizationId?: string | null
+): Promise<DoconchainApiCredentials | null> {
+	const uuid = subOrganizationUuid.trim()
+	const orgId = doconchainOrganizationId?.trim() ?? ""
+	if (!uuid && !orgId) return null
+
+	try {
+		const { db } = await import("@/common/database/database.client")
+		const where =
+			uuid && orgId
+				? or(
+						eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid),
+						eq(doconchainSubOrgCredentials.doconchainOrganizationId, orgId)
+					)
+				: uuid
+					? eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid)
+					: eq(doconchainSubOrgCredentials.doconchainOrganizationId, orgId)
+		const [row] = await db
+			.select({
+				clientKey: doconchainSubOrgCredentials.clientKey,
+				clientSecretEncrypted: doconchainSubOrgCredentials.clientSecretEncrypted,
+				subOrganizationUuid: doconchainSubOrgCredentials.subOrganizationUuid,
+			})
+			.from(doconchainSubOrgCredentials)
+			.where(where)
+			.limit(1)
+
+		const clientKey = row?.clientKey?.trim()
+		if (!row) return null
+		const clientSecret = row
+			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
+			: null
+		if (!clientKey || !clientSecret) return null
+		return {
+			source: "sub-org",
+			clientKey,
+			clientSecret,
+			subOrganizationUuid: row.subOrganizationUuid,
+		}
+	} catch (err) {
+		log.warn(
+			`DocOnChain sub-org credential lookup failed for ${uuid || orgId}: ${
+				err instanceof Error ? err.message : String(err)
+			}`
+		)
+		return null
+	}
 }

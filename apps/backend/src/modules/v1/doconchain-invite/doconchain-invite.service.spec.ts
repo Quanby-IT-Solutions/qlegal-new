@@ -1,4 +1,5 @@
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import {
 	CLIENT_ACCOUNT_ORG_INVITE_MESSAGE,
@@ -22,7 +23,9 @@ jest.mock("@/common/database/database.client", () => ({
 
 const dbMock = db as unknown as {
 	select: jest.Mock
+	insert: jest.Mock
 }
+const envMock = env as Record<string, string | undefined>
 
 function chain(rows: unknown[]) {
 	const api: Record<string, unknown> = {}
@@ -72,5 +75,64 @@ describe("DoconchainInviteService.assertEmailEligibleForEnpOrgInvite", () => {
 		).rejects.toMatchObject({
 			message: CLIENT_ACCOUNT_ORG_INVITE_MESSAGE,
 		})
+	})
+})
+
+describe("DoconchainInviteService.submit", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		envMock.DOCONCHAIN_ORGANIZATION_ID = "parent-org-1"
+		envMock.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE = "Admin"
+	})
+
+	afterEach(() => {
+		delete envMock.DOCONCHAIN_ORGANIZATION_ID
+		delete envMock.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE
+	})
+
+	it("adds the ENP directly to the DocOnChain sub-org without parent auto-join", async () => {
+		const callOrder: string[] = []
+		const dc = {
+			autoJoinMemberToOrganization: jest.fn().mockImplementation(async () => {
+				callOrder.push("auto-join")
+			}),
+			joinMemberToDoconchainSubOrganization: jest.fn().mockImplementation(async () => {
+				callOrder.push("sub-org-join")
+			}),
+		}
+		const service = new DoconchainInviteService(dc as never)
+		jest.spyOn(service as never, "findActiveInvite").mockResolvedValue({
+			id: "invite-1",
+			token: "invite-token",
+			doconchainOrganizationId: "170",
+			subOrganizationUuid: "sub-org-uuid-1",
+			name: "Testing 1",
+			qlegalSubOrgId: null,
+		})
+		jest.spyOn(service as never, "ensureInviteHasQlegalSubOrg").mockImplementation(async row => row)
+		jest.spyOn(service, "assertEmailEligibleForEnpOrgInvite").mockResolvedValue(undefined)
+		dbMock.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockResolvedValue(undefined),
+			}),
+		})
+
+		await service.submit({
+			token: "invite-token",
+			firstName: "Gener",
+			lastName: "Delute",
+			email: "GenerVencentDelute@gmail.com",
+		})
+
+		expect(dc.autoJoinMemberToOrganization).not.toHaveBeenCalled()
+		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith({
+			email: "genervencentdelute@gmail.com",
+			firstName: "Gener",
+			lastName: "Delute",
+			role: "Admin",
+			doconchainOrganizationId: "170",
+			subOrganizationUuid: "sub-org-uuid-1",
+		})
+		expect(callOrder).toEqual(["sub-org-join"])
 	})
 })
