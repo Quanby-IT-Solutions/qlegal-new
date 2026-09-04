@@ -116,6 +116,51 @@ export class AdobeSignOAuthController {
 	}
 
 	/**
+	 * One-off diagnostic: does `user_write:account` (OAuth) succeed at
+	 * POST /users where the static Integration Key returned
+	 * 403 PERMISSION_DENIED? Creates a REAL user in the live Adobe Sign
+	 * account if it works — only call this with an email you control and
+	 * intend to keep (Adobe likely emails an activation link to it).
+	 * Remove this route once the answer is confirmed either way.
+	 */
+	@Get("test-create-user")
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async testCreateUser(
+		@Query("email") email: string | undefined,
+		@Query("firstName") firstName: string | undefined,
+		@Query("lastName") lastName: string | undefined,
+		@Res() res: Response
+	) {
+		if (!email?.trim()) {
+			res.status(400).json({ error: "Pass ?email=you@example.com (add &firstName=&lastName= optionally)." })
+			return
+		}
+		try {
+			const headers = await this.auth.authHeaders({ "Content-Type": "application/json" })
+			const createRes = await fetch(`${this.auth.baseUrl}/api/rest/v6/users`, {
+				method: "POST",
+				headers,
+				body: JSON.stringify({
+					email: email.trim(),
+					firstName: firstName?.trim() || "Test",
+					lastName: lastName?.trim() || "ENP",
+				}),
+			})
+			const body = await createRes.json().catch(() => null)
+			res.status(createRes.ok ? 200 : createRes.status).json({
+				usingOAuth: this.auth.isUsingOAuth(),
+				ok: createRes.ok,
+				status: createRes.status,
+				body,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			res.status(502).json({ usingOAuth: this.auth.isUsingOAuth(), ok: false, error: msg.slice(0, 500) })
+		}
+	}
+
+	/**
 	 * Exercises the full auth chain for real — refreshes an OAuth access token
 	 * (or falls back to the Integration Key) and makes one live, read-only
 	 * Adobe call (GET /users) — so "is this actually working" has a real
