@@ -88,10 +88,10 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 							Sign in to your{" "}
 							<Link
 								href={AUTH_HOME_HREF}
-								aria-label="Go to Quanby Legal home"
+								aria-label="Go to QLegal home"
 								className="text-primary font-medium hover:underline"
 							>
-								Quanby Legal
+								QLegal
 							</Link>{" "}
 							account.
 						</>
