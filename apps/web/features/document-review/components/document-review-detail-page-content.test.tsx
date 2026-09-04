@@ -62,6 +62,7 @@ const requestFixture: DocumentReviewRequest = {
 }
 
 let requestData = requestFixture
+let profileData: unknown = { role: "user" }
 const refetchMock = vi.fn()
 const socketHandlers = new Map<string, (payload: never) => void>()
 
@@ -84,7 +85,7 @@ vi.mock("@/services/ws/ws-client", () => ({
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { role: "user" } }),
+	useAuthProfileMeQuery: () => ({ data: profileData }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -104,6 +105,7 @@ vi.mock("./send-review-quote-dialog", () => ({
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		requestData = requestFixture
+		profileData = { role: "user" }
 		refetchMock.mockReset()
 		socketHandlers.clear()
 	})
@@ -117,7 +119,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
 	})
 
-	it("uses an appointment-details handoff after payment instead of an open-session action", () => {
+	it("shows waiting for ENP after payment instead of an appointment handoff", () => {
 		requestData = {
 			...requestFixture,
 			status: "approved",
@@ -127,11 +129,28 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("link", { name: "View appointment" })).toHaveAttribute(
-			"href",
-			"/appointments/apt_123"
-		)
+		expect(screen.getByText("Waiting for ENP to start")).toBeVisible()
+		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
+	})
+
+	it("shows start meeting for the assigned ENP after payment", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 	})
 
 	it("refetches the focused upload when its websocket update arrives", () => {

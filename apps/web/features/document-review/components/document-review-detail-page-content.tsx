@@ -98,12 +98,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
-	const appointmentHref =
+	const approvedMeetingHref =
 		request.status === "approved" &&
 		request.approvedPath === "meeting" &&
 		request.approvedAppointmentId
 			? (`/appointments/${request.approvedAppointmentId}` as Route)
 			: null
+	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
+	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp)
+	const showWaitingForEnp = Boolean(approvedMeetingHref && !isAssignedEnp)
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -203,10 +206,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Send quote
 						</Button>
 					) : null}
-					{appointmentHref ? (
-						<Link href={appointmentHref} className={buttonVariants()}>
-							View appointment
+					{showStartMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Start meeting
 						</Link>
+					) : null}
+					{showWaitingForEnp ? (
+						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
 					) : null}
 					{canOpenIen ? (
 						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
