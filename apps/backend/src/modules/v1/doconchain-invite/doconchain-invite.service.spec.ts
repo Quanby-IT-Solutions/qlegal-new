@@ -90,7 +90,7 @@ describe("DoconchainInviteService.submit", () => {
 		delete envMock.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE
 	})
 
-	it("auto-joins the ENP to the parent organization before adding them to the sub-org", async () => {
+	it("adds the ENP directly to the DocOnChain sub-org without parent auto-join", async () => {
 		const callOrder: string[] = []
 		const dc = {
 			autoJoinMemberToOrganization: jest.fn().mockImplementation(async () => {
@@ -124,13 +124,7 @@ describe("DoconchainInviteService.submit", () => {
 			email: "GenerVencentDelute@gmail.com",
 		})
 
-		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledWith({
-			email: "genervencentdelute@gmail.com",
-			firstName: "Gener",
-			lastName: "Delute",
-			role: "Admin",
-			organizationId: "parent-org-1",
-		})
+		expect(dc.autoJoinMemberToOrganization).not.toHaveBeenCalled()
 		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith({
 			email: "genervencentdelute@gmail.com",
 			firstName: "Gener",
@@ -139,6 +133,6 @@ describe("DoconchainInviteService.submit", () => {
 			doconchainOrganizationId: "170",
 			subOrganizationUuid: "sub-org-uuid-1",
 		})
-		expect(callOrder).toEqual(["auto-join", "sub-org-join"])
+		expect(callOrder).toEqual(["sub-org-join"])
 	})
 })
