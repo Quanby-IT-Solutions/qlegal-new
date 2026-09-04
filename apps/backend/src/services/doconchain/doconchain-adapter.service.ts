@@ -675,8 +675,9 @@ export class DoconchainAdapterService {
 	 * runs anyway. A static token must belong to the **same DC user** as the vault/project owner or `GET /vault/items/...`
 	 * returns **401** (`E_UNAUTHORIZED_ACCESS`).
 	 *
-	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email` (ENP then optional org
-	 * fallback from {@link doconchainOrgEmailFallback} — org fallback is skipped for sub-org credentials).
+	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email`.
+	 * Org fallback is skipped for sub-org credentials so sub-org plotting uses the linked
+	 * sub-org client key/secret and the ENP email only.
 	 */
 	async getAccessToken(
 		enpEmail: string,
@@ -739,30 +740,6 @@ export class DoconchainAdapterService {
 			// Same DocOnChain outage — do not cascade org-email fallback into another 504 wait.
 			if (isDoconchainTokenUpstreamOutage(0, minted.failure) || /\b5\d\d\b/.test(minted.failure)) {
 				break
-			}
-		}
-
-		if (useSubOrgCredentials && !options?.forceParentCredentials) {
-			const parentCredentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
-				forceParent: true,
-			})
-			if (parentCredentials?.clientKey && parentCredentials.clientSecret) {
-				const parentMinted = await this.mintAndCacheTokenForEmail(
-					emailPrimary,
-					baseUrl,
-					parentCredentials.clientKey,
-					parentCredentials.clientSecret
-				)
-				if ("token" in parentMinted) {
-					this.log.warn(
-						`DocOnChain sub-org token generation failed for ${emailPrimary}; using parent credentials for the same ENP email. ${lastTokenFailure ? `Last sub-org failure: ${lastTokenFailure}` : ""}`
-					)
-					return parentMinted.token
-				}
-				lastTokenFailure = parentMinted.failure
-				this.log.warn(
-					`DC parent-credential token fallback failed for ${emailPrimary}: ${parentMinted.failure.replace(/^[^:]+:\s*/, "")}`
-				)
 			}
 		}
 

@@ -130,7 +130,7 @@ describe("describeDoconchainUrlForLog", () => {
 	})
 })
 
-describe("DoconchainAdapterService token credential fallback", () => {
+describe("DoconchainAdapterService token credential selection", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mutableEnv.DOCONCHAIN_API_URL = "https://sb-api2.doconchain.com"
@@ -155,14 +155,13 @@ describe("DoconchainAdapterService token credential fallback", () => {
 		)
 	})
 
-	it("tries parent credentials for the same ENP when sub-org credentials cannot mint a token", async () => {
+	it("does not retry sub-org ENP token minting with parent credentials", async () => {
 		const service = new DoconchainAdapterService()
 		const mint = jest
 			.spyOn(service as never, "mintAndCacheTokenForEmail" as never)
 			.mockResolvedValueOnce({
 				failure: 'enp@example.com: 400 {"message":"User not found."}',
 			} as never)
-			.mockResolvedValueOnce({ token: "parent-enp-token" } as never)
 
 		await expect(
 			service.getAccessToken("enp@example.com", {
@@ -170,27 +169,20 @@ describe("DoconchainAdapterService token credential fallback", () => {
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
-		).resolves.toBe("parent-enp-token")
+		).rejects.toThrow(
+			'Could not obtain DOCONCHAIN token for configured emails. Last failure: enp@example.com: 400 {"message":"User not found."}'
+		)
 
-		expect(resolveCredentialsMock).toHaveBeenNthCalledWith(1, "enp@example.com", {
+		expect(resolveCredentialsMock).toHaveBeenCalledTimes(1)
+		expect(resolveCredentialsMock).toHaveBeenCalledWith("enp@example.com", {
 			forceParent: undefined,
 		})
-		expect(resolveCredentialsMock).toHaveBeenNthCalledWith(2, "enp@example.com", {
-			forceParent: true,
-		})
-		expect(mint).toHaveBeenNthCalledWith(
-			1,
+		expect(mint).toHaveBeenCalledTimes(1)
+		expect(mint).toHaveBeenCalledWith(
 			"enp@example.com",
 			"https://sb-api2.doconchain.com",
 			"sub-org-key",
 			"sub-org-secret"
-		)
-		expect(mint).toHaveBeenNthCalledWith(
-			2,
-			"enp@example.com",
-			"https://sb-api2.doconchain.com",
-			"parent-key",
-			"parent-secret"
 		)
 	})
 })
