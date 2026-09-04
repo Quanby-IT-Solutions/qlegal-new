@@ -34,7 +34,8 @@ function formatDate(value: Date | string): string {
 export function ticketRowClass(ticket: Ticket, selectedTicketId: number | null) {
 	if (ticket.id === selectedTicketId) return "bg-muted"
 	if (ticket.isUnread) return "bg-sky-50/70 hover:bg-sky-50 dark:bg-sky-950/20"
-	if (ticket.status === "in_progress") return "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-950/20"
+	if (ticket.status === "in_progress")
+		return "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-950/20"
 	if (ticket.status === "resolved")
 		return "bg-emerald-50/70 hover:bg-emerald-50 dark:bg-emerald-950/20"
 	if (ticket.status === "closed") return "bg-muted/40 hover:bg-muted/60"

@@ -2,9 +2,9 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import {
-	PAYMENTS_MODULE_DISABLED_MESSAGE,
 	assertPaymentsModuleEnabled,
 	isPaymentsModuleEnabled,
+	PAYMENTS_MODULE_DISABLED_MESSAGE,
 } from "./payments-module"
 
 const mutableEnv = env as {

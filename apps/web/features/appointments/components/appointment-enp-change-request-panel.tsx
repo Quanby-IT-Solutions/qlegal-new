@@ -98,7 +98,7 @@ export function AppointmentEnpChangeRequestPanel({
 					</div>
 				</div>
 				{proposal.secretaryNote ? (
-					<p className="text-muted-foreground break-words text-xs leading-relaxed">
+					<p className="text-muted-foreground text-xs leading-relaxed break-words">
 						{proposal.secretaryNote}
 					</p>
 				) : null}

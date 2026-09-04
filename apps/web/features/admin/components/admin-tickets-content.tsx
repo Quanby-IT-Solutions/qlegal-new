@@ -73,8 +73,10 @@ function statusBadgeVariant(
 
 export function adminTicketRowClass(ticket: AdminTicket) {
 	if (ticket.isUnread) return "bg-sky-50/70 hover:bg-sky-50 dark:bg-sky-950/20"
-	if (ticket.status === "in_progress") return "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-950/20"
-	if (ticket.status === "resolved") return "bg-emerald-50/70 hover:bg-emerald-50 dark:bg-emerald-950/20"
+	if (ticket.status === "in_progress")
+		return "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-950/20"
+	if (ticket.status === "resolved")
+		return "bg-emerald-50/70 hover:bg-emerald-50 dark:bg-emerald-950/20"
 	if (ticket.status === "closed") return "bg-muted/40 hover:bg-muted/60"
 	return "hover:bg-muted/50"
 }
@@ -266,7 +268,9 @@ export function AdminTicketsContent() {
 												disabled={markViewed.isPending && viewingTicketId === ticket.id}
 												onClick={() => void onViewTicket(ticket)}
 											>
-												{markViewed.isPending && viewingTicketId === ticket.id ? "Viewing..." : "View"}
+												{markViewed.isPending && viewingTicketId === ticket.id
+													? "Viewing..."
+													: "View"}
 											</Button>
 										</TableCell>
 									</TableRow>

@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react"
 import { createElement, Fragment, type ReactNode } from "react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { SubmitTicketContent } from "@/features/tickets/components/submit-ticket-content"

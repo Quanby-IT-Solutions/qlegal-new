@@ -19,14 +19,13 @@ function prettyLabel(value: string): string {
 
 function isTicketStatus(value: unknown): value is TicketStatus {
 	return (
-		value === "received" ||
-		value === "in_progress" ||
-		value === "resolved" ||
-		value === "closed"
+		value === "received" || value === "in_progress" || value === "resolved" || value === "closed"
 	)
 }
 
-function readStatusPayload(payload: unknown): { from: TicketStatus | null; to: TicketStatus } | null {
+function readStatusPayload(
+	payload: unknown
+): { from: TicketStatus | null; to: TicketStatus } | null {
 	if (!payload || typeof payload !== "object") return null
 	const record = payload as Record<string, unknown>
 	if (!isTicketStatus(record.to)) return null
@@ -38,7 +37,10 @@ function readStatusPayload(payload: unknown): { from: TicketStatus | null; to: T
 
 @Injectable()
 export class TicketsService {
-	private buildTimeline(row: TicketRow, auditRows: TicketAuditEventRow[] = []): TicketTimelineItem[] {
+	private buildTimeline(
+		row: TicketRow,
+		auditRows: TicketAuditEventRow[] = []
+	): TicketTimelineItem[] {
 		const timeline: TicketTimelineItem[] = [
 			{
 				type: "submitted",
@@ -100,7 +102,9 @@ export class TicketsService {
 			})
 		}
 
-		return timeline.sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+		return timeline.sort(
+			(a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()
+		)
 	}
 
 	private async listTicketTimelineAudits(id: number) {
@@ -109,10 +113,7 @@ export class TicketsService {
 			.from(auditEvents)
 			.where(
 				and(
-					inArray(auditEvents.eventType, [
-						"admin_ticket_status_updated",
-						"admin_ticket_viewed",
-					]),
+					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
 					eq(auditEvents.targetTable, "tickets"),
 					eq(auditEvents.targetId, String(id))
 				)
