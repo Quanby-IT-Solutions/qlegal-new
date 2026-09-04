@@ -743,6 +743,26 @@ export class DoconchainAdapterService {
 		}
 
 		if (useSubOrgCredentials && !options?.forceParentCredentials) {
+			const orgEmail = doconchainOrgEmailFallback()?.trim()
+			if (orgEmail && orgEmail !== emailPrimary) {
+				const orgMinted = await this.mintAndCacheTokenForEmail(
+					orgEmail,
+					baseUrl,
+					clientKey,
+					clientSecret
+				)
+				if ("token" in orgMinted) {
+					this.log.warn(
+						`DocOnChain sub-org token generation failed for ${emailPrimary}; using sub-org credentials with configured org email ${orgEmail}. ${lastTokenFailure ? `Last ENP failure: ${lastTokenFailure}` : ""}`
+					)
+					return orgMinted.token
+				}
+				lastTokenFailure = orgMinted.failure
+				this.log.warn(
+					`DC sub-org org-email token fallback failed for ${orgEmail}: ${orgMinted.failure.replace(/^[^:]+:\s*/, "")}`
+				)
+			}
+
 			const parentCredentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
 				forceParent: true,
 			})
