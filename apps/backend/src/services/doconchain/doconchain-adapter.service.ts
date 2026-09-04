@@ -1581,18 +1581,56 @@ export class DoconchainAdapterService {
 				return
 			} catch (addErr) {
 				directAddErr = addErr
+				const fallbackAction = this.isDoconchainExistingOrganizationEmailError(addErr)
+					? "will try moving existing organization member"
+					: "skipping organization-member fallback"
 				this.log.warn(
-					`DC add sub-org member failed for ${email}; skipping organization-member fallback: ${
+					`DC add sub-org member failed for ${email}; ${fallbackAction}: ${
 						addErr instanceof Error ? addErr.message : String(addErr)
 					}`
 				)
 			}
 
+			if (this.isDoconchainExistingOrganizationEmailError(directAddErr)) {
+				const moved = await this.withParentOrgAuthRetry(parentToken =>
+					this.moveExistingOrganizationMemberToSubOrg(parentToken, email, numericOrgId, role)
+				)
+				if (moved) return
+			}
 			if (await inTargetOrg()) return
 			if (await waitUntilInTargetOrg()) return
 			if (directAddErr instanceof Error) throw directAddErr
 			throw new Error(`Failed to add ${email} to the sub-organization`)
 		})
+	}
+
+	private isDoconchainExistingOrganizationEmailError(err: unknown): boolean {
+		const message = err instanceof Error ? err.message : String(err)
+		return /email that already exist in another organization/i.test(message)
+	}
+
+	private async moveExistingOrganizationMemberToSubOrg(
+		token: string,
+		email: string,
+		organizationId: string,
+		role: string
+	): Promise<boolean> {
+		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
+		if (!row) {
+			this.log.warn(`DC duplicate email ${email} was not found in the parent organization roster`)
+			return false
+		}
+		const memberId = this.extractMoveMemberIdsFromRow(row)[0]
+		if (!memberId) {
+			this.log.warn(`DC duplicate email ${email} did not include a movable member id`)
+			return false
+		}
+		await this.moveOrganizationMemberWithToken(token, {
+			memberId,
+			organizationId,
+			role,
+		})
+		return true
 	}
 
 	private async collectMemberIdsForMove(
