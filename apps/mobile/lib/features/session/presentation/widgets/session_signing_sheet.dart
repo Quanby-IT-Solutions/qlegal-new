@@ -2,39 +2,57 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
-/// Signing, over the session (`WN-209`).
+/// Signing, over the session (`WN-209`, `WN-218`).
 ///
-/// **The signature is captured by DocOnChain and nowhere else.** Every endpoint the backend
-/// adapter calls was read before this was written: create a project, add a signer, get a
-/// sign link, fetch the signed PDF, fetch the signature image, verify. There is no endpoint
-/// that *accepts* a signature, so a "sign it for me" button is not a thing the provider
-/// offers — and it is not a thing worth building if it were. The provider's capture and its
-/// certificate of completion are the evidence that the act happened.
+/// **The signature is captured by the signing provider and nowhere else.** Every endpoint
+/// the backend adapter calls was read before this was written: create a document, add a
+/// party, open a signing view, fetch the signed PDF, fetch the signature image. There is
+/// no endpoint that *accepts* a signature, so a "sign it for me" button is not a thing the
+/// provider offers — and it is not a thing worth building if it were. The provider's
+/// capture and its certificate of completion are the evidence that the act happened.
 ///
-/// What the app can do is remove every step around it: one action, the acknowledgement, and
-/// the signing page inside a sheet over the live session. No browser, no app switching, and
-/// the call keeps running underneath — which matters, because navigating away used to end
-/// it (`WN-201`).
+/// What the app can do is remove every step around it: one action, and the signing page
+/// inside a sheet over the live session. No browser, no app switching, and the call keeps
+/// running underneath — which matters, because navigating away used to end it (`WN-201`).
+///
+/// **And it can watch how the page ends** (`WN-218`). This sheet used to load a URL into a
+/// controller with no navigation delegate at all, which meant the app never learned what
+/// happened inside it. DocuSign returns to the same address for every ending — a completed
+/// signature, a decline, an expired link — distinguished only by an `event` parameter. So
+/// the sheet closed on nothing, the server was never told a signature existed, and the next
+/// signer's link stayed refused while the notary waited.
 class SessionSigningSheet extends StatefulWidget {
   const SessionSigningSheet({
     super.key,
     required this.signUrl,
     required this.refusal,
     required this.onClose,
+    required this.onOutcome,
     this.isBusy = false,
   });
 
-  /// DocOnChain's page for **this** signer, once the server has opened it.
+  /// The provider's page for **this** signer, once the server has opened it.
   final String? signUrl;
 
   /// The server's own words for why it would not (`WN-211`). Empty means it refused
   /// without a sentence worth showing; null means it has not refused.
   final String? refusal;
 
+  /// Dismissed by the user, with no outcome observed.
+  ///
+  /// **Not the same as failing.** Providers other than DocuSign have no return URL to
+  /// intercept, so closing the sheet is the only signal there is; the caller reconciles
+  /// with the server rather than assuming either way.
   final VoidCallback onClose;
+
+  /// The page said how it ended.
+  final ValueChanged<SigningOutcome> onOutcome;
+
   final bool isBusy;
 
   @override
@@ -44,6 +62,14 @@ class SessionSigningSheet extends StatefulWidget {
 class _SessionSigningSheetState extends State<SessionSigningSheet> {
   WebViewController? _web;
   String? _loaded;
+
+  /// The page could not be loaded at all — no network, a dead link, a provider outage.
+  bool _loadFailed = false;
+
+  /// An outcome has been reported. Guards against reporting twice: the return URL can
+  /// arrive as a navigation request *and* as a URL change, and marking a signature twice
+  /// would be a second write against a completed act.
+  bool _reported = false;
 
   @override
   void didUpdateWidget(SessionSigningSheet old) {
@@ -67,10 +93,53 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     final String? url = widget.signUrl;
     if (url == null || url.isEmpty || url == _loaded) return;
     _loaded = url;
+    _loadFailed = false;
+    _reported = false;
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          // Both hooks, deliberately. `onNavigationRequest` catches the return before the
+          // page is fetched — the page belongs to the web app and has nothing to show a
+          // phone — while `onUrlChange` catches a redirect that never asked permission.
+          // `_reported` makes the overlap harmless.
+          onNavigationRequest: (NavigationRequest request) =>
+              _inspect(request.url)
+              ? NavigationDecision.prevent
+              : NavigationDecision.navigate,
+          onUrlChange: (UrlChange change) {
+            final String? url = change.url;
+            if (url != null) _inspect(url);
+          },
+          onWebResourceError: (WebResourceError error) {
+            // **Main frame only.** A signing page pulls in fonts and analytics that fail
+            // routinely; declaring the whole act broken because a tracker did not load
+            // would take a working signature away from a user.
+            if (error.isForMainFrame != true) return;
+            QDiagnostics.debugPrint(
+              '[signing] the signing page did not load: '
+              '${error.errorCode} ${error.description}',
+            );
+            if (mounted) setState(() => _loadFailed = true);
+          },
+        ),
+      )
       ..loadRequest(Uri.parse(url));
     setState(() {});
+  }
+
+  /// Whether [url] ends the signing session, reporting the outcome if it does.
+  bool _inspect(String url) {
+    if (_reported) return true;
+    final DocusignReturn? ending = DocusignReturn.parse(url);
+    if (ending == null) return false;
+    _reported = true;
+    QDiagnostics.debugPrint(
+      '[signing] the signing page ended: '
+      'event=${ending.event ?? 'none'} outcome=${ending.outcome.name}',
+    );
+    widget.onOutcome(ending.outcome);
+    return true;
   }
 
   @override
@@ -92,7 +161,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      l10n.vidSignTitle,
+                      l10n.vidSignSheetTitle,
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -125,6 +194,10 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
         isError: true,
       );
     }
+
+    // A page that never arrived is not a page the user should be staring at. Before this
+    // the sheet showed the WebView's own blank white rectangle, indefinitely.
+    if (_loadFailed) return _message(theme, l10n.vidSignFailed, isError: true);
 
     final WebViewController? web = _web;
     if (web == null || widget.isBusy) {

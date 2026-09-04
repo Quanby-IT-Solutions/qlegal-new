@@ -53,6 +53,153 @@ class AttestationText {
   final String role;
 }
 
+/// Where one signer stands in the order (`WN-218`).
+///
+/// The server decides this, not the client. Signing is sequential — the whole point of
+/// `meeting-signers.service.ts` refusing an out-of-turn link — so a screen that guessed
+/// whose turn it was would offer a button the server is about to refuse.
+enum SignerTurn {
+  /// Done. Their signature is on the document.
+  signed,
+
+  /// Theirs now. Everyone before them has finished.
+  current,
+
+  /// Someone ahead of them has not finished yet.
+  waiting;
+
+  static SignerTurn fromJson(Object? raw) => switch (raw) {
+    'signed' => SignerTurn.signed,
+    'current' => SignerTurn.current,
+    // An unreadable status is `waiting`: it offers nothing and claims nothing, which is
+    // the only safe reading of a state we did not understand.
+    _ => SignerTurn.waiting,
+  };
+}
+
+/// One party on a meeting document.
+class DocumentSigner {
+  const DocumentSigner({
+    required this.userId,
+    required this.email,
+    required this.displayName,
+    required this.role,
+    required this.sequence,
+    required this.turn,
+    this.signedAt,
+  });
+
+  final String userId;
+  final String email;
+  final String displayName;
+
+  /// `notary` | `principal` | `witness`, verbatim from the server. Left as a string
+  /// because this screen only ever displays it and compares it to `notary`; inventing an
+  /// enum here would add a mapping that nothing needs.
+  final String role;
+
+  /// Position in the signing order.
+  final int sequence;
+
+  final SignerTurn turn;
+  final String? signedAt;
+
+  bool get isNotary => role == 'notary';
+
+  static DocumentSigner fromJson(Map<String, Object?> json) => DocumentSigner(
+    userId: json['userId'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    displayName: json['displayName'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    sequence: (json['sequence'] as num?)?.toInt() ?? 0,
+    turn: SignerTurn.fromJson(json['status']),
+    signedAt: json['signedAt'] as String?,
+  );
+}
+
+/// The roster for one meeting document, and what the server says about it (`WN-218`).
+///
+/// **This is the answer to "may I sign, and has it worked".** Before this existed the app
+/// opened a signing link and never asked again: it could not tell a signer it was not
+/// their turn, could not notice their signature had landed, and could not know the
+/// notarised PDF was ready. Every one of those is a question the server already answered
+/// on a route the app was not calling.
+class MeetingDocumentSigners {
+  const MeetingDocumentSigners({
+    required this.signers,
+    required this.signedCount,
+    required this.totalCount,
+    required this.completed,
+    required this.declined,
+    required this.notarizedPdfReady,
+    this.notarizedDocumentUrl,
+    this.plotCompletedAt,
+  });
+
+  const MeetingDocumentSigners.empty()
+    : signers = const <DocumentSigner>[],
+      signedCount = 0,
+      totalCount = 0,
+      completed = false,
+      declined = false,
+      notarizedPdfReady = false,
+      notarizedDocumentUrl = null,
+      plotCompletedAt = null;
+
+  final List<DocumentSigner> signers;
+  final int signedCount;
+  final int totalCount;
+
+  /// Every assigned signer has signed.
+  final bool completed;
+
+  /// A party refused the document. **Not a delay** — the act is over and there will be no
+  /// notarised PDF, so a screen that keeps saying "waiting for the others" is lying.
+  final bool declined;
+
+  /// The sealed PDF exists and may be fetched.
+  final bool notarizedPdfReady;
+  final String? notarizedDocumentUrl;
+
+  /// When the notary confirmed signature fields were placed. Null until then, and until
+  /// then there is nowhere on the page for a signature to go.
+  final String? plotCompletedAt;
+
+  bool get fieldsPlaced => (plotCompletedAt ?? '').isNotEmpty;
+
+  /// This signer's row, matched on the address the account is registered under.
+  ///
+  /// Case-insensitive: DocOnChain and legacy rows do not preserve the case a signer typed,
+  /// and `MeetingDocumentSignerStatusSchema` deliberately relaxes its own email validation
+  /// for the same reason.
+  DocumentSigner? forEmail(String email) {
+    final String needle = email.trim().toLowerCase();
+    if (needle.isEmpty) return null;
+    for (final DocumentSigner signer in signers) {
+      if (signer.email.trim().toLowerCase() == needle) return signer;
+    }
+    return null;
+  }
+
+  static MeetingDocumentSigners fromJson(Map<String, Object?> json) {
+    final Object? rows = json['signers'];
+    return MeetingDocumentSigners(
+      signers: <DocumentSigner>[
+        if (rows is List)
+          for (final Object? row in rows)
+            if (row is Map<String, Object?>) DocumentSigner.fromJson(row),
+      ],
+      signedCount: (json['signedCount'] as num?)?.toInt() ?? 0,
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+      completed: json['completed'] == true,
+      declined: json['doconchainDeclined'] == true,
+      notarizedPdfReady: json['notarizedPdfReady'] == true,
+      notarizedDocumentUrl: json['notarizedDocumentUrl'] as String?,
+      plotCompletedAt: json['plotCompletedAt'] as String?,
+    );
+  }
+}
+
 /// Opening the signer's own DocOnChain link for a meeting document (`WN-211`).
 abstract interface class IenSigningClient {
   /// Asks for this signer's link.
@@ -65,6 +212,28 @@ abstract interface class IenSigningClient {
     required String meetingId,
     required String documentId,
     required String email,
+  });
+
+  /// Records that this signer finished, so the next one may begin (`WN-218`).
+  ///
+  /// **The step the app never took.** The signing sheet opened a link and closed itself;
+  /// nothing told the server. The row stayed `pending`, the next signer's link stayed
+  /// refused, and the notary watched a session stall on a signature that had already been
+  /// made. This is the same call `apps/web` makes when its signing tab returns.
+  Future<void> markSigned({
+    required String meetingId,
+    required String documentId,
+  });
+
+  /// The roster, and whether this signature has landed yet.
+  ///
+  /// [awaitProviderSync] asks the server to reconcile with the signing provider before
+  /// answering, rather than returning what it last cached. Worth the wait exactly once —
+  /// straight after the signing view closes — and wasteful on every other read.
+  Future<MeetingDocumentSigners> signers({
+    required String meetingId,
+    required String documentId,
+    bool awaitProviderSync = false,
   });
 }
 
@@ -82,6 +251,16 @@ class HttpIenSigningClient implements IenSigningClient {
   static String endpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/initiate-signing';
+
+  /// `POST /sessions/meetings/{id}/documents/{doc}/mark-signed` (`WN-218`).
+  static String markSignedEndpoint(String meetingId, String documentId) =>
+      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
+      '/documents/$documentId/mark-signed';
+
+  /// `GET /sessions/meetings/{id}/documents/{doc}/signers` (`WN-218`).
+  static String signersEndpoint(String meetingId, String documentId) =>
+      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
+      '/documents/$documentId/signers';
 
   @override
   Future<String> openSigningLink({
@@ -108,6 +287,47 @@ class HttpIenSigningClient implements IenSigningClient {
     }
     return link;
   }
+
+  @override
+  Future<void> markSigned({
+    required String meetingId,
+    required String documentId,
+  }) async {
+    await _dio.post<Object?>(
+      markSignedEndpoint(meetingId, documentId),
+      data: <String, Object?>{'meetingId': meetingId, 'documentId': documentId},
+    );
+  }
+
+  @override
+  Future<MeetingDocumentSigners> signers({
+    required String meetingId,
+    required String documentId,
+    bool awaitProviderSync = false,
+  }) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      signersEndpoint(meetingId, documentId),
+      queryParameters: <String, Object?>{
+        'meetingId': meetingId,
+        'documentId': documentId,
+        // Sent only when true. The server reads it as a flag, and an unnecessary
+        // reconciliation costs a round trip to the signing provider on every poll.
+        if (awaitProviderSync) 'awaitDoconchainSync': true,
+      },
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      // A roster that is not an object is not a roster. Refusing beats drawing an empty
+      // signer list, which reads as "nobody has to sign this".
+      throw FailureMapper.of(FailureKind.server);
+    }
+    // oRPC answers some routes inside a `data` envelope and some bare; both shapes are
+    // read rather than assumed, which is the mistake `WN-212` cost a round on.
+    final Object? inner = body['data'];
+    return MeetingDocumentSigners.fromJson(
+      inner is Map<String, Object?> ? inner : body,
+    );
+  }
 }
 
 /// Used where signing must not be offered.
@@ -120,6 +340,19 @@ class UnavailableIenSigningClient implements IenSigningClient {
     required String documentId,
     required String email,
   }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> markSigned({
+    required String meetingId,
+    required String documentId,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<MeetingDocumentSigners> signers({
+    required String meetingId,
+    required String documentId,
+    bool awaitProviderSync = false,
+  }) async => const MeetingDocumentSigners.empty();
 }
 
 /// What the appointment says about signing (`WN-209`).

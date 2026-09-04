@@ -159,6 +159,20 @@ enum SessionEvent {
   reconnected,
   sessionEnded,
   signatureRequested,
+
+  /// Something about signing moved (`WN-218`).
+  ///
+  /// **Carries no detail on purpose.** Whose turn it is, whether a signature landed and
+  /// whether the notarial book has opened are all answers the server owns, and it answers
+  /// them on routes the screen already calls. An event carrying its own copy of that state
+  /// would be a second source of truth, stale by construction and racing the read that
+  /// follows it — the shape `WN-206` and `WN-207` each cost a round on. This is a nudge to
+  /// go and ask, and nothing more.
+  ///
+  /// Emitted for both `session:meeting-signing-updated` (the document order changed) and
+  /// `session:enb-signing` (the book phase changed). They are one event here because the
+  /// response to either is identical.
+  signingChanged,
 }
 
 /// The shipped implementation: an empty stream, and connecting refuses.

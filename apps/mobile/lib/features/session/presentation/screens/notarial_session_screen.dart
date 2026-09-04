@@ -38,6 +38,9 @@ class NotarialSessionScreen extends StatelessWidget {
     this.unreadMessages = 0,
     this.signing,
     this.onSign,
+    this.signActionLabel,
+    this.signingStatus,
+    this.signingStatusIsError = false,
   });
 
   final NotarialSessionState state;
@@ -97,9 +100,28 @@ class NotarialSessionScreen extends StatelessWidget {
   /// message panel, and for the same reason: leaving would end the call.
   final Widget? signing;
 
-  /// Opens signing. **Null until the notary starts it** — WN-089 forbids a control that
-  /// cannot succeed, and before the notary is ready there is nothing to sign.
+  /// Opens signing. **Null when there is nothing this signer can do** — WN-089 forbids a
+  /// control that cannot succeed, and the server is the one that knows whose turn it is
+  /// (`WN-218`).
   final VoidCallback? onSign;
+
+  /// What the signing action is for right now (`WN-218`).
+  ///
+  /// The act has two signatures — the document, then the notarial book entry — and they
+  /// are not the same button. Supplied by the caller from the catalogue rather than chosen
+  /// here, because which one is owed is a fact about the server's state, not about layout.
+  final String? signActionLabel;
+
+  /// One line about where signing stands: whose turn it is, that a signature was recorded,
+  /// that a party declined (`WN-218`).
+  ///
+  /// **Shown whether or not there is an action.** Most of a signer's time in a session is
+  /// spent waiting for someone else, and before this the screen said nothing at all during
+  /// it — the same silence that made a missing button impossible to explain (`WN-210`).
+  final String? signingStatus;
+
+  /// Whether [signingStatus] reports something that went wrong, rather than progress.
+  final bool signingStatusIsError;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -288,10 +310,32 @@ class NotarialSessionScreen extends StatelessWidget {
         // **The signature the notary is waiting for** (`WN-209`). A full-width action
         // above the control row rather than a sixth control: Annex A-2 screen 7 approves
         // five, and this is not a session control — it is the act itself.
+        if (signingStatus != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xxs,
+            ),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                signingStatus!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: signingStatusIsError
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
         if (onSign != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.primary(label: l10n.vidSignNow, onPressed: onSign),
+            child: QButton.primary(
+              label: signActionLabel ?? l10n.vidSignNow,
+              onPressed: onSign,
+            ),
           ),
         // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
         // so it is read before the disabled camera button raises the question.

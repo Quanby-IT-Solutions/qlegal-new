@@ -20,10 +20,17 @@ import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/enb_signing_client.dart';
+import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -85,6 +92,17 @@ IenSigningClient ienSigningClient(Ref ref) =>
 @Riverpod(keepAlive: true)
 IenSigningReader ienSigningReader(Ref ref) =>
     HttpIenSigningReader(ref.watch(dioProvider));
+
+/// The notarial book entry (`WN-218`). The second signature the act needs.
+@Riverpod(keepAlive: true)
+EnbSigningClient enbSigningClient(Ref ref) =>
+    HttpEnbSigningClient(ref.watch(dioProvider));
+
+/// The statement a signer acknowledges before signing (`WN-219`). The gate the server
+/// enforces on every ordinary notarial appointment.
+@Riverpod(keepAlive: true)
+IenAttestationClient ienAttestationClient(Ref ref) =>
+    HttpIenAttestationClient(ref.watch(dioProvider));
 
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
@@ -185,6 +203,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     await _loadMessages(room);
     // **Subscribed before connecting**, or a message that lands during the handshake is
     // delivered to nobody (`WN-205`).
+    // **Signing changes arrive, rather than being discovered** (`WN-218`). Before this the
+    // screen read the roster once on entry and never again, so a signer waiting on two
+    // others watched a view that could not change — and a turn that arrived was visible
+    // only to whoever thought to try the button. The event carries no detail on purpose;
+    // it is a nudge to re-read the answers the server owns.
+    _signingFeed = _events.events.listen((SessionEvent event) {
+      if (!mounted || event != SessionEvent.signingChanged) return;
+      unawaited(_refreshSigning());
+    });
     _chatFeed = _events.chat.listen((SessionMessage message) {
       if (!mounted) return;
       setState(() {
@@ -287,6 +314,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// The session's messages, oldest first (`WN-205`).
   List<SessionMessage> _messages = const <SessionMessage>[];
   StreamSubscription<SessionMessage>? _chatFeed;
+
+  /// Live signing changes (`WN-218`).
+  StreamSubscription<SessionEvent>? _signingFeed;
   bool _chatOpen = false;
   bool _sending = false;
   bool _sendFailed = false;
@@ -294,12 +324,52 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// Messages that arrived while the panel was closed.
   int _unread = 0;
 
-  /// Signing (`WN-211`).
+  /// Signing (`WN-211`, `WN-218`).
   String? _documentFileId;
   String? _signUrl;
   String? _signRefusal;
   bool _signingOpen = false;
   bool _signingBusy = false;
+
+  /// This signer's address, held for as long as the screen is (`WN-218`).
+  ///
+  /// **In memory, and nowhere else.** `Session` deliberately stores tokens and an expiry
+  /// and no address, and that is about *persistence* — an address written to the keychain
+  /// outlives the reason it was read. This is read once from the profile and used twice:
+  /// `initiate-signing` validates it against the account, and the roster is keyed on it.
+  /// Re-reading the profile on every roster refresh would be a request per signature
+  /// against a value that cannot change mid-session.
+  String? _email;
+
+  /// The server's answer about the document: who signs, in what order, how far it has got.
+  /// Null until read — which is not the same as empty, and [SigningJourney] distinguishes
+  /// them.
+  MeetingDocumentSigners? _roster;
+
+  /// The server's answer about the notarial book entry.
+  EnbSigningStatus _enb = const EnbSigningStatus.notStarted();
+
+  /// The statement this signer owes before signing (`WN-219`).
+  SignerAttestation _attestation = const SignerAttestation.notRequired();
+  bool _attestationOpen = false;
+  bool _attestationBusy = false;
+  String? _attestationFailure;
+
+  /// The book-entry sheet, and what it is doing.
+  bool _bookOpen = false;
+  bool _bookBusy = false;
+  String? _bookFailure;
+
+  /// One line about where signing stands, and whether it is bad news.
+  ///
+  /// Held rather than derived because two of its states are about something that just
+  /// *happened* — a signature recorded, a signing page closed with nothing recorded — and
+  /// neither is visible in any server answer a moment later.
+  String? _signingNotice;
+  bool _signingNoticeIsError = false;
+
+  /// True between the signing page closing and the server confirming.
+  bool _reconciling = false;
 
   /// True when the user has chosen the camera over a shared screen (`WN-204`).
   ///
@@ -334,6 +404,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // released a frame late.
     unawaited(_video?.cancel());
     unawaited(_chatFeed?.cancel());
+    unawaited(_signingFeed?.cancel());
     _wakeLock.release();
     _events.disconnect();
     // **The room is left too.** A camera still publishing after the user walked out of a
@@ -414,6 +485,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   Future<void> _readSigning() async {
     final String? id = widget.appointmentId;
     if (id == null) return;
+    // **Before the roster, not alongside it** (`WN-218`). The roster is keyed on this
+    // signer's address; reading it first would produce a roster nobody could be found in,
+    // which reads exactly like "you are not a signer on this document".
+    await _signerEmail();
     try {
       final AppointmentSigning read = await ref
           .read(ienSigningReaderProvider)
@@ -426,7 +501,150 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // signing — WN-089 — but it no longer does it quietly.
       QDiagnostics.debugPrint('[signing] could not read the document: $error');
     }
+    await _refreshSigning();
   }
+
+  /// This signer's address, read once (`WN-218`).
+  Future<String?> _signerEmail() async {
+    final String? held = _email;
+    if (held != null) return held;
+    try {
+      final String email = (await ref.read(profileClientProvider).me()).email;
+      if (mounted) setState(() => _email = email);
+      return email;
+    } on Object catch (error) {
+      // Without an address the roster cannot be matched and signing cannot be opened.
+      // Said out loud rather than swallowed: this is the `WN-212` shape, where a silent
+      // catch made a missing control look like a session with nothing in it.
+      QDiagnostics.debugPrint('[signing] could not read the profile: $error');
+      return null;
+    }
+  }
+
+  /// Re-reads both of the server's answers about signing (`WN-218`).
+  ///
+  /// **Two independent reads, and one failing does not lose the other.** The document
+  /// roster and the notarial book are different routes with different failure modes; a
+  /// combined try would have thrown away a good roster because the book phase was not
+  /// open yet.
+  ///
+  /// [awaitProviderSync] is passed straight through: worth the extra round trip to the
+  /// signing provider exactly once, straight after a signing view closes.
+  Future<void> _refreshSigning({bool awaitProviderSync = false}) async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null) return;
+
+    if (doc != null) {
+      try {
+        final MeetingDocumentSigners roster = await ref
+            .read(ienSigningClientProvider)
+            .signers(
+              meetingId: id,
+              documentId: doc,
+              awaitProviderSync: awaitProviderSync,
+            );
+        if (mounted) setState(() => _roster = roster);
+      } on Object catch (error) {
+        // The roster keeps whatever it had. A stale roster still names the person the
+        // document is waiting on; an emptied one would silently retract the only
+        // explanation on screen.
+        QDiagnostics.debugPrint('[signing] could not read the roster: $error');
+      }
+
+      try {
+        final SignerAttestation attestation = await ref
+            .read(ienAttestationClientProvider)
+            .read(appointmentId: id, documentFileId: doc);
+        if (mounted) setState(() => _attestation = attestation);
+      } on Object catch (error) {
+        // Keeps whatever it had. **Not defaulted to "not required"** on a failed read:
+        // that would offer a signing control the server is about to refuse, which is the
+        // exact experience this step exists to remove.
+        QDiagnostics.debugPrint(
+          '[signing] could not read the statement: $error',
+        );
+      }
+    }
+
+    try {
+      final EnbSigningStatus enb = await ref
+          .read(enbSigningClientProvider)
+          .status(id);
+      if (mounted) setState(() => _enb = enb);
+    } on Object catch (error) {
+      QDiagnostics.debugPrint(
+        '[signing] could not read the book phase: $error',
+      );
+    }
+  }
+
+  /// Opens the statement this signer must acknowledge (`WN-219`).
+  Future<void> _openAttestation() async {
+    // Read afresh: the notary may have configured the text, or another device may have
+    // recorded it, since the last poll.
+    await _refreshSigning();
+    if (!mounted) return;
+    setState(() {
+      _attestationOpen = true;
+      _attestationFailure = null;
+      _signingNotice = null;
+      _signingNoticeIsError = false;
+    });
+  }
+
+  /// Records the acknowledgement, then goes straight on to signing.
+  ///
+  /// **Continues rather than returning the user to the session.** The acknowledgement is
+  /// not a step anyone came here to complete; it is the thing standing between them and
+  /// the signature, and making them find the button again afterwards would be a second
+  /// screen for one intention.
+  Future<void> _confirmAttestation() async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    final String? role = _attestation.role;
+    final AppL10n l10n = context.l10n;
+    if (id == null || doc == null || role == null) return;
+
+    setState(() {
+      _attestationBusy = true;
+      _attestationFailure = null;
+    });
+    try {
+      final SignerAttestation after = await ref
+          .read(ienAttestationClientProvider)
+          .record(appointmentId: id, documentFileId: doc, role: role);
+      if (!mounted) return;
+      setState(() {
+        _attestation = after;
+        _attestationOpen = false;
+      });
+      await _openSigning();
+    } on Object catch (error) {
+      // Approved copy, and the sheet stays open (FND-6). Closing it would throw away an
+      // acknowledgement the user has already given and send them back to a button whose
+      // only outcome is the same refusal.
+      if (mounted) {
+        setState(
+          () => _attestationFailure = FailureCopy.of(
+            l10n,
+            FailureMapper.map(error),
+          ).body,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _attestationBusy = false);
+    }
+  }
+
+  /// Where this signer stands, from the answers above.
+  SigningJourney get _journey => SigningJourney.from(
+    documentFileId: _documentFileId,
+    roster: _roster,
+    enb: _enb,
+    email: _email ?? '',
+    attestation: _attestation,
+  );
 
   /// Asks the server to open this signer's link.
   ///
@@ -443,9 +661,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signingBusy = true;
       _signRefusal = null;
       _signUrl = null;
+      // A previous attempt's outcome is not this one's. Left on screen it would sit under
+      // a fresh signing page saying the last one was abandoned.
+      _signingNotice = null;
+      _signingNoticeIsError = false;
     });
     try {
-      final String email = (await ref.read(profileClientProvider).me()).email;
+      final String? email = await _signerEmail();
+      if (email == null) throw FailureMapper.of(FailureKind.unknown);
       final String link = await ref
           .read(ienSigningClientProvider)
           .openSigningLink(meetingId: id, documentId: doc, email: email);
@@ -466,6 +689,253 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     } finally {
       if (mounted) setState(() => _signingBusy = false);
     }
+  }
+
+  /// The signing page said how it ended (`WN-218`).
+  ///
+  /// **This is the step the app never took.** DocuSign returns to one address for every
+  /// ending, so before the sheet read the `event` parameter there was nothing here at all:
+  /// the sheet closed, the server was never told, and the next signer's link stayed
+  /// refused while the notary waited on a signature that already existed.
+  Future<void> _onSigningOutcome(SigningOutcome outcome) async {
+    final AppL10n l10n = context.l10n;
+    if (!mounted) return;
+    setState(() => _signingOpen = false);
+
+    switch (outcome) {
+      case SigningOutcome.signed:
+        await _recordSignature();
+      case SigningOutcome.declined:
+        // A refusal is a decision, not a failure to retry. `mark-signed` must not be
+        // called: it would record a signature against a document that was refused.
+        setState(() {
+          _signingNotice = l10n.vidSignDeclinedByParty;
+          _signingNoticeIsError = true;
+        });
+        await _refreshSigning(awaitProviderSync: true);
+      case SigningOutcome.abandoned:
+        setState(() {
+          _signingNotice = l10n.vidSignNotRecorded;
+          _signingNoticeIsError = true;
+        });
+        await _refreshSigning(awaitProviderSync: true);
+    }
+  }
+
+  /// The user closed the sheet themselves, with no outcome observed (`WN-218`).
+  ///
+  /// **Not treated as either answer.** Only DocuSign returns to an address the app can
+  /// read; on DocOnChain the sheet closing is the only signal there is, and the user may
+  /// have signed or may have changed their mind. So the server is asked — with a provider
+  /// sync, since it is the one moment the extra round trip is worth it — and its answer
+  /// decides. `apps/web` reconciles the same way when its signing tab closes.
+  Future<void> _onSigningDismissed() async {
+    if (!mounted) return;
+    setState(() => _signingOpen = false);
+    // Nothing was opened, so there is nothing to reconcile — the sheet was showing a
+    // refusal or was still resolving the link.
+    if (_signUrl == null) return;
+    await _reconcileAfterSigning();
+  }
+
+  /// Asks the server whether a signature landed, and records one if it did.
+  Future<void> _reconcileAfterSigning() async {
+    final AppL10n l10n = context.l10n;
+    setState(() => _reconciling = true);
+    try {
+      await _refreshSigning(awaitProviderSync: true);
+      final String? email = _email;
+      final DocumentSigner? me = email == null
+          ? null
+          : _roster?.forEmail(email);
+      if (me?.turn == SignerTurn.signed) {
+        // The provider already told the server. Nothing left to mark.
+        if (mounted) {
+          setState(() {
+            _signingNotice = l10n.vidSignRecorded;
+            _signingNoticeIsError = false;
+          });
+        }
+        return;
+      }
+      if (_roster?.declined == true) {
+        if (mounted) {
+          setState(() {
+            _signingNotice = l10n.vidSignDeclinedByParty;
+            _signingNoticeIsError = true;
+          });
+        }
+        return;
+      }
+      await _recordSignature(alreadyRefreshed: true);
+    } finally {
+      if (mounted) setState(() => _reconciling = false);
+    }
+  }
+
+  /// Tells the server this signer is done, and re-reads what that changed.
+  Future<void> _recordSignature({bool alreadyRefreshed = false}) async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    final AppL10n l10n = context.l10n;
+    if (id == null || doc == null) return;
+
+    if (mounted) {
+      setState(() {
+        _reconciling = true;
+        _signingNotice = l10n.vidSignRecording;
+        _signingNoticeIsError = false;
+      });
+    }
+    try {
+      await ref
+          .read(ienSigningClientProvider)
+          .markSigned(meetingId: id, documentId: doc);
+      if (mounted) {
+        setState(() {
+          _signingNotice = l10n.vidSignRecorded;
+          _signingNoticeIsError = false;
+        });
+      }
+    } on Object catch (error) {
+      // **The signature exists; only the telling failed.** Saying "signing failed" here
+      // would be false and would send the user to sign a second time against a completed
+      // envelope. The two facts are separated on purpose, and the notary — who is on the
+      // call — is named as the way forward.
+      QDiagnostics.debugPrint('[signing] could not mark signed: $error');
+      if (mounted) {
+        setState(() {
+          _signingNotice = l10n.vidSignMarkFailed;
+          _signingNoticeIsError = true;
+        });
+      }
+    } finally {
+      // Read afterwards either way: `mark-signed` may have succeeded server-side and
+      // failed on the way back, and the roster is what settles it.
+      await _refreshSigning(awaitProviderSync: !alreadyRefreshed);
+      if (mounted) setState(() => _reconciling = false);
+    }
+  }
+
+  /// Opens the notarial book entry (`WN-218`).
+  Future<void> _openBookEntry() async {
+    // Read afresh rather than trusting what the last poll said: the entry ids in
+    // `myPending` are what the submission is addressed to, and a stale one is a request
+    // against an entry that has already been signed.
+    await _refreshSigning();
+    if (!mounted) return;
+    setState(() {
+      _bookOpen = true;
+      _bookFailure = null;
+      _signingNotice = null;
+      _signingNoticeIsError = false;
+    });
+  }
+
+  /// Signs the notarial book entry, and with it every entry this signer owes.
+  Future<void> _submitBookEntry(String requestId, QSignature? signature) async {
+    final String? id = widget.appointmentId;
+    final AppL10n l10n = context.l10n;
+    if (id == null) return;
+
+    setState(() {
+      _bookBusy = true;
+      _bookFailure = null;
+    });
+    try {
+      String? image;
+      if (signature != null) {
+        image = await encodeSignatureAsPngDataUrl(signature);
+        if (image == null) {
+          // The mark could not be encoded. Refusing here beats sending nothing and
+          // letting the server answer "Signature image is required" — which is true and
+          // tells the user nothing they can act on.
+          if (mounted) setState(() => _bookFailure = l10n.enbSignatureLost);
+          return;
+        }
+      }
+
+      final EnbSigningStatus after = await ref
+          .read(enbSigningClientProvider)
+          .sign(
+            meetingId: id,
+            requestId: requestId,
+            acknowledgment: EnbAcknowledgment.text,
+            signatureImageData: image,
+          );
+      if (!mounted) return;
+      setState(() {
+        _enb = after;
+        _bookOpen = false;
+        _signingNotice = l10n.enbSigned;
+        _signingNoticeIsError = false;
+      });
+      await _refreshSigning();
+    } on Object catch (error) {
+      // Approved copy, and the sheet stays open (FND-6). Closing it on a failure would
+      // throw away an acknowledgement the user has already given and a mark they have
+      // already drawn.
+      if (mounted) {
+        setState(
+          () => _bookFailure = FailureCopy.of(
+            l10n,
+            FailureMapper.map(error),
+          ).body,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _bookBusy = false);
+    }
+  }
+
+  /// The line the screen shows about signing, and whether it is bad news (`WN-218`).
+  ///
+  /// A notice about something that just happened outranks the derived state: "your
+  /// signature is recorded" is worth more than "waiting for the notary" in the second
+  /// after it becomes true, and the derived line returns as soon as anything else moves.
+  ({String? text, bool isError}) _signingStatusLine(AppL10n l10n) {
+    if (_reconciling) {
+      return (text: _signingNotice ?? l10n.vidSignRecording, isError: false);
+    }
+    final String? notice = _signingNotice;
+    if (notice != null) return (text: notice, isError: _signingNoticeIsError);
+
+    final SigningJourney journey = _journey;
+    return switch (journey.stage) {
+      SigningStage.declined => (
+        text: l10n.vidSignDeclinedByParty,
+        isError: true,
+      ),
+      SigningStage.notAssigned => (
+        text: l10n.vidSignNotAssigned,
+        isError: false,
+      ),
+      // Not an error: the notary is mid-preparation and the signer has nothing to fix.
+      SigningStage.awaitingPlot => (
+        text: l10n.vidSignAwaitingPlot,
+        isError: false,
+      ),
+      SigningStage.waitingForTurn => (
+        text: journey.nextSigner == null
+            ? l10n.vidSignWaitingTurnUnknown
+            : l10n.vidSignWaitingTurn(journey.nextSigner!.displayName),
+        isError: false,
+      ),
+      SigningStage.documentSigned => (
+        text: journey.totalCount > 0
+            ? l10n.vidSignProgress(journey.signedCount, journey.totalCount)
+            : l10n.vidSignRecorded,
+        isError: false,
+      ),
+      SigningStage.complete => (text: l10n.vidSignAllDone, isError: false),
+      // Nothing to say: either the control speaks for itself, or there is no document and
+      // signing is not part of this session at all.
+      SigningStage.acknowledge ||
+      SigningStage.signDocument ||
+      SigningStage.signBookEntry ||
+      SigningStage.unknown ||
+      SigningStage.noDocument => (text: null, isError: false),
+    };
   }
 
   /// Whoever is sharing a screen, among the people who are not us.
@@ -537,16 +1007,51 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : context.l10n.vidSwapToScreen,
       isShowingScreenShare: _showingScreenShare,
       unreadMessages: _unread,
-      // Offered only once the notary has started signing and a document is known.
-      // Offered whenever this session has a document. Whether it is this signer's turn
-      // is the server's to answer, and the sheet shows its answer (`WN-211`).
-      onSign: _documentFileId == null ? null : _openSigning,
-      signing: _signingOpen
+      // **Whichever signature is actually owed** (`WN-218`). The act has two, and the
+      // server says which one is next: the document while it is this signer's turn, then
+      // the notarial book entry once it has one waiting. Nothing is offered while the
+      // document is waiting on somebody else — that is the server's own answer, not a
+      // guess, which is what separates it from the gate `WN-210` had to remove.
+      onSign: switch (_journey) {
+        final SigningJourney j when j.canSignBookEntry => _openBookEntry,
+        final SigningJourney j when j.needsAcknowledgement && !_reconciling =>
+          _openAttestation,
+        final SigningJourney j when j.canSignDocument && !_reconciling =>
+          _openSigning,
+        _ => null,
+      },
+      // The acknowledgement keeps the same label as signing on purpose: it is not a
+      // separate errand the user chose, it is the first screen of the one they did.
+      signActionLabel: _journey.canSignBookEntry
+          ? context.l10n.enbOpen
+          : context.l10n.vidSignNow,
+      signingStatus: _signingStatusLine(context.l10n).text,
+      signingStatusIsError: _signingStatusLine(context.l10n).isError,
+      signing: _attestationOpen
+          ? SigningAttestationSheet(
+              attestation: _attestation,
+              isBusy: _attestationBusy,
+              failure: _attestationFailure,
+              onConfirm: () => unawaited(_confirmAttestation()),
+              onClose: () => setState(() => _attestationOpen = false),
+            )
+          : _signingOpen
           ? SessionSigningSheet(
               signUrl: _signUrl,
               refusal: _signRefusal,
               isBusy: _signingBusy,
-              onClose: () => setState(() => _signingOpen = false),
+              onOutcome: (SigningOutcome outcome) =>
+                  unawaited(_onSigningOutcome(outcome)),
+              onClose: () => unawaited(_onSigningDismissed()),
+            )
+          : _bookOpen
+          ? EnbBookSigningSheet(
+              status: _enb,
+              isBusy: _bookBusy,
+              failure: _bookFailure,
+              onSign: (String requestId, QSignature? signature) =>
+                  unawaited(_submitBookEntry(requestId, signature)),
+              onClose: () => setState(() => _bookOpen = false),
             )
           : null,
       onOpenChat: widget.ticket == null

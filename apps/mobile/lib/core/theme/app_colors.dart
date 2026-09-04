@@ -93,6 +93,20 @@ class AppSemanticColors {
   /// *meaningful* elements, and nothing is conveyed by this line alone. Any border that
   /// communicates state must use [borderStrong].
   static const Color borderSubtle = Color(0xFFE4DCEC);
+
+  /// The ink a captured signature is **filed** in (`WN-218`).
+  ///
+  /// **Not a theme colour, and deliberately outside the light/dark pair.** A signature
+  /// encoded for the notarial book is rendered onto the document's own page, not onto one
+  /// of our surfaces: `theme.colorScheme.onSurface` is near-white in dark mode, so a
+  /// signature drawn by a user with dark mode on would be filed as a white mark on white
+  /// paper — present in the record and invisible in it. The colour a signature is
+  /// *displayed* in still follows the theme; this is only what gets written down.
+  ///
+  /// Near-black rather than pure black, matching the palette's tone. Contrast is not the
+  /// governing requirement here — legibility on a printed white page is — so this is
+  /// listed as a DES-13 proposal alongside the others rather than derived from a ratio.
+  static const Color signatureInk = Color(0xFF1A1420);
 }
 
 /// Dark-appearance tokens — **legibility check only, not shipped.**

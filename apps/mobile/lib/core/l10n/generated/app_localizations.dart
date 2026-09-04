@@ -4158,11 +4158,23 @@ abstract class AppL10n {
   /// **'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.'**
   String get vidSignRefusedUnknown;
 
-  /// VID-2 — verbatim from Annex A-2 screen 8.
+  /// VID-2 — the signing sheet's heading. Named apart from `vidSignTitle` because both keys existed with that name and the second silently won, so the sheet was headed "Review & Sign" (WN-218).
   ///
   /// In en, this message translates to:
-  /// **'Review & Sign'**
-  String get vidSignTitle;
+  /// **'Sign this document'**
+  String get vidSignSheetTitle;
+
+  /// VID-2 / WN-219 — heads the statement a signer acknowledges before the signing page opens. Names the moment rather than the mechanism, because the signer has just pressed Sign and needs to know why they are not signing yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you sign'**
+  String get vidSignAcknowledgeTitle;
+
+  /// VID-2 / SF-30 / WN-219 — dismisses the acknowledgement sheet without recording it. Named for what it closes, so nobody reads it as declining the act.
+  ///
+  /// In en, this message translates to:
+  /// **'Close this statement'**
+  String get vidSignAcknowledgeClose;
 
   /// VID-2 — records the acknowledgement. The statement itself is fetched from the server, never composed in the app: it is the record of intent in a notarial act and its wording belongs to whoever is accountable for the act.
   ///
@@ -4205,6 +4217,168 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your notary hasn\'t started signing yet. They\'ll ask when the document is ready.'**
   String get vidSignNotReady;
+
+  /// VID-2 / WN-218 — signing is sequential and the server enforces the order. Names the person rather than saying "please wait", because a signer who knows who they are waiting for can ask them on the call.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {name} to sign first. We\'ll tell you the moment it\'s your turn.'**
+  String vidSignWaitingTurn(String name);
+
+  /// VID-2 / WN-218 — the same wait, when the roster does not name who is ahead.
+  ///
+  /// In en, this message translates to:
+  /// **'Another signer is going first. We\'ll tell you the moment it\'s your turn.'**
+  String get vidSignWaitingTurnUnknown;
+
+  /// VID-2 / WN-218 — how far the document has got. A count rather than a bar: the signer wants to know how many people are left, not a proportion.
+  ///
+  /// In en, this message translates to:
+  /// **'{signed} of {total} signatures done'**
+  String vidSignProgress(num signed, num total);
+
+  /// VID-2 / WN-218 — between the signing page closing and the server confirming. Named for what is happening rather than "please wait", because this step unblocks the next signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording your signature…'**
+  String get vidSignRecording;
+
+  /// VID-2 / WN-218 — confirms the thing the signer cannot see: that the server was told, and the queue has moved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature is recorded. The next signer can go ahead.'**
+  String get vidSignRecorded;
+
+  /// VID-2 / SF-26 / WN-218 — a cancelled or expired signing session. Says plainly that no signature exists, because the app used to claim one did, and offers the retry rather than describing the failure.
+  ///
+  /// In en, this message translates to:
+  /// **'The signing page closed without recording a signature. Nothing is lost — you can open it and sign again.'**
+  String get vidSignNotRecorded;
+
+  /// VID-2 / SF-26 / WN-218 — a refusal ends the act. Distinguished from a delay on purpose: a screen still saying "waiting for the others" would be telling the signer to wait for something that will never come.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone declined this document, so it can\'t be notarised. Your notary is still here and will explain what happens next.'**
+  String get vidSignDeclinedByParty;
+
+  /// VID-2 / WN-218 — the document is fully signed. Names what the notary is doing so the wait has a reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone has signed. Your notary is completing the notarisation now.'**
+  String get vidSignAllDone;
+
+  /// VID-2 / WN-220 — the document has no signature fields yet, so the server would refuse a signing link. Says who is acting and that the wait ends on its own, because the signer has nothing to fix and no reason to keep tapping.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary is still setting up where the signatures go. Your button appears here the moment it\'s ready.'**
+  String get vidSignAwaitingPlot;
+
+  /// VID-2 / WN-218 — a participant who is not a signer. Says they may stay, because the alternative reading of "nothing to sign" is that they are in the wrong place.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re not one of the signers on this document, so there\'s nothing for you to sign. You can stay in the session.'**
+  String get vidSignNotAssigned;
+
+  /// VID-2 / SF-26 / WN-218 — the signature exists with the provider but `mark-signed` failed, so the next signer stays blocked. Separates the two facts, because telling the user their signature failed would be false.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve signed, but we couldn\'t tell your notary. They\'re still here — let them know, and they can move the session on.'**
+  String get vidSignMarkFailed;
+
+  /// VID-2 / WN-218 — the heading of the Electronic Notarial Book sheet. The second signature a notarial act needs, and the one the app never asked for.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book entry'**
+  String get enbTitle;
+
+  /// VID-2 / SF-30 / WN-218 — the sheet's dismiss control, named for what it closes rather than "close".
+  ///
+  /// In en, this message translates to:
+  /// **'Close notarial book entry'**
+  String get enbClose;
+
+  /// VID-2 / WN-218 — which entry is being signed. The book's own entry number is shown because it is what the record is filed under.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry {entryNumber} — {documentTitle}'**
+  String enbEntryOf(String entryNumber, String documentTitle);
+
+  /// VID-2 / WN-218 — the capacity the signer is signing in.
+  ///
+  /// In en, this message translates to:
+  /// **'Principal'**
+  String get enbRolePrincipal;
+
+  /// VID-2 / WN-218 — the capacity the signer is signing in.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get enbRoleWitness;
+
+  /// VID-2 / WN-218 — the server signs every entry the user owes in one go. Said once rather than asking the same person the same question for each document.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing here records all {count} of your entries in this session at once.'**
+  String enbCoversAll(int count);
+
+  /// VID-2 / WN-218 — the confirmation control beside the notarial statement. The statement itself is not in this catalogue: it is submitted verbatim as the record and must match the web app word for word, so a pseudo-localised build would otherwise file gibberish as the signer's own words.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read and acknowledge the foregoing statement.'**
+  String get enbAcknowledge;
+
+  /// VID-2 / WN-218 — live sessions reuse the signature already captured by the signing provider. Said out loud, because a sheet that simply had no signature pad would read as a missing step.
+  ///
+  /// In en, this message translates to:
+  /// **'The signature you made on the document is used for this entry too. You don\'t need to draw it again.'**
+  String get enbUsesDocumentSignature;
+
+  /// VID-2 / WN-218 — submits the notarial book entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign the book entry'**
+  String get enbSubmit;
+
+  /// VID-2 / SF-08 / WN-218 — why the submit control is briefly unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording your signature…'**
+  String get enbSubmitting;
+
+  /// VID-2 / SF-08 / WN-218 — why submitting is unavailable, naming the next action rather than restating that it is disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the box above to confirm you\'ve read the statement.'**
+  String get enbNeedsAcknowledgement;
+
+  /// VID-2 / SF-08 / WN-218 — why submitting is unavailable once the statement is acknowledged but no mark has been confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw your signature above, then choose \"Use this signature\".'**
+  String get enbNeedsSignature;
+
+  /// VID-2 / WN-218 — the sheet opened with an empty pending list, which is a state rather than a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s nothing waiting for your signature in the notarial book.'**
+  String get enbNothingPending;
+
+  /// VID-2 / WN-218 — the session action that opens the book entry, offered once document signing is behind the signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign the notarial book'**
+  String get enbOpen;
+
+  /// VID-2 / SF-26 / WN-218 — the drawn mark could not be encoded. Asks for the one action that fixes it rather than reporting an internal failure.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t save the signature you drew. Clear it and draw it once more.'**
+  String get enbSignatureLost;
+
+  /// VID-2 / FR-VID-10 / WN-218 — the definite ending. A signer who is not told this is done will keep waiting for something else to happen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarial book entry is signed. That\'s everything you needed to do.'**
+  String get enbSigned;
 
   /// VID-2 — the session header, verbatim from Annex A-2 screen 7.
   ///
@@ -4367,6 +4541,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.'**
   String get vidBatteryLowBody;
+
+  /// VID-2 — verbatim from Annex A-2 screen 8.
+  ///
+  /// In en, this message translates to:
+  /// **'Review & Sign'**
+  String get vidSignTitle;
 
   /// VID-2 / FR-VID-06 — verbatim from Annex A-2 screen 8.
   ///

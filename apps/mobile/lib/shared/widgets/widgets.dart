@@ -20,6 +20,7 @@ export 'package:mobile/shared/widgets/q_nav_bar.dart';
 export 'package:mobile/shared/widgets/q_option_tile.dart';
 export 'package:mobile/shared/widgets/q_otp_field.dart';
 export 'package:mobile/shared/widgets/q_progress_bar.dart';
+export 'package:mobile/shared/widgets/q_signature_image.dart';
 export 'package:mobile/shared/widgets/q_signature_pad.dart';
 export 'package:mobile/shared/widgets/q_status_badge.dart';
 export 'package:mobile/shared/widgets/q_step_list.dart';

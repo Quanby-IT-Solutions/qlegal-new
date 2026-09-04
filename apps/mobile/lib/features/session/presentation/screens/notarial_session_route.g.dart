@@ -335,6 +335,113 @@ final class IenSigningReaderProvider
 
 String _$ienSigningReaderHash() => r'271f7dba3e4a95af72da3fcea8f6e59fb71ea544';
 
+/// The notarial book entry (`WN-218`). The second signature the act needs.
+
+@ProviderFor(enbSigningClient)
+const enbSigningClientProvider = EnbSigningClientProvider._();
+
+/// The notarial book entry (`WN-218`). The second signature the act needs.
+
+final class EnbSigningClientProvider
+    extends
+        $FunctionalProvider<
+          EnbSigningClient,
+          EnbSigningClient,
+          EnbSigningClient
+        >
+    with $Provider<EnbSigningClient> {
+  /// The notarial book entry (`WN-218`). The second signature the act needs.
+  const EnbSigningClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'enbSigningClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$enbSigningClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<EnbSigningClient> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  EnbSigningClient create(Ref ref) {
+    return enbSigningClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(EnbSigningClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<EnbSigningClient>(value),
+    );
+  }
+}
+
+String _$enbSigningClientHash() => r'0960876d70f1f917c94e29f5aedcdb3f240b303d';
+
+/// The statement a signer acknowledges before signing (`WN-219`). The gate the server
+/// enforces on every ordinary notarial appointment.
+
+@ProviderFor(ienAttestationClient)
+const ienAttestationClientProvider = IenAttestationClientProvider._();
+
+/// The statement a signer acknowledges before signing (`WN-219`). The gate the server
+/// enforces on every ordinary notarial appointment.
+
+final class IenAttestationClientProvider
+    extends
+        $FunctionalProvider<
+          IenAttestationClient,
+          IenAttestationClient,
+          IenAttestationClient
+        >
+    with $Provider<IenAttestationClient> {
+  /// The statement a signer acknowledges before signing (`WN-219`). The gate the server
+  /// enforces on every ordinary notarial appointment.
+  const IenAttestationClientProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'ienAttestationClientProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$ienAttestationClientHash();
+
+  @$internal
+  @override
+  $ProviderElement<IenAttestationClient> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  IenAttestationClient create(Ref ref) {
+    return ienAttestationClient(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(IenAttestationClient value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<IenAttestationClient>(value),
+    );
+  }
+}
+
+String _$ienAttestationClientHash() =>
+    r'c799b7677d201feae00d549d532c6144f319ce50';
+
 /// The session's server side (WIR-17). Reachable because of BEN-1.
 
 @ProviderFor(sessionRuntime)

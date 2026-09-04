@@ -2395,7 +2395,13 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.';
 
   @override
-  String get vidSignTitle => 'Review & Sign';
+  String get vidSignSheetTitle => 'Sign this document';
+
+  @override
+  String get vidSignAcknowledgeTitle => 'Before you sign';
+
+  @override
+  String get vidSignAcknowledgeClose => 'Close this statement';
 
   @override
   String get vidSignAcknowledgeConfirm => 'I acknowledge this';
@@ -2420,6 +2426,110 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidSignNotReady =>
       'Your notary hasn\'t started signing yet. They\'ll ask when the document is ready.';
+
+  @override
+  String vidSignWaitingTurn(String name) {
+    return 'Waiting for $name to sign first. We\'ll tell you the moment it\'s your turn.';
+  }
+
+  @override
+  String get vidSignWaitingTurnUnknown =>
+      'Another signer is going first. We\'ll tell you the moment it\'s your turn.';
+
+  @override
+  String vidSignProgress(num signed, num total) {
+    return '$signed of $total signatures done';
+  }
+
+  @override
+  String get vidSignRecording => 'Recording your signature…';
+
+  @override
+  String get vidSignRecorded =>
+      'Your signature is recorded. The next signer can go ahead.';
+
+  @override
+  String get vidSignNotRecorded =>
+      'The signing page closed without recording a signature. Nothing is lost — you can open it and sign again.';
+
+  @override
+  String get vidSignDeclinedByParty =>
+      'Someone declined this document, so it can\'t be notarised. Your notary is still here and will explain what happens next.';
+
+  @override
+  String get vidSignAllDone =>
+      'Everyone has signed. Your notary is completing the notarisation now.';
+
+  @override
+  String get vidSignAwaitingPlot =>
+      'The notary is still setting up where the signatures go. Your button appears here the moment it\'s ready.';
+
+  @override
+  String get vidSignNotAssigned =>
+      'You\'re not one of the signers on this document, so there\'s nothing for you to sign. You can stay in the session.';
+
+  @override
+  String get vidSignMarkFailed =>
+      'You\'ve signed, but we couldn\'t tell your notary. They\'re still here — let them know, and they can move the session on.';
+
+  @override
+  String get enbTitle => 'Notarial book entry';
+
+  @override
+  String get enbClose => 'Close notarial book entry';
+
+  @override
+  String enbEntryOf(String entryNumber, String documentTitle) {
+    return 'Entry $entryNumber — $documentTitle';
+  }
+
+  @override
+  String get enbRolePrincipal => 'Principal';
+
+  @override
+  String get enbRoleWitness => 'Witness';
+
+  @override
+  String enbCoversAll(int count) {
+    return 'Signing here records all $count of your entries in this session at once.';
+  }
+
+  @override
+  String get enbAcknowledge =>
+      'I have read and acknowledge the foregoing statement.';
+
+  @override
+  String get enbUsesDocumentSignature =>
+      'The signature you made on the document is used for this entry too. You don\'t need to draw it again.';
+
+  @override
+  String get enbSubmit => 'Sign the book entry';
+
+  @override
+  String get enbSubmitting => 'Recording your signature…';
+
+  @override
+  String get enbNeedsAcknowledgement =>
+      'Tick the box above to confirm you\'ve read the statement.';
+
+  @override
+  String get enbNeedsSignature =>
+      'Draw your signature above, then choose \"Use this signature\".';
+
+  @override
+  String get enbNothingPending =>
+      'There\'s nothing waiting for your signature in the notarial book.';
+
+  @override
+  String get enbOpen => 'Sign the notarial book';
+
+  @override
+  String get enbSignatureLost =>
+      'We couldn\'t save the signature you drew. Clear it and draw it once more.';
+
+  @override
+  String get enbSigned =>
+      'Your notarial book entry is signed. That\'s everything you needed to do.';
 
   @override
   String get vidSessionTitle => 'Notary Session';
@@ -2512,6 +2622,9 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidBatteryLowBody =>
       'Plug in if you can. If your phone dies you can rejoin — the appointment won\'t be lost.';
+
+  @override
+  String get vidSignTitle => 'Review & Sign';
 
   @override
   String get vidSignAdd => 'Add my signature';
@@ -5761,7 +5874,13 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř šîğñîñğ ļîñķ ĵûšţ ÿéţ. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé — ášķ ţĥém, áñð ţĥéÿ çáñ šţářţ îţ fřôm ţĥéîř šîðé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
-  String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';
+  String get vidSignSheetTitle => '«Šîğñ ţĥîš ðôçûméñţ ng ang mga»';
+
+  @override
+  String get vidSignAcknowledgeTitle => '«Béfôřé ÿôû šîğñ ng ang»';
+
+  @override
+  String get vidSignAcknowledgeClose => '«Çļôšé ţĥîš šţáţéméñţ ng ang mga»';
 
   @override
   String get vidSignAcknowledgeConfirm => '«Î áçķñôŵļéðğé ţĥîš ng ang mga»';
@@ -5787,6 +5906,110 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSignNotReady =>
       '«Ÿôûř ñôţářÿ ĥášñ\'ţ šţářţéð šîğñîñğ ÿéţ. Ţĥéÿ\'ļļ ášķ ŵĥéñ ţĥé ðôçûméñţ îš řéáðÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String vidSignWaitingTurn(String name) {
+    return '«Ŵáîţîñğ fôř $name ţô šîğñ fîřšţ. Ŵé\'ļļ ţéļļ ÿôû ţĥé môméñţ îţ\'š ÿôûř ţûřñ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get vidSignWaitingTurnUnknown =>
+      '«Áñôţĥéř šîğñéř îš ğôîñğ fîřšţ. Ŵé\'ļļ ţéļļ ÿôû ţĥé môméñţ îţ\'š ÿôûř ţûřñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String vidSignProgress(num signed, num total) {
+    return '«$signed ôf $total šîğñáţûřéš ðôñé ng ang mga»';
+  }
+
+  @override
+  String get vidSignRecording => '«Řéçôřðîñğ ÿôûř šîğñáţûřé… ng ang mga»';
+
+  @override
+  String get vidSignRecorded =>
+      '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ţĥé ñéxţ šîğñéř çáñ ğô áĥéáð. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidSignNotRecorded =>
+      '«Ţĥé šîğñîñğ páğé çļôšéð ŵîţĥôûţ řéçôřðîñğ á šîğñáţûřé. Ñôţĥîñğ îš ļôšţ — ÿôû çáñ ôpéñ îţ áñð šîğñ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidSignDeclinedByParty =>
+      '«Šôméôñé ðéçļîñéð ţĥîš ðôçûméñţ, šô îţ çáñ\'ţ bé ñôţářîšéð. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé áñð ŵîļļ éxpļáîñ ŵĥáţ ĥáppéñš ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get vidSignAllDone =>
+      '«Évéřÿôñé ĥáš šîğñéð. Ÿôûř ñôţářÿ îš çômpļéţîñğ ţĥé ñôţářîšáţîôñ ñôŵ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidSignAwaitingPlot =>
+      '«Ţĥé ñôţářÿ îš šţîļļ šéţţîñğ ûp ŵĥéřé ţĥé šîğñáţûřéš ğô. Ÿôûř bûţţôñ áppéářš ĥéřé ţĥé môméñţ îţ\'š řéáðÿ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidSignNotAssigned =>
+      '«Ÿôû\'řé ñôţ ôñé ôf ţĥé šîğñéřš ôñ ţĥîš ðôçûméñţ, šô ţĥéřé\'š ñôţĥîñğ fôř ÿôû ţô šîğñ. Ÿôû çáñ šţáÿ îñ ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidSignMarkFailed =>
+      '«Ÿôû\'vé šîğñéð, bûţ ŵé çôûļðñ\'ţ ţéļļ ÿôûř ñôţářÿ. Ţĥéÿ\'řé šţîļļ ĥéřé — ļéţ ţĥém ķñôŵ, áñð ţĥéÿ çáñ môvé ţĥé šéššîôñ ôñ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get enbTitle => '«Ñôţářîáļ bôôķ éñţřÿ ng ang mga»';
+
+  @override
+  String get enbClose => '«Çļôšé ñôţářîáļ bôôķ éñţřÿ ng ang mga»';
+
+  @override
+  String enbEntryOf(String entryNumber, String documentTitle) {
+    return '«Éñţřÿ $entryNumber — $documentTitle ng ang»';
+  }
+
+  @override
+  String get enbRolePrincipal => '«Přîñçîpáļ ng ang»';
+
+  @override
+  String get enbRoleWitness => '«Ŵîţñéšš ng»';
+
+  @override
+  String enbCoversAll(int count) {
+    return '«Šîğñîñğ ĥéřé řéçôřðš áļļ $count ôf ÿôûř éñţřîéš îñ ţĥîš šéššîôñ áţ ôñçé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get enbAcknowledge =>
+      '«Î ĥávé řéáð áñð áçķñôŵļéðğé ţĥé fôřéğôîñğ šţáţéméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enbUsesDocumentSignature =>
+      '«Ţĥé šîğñáţûřé ÿôû máðé ôñ ţĥé ðôçûméñţ îš ûšéð fôř ţĥîš éñţřÿ ţôô. Ÿôû ðôñ\'ţ ñééð ţô ðřáŵ îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enbSubmit => '«Šîğñ ţĥé bôôķ éñţřÿ ng ang mga»';
+
+  @override
+  String get enbSubmitting => '«Řéçôřðîñğ ÿôûř šîğñáţûřé… ng ang mga»';
+
+  @override
+  String get enbNeedsAcknowledgement =>
+      '«Ţîçķ ţĥé bôx ábôvé ţô çôñfîřm ÿôû\'vé řéáð ţĥé šţáţéméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enbNeedsSignature =>
+      '«Ðřáŵ ÿôûř šîğñáţûřé ábôvé, ţĥéñ çĥôôšé \"Ûšé ţĥîš šîğñáţûřé\". ng ang mga sa ay at ito»';
+
+  @override
+  String get enbNothingPending =>
+      '«Ţĥéřé\'š ñôţĥîñğ ŵáîţîñğ fôř ÿôûř šîğñáţûřé îñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enbOpen => '«Šîğñ ţĥé ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get enbSignatureLost =>
+      '«Ŵé çôûļðñ\'ţ šávé ţĥé šîğñáţûřé ÿôû ðřéŵ. Çļéář îţ áñð ðřáŵ îţ ôñçé môřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enbSigned =>
+      '«Ÿôûř ñôţářîáļ bôôķ éñţřÿ îš šîğñéð. Ţĥáţ\'š évéřÿţĥîñğ ÿôû ñééðéð ţô ðô. ng ang mga sa ay at ito para»';
 
   @override
   String get vidSessionTitle => '«Ñôţářÿ Šéššîôñ ng ang»';
@@ -5882,6 +6105,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidBatteryLowBody =>
       '«Pļûğ îñ îf ÿôû çáñ. Îf ÿôûř pĥôñé ðîéš ÿôû çáñ řéĵôîñ — ţĥé áppôîñţméñţ ŵôñ\'ţ bé ļôšţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidSignTitle => '«Řévîéŵ & Šîğñ ng ang»';
 
   @override
   String get vidSignAdd => '«Áðð mÿ šîğñáţûřé ng ang»';

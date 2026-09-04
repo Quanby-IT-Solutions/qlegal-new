@@ -5,26 +5,33 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
 /// `WN-211` — signing opens the signer's own link, and says the server's words when it will not.
 void main() {
-  Widget sheet({String? signUrl, String? refusal, bool isBusy = false}) =>
-      MaterialApp(
-        theme: AppTheme.light(),
-        locale: AppLocale.english,
-        localizationsDelegates: AppL10n.localizationsDelegates,
-        supportedLocales: AppLocale.supported,
-        home: Scaffold(
-          body: SessionSigningSheet(
-            signUrl: signUrl,
-            refusal: refusal,
-            isBusy: isBusy,
-            onClose: () {},
-          ),
-        ),
-      );
+  Widget sheet({
+    String? signUrl,
+    String? refusal,
+    bool isBusy = false,
+  }) => MaterialApp(
+    theme: AppTheme.light(),
+    locale: AppLocale.english,
+    localizationsDelegates: AppL10n.localizationsDelegates,
+    supportedLocales: AppLocale.supported,
+    home: Scaffold(
+      body: SessionSigningSheet(
+        signUrl: signUrl,
+        refusal: refusal,
+        isBusy: isBusy,
+        onClose: () {},
+        // `WN-218` — the sheet now reports how the signing page ended. These cases
+        // never reach it: each one is a refusal or a load, and no outcome is produced.
+        onOutcome: (SigningOutcome _) {},
+      ),
+    ),
+  );
 
   group('a refusal is shown in the server\'s own words', () {
     testWidgets('waiting on an earlier signer says exactly that', (

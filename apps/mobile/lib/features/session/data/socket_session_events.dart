@@ -43,6 +43,19 @@ abstract final class LiveEvents {
   static const String sessionChat = 'session:chat';
   static const String appointmentUpdated = 'appointments:updated';
   static const String directMessage = 'dm:message';
+
+  /// The signing order on a meeting document moved (`WN-218`).
+  ///
+  /// Emitted by `meeting-signers.service.ts` to every participant and to the session room.
+  /// Without it the app learned that its turn had arrived only when the user thought to
+  /// try — which for a signer waiting on two others is a screen that never changes.
+  static const String meetingSigningUpdated = 'session:meeting-signing-updated';
+
+  /// The notarial book phase moved: opened, an entry signed, completed (`WN-218`).
+  ///
+  /// Emitted by `meeting-enb-signing.service.ts`. This is how a signer learns the notary
+  /// has opened the book, which is otherwise invisible from the client side.
+  static const String enbSigning = 'session:enb-signing';
 }
 
 /// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
@@ -181,6 +194,16 @@ class SocketSessionEvents implements SessionEvents {
       ..on(
         LiveEvents.recordingNotice,
         (Object? data) => _handle(data, SessionEvent.signatureRequested),
+      )
+      // Both signing events collapse to one nudge: the response to either is to re-read
+      // the roster and the book phase from the server, which owns both answers.
+      ..on(
+        LiveEvents.meetingSigningUpdated,
+        (Object? data) => _handle(data, SessionEvent.signingChanged),
+      )
+      ..on(
+        LiveEvents.enbSigning,
+        (Object? data) => _handle(data, SessionEvent.signingChanged),
       )
       ..on(
         LiveEvents.appointmentUpdated,
