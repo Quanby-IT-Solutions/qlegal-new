@@ -310,6 +310,7 @@ export function DocumentReviewCard({
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
+	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -396,17 +397,27 @@ export function DocumentReviewCard({
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 						Reject
 					</Button>
-					<Button
-						size="sm"
-						onClick={() => onSendQuote?.(r)}
-						disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-						title={qreditGateTitle}
-					>
-						Send quote
-					</Button>
+					{detailHref ? (
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "sm" })}
+							title={qreditGateTitle}
+						>
+							Review quote
+						</Link>
+					) : (
+						<Button
+							size="sm"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
+					)}
 				</>
 			)}
-			{detailHref ? (
+			{detailHref && !showEnpReviewQuoteLink ? (
 				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 					View details
 				</Link>
