@@ -36,6 +36,7 @@ import { GuidedToursProvider } from "@/features/guided-tours/components/guided-t
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { ClientEnpReassignmentNotifier } from "@/features/navigation/components/client-enp-reassignment-notifier"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
 import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote-paid-notifier"
@@ -338,7 +339,12 @@ export function SiteNav({
 						<EnpQuotePaidNotifier />
 					</>
 				) : null}
-				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
+				{isClientRole ? (
+					<>
+						<ClientEnpReassignmentNotifier />
+						<PrincipalDocumentApprovedNotifier />
+					</>
+				) : null}
 				{node}
 				<GuidedTourLaunchers role={activeRole} />
 			</GuidedToursProvider>
@@ -359,7 +365,12 @@ export function SiteNav({
 						<EnpQuotePaidNotifier />
 					</>
 				) : null}
-				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
+				{isClientRole ? (
+					<>
+						<ClientEnpReassignmentNotifier />
+						<PrincipalDocumentApprovedNotifier />
+					</>
+				) : null}
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
 		)

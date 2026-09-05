@@ -41,6 +41,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db
@@ -99,6 +100,8 @@ function emptyPage<T>(input: Pick<SecretaryScopedListInput, "limit" | "offset">)
 export class SecretaryService {
 	private readonly database: SecretaryDb = db
 
+	constructor(private readonly events: EventsService) {}
+
 	async listAssignedEnps(
 		secretaryUserId: string,
 		requestedEnpUserId?: string
@@ -108,6 +111,8 @@ export class SecretaryService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
+				subOrgId: enpProfiles.subOrgId,
+				subOrgJoinedAt: enpProfiles.subOrgJoinedAt,
 				assignmentId: secretarySubOrgMemberships.id,
 				assignedAt: secretarySubOrgMemberships.createdAt,
 			})
@@ -399,13 +404,23 @@ export class SecretaryService {
 			throw new ConflictException("This appointment already has a pending ENP change request")
 		}
 
-		await this.database.insert(appointmentReassignmentProposals).values({
+		const [proposal] = await this.database
+			.insert(appointmentReassignmentProposals)
+			.values({
+				appointmentId: appointment.id,
+				originalEnpUserId: appointment.enpUserId,
+				proposedEnpUserId: input.proposedEnpUserId,
+				requestedByUserId: secretaryUserId,
+				secretaryNote: input.secretaryNote?.trim() || null,
+				updatedAt: new Date(),
+			})
+			.returning()
+
+		this.events.emitToUser(appointment.clientUserId, "appointment-reassignment:requested", {
 			appointmentId: appointment.id,
+			proposalId: proposal?.id ?? null,
 			originalEnpUserId: appointment.enpUserId,
 			proposedEnpUserId: input.proposedEnpUserId,
-			requestedByUserId: secretaryUserId,
-			secretaryNote: input.secretaryNote?.trim() || null,
-			updatedAt: new Date(),
 		})
 
 		return this.loadSecretaryCancelledAppointment(secretaryUserId, appointment.id)
@@ -649,6 +664,12 @@ export class SecretaryService {
 	): SQL {
 		const conditions: SQL[] = [
 			inArray(appointments.enpUserId, enpIds),
+			sql`${appointments.updatedAt} >= (
+				select ${enpProfiles.subOrgJoinedAt}
+				from ${enpProfiles}
+				where ${enpProfiles.userId} = ${appointments.enpUserId}
+				limit 1
+			)`,
 			eq(appointments.status, "cancelled"),
 			eq(appointments.cancelledBy, "enp"),
 			or(

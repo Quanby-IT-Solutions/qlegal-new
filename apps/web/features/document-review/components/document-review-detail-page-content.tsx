@@ -20,6 +20,7 @@ import {
 } from "@/core/components/ui/card"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -86,6 +87,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			? request.approvedAppointmentId
 			: undefined
 	const approvedMeetingQ = useAppointmentQuery(approvedMeetingAppointmentId)
+	const approvedMeeting = approvedMeetingQ.data
 	const refetchApprovedMeeting = approvedMeetingQ.refetch
 
 	React.useEffect(() => {
@@ -235,6 +237,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Join meeting
 						</Link>
+					) : null}
+					{!isEnp && approvedMeeting ? (
+						<ClientCancelAppointmentButton appointment={approvedMeeting} />
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
