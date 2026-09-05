@@ -65,26 +65,50 @@ export class AdobeSignService {
 		return this.auth.isConfigured()
 	}
 
+	/**
+	 * Adobe's "on behalf of" header — makes the call act as `actingUserEmail`
+	 * instead of whichever account the OAuth token/Integration Key itself
+	 * belongs to. Without this, every agreement is created/sent/signed under
+	 * one fixed identity regardless of which ENP is actually notarizing —
+	 * confirmed live as the root cause of the sender-identity auth block
+	 * Adobe support flagged. Requires the calling credential to have
+	 * account-level access (confirmed: our OAuth app's `isAccountAdmin: true`
+	 * + `*:account` scopes) and the acting email to be a licensed user in the
+	 * same Adobe Sign account — falls back to the fixed identity harmlessly
+	 * (Adobe just ignores the header) if that user doesn't exist there yet.
+	 */
 	private async request(
 		path: string,
-		init: { method: string; headers?: Record<string, string>; body?: FormData | string }
+		init: {
+			method: string
+			headers?: Record<string, string>
+			body?: FormData | string
+			actingUserEmail: string
+		}
 	): Promise<Response> {
 		const url = `${this.auth.baseUrl}/api/rest/v6${path}`
+		const actingEmail = init.actingUserEmail.trim()
+		const headers = await this.auth.authHeaders({
+			...init.headers,
+			...(actingEmail ? { "x-api-user-email": actingEmail } : {}),
+		})
 		const res = await fetch(url, {
-			...init,
-			headers: await this.auth.authHeaders(init.headers),
+			method: init.method,
+			body: init.body,
+			headers,
 		})
 		return res
 	}
 
 	private async requestJson<T>(
 		path: string,
-		init: { method: string; body?: unknown }
+		init: { method: string; body?: unknown; actingUserEmail: string }
 	): Promise<T> {
 		const res = await this.request(path, {
 			method: init.method,
 			headers: init.body ? { "Content-Type": "application/json" } : undefined,
 			body: init.body ? JSON.stringify(init.body) : undefined,
+			actingUserEmail: init.actingUserEmail,
 		})
 		if (!res.ok) {
 			const body = await res.json().catch(() => null)
@@ -117,6 +141,9 @@ export class AdobeSignService {
 		 * here, at creation, not later (see postSignOption below).
 		 */
 		signReturnUrl?: string
+		/** The ENP notarizing this document — every call for this agreement must
+		 * act as the same identity (see request()'s x-api-user-email doc). */
+		actingUserEmail: string
 	}): Promise<{ agreementId: string }> {
 		const filename = args.documentName.toLowerCase().endsWith(".pdf")
 			? args.documentName
@@ -130,6 +157,7 @@ export class AdobeSignService {
 		const uploadRes = await this.request("/transientDocuments", {
 			method: "POST",
 			body: form,
+			actingUserEmail: args.actingUserEmail,
 		})
 		if (!uploadRes.ok) {
 			const body = await uploadRes.json().catch(() => null)
@@ -159,6 +187,7 @@ export class AdobeSignService {
 					? { redirectDelay: 0, redirectUrl: args.signReturnUrl }
 					: undefined,
 			},
+			actingUserEmail: args.actingUserEmail,
 		})
 		const agreementId = result.id?.trim()
 		if (!agreementId) {
@@ -189,6 +218,7 @@ export class AdobeSignService {
 	async updateDraftSigners(_args: {
 		agreementId: string
 		signers: AdobeSignAgreementSigner[]
+		actingUserEmail: string
 	}): Promise<never> {
 		throw new Error(
 			"AdobeSignService.updateDraftSigners is not implemented — the participant-set update " +
@@ -235,7 +265,10 @@ export class AdobeSignService {
 	 * VIEW_NOT_AVAILABLE — same propagation-race family already confirmed for
 	 * signingUrls' AGREEMENT_NOT_EXPOSED. Retries with the same backoff.
 	 */
-	async createEmbeddedAuthoringView(args: { agreementId: string }): Promise<{ url: string }> {
+	async createEmbeddedAuthoringView(args: {
+		agreementId: string
+		actingUserEmail: string
+	}): Promise<{ url: string }> {
 		type ViewsResponse = {
 			agreementViewList?: Array<{ url?: string; name?: string; embeddedCode?: string }>
 		}
@@ -247,7 +280,7 @@ export class AdobeSignService {
 			try {
 				const result = await this.requestJson<ViewsResponse>(
 					`/agreements/${encodeURIComponent(args.agreementId)}/views`,
-					{ method: "POST", body: { name: "AUTHORING" } }
+					{ method: "POST", body: { name: "AUTHORING" }, actingUserEmail: args.actingUserEmail }
 				)
 				const url = result.agreementViewList?.[0]?.url?.trim()
 				if (!url) throw new Error("Adobe Sign agreement views (AUTHORING) did not return a URL")
@@ -294,7 +327,11 @@ export class AdobeSignService {
 	 * Adobe error code for "the next recipient's turn hasn't propagated yet."
 	 * Retries with the same backoff.
 	 */
-	async createSigningUrl(args: { agreementId: string; signerEmail: string }): Promise<{ url: string }> {
+	async createSigningUrl(args: {
+		agreementId: string
+		signerEmail: string
+		actingUserEmail: string
+	}): Promise<{ url: string }> {
 		type SigningUrlsResponse = {
 			signingUrlSetInfos: Array<{
 				signingUrls: Array<{ email?: string; esignUrl?: string }>
@@ -308,7 +345,7 @@ export class AdobeSignService {
 			try {
 				const result = await this.requestJson<SigningUrlsResponse>(
 					`/agreements/${encodeURIComponent(args.agreementId)}/signingUrls`,
-					{ method: "GET" }
+					{ method: "GET", actingUserEmail: args.actingUserEmail }
 				)
 				const emailNorm = args.signerEmail.trim().toLowerCase()
 				const match = result.signingUrlSetInfos
@@ -345,14 +382,15 @@ export class AdobeSignService {
 	}
 
 	/** Draft → sent. Mirrors DocuSign's sendEnvelope. */
-	async sendAgreement(agreementId: string): Promise<void> {
-		await this.requestJson(`/agreements/${encodeURIComponent(agreementId)}/state`, {
+	async sendAgreement(args: { agreementId: string; actingUserEmail: string }): Promise<void> {
+		await this.requestJson(`/agreements/${encodeURIComponent(args.agreementId)}/state`, {
 			method: "PUT",
 			body: { state: "IN_PROCESS" },
+			actingUserEmail: args.actingUserEmail,
 		})
 	}
 
-	async getAgreementStatus(agreementId: string): Promise<{
+	async getAgreementStatus(args: { agreementId: string; actingUserEmail: string }): Promise<{
 		status: string
 		participants: Array<{ email: string; name: string | null; status: string }>
 		/** From the raw agreement GET — true once at least one field has been placed via Authoring. */
@@ -374,11 +412,13 @@ export class AdobeSignService {
 		}
 
 		const [agreement, members] = await Promise.all([
-			this.requestJson<AgreementResponse>(`/agreements/${encodeURIComponent(agreementId)}`, {
+			this.requestJson<AgreementResponse>(`/agreements/${encodeURIComponent(args.agreementId)}`, {
 				method: "GET",
+				actingUserEmail: args.actingUserEmail,
 			}),
-			this.requestJson<MembersResponse>(`/agreements/${encodeURIComponent(agreementId)}/members`, {
+			this.requestJson<MembersResponse>(`/agreements/${encodeURIComponent(args.agreementId)}/members`, {
 				method: "GET",
+				actingUserEmail: args.actingUserEmail,
 			}),
 		])
 
@@ -398,9 +438,10 @@ export class AdobeSignService {
 	}
 
 	/** Final combined signed PDF. Mirrors DocuSign's downloadCombinedPdf. */
-	async downloadCombinedDocument(agreementId: string): Promise<Buffer> {
-		const res = await this.request(`/agreements/${encodeURIComponent(agreementId)}/combinedDocument`, {
+	async downloadCombinedDocument(args: { agreementId: string; actingUserEmail: string }): Promise<Buffer> {
+		const res = await this.request(`/agreements/${encodeURIComponent(args.agreementId)}/combinedDocument`, {
 			method: "GET",
+			actingUserEmail: args.actingUserEmail,
 		})
 		if (!res.ok) {
 			const body = await res.json().catch(() => null)

@@ -932,6 +932,29 @@ export class MeetingEnbSigningService {
 			if (progress.assignedPrincipalCount > 0) return
 			if (progress.documentSignedPrincipalCount > 0) return
 
+			// `countPrincipalProgress` resolves "notarizable" documents via
+			// resolveNotarizableMeetingDocumentIds, which can legitimately return
+			// empty during a timing race (documents/signature rows not fully linked
+			// yet) — that empty result looks identical to "genuinely nothing to
+			// sign". Confirmed live: this shortcut fired and marked an appointment
+			// "completed" while a real principal ENB signature request already
+			// existed elsewhere and was still pending, permanently blocking
+			// end-of-session (the completed-status early-return above skips this
+			// whole function on every later call). Guard against that specific
+			// case by checking the raw assignment table directly, bypassing the
+			// notarizable-document filter, before assuming there is nothing to sign.
+			const anyAssignedSigner = await db
+				.select({ id: meetingSignatureRequests.id })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
+					)
+				)
+				.limit(1)
+			if (anyAssignedSigner.length > 0) return
+
 			const now = new Date()
 			const [updated] = await db
 				.update(appointments)
@@ -1688,7 +1711,14 @@ export class MeetingEnbSigningService {
 		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
 		if (qs?.signingMode === "pre_signed") return false
-		return Boolean(qs?.doconchainProjectUuid?.trim())
+		if (!qs?.doconchainProjectUuid?.trim()) return false
+		// `doconchainProjectUuid` is a generic "external provider project id" column shared
+		// across providers — Adobe Sign's agreement id lands in the same field (confirmed
+		// live: an Adobe agreement id, format CBJCHBCAABAA..., stored there for a `live`
+		// signing-mode project). Truthiness alone can't tell DocOnChain from Adobe/DocuSign;
+		// must also confirm the resolved provider actually is DocOnChain before treating the
+		// document's e-sign as the ENB signature.
+		return resolveLiveSigningProvider(qs.signingMode) === "doconchain"
 	}
 
 	/** True when this meeting uses DocOnChain signatures for ENB (IEN/REN live only — not pre-signed). */

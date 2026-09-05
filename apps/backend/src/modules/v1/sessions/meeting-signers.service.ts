@@ -951,7 +951,7 @@ export class MeetingSignersService {
 			)
 		}
 		if (resolveLiveSigningProvider(qsRow?.signingMode) === "adobe_sign") {
-			return this.syncMeetingSignaturesFromAdobeSign(appointmentId, documentFileId, projectUuid)
+			return this.syncMeetingSignaturesFromAdobeSign(appointmentId, documentFileId, projectUuid, enpUserId)
 		}
 
 		try {
@@ -1305,10 +1305,13 @@ export class MeetingSignersService {
 	private async syncMeetingSignaturesFromAdobeSign(
 		appointmentId: string,
 		documentFileId: string,
-		agreementId: string
+		agreementId: string,
+		enpUserId: string
 	): Promise<boolean> {
 		try {
-			const status = await this.adobeSign.getAgreementStatus(agreementId)
+			const actingUserEmail = (await this.loadEmails([enpUserId])).get(enpUserId)
+			if (!actingUserEmail) throw new Error("ENP email not found for Adobe Sign signature sync")
+			const status = await this.adobeSign.getAgreementStatus({ agreementId, actingUserEmail })
 			const reqRows = await db
 				.select({
 					id: meetingSignatureRequests.id,
@@ -1895,6 +1898,7 @@ export class MeetingSignersService {
 				const { url } = await this.adobeSign.createSigningUrl({
 					agreementId: projectUuid,
 					signerEmail,
+					actingUserEmail: enp.email,
 				})
 				return { projectUuid, link: url, kind: "sign", provider: "adobe_sign" }
 			}
@@ -2032,6 +2036,7 @@ export class MeetingSignersService {
 				const { url } = await this.adobeSign.createSigningUrl({
 					agreementId: projectUuid,
 					signerEmail: email,
+					actingUserEmail: enp.email,
 				})
 				return { signLink: url, provider: "adobe_sign" }
 			}
@@ -2216,7 +2221,10 @@ export class MeetingSignersService {
 				throw new ORPCError("BAD_REQUEST", { message: "E-sign project is not ready yet" })
 			}
 			try {
-				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const agreementStatus = await this.adobeSign.getAgreementStatus({
+					agreementId: projectUuid,
+					actingUserEmail: enp.email,
+				})
 				if (agreementStatus.status !== "authoring") {
 					// Already sent — open the return page so the meeting tab can mark plot
 					// complete without re-tagging (mirrors the DocuSign alreadySent check above).
@@ -2244,7 +2252,10 @@ export class MeetingSignersService {
 					qsId: qs.id,
 					adobeSignSigners: adobeSigners,
 				})
-				const { url } = await this.adobeSign.createEmbeddedAuthoringView({ agreementId: newUuid })
+				const { url } = await this.adobeSign.createEmbeddedAuthoringView({
+					agreementId: newUuid,
+					actingUserEmail: enp.email,
+				})
 				this.log.debug(
 					`generateMeetingDocumentPlotLink (Adobe Sign) appointment=${apt.id} document=${documentId} agreement=…${newUuid.slice(-12)}`
 				)
@@ -2517,13 +2528,22 @@ export class MeetingSignersService {
 		}
 
 		if (resolveLiveSigningProvider(qs.signingMode) === "adobe_sign") {
+			const enp = await this.loadEnpRow(apt.enpUserId)
+			if (!enp?.email) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "ENP profile email is required for Adobe Sign",
+				})
+			}
 			try {
-				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const agreementStatus = await this.adobeSign.getAgreementStatus({
+					agreementId: projectUuid,
+					actingUserEmail: enp.email,
+				})
 				if (agreementStatus.status === "authoring") {
 					// No reliable "did the ENP place fields" signal exists (see
 					// AdobeSignService.createEmbeddedAuthoringView) — trust the confirm click,
 					// same as QuicksignService.markPlotComplete's Adobe branch.
-					await this.adobeSign.sendAgreement(projectUuid)
+					await this.adobeSign.sendAgreement({ agreementId: projectUuid, actingUserEmail: enp.email })
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -2665,7 +2685,7 @@ export class MeetingSignersService {
 
 		if (projectUuid && qs && resolveLiveSigningProvider(qs.signingMode) === "adobe_sign") {
 			try {
-				await this.syncMeetingSignaturesFromAdobeSign(apt.id, documentId, projectUuid)
+				await this.syncMeetingSignaturesFromAdobeSign(apt.id, documentId, projectUuid, apt.enpUserId)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(`Post-sign Adobe Sign sync skipped: ${msg.slice(0, 120)}`)

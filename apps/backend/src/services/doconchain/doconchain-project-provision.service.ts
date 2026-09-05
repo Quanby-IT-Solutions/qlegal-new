@@ -359,6 +359,7 @@ export class DoconchainProjectProvisionService {
 			signReturnUrl: args.quicksignProjectId
 				? adobeSignEmbeddedReturnUrl({ kind: "sign", projectId: args.quicksignProjectId })
 				: undefined,
+			actingUserEmail: args.enpEmail,
 		})
 
 		this.log.log(

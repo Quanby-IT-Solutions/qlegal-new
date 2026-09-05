@@ -1898,7 +1898,10 @@ export class QuicksignService {
 
 		if (resolveLiveSigningProvider(row.signingMode) === "adobe_sign") {
 			try {
-				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const agreementStatus = await this.adobeSign.getAgreementStatus({
+					agreementId: projectUuid,
+					actingUserEmail: enp.email,
+				})
 				const alreadySent = agreementStatus.status !== "authoring"
 				if (alreadySent) {
 					const returnUrl = adobeSignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
@@ -1922,7 +1925,10 @@ export class QuicksignService {
 						adobeSignSigners: adobeSigners,
 					}
 				)
-				const { url } = await this.adobeSign.createEmbeddedAuthoringView({ agreementId: newUuid })
+				const { url } = await this.adobeSign.createEmbeddedAuthoringView({
+					agreementId: newUuid,
+					actingUserEmail: enp.email,
+				})
 				return { plotLink: url, projectUuid: newUuid }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -2305,13 +2311,20 @@ export class QuicksignService {
 
 		if (resolveLiveSigningProvider(row.signingMode) === "adobe_sign") {
 			try {
-				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const enp = await this.loadEnpRow(ctx.userId)
+				if (!enp?.email) {
+					throw new Error("ENP profile email is required")
+				}
+				const agreementStatus = await this.adobeSign.getAgreementStatus({
+					agreementId: projectUuid,
+					actingUserEmail: enp.email,
+				})
 				const alreadySent = agreementStatus.status !== "authoring"
 				if (!alreadySent) {
 					// No reliable "did the ENP place fields" signal exists (see
 					// AdobeSignService.createEmbeddedAuthoringView — hasFormFieldData proved
 					// unreliable even on a real completed signature) — trust the confirm click.
-					await this.adobeSign.sendAgreement(projectUuid)
+					await this.adobeSign.sendAgreement({ agreementId: projectUuid, actingUserEmail: enp.email })
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -2697,6 +2710,7 @@ export class QuicksignService {
 				appointmentId,
 				documentFileId,
 				projectUuid,
+				enpUserId,
 				opts
 			)
 		}
@@ -2854,9 +2868,17 @@ export class QuicksignService {
 		appointmentId: string,
 		documentFileId: string,
 		agreementId: string,
+		enpUserId: string,
 		opts?: { preSignedEnpOnly?: boolean }
 	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
-		const status = await this.adobeSign.getAgreementStatus(agreementId)
+		const [enpRow] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		const actingUserEmail = enpRow?.email?.trim()
+		if (!actingUserEmail) throw new Error("ENP email not found for Adobe Sign signature sync")
+		const status = await this.adobeSign.getAgreementStatus({ agreementId, actingUserEmail })
 		const reqRows = await db
 			.select({
 				id: meetingSignatureRequests.id,
@@ -3530,7 +3552,10 @@ export class QuicksignService {
 					// SET's own status (ACTIVE → COMPLETED per signer), confirmed live
 					// 2026-08-21 on a real completed signature — reliable per-signer signal,
 					// same role as DocuSign's recipient status below.
-					const status = await this.adobeSign.getAgreementStatus(projectUuid)
+					const status = await this.adobeSign.getAgreementStatus({
+						agreementId: projectUuid,
+						actingUserEmail: enpEmail,
+					})
 					dcCompleted = status.status === "signed"
 					const signers = await this.loadSigners(row.id)
 					const byEmail = new Map(status.participants.map(p => [p.email, p]))

@@ -193,7 +193,10 @@ export class NotarizedPdfArchiveService {
 				}
 			} else if (usesAdobeSignForLiveSigning(row.signingMode)) {
 				try {
-					bytes = await this.adobeSign.downloadCombinedDocument(row.doconchainProjectUuid.trim())
+					bytes = await this.adobeSign.downloadCombinedDocument({
+						agreementId: row.doconchainProjectUuid.trim(),
+						actingUserEmail: enp.email,
+					})
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.debug(
@@ -281,6 +284,16 @@ export class NotarizedPdfArchiveService {
 
 	private isPreSignedProject(row: { signingMode: string }): boolean {
 		return row.signingMode === "pre_signed"
+	}
+
+	/** Adobe Sign's x-api-user-email — every call for one agreement must act as the notarizing ENP. */
+	private async resolveEnpEmail(enpUserId: string): Promise<string | null> {
+		const [row] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		return row?.email?.trim() || null
 	}
 
 	private async loadQuicksignPdfContext(quicksignProjectId: string) {
@@ -730,7 +743,12 @@ export class NotarizedPdfArchiveService {
 
 		if (usesAdobeSignForLiveSigning(row.signingMode)) {
 			try {
-				const status = await this.adobeSign.getAgreementStatus(projectUuid)
+				const actingUserEmail = await this.resolveEnpEmail(row.enpUserId)
+				if (!actingUserEmail) throw new Error("ENP email not found for Adobe Sign status probe")
+				const status = await this.adobeSign.getAgreementStatus({
+					agreementId: projectUuid,
+					actingUserEmail,
+				})
 				if (status.status === "signed" || status.status === "completed") {
 					this.notarizedProbeCache.delete(projectId)
 					return true
@@ -843,7 +861,12 @@ export class NotarizedPdfArchiveService {
 
 		if (usesAdobeSignForLiveSigning(row.signingMode)) {
 			try {
-				const fromAdobe = await this.adobeSign.downloadCombinedDocument(projectUuid)
+				const actingUserEmail = await this.resolveEnpEmail(row.enpUserId)
+				if (!actingUserEmail) throw new Error("ENP email not found for Adobe Sign document download")
+				const fromAdobe = await this.adobeSign.downloadCombinedDocument({
+					agreementId: projectUuid,
+					actingUserEmail,
+				})
 				if (this.isValidPdfBuffer(fromAdobe)) return fromAdobe
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
