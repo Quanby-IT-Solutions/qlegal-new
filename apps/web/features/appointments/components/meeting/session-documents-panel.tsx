@@ -58,13 +58,13 @@ import { orpc } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
+import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
 	meetingDocumentDisplayName,
 	type SessionChargesExportInput,
 } from "@/features/appointments/lib/export-session-charges"
-import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import { formatMeetingDocumentType } from "@/features/appointments/lib/meeting-document-types"
 import {
 	downloadNotarizedPdfFromApiUrl,

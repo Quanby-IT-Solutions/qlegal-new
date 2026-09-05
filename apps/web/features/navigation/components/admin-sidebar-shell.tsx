@@ -270,7 +270,7 @@ function AdminSidebarNav({
 										<AdminNavLink
 											key={item.href}
 											item={item}
-											isActive={isNavItemActive(pathname, item.href)}
+											isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 											onNavigate={closeMobile}
 											unreadCount={item.href === "/admin/messages" ? unreadMsgCount : 0}
 										/>

@@ -325,6 +325,11 @@ export const env = createEnv({
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
 		/** Organization ID used for automatic member join after registration. */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/**
+		 * Parent org invite code for `POST /api/v2/auth/verify?user_type=ENTERPRISE_API`.
+		 * Used to confirm a persisted Bearer is still valid before reuse (avoid remint churn).
+		 */
+		DOCONCHAIN_ORG_INVITE_CODE: z.string().optional(),
 		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
 		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
 			val => (typeof val === "string" && val.trim() === "" ? undefined : val),

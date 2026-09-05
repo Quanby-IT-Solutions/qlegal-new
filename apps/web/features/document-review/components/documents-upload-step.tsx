@@ -383,7 +383,9 @@ export function DocumentsUploadStep({
 						<p
 							className={cn(
 								"text-xs leading-relaxed",
-								atUploadLimit ? "text-destructive font-medium" : "text-amber-700 dark:text-amber-500"
+								atUploadLimit
+									? "text-destructive font-medium"
+									: "text-amber-700 dark:text-amber-500"
 							)}
 						>
 							{atUploadLimit

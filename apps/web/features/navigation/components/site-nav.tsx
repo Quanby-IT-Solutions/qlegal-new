@@ -389,7 +389,9 @@ export function SiteNav({
 	})
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
 		partitionNavItems(visibleNavItems)
-	const overflowActive = overflowNavItems.some(item => isNavItemActive(pathname, item.href))
+	const overflowActive = overflowNavItems.some(item =>
+		isNavItemActive(pathname, item.href, item.activeMatch)
+	)
 
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
@@ -488,7 +490,7 @@ export function SiteNav({
 								<DesktopNavLink
 									key={item.href}
 									item={item}
-									isActive={isNavItemActive(pathname, item.href)}
+									isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
 									unreadMsgCount={unreadMsgCount}
 								/>
 							))}
@@ -523,7 +525,7 @@ export function SiteNav({
 									</DropdownMenuTrigger>
 									<DropdownMenuContent align="center" className="min-w-44">
 										{overflowNavItems.map(item => {
-											const isActive = isNavItemActive(pathname, item.href)
+											const isActive = isNavItemActive(pathname, item.href, item.activeMatch)
 											return (
 												<DropdownMenuItem
 													key={item.href}
@@ -804,7 +806,7 @@ export function SiteNav({
 									onClick={() => setMobileMenuOpen(false)}
 									className={cn(
 										"font-poppins rounded-lg px-2 py-2.5 text-xl font-medium transition-colors",
-										isNavItemActive(pathname, item.href)
+										isNavItemActive(pathname, item.href, item.activeMatch)
 											? "bg-muted text-foreground"
 											: "text-muted-foreground hover:text-foreground"
 									)}
@@ -824,7 +826,7 @@ export function SiteNav({
 											onClick={() => setMobileMenuOpen(false)}
 											className={cn(
 												"font-poppins rounded-lg px-2 py-2.5 text-lg font-medium transition-colors",
-												isNavItemActive(pathname, item.href)
+												isNavItemActive(pathname, item.href, item.activeMatch)
 													? "bg-muted text-foreground"
 													: "text-muted-foreground hover:text-foreground"
 											)}

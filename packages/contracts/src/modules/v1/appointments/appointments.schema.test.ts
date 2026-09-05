@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	AppointmentReassignmentProposalSchema,
+	DecideAppointmentReassignmentInputSchema,
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	ListAppointmentsInputSchema,
@@ -35,7 +37,7 @@ describe("ListAppointmentsInputSchema", () => {
 		expect(result.excludeInPersonQuicksign).toBe(true)
 	})
 
-	it("coerces query-string booleans for GET /appointments", () => {
+	it("parses the ENP sessions-tab IEN exclusion flag from a GET query string", () => {
 		const result = ListAppointmentsInputSchema.parse({
 			page: "1",
 			limit: "100",
@@ -70,6 +72,44 @@ describe("LinkMeetingDocumentInputSchema", () => {
 			documentType: "Notes",
 			feePhp: -1,
 		})
+		expect(result.success).toBe(false)
+	})
+})
+
+describe("AppointmentReassignmentProposalSchema", () => {
+	it("accepts a pending client-visible ENP change proposal", () => {
+		const result = AppointmentReassignmentProposalSchema.parse({
+			id: "proposal-1",
+			appointmentId: "appt-1",
+			originalEnpUserId: "enp-old",
+			originalEnpName: "Original ENP",
+			proposedEnpUserId: "enp-new",
+			proposedEnpName: "Replacement ENP",
+			status: "pending",
+			secretaryNote: "The original ENP is unavailable.",
+			clientDecisionReason: null,
+			acceptedReplacementAppointmentId: null,
+			decidedAt: null,
+			expiresAt: null,
+			createdAt: "2026-09-03T00:00:00.000Z",
+			updatedAt: "2026-09-03T00:00:00.000Z",
+		})
+
+		expect(result.status).toBe("pending")
+		expect(result.proposedEnpName).toBe("Replacement ENP")
+	})
+
+	it("requires both appointment and proposal ids for client decisions", () => {
+		const valid = DecideAppointmentReassignmentInputSchema.safeParse({
+			id: "appt-1",
+			proposalId: "proposal-1",
+		})
+		const result = DecideAppointmentReassignmentInputSchema.safeParse({
+			id: "appt-1",
+			proposalId: "",
+		})
+
+		expect(valid.success).toBe(true)
 		expect(result.success).toBe(false)
 	})
 })

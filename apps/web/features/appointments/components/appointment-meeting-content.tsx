@@ -62,6 +62,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -108,10 +109,8 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
+import { isConsultationEndSessionBlocked } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
-import {
-	isConsultationEndSessionBlocked,
-} from "../lib/consultation-meeting-access"
 import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
@@ -240,6 +239,7 @@ export function AppointmentMeetingContent({
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const canShareScreen = useCanShareScreen()
 	const isGuestInvite = Boolean(guestInviteToken)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
@@ -303,6 +303,13 @@ export function AppointmentMeetingContent({
 		apt !== undefined &&
 		apt.sessionMode !== "in_person" &&
 		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+
+	const requireMeetingScreenShare =
+		apt !== undefined &&
+		apt.kind !== "commission_hearing" &&
+		apt.sessionMode !== "in_person" &&
+		(apt.appointmentPurpose ?? "notarization") !== "consultation" &&
+		canShareScreen
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
@@ -506,6 +513,10 @@ export function AppointmentMeetingContent({
 			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
+			if (!canShareScreen) {
+				void afterReady()
+				return
+			}
 			const gate = signingScreenShareGateRef.current
 			if (!gate) {
 				toast.error("Meeting controls are still loading. Try signing again in a moment.")
@@ -513,7 +524,7 @@ export function AppointmentMeetingContent({
 			}
 			gate.requireScreenShareBeforeSigning(input, afterReady)
 		},
-		[]
+		[canShareScreen]
 	)
 
 	function handleDeleteRecording(fileObjectId: string) {
@@ -593,10 +604,7 @@ export function AppointmentMeetingContent({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization =
-		isEnp &&
-		!isConsultation &&
-		!enbSigningComplete &&
-		!ienLiveUsesDoconchainPrincipalSignature
+		isEnp && !isConsultation && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -1171,7 +1179,9 @@ export function AppointmentMeetingContent({
 			toast.error("The client must complete QRPH payment before you can end the session.")
 			return
 		}
-		if (isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })) {
+		if (
+			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
+		) {
 			toast.error(
 				ienLiveUsesDoconchainPrincipalSignature
 					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
@@ -1708,12 +1718,7 @@ export function AppointmentMeetingContent({
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
 									}
-									requireScreenShare={
-										apt !== undefined &&
-										apt.kind !== "commission_hearing" &&
-										apt.sessionMode !== "in_person" &&
-										(apt.appointmentPurpose ?? "notarization") !== "consultation"
-									}
+									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">

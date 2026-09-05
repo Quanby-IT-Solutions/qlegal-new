@@ -1,8 +1,7 @@
 "use client"
 
 import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
-import type { IconSvgElement } from "@hugeicons/react"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"

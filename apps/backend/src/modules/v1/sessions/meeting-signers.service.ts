@@ -131,6 +131,9 @@ export class MeetingSignersService {
 	/** Avoid blocking listMeetingDocumentSigners on DocOnChain when polls/refetches arrive in bursts. */
 	private readonly dcSignerSyncThrottleMs = 8_000
 	private readonly lastDcSignerSyncAt = new Map<string, number>()
+	/** Skip recreate storms when DocOnChain keeps creating is_api_integration=0 projects. */
+	private readonly apiIntegrationCreateFailureCooldownMs = 90_000
+	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
 	/** Fire background notarized delivery/archive once per QuickSign project (poll-safe). */
 	private readonly completedBackgroundJobsScheduled = new Set<string>()
 	private readonly plotLinkInflight = new Map<
@@ -2296,14 +2299,34 @@ export class MeetingSignersService {
 				}
 
 				if (needsRecreate) {
+					const cooldownKey = `${apt.id}:${documentId}`
+					const lastFail = this.lastApiIntegrationCreateFailureAt.get(cooldownKey) ?? 0
+					if (Date.now() - lastFail < this.apiIntegrationCreateFailureCooldownMs) {
+						throw new Error(
+							"DocOnChain is creating projects with is_api_integration=0 (ENTERPRISE_API create on this org). Recreate cannot fix the guest/platform shell until DocOnChain enables api_integration — try again after they fix it, or ask them to tag this org."
+						)
+					}
 					this.log.warn(
 						`Recreating draft DC project before first plot document=${documentId} uuid=…${activeUuid.slice(-12)}`
 					)
-					activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
-						apt,
-						documentId,
-						qsId: qs.id,
-					})
+					try {
+						activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+							apt,
+							documentId,
+							qsId: qs.id,
+						})
+						this.lastApiIntegrationCreateFailureAt.delete(cooldownKey)
+					} catch (recreateErr) {
+						const recreateMsg =
+							recreateErr instanceof Error ? recreateErr.message : String(recreateErr)
+						if (
+							recreateMsg.toLowerCase().includes("is_api_integration=0") ||
+							recreateMsg.toLowerCase().includes("not api-integrated")
+						) {
+							this.lastApiIntegrationCreateFailureAt.set(cooldownKey, Date.now())
+						}
+						throw recreateErr
+					}
 				}
 			}
 
@@ -2315,17 +2338,36 @@ export class MeetingSignersService {
 					break
 				} catch (firstErr) {
 					const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr)
+					// Create already exhausted is_api_integration=0 — another recreate won't help.
+					if (
+						firstMsg.toLowerCase().includes("is_api_integration=0") &&
+						firstMsg.toLowerCase().includes("after")
+					) {
+						throw firstErr
+					}
 					if (!isDoconchainPlotLinkRecreateWorthyError(firstMsg) || !qs?.id) throw firstErr
 					if (attempt >= maxPlotAttempts - 1) throw firstErr
 
 					this.log.warn(
 						`Plot link unusable for document=${documentId} (attempt ${attempt + 1}/${maxPlotAttempts}); recreating draft DC project`
 					)
-					activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
-						apt,
-						documentId,
-						qsId: qs.id,
-					})
+					try {
+						activeUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+							apt,
+							documentId,
+							qsId: qs.id,
+						})
+					} catch (recreateErr) {
+						const recreateMsg =
+							recreateErr instanceof Error ? recreateErr.message : String(recreateErr)
+						if (
+							recreateMsg.toLowerCase().includes("is_api_integration=0") ||
+							recreateMsg.toLowerCase().includes("not api-integrated")
+						) {
+							this.lastApiIntegrationCreateFailureAt.set(`${apt.id}:${documentId}`, Date.now())
+						}
+						throw recreateErr
+					}
 				}
 			}
 			if (!plotLink) {

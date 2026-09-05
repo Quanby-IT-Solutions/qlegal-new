@@ -34,6 +34,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import {
 	useAdminTicketAuditsQuery,
 	useAdminTicketQuery,
+	useMarkAdminTicketViewedMutation,
 	useUpdateAdminTicketStatusMutation,
 } from "@/features/admin/api/admin.hooks"
 import {
@@ -54,6 +55,12 @@ type TicketTimelineItem =
 			occurredAt: string
 			from: TicketStatus | null
 			to: TicketStatus
+	  }
+	| {
+			type: "viewed"
+			label: string
+			occurredAt: string
+			actorUserId: string | null
 	  }
 
 const STATUS_OPTIONS: TicketStatus[] = ["received", "in_progress", "resolved", "closed"]
@@ -123,7 +130,15 @@ function getAuditStatus(value: unknown): TicketStatus | null {
 	return null
 }
 
-function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payload?: unknown }[]) {
+export function buildAdminTicketTimeline(
+	ticket: AdminTicket,
+	audits: {
+		eventType?: string
+		occurredAt: string
+		actorUserId?: string | null
+		payload?: unknown
+	}[]
+) {
 	const items: TicketTimelineItem[] = [
 		{
 			type: "submitted",
@@ -132,7 +147,26 @@ function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payloa
 		},
 	]
 
+	if (ticket.firstViewedAt) {
+		items.push({
+			type: "viewed",
+			label: "Viewed by support",
+			occurredAt: ticket.firstViewedAt,
+			actorUserId: ticket.firstViewedByUserId,
+		})
+	}
+
 	for (const audit of audits) {
+		if (audit.eventType === "admin_ticket_viewed") {
+			items.push({
+				type: "viewed",
+				label: "Viewed by support",
+				occurredAt: audit.occurredAt,
+				actorUserId: audit.actorUserId ?? null,
+			})
+			continue
+		}
+
 		const payload =
 			audit.payload && typeof audit.payload === "object"
 				? (audit.payload as Record<string, unknown>)
@@ -149,7 +183,17 @@ function buildTimeline(ticket: AdminTicket, audits: { occurredAt: string; payloa
 		})
 	}
 
-	return items.sort((a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime())
+	const seenViewedTimestamps = new Set<string>()
+	const deduplicated = items.filter(item => {
+		if (item.type !== "viewed") return true
+		if (seenViewedTimestamps.has(item.occurredAt)) return false
+		seenViewedTimestamps.add(item.occurredAt)
+		return true
+	})
+
+	return deduplicated.sort(
+		(a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()
+	)
 }
 
 interface AdminTicketDetailContentProps {
@@ -161,15 +205,33 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	const ticketQ = useAdminTicketQuery(ticketId)
 	const ticketAuditsQ = useAdminTicketAuditsQuery(ticketId)
 	const updateStatus = useUpdateAdminTicketStatusMutation()
+	const markViewed = useMarkAdminTicketViewedMutation()
+	const { isPending: isMarkingViewed, mutateAsync: markViewedAsync } = markViewed
 	const openConversation = useOpenDmConversationMutation()
 	const resolvePeerByEmail = useResolveDmPeerByEmailMutation()
 	const [nextStatus, setNextStatus] = React.useState<TicketStatus | null>(null)
+	const attemptedViewedTicketId = React.useRef<number | null>(null)
 
 	React.useEffect(() => {
 		if (ticketQ.data) {
 			setNextStatus(ticketQ.data.status)
 		}
 	}, [ticketQ.data])
+
+	React.useEffect(() => {
+		const ticket = ticketQ.data
+		if (!ticket?.isUnread || isMarkingViewed || attemptedViewedTicketId.current === ticket.id) {
+			return
+		}
+		attemptedViewedTicketId.current = ticket.id
+		void markViewedAsync({ id: ticket.id })
+	}, [ticketQ.data, isMarkingViewed, markViewedAsync])
+
+	React.useEffect(() => {
+		if (ticketQ.data?.id !== attemptedViewedTicketId.current) {
+			attemptedViewedTicketId.current = null
+		}
+	}, [ticketQ.data?.id])
 
 	async function onUpdateStatus() {
 		if (!nextStatus) return
@@ -227,7 +289,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	const statusChanged = nextStatus !== null && nextStatus !== ticket.status
 	const submitted = formatDateTime(ticket.createdAt)
 	const isOpeningMessage = openConversation.isPending || resolvePeerByEmail.isPending
-	const timeline = buildTimeline(ticket, ticketAuditsQ.data ?? [])
+	const timeline = buildAdminTicketTimeline(ticket, ticketAuditsQ.data ?? [])
 
 	return (
 		<div className="space-y-6">

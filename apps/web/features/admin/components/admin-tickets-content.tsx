@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
-import type { AdminTicket } from "@repo/contracts"
+import type { AdminListTicketsInput, AdminTicket } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -25,7 +25,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { useAdminTicketsQuery } from "@/features/admin/api/admin.hooks"
+import {
+	useAdminTicketsQuery,
+	useMarkAdminTicketViewedMutation,
+} from "@/features/admin/api/admin.hooks"
 
 const PAGE_SIZE = 20
 
@@ -34,6 +37,7 @@ type TicketPriority = AdminTicket["priority"]
 
 type TicketStatusFilter = TicketStatus | "all"
 type TicketPriorityFilter = TicketPriority | "all"
+type TicketReadStatusFilter = "all" | "unread" | "viewed"
 
 const STATUS_OPTIONS: TicketStatusFilter[] = [
 	"all",
@@ -44,6 +48,7 @@ const STATUS_OPTIONS: TicketStatusFilter[] = [
 ]
 
 const PRIORITY_OPTIONS: TicketPriorityFilter[] = ["all", "low", "medium", "high", "urgent"]
+const READ_STATUS_OPTIONS: TicketReadStatusFilter[] = ["all", "unread", "viewed"]
 
 function prettyLabel(value: string): string {
 	return value.replace(/_/g, " ")
@@ -66,13 +71,26 @@ function statusBadgeVariant(
 	}
 }
 
+export function adminTicketRowClass(ticket: AdminTicket) {
+	if (ticket.isUnread) return "bg-sky-50/70 hover:bg-sky-50 dark:bg-sky-950/20"
+	if (ticket.status === "in_progress")
+		return "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-950/20"
+	if (ticket.status === "resolved")
+		return "bg-emerald-50/70 hover:bg-emerald-50 dark:bg-emerald-950/20"
+	if (ticket.status === "closed") return "bg-muted/40 hover:bg-muted/60"
+	return "hover:bg-muted/50"
+}
+
 export function AdminTicketsContent() {
 	const router = useRouter()
+	const markViewed = useMarkAdminTicketViewedMutation()
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
 	const [query, setQuery] = React.useState("")
 	const [status, setStatus] = React.useState<TicketStatusFilter>("all")
 	const [priority, setPriority] = React.useState<TicketPriorityFilter>("all")
+	const [readStatus, setReadStatus] = React.useState<TicketReadStatusFilter>("all")
+	const [viewingTicketId, setViewingTicketId] = React.useState<number | null>(null)
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -83,13 +101,15 @@ export function AdminTicketsContent() {
 	}, [searchInput])
 
 	const offset = page * PAGE_SIZE
-	const ticketsQ = useAdminTicketsQuery({
+	const ticketsInput = {
 		limit: PAGE_SIZE,
 		offset,
 		...(query ? { q: query } : {}),
 		...(status !== "all" ? { status } : {}),
 		...(priority !== "all" ? { priority } : {}),
-	})
+		...(readStatus !== "all" ? { readStatus } : {}),
+	} as AdminListTicketsInput
+	const ticketsQ = useAdminTicketsQuery(ticketsInput)
 
 	const items = ticketsQ.data?.items ?? []
 	const total = ticketsQ.data?.total ?? 0
@@ -97,6 +117,18 @@ export function AdminTicketsContent() {
 	const canNext = offset + PAGE_SIZE < total
 	const rangeStart = total > 0 ? offset + 1 : 0
 	const rangeEnd = Math.min(offset + items.length, total)
+
+	async function onViewTicket(ticket: AdminTicket) {
+		setViewingTicketId(ticket.id)
+		try {
+			if (ticket.isUnread) {
+				await markViewed.mutateAsync({ id: ticket.id })
+			}
+			router.push(`/admin/tickets/${ticket.id}`)
+		} finally {
+			setViewingTicketId(null)
+		}
+	}
 
 	return (
 		<Card>
@@ -107,7 +139,7 @@ export function AdminTicketsContent() {
 						Review submissions from the public support form and route them through resolution.
 					</p>
 				</div>
-				<div className="grid grid-cols-1 gap-3 sm:max-w-4xl sm:grid-cols-3">
+				<div className="grid grid-cols-1 gap-3 sm:max-w-5xl sm:grid-cols-4">
 					<Input
 						placeholder="Search name, email, subject, concern"
 						value={searchInput}
@@ -120,7 +152,7 @@ export function AdminTicketsContent() {
 							setPage(0)
 						}}
 					>
-						<SelectTrigger>
+						<SelectTrigger aria-label="Status">
 							<SelectValue>{status === "all" ? "All statuses" : prettyLabel(status)}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
@@ -138,7 +170,7 @@ export function AdminTicketsContent() {
 							setPage(0)
 						}}
 					>
-						<SelectTrigger>
+						<SelectTrigger aria-label="Priority">
 							<SelectValue>
 								{priority === "all" ? "All priorities" : prettyLabel(priority)}
 							</SelectValue>
@@ -147,6 +179,26 @@ export function AdminTicketsContent() {
 							{PRIORITY_OPTIONS.map(option => (
 								<SelectItem key={option} value={option}>
 									{option === "all" ? "All priorities" : prettyLabel(option)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select
+						value={readStatus}
+						onValueChange={value => {
+							setReadStatus(value as TicketReadStatusFilter)
+							setPage(0)
+						}}
+					>
+						<SelectTrigger aria-label="Read status">
+							<SelectValue>
+								{readStatus === "all" ? "All read statuses" : prettyLabel(readStatus)}
+							</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{READ_STATUS_OPTIONS.map(option => (
+								<SelectItem key={option} value={option}>
+									{option === "all" ? "All read statuses" : prettyLabel(option)}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -178,12 +230,13 @@ export function AdminTicketsContent() {
 									<TableHead>Subject</TableHead>
 									<TableHead>Priority</TableHead>
 									<TableHead>Status</TableHead>
+									<TableHead>Read</TableHead>
 									<TableHead className="text-right">Action</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{items.map(ticket => (
-									<TableRow key={ticket.id}>
+									<TableRow key={ticket.id} className={adminTicketRowClass(ticket)}>
 										<TableCell className="text-sm whitespace-nowrap">
 											{new Date(ticket.createdAt).toLocaleString()}
 										</TableCell>
@@ -202,14 +255,22 @@ export function AdminTicketsContent() {
 												{prettyLabel(ticket.status)}
 											</Badge>
 										</TableCell>
+										<TableCell>
+											<Badge variant={ticket.isUnread ? "default" : "secondary"}>
+												{ticket.isUnread ? "Unread" : "Viewed"}
+											</Badge>
+										</TableCell>
 										<TableCell className="text-right">
 											<Button
 												type="button"
 												variant="outline"
 												size="sm"
-												onClick={() => router.push(`/admin/tickets/${ticket.id}`)}
+												disabled={markViewed.isPending && viewingTicketId === ticket.id}
+												onClick={() => void onViewTicket(ticket)}
 											>
-												View
+												{markViewed.isPending && viewingTicketId === ticket.id
+													? "Viewing..."
+													: "View"}
 											</Button>
 										</TableCell>
 									</TableRow>
