@@ -5738,7 +5738,9 @@ export class DoconchainAdapterService {
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC sub-org API returned 401; clearing org token cache and retrying once")
 			await this.clearTokenCacheForEmail(orgEmail)
-			return operation(await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId))
+			return operation(
+				await this.getSubOrgAccessToken(subOrganizationUuid, doconchainOrganizationId)
+			)
 		}
 	}
 

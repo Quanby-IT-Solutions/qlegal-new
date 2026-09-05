@@ -3550,7 +3550,9 @@ export class AdminService {
 		return { ok: true as const, message: result.message }
 	}
 
-	private async qlegalSubOrgIdForDoconchainUuid(subOrganizationUuid: string): Promise<string | null> {
+	private async qlegalSubOrgIdForDoconchainUuid(
+		subOrganizationUuid: string
+	): Promise<string | null> {
 		const [invite] = await db
 			.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
 			.from(doconchainSubOrgInvites)

@@ -124,7 +124,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
 	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
-	const showWaitingForEnp = Boolean(approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted)
+	const showWaitingForEnp = Boolean(
+		approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted
+	)
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
