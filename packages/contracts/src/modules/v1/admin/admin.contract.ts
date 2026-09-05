@@ -65,6 +65,7 @@ import {
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminMarkTicketViewedSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminRefundExecutionResultSchema,
@@ -187,6 +188,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateTicketStatusSchema)
+		.output(AdminTicketSchema),
+
+	markTicketViewed: oc
+		.route({
+			method: "POST",
+			path: "/admin/tickets/viewed",
+			summary: "Mark support ticket viewed (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminMarkTicketViewedSchema)
 		.output(AdminTicketSchema),
 
 	listSalesLeads: oc

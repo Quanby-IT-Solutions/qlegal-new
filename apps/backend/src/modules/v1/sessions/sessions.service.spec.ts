@@ -239,3 +239,121 @@ describe("SessionsService video-room eligibility", () => {
 		expect(recovery).toBeGreaterThan(modeGuard)
 	})
 })
+
+describe("SessionsService inviteSessionGuest", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
+
+	let service: SessionsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+	})
+
+	it("rejects guest invites for consultation appointments", async () => {
+		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-1" }])
+		;(service as unknown as { assertEnpActiveSessionRoom: jest.Mock }).assertEnpActiveSessionRoom =
+			jest.fn().mockResolvedValue({
+				apt: {
+					id: "apt-1",
+					appointmentPurpose: "consultation",
+					expectedSessionSignerCount: 2,
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+			})
+
+		await expect(
+			service.inviteSessionGuest(ctx, {
+				appointmentId: "apt-1",
+				recipientEmail: "witness@example.com",
+				intendedRole: "witness",
+				sendEmail: false,
+			})
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("consultation"),
+		})
+	})
+})
+
+describe("SessionsService startServerRecording", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
+
+	it("skips LiveKit egress for consultation appointments", async () => {
+		const startRoomRecording = jest.fn()
+		const egress = {
+			isConfigured: () => true,
+			startRoomRecording,
+		}
+		const service = new SessionsService(
+			{} as never,
+			egress as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest
+			.fn()
+			.mockResolvedValue(undefined)
+
+		mockSelectLimitOnce([
+			{
+				id: "room-1",
+				appointmentId: "apt-1",
+				endedAt: null,
+				recordingStoppedAt: null,
+				recordingEgressId: null,
+				livekitRoomName: "qlegal-apt-apt-1",
+			},
+		])
+		mockSelectLimitOnce([{ appointmentPurpose: "consultation" }])
+
+		const result = await service.startServerRecording(ctx, "room-1")
+
+		expect(result).toMatchObject({
+			recordingActive: false,
+			reason: "skipped",
+			message: expect.stringContaining("consultation"),
+		})
+		expect(startRoomRecording).not.toHaveBeenCalled()
+	})
+})
+
+describe("AppointmentsService consultation end-session source guard", () => {
+	it("skips ENB readiness assert for consultation appointments", () => {
+		const source = readFileSync(join(__dirname, "../appointments/appointments.service.ts"), "utf8")
+		const start = source.indexOf('} else if (status === "ended") {')
+		const end = source.indexOf("} else {", start + 1)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toContain('appointmentPurpose ?? "notarization") === "consultation"')
+		expect(method).toMatch(/if\s*\(\s*!isConsultation\s*\)[\s\S]*assertReadyToEndSession/)
+	})
+})

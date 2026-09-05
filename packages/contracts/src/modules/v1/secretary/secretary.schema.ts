@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { AppointmentReassignmentProposalSchema } from "../appointments/appointments.schema.js"
 import {
 	ActTypeEnum,
 	AppointmentStatusEnum,
@@ -65,6 +66,31 @@ export const SecretaryAppointmentSchema = z.object({
 	notarizationType: z.string(),
 	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
+})
+
+export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.extend({
+	cancelledBy: z.enum(["client", "enp"]).nullable(),
+	cancelReasonCode: z.string().nullable(),
+	declineReason: z.string().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative().nullable(),
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable(),
+	releasedPaymentCreditPhp: z.number().int().nonnegative().nullable(),
+	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable(),
+	replacementAppointmentStatus: AppointmentStatusEnum.nullable(),
+})
+
+export const SecretaryReassignmentCandidateSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	subOrgId: z.string(),
+	activeAppointmentCount: z.number().int().nonnegative(),
+})
+
+export const CreateSecretaryReassignmentProposalInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	proposedEnpUserId: z.string().min(1),
+	secretaryNote: z.string().trim().max(1000).optional(),
 })
 
 export const SecretaryDocumentReviewSchema = z.object({
@@ -152,6 +178,11 @@ export const SecretaryPaginatedAppointmentsSchema = z.object({
 	offset: z.number().int().nonnegative(),
 })
 
+export const SecretaryPaginatedCancelledAppointmentsSchema =
+	SecretaryPaginatedAppointmentsSchema.extend({
+		items: z.array(SecretaryCancelledAppointmentSchema),
+	})
+
 export const SecretaryPaginatedDocumentReviewsSchema = SecretaryPaginatedAppointmentsSchema.extend({
 	items: z.array(SecretaryDocumentReviewSchema),
 })
@@ -177,6 +208,11 @@ export type SecretaryOverview = z.infer<typeof SecretaryOverviewSchema>
 export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSchema>
 export type SecretaryRequestFile = z.infer<typeof SecretaryRequestFileSchema>
 export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
+export type SecretaryCancelledAppointment = z.infer<typeof SecretaryCancelledAppointmentSchema>
+export type SecretaryReassignmentCandidate = z.infer<typeof SecretaryReassignmentCandidateSchema>
+export type CreateSecretaryReassignmentProposalInput = z.infer<
+	typeof CreateSecretaryReassignmentProposalInputSchema
+>
 export type SecretaryDocumentReview = z.infer<typeof SecretaryDocumentReviewSchema>
 export type SecretaryQuicksignProject = z.infer<typeof SecretaryQuicksignProjectSchema>
 export type SecretaryEnbAccessRequest = z.infer<typeof SecretaryEnbAccessRequestSchema>
