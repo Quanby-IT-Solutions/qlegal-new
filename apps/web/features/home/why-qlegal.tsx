@@ -257,7 +257,7 @@ export function WhyQLegal() {
 						>
 							<div
 								className={cn(
-									"relative aspect-square overflow-hidden rounded-2xl border shadow-sm",
+									"relative mx-auto aspect-square w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-sm",
 									index % 2 === 1 && "lg:order-2"
 								)}
 							>
@@ -265,7 +265,7 @@ export function WhyQLegal() {
 									src={story.image}
 									alt={story.alt}
 									fill
-									sizes="(min-width: 1024px) 50vw, 100vw"
+									sizes="(min-width: 1280px) 576px, (min-width: 1024px) calc((100vw - 120px) / 2), (min-width: 640px) 576px, calc(100vw - 32px)"
 									className="object-contain"
 								/>
 							</div>
