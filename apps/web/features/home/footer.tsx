@@ -53,7 +53,7 @@ const footerGroups = [
 			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
-			{ title: "Contact sales", href: "/talk-to-sales" },
+			{ title: "Talk to Sales", href: "/talk-to-sales" },
 			{ title: "Order form", href: "/order-form" },
 		],
 	},
