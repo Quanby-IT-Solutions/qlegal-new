@@ -1,0 +1,72 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import type { DocumentReviewRequest } from "@repo/contracts"
+
+import { DocumentReviewCard } from "./document-review-card"
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn() }),
+}))
+
+vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
+	DocumentReviewQreditEstimate: () => null,
+	useDocumentReviewQreditPreview: () => ({
+		insufficientQredits: false,
+		preview: null,
+		shortfall: 0,
+	}),
+}))
+
+function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReviewRequest {
+	return {
+		id: "review_123",
+		clientId: "client_123",
+		clientName: "Maya Cruz",
+		clientEmail: "maya@example.com",
+		enpId: "enp_123",
+		enpName: "Atty. Reyes",
+		title: "Affidavit",
+		note: null,
+		notarizationType: "acknowledgment",
+		sessionMode: "remote",
+		signingMode: "live",
+		appointmentPurpose: "notarization",
+		status: "pending",
+		proposedSlots: [],
+		rejectionReason: null,
+		declineReason: null,
+		quoteSentAt: null,
+		quoteNotes: null,
+		quoteProposedSlots: [],
+		requiresQuoteAvailabilitySlots: false,
+		quoteScheduledAt: null,
+		quoteDurationMinutes: null,
+		quoteTotalPhp: null,
+		quoteAppointmentId: null,
+		approvedAppointmentId: null,
+		approvedPath: null,
+		activeQuicksignProjectId: null,
+		quicksignQueue: null,
+		notarizationComplete: false,
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
+		respondedAt: null,
+		files: [],
+		createdAt: "2026-09-04T00:00:00.000Z",
+		updatedAt: "2026-09-04T00:00:00.000Z",
+		...overrides,
+	}
+}
+
+describe("DocumentReviewCard", () => {
+	it("routes ENPs to the focused upload page to review and send a quote", () => {
+		render(<DocumentReviewCard request={request()} isEnp />)
+
+		expect(screen.getByRole("link", { name: "Review quote" })).toHaveAttribute(
+			"href",
+			"/upload-document/review_123"
+		)
+		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+	})
+})

@@ -6,6 +6,7 @@ import {
 	decryptStoredDoconchainClientSecret,
 	parentDoconchainApiCredentialsFromEnv,
 	resolveDoconchainApiCredentialsForEmail,
+	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./resolve-doconchain-api-credentials"
 
 const DATA_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
@@ -30,6 +31,7 @@ jest.mock("@repo/db/schema", () => ({
 		clientKey: "doconchain_sub_org_credentials.client_key",
 		clientSecretEncrypted: "doconchain_sub_org_credentials.client_secret_encrypted",
 		subOrganizationUuid: "doconchain_sub_org_credentials.sub_organization_uuid",
+		doconchainOrganizationId: "doconchain_sub_org_credentials.doconchain_organization_id",
 	},
 }))
 
@@ -139,6 +141,32 @@ describe("resolveDoconchainApiCredentialsForEmail", () => {
 			source: "parent",
 			clientKey: "parent-key",
 			clientSecret: "parent-secret",
+		})
+	})
+})
+
+describe("resolveDoconchainApiCredentialsForSubOrganization", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		env.DATA_ENCRYPTION_KEY = DATA_KEY
+	})
+
+	it("returns stored credentials for a target sub-organization", async () => {
+		mockCredentialQuery([
+			{
+				clientKey: "target-sub-org-key",
+				clientSecretEncrypted: encryptEnvelopeString("target-sub-org-secret", DATA_KEY),
+				subOrganizationUuid: "dc-sub-uuid",
+			},
+		])
+
+		await expect(
+			resolveDoconchainApiCredentialsForSubOrganization("dc-sub-uuid", "173")
+		).resolves.toEqual({
+			source: "sub-org",
+			clientKey: "target-sub-org-key",
+			clientSecret: "target-sub-org-secret",
+			subOrganizationUuid: "dc-sub-uuid",
 		})
 	})
 })
