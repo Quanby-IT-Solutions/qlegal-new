@@ -5,20 +5,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { StepPlotFields } from "./step-plot-fields"
 
-const { initiateSigning, markPlotComplete, onContinue, prepareSigning, toastError, toastSuccess } =
-	vi.hoisted(() => ({
-		initiateSigning: vi.fn(),
-		markPlotComplete: vi.fn(),
-		onContinue: vi.fn(),
-		prepareSigning: vi.fn(),
-		toastError: vi.fn(),
-		toastSuccess: vi.fn(),
-	}))
+const {
+	initiateSigning,
+	markPlotComplete,
+	onContinue,
+	prepareSigning,
+	toastError,
+	toastInfo,
+	toastSuccess,
+} = vi.hoisted(() => ({
+	initiateSigning: vi.fn(),
+	markPlotComplete: vi.fn(),
+	onContinue: vi.fn(),
+	prepareSigning: vi.fn(),
+	toastError: vi.fn(),
+	toastInfo: vi.fn(),
+	toastSuccess: vi.fn(),
+}))
 
 vi.mock("sonner", () => ({
 	toast: {
 		error: toastError,
-		info: vi.fn(),
+		info: toastInfo,
 		success: toastSuccess,
 	},
 }))
@@ -119,6 +127,7 @@ describe("StepPlotFields", () => {
 		onContinue.mockReset()
 		prepareSigning.mockReset()
 		toastError.mockReset()
+		toastInfo.mockReset()
 		toastSuccess.mockReset()
 	})
 
@@ -151,6 +160,24 @@ describe("StepPlotFields", () => {
 		await waitFor(() => {
 			expect(toastError).toHaveBeenCalled()
 		})
+		expect(onContinue).not.toHaveBeenCalled()
+	})
+
+	it("shows a blue info toast for missing ENP commission profile details", async () => {
+		const user = userEvent.setup()
+		initiateSigning.mockRejectedValueOnce(
+			new Error(
+				"Could not initiate signing project: ENP roll number and NPN commission number are required on the profile before notarizing. Update Profile → Commission details so the seal QR can link to commission status."
+			)
+		)
+		renderPlotFields()
+
+		await user.click(screen.getByRole("button", { name: /continue to send links/i }))
+
+		await waitFor(() => {
+			expect(toastInfo).toHaveBeenCalled()
+		})
+		expect(toastError).not.toHaveBeenCalled()
 		expect(onContinue).not.toHaveBeenCalled()
 	})
 
