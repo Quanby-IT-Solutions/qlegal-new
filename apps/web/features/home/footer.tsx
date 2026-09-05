@@ -93,7 +93,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-albay",
-		name: "Legazpi, Albay",
+		name: "Legazpi City",
 		address: "4F DOSC Bldg. Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
 		phone: "+63 52 201 1127",
 		href: "tel:+63522011127",
@@ -102,7 +102,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-cabangan",
-		name: "Legazpi, Cabangan",
+		name: "Legazpi City",
 		address: "3rd Floor Jonil's Bldg., Cabangan East, Legazpi City",
 		phone: "+63 981 101 3843",
 		href: "tel:+639811013843",

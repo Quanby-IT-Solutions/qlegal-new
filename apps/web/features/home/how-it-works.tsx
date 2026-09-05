@@ -20,18 +20,6 @@ type HowItWorksStep = {
 
 const steps: HowItWorksStep[] = [
 	{
-		title: "Upload Document",
-		lottieSrc: "/home/lottie/upload_a_document_2.json",
-		imageSrc: null,
-		imageAlt: null,
-		items: [
-			"Upload Signed or Unsigned Document",
-			"Select In Person (IEN) or Remote (REN) Notarization",
-			"Select Type of Notarial Document",
-			"Submit for Online ENP Review",
-		],
-	},
-	{
 		title: "Review & Pay",
 		lottieSrc: "/home/lottie/review_and_pay.json",
 		imageSrc: null,
@@ -44,18 +32,18 @@ const steps: HowItWorksStep[] = [
 		imageSrc: null,
 		imageAlt: null,
 		items: [
-			"Liveness and KYC Verification",
-			"Cross checking of location",
-			"Document Contents Acknowledgement",
-			"Sign the Document",
+			"Liveness & KYC Check",
+			"Location Verification",
+			"Document Acknowledgment",
+			"Secure Signing",
 		],
 	},
 	{
-		title: "Notarize Complete",
+		title: "Notarization Complete",
 		lottieSrc: null,
 		imageSrc: "/home/gold_seal/qlegal_gold_seal.png",
 		imageAlt: "QLegal gold seal",
-		items: ["Notarization Complete", "View and Download"],
+		items: ["Notarization Completed", "View, Download & Save Document"],
 	},
 ]
 
@@ -153,15 +141,15 @@ export function HowItWorks() {
 						How it works
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Get a legally secured document in minutes
+						Securely notarize your document in minutes.
 					</h2>
-					<p className="text-muted-foreground mt-4 text-justify text-lg">
+					<p className="text-muted-foreground mt-4 text-center text-lg">
 						No office visits No printing. No couriers. Complete the entire notarization process in
 						your browser, anytime 24/7.
 					</p>
 				</MotionEffect>
 
-				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
 					{steps.map((step, index) => (
 						<li key={step.title} className="flex">
 							<HowItWorksStepCard step={step} index={index} />

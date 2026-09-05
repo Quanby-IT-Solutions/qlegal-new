@@ -106,17 +106,24 @@ export function Hero({
 						</div>
 
 						<div className="flex w-full min-w-0 flex-col items-center gap-4 lg:items-start">
-							<h1 className="w-full min-w-0 text-3xl leading-[1.15] font-bold tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-5xl xl:max-w-[34rem] xl:text-5xl 2xl:max-w-[38rem] 2xl:text-6xl">
+							<h1 className="w-full min-w-0 text-[2.5rem] leading-[1.15] font-bold tracking-tight text-balance sm:text-5xl md:text-6xl lg:text-6xl xl:max-w-[34rem] xl:text-6xl 2xl:max-w-[38rem] 2xl:text-7xl">
 								<span className="inline bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-									24/7 Electronic Notarization
-								</span>{" "}
-								<span className="text-foreground">— Anytime, Anywhere within the Philippines</span>
+									Electronic Notarial Facility Built for the Digital Economy
+								</span>
 							</h1>
-							<p className="text-muted-foreground mx-auto w-full max-w-full text-justify text-base leading-relaxed text-pretty sm:text-lg lg:mx-0 lg:text-lg xl:max-w-none xl:text-xl">
-								Need a document notarized? Upload your document, verify your identity, and complete
-								your notarization securely with a commissioned Electronic Notary Public anytime from
-								the comfort of your home.
-							</p>
+							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-none xl:text-lg">
+								<p className="text-foreground font-semibold">
+									Not just a place to ENotarize. A facility that connects trust.
+								</p>
+								<p className="text-muted-foreground">
+									QLegal connects businesses, clients, and Electronic Notaries Public through a
+									secure electronic notarization ecosystem supporting IEN, REN, identity
+									verification, signing, records, compliance, and enterprise integration.
+								</p>
+								<p className="text-foreground font-semibold">
+									One facility. One ecosystem. Digital trust at scale.
+								</p>
+							</div>
 						</div>
 
 						<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">
@@ -147,6 +154,15 @@ export function Hero({
 										)}
 									>
 										Talk to sales
+									</a>
+									<a
+										href="#why-qlegal"
+										className={cn(
+											buttonVariants({ variant: "outline", size: "lg" }),
+											"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
+										)}
+									>
+										Why QLegal
 									</a>
 								</>
 							)}
