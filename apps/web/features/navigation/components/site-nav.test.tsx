@@ -71,6 +71,10 @@ vi.mock("@/features/navigation/components/enp-quote-paid-notifier", () => ({
 	EnpQuotePaidNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/client-enp-reassignment-notifier", () => ({
+	ClientEnpReassignmentNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
