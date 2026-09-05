@@ -437,10 +437,10 @@ export function DocumentReviewCard({
 				{r.approvedPath === "meeting"
 					? isEnp
 						? "This remote notarization session is finished. Notarized documents are available in Signed."
-						: "Your remote notarization is finished. Download your notarized documents below or from Signed."
+						: "Your remote notarization is finished. Your notarized documents have been sent to your email."
 					: isEnp
 						? "All documents in this request have been notarized and recorded."
-						: "Your in-person notarization is finished. Download your notarized documents below or from Signed."}
+						: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 			</p>
 			{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
 				<p className="text-muted-foreground mt-1.5 text-xs">
@@ -512,7 +512,7 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
-					{r.files.length > 0 ? (
+					{!isNotarizationComplete && r.files.length > 0 ? (
 						<div className="space-y-1.5">
 							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 								{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
@@ -681,7 +681,7 @@ export function DocumentReviewCard({
 					</div>
 				)}
 
-				{r.files.length > 0 && (
+				{!isNotarizationComplete && r.files.length > 0 && (
 					<ReviewRequestFilesList
 						files={r.files}
 						isQuoted={isQuoted}

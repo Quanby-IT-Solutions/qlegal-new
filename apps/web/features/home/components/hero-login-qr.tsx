@@ -94,7 +94,7 @@ export function HeroLoginQr({
 				Quick sign-up
 			</div>
 			<p className="text-foreground text-sm font-semibold sm:text-base">
-				Scan with your phone camera
+				Scan the QR code with your phone camera
 			</p>
 			<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed sm:text-sm">
 				{failed ? "Tap here to open the login page instead." : "Free Account"}

@@ -136,7 +136,7 @@ function UploadDocumentDialogShell({
 									{guestMode
 										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
 										: lockedEnp
-											? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically — no marketplace claim step.`
+											? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 											: isFirmClient
 												? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see or claim this upload."
 												: "Send your PDF for review. You do not need to choose a notary — certified lawyers on Quanby Legal can claim the upload and contact you when ready."}

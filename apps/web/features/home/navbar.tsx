@@ -28,6 +28,7 @@ export type NavbarItem = {
 }
 
 export const defaultNavItems: NavbarItem[] = [
+	{ label: "Why QLegal", href: "#why-qlegal" },
 	{ label: "How it works", href: "#how-it-works" },
 	{ label: "Features", href: "#solutions" },
 	{ label: "Pricing", href: "#get-started" },
