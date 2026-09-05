@@ -1,0 +1,29 @@
+import { oc } from "@orpc/contract"
+
+import {
+	EnpClientInviteResolveSchema,
+	EnpClientInviteTokenParamSchema,
+	EnpClientJoinLinkSchema,
+} from "./enp-client-invite.schema.js"
+
+export const enpClientInviteContract = {
+	ensureJoinLink: oc
+		.route({
+			method: "GET",
+			path: "/enp/client-join-link",
+			summary: "Get or create the reusable client upload QR for an independent ENP",
+			tags: ["ENP Client Invite"],
+		})
+		.output(EnpClientJoinLinkSchema),
+
+	resolve: oc
+		.route({
+			method: "GET",
+			path: "/enp-client-invite/{token}",
+			summary: "Resolve an independent ENP client invite (public)",
+			tags: ["ENP Client Invite"],
+			spec: spec => ({ ...spec, security: [] }),
+		})
+		.input(EnpClientInviteTokenParamSchema)
+		.output(EnpClientInviteResolveSchema),
+}

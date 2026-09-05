@@ -96,3 +96,40 @@ describe("canAccessMeetingLobby", () => {
 		)
 	})
 })
+
+describe("isMeetingDocumentUploadLocked", () => {
+	it("locks notarization uploads after succeeded payment", async () => {
+		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+		expect(
+			isMeetingDocumentUploadLocked({
+				required: true,
+				paid: true,
+				status: "succeeded",
+				amountPhp: 100,
+				currency: "PHP",
+				notarialFeePhp: 100,
+				edstFeePhp: 0,
+				paymentIntentId: null,
+			})
+		).toBe(true)
+	})
+
+	it("keeps consultation uploads open after payment", async () => {
+		const { isMeetingDocumentUploadLocked } = await import("./meeting-access")
+		expect(
+			isMeetingDocumentUploadLocked(
+				{
+					required: true,
+					paid: true,
+					status: "succeeded",
+					amountPhp: 100,
+					currency: "PHP",
+					notarialFeePhp: 100,
+					edstFeePhp: 0,
+					paymentIntentId: null,
+				},
+				{ isConsultation: true }
+			)
+		).toBe(false)
+	})
+})

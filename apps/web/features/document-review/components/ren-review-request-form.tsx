@@ -24,6 +24,7 @@ import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
+import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import {
 	hasUploadedDocuments,
 	resolveUploadRequestTitle,
@@ -87,7 +88,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
 
 		try {
-			await createMutation.mutateAsync({
+			const created = await createMutation.mutateAsync({
 				enpId: notary.id,
 				title,
 				note: note.trim() || undefined,
@@ -102,7 +103,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 			})
 			toast.success("Document sent for review")
 			onSubmitted?.()
-			router.push("/book-appointments")
+			router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}

@@ -15,6 +15,7 @@ import { documentReviewRequestsContract } from "./document-review-requests/docum
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
 import { enbAccessContract } from "./enb-access/enb-access.contract.js"
+import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
@@ -88,6 +89,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
 		firmClientInvite: firmClientInviteContract,
+		enpClientInvite: enpClientInviteContract,
 		enterpriseIntake: enterpriseIntakeContract,
 		subOrgTokens: subOrgTokensContract,
 		warehouseTokens: warehouseTokensContract,

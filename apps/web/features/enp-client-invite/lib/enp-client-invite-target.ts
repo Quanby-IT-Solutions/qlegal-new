@@ -1,0 +1,60 @@
+export const ENP_CLIENT_INVITE_STORAGE_KEY = "qlegal.enpClientInvite.target"
+
+export type EnpClientInviteTarget = {
+	enpId: string
+	enpDisplayName: string
+}
+
+export function writeEnpClientInviteTarget(target: EnpClientInviteTarget): void {
+	if (typeof window === "undefined") return
+	try {
+		sessionStorage.setItem(ENP_CLIENT_INVITE_STORAGE_KEY, JSON.stringify(target))
+	} catch {
+		// Ignore quota / private mode failures — query params still work.
+	}
+}
+
+export function readEnpClientInviteTarget(): EnpClientInviteTarget | null {
+	if (typeof window === "undefined") return null
+	try {
+		const raw = sessionStorage.getItem(ENP_CLIENT_INVITE_STORAGE_KEY)
+		if (!raw) return null
+		const parsed = JSON.parse(raw) as Partial<EnpClientInviteTarget>
+		const enpId = typeof parsed.enpId === "string" ? parsed.enpId.trim() : ""
+		const enpDisplayName =
+			typeof parsed.enpDisplayName === "string" ? parsed.enpDisplayName.trim() : ""
+		if (!enpId || !enpDisplayName) return null
+		return { enpId, enpDisplayName }
+	} catch {
+		return null
+	}
+}
+
+export function clearEnpClientInviteTarget(): void {
+	if (typeof window === "undefined") return
+	try {
+		sessionStorage.removeItem(ENP_CLIENT_INVITE_STORAGE_KEY)
+	} catch {
+		// ignore
+	}
+}
+
+export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): string {
+	const params = new URLSearchParams({
+		enpId: target.enpId,
+		enpName: target.enpDisplayName,
+		upload: "1",
+	})
+	return `/book-appointments?${params.toString()}`
+}
+
+export function resolveLockedEnpFromSearchParams(
+	searchParams: URLSearchParams
+): EnpClientInviteTarget | null {
+	const enpId = searchParams.get("enpId")?.trim() ?? ""
+	const enpDisplayName = searchParams.get("enpName")?.trim() ?? ""
+	if (enpId && enpDisplayName) {
+		return { enpId, enpDisplayName }
+	}
+	return readEnpClientInviteTarget()
+}

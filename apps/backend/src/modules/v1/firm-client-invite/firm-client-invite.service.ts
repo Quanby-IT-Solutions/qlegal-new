@@ -533,7 +533,9 @@ export class FirmClientInviteService {
 			.where(eq(clientProfiles.userId, args.userId))
 			.limit(1)
 		if (client?.firmSubOrgId && client.firmSubOrgId !== args.subOrgId) {
-			throw new BadRequestException("This account already belongs to another law firm")
+			if (await this.isActiveFirm(client.firmSubOrgId)) {
+				throw new BadRequestException("This account already belongs to another law firm")
+			}
 		}
 
 		const now = new Date()
@@ -573,6 +575,15 @@ export class FirmClientInviteService {
 					.where(eq(firmClientInvites.id, args.emailInvite.id))
 			}
 		})
+	}
+
+	private async isActiveFirm(subOrgId: string): Promise<boolean> {
+		const [org] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		return Boolean(org)
 	}
 
 	private async ensurePendingQrInvite(

@@ -12,6 +12,9 @@ export const MEETING_DOCUMENT_MAX_BYTES = 25 * 1024 * 1024
 export const MEETING_DOCUMENT_HINT =
 	"PDF, Word (.docx), or image (JPG/PNG) — up to 25MB total per request. Word and images convert to PDF on your device before upload."
 
+export const MEETING_DOCUMENT_HINT_NO_TOTAL_LIMIT =
+	"PDF, Word (.docx), or image (JPG/PNG). Word and images convert to PDF on your device before upload."
+
 const MAX_BYTES = MEETING_DOCUMENT_MAX_BYTES
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const PAGE_W = 612

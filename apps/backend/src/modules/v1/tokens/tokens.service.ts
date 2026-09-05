@@ -694,6 +694,7 @@ export class TokensService {
 		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
 		documentCount: number
 		sessionMode: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
 	}): Promise<void> {
 		const enpUserId = input.enpUserId.trim()
 		if (!enpUserId) return
@@ -703,6 +704,7 @@ export class TokensService {
 			sessionSignerRoles: input.sessionSignerRoles,
 			documentCount: input.documentCount,
 			sessionMode: input.sessionMode,
+			appointmentPurpose: input.appointmentPurpose,
 			enpUserId,
 		})
 		const wallet = await this.loadWalletState(enpUserId)
@@ -946,6 +948,7 @@ export class TokensService {
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
 				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
 				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
 				sessionSignerRoles: appointments.sessionSignerRoles,
 			})
@@ -972,6 +975,7 @@ export class TokensService {
 			sessionSignerRoles: declaredRoles,
 			documentCount: computed.documentCount,
 			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			enpUserId: row.enpUserId,
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
@@ -1008,6 +1012,7 @@ export class TokensService {
 				clientUserId: documentReviewRequests.clientUserId,
 				enpUserId: documentReviewRequests.enpUserId,
 				sessionMode: documentReviewRequests.sessionMode,
+				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				status: documentReviewRequests.status,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
@@ -1059,6 +1064,7 @@ export class TokensService {
 			sessionSignerRoles: declaredRoles,
 			documentCount,
 			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			enpUserId,
 		})
 		const wallet = await this.loadWalletState(enpUserId)
@@ -1118,6 +1124,7 @@ export class TokensService {
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
 				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1846,7 +1853,12 @@ export class TokensService {
 
 	private async computeSessionChargeInputs(
 		appointmentId: string,
-		row: { enpUserId: string; clientUserId: string; sessionMode: "remote" | "in_person" | "hybrid" }
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+		}
 	): Promise<{
 		alreadyCharged: boolean
 		legacyCharged: boolean
@@ -1917,6 +1929,7 @@ export class TokensService {
 			witnessUserIds,
 			documentCount,
 			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 

@@ -2,12 +2,22 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import {
+	ArrowDown01Icon,
+	Download04FreeIcons,
+	Search01Icon,
+	Tick02Icon,
+	UserGroupIcon,
+	ViewFreeIcons,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { createPortal } from "react-dom"
 import { toast } from "sonner"
 
 import type {
 	SecretaryAppointment,
+	SecretaryAssignedEnp,
+	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryQuicksignProject,
 	SecretaryRequestFile,
@@ -16,6 +26,15 @@ import type {
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import {
+	Command,
+	CommandEmpty,
+	CommandGroup,
+	CommandInput,
+	CommandItem,
+	CommandList,
+} from "@/core/components/ui/command"
+import { Input } from "@/core/components/ui/input"
 import {
 	Select,
 	SelectContent,
@@ -32,7 +51,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { cn } from "@/core/lib/utils"
+import { cn, getInitials } from "@/core/lib/utils"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
 import {
@@ -48,10 +67,13 @@ import type { SecretaryComposeAttachment } from "@/features/messages/lib/secreta
 import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,
+	useSecretaryCancelledAppointmentsQuery,
 	useSecretaryDocumentReviewsQuery,
 	useSecretaryQuicksignProjectsQuery,
 } from "@/features/secretary/api/secretary.hooks"
 import { SecretaryMessageClientButton } from "@/features/secretary/components/secretary-message-client-button"
+import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secretary-reassign-enp-dialog"
+import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import {
 	appointmentStatusLabel,
 	isSecretaryUploadsView,
@@ -115,8 +137,9 @@ const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	needs_quote: "No documents waiting for a quote.",
 	quote_sent: "No quotes waiting on the client.",
 	closed: "No closed uploads.",
+	cancelled: "No ENP-cancelled appointments need reassignment.",
 	appointments: "No booked appointments in this view.",
-	quicksign: "No QuickSign projects found.",
+	quicksign: "No IEN sessions found.",
 }
 
 function formatDateTime(value: string): string {
@@ -133,11 +156,22 @@ function pageTotal(data: { total?: number } | undefined): number | undefined {
 	return typeof data?.total === "number" ? data.total : undefined
 }
 
+function matchesSearch(row: Record<string, unknown>, query: string): boolean {
+	const normalizedQuery = query.trim().toLowerCase()
+	if (!normalizedQuery) return true
+
+	return Object.values(row).some(value => {
+		if (typeof value !== "string" && typeof value !== "number") return false
+		return String(value).toLowerCase().includes(normalizedQuery)
+	})
+}
+
 export function SecretaryRequestsContent() {
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [enpUserId, setEnpUserId] = React.useState("all")
+	const [searchQuery, setSearchQuery] = React.useState("")
 	const view = secretaryRequestsViewFromSearch(searchParams)
 	const appointmentsWhen = secretaryAppointmentsWhenFromParam(searchParams.get("when"))
 	const scopedInput = enpUserId === "all" ? PAGE_INPUT : { ...PAGE_INPUT, enpUserId }
@@ -147,6 +181,7 @@ export function SecretaryRequestsContent() {
 		...scopedInput,
 		status: "quote_sent",
 	})
+	const cancelledQ = useSecretaryCancelledAppointmentsQuery(scopedInput)
 	const closedUploadsQ = useSecretaryDocumentReviewsQuery({
 		...scopedInput,
 		status: secretaryStatusListParam(SECRETARY_CLOSED_UPLOAD_STATUSES),
@@ -170,17 +205,33 @@ export function SecretaryRequestsContent() {
 	const bookedAppointments = listItems<SecretaryAppointment>(
 		appointmentsQ.data as { items?: SecretaryAppointment[] } | undefined
 	)
+	const cancelledAppointments = listItems<SecretaryCancelledAppointment>(
+		cancelledQ.data as { items?: SecretaryCancelledAppointment[] } | undefined
+	)
 	const [nowMs] = React.useState(() => Date.now())
 	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments, nowMs)
 	const appointments = appointmentBuckets[appointmentsWhen]
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
 	)
+	const filteredReviews = reviews.filter(row => matchesSearch(row, searchQuery))
+	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
+		matchesSearch(row, searchQuery)
+	)
+	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
+	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
+		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		closed: pageTotal(closedUploadsQ.data as { total?: number } | undefined),
 	}
+	const awaitingClientCount = cancelledAppointments.filter(
+		row => row.activeReassignmentProposal?.status === "pending"
+	).length
+	const needsReassignmentCount = cancelledAppointments.filter(
+		row => !row.activeReassignmentProposal
+	).length
 
 	function replaceView(next: {
 		view: SecretaryRequestsView
@@ -191,101 +242,446 @@ export function SecretaryRequestsContent() {
 	}
 
 	return (
-		<Card>
-			<CardContent className="space-y-4 pt-4">
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-					<nav className="flex flex-wrap gap-1 border-b sm:flex-1" aria-label="Request views">
-						{SECRETARY_REQUEST_VIEWS.map(item => {
-							const selected = view === item.id
-							const count = viewCounts[item.id]
-							return (
-								<button
-									key={item.id}
-									type="button"
-									aria-current={selected ? "page" : undefined}
-									className={cn(
-										"-mb-px shrink-0 border-b-2 px-3 py-2 text-sm transition-colors",
-										selected
-											? "border-foreground text-foreground font-medium"
-											: "text-muted-foreground hover:text-foreground border-transparent"
-									)}
-									onClick={() =>
+		<div className="space-y-4">
+			<div className="grid gap-3 md:grid-cols-3">
+				<QueueSummary label="Cancelled" value={pageTotal(cancelledQ.data) ?? 0} helper="All time" />
+				<QueueSummary
+					label="Needs Reassignment"
+					value={needsReassignmentCount}
+					helper="Ready to assign"
+				/>
+				<QueueSummary
+					label="Awaiting Client"
+					value={awaitingClientCount}
+					helper="Pending confirmation"
+				/>
+			</div>
+
+			<Card>
+				<CardContent className="p-4">
+					<div className="grid items-end gap-3 lg:grid-cols-[minmax(280px,1fr)_minmax(240px,320px)_auto]">
+						<div className="space-y-1.5">
+							<label
+								htmlFor="secretary-requests-search"
+								className="text-muted-foreground text-xs font-medium"
+							>
+								Search
+							</label>
+							<div className="relative">
+								<HugeiconsIcon
+									icon={Search01Icon}
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+									strokeWidth={2}
+								/>
+								<Input
+									id="secretary-requests-search"
+									value={searchQuery}
+									onChange={event => setSearchQuery(event.target.value)}
+									placeholder="Search by title, ENP, status, or reference..."
+									className="h-9 pl-8"
+								/>
+							</div>
+						</div>
+
+						<EnpFilter
+							enps={enpsQ.data ?? []}
+							value={enpUserId}
+							loading={enpsQ.isPending}
+							onValueChange={setEnpUserId}
+						/>
+
+						<div className="flex lg:justify-end">
+							<Button
+								type="button"
+								variant="outline"
+								size="lg"
+								className="min-w-20"
+								onClick={() => {
+									setEnpUserId("all")
+									setSearchQuery("")
+								}}
+							>
+								Reset
+							</Button>
+						</div>
+					</div>
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardContent className="space-y-4 p-4">
+					<div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+						<nav
+							className="border-border flex min-w-0 flex-wrap gap-1 border-b"
+							aria-label="Request views"
+						>
+							{SECRETARY_REQUEST_VIEWS.map(item => {
+								const selected = view === item.id
+								const count = viewCounts[item.id]
+								return (
+									<button
+										key={item.id}
+										type="button"
+										aria-current={selected ? "page" : undefined}
+										className={cn(
+											"-mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm transition-colors",
+											selected
+												? "border-primary text-primary font-medium"
+												: "text-muted-foreground hover:text-foreground border-transparent"
+										)}
+										onClick={() =>
+											replaceView({
+												view: item.id,
+												appointmentsWhen,
+											})
+										}
+									>
+										{item.label}
+										{typeof count === "number" ? (
+											<span
+												className={cn(
+													"rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
+													selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+												)}
+											>
+												{count}
+											</span>
+										) : null}
+									</button>
+								)
+							})}
+						</nav>
+
+						{view === "appointments" ? (
+							<div className="space-y-1.5">
+								<label className="text-muted-foreground text-xs font-medium">
+									Appointment timing
+								</label>
+								<Select
+									value={appointmentsWhen}
+									onValueChange={value =>
 										replaceView({
-											view: item.id,
-											appointmentsWhen,
+											view: "appointments",
+											appointmentsWhen: secretaryAppointmentsWhenFromParam(value),
 										})
 									}
 								>
-									{item.label}
-									{typeof count === "number" ? (
-										<span className="text-muted-foreground ml-1.5 tabular-nums">{count}</span>
-									) : null}
-								</button>
-							)
-						})}
-					</nav>
-					<div className="flex flex-wrap items-center gap-2">
-						{view === "appointments" ? (
-							<Select
-								value={appointmentsWhen}
-								onValueChange={value =>
-									replaceView({
-										view: "appointments",
-										appointmentsWhen: secretaryAppointmentsWhenFromParam(value),
-									})
-								}
-							>
-								<SelectTrigger className="w-40 [&_svg]:hidden" aria-label="Appointment timing">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="upcoming">Upcoming</SelectItem>
-									<SelectItem value="in_session">In session</SelectItem>
-									<SelectItem value="past">Past</SelectItem>
-								</SelectContent>
-							</Select>
+									<SelectTrigger
+										className="h-9 w-full min-w-44 sm:w-48"
+										aria-label="Appointment timing"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="upcoming">Upcoming</SelectItem>
+										<SelectItem value="in_session">In session</SelectItem>
+										<SelectItem value="past">Past</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
 						) : null}
-						<Select value={enpUserId} onValueChange={value => setEnpUserId(value ?? "all")}>
-							<SelectTrigger className="w-56 [&_svg]:hidden" aria-label="Assigned ENP">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">All assigned ENPs</SelectItem>
-								{(enpsQ.data ?? []).map(enp => (
-									<SelectItem key={enp.id} value={enp.id}>
-										{enp.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
 					</div>
-				</div>
 
-				{isSecretaryUploadsView(view) ? (
-					<DocumentReviewsTable
-						rows={reviews}
-						loading={activeUploadsQ.isPending}
-						empty={EMPTY_COPY[view]}
-					/>
-				) : null}
-				{view === "appointments" ? (
-					<AppointmentsTable
-						rows={appointments}
-						loading={appointmentsQ.isPending}
-						empty={
-							appointmentsWhen === "upcoming"
-								? "No upcoming appointments."
-								: appointmentsWhen === "in_session"
-									? "No sessions in progress."
-									: "No past appointments."
-						}
-					/>
-				) : null}
-				{view === "quicksign" ? (
-					<QuicksignTable rows={projects} loading={quicksignQ.isPending} />
-				) : null}
+					{isSecretaryUploadsView(view) ? (
+						<DocumentReviewsTable
+							rows={filteredReviews}
+							loading={activeUploadsQ.isPending}
+							empty={EMPTY_COPY[view]}
+						/>
+					) : null}
+					{view === "cancelled" ? (
+						<CancelledAppointmentsTable
+							rows={filteredCancelledAppointments}
+							loading={cancelledQ.isPending}
+							empty={EMPTY_COPY.cancelled}
+						/>
+					) : null}
+					{view === "appointments" ? (
+						<AppointmentsTable
+							rows={filteredAppointments}
+							loading={appointmentsQ.isPending}
+							empty={
+								appointmentsWhen === "upcoming"
+									? "No upcoming appointments."
+									: appointmentsWhen === "in_session"
+										? "No sessions in progress."
+										: "No past appointments."
+							}
+						/>
+					) : null}
+					{view === "quicksign" ? (
+						<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
+					) : null}
+				</CardContent>
+			</Card>
+		</div>
+	)
+}
+
+function QueueSummary({ label, value, helper }: { label: string; value: number; helper: string }) {
+	return (
+		<Card>
+			<CardContent className="flex items-center gap-3 p-4">
+				<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+					<HugeiconsIcon icon={UserGroupIcon} className="size-5" strokeWidth={2} />
+				</div>
+				<div className="min-w-0">
+					<p className="text-muted-foreground truncate text-xs font-medium">{label}</p>
+					<p className="text-2xl leading-tight font-semibold tabular-nums">{value}</p>
+					<p className="text-muted-foreground truncate text-xs">{helper}</p>
+				</div>
 			</CardContent>
 		</Card>
+	)
+}
+
+function EnpFilter({
+	enps,
+	value,
+	loading,
+	onValueChange,
+}: {
+	enps: SecretaryAssignedEnp[]
+	value: string
+	loading: boolean
+	onValueChange: (value: string) => void
+}) {
+	const [open, setOpen] = React.useState(false)
+	const [dropdownRect, setDropdownRect] = React.useState<{
+		top: number
+		left: number
+		width: number
+		listMaxHeight: number
+	} | null>(null)
+	const rootRef = React.useRef<HTMLDivElement | null>(null)
+	const triggerRef = React.useRef<HTMLDivElement | null>(null)
+	const dropdownRef = React.useRef<HTMLDivElement | null>(null)
+	const listboxId = React.useId()
+	const selectedEnp = enps.find(enp => enp.id === value)
+	const selectedLabel = selectedEnp?.name ?? "All assigned ENPs"
+
+	const updateDropdownRect = React.useCallback(() => {
+		const trigger = triggerRef.current
+		if (!trigger) return
+
+		const rect = trigger.getBoundingClientRect()
+		const viewportWidth = window.innerWidth
+		const viewportHeight = window.innerHeight
+		const width = Math.min(448, viewportWidth - 32)
+		const left = Math.min(Math.max(16, rect.left), viewportWidth - width - 16)
+		const belowTop = rect.bottom + 8
+		const belowSpace = viewportHeight - belowTop - 16
+		const listMaxHeight = Math.max(160, Math.min(288, belowSpace - 52))
+
+		setDropdownRect({ top: belowTop, left, width, listMaxHeight })
+	}, [])
+
+	React.useLayoutEffect(() => {
+		if (open) {
+			updateDropdownRect()
+		}
+	}, [open, updateDropdownRect])
+
+	React.useEffect(() => {
+		if (!open) return
+
+		function handlePointerDown(event: PointerEvent) {
+			const target = event.target as Node
+			if (!rootRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
+				setOpen(false)
+			}
+		}
+
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") {
+				setOpen(false)
+			}
+		}
+
+		function handlePositionChange() {
+			updateDropdownRect()
+		}
+
+		document.addEventListener("pointerdown", handlePointerDown)
+		document.addEventListener("keydown", handleKeyDown)
+		window.addEventListener("resize", handlePositionChange)
+		window.addEventListener("scroll", handlePositionChange, true)
+		return () => {
+			document.removeEventListener("pointerdown", handlePointerDown)
+			document.removeEventListener("keydown", handleKeyDown)
+			window.removeEventListener("resize", handlePositionChange)
+			window.removeEventListener("scroll", handlePositionChange, true)
+		}
+	}, [open, updateDropdownRect])
+
+	return (
+		<div ref={rootRef} className="space-y-1.5">
+			<label className="text-muted-foreground text-xs font-medium">ENP</label>
+			<div ref={triggerRef}>
+				<Button
+					type="button"
+					variant="outline"
+					size="lg"
+					className="h-9 w-full justify-between gap-3 px-3 active:translate-y-0"
+					aria-controls={listboxId}
+					aria-expanded={open}
+					aria-haspopup="listbox"
+					aria-label="Assigned ENP"
+					onClick={() => setOpen(current => !current)}
+				>
+					<span className="min-w-0 truncate text-left">{selectedLabel}</span>
+					<HugeiconsIcon
+						icon={ArrowDown01Icon}
+						className="text-muted-foreground size-4 shrink-0"
+						strokeWidth={2}
+					/>
+				</Button>
+			</div>
+			{open && dropdownRect
+				? createPortal(
+						<div
+							ref={dropdownRef}
+							id={listboxId}
+							role="listbox"
+							className="bg-popover text-popover-foreground ring-foreground/10 fixed z-[100] overflow-hidden rounded-lg shadow-md ring-1"
+							style={
+								{
+									"top": dropdownRect.top,
+									"left": dropdownRect.left,
+									"width": dropdownRect.width,
+									"--enp-filter-list-max-height": `${dropdownRect.listMaxHeight}px`,
+								} as React.CSSProperties
+							}
+						>
+							<Command>
+								<CommandInput placeholder="Search ENP by name or email..." />
+								<CommandList className="max-h-[var(--enp-filter-list-max-height)]">
+									<CommandEmpty>{loading ? "Loading ENPs..." : "No ENPs found."}</CommandEmpty>
+									<CommandGroup>
+										<CommandItem
+											value="all assigned enps"
+											data-checked={value === "all"}
+											onSelect={() => {
+												onValueChange("all")
+												setOpen(false)
+											}}
+										>
+											<div className="min-w-0 flex-1">
+												<p className="truncate font-medium">All assigned ENPs</p>
+												<p className="text-muted-foreground group-hover/command-item:text-primary-foreground truncate text-xs">
+													Show every request assigned to this secretary
+												</p>
+											</div>
+										</CommandItem>
+										{enps.map(enp => (
+											<CommandItem
+												key={enp.id}
+												value={`${enp.name} ${enp.email}`}
+												data-checked={value === enp.id}
+												onSelect={() => {
+													onValueChange(enp.id)
+													setOpen(false)
+												}}
+											>
+												<div className="bg-primary/10 text-primary group-hover/command-item:bg-primary-foreground/20 group-hover/command-item:text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+													{getInitials(enp.name)}
+												</div>
+												<div className="min-w-0 flex-1">
+													<p className="truncate font-medium">{enp.name}</p>
+													<p className="text-muted-foreground group-hover/command-item:text-primary-foreground truncate text-xs">
+														{enp.email}
+													</p>
+												</div>
+												{value === enp.id ? (
+													<HugeiconsIcon
+														icon={Tick02Icon}
+														className="size-4 shrink-0"
+														strokeWidth={2}
+													/>
+												) : null}
+											</CommandItem>
+										))}
+									</CommandGroup>
+								</CommandList>
+							</Command>
+						</div>,
+						document.body
+					)
+				: null}
+		</div>
+	)
+}
+
+function formatPhp(amount: number | null | undefined): string {
+	if (typeof amount !== "number") return "No credit"
+	return new Intl.NumberFormat("en-PH", {
+		style: "currency",
+		currency: "PHP",
+		maximumFractionDigits: 0,
+	}).format(amount)
+}
+
+function CancelledAppointmentsTable({
+	rows,
+	loading,
+	empty,
+}: {
+	rows: SecretaryCancelledAppointment[]
+	loading: boolean
+	empty: string
+}) {
+	return (
+		<ReadonlyTable
+			loading={loading}
+			empty={empty}
+			headers={["Appointment", "Cancelled By", "Client Wallet", "Reassignment", "Actions"]}
+			rows={rows.map(row => {
+				const reassignment = secretaryReassignmentDisplay(row)
+				const walletCredit = row.releasedPaymentCreditPhp ?? row.quoteTotalPhp
+				return [
+					<div key="appointment" className="min-w-0 space-y-1">
+						<p className="max-w-56 truncate font-medium">{row.title}</p>
+						<p className="text-muted-foreground text-xs">{formatDateTime(row.scheduledAt)}</p>
+					</div>,
+					<div key="cancelled-by" className="min-w-0 space-y-1">
+						<p className="max-w-40 truncate text-sm">{row.enpName}</p>
+						{row.declineReason ? (
+							<p className="text-muted-foreground max-w-48 truncate text-xs">{row.declineReason}</p>
+						) : null}
+					</div>,
+					<div key="wallet" className="min-w-44 space-y-1.5">
+						<p className="text-sm font-semibold tabular-nums">{formatPhp(walletCredit)}</p>
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Badge variant={row.bookingPaymentMethod === "online" ? "secondary" : "outline"}>
+								{row.bookingPaymentMethod === "online" ? "Credited to client" : "No online payment"}
+							</Badge>
+							{typeof row.quoteTotalPhp === "number" && row.quoteTotalPhp > 0 ? (
+								<span className="text-muted-foreground text-xs tabular-nums">
+									from {formatPhp(row.quoteTotalPhp)}
+								</span>
+							) : null}
+						</div>
+					</div>,
+					<div key="reassignment" className="min-w-0 space-y-1">
+						<Badge variant={reassignment.badgeVariant}>{reassignment.label}</Badge>
+						{reassignment.enpName ? (
+							<p className="text-muted-foreground max-w-48 truncate text-xs">
+								Assigned to {reassignment.enpName}
+							</p>
+						) : null}
+					</div>,
+					<RequestActions key="actions">
+						<SecretaryReviewFilesButton files={row.files} />
+						<SecretaryMessageClientButton
+							clientUserId={row.clientUserId}
+							sourceLabel={row.title}
+							attachments={appointmentComposeAttachments(row)}
+						/>
+						{reassignment.assigned ? null : <SecretaryReassignEnpDialog appointment={row} />}
+					</RequestActions>,
+				]
+			})}
+		/>
 	)
 }
 

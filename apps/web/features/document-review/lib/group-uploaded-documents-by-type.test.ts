@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import type { UploadedDocument } from "../components/documents-upload-step"
-import { hasUploadedDocuments, resolveUploadRequestTitle } from "./group-uploaded-documents-by-type"
+import {
+	canSubmitDocumentUpload,
+	hasUploadedDocuments,
+	resolveUploadRequestTitle,
+} from "./group-uploaded-documents-by-type"
 
 function doc(partial: Pick<UploadedDocument, "fileObjectId" | "displayName">): UploadedDocument {
 	return {
@@ -24,8 +28,14 @@ describe("hasUploadedDocuments", () => {
 })
 
 describe("resolveUploadRequestTitle", () => {
-	it("returns empty string when no files are attached", () => {
+	it("returns empty string when no files are attached for notarization", () => {
 		expect(resolveUploadRequestTitle([])).toBe("")
+	})
+
+	it("returns Consultation when no files are attached for consultation", () => {
+		expect(resolveUploadRequestTitle([], { appointmentPurpose: "consultation" })).toBe(
+			"Consultation"
+		)
 	})
 
 	it("uses the filename for a single upload", () => {
@@ -41,5 +51,37 @@ describe("resolveUploadRequestTitle", () => {
 				doc({ fileObjectId: "2", displayName: "annex-a.pdf" }),
 			])
 		).toBe("contract + 1 more")
+	})
+})
+
+describe("canSubmitDocumentUpload", () => {
+	it("requires documents for notarization", () => {
+		expect(
+			canSubmitDocumentUpload({
+				appointmentPurpose: "notarization",
+				documents: [],
+				note: "hello",
+			})
+		).toBe(false)
+	})
+
+	it("allows consultation with only a note", () => {
+		expect(
+			canSubmitDocumentUpload({
+				appointmentPurpose: "consultation",
+				documents: [],
+				note: "Need legal advice",
+			})
+		).toBe(true)
+	})
+
+	it("allows consultation with neither note nor documents", () => {
+		expect(
+			canSubmitDocumentUpload({
+				appointmentPurpose: "consultation",
+				documents: [],
+				note: "   ",
+			})
+		).toBe(true)
 	})
 })
