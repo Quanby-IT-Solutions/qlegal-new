@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import type { DocumentReviewRequest, UserProfile } from "@repo/contracts"
@@ -34,7 +34,12 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import {
+	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
+	documentReviewClaimAndQuoteRequested,
+} from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
@@ -61,6 +66,7 @@ function requestTotalPhp(request: DocumentReviewRequest): number | null {
 
 export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewRequestId: string }) {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -70,7 +76,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
+	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
 
 	React.useEffect(() => {
 		return subscribeQlegalEvent("document-review:updated", payload => {
@@ -98,6 +106,71 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		})
 	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
 
+	function clearClaimAndQuoteParam() {
+		const params = new URLSearchParams(searchParams.toString())
+		params.delete(DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM)
+		const query = params.toString()
+		router.replace(
+			(query
+				? `/upload-document/${reviewRequestId}?${query}`
+				: `/upload-document/${reviewRequestId}`) as Route
+		)
+	}
+
+	React.useEffect(() => {
+		if (!claimAndQuoteRequested || claimAndQuoteHandledRef.current) return
+		if (profileQ.isPending || requestQ.isPending) return
+
+		if (requestQ.isError || !request) {
+			claimAndQuoteHandledRef.current = true
+			toast.error("Could not open this upload for claiming.")
+			clearClaimAndQuoteParam()
+			return
+		}
+
+		claimAndQuoteHandledRef.current = true
+
+		if (!isEnp) {
+			toast.error("Sign in as a certified Electronic Notary to claim this upload.")
+			clearClaimAndQuoteParam()
+			return
+		}
+
+		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
+
+		void (async () => {
+			try {
+				if (request.status === "open") {
+					await claimMutation.mutateAsync(request.id)
+					toast.success("Upload claimed")
+					await requestQ.refetch()
+					setSendQuoteOpen(true)
+				} else if (request.status === "pending" && assignedToMe) {
+					setSendQuoteOpen(true)
+				} else if (assignedToMe) {
+					toast.message("This upload is already past the quote step.")
+				} else {
+					toast.error("This upload was already claimed by another notary.")
+				}
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "Could not claim this upload")
+			} finally {
+				clearClaimAndQuoteParam()
+			}
+		})()
+		// Intentionally omit claimMutation / router — run once per claimAndQuote open.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
+	}, [
+		claimAndQuoteRequested,
+		isEnp,
+		profile?.id,
+		profileQ.isPending,
+		request,
+		requestQ.isError,
+		requestQ.isPending,
+		reviewRequestId,
+	])
+
 	if (requestQ.isPending) {
 		return <LoadingState message="Loading upload..." />
 	}
@@ -122,6 +195,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
+	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
@@ -140,6 +214,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			await claimMutation.mutateAsync(request.id)
 			toast.success("Upload claimed")
 			await requestQ.refetch()
+			setSendQuoteOpen(true)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not claim this upload")
 		}
@@ -321,6 +396,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												"No further action is needed.")}
 						</CardDescription>
 					</CardHeader>
+					{showClientClaimShare ? (
+						<CardContent>
+							<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
+						</CardContent>
+					) : null}
 				</Card>
 			</div>
 
