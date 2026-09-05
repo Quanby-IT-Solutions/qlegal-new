@@ -549,7 +549,7 @@ const faqCoreEntries: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "However, the Supreme Court—not QLegal—determines whether an applicant is granted an Electronic Notarial Commission.",
+				text: "However, the Supreme Court, rather than QLegal, determines whether an applicant is granted an Electronic Notarial Commission.",
 			},
 			{
 				type: "p",

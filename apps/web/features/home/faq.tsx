@@ -116,16 +116,9 @@ export function FAQ() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-8 max-w-2xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
 						Frequently Asked Questions
-					</p>
-					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						Choose the account that fits your needs
 					</h2>
-					<p className="text-muted-foreground mt-4 text-justify text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, document eligibility, and QLegal
-						policies for clients, businesses, and lawyers applying as Electronic Notaries Public.
-					</p>
 				</MotionEffect>
 
 				<MotionEffect
@@ -192,7 +185,7 @@ export function FAQ() {
 													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
 														{faq.question}
 													</AccordionTrigger>
-													<AccordionContent className="text-muted-foreground space-y-4 pb-5 leading-relaxed">
+													<AccordionContent className="text-muted-foreground space-y-4 pb-5 text-justify leading-relaxed">
 														<FaqAnswer answer={faq.answer} />
 													</AccordionContent>
 												</AccordionItem>
@@ -239,7 +232,7 @@ export function FAQ() {
 							rel="noopener noreferrer"
 							className="text-primary underline underline-offset-2"
 						>
-							Supreme Court PH — eNotary FAQs
+							Supreme Court PH: eNotary FAQs
 						</a>{" "}
 						·{" "}
 						<a
