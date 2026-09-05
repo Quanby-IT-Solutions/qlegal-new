@@ -25,9 +25,7 @@ describe("document-review-claim-link", () => {
 		expect(documentReviewClaimAndQuoteRequested(new URLSearchParams("claimAndQuote=true"))).toBe(
 			true
 		)
-		expect(documentReviewClaimAndQuoteRequested(new URLSearchParams("claimAndQuote=0"))).toBe(
-			false
-		)
+		expect(documentReviewClaimAndQuoteRequested(new URLSearchParams("claimAndQuote=0"))).toBe(false)
 		expect(documentReviewClaimAndQuoteRequested(null)).toBe(false)
 	})
 })

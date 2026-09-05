@@ -53,8 +53,8 @@ export function DocumentReviewClaimShare({
 				/>
 				<div className="min-w-0 flex-1 space-y-2">
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Share this QR or link with your notary. When they open it, they claim the upload and
-						can send a quote right away.
+						Share this QR or link with your notary. When they open it, they claim the upload and can
+						send a quote right away.
 					</p>
 					<div className="flex gap-2">
 						<Input

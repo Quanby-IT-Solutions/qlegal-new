@@ -613,9 +613,7 @@ export function DocumentReviewCard({
 								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
 								: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
 						</p>
-						{!isEnp ? (
-							<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
-						) : null}
+						{!isEnp ? <DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" /> : null}
 					</ReviewCallout>
 				)}
 

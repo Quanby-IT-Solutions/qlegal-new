@@ -148,7 +148,7 @@ function SecretarySidebarNav({ unreadCount }: { unreadCount: number }) {
 					<React.Fragment key={group.label}>
 						{index > 0 ? <SidebarSeparator className="my-2" /> : null}
 						<SidebarGroup>
-							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] uppercase tracking-wide group-data-[collapsible=icon]:sr-only">
+							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] tracking-wide uppercase group-data-[collapsible=icon]:sr-only">
 								{group.label}
 							</SidebarGroupLabel>
 							<SidebarGroupContent>
