@@ -96,7 +96,7 @@ describe("WhyQLegal", () => {
 		expect(within(section).queryByText("About QLegal")).not.toBeInTheDocument()
 		const headings = within(section).getAllByRole("heading", { name: "Why QLegal?" })
 		expect(headings[0]).toHaveClass("bg-linear-to-r", "bg-clip-text", "text-transparent")
-		expect(headings[1]).not.toHaveClass("text-transparent")
+		expect(headings).toHaveLength(1)
 	})
 
 	it("uses stacked mobile rows that become two columns on larger screens", () => {

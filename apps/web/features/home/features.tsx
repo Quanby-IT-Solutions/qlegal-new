@@ -31,7 +31,7 @@ const solutions: Solution[] = [
 		lottieSrc: "/home/lottie/features/liveness_kyc_verification.json",
 		title: "Liveness KYC Verification",
 		description:
-			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation—designed to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
+			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/blockchain_secured.json",
@@ -152,7 +152,7 @@ export function Features() {
 						A Solution for every Notarization
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						One workflow from intake to sealed document — for clients, notaries, and compliance
+						One workflow from intake to sealed document for clients, notaries, and compliance
 						review.
 					</p>
 				</MotionEffect>

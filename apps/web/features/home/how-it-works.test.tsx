@@ -68,14 +68,14 @@ describe("HowItWorks", () => {
 		expect(screen.getByRole("heading", { name: "Notarization Complete" })).toBeInTheDocument()
 	})
 
-	it("removes the upload step and renumbers the remaining three-column workflow", () => {
+	it("shows all four steps without the notarial document type selection", () => {
 		render(<HowItWorks />)
 
-		expect(screen.queryByRole("heading", { name: "Upload Document" })).not.toBeInTheDocument()
-		for (const number of ["1", "2", "3"]) {
+		expect(screen.getByRole("heading", { name: "Upload Document" })).toBeInTheDocument()
+		expect(screen.queryByText("Select Type of Notarial Document")).not.toBeInTheDocument()
+		for (const number of ["1", "2", "3", "4"]) {
 			expect(screen.getByText(number)).toBeInTheDocument()
 		}
-		expect(screen.queryByText("4")).not.toBeInTheDocument()
-		expect(document.querySelector("#how-it-works ol")).toHaveClass("lg:grid-cols-3")
+		expect(document.querySelector("#how-it-works ol")).toHaveClass("lg:grid-cols-4")
 	})
 })
