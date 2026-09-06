@@ -52,6 +52,7 @@ import {
 	SendBookingQuoteSchema,
 	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
+	RescheduleIenSignerSlotsSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	VisaSrcCheckoutInputSchema,
 	VisaSrcCheckoutResultSchema,
@@ -315,6 +316,16 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(UpdateAppointmentStatusSchema)
+		.output(AppointmentSchema),
+
+	rescheduleIenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ien-signer-slots",
+			summary: "ENP reschedules per-signer IEN signing windows (QuickSign in-person)",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleIenSignerSlotsSchema)
 		.output(AppointmentSchema),
 
 	sendBookingQuote: oc

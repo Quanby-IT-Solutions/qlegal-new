@@ -122,10 +122,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
-	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
-	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
+	const childAppointmentIds = request?.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const showStartMeeting = Boolean(
+		approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+	)
+	const showJoinMeeting = Boolean(
+		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
+	)
 	const showWaitingForEnp = Boolean(
-		approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted
+		approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
 	)
 	const canOpenIen =
 		isEnp &&
@@ -236,6 +242,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Join meeting
 						</Link>
 					) : null}
+					{hasSplitRenChildren && isAssignedEnp
+						? childAppointmentIds.map((childId, index) => (
+								<Link
+									key={childId}
+									href={`/appointments/${childId}/lobby` as Route}
+									className={buttonVariants({ variant: index === 0 ? "default" : "outline" })}
+								>
+									Open meeting {index + 1}
+								</Link>
+							))
+						: null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
 					) : null}

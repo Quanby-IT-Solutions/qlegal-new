@@ -1,19 +1,24 @@
 "use client"
 
 import {
+	areSignerSchedulesShared,
 	clampPreSignedSessionSignerCount,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRoles,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	migrateSessionSignerSlotsToSigningMode,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,
-	validatePreSignedSessionSignerRoles,
-	validateSessionSignerRoles,
+	rolesFromSessionSignerSlots,
+	sessionSignerSlotsFromRoles,
+	validateSessionSignerSlots,
 	type SessionSignerRole,
+	type SessionSignerSlot,
 	type SessionSigningMode,
 } from "@repo/contracts"
 
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -65,10 +70,22 @@ function withFixedEnpRole(roles: SessionSignerRole[]): SessionSignerRole[] {
 	return roles.map((role, index) => (index === 0 ? "enp" : role))
 }
 
-function defaultRolesForMode(signingMode: SessionSigningMode): SessionSignerRole[] {
-	return signingMode === "pre_signed"
-		? defaultPreSignedSessionSignerRoles()
-		: defaultSessionSignerRoles()
+export function defaultSignerScheduledAt(from: Date = new Date()): string {
+	const next = new Date(from)
+	next.setMinutes(0, 0, 0)
+	next.setHours(next.getHours() + 1)
+	return next.toISOString()
+}
+
+export function defaultSessionSignerSlots(
+	signingMode: SessionSigningMode = "live",
+	scheduledAt: string = defaultSignerScheduledAt()
+): SessionSignerSlot[] {
+	const roles =
+		signingMode === "pre_signed"
+			? defaultPreSignedSessionSignerRoles()
+			: defaultSessionSignerRoles()
+	return sessionSignerSlotsFromRoles(roles, scheduledAt)
 }
 
 function resizeRolesForMode(
@@ -94,6 +111,49 @@ function resizeRolesForMode(
 	return withFixedEnpRole(resizeSessionSignerRoles(current, count))
 }
 
+function resizeSlotsForMode(
+	current: SessionSignerSlot[] | undefined,
+	count: number,
+	signingMode: SessionSigningMode,
+	fallbackScheduledAt: string
+): SessionSignerSlot[] {
+	const roles = resizeRolesForMode(
+		current?.map(slot => slot.role),
+		count,
+		signingMode
+	)
+	return roles.map((role, index) => ({
+		role,
+		scheduledAt: current?.[index]?.scheduledAt?.trim() || fallbackScheduledAt,
+	}))
+}
+
+export function toDatetimeLocalValue(iso: string): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return ""
+	const pad = (value: number) => String(value).padStart(2, "0")
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function fromDatetimeLocalValue(value: string): string {
+	const date = new Date(value)
+	if (Number.isNaN(date.getTime())) return value
+	return date.toISOString()
+}
+
+/** Local datetime-local string for the earliest selectable schedule (now). */
+export function minDatetimeLocalValue(from: Date = new Date()): string {
+	return toDatetimeLocalValue(from.toISOString())
+}
+
+/** Clamp ISO schedule to now when the picker returns a past time. */
+export function clampScheduleToNotPast(iso: string, now: Date = new Date()): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return iso
+	if (date.getTime() < now.getTime()) return now.toISOString()
+	return date.toISOString()
+}
+
 export function SessionSignerRolesField({
 	id = "session-signer-roles",
 	value,
@@ -102,8 +162,8 @@ export function SessionSignerRolesField({
 	signingMode = "live",
 }: {
 	id?: string
-	value: SessionSignerRole[]
-	onChange: (next: SessionSignerRole[]) => void
+	value: SessionSignerSlot[]
+	onChange: (next: SessionSignerSlot[]) => void
 	disabled?: boolean
 	signingMode?: SessionSigningMode
 }) {
@@ -111,16 +171,19 @@ export function SessionSignerRolesField({
 	const minCount = isPreSigned
 		? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN
 		: EXPECTED_SESSION_SIGNER_COUNT_MIN
-	const roles =
+	const fallbackScheduledAt =
+		value.find(slot => slot.scheduledAt.trim())?.scheduledAt || defaultSignerScheduledAt()
+	const slots =
 		value.length >= minCount
-			? value.filter(role => !isPreSigned || role !== "principal")
-			: defaultRolesForMode(signingMode)
-	const validationMessage = isPreSigned
-		? validatePreSignedSessionSignerRoles(roles)
-		: validateSessionSignerRoles(roles)
+			? value.filter(slot => !isPreSigned || slot.role !== "principal")
+			: defaultSessionSignerSlots(signingMode, fallbackScheduledAt)
+	const roles = rolesFromSessionSignerSlots(slots)
+	const validationMessage = validateSessionSignerSlots(slots, signingMode)
 	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
+	const schedulesShared = areSignerSchedulesShared(slots)
+	const scheduleMin = minDatetimeLocalValue()
 
 	return (
 		<div className="space-y-3">
@@ -131,15 +194,22 @@ export function SessionSignerRolesField({
 						: "How many people will sign this document, including you and the principal?"}
 				</Label>
 				<Select
-					value={String(roles.length)}
+					value={String(slots.length)}
 					disabled={disabled}
 					onValueChange={next => {
 						if (!next) return
-						onChange(resizeRolesForMode(roles, Number.parseInt(next, 10), signingMode))
+						onChange(
+							resizeSlotsForMode(
+								slots,
+								Number.parseInt(next, 10),
+								signingMode,
+								fallbackScheduledAt
+							)
+						)
 					}}
 				>
 					<SelectTrigger id={`${id}-count`} className="w-full max-w-xs">
-						<SelectValue>{signerOptionLabel(roles.length)}</SelectValue>
+						<SelectValue>{signerOptionLabel(slots.length)}</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
 						{countOptions.map(count => (
@@ -156,33 +226,45 @@ export function SessionSignerRolesField({
 				</p>
 			</div>
 
-			{roles.length > 1 ? (
-				<div className="space-y-2">
-					<p className="text-sm font-medium">Signer roles</p>
-					<ul className="space-y-2">
-						{roles.map((role, index) => (
-							<li
-								key={`${id}-signer-${index}`}
-								className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)] sm:items-center"
-							>
+			<div className="space-y-2">
+				<p className="text-sm font-medium">Signer roles & schedules</p>
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					Same time = one session. Different times = separate signing windows (IEN) or separate REN
+					meetings (ENP + each signer).
+					{schedulesShared ? null : " Different schedules detected."}
+				</p>
+				<ul className="space-y-2">
+					{slots.map((slot, index) => (
+						<li
+							key={`${id}-signer-${index}`}
+							className="grid gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,200px)] sm:items-end"
+						>
+							<div className="space-y-1.5">
 								<Label htmlFor={`${id}-role-${index}`} className="text-muted-foreground text-xs">
 									Signer {index + 1}
 								</Label>
 								<Select
-									value={index === 0 ? "enp" : role}
+									value={index === 0 ? "enp" : slot.role}
 									disabled={disabled || index === 0}
 									onValueChange={next =>
 										onChange(
-											withFixedEnpRole(
-												roles.map((currentRole, roleIndex) =>
-													roleIndex === index ? (next as SessionSignerRole) : currentRole
-												)
+											slots.map((current, roleIndex) =>
+												roleIndex === index
+													? {
+															...current,
+															role: (index === 0 ? "enp" : next) as SessionSignerRole,
+														}
+													: roleIndex === 0
+														? { ...current, role: "enp" }
+														: current
 											)
 										)
 									}
 								>
 									<SelectTrigger id={`${id}-role-${index}`} className="w-full">
-										<SelectValue>{roleLabel(index === 0 ? "enp" : role, signingMode)}</SelectValue>
+										<SelectValue>
+											{roleLabel(index === 0 ? "enp" : slot.role, signingMode)}
+										</SelectValue>
 									</SelectTrigger>
 									<SelectContent>
 										{roleOptions.map(option => (
@@ -192,11 +274,41 @@ export function SessionSignerRolesField({
 										))}
 									</SelectContent>
 								</Select>
-							</li>
-						))}
-					</ul>
-				</div>
-			) : null}
+							</div>
+							<div className="space-y-1.5 sm:col-span-2">
+								<Label
+									htmlFor={`${id}-schedule-${index}`}
+									className="text-muted-foreground text-xs"
+								>
+									Schedule
+								</Label>
+								<Input
+									id={`${id}-schedule-${index}`}
+									type="datetime-local"
+									disabled={disabled}
+									min={scheduleMin}
+									value={toDatetimeLocalValue(slot.scheduledAt)}
+									onChange={event => {
+										const nextValue = event.target.value
+										onChange(
+											slots.map((current, roleIndex) =>
+												roleIndex === index
+													? {
+															...current,
+															scheduledAt: nextValue
+																? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+																: "",
+														}
+													: current
+											)
+										)
+									}}
+								/>
+							</div>
+						</li>
+					))}
+				</ul>
+			</div>
 			{validationMessage ? (
 				<p className="text-destructive text-xs leading-relaxed">{validationMessage}</p>
 			) : null}
@@ -204,4 +316,8 @@ export function SessionSignerRolesField({
 	)
 }
 
-export { validateSessionSignerRoles }
+export {
+	migrateSessionSignerSlotsToSigningMode,
+	rolesFromSessionSignerSlots,
+	validateSessionSignerSlots,
+}

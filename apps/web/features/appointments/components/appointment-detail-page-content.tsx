@@ -28,7 +28,7 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, canEnpStartVideoMeeting } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -197,7 +197,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const showStartAction =
-		usesMeetingLobby && appointment.status === "confirmed" && isEnpForAppointment && kycVerified
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		canEnpStartVideoMeeting(appointment)
+	const showPrepareLobbyAction =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!canEnpStartVideoMeeting(appointment)
 	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
 	const showWaitingForEnp =
 		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
@@ -261,6 +271,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						>
 							Start meeting
 						</Link>
+					) : null}
+					{showPrepareLobbyAction ? (
+						<>
+							<Button type="button" disabled title="Start opens shortly before the scheduled signing time.">
+								Start meeting
+							</Button>
+							<Link
+								href={`/appointments/${appointment.id}/lobby` as Route}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Prepare lobby
+							</Link>
+						</>
 					) : null}
 					{showJoinAction ? (
 						<Link

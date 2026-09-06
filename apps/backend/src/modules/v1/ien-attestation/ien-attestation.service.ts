@@ -35,9 +35,14 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
+import {
+	findSignerSlotScheduledAt,
+	formatSignerScheduleNotOpenMessage,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	hasCapturedInPersonPresence,
 	hasFreshEnpPresenceAnchor,
@@ -520,6 +525,22 @@ export class IenAttestationService {
 		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+			})
+		}
+
+		const scheduleIso = findSignerSlotScheduledAt({
+			slots: apt.sessionSignerSlots,
+			role,
+		})
+		const scheduledAt = scheduleIso ? new Date(scheduleIso) : apt.scheduledAt
+		if (
+			!isSignerScheduleWindowOpen({
+				scheduledAt,
+				leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: formatSignerScheduleNotOpenMessage(scheduledAt),
 			})
 		}
 

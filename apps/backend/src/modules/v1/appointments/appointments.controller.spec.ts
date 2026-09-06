@@ -35,4 +35,20 @@ describe("AppointmentsController source contract", () => {
 
 		expect(method).toContain("await this.assertMeetingDocumentFeesEditable(row)")
 	})
+
+	it("gates REN video confirmed→in_session on schedule window, not IEN in-person", () => {
+		const start = serviceSource.indexOf('} else if (status === "in_session") {')
+		const end = serviceSource.indexOf('} else if (status === "ended") {', start)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = serviceSource.slice(start, end)
+
+		expect(method).toContain("sessionUsesVideoMeeting(row.sessionMode)")
+		expect(method).toContain("computeCanStart({")
+		expect(method).toContain("formatRenMeetingStartBlockedMessage({")
+		expect(method).toContain("appointments.parentAppointmentId")
+		const videoGuard = method.indexOf("sessionUsesVideoMeeting(row.sessionMode)")
+		const canStartCall = method.indexOf("computeCanStart({")
+		expect(canStartCall).toBeGreaterThan(videoGuard)
+	})
 })

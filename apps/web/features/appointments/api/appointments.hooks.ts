@@ -15,6 +15,7 @@ import type {
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
+	RescheduleIenSignerSlots,
 	SendBookingQuote,
 } from "@repo/contracts"
 
@@ -351,6 +352,24 @@ export function useCancelAppointmentMutation() {
 			(orpcClient as any).appointment.cancelAppointment(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useRescheduleIenSignerSlotsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleIenSignerSlots) =>
+			(orpcClient as any).appointment.rescheduleIenSignerSlots(input) as Promise<Appointment>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+				queryClient.invalidateQueries({ queryKey: api.appointment.listPendingPrincipalIenQuicksign.key() }),
+			])
 		},
 	})
 }

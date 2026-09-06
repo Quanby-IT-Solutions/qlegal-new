@@ -49,9 +49,15 @@ import {
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
+	type RescheduleIenSignerSlots,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
+	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	areSignerSchedulesShared,
+	earliestSessionSignerScheduledAt,
+	rolesFromSessionSignerSlots,
+	validateSessionSignerSlotsForReschedule,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -110,6 +116,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
 import {
+	findSignerSlotScheduledAt,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
+import {
 	assertSameFirmOrIndependent,
 	FIRM_PAIRING_MESSAGE,
 	firmSubOrgIdForDirectoryViewer,
@@ -124,6 +134,8 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { MessagesService } from "../messages/messages.service"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -137,6 +149,13 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import {
+	changedSessionSignerSlotIndexes,
+	formatIenScheduleLabel,
+	meetingRoleFromSessionSlotRole,
+	sessionSlotRoleOccurrenceIndex,
+	sessionSlotRolesMatch,
+} from "./lib/reschedule-ien-signer-slots"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -299,7 +318,9 @@ export class AppointmentsService {
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
-		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>
+		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>,
+		private readonly messages: MessagesService,
+		private readonly ienAttestation: IenAttestationService
 	) {}
 
 	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
@@ -872,9 +893,11 @@ export class AppointmentsService {
 				documentFileId: meetingSignatureRequests.documentFileObjectId,
 				signerRole: meetingSignatureRequests.signerRole,
 				signingOrder: meetingSignatureRequests.signingOrder,
+				signerScheduledAt: meetingSignatureRequests.scheduledAt,
 				aptTitle: appointments.title,
 				aptStatus: appointments.status,
 				scheduledAt: appointments.scheduledAt,
+				sessionSignerSlots: appointments.sessionSignerSlots,
 				enpUserId: appointments.enpUserId,
 				projectTitle: quicksignProjects.title,
 				principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
@@ -905,6 +928,8 @@ export class AppointmentsService {
 
 		const appointmentIds = [...new Set(pendingRows.map(r => r.appointmentId))]
 		const enpIds = [...new Set(pendingRows.map(r => r.enpUserId))]
+		const leadMinutes = env.APPOINTMENT_SESSION_LEAD_MINUTES
+		const now = new Date()
 
 		const [allSigRows, enpNames] = await Promise.all([
 			db
@@ -914,6 +939,7 @@ export class AppointmentsService {
 					signerUserId: meetingSignatureRequests.signerUserId,
 					signingOrder: meetingSignatureRequests.signingOrder,
 					status: meetingSignatureRequests.status,
+					scheduledAt: meetingSignatureRequests.scheduledAt,
 				})
 				.from(meetingSignatureRequests)
 				.where(
@@ -935,7 +961,7 @@ export class AppointmentsService {
 			sigByDoc.set(key, bucket)
 		}
 
-		function canSignNow(appointmentId: string, documentFileId: string, userId: string): boolean {
+		function turnOrderReady(appointmentId: string, documentFileId: string, userId: string): boolean {
 			const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
 			const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
 			if (!mine) return false
@@ -948,6 +974,19 @@ export class AppointmentsService {
 				: Boolean(row.principalSigningInviteSentAt)
 		}
 
+		function resolveSignerSchedule(row: (typeof pendingRows)[number]): Date | null {
+			if (row.signerScheduledAt) return row.signerScheduledAt
+			const fromSlot = findSignerSlotScheduledAt({
+				slots: row.sessionSignerSlots,
+				role: row.signerRole as "principal" | "witness",
+			})
+			if (fromSlot) {
+				const parsed = new Date(fromSlot)
+				return Number.isNaN(parsed.getTime()) ? null : parsed
+			}
+			return null
+		}
+
 		const seen = new Set<string>()
 		const items: ListPendingPrincipalIenQuicksignResponse["items"] = []
 
@@ -956,16 +995,27 @@ export class AppointmentsService {
 			if (seen.has(key)) continue
 			seen.add(key)
 
+			const signerSchedule = resolveSignerSchedule(row)
+			const scheduleOpen = isSignerScheduleWindowOpen({
+				scheduledAt: signerSchedule,
+				now,
+				leadMinutes,
+			})
+			const displayScheduledAt = signerSchedule ?? row.scheduledAt
+			const linksSent = signingLinksSent(row)
+			const turnReady = turnOrderReady(row.appointmentId, row.documentFileId, ctx.userId)
+
 			items.push({
 				appointmentId: row.appointmentId,
 				documentFileId: row.documentFileId,
 				documentTitle: row.projectTitle?.trim() || row.aptTitle,
 				enpName: enpNames.get(row.enpUserId) ?? "Notary",
-				scheduledAt: dateToIsoOrEpoch(row.scheduledAt),
+				scheduledAt: dateToIsoOrEpoch(displayScheduledAt),
 				signerRole: row.signerRole as "principal" | "witness",
-				signingLinksSent: signingLinksSent(row),
-				canSignNow:
-					signingLinksSent(row) && canSignNow(row.appointmentId, row.documentFileId, ctx.userId),
+				signingLinksSent: linksSent,
+				canSignNow: linksSent && turnReady && scheduleOpen,
+				availableAt:
+					!scheduleOpen && signerSchedule ? dateToIsoOrEpoch(signerSchedule) : null,
 				appointmentStatus: row.aptStatus,
 			})
 		}
@@ -981,6 +1031,302 @@ export class AppointmentsService {
 
 		await this.assertAppointmentParticipantAccess(ctx, row)
 		return (await this.shapeMany([row]))[0]!
+	}
+
+	async rescheduleIenSignerSlots(
+		ctx: QlegalSessionContext | null,
+		input: RescheduleIenSignerSlots
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.isEnpActor(ctx))) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can reschedule IEN signer slots" })
+		}
+
+		const appointmentId = input.id
+		const nextSlots = input.sessionSignerSlots as SessionSignerSlot[]
+		const slotError = validateSessionSignerSlotsForReschedule(nextSlots, "live")
+		if (slotError) {
+			throw new ORPCError("BAD_REQUEST", { message: slotError })
+		}
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can reschedule signers" })
+		}
+		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer schedules can only be updated on IEN QuickSign sessions",
+			})
+		}
+		if (row.status === "ended" || row.status === "cancelled" || row.status === "declined") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Cannot reschedule signers on an ended or cancelled session",
+			})
+		}
+
+		const currentSlots = (row.sessionSignerSlots ?? []) as SessionSignerSlot[]
+		const currentRoles =
+			currentSlots.length > 0
+				? rolesFromSessionSignerSlots(currentSlots)
+				: ((row.sessionSignerRoles ?? []) as SessionSignerSlot["role"][])
+		if (currentRoles.length > 0) {
+			const nextRoles = rolesFromSessionSignerSlots(nextSlots)
+			if (
+				currentRoles.length !== nextRoles.length ||
+				currentRoles.some((role, index) => role !== nextRoles[index])
+			) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Signer roles cannot change when rescheduling — only scheduled times",
+				})
+			}
+		} else if (currentSlots.length > 0 && !sessionSlotRolesMatch(currentSlots, nextSlots)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer roles cannot change when rescheduling — only scheduled times",
+			})
+		}
+
+		const changedIndexes = changedSessionSignerSlotIndexes(
+			currentSlots.length === nextSlots.length
+				? currentSlots
+				: nextSlots.map((slot, index) => currentSlots[index] ?? slot),
+			nextSlots
+		)
+		if (!changedIndexes.length) {
+			return (await this.shapeMany([row]))[0]!
+		}
+
+		const msrRows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		const msrByRole = new Map<string, typeof msrRows>()
+		for (const msr of msrRows) {
+			const key = msr.signerRole
+			const bucket = msrByRole.get(key) ?? []
+			bucket.push(msr)
+			msrByRole.set(key, bucket)
+		}
+
+		for (const slotIndex of changedIndexes) {
+			const slot = nextSlots[slotIndex]!
+			const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
+			const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
+			const roleRows = msrByRole.get(meetingRole) ?? []
+			const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
+			for (const documentFileObjectId of docs) {
+				const forDoc = roleRows
+					.filter(r => r.documentFileObjectId === documentFileObjectId)
+					.toSorted((a, b) => a.signingOrder - b.signingOrder)
+				const match = forDoc[occurrence]
+				if (match?.status === "signed") {
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Cannot reschedule ${slot.role} — that signer has already signed`,
+					})
+				}
+			}
+		}
+
+		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
+		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
+		const now = new Date()
+		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
+
+		await db.transaction(async tx => {
+			await tx
+				.update(appointments)
+				.set({
+					sessionSignerSlots: nextSlots,
+					sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
+					expectedSessionSignerCount: nextSlots.length,
+					scheduledAt: earliestAt,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, appointmentId))
+
+			await tx
+				.update(appointmentDocuments)
+				.set({
+					sessionSignerSlots: nextSlots,
+				})
+				.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+			const reviewRows = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+
+			for (const review of reviewRows) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						sessionSignerSlots: nextSlots,
+						sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
+						expectedSessionSignerCount: nextSlots.length,
+						quoteScheduledAt,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, review.id))
+				await tx
+					.update(documentReviewRequestFiles)
+					.set({
+						sessionSignerSlots: nextSlots,
+						sessionSignerRoles: rolesFromSessionSignerSlots(nextSlots),
+						expectedSessionSignerCount: nextSlots.length,
+					})
+					.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
+			}
+
+			for (const slotIndex of changedIndexes) {
+				const slot = nextSlots[slotIndex]!
+				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
+				const occurrence = sessionSlotRoleOccurrenceIndex(nextSlots, slotIndex)
+				const scheduledAt = new Date(slot.scheduledAt)
+				const roleRows = msrByRole.get(meetingRole) ?? []
+				const docs = [...new Set(roleRows.map(r => r.documentFileObjectId))]
+				for (const documentFileObjectId of docs) {
+					const forDoc = roleRows
+						.filter(r => r.documentFileObjectId === documentFileObjectId)
+						.toSorted((a, b) => a.signingOrder - b.signingOrder)
+					const match = forDoc[occurrence]
+					if (!match || match.status === "signed") continue
+					await tx
+						.update(meetingSignatureRequests)
+						.set({ scheduledAt, updatedAt: now })
+						.where(eq(meetingSignatureRequests.id, match.id))
+				}
+			}
+		})
+
+		await this.notifyIenSignerScheduleChanges({
+			enpUserId: row.enpUserId,
+			appointmentId,
+			documentTitle: row.title,
+			nextSlots,
+			changedIndexes,
+			msrRows,
+		})
+
+		this.events.emitToUser(row.enpUserId, "appointments:updated", {
+			appointmentId,
+			status: row.status,
+		})
+		if (row.clientUserId && row.clientUserId !== row.enpUserId) {
+			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId,
+				status: row.status,
+			})
+		}
+
+		return this.getOne(ctx, appointmentId)
+	}
+
+	private async notifyIenSignerScheduleChanges(args: {
+		enpUserId: string
+		appointmentId: string
+		documentTitle: string
+		nextSlots: SessionSignerSlot[]
+		changedIndexes: number[]
+		msrRows: Array<{
+			signerUserId: string
+			signerRole: string
+			status: string
+			documentFileObjectId: string
+			signingOrder: number
+		}>
+	}): Promise<void> {
+		const projects = await db
+			.select({
+				id: quicksignProjects.id,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				title: quicksignProjects.title,
+				principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
+				witnessSigningInvitesSentAt: quicksignProjects.witnessSigningInvitesSentAt,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.appointmentId, args.appointmentId))
+
+		if (!projects.length) return
+
+		const msrByRoleDoc = new Map<string, typeof args.msrRows>()
+		for (const msr of args.msrRows) {
+			const key = `${msr.signerRole}:${msr.documentFileObjectId}`
+			const bucket = msrByRoleDoc.get(key) ?? []
+			bucket.push(msr)
+			msrByRoleDoc.set(key, bucket)
+		}
+		for (const bucket of msrByRoleDoc.values()) {
+			bucket.sort((a, b) => a.signingOrder - b.signingOrder)
+		}
+
+		for (const project of projects) {
+			for (const slotIndex of args.changedIndexes) {
+				const slot = args.nextSlots[slotIndex]!
+				if (slot.role === "enp") continue
+				const inviteSent =
+					slot.role === "witness"
+						? Boolean(project.witnessSigningInvitesSentAt)
+						: Boolean(project.principalSigningInviteSentAt)
+				if (!inviteSent) continue
+
+				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
+				const occurrence = sessionSlotRoleOccurrenceIndex(args.nextSlots, slotIndex)
+				const bucket =
+					msrByRoleDoc.get(`${meetingRole}:${project.documentFileObjectId}`) ?? []
+				const match = bucket[occurrence]
+				if (!match || match.status === "signed") continue
+				if (match.signerUserId === args.enpUserId) continue
+
+				const scheduleLabel = formatIenScheduleLabel(slot.scheduledAt)
+				const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+					args.appointmentId,
+					project.documentFileObjectId,
+					slot.role === "witness" ? "witness" : "principal"
+				)
+				const roleLabel = slot.role === "witness" ? "Witness" : "Principal"
+				const title = project.title?.trim() || args.documentTitle || "Untitled document"
+				const content = [
+					`Signing schedule updated — ${roleLabel}`,
+					`Document: ${title}`,
+					...(scheduleLabel ? [`Scheduled signing: ${scheduleLabel}`] : []),
+					"",
+					"Your signing link is unchanged:",
+					signDocumentUrl,
+				].join("\n")
+
+				try {
+					const sent = await this.messages.sendDirectTextMessage({
+						senderUserId: args.enpUserId,
+						recipientUserId: match.signerUserId,
+						content,
+					})
+					if (!sent) {
+						this.log.warn(
+							`IEN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)} role=${slot.role}`
+						)
+					}
+				} catch (error) {
+					this.log.warn(
+						`Failed IEN schedule-update DM: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				}
+			}
+		}
 	}
 
 	async listBookedDocumentTypes(
@@ -3085,6 +3431,7 @@ export class AppointmentsService {
 					canRejoin: false,
 					expectedSessionSignerCount: source.expectedSessionSignerCount,
 					sessionSignerRoles: source.sessionSignerRoles,
+					sessionSignerSlots: source.sessionSignerSlots,
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -3131,6 +3478,7 @@ export class AppointmentsService {
 						edstCount: doc.edstCount,
 						expectedSessionSignerCount: doc.expectedSessionSignerCount,
 						sessionSignerRoles: doc.sessionSignerRoles,
+						sessionSignerSlots: doc.sessionSignerSlots,
 						createdAt: now,
 					}))
 				)
@@ -5682,7 +6030,10 @@ export class AppointmentsService {
 			if (row.kind !== "commission_hearing") {
 				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
-				await this.tokens.chargeEnpTokensForCompletedSession(id)
+				/** Child REN meetings roll billing/Qredit up to the parent when all siblings end. */
+				if (!row.parentAppointmentId) {
+					await this.tokens.chargeEnpTokensForCompletedSession(id)
+				}
 			}
 			/** Cash settlement at end of meeting — collect deferred cancellation fees. */
 			if (row.bookingPaymentMethod === "cash") {
@@ -5690,6 +6041,9 @@ export class AppointmentsService {
 					clientUserId: row.clientUserId,
 					collectedOnAppointmentId: id,
 				})
+			}
+			if (row.parentAppointmentId) {
+				await this.maybeCompleteParentRenAppointmentAfterChildEnded(row.parentAppointmentId)
 			}
 		}
 
@@ -5727,6 +6081,46 @@ export class AppointmentsService {
 		}
 
 		return shaped
+	}
+
+	/** When all split-REN child meetings have ended, close the parent shell and charge Qredit once. */
+	private async maybeCompleteParentRenAppointmentAfterChildEnded(
+		parentAppointmentId: string
+	): Promise<void> {
+		const [parent] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, parentAppointmentId))
+			.limit(1)
+		if (!parent || parent.status === "ended" || parent.status === "cancelled") return
+
+		const children = await db
+			.select({ id: appointments.id, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.parentAppointmentId, parentAppointmentId))
+		if (!children.length) return
+		if (!children.every(child => child.status === "ended")) return
+
+		const now = new Date()
+		const [updated] = await db
+			.update(appointments)
+			.set({
+				status: "ended",
+				canStart: false,
+				canRejoin: false,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, parentAppointmentId))
+			.returning()
+		if (!updated) return
+
+		await this.tokens.chargeEnpTokensForCompletedSession(parentAppointmentId)
+
+		const payload = { appointmentId: parentAppointmentId, status: "ended" as const }
+		this.events.emitToUser(parent.clientUserId, "appointments:updated", payload)
+		if (parent.enpUserId !== parent.clientUserId) {
+			this.events.emitToUser(parent.enpUserId, "appointments:updated", payload)
+		}
 	}
 
 	private notifyMeetingRecordingParties(
@@ -6381,6 +6775,8 @@ export class AppointmentsService {
 				activeReassignmentProposal: reassignmentProposalMap.get(row.id) ?? null,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
+				sessionSignerSlots: row.sessionSignerSlots ?? [],
+				parentAppointmentId: row.parentAppointmentId ?? null,
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}

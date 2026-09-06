@@ -16,6 +16,7 @@ import {
 	ExpectedSessionSignerCountSchema,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
+	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
 
 export {
@@ -25,8 +26,9 @@ export {
 	ExpectedSessionSignerCountSchema,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
+	SessionSignerSlotsSchema,
 }
-export type { SessionSignerRole } from "../shared/schemas.js"
+export type { SessionSignerRole, SessionSignerSlot } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -62,6 +64,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	),
 	/** ENP sets the role for each expected session signer. */
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule set when sending the quote. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
@@ -107,6 +111,8 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Staging appointment for Pay now / TLPE checkout while quote is open. */
 	quoteAppointmentId: z.string().nullable().optional(),
 	approvedAppointmentId: z.string().nullable(),
+	/** Split-REN child meetings under the approved parent appointment (ENP + one signer each). */
+	childAppointmentIds: z.array(z.string()).optional().default([]),
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
@@ -118,6 +124,8 @@ export const DocumentReviewRequestSchema = z.object({
 	),
 	/** Role for each expected session signer across the quoted session. */
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule across the quoted session. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */

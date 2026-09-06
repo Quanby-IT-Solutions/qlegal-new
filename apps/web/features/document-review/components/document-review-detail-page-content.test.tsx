@@ -31,12 +31,14 @@ const requestFixture: DocumentReviewRequest = {
 	quoteTotalPhp: 1500,
 	quoteAppointmentId: "apt_quote",
 	approvedAppointmentId: null,
+	childAppointmentIds: [],
 	approvedPath: null,
 	activeQuicksignProjectId: null,
 	quicksignQueue: null,
 	notarizationComplete: false,
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
+	sessionSignerSlots: [],
 	respondedAt: null,
 	files: [
 		{
@@ -52,6 +54,7 @@ const requestFixture: DocumentReviewRequest = {
 			signingMode: "live",
 			expectedSessionSignerCount: 2,
 			sessionSignerRoles: ["enp", "principal"],
+			sessionSignerSlots: [],
 			enpDocumentTypeId: null,
 			quicksignProjectId: null,
 			createdAt: "2026-09-04T00:00:00.000Z",

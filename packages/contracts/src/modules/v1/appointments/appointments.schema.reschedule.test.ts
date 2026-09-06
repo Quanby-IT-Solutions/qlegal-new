@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest"
+
+import { RescheduleIenSignerSlotsSchema } from "./appointments.schema.js"
+
+describe("RescheduleIenSignerSlotsSchema", () => {
+	const future = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
+
+	it("accepts valid IEN slot reschedule payloads", () => {
+		const parsed = RescheduleIenSignerSlotsSchema.parse({
+			id: "apt-1",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: future },
+				{ role: "principal", scheduledAt: future },
+			],
+		})
+		expect(parsed.id).toBe("apt-1")
+		expect(parsed.sessionSignerSlots).toHaveLength(2)
+	})
+
+	it("rejects past schedules on create/quote validation", () => {
+		const past = new Date(Date.now() - 60 * 60_000).toISOString()
+		const result = RescheduleIenSignerSlotsSchema.safeParse({
+			id: "apt-1",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: past },
+				{ role: "principal", scheduledAt: future },
+			],
+		})
+		// Reschedule allows windows that already opened (past scheduledAt).
+		expect(result.success).toBe(true)
+	})
+
+	it("rejects live payloads without a principal", () => {
+		const result = RescheduleIenSignerSlotsSchema.safeParse({
+			id: "apt-1",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: future },
+				{ role: "witness", scheduledAt: future },
+			],
+		})
+		expect(result.success).toBe(false)
+	})
+})

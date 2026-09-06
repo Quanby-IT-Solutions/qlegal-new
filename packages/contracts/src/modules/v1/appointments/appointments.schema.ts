@@ -12,9 +12,14 @@ import {
 	ExpectedSessionSignerCountSchema,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
+	rolesFromSessionSignerSlots,
 	SessionSignerRolesSchema,
+	RequiredSessionSignerSlotsSchema,
+	SessionSignerSlotsSchema,
 	TimestampFields,
 	validateSessionSignerRolesForSigningMode,
+	validateSessionSignerSlots,
+	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
 
@@ -134,6 +139,10 @@ export const AppointmentSchema = z.object({
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 	),
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
+	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	/** When set, this REN meeting is a child of a split multi-signer booking. */
+	parentAppointmentId: z.string().nullable().optional(),
 	...TimestampFields,
 })
 
@@ -489,6 +498,20 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
+/** ENP reschedules per-signer IEN signing windows on a live QuickSign appointment. */
+export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
+}).superRefine((data, ctx) => {
+	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	if (slotError) {
+		ctx.addIssue({
+			code: "custom",
+			message: slotError,
+			path: ["sessionSignerSlots"],
+		})
+	}
+})
+
 export const BookingQuoteLineItemSchema = z
 	.object({
 		fileObjectId: z.string().min(1),
@@ -501,6 +524,8 @@ export const BookingQuoteLineItemSchema = z
 		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 		/** ENP sets the role for each expected session signer. */
 		sessionSignerRoles: SessionSignerRolesSchema.optional(),
+		/** Preferred: role + schedule per signer (Send Quote). */
+		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
 		/** Free-text instrument name when ENP classifies without a catalog entry. */
 		documentType: z.string().min(1).max(255).optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
@@ -508,6 +533,42 @@ export const BookingQuoteLineItemSchema = z
 	})
 	.superRefine((data, ctx) => {
 		const signingMode = data.signingMode ?? "live"
+		const slots = data.sessionSignerSlots
+		if (slots && slots.length > 0) {
+			const slotError = validateSessionSignerSlots(slots, signingMode)
+			if (slotError) {
+				ctx.addIssue({
+					code: "custom",
+					message: slotError,
+					path: ["sessionSignerSlots"],
+				})
+			}
+			if (
+				data.expectedSessionSignerCount !== undefined &&
+				data.expectedSessionSignerCount !== slots.length
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message: "expectedSessionSignerCount must match sessionSignerSlots length",
+					path: ["expectedSessionSignerCount"],
+				})
+			}
+			if (data.sessionSignerRoles) {
+				const derived = rolesFromSessionSignerSlots(slots)
+				if (
+					data.sessionSignerRoles.length !== derived.length ||
+					data.sessionSignerRoles.some((role, index) => role !== derived[index])
+				) {
+					ctx.addIssue({
+						code: "custom",
+						message: "sessionSignerRoles must match sessionSignerSlots roles",
+						path: ["sessionSignerRoles"],
+					})
+				}
+			}
+			return
+		}
+
 		const roles = data.sessionSignerRoles
 		if (!roles) return
 
@@ -748,8 +809,10 @@ export const PendingPrincipalIenQuicksignSchema = z.object({
 	signerRole: z.enum(["principal", "witness"]),
 	/** True after the ENP has sent this signer's IEN document signing link. */
 	signingLinksSent: z.boolean(),
-	/** True when prior signers in the turn order have finished. */
+	/** True when prior signers in the turn order have finished and the schedule window is open (links may already be in Messages). */
 	canSignNow: z.boolean(),
+	/** When set and in the future, Continue stays disabled until this ISO time (minus lead is already applied server-side). */
+	availableAt: z.string().datetime().nullable().optional(),
 	appointmentStatus: AppointmentStatusEnum,
 })
 
@@ -771,6 +834,8 @@ export type ClientPendingCancellationFee = z.infer<typeof ClientPendingCancellat
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
 export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
+export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>

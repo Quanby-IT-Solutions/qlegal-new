@@ -351,6 +351,7 @@ export function DocumentReviewQuoteDialog({
 													signingMode={line.signingMode ?? request?.signingMode}
 													expectedSessionSignerCount={line.expectedSessionSignerCount}
 													sessionSignerRoles={line.sessionSignerRoles}
+													sessionSignerSlots={line.sessionSignerSlots}
 													showSigningDetails={showSigningDetails}
 												/>
 											</div>

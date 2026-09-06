@@ -649,6 +649,25 @@ export function DocumentReviewCard({
 									? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
 									: "The appointment session is ready."}
 							</p>
+							{isEnp && (r.childAppointmentIds?.length ?? 0) > 0 ? (
+								<div className="mt-2 space-y-1.5">
+									<p className="text-muted-foreground text-xs font-medium">
+										Separate signer meetings
+									</p>
+									<ul className="space-y-1">
+										{r.childAppointmentIds!.map((childId, index) => (
+											<li key={childId}>
+												<a
+													href={`/appointments/${childId}`}
+													className="text-primary text-sm underline-offset-2 hover:underline"
+												>
+													Meeting {index + 1}
+												</a>
+											</li>
+										))}
+									</ul>
+								</div>
+							) : null}
 						</ReviewCallout>
 					)}
 

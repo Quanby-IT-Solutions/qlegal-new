@@ -11,15 +11,16 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	migrateSessionSignerRolesToSigningMode,
+	migrateSessionSignerSlotsToSigningMode,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
+	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
-	validateSessionSignerRolesForSigningMode,
+	validateSessionSignerSlots,
 	type DocumentReviewRequest,
-	type SessionSignerRole,
+	type SessionSignerSlot,
 	type SigningMode,
 } from "@repo/contracts"
 
@@ -36,7 +37,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
+import {
+	defaultSessionSignerSlots,
+	SessionSignerRolesField,
+} from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -81,7 +85,7 @@ interface QuoteLineDraft {
 	instrumentSelected: string
 	instrumentCustomTitle: string
 	signingMode: SigningMode
-	sessionSignerRoles: SessionSignerRole[]
+	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
 }
 
@@ -132,7 +136,7 @@ export function SendReviewQuoteDialog({
 				instrumentSelected: "",
 				instrumentCustomTitle: "",
 				signingMode: "live",
-				sessionSignerRoles: defaultSessionSignerRoles(),
+				sessionSignerSlots: defaultSessionSignerSlots("live"),
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
@@ -239,8 +243,8 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			if (!isConsultation) {
-				const roleError = validateSessionSignerRolesForSigningMode(
-					line.sessionSignerRoles,
+				const roleError = validateSessionSignerSlots(
+					line.sessionSignerSlots,
 					line.signingMode
 				)
 				if (roleError) {
@@ -257,8 +261,9 @@ export function SendReviewQuoteDialog({
 					? {}
 					: {
 							signingMode: line.signingMode,
-							expectedSessionSignerCount: line.sessionSignerRoles.length,
-							sessionSignerRoles: line.sessionSignerRoles,
+							expectedSessionSignerCount: line.sessionSignerSlots.length,
+							sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
+							sessionSignerSlots: line.sessionSignerSlots,
 						}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 				...(catalogTypes.length === 0
@@ -321,7 +326,7 @@ export function SendReviewQuoteDialog({
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
 		: lines.length > 0
-			? Math.max(...lines.map(line => line.sessionSignerRoles.length))
+			? Math.max(...lines.map(line => line.sessionSignerSlots.length))
 			: (request?.expectedSessionSignerCount ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
 	const draftSessionSignerRoles = React.useMemo(
 		() =>
@@ -330,8 +335,8 @@ export function SendReviewQuoteDialog({
 				: lines.length > 0
 					? pickSessionSignerRolesForEstimate(
 							lines.map(line => ({
-								expectedSessionSignerCount: line.sessionSignerRoles.length,
-								sessionSignerRoles: line.sessionSignerRoles,
+								expectedSessionSignerCount: line.sessionSignerSlots.length,
+								sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
 								signingMode: line.signingMode,
 							}))
 						)
@@ -568,9 +573,11 @@ export function SendReviewQuoteDialog({
 																onChange={signingMode =>
 																	patchLine(line.fileObjectId, {
 																		signingMode,
-																		sessionSignerRoles: migrateSessionSignerRolesToSigningMode(
-																			line.sessionSignerRoles,
-																			signingMode
+																		sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																			line.sessionSignerSlots,
+																			signingMode,
+																			line.sessionSignerSlots[0]?.scheduledAt ||
+																				new Date().toISOString()
 																		),
 																	})
 																}
@@ -578,10 +585,10 @@ export function SendReviewQuoteDialog({
 															/>
 															<SessionSignerRolesField
 																id={`rq-signers-${line.fileObjectId}`}
-																value={line.sessionSignerRoles}
+																value={line.sessionSignerSlots}
 																signingMode={line.signingMode}
-																onChange={sessionSignerRoles =>
-																	patchLine(line.fileObjectId, { sessionSignerRoles })
+																onChange={sessionSignerSlots =>
+																	patchLine(line.fileObjectId, { sessionSignerSlots })
 																}
 																disabled={sendQuote.isPending}
 															/>

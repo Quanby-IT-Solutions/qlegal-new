@@ -18,6 +18,29 @@ export function canAccessMeetingLobby(apt: Appointment): boolean {
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
 }
 
+/** Default lead before scheduledAt when the ENP may start a video meeting (matches backend). */
+export const MEETING_START_LEAD_MINUTES = 15
+
+/**
+ * True when the ENP may transition a confirmed video meeting to in_session.
+ * Requires API `canStart` and an open local schedule window so stale list cache cannot unlock Start early.
+ */
+export function canEnpStartVideoMeeting(
+	apt: Pick<Appointment, "status" | "sessionMode" | "scheduledAt" | "durationMinutes" | "canStart">,
+	now: Date = new Date(),
+	leadMinutes: number = MEETING_START_LEAD_MINUTES
+): boolean {
+	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
+	if (apt.status !== "confirmed") return false
+	if (apt.canStart !== true) return false
+	const scheduledMs = Date.parse(apt.scheduledAt)
+	if (!Number.isFinite(scheduledMs)) return false
+	const startMs = scheduledMs - Math.max(0, leadMinutes) * 60_000
+	const endMs = scheduledMs + Math.max(0, apt.durationMinutes) * 60_000
+	const t = now.getTime()
+	return t >= startMs && t < endMs
+}
+
 /** True when a principal hits a lobby URL after the ENP has ended the session. */
 export function shouldRedirectEndedPrincipalLobby(
 	apt: Appointment,

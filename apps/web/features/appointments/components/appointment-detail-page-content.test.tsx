@@ -134,6 +134,9 @@ describe("AppointmentDetailPageContent", () => {
 			confirmedAt: "2026-08-10T10:00:00.000Z",
 			bookingPaymentMethod: "online",
 			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
 		}
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
@@ -144,6 +147,32 @@ describe("AppointmentDetailPageContent", () => {
 		)
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
+	})
+
+	it("disables start meeting before the schedule window", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: false,
+			scheduledAt: "2099-01-01T10:00:00.000Z",
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("button", { name: "Start meeting" })).toBeDisabled()
+		expect(screen.getByRole("link", { name: "Prepare lobby" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
 	})
 
 	it("shows join meeting only after the session starts", () => {

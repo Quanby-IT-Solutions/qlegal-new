@@ -7,6 +7,7 @@ import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { MessagesModule } from "../messages/messages.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
@@ -22,6 +23,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
 		EnpDocumentTypesModule,
 		FilesModule,
+		MessagesModule,
 		TlpeModule,
 		VisaSrcModule,
 		PaymentsModule,

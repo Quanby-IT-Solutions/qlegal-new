@@ -2,6 +2,19 @@ import { db } from "@/common/database/database.client"
 
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "./finalize-document-review-quote-payment"
 
+jest.mock("@repo/contracts", () => ({
+	earliestSessionSignerScheduledAt: (slots: { scheduledAt: string }[]) => {
+		if (!slots.length) return null
+		let earliest = slots[0]!
+		for (const slot of slots) {
+			if (new Date(slot.scheduledAt).getTime() < new Date(earliest.scheduledAt).getTime()) {
+				earliest = slot
+			}
+		}
+		return earliest.scheduledAt
+	},
+}))
+
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		readonly code: string
@@ -26,6 +39,10 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		update: jest.fn(),
 	},
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: { APPOINTMENT_SESSION_LEAD_MINUTES: 15 },
 }))
 
 jest.mock("drizzle-orm", () => ({
@@ -56,6 +73,8 @@ function createReview(overrides?: Record<string, unknown>) {
 		sessionMode: "remote",
 		quoteProposedSlots: [],
 		quoteScheduledAt: null,
+		quoteDurationMinutes: 60,
+		sessionSignerSlots: null,
 		...overrides,
 	}
 }
@@ -89,7 +108,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 	it("returns false for in-person session modes", async () => {
 		mockSelectLimit([createReview({ sessionMode: "in_person" })])
-		mockSelectLimit([{ status: "confirmed" }])
+		mockSelectLimit([{ status: "confirmed", scheduledAt: new Date(), durationMinutes: 60 }])
 
 		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
 			false
@@ -97,9 +116,14 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("approves a remote quote immediately after confirmed payment (no timeslot required)", async () => {
-		mockSelectLimit([createReview()])
-		mockSelectLimit([{ status: "confirmed" }])
+	it("approves a remote quote and keeps future schedules closed for start", async () => {
+		const locked = new Date("2030-03-15T14:00:00.000Z")
+		const now = new Date("2030-03-01T12:00:00.000Z")
+		jest.useFakeTimers()
+		jest.setSystemTime(now)
+
+		mockSelectLimit([createReview({ quoteScheduledAt: locked })])
+		mockSelectLimit([{ status: "confirmed", scheduledAt: locked, durationMinutes: 60 }])
 		const appointmentUpdate = mockUpdateWhere()
 		const reviewUpdate = mockUpdateWhere()
 
@@ -107,11 +131,10 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 			true
 		)
 
-		expect(db.update).toHaveBeenCalledTimes(2)
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
-				scheduledAt: expect.any(Date),
-				canStart: true,
+				scheduledAt: locked,
+				canStart: false,
 			})
 		)
 		expect(reviewUpdate.set).toHaveBeenCalledWith(
@@ -119,7 +142,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 				status: "approved",
 				approvedPath: "meeting",
 				approvedAppointmentId: "apt-1",
-				quoteScheduledAt: expect.any(Date),
+				quoteScheduledAt: locked,
 			})
 		)
 		expect(emitUpdated).toHaveBeenCalledWith("client-1", "enp-1", {
@@ -127,40 +150,43 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 			status: "approved",
 			appointmentId: "apt-1",
 		})
+		jest.useRealTimers()
 	})
 
-	it("keeps an already-locked quoteScheduledAt when finalizing", async () => {
-		const locked = new Date("2030-03-15T14:00:00.000Z")
+	it("prefers signer slot schedule over a missing quoteScheduledAt", async () => {
+		const slotAt = new Date("2030-09-10T02:00:00.000Z")
+		const now = new Date("2030-09-01T02:00:00.000Z")
+		jest.useFakeTimers()
+		jest.setSystemTime(now)
+
 		mockSelectLimit([
 			createReview({
-				quoteScheduledAt: locked,
+				quoteScheduledAt: null,
+				sessionSignerSlots: [
+					{ role: "enp", scheduledAt: slotAt.toISOString() },
+					{ role: "principal", scheduledAt: slotAt.toISOString() },
+				],
 			}),
 		])
-		mockSelectLimit([{ status: "confirmed" }])
+		mockSelectLimit([{ status: "confirmed", scheduledAt: now, durationMinutes: 60 }])
 		const appointmentUpdate = mockUpdateWhere()
-		const reviewUpdate = mockUpdateWhere()
+		mockUpdateWhere()
 
-		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
-			true
-		)
+		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)
 
-		expect(db.update).toHaveBeenCalledTimes(2)
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
-			expect.objectContaining({ scheduledAt: locked, canStart: true })
-		)
-		expect(reviewUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
-				status: "approved",
-				approvedAppointmentId: "apt-1",
-				quoteScheduledAt: locked,
+				scheduledAt: slotAt,
+				canStart: false,
 			})
 		)
-		expect(emitUpdated).toHaveBeenCalled()
+		jest.useRealTimers()
 	})
 
-	it("approves a hybrid quote immediately after confirmed payment", async () => {
-		mockSelectLimit([createReview({ sessionMode: "hybrid" })])
-		mockSelectLimit([{ status: "confirmed" }])
+	it("approves a hybrid quote after confirmed payment", async () => {
+		const scheduledAt = new Date("2030-03-15T14:00:00.000Z")
+		mockSelectLimit([createReview({ sessionMode: "hybrid", quoteScheduledAt: scheduledAt })])
+		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
 		mockUpdateWhere()
 		mockUpdateWhere()
 
