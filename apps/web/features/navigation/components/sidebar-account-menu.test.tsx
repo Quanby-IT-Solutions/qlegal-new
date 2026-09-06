@@ -47,6 +47,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useSessionBootstrapQuery: (initialProfile?: UserProfile | null) => ({
 		data: initialProfile,
 	}),
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
@@ -89,6 +93,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
 		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,

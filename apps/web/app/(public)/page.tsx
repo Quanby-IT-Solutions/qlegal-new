@@ -5,12 +5,13 @@ import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
+import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
-	title: "24/7 Electronic Notarization Philippines",
+	title: "Electronic Notarial Facility Built for the Digital Economy",
 	description:
 		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
 	alternates: { canonical: "/" },
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 		type: "website",
 		siteName: "Quanby Legal",
 		locale: "en_PH",
-		title: "24/7 Electronic Notarization in the Philippines | Quanby Legal",
+		title: "Electronic Notarial Facility Built for the Digital Economy",
 		description:
 			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
 		url: "/",
@@ -32,7 +33,7 @@ export default async function Page() {
 
 	return (
 		<div className="relative">
-			{" "}
+			<LandingStructuredData />{" "}
 			<a
 				href="#main"
 				className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"

@@ -17,12 +17,13 @@ export function sumReviewFileNotarialFees(files: { feePhp: number | null }[]): n
 /**
  * IEN document-review quote appointments are payment shells without staged PDFs.
  * Session fees come from the linked review request until QuickSign finalizes.
+ * Consultation quotes with no files use `quoteFeePhp` on the review row.
  */
 export async function resolveDocumentReviewQuoteNotarialFeePhp(
 	appointmentId: string
 ): Promise<number> {
 	const [review] = await db
-		.select({ id: documentReviewRequests.id })
+		.select({ id: documentReviewRequests.id, quoteFeePhp: documentReviewRequests.quoteFeePhp })
 		.from(documentReviewRequests)
 		.where(eq(documentReviewRequests.quoteAppointmentId, appointmentId))
 		.limit(1)
@@ -33,5 +34,9 @@ export async function resolveDocumentReviewQuoteNotarialFeePhp(
 		.from(documentReviewRequestFiles)
 		.where(eq(documentReviewRequestFiles.reviewRequestId, review.id))
 
-	return sumReviewFileNotarialFees(files)
+	const fromFiles = sumReviewFileNotarialFees(files)
+	if (fromFiles > 0) return fromFiles
+	return typeof review.quoteFeePhp === "number" && review.quoteFeePhp > 0
+		? Math.floor(review.quoteFeePhp)
+		: 0
 }

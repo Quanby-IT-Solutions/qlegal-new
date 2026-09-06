@@ -68,8 +68,10 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
+import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
+import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
 function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
@@ -108,7 +110,11 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 
 type TokensContentVariant = "full" | "summary"
 
-/** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. ENP-only. */
+type TokenPurchaseProfile = NonNullable<ReturnType<typeof useAuthProfileMeQuery>["data"]> & {
+	requiresTokenPurchaseSupplementAcknowledgement?: boolean
+}
+
+/** Profile Qredits: balance + Buy Qredits button; payment happens in a dialog. ENP-only. */
 export function TokensContent({
 	className,
 	variant = "full",
@@ -119,8 +125,10 @@ export function TokensContent({
 }) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
-	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
-	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
+	const profile = profileQ.data as TokenPurchaseProfile | undefined
+	const tokenPurchaseDisabled = profile?.tokenPurchaseModuleEnabled !== true
+	const grantFromSubOrg = profile?.tokenGrantFromSubOrg === true
+	const requiresSupplementAck = profile?.requiresTokenPurchaseSupplementAcknowledgement === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
@@ -134,7 +142,9 @@ export function TokensContent({
 	const focusTokens = searchParams.get("focus") === "tokens"
 
 	const balanceQ = useTokenBalanceQuery()
+	const [supplementOpen, setSupplementOpen] = React.useState(false)
 	const [buyOpen, setBuyOpen] = React.useState(false)
+	const [supplementAckChecked, setSupplementAckChecked] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
@@ -161,7 +171,11 @@ export function TokensContent({
 		amountPhp % TOKEN_PHP_PER_TOKEN === 0
 
 	const lockedAmountKey = amountValid ? String(amountPhp) : ""
-	const createPayment = useCreateTokenPurchaseMutation(amountValid ? amountPhp : null)
+	const supplementAckReady = !requiresSupplementAck || supplementAckChecked
+	const createPayment = useCreateTokenPurchaseMutation(
+		amountValid ? amountPhp : null,
+		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
+	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
 	const trackIntentId = React.useCallback(
@@ -187,8 +201,8 @@ export function TokensContent({
 			setConfirmingReturn(false)
 			toast.success(
 				typeof status.availableTokens === "number"
-					? `${formatTokens(status.tokensToCredit)} tokens credited · balance ${formatTokens(status.availableTokens)}`
-					: `${formatTokens(status.tokensToCredit)} tokens credited`
+					? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
+					: `${formatQreditsLabel(status.tokensToCredit)} credited`
 			)
 			void balanceQ.refetch()
 		},
@@ -211,8 +225,20 @@ export function TokensContent({
 			if (!hasPending) setGrantOpen(true)
 			return
 		}
-		if (!tokenPurchaseDisabled) setBuyOpen(true)
-	}, [focusTokens, tokenPurchaseDisabled, grantFromSubOrg, myGrantsQ.data])
+		if (tokenPurchaseDisabled) return
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
+	}, [
+		focusTokens,
+		tokenPurchaseDisabled,
+		grantFromSubOrg,
+		myGrantsQ.data,
+		requiresSupplementAck,
+		supplementAckChecked,
+	])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
 	React.useEffect(() => {
@@ -284,7 +310,7 @@ export function TokensContent({
 			? {
 					paymentIntentId: createPayment.data.paymentIntentId,
 					status: createPayment.data.status,
-					paid: false,
+					paid: createPayment.data.status === "succeeded",
 					amountPhp: createPayment.data.amountPhp,
 					tokensToCredit: createPayment.data.tokensToCredit,
 					checkoutUrl: createPayment.data.checkoutUrl,
@@ -391,8 +417,17 @@ export function TokensContent({
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setSupplementAckChecked(false)
 		setAmountPhp(DEFAULT_PURCHASE_PHP)
 		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+	}
+
+	function beginPurchaseFlow() {
+		if (requiresSupplementAck && !supplementAckChecked) {
+			setSupplementOpen(true)
+			return
+		}
+		setBuyOpen(true)
 	}
 
 	function openBuyDialog() {
@@ -400,6 +435,11 @@ export function TokensContent({
 			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
 			return
 		}
+		beginPurchaseFlow()
+	}
+
+	function handleSupplementContinue() {
+		setSupplementAckChecked(true)
 		setBuyOpen(true)
 	}
 
@@ -411,6 +451,7 @@ export function TokensContent({
 		setBuyOpen(open)
 		if (!open) {
 			void balanceQ.refetch()
+			setSupplementAckChecked(false)
 			if (paid) resetPurchaseState()
 		}
 	}
@@ -425,7 +466,7 @@ export function TokensContent({
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
 	const balanceErrorMessage = balanceQ.isError
-		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load token balance.")
+		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load Qredit balance.")
 		: null
 	const isSummary = variant === "summary"
 
@@ -446,11 +487,11 @@ export function TokensContent({
 						<div className="min-w-0">
 							<div className="flex items-center gap-1.5">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Available tokens
+									Available Qredits
 								</p>
 								<Popover>
 									<PopoverTrigger
-										aria-label="How tokens work"
+										aria-label="How Qredits work"
 										className="text-muted-foreground hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
 									>
 										<HugeiconsIcon
@@ -464,26 +505,26 @@ export function TokensContent({
 										side="bottom"
 										className="w-[min(22rem,calc(100vw-2rem))] p-3"
 									>
-										<p className="mb-2 text-sm font-medium">How tokens work</p>
+										<p className="mb-2 text-sm font-medium">How Qredits work</p>
 										<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
 											<li>
 												New accounts start with{" "}
 												<span className="text-foreground font-medium">
-													{TOKEN_SIGNUP_BONUS} free tokens
+													{TOKEN_SIGNUP_BONUS} free Qredits
 												</span>
 												.
 											</li>
 											<li>
-												When a session ends, you are charged session tokens for every registered
+												When a session ends, you are charged session Qredits for every registered
 												participant (client, you, and witnesses):{" "}
 												<span className="text-foreground font-medium">1 liveness</span> and{" "}
 												<span className="text-foreground font-medium">1 LiveKit</span> each, plus{" "}
 												<span className="text-foreground font-medium">
-													1 token per notarized document
+													1 Qredit per notarized document
 												</span>
 												, and{" "}
 												<span className="text-foreground font-medium">
-													1 KYC token per completed appointment
+													1 KYC Qredit per completed appointment
 												</span>
 												.
 											</li>
@@ -496,7 +537,7 @@ export function TokensContent({
 												) before starting another session.
 											</li>
 											<li>
-												1 token also applies if you run{" "}
+												1 Qredit also applies if you run{" "}
 												<span className="text-foreground font-medium">
 													identity verification (KYC)
 												</span>{" "}
@@ -505,7 +546,7 @@ export function TokensContent({
 											<li>
 												{grantFromSubOrg
 													? "Grants from your sub-organization admin credit your balance; if you have debt, grants repay debt first."
-													: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 token).`}
+													: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 Qredit).`}
 											</li>
 										</ul>
 									</PopoverContent>
@@ -549,7 +590,7 @@ export function TokensContent({
 												isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 											)}
 										>
-											Buy Tokens
+											Buy Qredits
 										</Button>
 									}
 								/>
@@ -574,7 +615,7 @@ export function TokensContent({
 								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 							)}
 						>
-							Buy Tokens
+							Buy Qredits
 						</Button>
 					)}
 				</div>
@@ -582,8 +623,7 @@ export function TokensContent({
 				{tokenDebt > 0 && !isSummary ? (
 					<div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
 						<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-							Outstanding debt: {formatTokens(tokenDebt)} token
-							{tokenDebt === 1 ? "" : "s"}
+							Outstanding debt: {formatQreditsLabel(tokenDebt)}
 						</p>
 						<p className="text-muted-foreground text-xs">
 							{grantFromSubOrg
@@ -624,9 +664,9 @@ export function TokensContent({
 			{grantFromSubOrg && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">
 					<div>
-						<h2 className="text-sm font-semibold">Request tokens from your admin</h2>
+						<h2 className="text-sm font-semibold">Request Qredits from your admin</h2>
 						<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-							Firm ENPs receive tokens from the sub-organization inventory. Your admin reviews each
+							Firm ENPs receive Qredits from the sub-organization inventory. Your admin reviews each
 							request.
 						</p>
 					</div>
@@ -634,7 +674,7 @@ export function TokensContent({
 						<p className="text-sm">
 							Pending request:{" "}
 							<span className="font-medium tabular-nums">
-								{formatTokens(pendingGrant.requestedTokens)} tokens
+								{formatQreditsLabel(pendingGrant.requestedTokens)}
 							</span>
 						</p>
 					) : (
@@ -645,14 +685,14 @@ export function TokensContent({
 								setGrantOpen(true)
 							}}
 						>
-							Request tokens
+							Request Qredits
 						</Button>
 					)}
 					{recentGrants.length > 0 ? (
 						<ul className="space-y-1.5 text-sm">
 							{recentGrants.map(item => (
 								<li key={item.id} className="flex items-center justify-between gap-3">
-									<span className="tabular-nums">{formatTokens(item.requestedTokens)} tokens</span>
+									<span className="tabular-nums">{formatQreditsLabel(item.requestedTokens)}</span>
 									<span className="text-muted-foreground text-xs capitalize">{item.status}</span>
 								</li>
 							))}
@@ -676,7 +716,7 @@ export function TokensContent({
 								e.preventDefault()
 								const requestedTokens = Math.floor(Number(grantTokens))
 								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-									toast.error("Enter a positive token amount")
+									toast.error("Enter a positive Qredit amount")
 									return
 								}
 								createGrantM.mutate(
@@ -693,14 +733,14 @@ export function TokensContent({
 							}}
 						>
 							<DialogHeader>
-								<DialogTitle>Request tokens</DialogTitle>
+								<DialogTitle>Request Qredits</DialogTitle>
 								<DialogDescription>
-									Enter how many tokens you need. Your sub-organization admin will review this
+									Enter how many Qredits you need. Your sub-organization admin will review this
 									request.
 								</DialogDescription>
 							</DialogHeader>
 							<div className="space-y-2">
-								<Label htmlFor="enp-grant-tokens">Tokens</Label>
+								<Label htmlFor="enp-grant-tokens">Qredits</Label>
 								<Input
 									id="enp-grant-tokens"
 									inputMode="numeric"
@@ -726,11 +766,19 @@ export function TokensContent({
 				</Dialog>
 			) : null}
 
+			<TokenPurchaseSupplementDialog
+				open={supplementOpen}
+				onOpenChange={setSupplementOpen}
+				onContinue={handleSupplementContinue}
+			/>
+
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Buy Tokens</DialogTitle>
-						<DialogDescription>Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.</DialogDescription>
+						<DialogTitle>Buy Qredits</DialogTitle>
+						<DialogDescription>
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.
+						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">
@@ -762,7 +810,7 @@ export function TokensContent({
 										>
 											<p className="text-sm font-semibold tabular-nums">{formatPhp(preset)}</p>
 											<p className="text-muted-foreground text-xs tabular-nums">
-												{formatTokens(tokens)} token{tokens === 1 ? "" : "s"}
+												{formatQreditsLabel(tokens)}
 											</p>
 										</button>
 									)
@@ -771,7 +819,7 @@ export function TokensContent({
 							{amountValid ? (
 								<p className="text-sm font-medium">
 									Total due: {formatPhp(amountPhp)} · You get{" "}
-									{formatTokens(tokensFromPhp(amountPhp))} tokens
+									{formatQreditsLabel(tokensFromPhp(amountPhp))}
 								</p>
 							) : null}
 						</div>
@@ -790,7 +838,7 @@ export function TokensContent({
 									</AlertTitle>
 									<AlertDescription>
 										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatTokens(status?.tokensToCredit ?? tokensFromPhp(amountPhp))} tokens
+											{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
 											credited
 											{status?.availableTokens !== undefined
 												? ` · balance ${formatTokens(status.availableTokens)}`
@@ -838,7 +886,7 @@ export function TokensContent({
 								{visaClickToPaySelected ? (
 									<p className="text-muted-foreground text-xs leading-relaxed">
 										Visa Click to Pay is only available for booking quotes. Choose another payment
-										method to buy tokens.
+										method to buy Qredits.
 									</p>
 								) : null}
 

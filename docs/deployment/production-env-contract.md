@@ -58,10 +58,15 @@ without these, storage silently degrades to a local disk path inside an ephemera
 ## 5. Feature-flag / integration secrets (pass through only if the feature is live)
 
 Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_ID`/`SECRET`,
-`GOOGLE_MAPS_API_KEY`, `PROXYCHECK_API_KEY`, `DOCONCHAIN_*`, `TLPE_*`, `HYPERVERGE_*`,
-`METRICS_SCRAPE_TOKEN` (EDG-2), `REDIS_URL`, `LMS_INTEGRATION_*`, etc. — is optional at the schema
-level. Leave unset (or `:-` defaulted) to disable that integration; the app degrades that one
-feature rather than refusing to boot.
+`GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `PROXYCHECK_API_KEY`, `DOCONCHAIN_*`,
+`TLPE_*`, `HYPERVERGE_*`, `METRICS_SCRAPE_TOKEN` (EDG-2), `REDIS_URL`, `LMS_INTEGRATION_*`, etc. —
+is optional at the schema level. Leave unset (or `:-` defaulted) to disable that integration; the
+app degrades that one feature rather than refusing to boot.
+
+`NEXT_PUBLIC_GA_MEASUREMENT_ID` must be the GA4 web stream measurement ID, for example
+`G-FCG92SV27P`. If the web image is built outside the VPS compose flow, pass the same variable to
+that image build as well as to the runtime container; public Next.js values can be baked into the
+client bundle during build.
 
 ## Keeping this contract honest
 

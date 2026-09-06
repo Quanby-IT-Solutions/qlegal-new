@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { LandingNotarizeButton } from "@/features/home/components/landing-notarize-button"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
@@ -43,12 +44,16 @@ export function FinalCTA({
 					</p>
 
 					<div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-						<Link
-							href={(isLoggedIn ? homeHref : "/register") as Route}
-							className={cn(buttonVariants({ size: "lg" }), "h-12 px-7 text-base")}
-						>
-							{isLoggedIn ? "Go to dashboard" : "Notarize now"}
-						</Link>
+						{isLoggedIn ? (
+							<Link
+								href={homeHref as Route}
+								className={cn(buttonVariants({ size: "lg" }), "h-12 px-7 text-base")}
+							>
+								Go to dashboard
+							</Link>
+						) : (
+							<LandingNotarizeButton className="h-12 px-7 text-base" />
+						)}
 						{!isLoggedIn ? (
 							<a
 								href="/talk-to-sales"

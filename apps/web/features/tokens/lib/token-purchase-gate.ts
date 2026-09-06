@@ -1,6 +1,6 @@
-/** Shown when super_admin has disabled token buying. */
+/** Shown when super_admin has disabled Qredit buying. */
 export const TOKEN_PURCHASE_COMING_SOON_MESSAGE =
-	"Token purchases will be available soon. Thanks for your patience — we'll open buying shortly."
+	"Qredit purchases will be available soon. Thanks for your patience — we'll open buying shortly."
 
 /** Shown when super_admin has disabled online payments. */
 export const PAYMENTS_COMING_SOON_MESSAGE =

@@ -16,6 +16,7 @@ import { DocumentReviewRequestsModule } from "./document-review-requests/documen
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
 import { EnbAccessModule } from "./enb-access/enb-access.module"
+import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
@@ -30,6 +31,7 @@ import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
+import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
 import { PaymentsModule } from "./payments/payments.module"
@@ -59,6 +61,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		SecretaryModule,
 		PartnerOrdersModule,
 		EnpPartnerApplicationsModule,
+		OnboardingPartnersModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,
@@ -83,6 +86,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
+		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
 		WarehouseTokensModule,

@@ -8,6 +8,7 @@ import type {
 	BookingQuotePaymentStatus,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
+	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
 	ListAppointmentsInput,
@@ -36,6 +37,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
+	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
 	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
@@ -44,6 +46,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 				page,
 				limit,
 				...(status ? { status } : {}),
+				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
@@ -363,6 +366,28 @@ export function useApplyClientNoShowMutation() {
 	})
 }
 
+export function useAcceptEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.acceptEnpReassignment(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
+export function useDenyEnpReassignmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DecideAppointmentReassignmentInput) =>
+			(orpcClient as any).appointment.denyEnpReassignment(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
 export function useClientCancelPreviewQuery(appointmentId: string, enabled: boolean) {
 	return useQuery({
 		queryKey: ["appointment", "cancel-preview", appointmentId],
@@ -510,7 +535,8 @@ export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
 export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
 	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
 		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
-		staleTime: 10 * 1000,
+		staleTime: 0,
+		refetchOnMount: "always",
 		refetchInterval: 15 * 1000,
 		refetchIntervalInBackground: false,
 		refetchOnWindowFocus: true,

@@ -33,7 +33,7 @@ export function AttestationTemplateReadinessStatus({
 	return (
 		<div className={cn("flex flex-wrap items-center justify-between gap-2", className)}>
 			<p className={cn("text-xs font-medium", ready ? "text-emerald-700" : "text-destructive")}>
-				{ready ? "Attestation ready" : "Missing attestation text"}
+				{ready ? "Attestation ready" : "Missing attestation template"}
 			</p>
 			<Button type="button" variant="outline" size="sm" className="h-7" onClick={onSetText}>
 				Set text
@@ -71,7 +71,7 @@ export function AttestationTemplateReadinessCard({
 				className
 			)}
 		>
-			<p className="text-sm font-medium">Missing attestation text</p>
+			<p className="text-sm font-medium">Missing attestation template</p>
 			{compact ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					Set the required checkbox statement before notarizing.
@@ -88,12 +88,12 @@ export function AttestationTemplateReadinessCard({
 							</li>
 						))
 					) : (
-						<li>Required attestation text has not been set for this act.</li>
+						<li>Required attestation template has not been set for this act.</li>
 					)}
 				</ul>
 			)}
 			<Button type="button" size="sm" onClick={() => setEditorOpen(true)}>
-				Set attestation text
+				Set attestation template
 			</Button>
 			<AttestationTemplateEditorDialog
 				open={editorOpen}

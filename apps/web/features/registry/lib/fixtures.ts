@@ -114,6 +114,10 @@ export interface RegistryAct {
 	documentPassword: string | null
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
+	/** Free/paid ENB PDF storage entitlement end (ISO). */
+	storageExpiresAt: string
+	storageStatus: "active" | "expiring" | "expired"
+	storageDaysRemaining: number
 	scFailureReason: string | null
 	scFailureTimestamp: string | null
 	pdfUploadPending: boolean

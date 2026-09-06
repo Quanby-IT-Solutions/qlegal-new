@@ -7,7 +7,7 @@ describe("isAdminRole", () => {
 		expect(isAdminRole(role)).toBe(true)
 	})
 
-	it.each(["enp", "client", "secretary", "warehouse", null, undefined])(
+	it.each(["enp", "client", "secretary", "warehouse", "accounting", "sales", null, undefined])(
 		"does not treat %s as an admin role",
 		role => {
 			expect(isAdminRole(role)).toBe(false)
@@ -30,5 +30,13 @@ describe("homeHrefForRole", () => {
 
 	it("sends warehouse to the warehouse home", () => {
 		expect(homeHrefForRole("warehouse")).toBe("/warehouse")
+	})
+
+	it("sends accounting to the accounting home", () => {
+		expect(homeHrefForRole("accounting")).toBe("/accounting")
+	})
+
+	it("sends sales to the sales home", () => {
+		expect(homeHrefForRole("sales")).toBe("/sales")
 	})
 })

@@ -15,18 +15,28 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 const { SecretaryService } = require("./secretary.service") as typeof import("./secretary.service")
+const { EventsService } =
+	require("../events/events.service") as typeof import("../events/events.service")
 
 describe("SecretaryService", () => {
 	it("can be created by Nest without a database provider override", async () => {
 		const moduleRef = await Test.createTestingModule({
-			providers: [SecretaryService],
+			providers: [
+				SecretaryService,
+				{
+					provide: EventsService,
+					useValue: { emitToUser: jest.fn() },
+				},
+			],
 		}).compile()
 
 		expect(moduleRef.get(SecretaryService)).toBeInstanceOf(SecretaryService)
 	})
 
 	it("does not expose its database test override as a Nest constructor dependency", () => {
-		expect(Reflect.getMetadata(PARAMTYPES_METADATA, SecretaryService) ?? []).toEqual([])
+		expect(Reflect.getMetadata(PARAMTYPES_METADATA, SecretaryService) ?? []).toEqual([
+			EventsService,
+		])
 	})
 
 	it("returns empty assigned ENPs and zero overview metrics when the secretary has no sub-org memberships", async () => {
@@ -139,7 +149,9 @@ describe("SecretaryService", () => {
 })
 
 function createService(database: never) {
-	const service = new SecretaryService()
+	const service = new SecretaryService({
+		emitToUser: jest.fn(),
+	} as never)
 	Object.assign(service as unknown as { database: never }, { database })
 	return service
 }

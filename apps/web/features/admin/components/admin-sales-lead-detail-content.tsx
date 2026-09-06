@@ -59,9 +59,13 @@ function statusBadgeVariant(
 
 interface AdminSalesLeadDetailContentProps {
 	leadId: number
+	leadsBasePath?: string
 }
 
-export function AdminSalesLeadDetailContent({ leadId }: AdminSalesLeadDetailContentProps) {
+export function AdminSalesLeadDetailContent({
+	leadId,
+	leadsBasePath = "/admin/sales-leads",
+}: AdminSalesLeadDetailContentProps) {
 	const leadQ = useAdminSalesLeadQuery(leadId)
 	const updateStatus = useUpdateAdminSalesLeadStatusMutation()
 	const [nextStatus, setNextStatus] = React.useState<SalesLeadStatus | null>(null)
@@ -101,7 +105,7 @@ export function AdminSalesLeadDetailContent({ leadId }: AdminSalesLeadDetailCont
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-3">
 				<Link
-					href={"/admin/sales-leads" as Route}
+					href={leadsBasePath as Route}
 					className="text-muted-foreground text-sm hover:underline"
 				>
 					{"<- Back to sales inquiries"}

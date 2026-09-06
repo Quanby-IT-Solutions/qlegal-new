@@ -66,7 +66,7 @@ async function mintSignLinkWithRetry(
 	dc: DoconchainAdapterService,
 	args: { token: string; projectUuid: string; email: string }
 ): Promise<string> {
-	const maxAttempts = 5
+	const maxAttempts = 3
 	let lastError: unknown
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
@@ -109,13 +109,15 @@ export async function assertDoconchainProjectReadyForSigning(
 		return
 	}
 
+	// Reuse one ENP JWT for the whole poll — reminting via /generate/token revokes
+	// the previous token and kills open DocOnChain plot/sign browser sessions.
+	let token = await dc.getAccessToken(ownerEmail, {
+		allowOrgFallback: false,
+		preferGenerated: true,
+	})
+
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
-			dc.clearTokenCacheForEmail(ownerEmail)
-			const token = await dc.getAccessToken(ownerEmail, {
-				allowOrgFallback: false,
-				preferGenerated: true,
-			})
 			const details = await dc.getProjectDetails({
 				token,
 				projectUuid: args.projectUuid,
@@ -137,6 +139,13 @@ export async function assertDoconchainProjectReadyForSigning(
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("declined this document")) {
 				throw e instanceof Error ? e : new Error(msg)
+			}
+			if (isDoconchainUnauthorizedError(msg) && attempt < maxAttempts - 1) {
+				await dc.clearTokenCacheForEmail(ownerEmail)
+				token = await dc.getAccessToken(ownerEmail, {
+					allowOrgFallback: false,
+					preferGenerated: true,
+				})
 			}
 			if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
 			continue
@@ -198,7 +207,8 @@ export async function generateDoconchainSignLink(
 	let lastError: unknown
 	for (const tokenEmail of tokenCandidates) {
 		try {
-			dc.clearTokenCacheForEmail(tokenEmail)
+			// Prefer the in-process cached JWT for this email. DocOnChain revokes prior
+			// api_tokens when /generate/token is called again for the same user/client.
 			const token = await dc.getAccessToken(tokenEmail, {
 				allowOrgFallback: false,
 				preferGenerated: true,
@@ -218,7 +228,8 @@ export async function generateDoconchainSignLink(
 			lastError = e
 			const msg = e instanceof Error ? e.message : String(e)
 			if (isDoconchainUnauthorizedError(msg)) {
-				dc.clearTokenCacheForEmail(tokenEmail)
+				// Only remint after a real 401 — never clear the cache on the happy path.
+				await dc.clearTokenCacheForEmail(tokenEmail)
 				continue
 			}
 			if (isDoconchainSignLinkNotYetAvailableError(msg)) {

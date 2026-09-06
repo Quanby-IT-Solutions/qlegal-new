@@ -30,9 +30,9 @@ export const enpProfileTour: Tour = {
 		{
 			...sectionStepOptions,
 			icon: tourIcon.creditCard,
-			title: "Available tokens",
+			title: "Available Qredits",
 			content:
-				"This balance is used for identity checks, LiveKit session usage, and notarized documents. Use Buy Tokens when you need to top up.",
+				"This balance is used for identity checks, LiveKit session usage, and notarized documents. Use Buy Qredits when you need to top up.",
 			selector: `#${tourAnchors.profileTokens}`,
 		},
 		{
@@ -158,7 +158,7 @@ export const enpProfileTour: Tour = {
 		{
 			...sectionStepOptions,
 			icon: tourIcon.document,
-			title: "Attestation text",
+			title: "Attestation template",
 			content:
 				"Manage the checkbox statements shown during notarial signing. Use the session tabs and act cards to edit the exact statement for each scenario.",
 			selector: `#${tourAnchors.profileAttestationText}`,

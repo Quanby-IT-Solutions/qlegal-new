@@ -24,6 +24,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
 import { EventsWsMetricsService } from "./events-ws.metrics"
@@ -71,7 +72,7 @@ declare module "socket.io" {
 	interface SocketData extends QlegalSocketData {}
 }
 
-const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
+const wsCorsOrigins = parseCorsOrigins(env.CORS_ORIGINS, env.NODE_ENV)
 
 function getSocketUserId(client: Socket): string | undefined {
 	return typeof client.data.userId === "string" ? client.data.userId : undefined

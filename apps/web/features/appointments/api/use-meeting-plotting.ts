@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
 import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
@@ -28,6 +29,8 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+/** User returned to QLegal while the DocOnChain tab is still open (e.g. Send & Sign Later). */
+const POPUP_FOCUS_RETURN_MIN_MS = 5_000
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 
@@ -35,7 +38,7 @@ function popupReturnedFromDocusign(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
-			href.includes("/quicksign/docusign-return") ||
+			isDocusignEmbeddedReturnPath(href) ||
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)
 	} catch {
@@ -179,7 +182,7 @@ export function useMeetingPlotting(meetingId: string) {
 	)
 
 	const tryOpenPlotConfirmDialog = React.useCallback(
-		(documentId: string) => {
+		(documentId: string, opts?: { allowOpenTab?: boolean }) => {
 			if (plotMarkTriggeredRef.current) return
 			if (plotPopupDocumentIdRef.current !== documentId) return
 
@@ -193,7 +196,12 @@ export function useMeetingPlotting(meetingId: string) {
 				return
 			}
 
-			if (win && !win.closed) return
+			// Prelive DocOnChain often leaves the plot tab open after "Send & Sign Later".
+			// Polls only fire when the tab closes; focus/visibility may open confirm while it stays open.
+			if (win && !win.closed) {
+				if (!opts?.allowOpenTab) return
+				if (elapsed < POPUP_FOCUS_RETURN_MIN_MS) return
+			}
 
 			plotMarkTriggeredRef.current = true
 			clearPlotWatchers()
@@ -261,9 +269,11 @@ export function useMeetingPlotting(meetingId: string) {
 
 				plotPollIntervalRef.current = setInterval(onPlotTabMaybeClosed, POLL_MS)
 
-				const onFocus = () => onPlotTabMaybeClosed()
+				const onFocus = () => tryOpenPlotConfirmDialog(documentId, { allowOpenTab: true })
 				const onVisibility = () => {
-					if (document.visibilityState === "visible") onPlotTabMaybeClosed()
+					if (document.visibilityState === "visible") {
+						tryOpenPlotConfirmDialog(documentId, { allowOpenTab: true })
+					}
 				}
 				window.addEventListener("focus", onFocus)
 				document.addEventListener("visibilitychange", onVisibility)

@@ -16,6 +16,8 @@ export interface NavItem {
 	/** Shorter label for the desktop header bar. */
 	shortLabel?: string
 	href: Route<string>
+	/** Exact matching is for section landing pages whose href prefixes sibling routes. */
+	activeMatch?: "exact" | "prefix"
 	roles?: SiteRole[]
 	/** Desktop: show under the More menu instead of the main bar. */
 	overflow?: boolean
@@ -41,10 +43,10 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
+	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
 	// ENB Access is for ENA — hidden from ENP sidebar for now.
 	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
-	{ label: "Legal Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -74,8 +76,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Sub-Organizations",
-		shortLabel: "Sub-orgs",
+		label: "ENP Onboarding",
+		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
@@ -185,9 +187,9 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "ENP Partner Applications",
-		shortLabel: "ENP Partners",
-		href: "/admin/enp-partner-applications" as Route,
+		label: "DocOnChain Parent Sync",
+		shortLabel: "DC Prelive",
+		href: "/admin/doconchain-parent-org" as Route,
 		roles: ["super_admin"],
 	},
 	{
@@ -205,7 +207,7 @@ export const adminNavItems: NavItem[] = [
 ]
 
 export const secretaryNavItems: NavItem[] = [
-	{ label: "Overview", href: "/secretary" as Route },
+	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },
@@ -214,6 +216,17 @@ export const secretaryNavItems: NavItem[] = [
 ]
 
 export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
@@ -256,7 +269,12 @@ export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavIte
 	return getNavItemsByRole(role)
 }
 
-export function isNavItemActive(pathname: string, href: string): boolean {
+export function isNavItemActive(
+	pathname: string,
+	href: string,
+	activeMatch: NavItem["activeMatch"] = "prefix"
+): boolean {
+	if (activeMatch === "exact") return pathname === href
 	return pathname === href || pathname.startsWith(`${href}/`)
 }
 

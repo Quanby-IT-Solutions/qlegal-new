@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAuditEvent,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
@@ -10,6 +11,7 @@ import type {
 	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
+	AdminDoconchainParentOrgSyncResult,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
@@ -33,6 +35,9 @@ import type {
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminListUsersInput,
+	AdminListUsersResult,
+	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
@@ -68,9 +73,10 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-export function useAdminUsersQuery() {
-	return useQuery<AdminUser[]>({
+export function useAdminUsersQuery(input: AdminListUsersInput) {
+	return useQuery<AdminListUsersResult>({
 		...api.admin.listUsers.queryOptions({
+			input,
 			staleTime: 30 * 1000,
 		}),
 	})
@@ -119,6 +125,16 @@ export function useAdminTicketQuery(id: number) {
 	})
 }
 
+export function useAdminTicketAuditsQuery(id: number) {
+	return useQuery<AdminAuditEvent[]>({
+		...api.admin.listTicketAudits.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
 export function useUpdateAdminTicketStatusMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -133,6 +149,26 @@ export function useUpdateAdminTicketStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
+		},
+	})
+}
+
+export function useMarkAdminTicketViewedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminMarkTicketViewedInput) =>
+			(
+				orpcClient as {
+					admin: {
+						markTicketViewed: (input: AdminMarkTicketViewedInput) => Promise<AdminTicket>
+					}
+				}
+			).admin.markTicketViewed(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
 		},
 	})
 }
@@ -466,6 +502,27 @@ export function useAdminDoconchainParentOrgQuery(enabled = true) {
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: false,
 		refetchOnMount: false,
+	})
+}
+
+type AdminDoconchainParentOrgSyncInput = {
+	emails?: string[]
+	syncAllNonDeleted?: boolean
+	limit?: number
+}
+
+export function useSyncAdminDoconchainParentOrgMembersMutation() {
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainParentOrgSyncInput) =>
+			(
+				orpcClient as {
+					admin: {
+						syncDoconchainParentOrgMembers: (
+							input: AdminDoconchainParentOrgSyncInput
+						) => Promise<AdminDoconchainParentOrgSyncResult>
+					}
+				}
+			).admin.syncDoconchainParentOrgMembers(input),
 	})
 }
 

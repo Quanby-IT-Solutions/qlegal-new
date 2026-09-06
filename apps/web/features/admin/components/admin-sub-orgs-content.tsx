@@ -593,6 +593,8 @@ export function AdminSubOrgsContent() {
 								<TableHead>Type</TableHead>
 								<TableHead>Address</TableHead>
 								<TableHead>Credits</TableHead>
+								<TableHead className="text-right tabular-nums">ENP signups</TableHead>
+								<TableHead className="text-right tabular-nums">Applications</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
@@ -601,7 +603,7 @@ export function AdminSubOrgsContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={10} className="text-muted-foreground text-center">
 										Loading DocOnChain sub-organizations…
 									</TableCell>
 								</TableRow>
@@ -638,6 +640,12 @@ export function AdminSubOrgsContent() {
 											{org.remainingCredits !== null && org.totalCredits !== null
 												? `${org.remainingCredits} / ${org.totalCredits}`
 												: "—"}
+										</TableCell>
+										<TableCell className="text-right text-sm tabular-nums">
+											{org.enpSignupCount ?? 0}
+										</TableCell>
+										<TableCell className="text-right text-sm tabular-nums">
+											{org.enpPartnerApplicationCount ?? 0}
 										</TableCell>
 										<TableCell>
 											<Badge variant={statusVariant(org.status)}>
@@ -724,14 +732,14 @@ export function AdminSubOrgsContent() {
 								))}
 							{!isPending && !isError && orgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={10} className="text-muted-foreground text-center">
 										No DocOnChain sub-organizations yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							)}
 							{!isPending && !isError && orgs.length > 0 && filteredOrgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={10} className="text-muted-foreground text-center">
 										No sub-organizations match “{search.trim()}”.
 									</TableCell>
 								</TableRow>

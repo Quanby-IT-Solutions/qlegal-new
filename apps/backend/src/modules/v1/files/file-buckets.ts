@@ -44,6 +44,9 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 /** Soft cap for DM attach uploads (documents bucket max is higher). */
 export const DM_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
+/** Max combined size of appointment_attachment files in one review request. */
+export const MEETING_DOCUMENT_REQUEST_MAX_BYTES = 25 * 1024 * 1024
+
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */

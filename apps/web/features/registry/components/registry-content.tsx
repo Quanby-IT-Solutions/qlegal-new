@@ -188,6 +188,9 @@ export function RegistryContent({
 		r => r.certifiedTrueCopy && r.outcome === "pending"
 	).length
 
+	const storageExpiringCount = acts.filter(a => a.storageStatus === "expiring").length
+	const storageExpiredCount = acts.filter(a => a.storageStatus === "expired").length
+
 	const reviewEnbRequest = React.useCallback(
 		(request: EnbAccessRequest) => {
 			router.push(`/enb-access?decide=${request.id}`)
@@ -293,6 +296,27 @@ export function RegistryContent({
 					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
 						Review requests
 					</Button>
+				</div>
+			) : null}
+
+			{storageExpiredCount > 0 || storageExpiringCount > 0 ? (
+				<div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+					<p>
+						{storageExpiredCount > 0 ? (
+							<>
+								<strong className="font-medium">{storageExpiredCount}</strong> document
+								{storageExpiredCount === 1 ? "" : "s"} have expired free storage
+								{storageExpiringCount > 0 ? " · " : "."}
+							</>
+						) : null}
+						{storageExpiringCount > 0 ? (
+							<>
+								<strong className="font-medium">{storageExpiringCount}</strong> document
+								{storageExpiringCount === 1 ? "" : "s"} expire within 14 days.
+							</>
+						) : null}{" "}
+						Upgrade Storage Period costs 1 token per document for 1 year.
+					</p>
 				</div>
 			) : null}
 

@@ -17,6 +17,8 @@ import {
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enpProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
@@ -42,6 +44,7 @@ import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
@@ -52,12 +55,19 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
+	defaultSessionSignerRoles,
+	pickSessionSignerRolesForEstimate,
+	quotedSessionSignerCountForFile,
+} from "./lib/session-signer-roles"
+import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
+	estimateSessionTokenCharge,
 	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
@@ -73,6 +83,7 @@ import {
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
+import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/token-purchase-supplement"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
@@ -97,6 +108,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"quote_apply_reversal",
 		"hearing_apply",
 		"sub_org_grant",
+		"storage_upgrade",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -126,11 +138,11 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 function outstandingDebtLabel(entryType: string): string {
 	switch (entryType) {
 		case "session_liveness":
-			return "Session liveness"
+			return "Liveness + KYC & ID Verification"
 		case "session_livekit":
-			return "Session LiveKit"
+			return "Recorded Live Session"
 		case "session_documents":
-			return "Session documents"
+			return "Blockchain doc storage & security"
 		case "session_kyc":
 			return "Session KYC"
 		case "session_time":
@@ -272,6 +284,26 @@ export class TokensService {
 
 	async listPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		if (meetingPaymentDevSkipConfigured()) {
+			return {
+				integrationProcess: "easy_payment_link",
+				brands: [
+					{
+						code: "DEV_SKIP",
+						label: "Dev simulate (no charge)",
+						checkoutProcess: "easy_payment_link_selector",
+						processSummary:
+							"Development payment skip — tokens are credited immediately without AltPayNet.",
+						clientSteps: [
+							"Confirm the purchase amount",
+							"Tokens are credited instantly (MEETING_PAYMENT_DEV_SKIP)",
+						],
+					},
+				],
+			}
+		}
+
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
@@ -287,13 +319,18 @@ export class TokensService {
 
 	async createPurchase(
 		ctx: QlegalSessionContext | null,
-		input: { amountPhp: number; paymentOptionCode?: string }
+		input: { amountPhp: number; paymentOptionCode?: string; acknowledgedSupplement?: true }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		await assertFirmEnpCannotSelfPurchase(ctx.userId)
 
 		await assertTokenPurchaseModuleEnabled()
+
+		await assertAndRecordTokenPurchaseSupplementAcknowledgement(
+			ctx.userId,
+			input.acknowledgedSupplement
+		)
 
 		const amountPhp = Math.floor(input.amountPhp)
 		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
@@ -302,11 +339,70 @@ export class TokensService {
 			})
 		}
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const devSkip = meetingPaymentDevSkipConfigured()
 
-		if (!tlpeConfigured()) {
+		if (!devSkip && !tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
 			})
+		}
+
+		if (devSkip) {
+			const now = new Date()
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(
+					and(
+						eq(paymentIntents.userId, ctx.userId),
+						eq(paymentIntents.purpose, "token_purchase"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [intent] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: ctx.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Token purchase · ${tokensToCredit} tokens (dev simulated)`,
+					purpose: "token_purchase",
+					provider: "tlpe",
+					metadata: {
+						tokensToCredit,
+						simulatedDev: true,
+						paymentOptionCode: "DEV_SKIP",
+						paymentBrandLabel: "Dev simulate (no charge)",
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create payment intent",
+				})
+			}
+
+			await this.creditFromSucceededPurchase(intent)
+			const wallet = await this.loadWalletState(ctx.userId)
+			this.emitBalance(ctx.userId, wallet.availableTokens, wallet.tokenDebt, {
+				paymentIntentId: intent.id,
+			})
+
+			return {
+				paymentIntentId: intent.id,
+				checkoutUrl: null,
+				tokensToCredit,
+				amountPhp,
+				status: "succeeded",
+				qrCode: null,
+				selectedPaymentBrand: "Dev simulate (no charge)",
+				tlpeTestMode: true,
+			}
 		}
 
 		const explicitPreference = input.paymentOptionCode?.trim() || undefined
@@ -591,6 +687,42 @@ export class TokensService {
 		}
 	}
 
+	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
+	async assertSufficientSessionQredits(input: {
+		enpUserId: string
+		expectedSessionSignerCount: number
+		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
+		documentCount: number
+		sessionMode: "remote" | "in_person" | "hybrid"
+		appointmentPurpose?: "notarization" | "consultation"
+	}): Promise<void> {
+		const enpUserId = input.enpUserId.trim()
+		if (!enpUserId) return
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: input.expectedSessionSignerCount,
+			sessionSignerRoles: input.sessionSignerRoles,
+			documentCount: input.documentCount,
+			sessionMode: input.sessionMode,
+			appointmentPurpose: input.appointmentPurpose,
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+		if (wallet.availableTokens >= estimate.totalTokens) return
+
+		const shortfall = estimate.totalTokens - wallet.availableTokens
+		const shortfallLabel = Number.isInteger(shortfall)
+			? `${shortfall} Qredit${shortfall === 1 ? "" : "s"}`
+			: `${shortfall.toFixed(1)} Qredits`
+		const totalLabel = Number.isInteger(estimate.totalTokens)
+			? `${estimate.totalTokens} Qredit${estimate.totalTokens === 1 ? "" : "s"}`
+			: `${estimate.totalTokens.toFixed(1)} Qredits`
+
+		throw new ORPCError("FORBIDDEN", {
+			message: `You need at least ${totalLabel} for this session. Buy ${shortfallLabel} more on Profile before approving this upload.`,
+		})
+	}
+
 	/**
 	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds for an ENP.
 	 * Clients are not charged (Profile KYC is free). Idempotent on hypervergeTransactionId.
@@ -815,6 +947,10 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -823,30 +959,147 @@ export class TokensService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP or client can view session token charges",
-			})
+			const canAct = row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
+			if (!canAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or client can view session token charges",
+				})
+			}
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		const wallet = await this.loadWalletState(ctx.userId)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount: computed.documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			enpUserId: row.enpUserId,
+		})
+		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
+		const wallet = await this.loadWalletState(walletUserId)
+
 		return {
 			appointmentId,
-			livenessTokens: computed.summary.livenessTokens,
-			documentTokens: computed.summary.documentTokens,
-			livekitTokens: computed.summary.livekitTokens,
-			kycTokens: computed.summary.kycTokens,
-			totalTokens: computed.summary.totalTokens,
-			participantCount: computed.summary.payerCount,
-			documentCount: computed.documentCount,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
 			alreadyCharged: computed.alreadyCharged,
+			isEstimate: false,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
 		}
 	}
 
+	async getDocumentReviewTokenEstimate(
+		ctx: QlegalSessionContext | null,
+		reviewRequestId: string
+	): Promise<SessionTokenChargePreview> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({
+				id: documentReviewRequests.id,
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				sessionMode: documentReviewRequests.sessionMode,
+				appointmentPurpose: documentReviewRequests.appointmentPurpose,
+				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
+				status: documentReviewRequests.status,
+				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewRequestId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: "Document review request not found" })
+		}
+
+		const enpUserId = row.enpUserId ?? ctx.userId
+		const canView =
+			ctx.userId === enpUserId ||
+			(row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) ||
+			(row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId)))
+		if (!canView) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can view session Qredit estimates",
+			})
+		}
+
+		const fileRows = await db
+			.select({
+				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+				signingMode: documentReviewRequestFiles.signingMode,
+				feePhp: documentReviewRequestFiles.feePhp,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewRequestId))
+		const documentCount = fileRows.length
+		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
+		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
+		const declaredCount =
+			quotedSignerCounts.length > 0
+				? Math.max(...quotedSignerCounts)
+				: quotedSessionSignerCountForFile({
+						expectedSessionSignerCount: row.expectedSessionSignerCount,
+						signingMode: row.signingMode,
+					})
+		const declaredRoles =
+			quotedFiles.length > 0
+				? pickSessionSignerRolesForEstimate(quotedFiles)
+				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+		const quoteFinalized = quotedSignerCounts.length > 0
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			enpUserId,
+		})
+		const wallet = await this.loadWalletState(enpUserId)
+
+		return {
+			reviewRequestId,
+			expectedSessionSignerCount: declaredCount,
+			livenessTokens: estimate.livenessTokens,
+			documentTokens: estimate.documentTokens,
+			livekitTokens: estimate.livekitTokens,
+			kycTokens: estimate.kycTokens,
+			totalTokens: estimate.totalTokens,
+			participantCount: estimate.participantCount,
+			documentCount: estimate.documentCount,
+			alreadyCharged: false,
+			isEstimate: !quoteFinalized,
+			breakdown: estimate.breakdown,
+			meetingTimeNote: estimate.meetingTimeNote,
+			availableTokens: wallet.availableTokens,
+			tokenDebt: wallet.tokenDebt,
+		}
+	}
+
+	private async userIsCertifiedEnp(userId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.certificateStatus, "certified")))
+			.limit(1)
+		return Boolean(row)
+	}
+
 	/**
-	 * Debit the ENP for liveness + LiveKit (per registered participant), documents,
+	 * Debit the ENP for Liveness + KYC and Blockchain storage (each per registered participant).
+	 * Recorded Live Session is charged only for REN/hybrid sessions, not in-person (IEN).
 	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
@@ -870,6 +1123,8 @@ export class TokensService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1598,7 +1853,12 @@ export class TokensService {
 
 	private async computeSessionChargeInputs(
 		appointmentId: string,
-		row: { enpUserId: string; clientUserId: string }
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+		}
 	): Promise<{
 		alreadyCharged: boolean
 		legacyCharged: boolean
@@ -1668,6 +1928,8 @@ export class TokensService {
 			clientUserId: row.clientUserId,
 			witnessUserIds,
 			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 

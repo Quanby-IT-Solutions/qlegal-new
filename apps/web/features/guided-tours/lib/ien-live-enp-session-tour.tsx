@@ -40,16 +40,16 @@ export const ienLiveEnpSessionTour: Tour = {
 			icon: tourIcon.signature,
 			title: "Plot signatures",
 			content:
-				"The QuickSign wizard guides you through plotting fields and sending signing links for live IEN documents.",
+				"The IEN session flow guides you through plotting fields and sending signing links for live IEN documents.",
 			selector: `#${tourAnchors.ienPlotPanel}`,
 			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
 			icon: tourIcon.users,
-			title: "Add witnesses",
+			title: "Review signers",
 			content:
-				"If the notarial act requires witness attestation, add witnesses here before plotting signature fields.",
+				"ENP and the review client are locked from your quote. Fill in any additional client, ENP, or witness slots before plotting signature fields.",
 			selector: `#${tourAnchors.ienAddWitnesses}`,
 			side: "bottom",
 		},

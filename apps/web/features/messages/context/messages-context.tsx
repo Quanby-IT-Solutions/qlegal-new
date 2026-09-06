@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import { scan } from "@/core/lib/content-filter/client-filter"
 import { authClient } from "@/services/better-auth/auth-client"
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import {
 	emitQlegalClientEvent,
 	ensureQlegalSocketConnected,
@@ -70,6 +70,8 @@ type MessagesContextValue = {
 	) => Promise<{ ok: boolean; message?: string }>
 }
 
+type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
+
 const MessagesContext = React.createContext<MessagesContextValue | null>(null)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -79,6 +81,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
 	const conversationParam = searchParams.get("conversation")
+	const draftParam = searchParams.get("draft")
+	const ticketIdParam = searchParams.get("ticketId")
+	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
@@ -111,6 +116,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const markReadRef = React.useRef(markRead)
+	const consumedDraftParamRef = React.useRef("")
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
@@ -129,6 +135,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			setSelectedId(conversationParam)
 		}
 	}, [conversationParam, selectedId])
+
+	React.useEffect(() => {
+		if (!draftParam || !selectedId) return
+		const draftKey = `${selectedId}:${draftParam}`
+		if (consumedDraftParamRef.current === draftKey) return
+		consumedDraftParamRef.current = draftKey
+		setDraft(draftParam)
+	}, [draftParam, selectedId])
 
 	React.useEffect(() => {
 		if (!selectedId) {
@@ -223,6 +237,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
+	const consumedTicketStatusUpdateRef = React.useRef("")
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
@@ -271,6 +286,33 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
+
+					const ticketId = Number(ticketIdParam)
+					if (
+						Number.isInteger(ticketId) &&
+						ticketId > 0 &&
+						ticketStatusParam === "received" &&
+						consumedTicketStatusUpdateRef.current !== `${ticketId}:${selectedId}`
+					) {
+						try {
+							await (
+								orpcClient as {
+									admin: {
+										updateTicketStatus: (input: {
+											id: number
+											status: TicketStatus
+										}) => Promise<unknown>
+									}
+								}
+							).admin.updateTicketStatus({ id: ticketId, status: "in_progress" })
+							consumedTicketStatusUpdateRef.current = `${ticketId}:${selectedId}`
+							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
+						} catch {
+							toast.error("Message sent, but the ticket status could not be updated.")
+						}
+					}
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -288,7 +330,16 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[draft, draftFilter.blocked.length, pendingSharedFiles, selectedId, send]
+		[
+			draft,
+			draftFilter.blocked.length,
+			pendingSharedFiles,
+			queryClient,
+			selectedId,
+			send,
+			ticketIdParam,
+			ticketStatusParam,
+		]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {

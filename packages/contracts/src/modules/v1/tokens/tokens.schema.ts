@@ -30,6 +30,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"quote_apply_reversal",
 	"hearing_apply",
 	"sub_org_grant",
+	"storage_upgrade",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -116,6 +117,8 @@ export const CreateTokenPurchaseInputSchema = z.object({
 			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
 		}),
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Required on an ENP's first Qredit purchase — confirms they read the QLegal Supplement PDF. */
+	acknowledgedSupplement: z.literal(true).optional(),
 })
 
 export const CreateTokenPurchaseResultSchema = z.object({
@@ -155,17 +158,31 @@ export const GetSessionTokenChargePreviewInputSchema = z.object({
 	appointmentId: z.string().min(1),
 })
 
+export const GetDocumentReviewTokenEstimateInputSchema = z.object({
+	reviewRequestId: z.string().min(1),
+})
+
+export const SessionTokenChargeBreakdownLineSchema = z.object({
+	label: z.string(),
+	tokens: z.number().nonnegative(),
+})
+
 /** Live estimate of multi-payer session token charges. */
 export const SessionTokenChargePreviewSchema = z.object({
-	appointmentId: z.string(),
-	livenessTokens: z.number().int().nonnegative(),
-	documentTokens: z.number().int().nonnegative(),
-	livekitTokens: z.number().int().nonnegative().default(0),
-	kycTokens: z.number().int().nonnegative().default(0),
-	totalTokens: z.number().int().nonnegative(),
+	appointmentId: z.string().optional(),
+	reviewRequestId: z.string().optional(),
+	expectedSessionSignerCount: z.number().int().nonnegative().default(2),
+	livenessTokens: z.number().nonnegative(),
+	documentTokens: z.number().nonnegative(),
+	livekitTokens: z.number().nonnegative().default(0),
+	kycTokens: z.number().nonnegative().default(0),
+	totalTokens: z.number().nonnegative(),
 	participantCount: z.number().int().nonnegative(),
 	documentCount: z.number().int().nonnegative(),
-	alreadyCharged: z.boolean(),
+	alreadyCharged: z.boolean().default(false),
+	isEstimate: z.boolean().default(true),
+	breakdown: z.array(SessionTokenChargeBreakdownLineSchema).default([]),
+	meetingTimeNote: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
 })

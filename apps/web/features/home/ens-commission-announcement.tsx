@@ -49,17 +49,16 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						announcement
 					</div>
 					<h2 id="ens-announcement-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
-						Electronic Notarial Commission Applications open August 10, 2026
+						SCP is now accepting Electronic Notary Commission Applications
 					</h2>
 					<p className="text-muted-foreground mt-5 text-justify leading-relaxed">
-						The Supreme Court&apos;s Electronic Notary Services (ENS) is accepting applications from
-						members of the Philippine Bar. Applicants must submit the required documents, complete
-						assessment and a virtual summary hearing, and pass evaluation before a commission can be
-						issued.
+						Calling all Philippine lawyers! Applications for Electronic Notary Public (ENP)
+						commissions are now open through the Supreme Court’s Electronic Notary Services.
+						Complete the requirements, assessment, and virtual summary hearing to qualify for a
+						two-year Electronic Notary Commission.
 					</p>
 					<p className="text-muted-foreground mt-3 text-justify leading-relaxed">
-						A qualified Electronic Notary Public receives a commission valid for two years. Review
-						the official requirements and process before applying.
+						Ready to go digital? Apply and become an Electronic Notary Public.
 					</p>
 					<div className="mt-7 flex flex-wrap gap-3">
 						<Link

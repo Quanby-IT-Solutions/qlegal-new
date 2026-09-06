@@ -24,6 +24,23 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 		return <span className="text-xs text-green-600 dark:text-green-400">Synced</span>
 	}
 
+	if (act.storageStatus === "expired") {
+		return (
+			<Tooltip>
+				<TooltipTrigger
+					render={
+						<Button size="sm" variant="outline" disabled className="text-xs">
+							Sync
+						</Button>
+					}
+				/>
+				<TooltipContent>
+					Storage expired — upgrade storage before Supreme Court sync.
+				</TooltipContent>
+			</Tooltip>
+		)
+	}
+
 	if (act.commissionInactive) {
 		return (
 			<Tooltip>

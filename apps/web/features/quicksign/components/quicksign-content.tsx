@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -53,7 +55,9 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "../lib/fixtures"
+import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
+import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
@@ -76,8 +80,10 @@ import { StepUpload } from "./step-upload"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-export function QuickSignContent() {
+export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPageMode }) {
+	const router = useRouter()
 	const queryClient = useQueryClient()
+	const ienSessionMode = mode === "ien-session"
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
 	const [sessionReady, setSessionReady] = React.useState(false)
 	/** Avoid QuickSign chrome flash while restoring an IEN session from appointments / review. */
@@ -92,8 +98,10 @@ export function QuickSignContent() {
 	})
 
 	React.useEffect(() => {
-		setPendingIenChrome(Boolean(loadReviewQuicksignBootstrap()) || isIenQuicksignSessionPending())
-	}, [])
+		setPendingIenChrome(
+			ienSessionMode || Boolean(loadReviewQuicksignBootstrap()) || isIenQuicksignSessionPending()
+		)
+	}, [ienSessionMode])
 
 	const createProject = useCreateQuicksignProjectMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
@@ -201,6 +209,22 @@ export function QuickSignContent() {
 		}
 		setSessionReady(true)
 	}, [projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
+
+	React.useEffect(() => {
+		if (
+			!resolveQuickSignPageMode({
+				mode,
+				sessionReady,
+				ienFromReview: state.ienFromReview,
+				pendingIenChrome,
+			}).shouldRedirectToAppointments
+		) {
+			return
+		}
+		clearReviewQuicksignBootstrap()
+		clearPersistedQuicksignSession()
+		router.push("/appointments" as Route)
+	}, [mode, pendingIenChrome, router, sessionReady, state.ienFromReview])
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.projectId) return
@@ -554,6 +578,13 @@ export function QuickSignContent() {
 		})
 	}
 
+	function handleExitIenSession() {
+		exitIenSession({
+			reviewRequestId: state.reviewQueue?.reviewRequestId,
+			navigate: href => router.push(href as Route),
+		})
+	}
+
 	function handleStartNewQuicksign() {
 		handleStartAnother()
 		toast.info("QuickSign reset. Upload a new document to begin.")
@@ -694,20 +725,19 @@ export function QuickSignContent() {
 	const plotCompletedAt =
 		(activeProjectQ.data as QuicksignProject | undefined)?.plotCompletedAt ?? null
 
-	const showAsIenSession = state.ienFromReview || (!sessionReady && pendingIenChrome)
+	const pageMode = resolveQuickSignPageMode({
+		mode,
+		sessionReady,
+		ienFromReview: state.ienFromReview,
+		pendingIenChrome,
+	})
+	const { showAsIenSession, showStandaloneWizard } = pageMode
 
 	return (
 		<div className="space-y-4">
-			<PageHeader
-				title={showAsIenSession ? "IEN Session" : "QuickSign"}
-				description={
-					showAsIenSession
-						? "Performing in-person electronic notarization with the principal."
-						: "Quickly sign and send documents for e-signature."
-				}
-			/>
+			<PageHeader title={pageMode.title} description={pageMode.description} />
 
-			{!showAsIenSession && (
+			{showStandaloneWizard && (
 				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 					<CardContent className="py-3">
 						<div className="flex flex-wrap items-end gap-4">
@@ -755,7 +785,7 @@ export function QuickSignContent() {
 			{!sessionReady ? (
 				<Card className={showAsIenSession ? "w-full" : "mx-auto max-w-lg"}>
 					<CardContent className="text-muted-foreground py-8 text-center text-sm">
-						{showAsIenSession ? "Restoring your IEN session…" : "Restoring your QuickSign session…"}
+						{pageMode.restoringLabel}
 					</CardContent>
 				</Card>
 			) : null}
@@ -837,11 +867,11 @@ export function QuickSignContent() {
 						isLoading={state.isLoading}
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
-						onStartAnother={handleStartAnother}
+						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
 					/>
 				)}
 
-				{sessionReady && !state.ienFromReview && state.step === "assign_signer" && (
+				{sessionReady && showStandaloneWizard && state.step === "assign_signer" && (
 					<StepAssignSigner
 						signer={state.signer}
 						witnesses={state.witnesses}
@@ -858,14 +888,14 @@ export function QuickSignContent() {
 					/>
 				)}
 
-				{sessionReady && !state.ienFromReview && state.step === "select_types" && (
+				{sessionReady && showStandaloneWizard && state.step === "select_types" && (
 					<StepSelectTypes
 						selectedIds={state.documentTypeIds}
 						onChange={documentTypeIds => patch({ documentTypeIds, error: null, errorCode: null })}
 					/>
 				)}
 
-				{sessionReady && !state.ienFromReview && state.step === "upload" && (
+				{sessionReady && showStandaloneWizard && state.step === "upload" && (
 					<StepUpload
 						upload={state.upload}
 						savedDocumentName={
@@ -903,7 +933,7 @@ export function QuickSignContent() {
 						projectRef={state.projectRef ?? ""}
 						onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
 						onSubmit={() => void handleCreateMeeting()}
-						onStartAnother={handleStartAnother}
+						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
 						onBack={() =>
 							patch({
 								step: state.ienFromReview
@@ -927,6 +957,7 @@ export function QuickSignContent() {
 
 				{sessionReady &&
 					!state.ienFromReview &&
+					showStandaloneWizard &&
 					!state.meetingCreated &&
 					(state.step === "assign_signer" ||
 						state.step === "select_types" ||

@@ -1,0 +1,192 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { File01Icon, NoteIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+
+import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
+import {
+	canSubmitDocumentUpload,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
+import {
+	LANDING_PENDING_UPLOAD_RESUME_PATH,
+	saveLandingPendingUploadDraft,
+} from "../lib/landing-pending-upload-draft"
+import {
+	DocumentsUploadStep,
+	type LocalPendingDocument,
+	type UploadedDocument,
+} from "./documents-upload-step"
+import { UploadModeSection } from "./upload-mode-section"
+
+interface GuestUploadDocumentFormProps {
+	onCancel?: () => void
+	onSubmitted?: () => void
+}
+
+function SectionHeading({
+	icon,
+	title,
+	description,
+}: {
+	icon: typeof File01Icon
+	title: string
+	description?: string
+}) {
+	return (
+		<div className="flex items-start gap-3">
+			<div className="border-primary/20 bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border">
+				<HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-4" />
+			</div>
+			<div className="min-w-0">
+				<h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+				{description ? (
+					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{description}</p>
+				) : null}
+			</div>
+		</div>
+	)
+}
+
+export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDocumentFormProps) {
+	const router = useRouter()
+	const [appointmentPurpose, setAppointmentPurpose] =
+		React.useState<WizardAppointmentPurpose>("notarization")
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [note, setNote] = React.useState("")
+	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
+	const [isSaving, setIsSaving] = React.useState(false)
+
+	const uploadedDocsForTitle: UploadedDocument[] = localDocs.map(doc => ({
+		fileObjectId: doc.localId,
+		displayName: doc.displayName,
+		sizeBytes: doc.sizeBytes,
+		mimeType: doc.mimeType,
+	}))
+	const title = resolveUploadRequestTitle(uploadedDocsForTitle, { appointmentPurpose })
+	const isConsultation = appointmentPurpose === "consultation"
+	const isValid =
+		sessionMode !== null &&
+		canSubmitDocumentUpload({
+			appointmentPurpose,
+			documents: uploadedDocsForTitle,
+			note,
+		}) &&
+		Boolean(title)
+
+	async function handleSubmit(e: React.FormEvent) {
+		e.preventDefault()
+		if (!isValid || !sessionMode || docsUploading || isSaving) return
+
+		setIsSaving(true)
+		try {
+			await saveLandingPendingUploadDraft({
+				appointmentPurpose,
+				sessionMode,
+				note: note.trim() || undefined,
+				files: localDocs.map(doc => ({
+					id: doc.localId,
+					file: doc.file,
+					displayName: doc.displayName,
+					sizeBytes: doc.sizeBytes,
+					mimeType: doc.mimeType,
+				})),
+			})
+			savePostLoginRedirect(LANDING_PENDING_UPLOAD_RESUME_PATH)
+			onSubmitted?.()
+			router.push("/register")
+		} catch (error) {
+			const message =
+				error instanceof Error ? error.message : "Could not save your upload. Try again."
+			toast.error(message)
+		} finally {
+			setIsSaving(false)
+		}
+	}
+
+	return (
+		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+				<UploadModeSection
+					appointmentPurpose={appointmentPurpose}
+					sessionMode={sessionMode}
+					onAppointmentPurposeChange={setAppointmentPurpose}
+					onSessionModeChange={setSessionMode}
+				/>
+
+				<section className="space-y-3">
+					<SectionHeading
+						icon={NoteIcon}
+						title="Notes"
+						description={
+							isConsultation
+								? "Anything the lawyer should know when they contact you."
+								: "Anything the notary or lawyer should know when they review your upload."
+						}
+					/>
+					<div id={tourAnchors.notesOptional} className="space-y-1.5">
+						<Label htmlFor="guest-upload-note">Notes (optional)</Label>
+						<Textarea
+							id="guest-upload-note"
+							placeholder={
+								isConsultation
+									? "What would you like to discuss with the lawyer…"
+									: "Anything the notary should know when they contact you…"
+							}
+							value={note}
+							onChange={e => setNote(e.target.value)}
+							rows={3}
+							className="min-h-20 resize-y"
+						/>
+					</div>
+				</section>
+
+				<section id={tourAnchors.documentUpload} className="space-y-3">
+					<SectionHeading
+						icon={File01Icon}
+						title={
+							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
+						}
+						description={
+							isConsultation
+								? "Optional for consultations. Your files stay on this device until you create an account."
+								: "Your files stay on this device until you create an account. After sign-up, verify your identity and we will submit them for notary review."
+						}
+					/>
+					<DocumentsUploadStep
+						guestMode
+						uploaded={[]}
+						onChange={() => {}}
+						localUploaded={localDocs}
+						onLocalChange={setLocalDocs}
+						onUploadingChange={setDocsUploading}
+						skipTotalUploadLimit={isConsultation}
+					/>
+				</section>
+			</div>
+			<div
+				id={tourAnchors.submitUpload}
+				className="border-border/70 bg-popover flex shrink-0 justify-end gap-2 border-t px-5 py-4 sm:px-6"
+			>
+				{onCancel ? (
+					<Button type="button" variant="outline" onClick={onCancel}>
+						Cancel
+					</Button>
+				) : null}
+				<Button type="submit" disabled={!isValid || isSaving || docsUploading} className="min-w-28">
+					{isSaving ? "Saving…" : docsUploading ? "Preparing…" : "Continue to sign up"}
+				</Button>
+			</div>
+		</form>
+	)
+}

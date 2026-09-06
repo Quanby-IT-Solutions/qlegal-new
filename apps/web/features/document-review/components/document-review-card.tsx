@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -20,6 +20,11 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import {
+	DocumentReviewQreditEstimate,
+	useDocumentReviewQreditPreview,
+} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -30,6 +35,7 @@ import {
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
+import { resolveDocumentReviewDetailHref } from "../lib/document-review-detail-route"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import {
@@ -37,6 +43,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { DocumentReviewClaimShare } from "./document-review-claim-share"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -58,6 +65,10 @@ interface DocumentReviewCardProps {
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
+}
+
+function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
+	return enpCanMessageClient(status)
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -193,17 +204,17 @@ function ReviewRequestFilesList({
 											) : null}
 										</div>
 									</div>
-									<div className="flex shrink-0 items-center gap-0.5">
+									<div className="flex shrink-0 items-center gap-1">
 										<Button
 											type="button"
-											size="icon-sm"
-											variant="ghost"
+											size="sm"
+											variant="outline"
+											className="h-7 px-2.5 text-xs"
 											onClick={() => onView(f.fileObjectId)}
 											disabled={anyBusy}
-											aria-label={`View ${f.displayName ?? "document"}`}
-											title="View"
+											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
+											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
 										<Button
 											type="button"
@@ -220,9 +231,7 @@ function ReviewRequestFilesList({
 												strokeWidth={2}
 											/>
 										</Button>
-										<span className="sr-only">
-											{isViewBusy ? "Opening…" : isDownloadBusy ? "Saving…" : ""}
-										</span>
+										<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
 									</div>
 								</li>
 							)
@@ -289,10 +298,20 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
+	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
+		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
+	})
+	const qreditGateTitle =
+		qreditGateQ.insufficientQredits && qreditGateQ.shortfall > 0
+			? `You need ${formatQreditsLabel(qreditGateQ.shortfall)} more before you can proceed. Buy Qredits on Profile.`
+			: undefined
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const showConsultationBadge = isEnp && isConsultation
+	const detailHref = resolveDocumentReviewDetailHref(r)
+	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -328,9 +347,9 @@ export function DocumentReviewCard({
 		setQuicksignLaunchBusy(true)
 		try {
 			await prepareReviewQuicksignSession(r)
-			router.push("/quicksign")
+			router.push("/ien-session")
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
 		} finally {
 			setQuicksignLaunchBusy(false)
 		}
@@ -340,12 +359,7 @@ export function DocumentReviewCard({
 		(!isEnp && (r.status === "pending" || r.status === "open" || r.status === "quote_sent")) ||
 		(isEnp && (r.status === "open" || r.status === "pending")) ||
 		Boolean(isEnp && isApprovedIenQuicksign) ||
-		Boolean(
-			!isNotarizationComplete &&
-			r.status === "approved" &&
-			r.approvedPath === "meeting" &&
-			r.approvedAppointmentId
-		)
+		Boolean(detailHref)
 
 	const actionButtons = (
 		<>
@@ -370,7 +384,12 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{isEnp && r.status === "open" && onClaim && (
-				<Button size="sm" onClick={() => onClaim(r.id)} disabled={claimPending}>
+				<Button
+					size="sm"
+					onClick={() => onClaim(r.id)}
+					disabled={claimPending || Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+					title={qreditGateTitle}
+				>
 					{claimPending ? "Claiming…" : "Approve"}
 				</Button>
 			)}
@@ -379,19 +398,31 @@ export function DocumentReviewCard({
 					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
 						Reject
 					</Button>
-					<Button size="sm" onClick={() => onSendQuote?.(r)}>
-						Send quote
-					</Button>
+					{detailHref ? (
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "sm" })}
+							title={qreditGateTitle}
+						>
+							Review quote
+						</Link>
+					) : (
+						<Button
+							size="sm"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
+					)}
 				</>
 			)}
-			{!isNotarizationComplete &&
-				r.status === "approved" &&
-				r.approvedPath === "meeting" &&
-				r.approvedAppointmentId && (
-					<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
-						Go to Appointments
-					</Link>
-				)}
+			{detailHref && !showEnpReviewQuoteLink ? (
+				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+					View details
+				</Link>
+			) : null}
 			{isEnp && isApprovedIenQuicksign && (
 				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
@@ -407,10 +438,10 @@ export function DocumentReviewCard({
 				{r.approvedPath === "meeting"
 					? isEnp
 						? "This remote notarization session is finished. Notarized documents are available in Signed."
-						: "Your remote notarization is finished. Download your notarized documents below or from Signed."
+						: "Your remote notarization is finished. Your notarized documents have been sent to your email."
 					: isEnp
 						? "All documents in this request have been notarized and recorded."
-						: "Your in-person notarization is finished. Download your notarized documents below or from Signed."}
+						: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 			</p>
 			{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
 				<p className="text-muted-foreground mt-1.5 text-xs">
@@ -482,7 +513,7 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
-					{r.files.length > 0 ? (
+					{!isNotarizationComplete && r.files.length > 0 ? (
 						<div className="space-y-1.5">
 							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 								{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
@@ -499,12 +530,26 @@ export function DocumentReviewCard({
 						</div>
 					) : null}
 
+					{isEnp && enpShowsTokenEstimate(r.status) ? (
+						<DocumentReviewQreditEstimate
+							reviewRequestId={r.id}
+							expectedSessionSignerCount={r.expectedSessionSignerCount}
+							appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+							sessionMode={r.sessionMode}
+						/>
+					) : null}
+
 					{r.status === "open" ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							{isEnp
-								? "Shared with certified ENPs until claimed."
-								: "Waiting for a notary to claim."}
-						</p>
+						<div className="space-y-2">
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isEnp
+									? "Shared with certified ENPs until claimed."
+									: "Waiting for a notary to claim. Share the QR or link below with your notary."}
+							</p>
+							{!isEnp ? (
+								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+							) : null}
+						</div>
 					) : null}
 
 					{r.note ? (
@@ -566,8 +611,9 @@ export function DocumentReviewCard({
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
 								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
-								: "Certified notaries can see your upload and will reach out when they are available."}
+								: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
 						</p>
+						{!isEnp ? <DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" /> : null}
 					</ReviewCallout>
 				)}
 
@@ -608,7 +654,7 @@ export function DocumentReviewCard({
 							<p className="text-muted-foreground mt-0.5">
 								{r.quoteScheduledAt
 									? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
-									: "Check Appointments to join the session"}
+									: "The appointment session is ready."}
 							</p>
 						</ReviewCallout>
 					)}
@@ -642,7 +688,7 @@ export function DocumentReviewCard({
 					</div>
 				)}
 
-				{r.files.length > 0 && (
+				{!isNotarizationComplete && r.files.length > 0 && (
 					<ReviewRequestFilesList
 						files={r.files}
 						isQuoted={isQuoted}
@@ -652,6 +698,15 @@ export function DocumentReviewCard({
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>
 				)}
+
+				{isEnp && enpShowsTokenEstimate(r.status) ? (
+					<DocumentReviewQreditEstimate
+						reviewRequestId={r.id}
+						expectedSessionSignerCount={r.expectedSessionSignerCount}
+						appointmentPurpose={r.appointmentPurpose ?? "notarization"}
+						sessionMode={r.sessionMode}
+					/>
+				) : null}
 
 				{r.note ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">

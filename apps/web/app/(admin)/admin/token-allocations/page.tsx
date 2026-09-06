@@ -20,7 +20,7 @@ export default async function AdminTokenAllocationsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Token allocations"
-				description="Request tokens from the warehouse, then approve sub-organization requests from the NotarioPH inventory."
+				description="Credit firm inventories from the NotarioPH pool after offline bank transfers. Request warehouse supply when the pool is low."
 			/>
 			<AdminNotarioPhTokensContent />
 			<AdminTokenAllocationsContent />

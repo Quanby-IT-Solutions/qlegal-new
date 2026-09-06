@@ -54,10 +54,9 @@ export function ProfileDatePicker({
 	"aria-invalid"?: boolean
 	"aria-describedby"?: string
 }) {
-	const selected = parseProfileDate(value)
-	const today = new Date()
+	const selected = React.useMemo(() => parseProfileDate(value), [value])
 	const [open, setOpen] = React.useState(false)
-	const [month, setMonth] = React.useState(selected ?? today)
+	const [month, setMonth] = React.useState(() => selected ?? new Date())
 	const [isYearView, setIsYearView] = React.useState(false)
 	const startDate = React.useMemo(() => new Date(1900, 0), [])
 	const endDate = React.useMemo(() => new Date(2040, 11), [])
@@ -70,9 +69,12 @@ export function ProfileDatePicker({
 		[endDate, startDate]
 	)
 
+	// Depend on `value` (stable string), not a Date — parse() returns a new object each call.
 	React.useEffect(() => {
-		if (selected) setMonth(selected)
-	}, [selected])
+		const next = parseProfileDate(value)
+		if (!next) return
+		setMonth(prev => (prev.getTime() === next.getTime() ? prev : next))
+	}, [value])
 
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -108,7 +110,7 @@ export function ProfileDatePicker({
 					}}
 					month={month}
 					onMonthChange={setMonth}
-					defaultMonth={selected ?? today}
+					defaultMonth={selected ?? month}
 					startMonth={startDate}
 					endMonth={endDate}
 					className="overflow-hidden rounded-md border p-2"

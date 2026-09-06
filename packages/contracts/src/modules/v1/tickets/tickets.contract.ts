@@ -1,7 +1,13 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { CreateTicketSchema, TicketIdSchema, TicketSchema } from "./tickets.schema.js"
+import {
+	CreateTicketSchema,
+	ListMyTicketsInputSchema,
+	ListMyTicketsResultSchema,
+	TicketIdSchema,
+	TicketSchema,
+} from "./tickets.schema.js"
 
 export const ticketContract = {
 	/**
@@ -17,6 +23,39 @@ export const ticketContract = {
 			tags: ["Tickets"],
 		})
 		.output(z.array(TicketSchema)),
+
+	listMine: oc
+		.route({
+			method: "GET",
+			path: "/tickets/mine",
+			summary: "List my support tickets",
+			description: "Retrieve support tickets submitted by the authenticated user",
+			tags: ["Tickets"],
+		})
+		.input(ListMyTicketsInputSchema)
+		.output(ListMyTicketsResultSchema),
+
+	getMine: oc
+		.route({
+			method: "GET",
+			path: "/tickets/mine/{id}",
+			summary: "Get my support ticket",
+			description: "Retrieve one authenticated user's support ticket",
+			tags: ["Tickets"],
+		})
+		.input(TicketIdSchema)
+		.output(TicketSchema),
+
+	submitMine: oc
+		.route({
+			method: "POST",
+			path: "/tickets/mine",
+			summary: "Submit my support ticket",
+			description: "Submit a support ticket for the authenticated user",
+			tags: ["Tickets"],
+		})
+		.input(CreateTicketSchema)
+		.output(TicketSchema),
 
 	/**
 	 * Get a single ticket by ID

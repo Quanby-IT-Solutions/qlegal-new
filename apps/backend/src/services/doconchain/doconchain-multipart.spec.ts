@@ -67,4 +67,22 @@ describe("doconchain-multipart", () => {
 		)
 		expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
 	})
+
+	it("includes top-level quanby_url when present on fields (ENP Commission QR)", () => {
+		const quanbyUrl =
+			"https://qlegal.quanbyit.com/verify/enp-commission?commission=12345&roll=67890"
+		const body = buildDoconchainCreateProjectMultipart({
+			boundary,
+			fields: {
+				document_stamp: JSON.stringify({ quanby_url: quanbyUrl }),
+				quanby_url: quanbyUrl,
+				document_password: "secret",
+			},
+			pdf,
+		})
+		const text = body.toString("utf8")
+		expect(text).toContain('name="quanby_url"')
+		expect(text).toContain(quanbyUrl)
+		expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
+	})
 })

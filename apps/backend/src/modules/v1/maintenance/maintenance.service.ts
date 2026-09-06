@@ -98,7 +98,15 @@ export class MaintenanceService {
 	private async getUserRole(
 		userId: string
 	): Promise<
-		"enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse"
+		| "enp"
+		| "client"
+		| "admin"
+		| "super_admin"
+		| "sub_org_admin"
+		| "secretary"
+		| "warehouse"
+		| "accounting"
+		| "sales"
 	> {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) return "client"

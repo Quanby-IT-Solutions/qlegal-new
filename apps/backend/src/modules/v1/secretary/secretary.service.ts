@@ -1,14 +1,24 @@
-import { Injectable } from "@nestjs/common"
-import { and, count, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm"
+import {
+	BadRequestException,
+	ConflictException,
+	ForbiddenException,
+	Injectable,
+	NotFoundException,
+} from "@nestjs/common"
+import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm"
 
 import type {
+	AppointmentReassignmentProposal,
+	CreateSecretaryReassignmentProposalInput,
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
+	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
 	SecretaryOverview,
 	SecretaryOverviewMetrics,
 	SecretaryQuicksignProject,
+	SecretaryReassignmentCandidate,
 	SecretaryRegistryAct,
 	SecretaryReports,
 	SecretaryRequestFile,
@@ -17,7 +27,9 @@ import type {
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
+	appointmentReassignmentProposals,
 	appointments,
+	clientTokenLedger,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
@@ -29,6 +41,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db
@@ -87,6 +100,8 @@ function emptyPage<T>(input: Pick<SecretaryScopedListInput, "limit" | "offset">)
 export class SecretaryService {
 	private readonly database: SecretaryDb = db
 
+	constructor(private readonly events: EventsService) {}
+
 	async listAssignedEnps(
 		secretaryUserId: string,
 		requestedEnpUserId?: string
@@ -96,6 +111,8 @@ export class SecretaryService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
+				subOrgId: enpProfiles.subOrgId,
+				subOrgJoinedAt: enpProfiles.subOrgJoinedAt,
 				assignmentId: secretarySubOrgMemberships.id,
 				assignedAt: secretarySubOrgMemberships.createdAt,
 			})
@@ -196,6 +213,217 @@ export class SecretaryService {
 			limit: input.limit,
 			offset: input.offset,
 		}
+	}
+
+	async listCancelledAppointments(
+		secretaryUserId: string,
+		input: SecretaryScopedListInput
+	): Promise<Page<SecretaryCancelledAppointment>> {
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
+		const enpIds = assignedEnps.map(enp => enp.id)
+		if (enpIds.length === 0) return emptyPage(input)
+		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
+		const where = this.cancelledAppointmentWhere(enpIds, input)
+		const [total, rows] = await Promise.all([
+			this.countCancelledAppointments(enpIds, input),
+			this.database
+				.select({
+					id: appointments.id,
+					enpUserId: appointments.enpUserId,
+					clientUserId: appointments.clientUserId,
+					title: appointments.title,
+					status: appointments.status,
+					scheduledAt: appointments.scheduledAt,
+					durationMinutes: appointments.durationMinutes,
+					sessionMode: appointments.sessionMode,
+					notarizationType: appointments.notarizationType,
+					cancelledBy: appointments.cancelledBy,
+					cancelReasonCode: appointments.cancelReasonCode,
+					declineReason: appointments.declineReason,
+					quoteSentAt: appointments.quoteSentAt,
+					bookingPaymentMethod: appointments.bookingPaymentMethod,
+					createdAt: appointments.createdAt,
+				})
+				.from(appointments)
+				.where(where)
+				.orderBy(desc(appointments.updatedAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+		const ids = rows.map(row => row.id)
+		const [filesByAppointment, proposalMap, creditMap, quoteTotals] = await Promise.all([
+			this.appointmentFilesById(ids),
+			this.activeProposalMap(ids),
+			this.cancelCreditPhpByAppointmentId(ids),
+			this.appointmentQuoteTotalsById(ids),
+		])
+		const replacementStatusMap = await this.replacementAppointmentStatusMap(proposalMap.values())
+
+		return {
+			items: rows.map(row => ({
+				...this.shapeCancelledAppointment({
+					row,
+					enpName: names.get(row.enpUserId) ?? "ENP",
+					files: filesByAppointment.get(row.id) ?? [],
+					proposal: proposalMap.get(row.id) ?? null,
+					replacementStatusMap,
+					quoteTotalPhp: row.quoteSentAt ? (quoteTotals.get(row.id) ?? 0) : null,
+					releasedPaymentCreditPhp: creditMap.get(row.id) ?? null,
+				}),
+			})),
+			total,
+			limit: input.limit,
+			offset: input.offset,
+		}
+	}
+
+	private shapeCancelledAppointment(input: {
+		row: {
+			id: string
+			enpUserId: string
+			clientUserId: string
+			title: string
+			status: (typeof appointments.$inferSelect)["status"]
+			scheduledAt: Date | string
+			durationMinutes: number
+			sessionMode: (typeof appointments.$inferSelect)["sessionMode"]
+			notarizationType: string
+			cancelledBy: (typeof appointments.$inferSelect)["cancelledBy"]
+			cancelReasonCode: string | null
+			declineReason: string | null
+			bookingPaymentMethod: (typeof appointments.$inferSelect)["bookingPaymentMethod"]
+			createdAt: Date | string
+		}
+		enpName: string
+		files: SecretaryRequestFile[]
+		proposal: AppointmentReassignmentProposal | null
+		replacementStatusMap: Map<string, (typeof appointments.$inferSelect)["status"]>
+		quoteTotalPhp: number | null
+		releasedPaymentCreditPhp: number | null
+	}): SecretaryCancelledAppointment {
+		const row = input.row
+		const replacementId = input.proposal?.acceptedReplacementAppointmentId
+		return {
+			id: row.id,
+			enpUserId: row.enpUserId,
+			enpName: input.enpName,
+			clientUserId: row.clientUserId,
+			title: row.title,
+			status: row.status,
+			scheduledAt: requiredIso(row.scheduledAt),
+			durationMinutes: row.durationMinutes,
+			sessionMode: row.sessionMode,
+			notarizationType: row.notarizationType,
+			files: input.files,
+			createdAt: requiredIso(row.createdAt),
+			cancelledBy: row.cancelledBy ?? null,
+			cancelReasonCode: row.cancelReasonCode ?? null,
+			declineReason: row.declineReason ?? null,
+			quoteTotalPhp: input.quoteTotalPhp,
+			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
+			releasedPaymentCreditPhp: input.releasedPaymentCreditPhp,
+			activeReassignmentProposal: input.proposal,
+			replacementAppointmentStatus: replacementId
+				? (input.replacementStatusMap.get(replacementId) ?? null)
+				: null,
+		}
+	}
+
+	async listReassignmentCandidates(
+		secretaryUserId: string,
+		appointmentId: string
+	): Promise<SecretaryReassignmentCandidate[]> {
+		const appointment = await this.loadSecretaryCancelledAppointment(secretaryUserId, appointmentId)
+		const [originalProfile] = await this.database
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, appointment.enpUserId))
+			.limit(1)
+		if (!originalProfile?.subOrgId) return []
+
+		const rows = await this.database
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				subOrgId: enpProfiles.subOrgId,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(
+				and(
+					eq(enpProfiles.subOrgId, originalProfile.subOrgId),
+					ne(enpProfiles.userId, appointment.enpUserId),
+					isNull(users.deletedAt)
+				)
+			)
+			.orderBy(users.name)
+
+		const counts = await this.activeAppointmentCounts(rows.map(row => row.id))
+		return rows
+			.filter(row => row.subOrgId)
+			.map(row => ({
+				id: row.id,
+				name: row.name,
+				email: row.email,
+				subOrgId: row.subOrgId!,
+				activeAppointmentCount: counts.get(row.id) ?? 0,
+			}))
+	}
+
+	async createReassignmentProposal(
+		secretaryUserId: string,
+		input: CreateSecretaryReassignmentProposalInput
+	): Promise<SecretaryCancelledAppointment> {
+		const appointment = await this.loadSecretaryCancelledAppointment(
+			secretaryUserId,
+			input.appointmentId
+		)
+		if (input.proposedEnpUserId === appointment.enpUserId) {
+			throw new BadRequestException("Choose a different ENP for reassignment")
+		}
+
+		const candidates = await this.listReassignmentCandidates(secretaryUserId, appointment.id)
+		if (!candidates.some(candidate => candidate.id === input.proposedEnpUserId)) {
+			throw new ForbiddenException(
+				"Replacement ENP must belong to the same secretary sub-organization"
+			)
+		}
+
+		const [existing] = await this.database
+			.select({ id: appointmentReassignmentProposals.id })
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					eq(appointmentReassignmentProposals.appointmentId, appointment.id),
+					eq(appointmentReassignmentProposals.status, "pending")
+				)
+			)
+			.limit(1)
+		if (existing) {
+			throw new ConflictException("This appointment already has a pending ENP change request")
+		}
+
+		const [proposal] = await this.database
+			.insert(appointmentReassignmentProposals)
+			.values({
+				appointmentId: appointment.id,
+				originalEnpUserId: appointment.enpUserId,
+				proposedEnpUserId: input.proposedEnpUserId,
+				requestedByUserId: secretaryUserId,
+				secretaryNote: input.secretaryNote?.trim() || null,
+				updatedAt: new Date(),
+			})
+			.returning()
+
+		this.events.emitToUser(appointment.clientUserId, "appointment-reassignment:requested", {
+			appointmentId: appointment.id,
+			proposalId: proposal?.id ?? null,
+			originalEnpUserId: appointment.enpUserId,
+			proposedEnpUserId: input.proposedEnpUserId,
+		})
+
+		return this.loadSecretaryCancelledAppointment(secretaryUserId, appointment.id)
 	}
 
 	async listDocumentReviews(
@@ -416,7 +644,11 @@ export class SecretaryService {
 		enpIds: string[],
 		input: SecretaryScopedFilterInput & { status?: string }
 	): SQL {
-		const conditions: SQL[] = [inArray(appointments.enpUserId, enpIds)]
+		const conditions: SQL[] = [
+			inArray(appointments.enpUserId, enpIds),
+			or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person")) as SQL,
+			this.notAcceptedReassignmentSource(),
+		]
 		const statusSql = statusCondition(appointments.status, input.status)
 		if (statusSql) conditions.push(statusSql)
 		const from = fromYmd(input.from)
@@ -424,6 +656,225 @@ export class SecretaryService {
 		if (from) conditions.push(gte(appointments.scheduledAt, from))
 		if (to) conditions.push(lte(appointments.scheduledAt, to))
 		return and(...conditions) as SQL
+	}
+
+	private cancelledAppointmentWhere(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): SQL {
+		const conditions: SQL[] = [
+			inArray(appointments.enpUserId, enpIds),
+			sql`${appointments.updatedAt} >= (
+				select ${enpProfiles.subOrgJoinedAt}
+				from ${enpProfiles}
+				where ${enpProfiles.userId} = ${appointments.enpUserId}
+				limit 1
+			)`,
+			eq(appointments.status, "cancelled"),
+			eq(appointments.cancelledBy, "enp"),
+			or(
+				isNull(appointments.cancelReasonCode),
+				ne(appointments.cancelReasonCode, "client_unresponsive")
+			) as SQL,
+			this.notAcceptedReassignmentSource(),
+		]
+		const from = fromYmd(input.from)
+		const to = throughYmd(input.to)
+		if (from) conditions.push(gte(appointments.scheduledAt, from))
+		if (to) conditions.push(lte(appointments.scheduledAt, to))
+		return and(...conditions) as SQL
+	}
+
+	private notAcceptedReassignmentSource(): SQL {
+		return sql`not exists (
+			select 1
+			from ${appointmentReassignmentProposals}
+			where ${appointmentReassignmentProposals.appointmentId} = ${appointments.id}
+				and ${appointmentReassignmentProposals.status} = 'accepted'
+		)`
+	}
+
+	private async loadSecretaryCancelledAppointment(
+		secretaryUserId: string,
+		appointmentId: string
+	): Promise<SecretaryCancelledAppointment> {
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId)
+		const enpIds = assignedEnps.map(enp => enp.id)
+		if (enpIds.length === 0) {
+			throw new ForbiddenException("This appointment is outside your secretary sub-organization")
+		}
+
+		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
+		const [row] = await this.database
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				title: appointments.title,
+				status: appointments.status,
+				scheduledAt: appointments.scheduledAt,
+				durationMinutes: appointments.durationMinutes,
+				sessionMode: appointments.sessionMode,
+				notarizationType: appointments.notarizationType,
+				cancelledBy: appointments.cancelledBy,
+				cancelReasonCode: appointments.cancelReasonCode,
+				declineReason: appointments.declineReason,
+				quoteSentAt: appointments.quoteSentAt,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+				createdAt: appointments.createdAt,
+			})
+			.from(appointments)
+			.where(and(eq(appointments.id, appointmentId), this.cancelledAppointmentWhere(enpIds, {})))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException("ENP-cancelled appointment is not available for reassignment")
+		}
+
+		const [filesByAppointment, proposalMap, creditMap, quoteTotals] = await Promise.all([
+			this.appointmentFilesById([row.id]),
+			this.activeProposalMap([row.id]),
+			this.cancelCreditPhpByAppointmentId([row.id]),
+			this.appointmentQuoteTotalsById([row.id]),
+		])
+		const replacementStatusMap = await this.replacementAppointmentStatusMap(proposalMap.values())
+
+		return this.shapeCancelledAppointment({
+			row,
+			enpName: names.get(row.enpUserId) ?? "ENP",
+			files: filesByAppointment.get(row.id) ?? [],
+			proposal: proposalMap.get(row.id) ?? null,
+			replacementStatusMap,
+			quoteTotalPhp: row.quoteSentAt ? (quoteTotals.get(row.id) ?? 0) : null,
+			releasedPaymentCreditPhp: creditMap.get(row.id) ?? null,
+		})
+	}
+
+	private async activeProposalMap(
+		appointmentIds: string[]
+	): Promise<Map<string, AppointmentReassignmentProposal>> {
+		if (!appointmentIds.length) return new Map()
+
+		const rows = await this.database
+			.select()
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					inArray(appointmentReassignmentProposals.appointmentId, appointmentIds),
+					eq(appointmentReassignmentProposals.status, "pending")
+				)
+			)
+			.orderBy(desc(appointmentReassignmentProposals.createdAt))
+
+		const userIds = [
+			...new Set(rows.flatMap(row => [row.originalEnpUserId, row.proposedEnpUserId])),
+		]
+		const nameRows = userIds.length
+			? await this.database
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, userIds))
+			: []
+		const names = new Map(nameRows.map(row => [row.id, row.name]))
+		const map = new Map<string, AppointmentReassignmentProposal>()
+		for (const row of rows) {
+			if (map.has(row.appointmentId)) continue
+			map.set(row.appointmentId, {
+				id: row.id,
+				appointmentId: row.appointmentId,
+				originalEnpUserId: row.originalEnpUserId,
+				originalEnpName: names.get(row.originalEnpUserId) ?? "Original ENP",
+				proposedEnpUserId: row.proposedEnpUserId,
+				proposedEnpName: names.get(row.proposedEnpUserId) ?? "Replacement ENP",
+				status: row.status,
+				secretaryNote: row.secretaryNote ?? null,
+				clientDecisionReason: row.clientDecisionReason ?? null,
+				acceptedReplacementAppointmentId: row.acceptedReplacementAppointmentId ?? null,
+				decidedAt: toIso(row.decidedAt),
+				expiresAt: toIso(row.expiresAt),
+				createdAt: requiredIso(row.createdAt),
+				updatedAt: requiredIso(row.updatedAt),
+			})
+		}
+		return map
+	}
+
+	private async replacementAppointmentStatusMap(
+		proposals: Iterable<AppointmentReassignmentProposal>
+	): Promise<Map<string, (typeof appointments.$inferSelect)["status"]>> {
+		const replacementIds = [
+			...new Set(
+				Array.from(proposals)
+					.map(proposal => proposal.acceptedReplacementAppointmentId)
+					.filter(Boolean) as string[]
+			),
+		]
+		if (!replacementIds.length) return new Map()
+
+		const rows = await this.database
+			.select({ id: appointments.id, status: appointments.status })
+			.from(appointments)
+			.where(inArray(appointments.id, replacementIds))
+
+		return new Map(rows.map(row => [row.id, row.status]))
+	}
+
+	private async cancelCreditPhpByAppointmentId(
+		appointmentIds: string[]
+	): Promise<Map<string, number>> {
+		if (!appointmentIds.length) return new Map()
+		const rows = await this.database
+			.select({
+				appointmentId: clientTokenLedger.appointmentId,
+				total: sql<number>`coalesce(sum(${clientTokenLedger.creditValuePhp}), 0)`,
+			})
+			.from(clientTokenLedger)
+			.where(
+				and(
+					inArray(clientTokenLedger.appointmentId, appointmentIds),
+					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"])
+				)
+			)
+			.groupBy(clientTokenLedger.appointmentId)
+
+		return new Map(
+			rows
+				.filter(row => row.appointmentId)
+				.map(row => [row.appointmentId!, Math.max(0, Math.floor(Number(row.total) || 0))])
+		)
+	}
+
+	private async appointmentQuoteTotalsById(appointmentIds: string[]): Promise<Map<string, number>> {
+		if (!appointmentIds.length) return new Map()
+		const rows = await this.database
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				total: sql<number>`coalesce(sum(${appointmentDocuments.feePhp}), 0)`,
+			})
+			.from(appointmentDocuments)
+			.where(inArray(appointmentDocuments.appointmentId, appointmentIds))
+			.groupBy(appointmentDocuments.appointmentId)
+
+		return new Map(
+			rows.map(row => [row.appointmentId, Math.max(0, Math.floor(Number(row.total) || 0))])
+		)
+	}
+
+	private async activeAppointmentCounts(enpUserIds: string[]): Promise<Map<string, number>> {
+		if (!enpUserIds.length) return new Map()
+		const rows = await this.database
+			.select({
+				enpUserId: appointments.enpUserId,
+				total: count(),
+			})
+			.from(appointments)
+			.where(
+				and(
+					inArray(appointments.enpUserId, enpUserIds),
+					inArray(appointments.status, ["pending", "quote_sent", "confirmed", "in_session"])
+				)
+			)
+			.groupBy(appointments.enpUserId)
+		return new Map(rows.map(row => [row.enpUserId, Number(row.total)]))
 	}
 
 	private documentReviewWhere(
@@ -536,6 +987,17 @@ export class SecretaryService {
 			.select({ total: count() })
 			.from(appointments)
 			.where(this.appointmentWhere(enpIds, input))
+		return Number(row?.total ?? 0)
+	}
+
+	private async countCancelledAppointments(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput
+	): Promise<number> {
+		const [row] = await this.database
+			.select({ total: count() })
+			.from(appointments)
+			.where(this.cancelledAppointmentWhere(enpIds, input))
 		return Number(row?.total ?? 0)
 	}
 

@@ -66,7 +66,8 @@ export const ienLiveEnpTour: Tour = {
 			...dialogStepOptions,
 			icon: tourIcon.money,
 			title: "Documents and fees",
-			content: "Confirm the notarial act and fee for each document before sending the quote.",
+			content:
+				"Review each upload, choose the document type, confirm the notarial act, and set the fee before sending the quote.",
 			selector: `#${tourAnchors.enpSendQuoteDocumentsFees}`,
 			side: "top",
 		},

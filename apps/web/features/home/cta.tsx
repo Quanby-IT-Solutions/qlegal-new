@@ -9,7 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const businessCtas = [
-	{ label: "Join Quanby Legal for Business", href: "/register/business" as Route, primary: true },
+	{ label: " Join QLegal for Business", href: "/register/business" as Route, primary: true },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
 	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
 ] as const
@@ -19,7 +19,7 @@ const plans = [
 		name: "Individual",
 		price: "Free",
 		priceNote: "Forever · No credit card required",
-		tagline: "Perfect for getting started with Quanby Legal",
+		tagline: "Perfect for getting started with QLegal",
 		features: [
 			"In-person & remote ENotarization",
 			"Pay-as-you-go ENotarization",
@@ -95,14 +95,15 @@ export function CTA() {
 						Start Free. Scale When You Need To.
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						Create your Quanby Legal account for free and access secure, Supreme Court-aligned
-						electric notarization.
+						Create your <strong className="text-primary font-bold">QLegal</strong> account for{" "}
+						<strong className="text-primary font-bold">FREE</strong> and access secure, Supreme
+						Court-aligned electric notarization.
 					</p>
-					<p className="text-muted-foreground mx-auto mt-5 max-w-xl text-justify text-sm leading-relaxed">
+					{/* <p className="text-muted-foreground mx-auto mt-5 max-w-xl text-justify text-sm leading-relaxed">
 						There is no fee to create an account. When you need a document notarized, you simply pay
 						the notarization fee set by the commissioned Electronic Notary Public handling your
 						transaction. The applicable fee will be shown before you checkout.
-					</p>
+					</p> */}
 				</MotionEffect>
 
 				<div className="mx-auto flex max-w-6xl flex-col gap-4">

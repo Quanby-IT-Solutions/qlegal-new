@@ -40,6 +40,7 @@ import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/p
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
@@ -540,14 +541,15 @@ export class IenAttestationService {
 
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
-				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
-			if (!gateOpen && !priorPresence) {
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		} else {
@@ -560,7 +562,7 @@ export class IenAttestationService {
 			if (!gateOpen) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"Complete your in-person presence check (liveness + location) before opening the document to sign.",
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
 				})
 			}
 		}
@@ -683,28 +685,23 @@ export class IenAttestationService {
 
 	private async assertNonNotarySignersComplete(
 		appointmentId: string,
-		documentFileId: string
+		documentFileId: string,
+		enpUserId: string
 	): Promise<void> {
-		const rows = await db
-			.select({
-				status: meetingSignatureRequests.status,
-				signerRole: meetingSignatureRequests.signerRole,
-			})
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
-				)
-			)
-
-		const pending = rows.filter(r => r.signerRole !== "notary" && r.status !== "signed")
-		if (pending.length) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
-			})
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
+		await this.meetingSigners.assertIenLiveNonNotaryPartiesComplete(
+			appointmentId,
+			documentFileId,
+			enpUserId,
+			enp.email.trim()
+		)
 	}
 
 	private async assertPrincipalSignedBeforeEnp(
@@ -771,7 +768,7 @@ export class IenAttestationService {
 		if (text) return text
 
 		throw new ORPCError("BAD_REQUEST", {
-			message: `No notarial attestation text is configured for role ${args.role}`,
+			message: `No attestation template is configured for role ${args.role}`,
 		})
 	}
 
@@ -902,6 +899,41 @@ export class IenAttestationService {
 		documentFileId: string,
 		userId: string
 	): Promise<IenAttestationRole | null> {
+		if (userId === apt.enpUserId) return "enp"
+
+		const [assigned] = await db
+			.select({ signerRole: meetingSignatureRequests.signerRole })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (assigned?.signerRole === "principal") return "principal"
+		if (assigned?.signerRole === "witness") return "witness"
+		if (assigned?.signerRole === "notary") return "enp"
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const userEmail = user?.email?.trim().toLowerCase()
+		if (userEmail) {
+			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+			const signers = await db
+				.select({ email: quicksignSigners.email, role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, project.id))
+			const signer = signers.find(s => s.email.trim().toLowerCase() === userEmail)
+			if (signer?.role === "principal") return "principal"
+			if (signer?.role === "witness") return "witness"
+			if (signer?.role === "notary") return "enp"
+		}
+
 		const witnessRows = await db
 			.select({ signerUserId: meetingSignatureRequests.signerUserId })
 			.from(meetingSignatureRequests)
@@ -1114,19 +1146,8 @@ export class IenAttestationService {
 	): Promise<void> {
 		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
 
-		const [witness] = await db
-			.select({ id: meetingSignatureRequests.id })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, apt.id),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-					eq(meetingSignatureRequests.signerUserId, ctx.userId),
-					eq(meetingSignatureRequests.signerRole, "witness")
-				)
-			)
-			.limit(1)
-		if (witness) return
+		const role = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		if (role) return
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot view attestations for this session" })
 	}
@@ -1138,6 +1159,9 @@ export class IenAttestationService {
 		role: IenAttestationRole
 	): Promise<void> {
 		const resolved = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		this.log.log(
+			`IEN attestation role check appointment=${apt.id} document=${documentFileId} user=${ctx.userId} requestedRole=${role} resolvedRole=${resolved ?? "none"} enp=${apt.enpUserId} client=${apt.clientUserId}`
+		)
 		if (resolved !== role) {
 			throw new ORPCError("FORBIDDEN", {
 				message: `You cannot record the ${role} attestation for this document`,

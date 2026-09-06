@@ -22,6 +22,11 @@ export const env = createEnv({
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
+		/**
+		 * Public HTTPS origin encoded in DocOnChain `quanby_url` (ENP Commission QR on the seal).
+		 * Required when `PUBLIC_APP_URL` is localhost — DocOnChain cannot embed loopback URLs in QRs.
+		 */
+		DOCONCHAIN_COMMISSION_QR_PUBLIC_URL: z.string().url().optional(),
 
 		/** Footer links used in transactional emails. Mirror the web app's values. */
 		NEXT_PUBLIC_TERMS_URL: z.string().url().optional(),
@@ -50,6 +55,8 @@ export const env = createEnv({
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/** Bearer token required for /api/v1/internal/health detailed operational health. */
+		HEALTH_DETAIL_TOKEN: z.string().optional(),
 		/**
 		 * Operator bootstrap (ATH-1). Staging may set these; leave unset in true production.
 		 * Empty string is treated as unset.
@@ -63,6 +70,14 @@ export const env = createEnv({
 			z.string().min(8).optional()
 		),
 		DEV_WAREHOUSE_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_ACCOUNTING_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_SALES_PASSWORD: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),
@@ -142,8 +157,10 @@ export const env = createEnv({
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
 
 		/**
-		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting
-		 * payments without a real HitPay or TLPE charge (local testing only).
+		 * When `true` and NODE_ENV is `development`, skip real AltPayNet charges for:
+		 * - REN in-session / booking-quote meeting payments
+		 * - ENP token purchases (instant credit, no TLPE checkout)
+		 * Local testing only.
 		 */
 		MEETING_PAYMENT_DEV_SKIP: z.enum(["true", "false"]).optional(),
 
@@ -281,6 +298,11 @@ export const env = createEnv({
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
 		/** Organization ID used for automatic member join after registration. */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/**
+		 * Parent org invite code for `POST /api/v2/auth/verify?user_type=ENTERPRISE_API`.
+		 * Used to confirm a persisted Bearer is still valid before reuse (avoid remint churn).
+		 */
+		DOCONCHAIN_ORG_INVITE_CODE: z.string().optional(),
 		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
 		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
 			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
@@ -462,9 +484,10 @@ export const env = createEnv({
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 
 		/**
-		 * Location verification (lobby gate). Reverse-geocodes the caller's coordinates via Google Maps
-		 * and cross-checks the originating IP via ip-api.com + proxycheck.io. Required in production for
-		 * the session lobby `Enter encrypted meeting` button to unlock.
+		 * Location verification (lobby gate). Reverse-geocodes coordinates via OpenStreetMap Nominatim
+		 * (optional Google Geocoding fallback when `GOOGLE_MAPS_API_KEY` is set) and cross-checks the
+		 * originating IP via ip-api.com + proxycheck.io. Required in production for the session lobby
+		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
 		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
@@ -484,8 +507,8 @@ export const env = createEnv({
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
 		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
-		/** Max distance (metres) between the two in-person QuickSign parties for the presence gate to open. */
-		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(100),
+		/** Max distance (metres) between a signer and the ENP anchor for in-person IEN signing. */
+		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(50),
 		/**
 		 * Max age (minutes) of a presence GPS capture before it is treated as stale. Governs the
 		 * mutual co-presence window — both parties' captures must fall inside it. Generous enough to
@@ -525,10 +548,34 @@ export const env = createEnv({
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
+
+		/**
+		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
+		 * Optional in dev; leave unset to show a contact-ops fallback in the UI.
+		 */
+		QUANBY_TOKEN_BANK_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NUMBER: z.string().optional(),
+		QUANBY_TOKEN_BANK_NOTES: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 })
+
+/** Bank transfer instructions for firm token restock (offline payment to Quanby). */
+export function quanbyTokenBankTransferInstructions(): {
+	bankName: string | null
+	accountName: string | null
+	accountNumber: string | null
+	notes: string | null
+} {
+	return {
+		bankName: env.QUANBY_TOKEN_BANK_NAME?.trim() || null,
+		accountName: env.QUANBY_TOKEN_BANK_ACCOUNT_NAME?.trim() || null,
+		accountNumber: env.QUANBY_TOKEN_BANK_ACCOUNT_NUMBER?.trim() || null,
+		notes: env.QUANBY_TOKEN_BANK_NOTES?.trim() || null,
+	}
+}
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
 export function publicAppUrl(): string {
@@ -537,6 +584,41 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+function isLocalOrPrivateAppHost(hostname: string): boolean {
+	const host = hostname.trim().toLowerCase()
+	if (!host) return true
+	if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1") {
+		return true
+	}
+	if (host.endsWith(".local") || host.endsWith(".localhost")) return true
+	return false
+}
+
+/**
+ * Origin for DocOnChain `quanby_url` on the notarial seal (ENP Commission details QR).
+ * Must be a publicly reachable HTTPS URL — never localhost.
+ */
+export function publicAppUrlForDoconchainCommissionQr(): string {
+	const override = env.DOCONCHAIN_COMMISSION_QR_PUBLIC_URL?.trim()
+	if (override) return override.replace(/\/$/, "")
+
+	const candidates = [env.PUBLIC_APP_URL?.trim(), process.env.BETTER_AUTH_URL?.trim()].filter(
+		(v): v is string => Boolean(v)
+	)
+	for (const candidate of candidates) {
+		try {
+			const url = new URL(candidate)
+			if (!isLocalOrPrivateAppHost(url.hostname)) {
+				return candidate.replace(/\/$/, "")
+			}
+		} catch {
+			continue
+		}
+	}
+
+	return "https://qlegal.quanbyit.com"
 }
 
 /**

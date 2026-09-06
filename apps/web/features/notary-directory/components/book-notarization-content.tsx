@@ -12,6 +12,7 @@ import { AppointmentsContent } from "@/features/appointments/components/appointm
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
+import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -53,6 +54,7 @@ export function BookNotarizationContent() {
 
 	return (
 		<div className="space-y-6">
+			<LandingUploadResumeHandler />
 			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 			<Tabs

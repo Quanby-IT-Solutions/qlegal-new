@@ -33,7 +33,7 @@ export function RecordingsContent() {
 		<div className="mx-auto w-full max-w-5xl space-y-6">
 			<PageHeader
 				title="Recordings"
-				description="One continuous recording per appointment, saved when the notary ends the session."
+				description="Each REN appointment includes up to 30 minutes of continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Additional 30-minute recording extensions are available for 1 QRedits each."
 			/>
 
 			{recordingsQ.isLoading ? (

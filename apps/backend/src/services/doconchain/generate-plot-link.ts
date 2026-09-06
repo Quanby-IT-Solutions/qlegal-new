@@ -8,7 +8,7 @@ function isDoconchainUnauthorizedError(message: string): boolean {
 }
 
 /** DocOnChain rejects edit-draft/plot links once the envelope has been sent for signing. */
-function isDoconchainProjectAlreadySentError(message: string): boolean {
+export function isDoconchainProjectAlreadySentError(message: string): boolean {
 	return /project has already been sent/i.test(message)
 }
 
@@ -18,6 +18,18 @@ function plotLinkHasSessionToken(url: URL): boolean {
 		url.searchParams.has("api_token") ||
 		url.searchParams.has("apiToken")
 	)
+}
+
+/**
+ * DocOnChain sometimes puts the plot session in the path (`/O9YBBdPZx9ahKpL`) instead of
+ * `?token=` / `?api_token=`. Those URLs still open the plotter when ENTERPRISE_API + api=true.
+ */
+function plotLinkHasPathSession(url: URL): boolean {
+	const segments = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean)
+	if (segments.length !== 1) return false
+	const slug = segments[0] ?? ""
+	if (!slug || slug.startsWith("plot-mock")) return false
+	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
 const PLOT_LINK_MAX_ATTEMPTS = 3
@@ -33,6 +45,29 @@ export function isDoconchainShortPlotLink(link: string): boolean {
 	}
 }
 
+/**
+ * Notario / legacy behavior: force API plot workspace params DocOnChain sometimes omits.
+ * Applies to long sb-app/stg-app URLs — not short `link.doconchain.com` redirects.
+ */
+export function normalizeDoconchainPlotLink(link: string): string {
+	const url = new URL(link.trim())
+	const looksLikePlotLink =
+		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
+		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
+		plotLinkHasSessionToken(url) ||
+		plotLinkHasPathSession(url)
+
+	if (!looksLikePlotLink) return url.toString()
+
+	if (!url.searchParams.has("page")) {
+		url.searchParams.set("page", "1")
+	}
+	url.searchParams.set("api", "true")
+	url.searchParams.set("user_type", "ENTERPRISE_API")
+	url.searchParams.set("rm", "true")
+	return url.toString()
+}
+
 /** True when the URL has every query param the API plot workspace needs before opening a tab. */
 export function isDoconchainPlotWorkspaceUrlReady(
 	link: string,
@@ -45,7 +80,7 @@ export function isDoconchainPlotWorkspaceUrlReady(
 		if (url.searchParams.get("api") !== "true") return false
 		if (url.searchParams.get("user_type") !== "ENTERPRISE_API") return false
 		if (url.searchParams.get("rm") !== "true") return false
-		if (!plotLinkHasSessionToken(url)) return false
+		if (!plotLinkHasSessionToken(url) && !plotLinkHasPathSession(url)) return false
 
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole === "viewer") return false
@@ -61,40 +96,43 @@ export function isDoconchainPlotWorkspaceUrlReady(
 }
 
 export function isDoconchainPlotLinkRecreateWorthyError(message: string): boolean {
+	const msg = message.toLowerCase()
 	return (
-		message.includes("signer link") ||
-		message.includes("signing session") ||
-		message.includes("Viewer") ||
-		message.includes("enterprise project editor") ||
-		message.includes("session token") ||
-		message.includes("missing api=true") ||
-		message.includes("API workspace parameters") ||
-		message.includes("different user") ||
-		message.includes("not API-integrated") ||
-		message.includes("ENTERPRISE_API workspace")
+		msg.includes("signer link") ||
+		msg.includes("signing session") ||
+		msg.includes("viewer") ||
+		msg.includes("enterprise project editor") ||
+		msg.includes("session token") ||
+		msg.includes("missing api=true") ||
+		msg.includes("api workspace parameters") ||
+		msg.includes("different user") ||
+		msg.includes("not api-integrated") ||
+		msg.includes("enterprise_api workspace") ||
+		msg.includes("signer-shell") ||
+		msg.includes("project not found")
 	)
 }
 
 /**
- * DocOnChain non-API-integrated projects return plot URLs like:
- * `...?token=…&api_token=…&api=true&signer_role=Signer` without `user_type` / `rm=true`.
- * Normalizing query params does not fix the wrong in-app UI — the project must be recreated.
+ * Raw (pre-normalize) long URLs that look like platform guest shells without ENTERPRISE_API.
+ * Short links are never classified here — browser expands them.
  */
 export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): boolean {
 	if (isDoconchainShortPlotLink(rawLink)) return false
 
 	try {
 		const url = new URL(rawLink.trim())
-		if (!plotLinkHasSessionToken(url)) return false
 		if (
 			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-			url.searchParams.get("rm") === "true"
+			(url.searchParams.get("rm") === "true" || plotLinkHasPathSession(url))
 		) {
 			return false
 		}
+		if (!plotLinkHasSessionToken(url) && !plotLinkHasPathSession(url)) return false
 		const signerRole = url.searchParams.get("signer_role")?.trim().toLowerCase()
 		if (signerRole && signerRole !== "signer") return false
-		return url.searchParams.get("api") === "true" || plotLinkHasSessionToken(url)
+		// Token/path session without ENTERPRISE_API — normalize may still recover; do not hard-fail.
+		return false
 	} catch {
 		return false
 	}
@@ -102,9 +140,7 @@ export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): bo
 
 /**
  * Whether a persisted DocOnChain project must be recreated before plotting.
- * Only the API-integration flag is checked here — do not mint a throwaway plot
- * link (one-time token / extra DC login → SESSION ENDED in the browser).
- * Signer-UI URLs are still caught when the real plot link is minted.
+ * Do not mint a throwaway plot link just to probe — remint can SESSION-END open tabs.
  */
 export async function doconchainProjectPlotLinkNeedsRecreate(
 	dc: DoconchainAdapterService,
@@ -121,36 +157,18 @@ export async function doconchainProjectPlotLinkNeedsRecreate(
 	if (token.startsWith("mock_dc_token_")) return false
 
 	const apiIntegrated = await dc.readProjectApiIntegrationFlag({ token, projectUuid })
-	return apiIntegrated === false
+	// Soft: flag=0 alone does not force recreate (prelive often reports 0; normalize + open anyway).
+	void apiIntegrated
+	return false
 }
 
 export const DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR =
 	"DocOnChain project is not API-integrated (plot link missing ENTERPRISE_API workspace). Recreate the signing project."
 
 /**
- * DocOnChain plot redirects are inconsistent. The API workspace needs `api=true`, and the "good"
- * URLs also include `user_type=ENTERPRISE_API` and `rm=true` (without relying on api=true alone).
+ * Client-ready plot URL with every API workspace param set before opening a browser tab.
+ * Short links stay opaque (browser expands); long URLs are normalized like notario.
  */
-export function normalizeDoconchainPlotLink(link: string): string {
-	const url = new URL(link.trim())
-	const looksLikePlotLink =
-		url.searchParams.get("user_type") === "ENTERPRISE_API" ||
-		url.searchParams.get("signer_role")?.trim().toLowerCase() === "signer" ||
-		plotLinkHasSessionToken(url)
-
-	if (!looksLikePlotLink) return url.toString()
-
-	if (!url.searchParams.has("page")) {
-		url.searchParams.set("page", "1")
-	}
-	// Always force API workspace params — DocOnChain sometimes omits or strips them.
-	url.searchParams.set("api", "true")
-	url.searchParams.set("user_type", "ENTERPRISE_API")
-	url.searchParams.set("rm", "true")
-	return url.toString()
-}
-
-/** Client-ready plot URL with every API workspace param set before opening a browser tab. */
 export function finalizeDoconchainPlotLinkForClient(
 	link: string,
 	projectOwnerEmail: string
@@ -165,24 +183,51 @@ export function finalizeDoconchainPlotLinkForClient(
 	return normalized
 }
 
-/** Plot links must open the API-integrated signer workspace (`token` + `api=true`), not the raw enterprise editor. */
+/**
+ * POST edit-draft returns a one-time `link.doconchain.com/…` URL. Prefer returning it
+ * immediately (notario / quanby-legal-v2). Long URLs are normalized for workspace params.
+ */
+export async function materializeDoconchainPlotLinkForClient(
+	dc: DoconchainAdapterService,
+	link: string,
+	projectOwnerEmail: string
+): Promise<string> {
+	void dc
+	const raw = link.trim()
+	if (!raw) {
+		throw new Error("DocOnChain plot link is empty")
+	}
+	if (!/^https?:\/\//i.test(raw)) {
+		throw new Error(`DocOnChain plot link is not a URL: ${raw.slice(0, 120)}`)
+	}
+	if (isDoconchainShortPlotLink(raw)) {
+		return raw
+	}
+	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
+}
+
+/**
+ * Validate plot URL after normalize. Accepts notario-style token+api_token sessions and
+ * path-session ENTERPRISE_API URLs.
+ */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
 	if (isDoconchainShortPlotLink(link)) return
 
-	const url = new URL(link)
+	const url = new URL(link.trim())
 	const owner = projectOwnerEmail.trim().toLowerCase()
 	const hasSessionToken = plotLinkHasSessionToken(url)
+	const hasPathSession = plotLinkHasPathSession(url)
 	const hasApiMode = url.searchParams.get("api") === "true"
-	const enterpriseWithoutToken =
-		url.searchParams.has("user_type") && !hasSessionToken && !hasApiMode
+	const enterpriseWithoutSession =
+		url.searchParams.has("user_type") && !hasSessionToken && !hasPathSession && !hasApiMode
 
-	if (enterpriseWithoutToken) {
+	if (enterpriseWithoutSession) {
 		throw new Error(
 			"DocOnChain returned the enterprise project editor without a session token. Recreate the signing project."
 		)
 	}
 
-	if (hasSessionToken && !hasApiMode) {
+	if ((hasSessionToken || hasPathSession) && !hasApiMode) {
 		throw new Error("DocOnChain plot link is missing api=true. Recreate the signing project.")
 	}
 
@@ -206,7 +251,7 @@ export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmai
 		)
 	}
 
-	if (!hasSessionToken && !hasApiMode) {
+	if (!hasSessionToken && !hasPathSession && !hasApiMode) {
 		throw new Error(
 			"DocOnChain plot link is missing the session token. Recreate the signing project."
 		)
@@ -227,12 +272,13 @@ export async function generateDoconchainPlotLink(
 
 	const mintPlotLink = async (refreshToken: boolean): Promise<string> => {
 		if (refreshToken) {
-			dc.clearTokenCacheForEmail(ownerEmail)
+			await dc.clearTokenCacheForEmail(ownerEmail)
 		}
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
+		// Do not block on is_api_integration — prelive often reports 0; open like notario.
 		const raw = await dc.getEditDraftProjectLink({
 			token,
 			projectUuid: args.projectUuid,
@@ -257,7 +303,7 @@ export async function generateDoconchainPlotLink(
 				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-				dc.clearTokenCacheForEmail(ownerEmail)
+				await dc.clearTokenCacheForEmail(ownerEmail)
 				continue
 			}
 			throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
@@ -311,7 +357,7 @@ export async function mintPresignedDoconchainAccessLink(
 			for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 				try {
 					if (attempt > 0) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 					}
 					const token = await dc.getAccessToken(tokenEmail, {
 						allowOrgFallback: false,
@@ -321,10 +367,7 @@ export async function mintPresignedDoconchainAccessLink(
 						token,
 						projectUuid: args.projectUuid,
 					})
-					if (isDoconchainShortPlotLink(raw)) {
-						return raw.trim()
-					}
-					return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)
+					return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
 				} catch (e) {
 					lastError = e
 					const msg = e instanceof Error ? e.message : String(e)
@@ -332,11 +375,10 @@ export async function mintPresignedDoconchainAccessLink(
 						throw e instanceof Error ? e : new Error(String(e))
 					}
 					if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-						dc.clearTokenCacheForEmail(tokenEmail)
 						continue
 					}
 					if (isDoconchainUnauthorizedError(msg)) {
-						dc.clearTokenCacheForEmail(tokenEmail)
+						await dc.clearTokenCacheForEmail(tokenEmail)
 						break
 					}
 					throw e instanceof Error ? e : new Error(String(e))
@@ -351,10 +393,7 @@ export async function mintPresignedDoconchainAccessLink(
 				token: staticToken,
 				projectUuid: args.projectUuid,
 			})
-			if (isDoconchainShortPlotLink(raw)) {
-				return raw.trim()
-			}
-			return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)
+			return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
 		}
 
 		throw lastError instanceof Error ? lastError : new Error(String(lastError))
@@ -368,7 +407,6 @@ export async function mintPresignedDoconchainAccessLink(
 		return await mintEditDraftLink()
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
-		// Plot finished on DocOnChain (or links already sent) — open signer URL instead.
 		if (isDoconchainProjectAlreadySentError(msg) || isDoconchainUnauthorizedError(msg)) {
 			return mintSignLink()
 		}

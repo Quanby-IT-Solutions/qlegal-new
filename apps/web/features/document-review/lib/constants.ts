@@ -35,7 +35,7 @@ export const REVIEW_SESSION_MODES = [
 		value: "in_person" as const,
 		label: "In-person (IEN)",
 		description:
-			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in the IEN session at the notary's office.",
 	},
 	// Hybrid is implemented end-to-end, but hidden from principal upload until we
 	// re-enable this as a user-facing booking choice.
@@ -47,7 +47,27 @@ export const REVIEW_SESSION_MODES = [
 	// },
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
-export const MAX_DOCUMENT_FILES = 10
+/** Principal-facing session delivery for consultation uploads. */
+export const REVIEW_CONSULTATION_SESSION_MODES = [
+	{
+		value: "remote" as const,
+		label: "Remote",
+		description:
+			"Schedule a video consultation. You and the lawyer review documents together in a live session.",
+	},
+	{
+		value: "in_person" as const,
+		label: "In-person",
+		description: "Meet at the office for a document review consultation with your lawyer.",
+	},
+] satisfies { value: WizardSessionMode; label: string; description: string }[]
+
+export function reviewSessionModesForPurpose(
+	purpose: WizardAppointmentPurpose
+): { value: WizardSessionMode; label: string; description: string }[] {
+	return purpose === "consultation" ? REVIEW_CONSULTATION_SESSION_MODES : REVIEW_SESSION_MODES
+}
+
 export const MAX_PROPOSED_SLOTS = 3
 
 export function formatBytes(bytes: number): string {

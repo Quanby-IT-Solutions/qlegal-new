@@ -4,6 +4,9 @@ import { VerifyCertificateContent } from "@/features/certificate-verification/co
 
 export const metadata: Metadata = {
 	title: "Verify Certificate",
+	description:
+		"Verify QLegal certificates and notarized document records using a certificate ID or QR code.",
+	alternates: { canonical: "/verify" },
 }
 
 export default function VerifySearchPage() {

@@ -66,6 +66,8 @@ export const UserProfileSchema = z.object({
 	subOrgId: z.string().nullable(),
 	/** Firm sub-organization name when this ENP belongs to a firm; null for independent ENPs. */
 	subOrgName: z.string().nullable().optional(),
+	/** True when partner group was set via invite link and cannot be changed in the UI. */
+	enpOnboardingSubOrgLocked: z.boolean().optional(),
 	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
@@ -103,6 +105,11 @@ export const UserProfileSchema = z.object({
 	 * Those ENPs request tokens from the admin instead of buying at ₱50.
 	 */
 	tokenGrantFromSubOrg: z.boolean().default(false),
+	/**
+	 * True when this ENP must read and acknowledge the QLegal Supplement PDF
+	 * before their first self-serve Qredit purchase. ENP-only.
+	 */
+	requiresTokenPurchaseSupplementAcknowledgement: z.boolean().optional(),
 	/**
 	 * White-label colors and logo when this user belongs to a firm (`kind = firm`).
 	 * Null for independent ENPs/clients and platform admins without a firm.
@@ -278,9 +285,22 @@ export const UpdateProfileSchema = z
 		}
 	})
 
+export const EnpOnboardingSubOrgPublicSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().min(1),
+})
+
+export const EnpOnboardingSubOrgListResultSchema = z.object({
+	items: z.array(EnpOnboardingSubOrgPublicSchema),
+})
+
 /** First-time OAuth: create ENP or client profile when none exists yet. */
 export const BootstrapRoleSchema = z.object({
 	role: z.enum(["enp", "client"]),
+	/** Firm sub-organization selected during ENP onboarding (from ENP Onboarding admin). */
+	enpOnboardingSubOrgId: z.string().min(1).optional(),
+	/** When true, sub-org was set via invite QR and is locked in the UI. */
+	enpOnboardingSubOrgLocked: z.boolean().optional(),
 })
 
 export const HypervergeTransactionSchema = z.object({
@@ -292,6 +312,11 @@ export const HypervergeTransactionSchema = z.object({
 	confidence: z.number().min(0).max(100).nullable(),
 	reason: z.string().nullable(),
 	...TimestampFields,
+})
+
+/** HyperVerge QC dashboard "Flags From Workflow" for the latest onboarding attempt. */
+export const IdentityLatestWorkflowFlagsSchema = z.object({
+	workflowFlags: z.array(z.string()),
 })
 
 /**
@@ -330,3 +355,4 @@ export type SessionBootstrap = z.infer<typeof SessionBootstrapSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>
+export type IdentityLatestWorkflowFlags = z.infer<typeof IdentityLatestWorkflowFlagsSchema>

@@ -439,7 +439,7 @@ export function OrderFormContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Contact Sales
+						Talk to Sales
 					</Link>
 					<div className="rounded-full border border-transparent p-0.5 dark:border-white/10 dark:bg-white/5">
 						<ThemeSwitcher />

@@ -1,3 +1,5 @@
+import { isDocusignEmbeddedReturnPath } from "./docusign-return-path"
+
 /** Same-origin App Router route shown in the pending tab while the destination link loads. */
 const PENDING_TAB_URL = "/pending"
 
@@ -13,7 +15,7 @@ function isDocusignHostedUrl(url: string): boolean {
 		) {
 			return true
 		}
-		return parsed.pathname.includes("/quicksign/docusign-return")
+		return isDocusignEmbeddedReturnPath(parsed.pathname)
 	} catch {
 		return false
 	}
@@ -39,7 +41,7 @@ export function openDoconchainPendingTab(): Window | null {
 /** Navigate a pending tab opened by {@link openDoconchainPendingTab}. */
 export function navigateDoconchainTab(tab: Window, url: string): void {
 	// DocOnChain: sever opener before cross-origin navigation (avoids blank SPA boot).
-	// DocuSign: keep opener so `/quicksign/docusign-return` can postMessage + close.
+	// DocuSign: keep opener so embedded return routes can postMessage + close.
 	if (!isDocusignHostedUrl(url)) {
 		try {
 			tab.opener = null
