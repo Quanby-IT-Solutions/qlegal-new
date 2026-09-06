@@ -213,12 +213,12 @@ describe("DoconchainAdapterService sub-org member join", () => {
 				},
 				"withSubOrgAuthRetry"
 			)
-			.mockImplementation(async (
-				_subOrganizationUuid: string,
-				_doconchainOrganizationId: string,
-				operation: (token: string) => Promise<unknown>
-			) =>
-				operation("target-sub-org-token")
+			.mockImplementation(
+				async (
+					_subOrganizationUuid: string,
+					_doconchainOrganizationId: string,
+					operation: (token: string) => Promise<unknown>
+				) => operation("target-sub-org-token")
 			)
 		jest
 			.spyOn(service as never, "addMemberToDoconchainSubOrganizationWithToken" as never)
@@ -316,12 +316,12 @@ describe("DoconchainAdapterService sub-org member join", () => {
 				},
 				"withSubOrgAuthRetry"
 			)
-			.mockImplementation(async (
-				_subOrganizationUuid: string,
-				_doconchainOrganizationId: string,
-				operation: (token: string) => Promise<unknown>
-			) =>
-				operation("target-sub-org-token")
+			.mockImplementation(
+				async (
+					_subOrganizationUuid: string,
+					_doconchainOrganizationId: string,
+					operation: (token: string) => Promise<unknown>
+				) => operation("target-sub-org-token")
 			)
 		jest
 			.spyOn(

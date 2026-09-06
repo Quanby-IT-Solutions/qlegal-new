@@ -25,19 +25,19 @@ const solutions: Solution[] = [
 		lottieClassName: "origin-center translate-x-3 scale-[1.9] sm:translate-x-4 sm:scale-[2]",
 		title: "Device Adaptive",
 		description:
-			"Access Quanby Legal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
+			"Access QLegal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/liveness_kyc_verification.json",
 		title: "Liveness KYC Verification",
 		description:
-			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation—designed to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
+			"Complete KYC with liveness detection, support for 13+ Philippine government-issued IDs, and PSA identity validation to strengthen customer verification and align with BSP Circular Nos. 1213–1215.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/blockchain_secured.json",
 		title: "Blockchain Secured",
 		description:
-			"Every notarized document is protected with an accredited digital notarial seal, backed by blockchain-secured, tamper-evident records that preserve the integrity, authenticity, and complete audit trail of every notarization session.",
+			"Every notarized document is protected by a digital notarial seal and blockchain-secured in tamper-evident records ensuring authenticity, integrity, and a verifiable audit trail.",
 	},
 	{
 		lottieSrc: "/home/lottie/features/location_verification.json",
@@ -146,13 +146,13 @@ export function Features() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						A single platform
+						PLATFORM FEATURES
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						A Solution for every Notarization
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						One workflow from intake to sealed document — for clients, notaries, and compliance
+						One workflow from intake to sealed document for clients, notaries, and compliance
 						review.
 					</p>
 				</MotionEffect>

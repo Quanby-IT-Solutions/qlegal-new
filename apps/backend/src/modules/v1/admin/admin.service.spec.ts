@@ -1235,7 +1235,7 @@ describe("AdminService sub-org admin provisioning", () => {
 					innerJoin: jest.fn().mockReturnThis(),
 					where: jest.fn().mockResolvedValue([]),
 				}),
-		})
+			})
 		mockAuditInsert()
 		dbMock.delete.mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
 		dbMock.update.mockReturnValue({
@@ -1294,10 +1294,12 @@ describe("AdminService sub-org admin provisioning", () => {
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
 					innerJoin: jest.fn().mockReturnThis(),
-					where: jest.fn().mockResolvedValue([
-						{ secretaryUserId: "secretary-1" },
-						{ secretaryUserId: "secretary-2" },
-					]),
+					where: jest
+						.fn()
+						.mockResolvedValue([
+							{ secretaryUserId: "secretary-1" },
+							{ secretaryUserId: "secretary-2" },
+						]),
 				}),
 			})
 		dbMock.update.mockReturnValue({

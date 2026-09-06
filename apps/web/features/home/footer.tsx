@@ -53,7 +53,7 @@ const footerGroups = [
 			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
-			{ title: "Contact sales", href: "/talk-to-sales" },
+			{ title: "Talk to Sales", href: "/talk-to-sales" },
 			{ title: "Order form", href: "/order-form" },
 		],
 	},
@@ -93,7 +93,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-albay",
-		name: "Legazpi, Albay",
+		name: "Legazpi City",
 		address: "4F DOSC Bldg. Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
 		phone: "+63 52 201 1127",
 		href: "tel:+63522011127",
@@ -102,7 +102,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-cabangan",
-		name: "Legazpi, Cabangan",
+		name: "Legazpi City",
 		address: "3rd Floor Jonil's Bldg., Cabangan East, Legazpi City",
 		phone: "+63 981 101 3843",
 		href: "tel:+639811013843",
@@ -240,7 +240,7 @@ export function Footer() {
 					<div className="space-y-4">
 						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
 						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines — verified identity, secured
+							Electronic Notarization Facility for the Philippines, with verified identity, secured
 							documents, and Supreme Court–aligned workflows.
 						</p>
 					</div>

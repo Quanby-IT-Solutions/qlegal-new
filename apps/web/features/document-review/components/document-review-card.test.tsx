@@ -69,4 +69,39 @@ describe("DocumentReviewCard", () => {
 		)
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
+
+	it("hides Review/Download files when notarization is complete and tells clients about email", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "approved",
+					approvedPath: "quicksign",
+					notarizationComplete: true,
+					files: [
+						{
+							fileObjectId: "file_1",
+							displayName: "1AFFIDAVIT OF LOSS.pdf",
+							sizeBytes: 64_307,
+							mime: "application/pdf",
+							notarizationType: "acknowledgment",
+							feePhp: 300,
+							documentTypeId: null,
+							documentTypeName: null,
+							signingMode: "live",
+						},
+					],
+				})}
+				isEnp={false}
+			/>
+		)
+
+		expect(screen.getByText("Notarization complete")).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				"Your in-person notarization is finished. Your notarized documents have been sent to your email."
+			)
+		).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /Review/i })).not.toBeInTheDocument()
+		expect(screen.queryByText("1AFFIDAVIT OF LOSS.pdf")).not.toBeInTheDocument()
+	})
 })

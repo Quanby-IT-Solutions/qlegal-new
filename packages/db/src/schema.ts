@@ -1138,6 +1138,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.references(() => onboardingPartners.id, { onDelete: "set null" }),
 	/** When true, partner was set via promo QR and must not be changed by the ENP. */
 	onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
+	/** Current sub-organization membership start for secretary-scoped reporting. */
+	subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
 	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	/** ENP certification course (read-through modules) marked complete. */

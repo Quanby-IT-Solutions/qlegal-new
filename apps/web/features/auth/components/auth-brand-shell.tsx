@@ -18,7 +18,7 @@ const AUTH_HOME_HREF = "/" as Route
 const BRAND_CTAS = [
 	{ label: "Book a Demo", href: "/talk-to-sales" as Route },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route },
-	{ label: "Get Quanby Legal", href: "/register" as Route },
+	{ label: "Get QLegal", href: "/register" as Route },
 ] as const
 
 interface AuthBrandShellProps {
@@ -147,12 +147,12 @@ function BrandPanelLogo({ brand }: { brand?: "quanby" }) {
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
-			aria-label="Go to Quanby Legal home"
+			aria-label="Go to QLegal home"
 			className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
 		>
 			<Image
 				src="/qlegal_long.png"
-				alt="Quanby Legal"
+				alt="QLegal"
 				width={280}
 				height={72}
 				priority
@@ -298,7 +298,7 @@ export function AuthBrandShell({
 					animate={{ opacity: 1 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.4, delay: 0.35 }}
 				>
-					&copy; {new Date().getFullYear()} Quanby Legal
+					&copy; {new Date().getFullYear()} QLegal
 				</motion.p>
 			</aside>
 
@@ -330,7 +330,7 @@ export function AuthBrandShell({
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
 				>
-					<Logo href={AUTH_HOME_HREF} text="Quanby Legal" size="sm" />
+					<Logo href={AUTH_HOME_HREF} text="QLegal" size="sm" />
 				</motion.div>
 
 				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
