@@ -329,6 +329,8 @@ export type {
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
 	SignatureSetupIframeResult,
+	MySignatureAndInitial,
+	DoconchainSignatureMark,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"

@@ -1,7 +1,9 @@
 import {
 	BadRequestException,
 	ForbiddenException,
+	forwardRef,
 	HttpException,
+	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -110,6 +112,11 @@ import {
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
+
+// Lazy require breaks the circular value dependency with MeetingEnbSigningService at module load time.
+const getMeetingEnbSigningService = () =>
+	require("../sessions/meeting-enb-signing.service")
+		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -494,7 +501,9 @@ export class RegistryService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => getMeetingEnbSigningService()))
+		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1894,6 +1903,8 @@ export class RegistryService {
 		const actIds = acts.map(a => a.id)
 		if (!actIds.length) return acts
 
+		await this.backfillPendingDoconchainEnbSignaturesForActs(acts)
+
 		const sigRows = await db
 			.select({
 				registryActId: meetingEnbSignatureRequests.registryActId,
@@ -1931,6 +1942,66 @@ export class RegistryService {
 			...act,
 			principalEnbSignatures: byAct.get(act.id) ?? [],
 		}))
+	}
+
+	/**
+	 * DocOnChain IEN/REN can mark the book complete before signature images land.
+	 * Re-run auto-record when the notarial book is opened so pending / missing rows get filled.
+	 */
+	private async backfillPendingDoconchainEnbSignaturesForActs(acts: RegistryAct[]): Promise<void> {
+		const appointmentIds = [
+			...new Set(
+				acts
+					.map(a => a.appointmentId?.trim())
+					.filter((id): id is string => Boolean(id))
+			),
+		]
+		if (!appointmentIds.length) return
+
+		const actIds = acts.map(a => a.id)
+		const [pending, signed] = await Promise.all([
+			db
+				.select({ appointmentId: meetingEnbSignatureRequests.appointmentId })
+				.from(meetingEnbSignatureRequests)
+				.where(
+					and(
+						inArray(meetingEnbSignatureRequests.appointmentId, appointmentIds),
+						eq(meetingEnbSignatureRequests.status, "pending")
+					)
+				),
+			db
+				.select({ registryActId: meetingEnbSignatureRequests.registryActId })
+				.from(meetingEnbSignatureRequests)
+				.where(
+					and(
+						inArray(meetingEnbSignatureRequests.registryActId, actIds),
+						eq(meetingEnbSignatureRequests.status, "signed")
+					)
+				),
+		])
+
+		const signedActIds = new Set(signed.map(r => r.registryActId))
+		const missingAppointmentIds = acts
+			.filter(a => a.appointmentId && !signedActIds.has(a.id))
+			.map(a => a.appointmentId!.trim())
+
+		const backfillIds = [
+			...new Set([...pending.map(r => r.appointmentId), ...missingAppointmentIds]),
+		]
+		if (!backfillIds.length) return
+
+		for (const appointmentId of backfillIds) {
+			try {
+				await this.meetingEnbSigning.autoRecordDoconchainEnbSignaturesIfDocumentComplete(
+					appointmentId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB signature backfill on registry read appointment=${appointmentId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
 	}
 
 	private async attachIenNotarialAttestations(acts: RegistryAct[]): Promise<RegistryAct[]> {

@@ -998,7 +998,11 @@ export class AuthProfileService {
 		userId: string
 	): Promise<V1Outputs["authProfile"]["generateSignatureSetupIframeUrl"]> {
 		const [userRow] = await db
-			.select({ email: users.email, deletedAt: users.deletedAt })
+			.select({
+				email: users.email,
+				name: users.name,
+				deletedAt: users.deletedAt,
+			})
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
@@ -1014,13 +1018,96 @@ export class AuthProfileService {
 				"DocOnChain is not configured. Signature setup is unavailable right now."
 			)
 		}
+		const nameParts = splitDisplayName(userRow.name ?? "")
+		const firstName = nameParts.firstName
+		const lastName = nameParts.lastName !== "." ? nameParts.lastName : undefined
 		try {
-			const iframeUrl = await this.dc.getSignatureSetupIframeUrl({ email })
-			return { iframeUrl }
+			const minted = await this.dc.getSignatureSetupIframeUrl({ email, firstName, lastName })
+			return {
+				iframeUrl: minted.iframeUrl,
+				iframeToken: minted.iframeToken,
+				xt: minted.xt,
+			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : "Failed to generate signature setup URL"
 			this.log.warn(`signature setup iframe failed userId=${userId}: ${message}`)
-			throw new BadRequestException(message)
+			const isConfig =
+				/Environment mismatch|DOCONCHAIN_API_CLIENT_NAME is required|DOCONCHAIN is not configured/i.test(
+					message
+				)
+			const userFacing = isConfig
+				? "Signature setup is unavailable right now. Contact support if this continues."
+				: /401|unauthorized|429|timeout|ECONNRESET|fetch failed|5\d\d/i.test(message)
+					? "Could not open signature setup. Please try again."
+					: message.length > 180
+						? "Could not open signature setup. Please try again."
+						: message
+			throw new BadRequestException(userFacing)
+		}
+	}
+
+	/**
+	 * Fetch the signed-in user’s DocOnChain default signature + initials (for profile preview / ENB).
+	 */
+	async getMySignatureAndInitial(
+		userId: string
+	): Promise<V1Outputs["authProfile"]["getMySignatureAndInitial"]> {
+		const [userRow] = await db
+			.select({
+				email: users.email,
+				name: users.name,
+				deletedAt: users.deletedAt,
+			})
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!userRow || userRow.deletedAt) {
+			throw new NotFoundException("User profile not found")
+		}
+		const email = userRow.email?.trim()
+		if (!email) {
+			throw new BadRequestException("Your account email is required to load a signature")
+		}
+		if (!this.dc.isConfigured()) {
+			return { signature: null, initial: null, hasSignature: false }
+		}
+		if (!env.DOCONCHAIN_API_CLIENT_NAME?.trim()) {
+			return { signature: null, initial: null, hasSignature: false }
+		}
+		const nameParts = splitDisplayName(userRow.name ?? "")
+		const firstName = nameParts.firstName
+		const lastName = nameParts.lastName !== "." ? nameParts.lastName : undefined
+		try {
+			const marks = await this.dc.getSignatureAndInitial({ email, firstName, lastName })
+			const signatureDataUrl = await this.dc.resolveSignatureMarkToDataUrl(marks.signature)
+			const initialDataUrl = await this.dc.resolveSignatureMarkToDataUrl(marks.initial)
+			const signature = marks.signature
+				? {
+						type: marks.signature.type,
+						imageUrl: marks.signature.imageUrl,
+						imageDataUrl: signatureDataUrl ?? marks.signature.imageDataUrl,
+						text: marks.signature.text,
+					}
+				: null
+			const initial = marks.initial
+				? {
+						type: marks.initial.type,
+						imageUrl: marks.initial.imageUrl,
+						imageDataUrl: initialDataUrl ?? marks.initial.imageDataUrl,
+						text: marks.initial.text,
+					}
+				: null
+			const hasSignature = Boolean(
+				signature?.imageDataUrl?.startsWith("data:image/") ||
+					signature?.imageUrl?.startsWith("http") ||
+					(signature?.text && signature.text.length > 0)
+			)
+			return { signature, initial, hasSignature }
+		} catch (err) {
+			const message = err instanceof Error ? err.message : "Failed to load signature"
+			this.log.warn(`get signature failed userId=${userId}: ${message}`)
+			// New accounts / short-link mints without tokens: empty preview, not a hard error.
+			return { signature: null, initial: null, hasSignature: false }
 		}
 	}
 

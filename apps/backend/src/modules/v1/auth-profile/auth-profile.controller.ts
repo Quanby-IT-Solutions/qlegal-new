@@ -224,4 +224,15 @@ export class AuthProfileController {
 			return runOrpcHandler(() => this.service.generateSignatureSetupIframeUrl(userId))
 		})
 	}
+
+	@Implement(v1.authProfile.getMySignatureAndInitial)
+	async getMySignatureAndInitial(@Session() session: UserSession) {
+		return implement(v1.authProfile.getMySignatureAndInitial).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return runOrpcHandler(() => this.service.getMySignatureAndInitial(userId))
+		})
+	}
 }

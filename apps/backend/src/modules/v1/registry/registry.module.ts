@@ -22,6 +22,8 @@ import { RegistryService } from "./registry.service"
 		EnbAccessPaymentModule,
 		EventsModule,
 		forwardRef(() => AppointmentsModule),
+		// Lazy require avoids a circular value import with SessionsModule at load time.
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [RegistryController, RegistryActNotarizedController],
 	providers: [RegistryService, HypervergeKycLogsService],

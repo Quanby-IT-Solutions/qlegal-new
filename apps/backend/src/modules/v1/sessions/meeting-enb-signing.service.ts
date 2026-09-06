@@ -51,7 +51,7 @@ const getRegistryService = () =>
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 
 /** Brief backoff while DocOnChain propagates signature image URLs after ENP seal. */
-const ENB_AUTO_RECORD_RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000] as const
+const ENB_AUTO_RECORD_RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000, 20_000, 45_000] as const
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -1711,23 +1711,11 @@ export class MeetingEnbSigningService {
 		return false
 	}
 
-	private async resolveEsignPrincipalSignatureDataUrl(args: {
+		private async resolveEsignPrincipalSignatureDataUrl(args: {
 		apt: typeof appointments.$inferSelect
 		documentFileId: string
 		signerUserId: string
 	}): Promise<string> {
-		const qs = await this.loadMeetingDoconchainProject(
-			args.apt.enpUserId,
-			args.documentFileId,
-			args.apt.id
-		)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "E-sign project is missing for this document — cannot record the ENB signature",
-			})
-		}
-
 		const emails = await this.loadUserEmails([args.signerUserId])
 		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
 		if (!signerEmail) {
@@ -1736,7 +1724,19 @@ export class MeetingEnbSigningService {
 			})
 		}
 
+		const qs = await this.loadMeetingDoconchainProject(
+			args.apt.enpUserId,
+			args.documentFileId,
+			args.apt.id
+		)
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+
 		if (usesDocusignForLiveSigning(qs?.signingMode)) {
+			if (!projectUuid) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "E-sign project is missing for this document — cannot record the ENB signature",
+				})
+			}
 			const dataUrl = await this.docusign.getRecipientSignatureImageAsDataUrl({
 				envelopeId: projectUuid,
 				clientUserId: args.signerUserId,
@@ -1759,6 +1759,7 @@ export class MeetingEnbSigningService {
 			return dataUrl
 		}
 
+		// DocOnChain: prefer profile-default marks even when project UUID is briefly unavailable.
 		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
 	}
 
@@ -1767,6 +1768,31 @@ export class MeetingEnbSigningService {
 		documentFileId: string
 		signerUserId: string
 	}): Promise<string> {
+		const emails = await this.loadUserEmails([args.signerUserId])
+		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
+		if (!signerEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer email is required to match their DocOnChain signature",
+			})
+		}
+
+		// Prefer account-default marks from profile signature setup (Get Signature and Initial).
+		try {
+			const marks = await this.dc.getSignatureAndInitial({ email: signerEmail })
+			const profileDataUrl = await this.dc.resolveSignatureMarkToDataUrl(marks.signature)
+			if (profileDataUrl && profileDataUrl.length >= 32 && profileDataUrl.length <= 600_000) {
+				this.log.log(
+					`ENB IEN: recorded DocOnChain profile-default signature for ${args.signerUserId} appointment=${args.apt.id} source=profile-default`
+				)
+				return profileDataUrl
+			}
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(
+				`ENB IEN: profile-default signature unavailable for ${args.signerUserId}: ${msg.slice(0, 200)} — falling back to project signer image`
+			)
+		}
+
 		const qs = await this.loadMeetingDoconchainProject(
 			args.apt.enpUserId,
 			args.documentFileId,
@@ -1789,14 +1815,6 @@ export class MeetingEnbSigningService {
 		if (!enpEmail) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Notary account email is required to fetch the DocOnChain signature",
-			})
-		}
-
-		const emails = await this.loadUserEmails([args.signerUserId])
-		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
-		if (!signerEmail) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signer email is required to match their DocOnChain signature",
 			})
 		}
 

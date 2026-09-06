@@ -36,7 +36,7 @@ import { SessionsService } from "./sessions.service"
 		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
 		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
 		forwardRef(() => require("../messages/messages.module").MessagesModule),
-		RegistryModule,
+		forwardRef(() => RegistryModule),
 		LivekitUsageModule,
 		TokensModule,
 	],

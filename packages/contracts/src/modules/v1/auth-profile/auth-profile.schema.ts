@@ -360,5 +360,25 @@ export type IdentityLatestWorkflowFlags = z.infer<typeof IdentityLatestWorkflowF
 /** DocOnChain embeddable signature/initials setup iframe URL for the current user. */
 export const SignatureSetupIframeResultSchema = z.object({
 	iframeUrl: z.string().url(),
+	/** Parsed from the mint URL until DocOnChain returns these as separate fields. */
+	iframeToken: z.string().nullable().optional(),
+	xt: z.string().nullable().optional(),
 })
 export type SignatureSetupIframeResult = z.infer<typeof SignatureSetupIframeResultSchema>
+
+/** One DocOnChain default signature or initial mark. */
+export const DoconchainSignatureMarkSchema = z.object({
+	type: z.string().nullable().optional(),
+	imageUrl: z.string().nullable().optional(),
+	imageDataUrl: z.string().nullable().optional(),
+	text: z.string().nullable().optional(),
+})
+export type DoconchainSignatureMark = z.infer<typeof DoconchainSignatureMarkSchema>
+
+/** Saved DocOnChain signature + initials for the current user (profile defaults). */
+export const MySignatureAndInitialSchema = z.object({
+	signature: DoconchainSignatureMarkSchema.nullable(),
+	initial: DoconchainSignatureMarkSchema.nullable(),
+	hasSignature: z.boolean(),
+})
+export type MySignatureAndInitial = z.infer<typeof MySignatureAndInitialSchema>

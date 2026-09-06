@@ -48,6 +48,20 @@ import {
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
 import { generateDoconchainApiSignature } from "./lib/doconchain-api-signature.js"
+import {
+	isDoconchainIframeShortLink,
+	resolveDoconchainIframeMintResult,
+	stripDoconchainIframeQuery,
+	withDoconchainIframeUserUuid,
+	type DoconchainIframeMintResult,
+} from "./lib/doconchain-iframe-mint.js"
+import {
+	markHasRenderableImage,
+	parseDoconchainSignatureAndInitialResponse,
+	textMarkToSvgDataUrl,
+	type DoconchainSignatureAndInitial,
+	type DoconchainSignatureMark,
+} from "./lib/doconchain-signature-and-initial.js"
 import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
 import {
 	collectMemberListCandidates,
@@ -268,6 +282,8 @@ export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
 	private sensitiveLoggingProductionWarningEmitted = false
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
+	/** Coalesce concurrent signature-setup iframe mints for the same email. */
+	private readonly signatureIframeInflight = new Map<string, Promise<DoconchainIframeMintResult>>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
 	/** Fail-fast after DocOnChain/Cloudflare 5xx so concurrent callers do not each wait for another 504. */
@@ -1833,8 +1849,28 @@ export class DoconchainAdapterService {
 		const user = this.asRecord(data.user) ?? this.asRecord(root.user)
 		const userId =
 			(user
-				? this.readStringField(user, "id", "user_id", "userId", "member_id", "memberId")
-				: null) || this.readStringField(data, "user_id", "userId", "member_id", "memberId")
+				? this.readStringField(
+						user,
+						"uuid",
+						"user_uuid",
+						"userUuid",
+						"id",
+						"user_id",
+						"userId",
+						"member_id",
+						"memberId"
+					)
+				: null) ||
+			this.readStringField(
+				data,
+				"uuid",
+				"user_uuid",
+				"userUuid",
+				"user_id",
+				"userId",
+				"member_id",
+				"memberId"
+			)
 		const clientId =
 			(user ? this.readStringField(user, "client_id", "clientId") : null) ||
 			this.readStringField(data, "client_id", "clientId")
@@ -2063,8 +2099,36 @@ export class DoconchainAdapterService {
 	 * Embeddable signature/initials setup UI. Requires master-org `x-api-client` + HMAC
 	 * `x-api-signature` (client_secret over user email) in addition to a Bearer token
 	 * minted with the **parent** org client key/secret on the **same API host**.
+	 *
+	 * Concurrent calls for the same email share one in-flight mint (profile card fires
+	 * iframe + marks queries together).
 	 */
-	async getSignatureSetupIframeUrl(args: { email: string }): Promise<string> {
+	async getSignatureSetupIframeUrl(args: {
+		email: string
+		firstName?: string
+		lastName?: string
+	}): Promise<DoconchainIframeMintResult> {
+		const key = args.email.trim().toLowerCase()
+		if (!key) {
+			throw new Error("DocOnChain signature iframe requires a user email")
+		}
+		const existing = this.signatureIframeInflight.get(key)
+		if (existing) return existing
+
+		const promise = this.mintSignatureSetupIframeUrl(args).finally(() => {
+			if (this.signatureIframeInflight.get(key) === promise) {
+				this.signatureIframeInflight.delete(key)
+			}
+		})
+		this.signatureIframeInflight.set(key, promise)
+		return promise
+	}
+
+	private async mintSignatureSetupIframeUrl(args: {
+		email: string
+		firstName?: string
+		lastName?: string
+	}): Promise<DoconchainIframeMintResult> {
 		const userEmail = args.email.trim()
 		if (!userEmail) {
 			throw new Error("DocOnChain signature iframe requires a user email")
@@ -2077,7 +2141,12 @@ export class DoconchainAdapterService {
 		if (apiBases.length === 0 || !clientSecret) {
 			if (doconchainDevMockOnFailure()) {
 				const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-				return `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`
+				return {
+					iframeUrl: `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`,
+					iframeToken: null,
+					xt: null,
+					userUuid: null,
+				}
 			}
 			throw new Error(
 				"DOCONCHAIN is not configured. Set DOCONCHAIN_API_URL and DOCONCHAIN_CLIENT_SECRET."
@@ -2095,6 +2164,23 @@ export class DoconchainAdapterService {
 			if (mismatch) {
 				this.log.warn(`DC signature iframe config: ${mismatch}`)
 				throw new Error(mismatch)
+			}
+		}
+
+		// New Quanby accounts often are not yet DocOnChain members — empty `uuid` on save fails.
+		const orgId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (orgId) {
+			try {
+				await this.autoJoinMemberToOrganization({
+					email: userEmail,
+					firstName: args.firstName?.trim() || userEmail.split("@")[0] || "User",
+					lastName: args.lastName?.trim() || "Member",
+					role: "Member",
+					organizationId: orgId,
+				})
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err)
+				this.log.warn(`DC signature iframe auto-join skipped email=${userEmail}: ${msg.slice(0, 200)}`)
 			}
 		}
 
@@ -2140,7 +2226,12 @@ export class DoconchainAdapterService {
 
 				if (token.startsWith("mock_dc_token_")) {
 					const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-					return `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`
+					return {
+						iframeUrl: `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`,
+						iframeToken: null,
+						xt: null,
+						userUuid: null,
+					}
 				}
 
 				const res = await fetch(url, {
@@ -2171,6 +2262,9 @@ export class DoconchainAdapterService {
 						await this.clearTokenCacheForEmail(tokenEmail)
 						continue
 					}
+					if (res.status === 429 || res.status >= 500) {
+						continue
+					}
 					throw new Error(lastError)
 				}
 
@@ -2183,11 +2277,30 @@ export class DoconchainAdapterService {
 					throw new Error(lastError)
 				}
 
-				const summary = describeDoconchainUrlForLog(link)
+				const baseMinted = resolveDoconchainIframeMintResult(link, json)
+				// Do NOT expand short links server-side: GET burns DocOnChain’s one-time session and
+				// Save Signature then fails in the iframe. Do NOT append ?uuid= to opaque short paths —
+				// query params break/are dropped on their client redirect.
+				const minted = isDoconchainIframeShortLink(baseMinted.iframeUrl)
+					? {
+							iframeUrl: stripDoconchainIframeQuery(baseMinted.iframeUrl),
+							iframeToken: baseMinted.iframeToken,
+							xt: baseMinted.xt,
+							userUuid: baseMinted.userUuid,
+						}
+					: withDoconchainIframeUserUuid(
+							baseMinted,
+							baseMinted.userUuid ??
+								(await this.resolveSignatureSetupUserUuid({
+									email: userEmail,
+									apiBase,
+								}))
+						)
+				const summary = describeDoconchainUrlForLog(minted.iframeUrl)
 				this.log.log(
-					`DC signature iframe response email=${userEmail} host=${hostLabel} tokenEmail=${tokenEmail} status=${res.status} ok=true path=${summary.path} payloadKeys=${this.payloadKeysForLog(json)}`
+					`DC signature iframe response email=${userEmail} host=${hostLabel} tokenEmail=${tokenEmail} status=${res.status} ok=true path=${summary.path} shortLink=${isDoconchainIframeShortLink(link)} hasToken=${Boolean(minted.iframeToken)} hasXt=${Boolean(minted.xt)} hasUuid=${Boolean(minted.userUuid)} payloadKeys=${this.payloadKeysForLog(json)}`
 				)
-				return link
+				return minted
 			}
 		}
 
@@ -2196,6 +2309,187 @@ export class DoconchainAdapterService {
 				`Confirm DOCONCHAIN_API_CLIENT_NAME matches the org on ${triedHosts.join(" / ")} ` +
 				`and CLIENT_KEY/SECRET are for that same environment.`
 		)
+	}
+
+	/**
+	 * GET /api/v2/my/signature-and-initial for the authenticated bearer user.
+	 * Does not mint a setup iframe (that races with the profile iframe query).
+	 */
+	async getSignatureAndInitial(args: {
+		email: string
+		firstName?: string
+		lastName?: string
+	}): Promise<DoconchainSignatureAndInitial> {
+		const userEmail = args.email.trim()
+		if (!userEmail) {
+			throw new Error("DocOnChain signature lookup requires a user email")
+		}
+
+		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET?.trim()
+		const apiClientName = env.DOCONCHAIN_API_CLIENT_NAME?.trim()
+		const apiBases = this.resolveSignatureSetupIframeApiBases()
+		if (apiBases.length === 0 || !clientSecret || !apiClientName) {
+			throw new Error("DOCONCHAIN signature lookup is not configured")
+		}
+
+		const signature = generateDoconchainApiSignature(clientSecret, userEmail)
+
+		// Docs: omit email → returns signature of the authenticated bearer user.
+		for (const apiBase of apiBases) {
+			let hostLabel = apiBase
+			try {
+				hostLabel = new URL(apiBase).host
+			} catch {
+				/* keep raw */
+			}
+			try {
+				const token = await this.getAccessToken(userEmail, {
+					preferGenerated: true,
+					allowOrgFallback: false,
+					allowMock: false,
+					forceParentCredentials: true,
+					baseUrlOverride: apiBase,
+				})
+				if (token.startsWith("mock_dc_token_")) {
+					return { signature: null, initial: null }
+				}
+				const apiPrefix = this.doconchainApiV2Prefix(apiBase)
+				const url = `${apiPrefix}/my/signature-and-initial`
+				const res = await fetch(url, {
+					method: "GET",
+					headers: {
+						"Authorization": `Bearer ${token}`,
+						"Accept": "application/json",
+						"x-api-client": apiClientName,
+						"x-api-signature": signature,
+					},
+				})
+				const raw = await res.text()
+				let json: unknown
+				try {
+					json = JSON.parse(raw) as unknown
+				} catch {
+					this.log.warn(
+						`DC get signature (auth user) non-JSON (${res.status}) host=${hostLabel}: ${raw.slice(0, 200)}`
+					)
+					continue
+				}
+				if (res.status === 404) {
+					return { signature: null, initial: null }
+				}
+				if (res.ok) {
+					const parsed = parseDoconchainSignatureAndInitialResponse(json)
+					this.log.log(
+						`DC get signature ok email=${userEmail} host=${hostLabel} mode=auth-user hasSignature=${markHasRenderableImage(parsed.signature)} hasInitial=${markHasRenderableImage(parsed.initial)}`
+					)
+					return parsed
+				}
+				if (res.status === 401) {
+					await this.clearTokenCacheForEmail(userEmail)
+					continue
+				}
+				// Soft-fail transient upstream errors — do not mint a competing iframe URL.
+				if (res.status === 400 || res.status === 403 || res.status === 429 || res.status >= 500) {
+					this.log.warn(
+						`DC get signature (auth user) ${res.status} host=${hostLabel} — returning empty marks`
+					)
+					return { signature: null, initial: null }
+				}
+				this.log.warn(`DC get signature (auth user) ${res.status} host=${hostLabel}`)
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err)
+				this.log.warn(`DC get signature (auth user) failed host=${hostLabel}: ${msg.slice(0, 160)}`)
+			}
+		}
+
+		return { signature: null, initial: null }
+	}
+
+	/**
+	 * Best-effort DocOnChain user uuid for signature iframe save (`/client/signature?…&uuid=`).
+	 * New accounts often mint a URL with an empty uuid query — that 400s on save.
+	 */
+	private async resolveSignatureSetupUserUuid(args: {
+		email: string
+		apiBase: string
+	}): Promise<string | null> {
+		const email = args.email.trim()
+		if (!email) return null
+
+		try {
+			const token = await this.getAccessToken(email, {
+				preferGenerated: true,
+				allowOrgFallback: false,
+				allowMock: false,
+				forceParentCredentials: true,
+				baseUrlOverride: args.apiBase,
+			})
+			if (!token.startsWith("mock_dc_token_")) {
+				const fromProfile = await this.fetchMyProfileUuid(token, args.apiBase)
+				if (fromProfile) return fromProfile
+				const fromJwt = parseDoconchainUserUuidFromToken(token)
+				if (fromJwt) return fromJwt
+			}
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(
+				`DC signature iframe uuid via user token failed email=${email}: ${msg.slice(0, 160)}`
+			)
+		}
+
+		try {
+			const identities = await this.resolveDoconchainIdentitiesByEmail(email)
+			const candidate = identities.userId ?? identities.clientId
+			if (candidate && candidate.length >= 6) return candidate
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(
+				`DC signature iframe uuid via generate/token failed email=${email}: ${msg.slice(0, 160)}`
+			)
+		}
+
+		try {
+			const row = await this.withParentOrgAuthRetry(async token => {
+				return (
+					(await this.searchOrganizationMemberRowByEmail(token, email.toLowerCase())) ??
+					(await this.findOrganizationMemberRowByEmailWithRetry(token, email.toLowerCase()))
+				)
+			})
+			if (row) {
+				const nested =
+					this.asRecord(row.user) ?? this.asRecord(row.account) ?? this.asRecord(row.profile)
+				const uuid =
+					this.readStringField(row, "uuid", "user_uuid", "userUuid") ||
+					(nested ? this.readStringField(nested, "uuid", "user_uuid", "userUuid", "id") : null)
+				if (uuid && uuid.length >= 6 && !/^\d+$/.test(uuid)) return uuid
+			}
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			this.log.warn(
+				`DC signature iframe uuid via org roster failed email=${email}: ${msg.slice(0, 160)}`
+			)
+		}
+
+		return null
+	}
+
+	/**
+	 * Resolve a DocOnChain mark to a durable data URL for ENB / profile preview.
+	 */
+	async resolveSignatureMarkToDataUrl(
+		mark: DoconchainSignatureMark | null | undefined
+	): Promise<string | null> {
+		if (!mark) return null
+		if (mark.imageDataUrl?.startsWith("data:image/") && mark.imageDataUrl.length > 32) {
+			return mark.imageDataUrl
+		}
+		if (mark.imageUrl?.startsWith("http")) {
+			return this.fetchSignatureImageAsDataUrl(mark.imageUrl)
+		}
+		if (mark.text?.trim()) {
+			return textMarkToSvgDataUrl(mark.text)
+		}
+		return null
 	}
 
 	/**
@@ -5411,9 +5705,9 @@ export class DoconchainAdapterService {
 		return null
 	}
 
-	async fetchMyProfileUuid(token: string): Promise<string | null> {
-		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl?.trim() || token.startsWith("mock_dc_token_")) return null
+	async fetchMyProfileUuid(token: string, baseUrlOverride?: string): Promise<string | null> {
+		const baseUrl = (baseUrlOverride?.trim() || env.DOCONCHAIN_API_URL)?.replace(/\/$/, "")
+		if (!baseUrl || token.startsWith("mock_dc_token_")) return null
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const url = `${apiV2}/my/profile?user_type=ENTERPRISE_API`

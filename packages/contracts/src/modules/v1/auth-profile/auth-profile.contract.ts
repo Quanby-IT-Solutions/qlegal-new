@@ -12,6 +12,7 @@ import {
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
 	SignatureSetupIframeResultSchema,
+	MySignatureAndInitialSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
@@ -168,4 +169,13 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(SignatureSetupIframeResultSchema),
+
+	getMySignatureAndInitial: oc
+		.route({
+			method: "GET",
+			path: "/profile/me/signature-and-initial",
+			summary: "Fetch the current user’s saved DocOnChain signature and initials",
+			tags: ["Auth Profile"],
+		})
+		.output(MySignatureAndInitialSchema),
 }
