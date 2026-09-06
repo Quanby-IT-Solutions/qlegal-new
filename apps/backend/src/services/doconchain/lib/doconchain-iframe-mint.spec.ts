@@ -1,4 +1,3 @@
-import { parseDoconchainIframeTokens } from "./doconchain-iframe-tokens"
 import {
 	absolutizeDoconchainRedirect,
 	isDoconchainIframeShortLink,
@@ -6,6 +5,7 @@ import {
 	stripDoconchainIframeQuery,
 	withDoconchainIframeUserUuid,
 } from "./doconchain-iframe-mint"
+import { parseDoconchainIframeTokens } from "./doconchain-iframe-tokens"
 
 describe("resolveDoconchainIframeMintResult", () => {
 	it("reads tokens from the mint JSON when the link is a short path", () => {
@@ -48,15 +48,13 @@ describe("resolveDoconchainIframeMintResult", () => {
 	it("detects opaque short links and strips query for expansion", () => {
 		expect(isDoconchainIframeShortLink("https://stg-app.doconchain.com/KH3ImiBk")).toBe(true)
 		expect(
-			isDoconchainIframeShortLink(
-				"https://stg-app.doconchain.com/sign?iframe_token=A&xt=B"
-			)
+			isDoconchainIframeShortLink("https://stg-app.doconchain.com/sign?iframe_token=A&xt=B")
 		).toBe(false)
 		expect(stripDoconchainIframeQuery("https://stg-app.doconchain.com/KH3ImiBk?uuid=x")).toBe(
 			"https://stg-app.doconchain.com/KH3ImiBk"
 		)
-		expect(absolutizeDoconchainRedirect("https://stg-app.doconchain.com/a", "/b?iframe_token=1")).toBe(
-			"https://stg-app.doconchain.com/b?iframe_token=1"
-		)
+		expect(
+			absolutizeDoconchainRedirect("https://stg-app.doconchain.com/a", "/b?iframe_token=1")
+		).toBe("https://stg-app.doconchain.com/b?iframe_token=1")
 	})
 })

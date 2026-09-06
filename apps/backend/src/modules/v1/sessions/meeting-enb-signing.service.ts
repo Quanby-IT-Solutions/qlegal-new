@@ -1711,7 +1711,7 @@ export class MeetingEnbSigningService {
 		return false
 	}
 
-		private async resolveEsignPrincipalSignatureDataUrl(args: {
+	private async resolveEsignPrincipalSignatureDataUrl(args: {
 		apt: typeof appointments.$inferSelect
 		documentFileId: string
 		signerUserId: string

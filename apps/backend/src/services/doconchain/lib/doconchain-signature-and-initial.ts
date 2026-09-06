@@ -127,7 +127,9 @@ export function markHasRenderableImage(mark: DoconchainSignatureMark | null | un
 	return Boolean(mark.imageDataUrl?.startsWith("data:image/") || mark.imageUrl?.startsWith("http"))
 }
 
-export function markHasRenderableContent(mark: DoconchainSignatureMark | null | undefined): boolean {
+export function markHasRenderableContent(
+	mark: DoconchainSignatureMark | null | undefined
+): boolean {
 	if (!mark) return false
 	return markHasRenderableImage(mark) || Boolean(mark.text?.trim())
 }

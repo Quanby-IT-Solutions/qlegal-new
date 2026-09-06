@@ -1099,8 +1099,8 @@ export class AuthProfileService {
 				: null
 			const hasSignature = Boolean(
 				signature?.imageDataUrl?.startsWith("data:image/") ||
-					signature?.imageUrl?.startsWith("http") ||
-					(signature?.text && signature.text.length > 0)
+				signature?.imageUrl?.startsWith("http") ||
+				(signature?.text && signature.text.length > 0)
 			)
 			return { signature, initial, hasSignature }
 		} catch (err) {

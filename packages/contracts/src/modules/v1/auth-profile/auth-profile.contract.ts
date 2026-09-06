@@ -8,11 +8,11 @@ import {
 	EnpOnboardingSubOrgListResultSchema,
 	HypervergeTransactionSchema,
 	IdentityLatestWorkflowFlagsSchema,
+	MySignatureAndInitialSchema,
 	SessionBootstrapSchema,
+	SignatureSetupIframeResultSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
-	SignatureSetupIframeResultSchema,
-	MySignatureAndInitialSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"

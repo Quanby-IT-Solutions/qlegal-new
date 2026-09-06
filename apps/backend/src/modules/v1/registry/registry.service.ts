@@ -1950,11 +1950,7 @@ export class RegistryService {
 	 */
 	private async backfillPendingDoconchainEnbSignaturesForActs(acts: RegistryAct[]): Promise<void> {
 		const appointmentIds = [
-			...new Set(
-				acts
-					.map(a => a.appointmentId?.trim())
-					.filter((id): id is string => Boolean(id))
-			),
+			...new Set(acts.map(a => a.appointmentId?.trim()).filter((id): id is string => Boolean(id))),
 		]
 		if (!appointmentIds.length) return
 

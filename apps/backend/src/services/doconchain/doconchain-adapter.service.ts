@@ -43,11 +43,11 @@ import {
 	parseDoconchainVerificationDetails,
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
+import { generateDoconchainApiSignature } from "./lib/doconchain-api-signature.js"
 import {
 	invalidatePersistedDoconchainApiTokensForEmail,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
-import { generateDoconchainApiSignature } from "./lib/doconchain-api-signature.js"
 import {
 	isDoconchainIframeShortLink,
 	resolveDoconchainIframeMintResult,
@@ -55,6 +55,7 @@ import {
 	withDoconchainIframeUserUuid,
 	type DoconchainIframeMintResult,
 } from "./lib/doconchain-iframe-mint.js"
+import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
 import {
 	markHasRenderableImage,
 	parseDoconchainSignatureAndInitialResponse,
@@ -62,7 +63,6 @@ import {
 	type DoconchainSignatureAndInitial,
 	type DoconchainSignatureMark,
 } from "./lib/doconchain-signature-and-initial.js"
-import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -2065,7 +2065,10 @@ export class DoconchainAdapterService {
 		return bases
 	}
 
-	private describeSignatureSetupHostEnvMismatch(apiBase: string, apiClientName: string): string | null {
+	private describeSignatureSetupHostEnvMismatch(
+		apiBase: string,
+		apiClientName: string
+	): string | null {
 		let host = apiBase
 		try {
 			host = new URL(apiBase).host
@@ -2180,7 +2183,9 @@ export class DoconchainAdapterService {
 				})
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err)
-				this.log.warn(`DC signature iframe auto-join skipped email=${userEmail}: ${msg.slice(0, 200)}`)
+				this.log.warn(
+					`DC signature iframe auto-join skipped email=${userEmail}: ${msg.slice(0, 200)}`
+				)
 			}
 		}
 

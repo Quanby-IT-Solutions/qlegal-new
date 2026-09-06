@@ -78,8 +78,7 @@ export function resolveDoconchainIframeMintResult(
 ): DoconchainIframeMintResult {
 	const fromUrl = parseDoconchainIframeTokens(iframeUrl)
 	const iframeToken =
-		fromUrl.iframeToken ??
-		pickStringDeep(mintJson, ["iframe_token", "iframeToken", "iframe-token"])
+		fromUrl.iframeToken ?? pickStringDeep(mintJson, ["iframe_token", "iframeToken", "iframe-token"])
 	const xt =
 		fromUrl.xt ?? pickStringDeep(mintJson, ["xt", "x_token", "x-token", "xToken", "x_token_value"])
 	const userUuid =

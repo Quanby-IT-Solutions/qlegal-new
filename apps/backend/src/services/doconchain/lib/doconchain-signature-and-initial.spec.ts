@@ -45,9 +45,9 @@ describe("textMarkToSvgDataUrl", () => {
 	it("renders typed text as an svg data url", () => {
 		const url = textMarkToSvgDataUrl("Chano M.")
 		expect(url?.startsWith("data:image/svg+xml;base64,")).toBe(true)
-		expect(Buffer.from(url!.slice("data:image/svg+xml;base64,".length), "base64").toString("utf8")).toContain(
-			"Chano M."
-		)
+		expect(
+			Buffer.from(url!.slice("data:image/svg+xml;base64,".length), "base64").toString("utf8")
+		).toContain("Chano M.")
 	})
 
 	it("rejects empty text", () => {
