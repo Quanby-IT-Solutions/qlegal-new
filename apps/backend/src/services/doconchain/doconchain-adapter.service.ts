@@ -47,6 +47,7 @@ import {
 	invalidatePersistedDoconchainApiTokensForEmail,
 	persistDoconchainApiToken,
 } from "./lib/doconchain-api-token-store.js"
+import { generateDoconchainApiSignature } from "./lib/doconchain-api-signature.js"
 import { isDoconchainVaultItemUuidShape } from "./lib/doconchain-project-uuid-shape.js"
 import {
 	collectMemberListCandidates,
@@ -691,6 +692,8 @@ export class DoconchainAdapterService {
 			preferGenerated?: boolean
 			/** Always mint with parent env credentials (sub-org create/list/credits, auto-join). */
 			forceParentCredentials?: boolean
+			/** Override `DOCONCHAIN_API_URL` for this mint (signature iframe host alignment). */
+			baseUrlOverride?: string
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
@@ -699,7 +702,7 @@ export class DoconchainAdapterService {
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
 
-		const baseUrl = env.DOCONCHAIN_API_URL
+		const baseUrl = (options?.baseUrlOverride?.trim() || env.DOCONCHAIN_API_URL)?.replace(/\/$/, "")
 		const credentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
 			forceParent: options?.forceParentCredentials,
 		})
@@ -1879,6 +1882,8 @@ export class DoconchainAdapterService {
 			const keys = [
 				"link",
 				"url",
+				"iframe_url",
+				"iframeUrl",
 				"signing_link",
 				"signLink",
 				"signingLink",
@@ -2005,6 +2010,192 @@ export class DoconchainAdapterService {
 		email: string
 	}): Promise<string> {
 		return this.getSignLink(args)
+	}
+
+	/**
+	 * API bases for signature iframe: optional explicit iframe override, else primary URL.
+	 * Do not auto-switch `sb-api2` → `stg-api2` — sandbox client keys are rejected on staging
+	 * (`Api Client not found`) and staging names (`STG QUANBY`) 401 on sandbox.
+	 */
+	private resolveSignatureSetupIframeApiBases(): string[] {
+		const bases: string[] = []
+		const push = (raw: string | undefined) => {
+			const v = raw?.trim().replace(/\/+$/, "")
+			if (v && !bases.includes(v)) bases.push(v)
+		}
+
+		push(env.DOCONCHAIN_IFRAME_API_URL)
+		push(env.DOCONCHAIN_API_URL)
+		return bases
+	}
+
+	private describeSignatureSetupHostEnvMismatch(apiBase: string, apiClientName: string): string | null {
+		let host = apiBase
+		try {
+			host = new URL(apiBase).host
+		} catch {
+			/* keep raw */
+		}
+		const isSandboxHost = /^sb[-.]/i.test(host) || /sb-api/i.test(host)
+		const isStagingHost = /^stg[-.]/i.test(host) || /stg-api/i.test(host)
+		const isStgClientName = /^STG\b/i.test(apiClientName)
+
+		if (isSandboxHost && isStgClientName) {
+			return (
+				`Environment mismatch: DOCONCHAIN_API_URL is ${host} (sandbox) but ` +
+				`DOCONCHAIN_API_CLIENT_NAME is "${apiClientName}" (staging). ` +
+				`Either (1) set DOCONCHAIN_API_CLIENT_NAME to your sandbox org’s API client name ` +
+				`(ask DocOnChain — not STG QUANBY), or (2) point iframe at staging with matching keys: ` +
+				`DOCONCHAIN_IFRAME_API_URL=https://stg-api2.doconchain.com plus staging CLIENT_KEY/SECRET.`
+			)
+		}
+		if (isStagingHost && !isStgClientName && apiClientName.length > 0) {
+			return (
+				`Environment mismatch: DOCONCHAIN_API_URL is ${host} (staging) but ` +
+				`DOCONCHAIN_API_CLIENT_NAME is "${apiClientName}". Staging Quanby expects STG QUANBY.`
+			)
+		}
+		return null
+	}
+
+	/**
+	 * POST /api/v2/project/link/iframe-url?user_type=ENTERPRISE_API&email=…
+	 * Embeddable signature/initials setup UI. Requires master-org `x-api-client` + HMAC
+	 * `x-api-signature` (client_secret over user email) in addition to a Bearer token
+	 * minted with the **parent** org client key/secret on the **same API host**.
+	 */
+	async getSignatureSetupIframeUrl(args: { email: string }): Promise<string> {
+		const userEmail = args.email.trim()
+		if (!userEmail) {
+			throw new Error("DocOnChain signature iframe requires a user email")
+		}
+
+		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET?.trim()
+		const apiClientName = env.DOCONCHAIN_API_CLIENT_NAME?.trim()
+		const apiBases = this.resolveSignatureSetupIframeApiBases()
+
+		if (apiBases.length === 0 || !clientSecret) {
+			if (doconchainDevMockOnFailure()) {
+				const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+				return `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`
+			}
+			throw new Error(
+				"DOCONCHAIN is not configured. Set DOCONCHAIN_API_URL and DOCONCHAIN_CLIENT_SECRET."
+			)
+		}
+		if (!apiClientName) {
+			throw new Error(
+				"DOCONCHAIN_API_CLIENT_NAME is required for signature setup " +
+					"(staging: STG QUANBY; sandbox: ask DocOnChain for that org’s API client name)."
+			)
+		}
+
+		for (const apiBase of apiBases) {
+			const mismatch = this.describeSignatureSetupHostEnvMismatch(apiBase, apiClientName)
+			if (mismatch) {
+				this.log.warn(`DC signature iframe config: ${mismatch}`)
+				throw new Error(mismatch)
+			}
+		}
+
+		const signature = generateDoconchainApiSignature(clientSecret, userEmail)
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		const tokenEmails = [userEmail]
+		if (orgEmail && orgEmail.toLowerCase() !== userEmail.toLowerCase()) {
+			tokenEmails.push(orgEmail)
+		}
+
+		let lastError: string | undefined
+		const triedHosts: string[] = []
+
+		for (const apiBase of apiBases) {
+			let hostLabel = apiBase
+			try {
+				hostLabel = new URL(apiBase).host
+			} catch {
+				/* keep raw */
+			}
+			triedHosts.push(hostLabel)
+
+			const apiPrefix = this.doconchainApiV2Prefix(apiBase)
+			const url = `${apiPrefix}/project/link/iframe-url?user_type=ENTERPRISE_API&email=${encodeURIComponent(userEmail)}`
+
+			for (const tokenEmail of tokenEmails) {
+				let token: string
+				try {
+					token = await this.getAccessToken(tokenEmail, {
+						preferGenerated: true,
+						allowOrgFallback: false,
+						allowMock: false,
+						forceParentCredentials: true,
+						baseUrlOverride: apiBase,
+					})
+				} catch (err) {
+					lastError = err instanceof Error ? err.message : String(err)
+					this.log.warn(
+						`DC signature iframe token mint failed host=${hostLabel} tokenEmail=${tokenEmail}: ${lastError}`
+					)
+					continue
+				}
+
+				if (token.startsWith("mock_dc_token_")) {
+					const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+					return `${app.replace(/\/$/, "")}/signature-setup-mock?email=${encodeURIComponent(userEmail)}`
+				}
+
+				const res = await fetch(url, {
+					method: "POST",
+					headers: {
+						"Authorization": `Bearer ${token}`,
+						"Accept": "application/json",
+						"x-api-client": apiClientName,
+						"x-api-signature": signature,
+					},
+				})
+				const raw = await res.text()
+				let json: unknown
+				try {
+					json = JSON.parse(raw) as unknown
+				} catch {
+					lastError = `DC signature iframe non-JSON (${res.status}) host=${hostLabel}: ${raw.slice(0, 400)}`
+					this.log.warn(lastError)
+					continue
+				}
+
+				if (!res.ok) {
+					lastError = `DC signature iframe ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
+					this.log.warn(
+						`DC signature iframe response email=${userEmail} host=${hostLabel} tokenEmail=${tokenEmail} apiClient=name status=${res.status} ok=false payloadKeys=${this.payloadKeysForLog(json)}`
+					)
+					if (res.status === 401) {
+						await this.clearTokenCacheForEmail(tokenEmail)
+						continue
+					}
+					throw new Error(lastError)
+				}
+
+				const link = this.extractDoconchainLinkPayload(json)
+				if (!link) {
+					lastError = `DC signature iframe missing URL in response: ${JSON.stringify(json).slice(0, 600)}`
+					this.log.warn(
+						`DC signature iframe response email=${userEmail} host=${hostLabel} status=${res.status} ok=true linkFound=false payloadKeys=${this.payloadKeysForLog(json)}`
+					)
+					throw new Error(lastError)
+				}
+
+				const summary = describeDoconchainUrlForLog(link)
+				this.log.log(
+					`DC signature iframe response email=${userEmail} host=${hostLabel} tokenEmail=${tokenEmail} status=${res.status} ok=true path=${summary.path} payloadKeys=${this.payloadKeysForLog(json)}`
+				)
+				return link
+			}
+		}
+
+		throw new Error(
+			`${lastError ?? "DC signature iframe failed: unauthorized."} ` +
+				`Confirm DOCONCHAIN_API_CLIENT_NAME matches the org on ${triedHosts.join(" / ")} ` +
+				`and CLIENT_KEY/SECRET are for that same environment.`
+		)
 	}
 
 	/**

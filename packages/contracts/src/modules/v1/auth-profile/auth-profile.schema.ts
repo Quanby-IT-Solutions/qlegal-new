@@ -356,3 +356,9 @@ export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>
 export type IdentityLatestWorkflowFlags = z.infer<typeof IdentityLatestWorkflowFlagsSchema>
+
+/** DocOnChain embeddable signature/initials setup iframe URL for the current user. */
+export const SignatureSetupIframeResultSchema = z.object({
+	iframeUrl: z.string().url(),
+})
+export type SignatureSetupIframeResult = z.infer<typeof SignatureSetupIframeResultSchema>

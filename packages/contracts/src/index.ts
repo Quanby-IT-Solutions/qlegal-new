@@ -328,6 +328,7 @@ export type {
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
 	SessionBootstrap,
+	SignatureSetupIframeResult,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"

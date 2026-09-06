@@ -11,6 +11,7 @@ import {
 	SessionBootstrapSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
+	SignatureSetupIframeResultSchema,
 	UpdateProfileSchema,
 	UserProfileSchema,
 } from "./auth-profile.schema.js"
@@ -158,4 +159,13 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(z.object({ acceptedAt: z.string().datetime() })),
+
+	generateSignatureSetupIframeUrl: oc
+		.route({
+			method: "POST",
+			path: "/profile/me/signature-setup-iframe",
+			summary: "Generate DocOnChain signature/initials setup iframe URL for the current user",
+			tags: ["Auth Profile"],
+		})
+		.output(SignatureSetupIframeResultSchema),
 }

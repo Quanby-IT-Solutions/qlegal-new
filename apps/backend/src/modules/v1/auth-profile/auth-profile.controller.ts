@@ -213,4 +213,15 @@ export class AuthProfileController {
 			return this.service.acceptTerms(userId)
 		})
 	}
+
+	@Implement(v1.authProfile.generateSignatureSetupIframeUrl)
+	async generateSignatureSetupIframeUrl(@Session() session: UserSession) {
+		return implement(v1.authProfile.generateSignatureSetupIframeUrl).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return runOrpcHandler(() => this.service.generateSignatureSetupIframeUrl(userId))
+		})
+	}
 }

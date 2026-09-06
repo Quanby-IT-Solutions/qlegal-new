@@ -4,7 +4,7 @@ import type { UserProfile } from "@repo/contracts"
 
 import type { SiteRole } from "@/features/navigation/nav-config"
 
-type ProfileFocus = "attestation" | "kyc" | "notarial" | "tokens"
+type ProfileFocus = "attestation" | "kyc" | "notarial" | "tokens" | "signature"
 
 /** Platform admins manage commission work from `/admin/*` and should stay in that shell for profile/KYC too. */
 export function usesAdminProfileShell(role: UserProfile["role"] | null | undefined): boolean {

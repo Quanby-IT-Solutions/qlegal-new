@@ -38,6 +38,7 @@ import { EnpProfileHero } from "./enp-profile-hero"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { SignatureSetupCard } from "./signature-setup-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -273,7 +274,13 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation") {
+		if (
+			focus !== "kyc" &&
+			focus !== "notarial" &&
+			focus !== "tokens" &&
+			focus !== "attestation" &&
+			focus !== "signature"
+		) {
 			return
 		}
 		const targetId =
@@ -283,7 +290,9 @@ export function ProfilePageContent({
 					? "profile-notarial-credentials"
 					: focus === "attestation"
 						? "profile-attestation-text"
-						: "profile-tokens"
+						: focus === "signature"
+							? "profile-signature-setup"
+							: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -939,6 +948,8 @@ export function ProfilePageContent({
 						) : null}
 					</aside>
 				</div>
+				{/* Full-width: DocOnChain pad needs horizontal room (not the narrow aside). */}
+				<SignatureSetupCard />
 			</div>
 		)
 	}
@@ -949,6 +960,7 @@ export function ProfilePageContent({
 			{profile.role === "client" || isEnpLike ? (
 				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 			) : null}
+			{profile.role === "client" || isEnpLike ? <SignatureSetupCard /> : null}
 			{personalInformationCard}
 		</div>
 	)

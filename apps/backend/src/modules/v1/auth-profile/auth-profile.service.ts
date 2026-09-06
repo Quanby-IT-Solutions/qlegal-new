@@ -990,6 +990,40 @@ export class AuthProfileService {
 		return { acceptedAt: now.toISOString() }
 	}
 
+	/**
+	 * Mint a time-limited DocOnChain iframe URL so the signed-in user can draw/type/upload
+	 * their default signature and initials (profile → signature setup).
+	 */
+	async generateSignatureSetupIframeUrl(
+		userId: string
+	): Promise<V1Outputs["authProfile"]["generateSignatureSetupIframeUrl"]> {
+		const [userRow] = await db
+			.select({ email: users.email, deletedAt: users.deletedAt })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!userRow || userRow.deletedAt) {
+			throw new NotFoundException("User profile not found")
+		}
+		const email = userRow.email?.trim()
+		if (!email) {
+			throw new BadRequestException("Your account email is required to set up a signature")
+		}
+		if (!this.dc.isConfigured()) {
+			throw new BadRequestException(
+				"DocOnChain is not configured. Signature setup is unavailable right now."
+			)
+		}
+		try {
+			const iframeUrl = await this.dc.getSignatureSetupIframeUrl({ email })
+			return { iframeUrl }
+		} catch (err) {
+			const message = err instanceof Error ? err.message : "Failed to generate signature setup URL"
+			this.log.warn(`signature setup iframe failed userId=${userId}: ${message}`)
+			throw new BadRequestException(message)
+		}
+	}
+
 	async updateProfile(userId: string, data: UpdateProfileInput): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")

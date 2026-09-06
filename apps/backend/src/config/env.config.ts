@@ -292,6 +292,17 @@ export const env = createEnv({
 		DOCONCHAIN_APP_URL: z.string().url().optional(),
 		DOCONCHAIN_CLIENT_KEY: z.string().optional(),
 		DOCONCHAIN_CLIENT_SECRET: z.string().optional(),
+		/**
+		 * Master-org API client name for DocOnChain `x-api-client` (signature-setup iframe URL).
+		 * Must match the **same environment** as `DOCONCHAIN_API_URL`
+		 * (staging `stg-api2` → `STG QUANBY`; sandbox `sb-api2` → that org’s sandbox client name).
+		 */
+		DOCONCHAIN_API_CLIENT_NAME: z.string().optional(),
+		/**
+		 * Optional API host override used only for signature-setup iframe URL minting.
+		 * Use when QuickSign stays on sandbox (`sb-api2`) but iframe auth is on staging (`stg-api2`).
+		 */
+		DOCONCHAIN_IFRAME_API_URL: z.string().url().optional(),
 		/** Fallback org email when ENP email is not registered in DC (matches legacy). */
 		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
 		/** Legacy alias for DOCONCHAIN_ORG_EMAIL (many .env files use this name). */
