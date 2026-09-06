@@ -1,12 +1,9 @@
 "use client"
 
-import type { Route } from "next"
 import Image from "next/image"
-import Link from "next/link"
 import { Calendar03Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Carousel,
 	CarouselContent,
@@ -14,25 +11,24 @@ import {
 	CarouselNext,
 	CarouselPrevious,
 } from "@/core/components/ui/carousel"
-import { cn } from "@/core/lib/utils"
 
 const slides = [
+	{
+		src: "/post/enotarization-launch-oct-19-2026.jpg",
+		alt: "Electronic notarization official launch on October 19, 2026",
+	},
 	{ src: "/post/1.jpg", alt: "Supreme Court explanation of an Electronic Notary Public" },
 	{
 		src: "/post/2.jpg",
 		alt: "Required documents for applying to become an Electronic Notary Public",
 	},
 	{ src: "/post/3.jpg", alt: "Five-step Electronic Notary Public commissioning process" },
-	{
-		src: "/post/4.jpg",
-		alt: "Electronic notarial commission applications opening August 10, 2026",
-	},
 ]
 
 const externalLinks = [
-	["ENS microsite", "https://sc.judiciary.gov.ph/enotary-services/"],
+	["ENS microsite", "https://sc.judiciary.gov.ph/enotarization/"],
 	["ENS Helpdesk", "https://tinyurl.com/ENSHelpdeskForm"],
-	["Read the Rules", "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"],
+	["Read the Rules", "https://tinyurl.com/RulesOnElectronicNotarization"],
 ] as const
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
@@ -49,35 +45,20 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						announcement
 					</div>
 					<h2 id="ens-announcement-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
-						SCP is now accepting Electronic Notary Commission Applications
+						Electronic Notarization (eNotarization) is coming soon!
 					</h2>
 					<p className="text-muted-foreground mt-5 text-justify leading-relaxed">
-						Calling all Philippine lawyers! Applications for Electronic Notary Public (ENP)
-						commissions are now open through the Supreme Court’s Electronic Notary Services.
-						Complete the requirements, assessment, and virtual summary hearing to qualify for a
-						two-year Electronic Notary Commission.
+						Starting <strong>October 19, 2026</strong>, eNotarization will officially become
+						operational following, among others, the commissioning of the first batch of qualified
+						Electronic Notaries Public (ENPs), who will perform notarial acts in accordance with the{" "}
+						<em>Rules on Electronic Notarization</em>.
 					</p>
 					<p className="text-muted-foreground mt-3 text-justify leading-relaxed">
-						Ready to go digital? Apply and become an Electronic Notary Public.
+						For more information, you may refer to the Electronic Notary Services (ENS) microsite.
+						For concerns and questions, you may submit them through the ENS Helpdesk Form. You may
+						also access the Rules on Electronic Notarization through the official links below.
 					</p>
-					<div className="mt-7 flex flex-wrap gap-3">
-						<Link
-							href={"/enp-commission-application" as Route}
-							className={cn(buttonVariants({ size: "lg" }), "gap-2")}
-						>
-							Apply as an ENP
-						</Link>
-						<a
-							href="https://www.facebook.com/share/p/1GHaTh6BD8/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className={cn(buttonVariants({ variant: "outline", size: "lg" }), "gap-2")}
-						>
-							Original Facebook post{" "}
-							<HugeiconsIcon icon={ExternalLink} className="size-4" strokeWidth={2} />
-						</a>
-					</div>
-					<div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+					<div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm">
 						{externalLinks.map(([label, href]) => (
 							<a
 								key={href}
@@ -120,7 +101,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						<CarouselNext className="right-1 sm:-right-12" aria-label="Next announcement graphic" />
 					</Carousel>
 					<p className="text-muted-foreground mt-3 text-center text-xs">
-						Use the arrows or swipe to view all four official graphics.
+						Use the arrows or swipe to view all official ENS graphics.
 					</p>
 				</div>
 			</div>

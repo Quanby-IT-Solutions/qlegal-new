@@ -6,7 +6,6 @@ import Link from "next/link"
 import { FacebookIcon, LinkedinIcon, Location01Icon, YoutubeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Logo } from "@/core/components/logo"
 import {
 	Dialog,
 	DialogContent,
@@ -16,6 +15,8 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { env } from "@/env"
 
 const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
@@ -42,7 +43,7 @@ const footerGroups = [
 		label: "Platform",
 		items: [
 			{ title: "How it works", href: "/#how-it-works" },
-			{ title: "Features", href: "/#solutions" },
+			{ title: "Solutions", href: "/#solutions" },
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
 		],
@@ -50,10 +51,9 @@ const footerGroups = [
 	{
 		label: "Get started",
 		items: [
-			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
-			{ title: "Talk to Sales", href: "/talk-to-sales" },
+			{ title: "Contact sales", href: "/talk-to-sales" },
 			{ title: "Order form", href: "/order-form" },
 		],
 	},
@@ -93,7 +93,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-albay",
-		name: "Legazpi City",
+		name: "Legazpi, Albay",
 		address: "4F DOSC Bldg. Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
 		phone: "+63 52 201 1127",
 		href: "tel:+63522011127",
@@ -102,7 +102,7 @@ const offices = [
 	},
 	{
 		id: "legazpi-cabangan",
-		name: "Legazpi City",
+		name: "Legazpi, Cabangan",
 		address: "3rd Floor Jonil's Bldg., Cabangan East, Legazpi City",
 		phone: "+63 981 101 3843",
 		href: "tel:+639811013843",
@@ -120,7 +120,8 @@ function googleMapsEmbedHref(coordinates: { latitude: number; longitude: number 
 }
 
 const contactLinks = [
-	{ label: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
+	{ label: "inquiries@notario.ph", href: "mailto:inquiries@notario.ph" },
+	{ label: "qlegal@quanbyit.com", href: "mailto:qlegal@quanbyit.com" },
 	{ label: "https://quanbyit.com", href: "https://quanbyit.com" },
 ]
 
@@ -136,7 +137,7 @@ const socialLinks = [
 		icon: FacebookIcon,
 	},
 	{
-		label: "Facebook - Quanby Legal",
+		label: "Facebook - NotarioPH",
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 		icon: FacebookIcon,
 	},
@@ -151,7 +152,7 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": "Quanby Solutions Inc.",
-	"alternateName": "Quanby Legal",
+	"alternateName": "NotarioPH",
 	"email": "inquiries@quanbyit.com",
 	"url": "https://quanbyit.com",
 	"sameAs": socialLinks.map(link => link.href),
@@ -238,10 +239,12 @@ export function Footer() {
 			<div className="mx-auto max-w-7xl space-y-10">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
-						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
-						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines, with verified identity, secured
-							documents, and Supreme Court–aligned workflows.
+						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
+						<PoweredByQuanby className="pt-1" />
+						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
+							NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone
+							who needs a document notarized, online or in person. Supreme Court–accredited, secure,
+							and available anywhere in the Philippines..
 						</p>
 					</div>
 
@@ -332,7 +335,7 @@ export function Footer() {
 									href={googleMapsHref(office.coordinates)}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 flex rounded-sm text-justify text-xs leading-relaxed transition-colors focus-visible:ring-2 focus-visible:outline-none"
+									className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 flex rounded-sm text-xs leading-relaxed transition-colors focus-visible:ring-2 focus-visible:outline-none"
 								>
 									<HugeiconsIcon
 										icon={Location01Icon}
@@ -372,7 +375,7 @@ export function Footer() {
 							<p className="text-foreground text-sm font-medium">
 								Registered with the National Privacy Commission
 							</p>
-							<p className="text-muted-foreground text-justify text-xs leading-relaxed">
+							<p className="text-muted-foreground text-xs leading-relaxed">
 								DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through
 								January 14, 2027.
 							</p>
@@ -400,7 +403,7 @@ export function Footer() {
 							)}
 						</div>
 						<p className="text-muted-foreground text-xs">
-							&copy; {COPYRIGHT_YEAR} Quanby Legal. All rights reserved.
+							&copy; {COPYRIGHT_YEAR} NotarioPH. All rights reserved.
 						</p>
 					</div>
 				</div>

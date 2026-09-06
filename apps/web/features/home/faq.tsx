@@ -12,92 +12,147 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
-import { faqSections } from "@/features/home/lib/faq-accordion-content"
+import { cn } from "@/core/lib/utils"
+import {
+	faqBlocksToPlainText,
+	faqCategories,
+	faqs,
+	type FaqBlock,
+	type FaqCategory,
+	type FaqEntry,
+} from "@/features/home/lib/faq-content"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+
+const faqsWithPlainText: Array<FaqEntry & { answer: string }> = faqs.map(faq => ({
+	...faq,
+	answer: faqBlocksToPlainText(faq.blocks),
+}))
 
 const faqJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "FAQPage",
-	"mainEntity": faqSections.flatMap(section =>
-		section.items.map(faq => ({
-			"@type": "Question",
-			"name": faq.question,
-			"acceptedAnswer": { "@type": "Answer", "text": faq.answer },
-		}))
-	),
+	"mainEntity": faqsWithPlainText.map(faq => ({
+		"@type": "Question",
+		"name": faq.question,
+		"acceptedAnswer": {
+			"@type": "Answer",
+			"text": faq.answer,
+		},
+	})),
 }
 
-const emphasizedFaqText = "“Apply as an ENP”"
-const onboardingRequirements =
-	"QLegal’s ENP onboarding, KYC, certification, and facility requirements"
-const commissionedInstructionsPrefix = "Once commissioned, complete "
-const commissionedInstructionsMiddle =
-	" to activate your ENP account and start providing electronic notarization services through QLegal. Click "
-const commissionedInstructionsSuffix = " for complete instruction."
-
-function FaqAnswer({ answer }: { answer: string }) {
-	return answer.split("\n\n").map(paragraph => {
-		if (paragraph.startsWith(commissionedInstructionsPrefix)) {
-			return (
-				<p key={paragraph}>
-					{commissionedInstructionsPrefix}
-					<strong className="text-foreground font-bold">{onboardingRequirements}</strong>
-					{commissionedInstructionsMiddle}
-					<Link
-						href={"/enp-commission-application" as Route}
-						className="text-primary font-medium underline underline-offset-2"
-					>
-						Apply as an ENP
-					</Link>
-					{commissionedInstructionsSuffix}
-				</p>
-			)
-		}
-
-		const [beforeEmphasis, afterEmphasis] = paragraph.split(emphasizedFaqText)
-
-		return (
-			<p key={paragraph}>
-				{beforeEmphasis}
-				{afterEmphasis === undefined ? null : (
-					<>
-						<strong className="text-foreground font-bold">{emphasizedFaqText}</strong>
-						{afterEmphasis}
-					</>
-				)}
-			</p>
-		)
-	})
+function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
+	return (
+		<div className="space-y-3">
+			{blocks.map((block, index) => {
+				const key = `${block.type}-${index}`
+				switch (block.type) {
+					case "h":
+						return (
+							<p
+								key={key}
+								className="text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0"
+							>
+								{block.text}
+							</p>
+						)
+					case "p":
+						return (
+							<p key={key} className="text-justify">
+								{block.text}
+							</p>
+						)
+					case "note":
+						return (
+							<p
+								key={key}
+								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-sm leading-relaxed"
+							>
+								{block.text}
+							</p>
+						)
+					case "ul":
+						return (
+							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						)
+					case "ol":
+						return (
+							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ol>
+						)
+					case "table":
+						return (
+							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
+								<table className="w-full min-w-[20rem] text-left text-sm">
+									<thead className="bg-muted/50">
+										<tr>
+											{block.headers.map(header => (
+												<th
+													key={header}
+													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
+												>
+													{header}
+												</th>
+											))}
+										</tr>
+									</thead>
+									<tbody>
+										{block.rows.map(row => (
+											<tr key={row.join("|")} className="border-border/50 border-b last:border-0">
+												{row.map((cell, cellIndex) => (
+													<td
+														key={`${row[0]}-${cellIndex}`}
+														className="text-muted-foreground px-3 py-2 align-top"
+													>
+														{cell}
+													</td>
+												))}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						)
+				}
+			})}
+		</div>
+	)
 }
 
 export function FAQ() {
+	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
 	const [query, setQuery] = React.useState("")
-	const [openSection, setOpenSection] = React.useState<string | null>(null)
+
 	const normalizedQuery = query.trim().toLowerCase()
 	const isSearching = normalizedQuery.length > 0
 
-	const visibleSections = React.useMemo(() => {
-		if (!isSearching) return faqSections
-
-		return faqSections
-			.map(section => ({
-				...section,
-				items: section.items.filter(
-					faq =>
-						faq.question.toLowerCase().includes(normalizedQuery) ||
-						faq.answer.toLowerCase().includes(normalizedQuery) ||
-						section.title.toLowerCase().includes(normalizedQuery)
-				),
-			}))
-			.filter(section => section.items.length > 0)
+	const matchedFaqs = React.useMemo(() => {
+		if (!isSearching) return faqsWithPlainText
+		return faqsWithPlainText.filter(
+			faq =>
+				faq.question.toLowerCase().includes(normalizedQuery) ||
+				faq.answer.toLowerCase().includes(normalizedQuery) ||
+				faq.category.toLowerCase().includes(normalizedQuery)
+		)
 	}, [isSearching, normalizedQuery])
 
-	const resultCount = visibleSections.reduce((count, section) => count + section.items.length, 0)
-	const openSections = isSearching
-		? visibleSections.map(section => section.title)
-		: openSection
-			? [openSection]
-			: []
+	const visibleFaqs = React.useMemo(() => {
+		if (isSearching) return matchedFaqs
+		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
+	}, [activeCategory, isSearching, matchedFaqs])
+
+	const firstQuestion = visibleFaqs[0]?.question ?? ""
+	const visibleQuestions = React.useMemo(
+		() => new Set(visibleFaqs.map(faq => faq.question)),
+		[visibleFaqs]
+	)
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
@@ -108,7 +163,7 @@ export function FAQ() {
 
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 
-			<div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -116,9 +171,14 @@ export function FAQ() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-8 max-w-2xl text-center"
 				>
-					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						Frequently Asked Questions
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
+					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+						Applicant-ENP enrollment questions
 					</h2>
+					<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
+						Enrollment, fees, account features, commissioning, and NotarioPH policies for lawyers
+						applying as Electronic Notaries Public.
+					</p>
 				</MotionEffect>
 
 				<MotionEffect
@@ -146,56 +206,77 @@ export function FAQ() {
 					</label>
 				</MotionEffect>
 
-				{isSearching ? (
+				{!isSearching ? (
+					<div
+						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						role="tablist"
+						aria-label="FAQ categories"
+					>
+						{faqCategories.map(category => {
+							const isActive = activeCategory === category
+							return (
+								<button
+									key={category}
+									type="button"
+									role="tab"
+									aria-selected={isActive}
+									aria-controls="faq-panel"
+									onClick={() => setActiveCategory(category)}
+									className={cn(
+										"shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium tracking-tight transition-colors",
+										isActive
+											? "border-primary text-foreground"
+											: "text-muted-foreground hover:text-foreground border-transparent"
+									)}
+								>
+									{category}
+								</button>
+							)
+						})}
+					</div>
+				) : (
 					<p className="text-muted-foreground mt-8 text-center text-sm">
-						{resultCount === 0
+						{matchedFaqs.length === 0
 							? "No matching questions."
-							: `${resultCount} ${resultCount === 1 ? "result" : "results"}`}
+							: `${matchedFaqs.length} ${matchedFaqs.length === 1 ? "result" : "results"}`}
 					</p>
-				) : null}
+				)}
 
 				<div
 					id="faq-panel"
-					role="region"
-					aria-label={isSearching ? "Search results" : "FAQ questions"}
-					className="mt-8"
+					role="tabpanel"
+					aria-label={isSearching ? "Search results" : `${activeCategory} questions`}
+					className="mt-2"
 				>
-					{visibleSections.length === 0 ? (
-						<p className="text-muted-foreground py-8 text-center text-sm">
-							No questions available.
-						</p>
-					) : (
-						<Accordion
-							value={openSections}
-							multiple={isSearching}
-							onValueChange={values => {
-								if (!isSearching) setOpenSection((values.at(-1) as string | undefined) ?? null)
-							}}
-							className="divide-border/60 divide-y"
-						>
-							{visibleSections.map(section => (
-								<AccordionItem key={section.title} value={section.title} className="w-full">
-									<AccordionTrigger className="text-primary py-5 text-xl font-bold tracking-tight hover:no-underline sm:text-2xl">
-										{section.title}
+					<Accordion
+						key={isSearching ? `search:${normalizedQuery}` : activeCategory}
+						defaultValue={firstQuestion ? [firstQuestion] : []}
+						hiddenUntilFound
+						className="divide-border/60 divide-y"
+					>
+						{faqsWithPlainText.map(faq => {
+							const isVisible = visibleQuestions.has(faq.question)
+							return (
+								<AccordionItem
+									key={faq.question}
+									value={faq.question}
+									className={cn("border-0", !isVisible && "hidden")}
+								>
+									<AccordionTrigger className="hover:text-primary gap-4 py-5 text-left text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
+										{faq.question}
 									</AccordionTrigger>
-									<AccordionContent className="pb-4">
-										<Accordion className="divide-border/60 divide-y">
-											{section.items.map(faq => (
-												<AccordionItem key={faq.question} value={faq.question}>
-													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
-														{faq.question}
-													</AccordionTrigger>
-													<AccordionContent className="text-muted-foreground space-y-4 pb-5 text-justify leading-relaxed">
-														<FaqAnswer answer={faq.answer} />
-													</AccordionContent>
-												</AccordionItem>
-											))}
-										</Accordion>
+									<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed sm:pr-10">
+										{isSearching ? (
+											<p className="text-primary/80 mb-2 text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
+												{faq.category}
+											</p>
+										) : null}
+										<FaqBlocks blocks={faq.blocks} />
 									</AccordionContent>
 								</AccordionItem>
-							))}
-						</Accordion>
-					)}
+							)
+						})}
+					</Accordion>
 				</div>
 
 				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
@@ -204,7 +285,7 @@ export function FAQ() {
 							<p className="text-foreground text-sm font-semibold tracking-tight">
 								Still have questions?
 							</p>
-							<p className="text-muted-foreground mt-1 text-justify text-sm leading-relaxed">
+							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
 								Request the enrollment agreement, fee schedule, or talk with our team.
 							</p>
 						</div>
@@ -224,7 +305,7 @@ export function FAQ() {
 							</Link>
 						</div>
 					</div>
-					<p className="text-muted-foreground text-justify text-xs leading-relaxed">
+					<p className="text-muted-foreground text-xs leading-relaxed">
 						Source:{" "}
 						<a
 							href="https://sc.judiciary.gov.ph/enotary-services/faqs/"
@@ -232,7 +313,7 @@ export function FAQ() {
 							rel="noopener noreferrer"
 							className="text-primary underline underline-offset-2"
 						>
-							Supreme Court PH: eNotary FAQs
+							Supreme Court PH — eNotary FAQs
 						</a>{" "}
 						·{" "}
 						<a

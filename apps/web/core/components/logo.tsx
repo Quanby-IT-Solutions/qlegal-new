@@ -39,7 +39,7 @@ function isAuthenticatedLogoSrc(src: string | null | undefined): src is string {
 export const LogoIcon = React.memo(
 	({ size = "default", className, src, alt = LANDING_BRAND.name, ...props }: LogoIconProps) => {
 		const width = sizeMap[size]
-		const imageSrc = src?.trim() || "/LOGO.png"
+		const imageSrc = src?.trim() || "/notarioph-icon.png?v=primary-21"
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
 				{isAuthenticatedLogoSrc(src) ? (
