@@ -116,7 +116,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("approves a remote quote and keeps future schedules closed for start", async () => {
+	it("approves a remote quote and opens Start after payment (instant booking)", async () => {
 		const locked = new Date("2030-03-15T14:00:00.000Z")
 		const now = new Date("2030-03-01T12:00:00.000Z")
 		jest.useFakeTimers()
@@ -134,7 +134,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
 				scheduledAt: locked,
-				canStart: false,
+				canStart: true,
 			})
 		)
 		expect(reviewUpdate.set).toHaveBeenCalledWith(
@@ -153,8 +153,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		jest.useRealTimers()
 	})
 
-	it("prefers signer slot schedule over a missing quoteScheduledAt", async () => {
-		const slotAt = new Date("2030-09-10T02:00:00.000Z")
+	it("falls back to now when quoteScheduledAt is missing", async () => {
 		const now = new Date("2030-09-01T02:00:00.000Z")
 		jest.useFakeTimers()
 		jest.setSystemTime(now)
@@ -163,8 +162,8 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 			createReview({
 				quoteScheduledAt: null,
 				sessionSignerSlots: [
-					{ role: "enp", scheduledAt: slotAt.toISOString() },
-					{ role: "principal", scheduledAt: slotAt.toISOString() },
+					{ role: "enp", scheduledAt: "2030-09-10T02:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2030-09-10T02:00:00.000Z" },
 				],
 			}),
 		])
@@ -176,8 +175,8 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
-				scheduledAt: slotAt,
-				canStart: false,
+				scheduledAt: now,
+				canStart: true,
 			})
 		)
 		jest.useRealTimers()
