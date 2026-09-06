@@ -1,13 +1,15 @@
 import {
-	areNonEnpSignerSchedulesShared,
+	areSignerSchedulesShared,
 	nonEnpSessionSignerSlots,
+	sessionUsesVideoMeeting,
 	type Appointment,
 	type DocumentReviewRequest,
 	type SessionSignerRole,
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
-import { canEnpStartVideoMeeting } from "@/features/appointments/lib/meeting-access"
+/** Matches backend `APPOINTMENT_SESSION_LEAD_MINUTES` default. */
+const MEETING_START_LEAD_MINUTES = 15
 
 export function roleLabelForSignerSchedule(role: SessionSignerRole): string {
 	if (role === "enp") return "ENP"
@@ -36,9 +38,10 @@ export function resolveReviewSessionSignerSlots(args: {
 	return []
 }
 
+/** Shared when all non-ENP signer schedules match (ENP time is ignored for split). */
 export function isSharedRenSignerSchedule(slots: SessionSignerSlot[]): boolean {
 	if (slots.length === 0) return true
-	return areNonEnpSignerSchedulesShared(slots)
+	return areSignerSchedulesShared(nonEnpSessionSignerSlots(slots))
 }
 
 export function splitRenSignerMeetings(args: {
@@ -78,16 +81,14 @@ export function canStartRenMeetingFromSchedule(args: {
 	now?: Date
 }): boolean {
 	if (!args.scheduledAt.trim()) return false
-	return canEnpStartVideoMeeting(
-		{
-			status: "confirmed",
-			sessionMode: args.sessionMode,
-			scheduledAt: args.scheduledAt,
-			durationMinutes: args.durationMinutes,
-			canStart: args.canStart ?? true,
-		},
-		args.now
-	)
+	if (!sessionUsesVideoMeeting(args.sessionMode)) return false
+	if (args.canStart === false) return false
+	const scheduledMs = Date.parse(args.scheduledAt)
+	if (!Number.isFinite(scheduledMs)) return false
+	const nowMs = (args.now ?? new Date()).getTime()
+	const startMs = scheduledMs - MEETING_START_LEAD_MINUTES * 60_000
+	const endMs = scheduledMs + Math.max(0, args.durationMinutes) * 60_000
+	return nowMs >= startMs && nowMs < endMs
 }
 
 export function startRenSignerMeetingLabel(label: string): string {

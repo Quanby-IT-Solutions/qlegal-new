@@ -90,14 +90,6 @@ export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSig
 	return slots.filter(slot => slot.role !== "enp")
 }
 
-/**
- * True when all non-ENP signer schedules share the same minute.
- * REN split meetings ignore the ENP slot time (ENP joins each child meeting).
- */
-export function areNonEnpSignerSchedulesShared(slots: SessionSignerSlot[]): boolean {
-	return areSignerSchedulesShared(nonEnpSessionSignerSlots(slots))
-}
-
 export function sessionSignerSlotsFromRoles(
 	roles: SessionSignerRole[],
 	scheduledAt: string

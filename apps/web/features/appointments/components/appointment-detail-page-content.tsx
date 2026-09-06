@@ -28,7 +28,7 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby, canEnpStartVideoMeeting } from "../lib/meeting-access"
+import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -196,18 +196,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
+	const startWindowOpen = appointment.canStart === true
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
-		canEnpStartVideoMeeting(appointment)
+		startWindowOpen
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
-		!canEnpStartVideoMeeting(appointment)
+		!startWindowOpen
 	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
 	const showWaitingForEnp =
 		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified

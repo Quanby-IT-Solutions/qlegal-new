@@ -5,7 +5,6 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	areSignerSchedulesShared,
-	areNonEnpSignerSchedulesShared,
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
@@ -39,23 +38,6 @@ describe("session signer slots", () => {
 			areSignerSchedulesShared([
 				{ role: "enp", scheduledAt: shared },
 				{ role: "principal", scheduledAt: later },
-			])
-		).toBe(false)
-	})
-
-	it("ignores ENP time when comparing non-ENP schedules for REN split", () => {
-		expect(
-			areNonEnpSignerSchedulesShared([
-				{ role: "enp", scheduledAt: later },
-				{ role: "principal", scheduledAt: shared },
-				{ role: "witness", scheduledAt: shared },
-			])
-		).toBe(true)
-		expect(
-			areNonEnpSignerSchedulesShared([
-				{ role: "enp", scheduledAt: shared },
-				{ role: "principal", scheduledAt: shared },
-				{ role: "witness", scheduledAt: later },
 			])
 		).toBe(false)
 	})

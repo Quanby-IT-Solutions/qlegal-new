@@ -302,7 +302,6 @@ export {
 	resizeSessionSignerSlots,
 	rolesFromSessionSignerSlots,
 	areSignerSchedulesShared,
-	areNonEnpSignerSchedulesShared,
 	earliestSessionSignerScheduledAt,
 	normalizeSignerScheduleMinuteKey,
 	sessionSignerSlotsFromRoles,
