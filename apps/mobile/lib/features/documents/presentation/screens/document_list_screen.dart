@@ -52,6 +52,13 @@ class DocumentListScreen extends StatefulWidget {
 class _DocumentListScreenState extends State<DocumentListScreen> {
   final TextEditingController _search = TextEditingController();
 
+  /// The status the list is narrowed to, or null for all of them.
+  ///
+  /// Held here rather than pushed up: it is a way of looking at the list, not a fact about
+  /// it, and a refresh that reset the user's filter would be a refresh that moved their
+  /// documents while they were reading.
+  PlainStatus? _filter;
+
   @override
   void initState() {
     super.initState();
@@ -69,7 +76,18 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String query = _search.text.trim();
-    final DocumentList shown = widget.list.search(query);
+    final DocumentList searched = widget.list.search(query);
+
+    // **Counted before the status filter, never after.** Counting the filtered list would
+    // leave every chip but the selected one reading zero, which is the one number on the
+    // row that cannot be useful.
+    final Map<PlainStatus, int> counts = searched.countsByStatus;
+
+    // A filter whose pile has emptied — the last cancelled document was refiled, or the
+    // search excluded it — falls back to all rather than showing a screen with nothing on
+    // it and a chip insisting something is selected.
+    final PlainStatus? filter = counts.containsKey(_filter) ? _filter : null;
+    final DocumentList shown = searched.whereStatus(filter);
 
     return QAnalyticsStep(
       flow: 'documents',
@@ -118,6 +136,25 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       keyboardType: TextInputType.text,
                       autocorrect: false,
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+
+                  // **The status filter, above the rows it narrows** (`WN-227`). The list
+                  // was one scroll through everything, so "which of mine is waiting on a
+                  // quote?" was answered by reading every row. Only statuses the user
+                  // actually has get a chip, and each carries its count, so the row doubles
+                  // as the summary the screen never had.
+                  //
+                  // Drawn only when there is more than one pile: a single chip beside
+                  // "All" is two controls that do the same thing.
+                  if (counts.length > 1) ...<Widget>[
+                    _StatusFilterRow(
+                      counts: counts,
+                      selected: filter,
+                      total: searched.documents.length,
+                      onSelect: (PlainStatus? status) =>
+                          setState(() => _filter = status),
+                    ),
                     const SizedBox(height: AppSpacing.md),
                   ],
 
@@ -137,6 +174,16 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         style: theme.textTheme.bodyMedium,
                       ),
                     )
+                  else if (filter != null)
+                    // **No section headings under a filter.** The chip already names the
+                    // one status on screen, and "In Progress" over a list of cancelled
+                    // documents — which is where `isFinished` would put them — would
+                    // contradict it.
+                    _Section(
+                      documents: shown.documents,
+                      onOpen: widget.onOpen,
+                      onGetHelp: widget.onGetHelp,
+                    )
                   else ...<Widget>[
                     if (shown.inProgress.isNotEmpty)
                       _Section(
@@ -154,6 +201,172 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       ),
                   ],
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The status filter — one chip per pile the user actually has (`WN-227`).
+///
+/// **Chips rather than a dropdown or tabs.** A dropdown hides the counts behind a tap, and
+/// the counts are half the point: the row answers "what is waiting on me?" without
+/// selecting anything. Tabs would fix the set at build time, but which statuses a person
+/// has varies — most have three, and a fixed row of ten would be mostly empty categories.
+///
+/// **The labels are the row labels.** Every chip reuses `PlainStatus.labelOf`, the same
+/// approved string the document rows carry, so the filter and the thing it filters cannot
+/// drift into two vocabularies for one state.
+class _StatusFilterRow extends StatelessWidget {
+  const _StatusFilterRow({
+    required this.counts,
+    required this.selected,
+    required this.total,
+    required this.onSelect,
+  });
+
+  final Map<PlainStatus, int> counts;
+  final PlainStatus? selected;
+  final int total;
+  final void Function(PlainStatus?) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    return Semantics(
+      // Says what changed, for a user who cannot see the list shorten under them.
+      liveRegion: true,
+      label: selected == null
+          ? null
+          : l10n.docListFilterSelected(
+              selected!.labelOf(l10n),
+              l10n.docListFilterCount(counts[selected] ?? 0),
+            ),
+      // **Wrapped, not a horizontal strip.** A scrolling row puts the later piles —
+      // "Notarized", "Cancelled" — off the right edge, which is the same "it is all
+      // hidden below/beside the fold" the filter exists to fix, and it hides them behind
+      // a swipe (SF-14). Wrapping costs a second line and shows every pile at once, which
+      // is what makes the row readable as a summary.
+      // **Every chip capped at the line width** (DES-20, SF-03). `Wrap` hands its children
+      // unbounded width, so a chip wider than the screen does not wrap — it overflows its
+      // line and the label is cut off mid-word. At 200% text scale "Waiting for notary 1"
+      // lost its last word and its count, which on a filter row means losing the number
+      // that is half the reason the row exists. Capped, the label wraps inside the chip
+      // and the chip grows taller instead.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) => Wrap(
+          spacing: AppSpacing.xs, // SF-11's minimum between adjacent controls.
+          runSpacing: AppSpacing.xs,
+          children: <Widget>[
+            _FilterChip(
+              label: l10n.docListFilterAll,
+              count: total,
+              isSelected: selected == null,
+              maxWidth: constraints.maxWidth,
+              onSelected: () => onSelect(null),
+            ),
+            for (final MapEntry<PlainStatus, int> entry in counts.entries)
+              _FilterChip(
+                label: entry.key.labelOf(l10n),
+                count: entry.value,
+                isSelected: selected == entry.key,
+                maxWidth: constraints.maxWidth,
+                onSelected: () => onSelect(entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.count,
+    required this.isSelected,
+    required this.maxWidth,
+    required this.onSelected,
+  });
+
+  final String label;
+  final int count;
+  final bool isSelected;
+
+  /// The widest this chip may be — the row's own width. See [_StatusFilterRow].
+  final double maxWidth;
+
+  /// Width the chip spends on its tick, its gaps and its padding, before any label.
+  static const double _chipFurniture = 88;
+
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+
+    final ThemeData theme = Theme.of(context);
+
+    return QTapTarget(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: FilterChip(
+          selected: isSelected,
+          onSelected: (bool _) => onSelected(),
+          // **Never re-selectable into nothing.** `FilterChip` reports the new value, and
+          // honouring a `false` would let a tap on the selected chip clear the filter — a
+          // second, undiscoverable way to do what the "All" chip does visibly.
+
+          // **The tick is the point, not decoration** (SF-07). Selection carried by fill
+          // colour alone is exactly what the criterion forbids, and the first render proved
+          // why: the selected chip lost its outline to the page background and read as a
+          // heading rather than the control it is.
+          showCheckmark: true,
+          checkmarkColor: theme.colorScheme.onPrimaryContainer,
+          selectedColor: theme.colorScheme.primaryContainer,
+          side: BorderSide(
+            color: isSelected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outlineVariant,
+          ),
+          labelStyle: theme.textTheme.labelLarge?.copyWith(
+            color: isSelected
+                ? theme.colorScheme.onPrimaryContainer
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+          // "Cancelled, 3 documents" rather than "Cancelled 3": the number is a count, and a
+          // screen reader reading the digit alone gives it no noun. The eye gets the short
+          // form, the ear gets the sentence.
+          label: Semantics(
+            label: '$label, ${l10n.docListFilterCount(count)}',
+            excludeSemantics: true,
+            // **The label, not the chip, is what has to be told how wide it may be.**
+            // Capping the chip alone left the text laying itself out unbounded and being
+            // clipped inside it — at 200% "Waiting for notary  1" lost its last word and
+            // its count, which on a filter row is half of what the chip is for. The
+            // reserve is the chip's own furniture: tick, gap and padding.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (maxWidth - _chipFurniture).clamp(
+                  AppSizing.minTouchTarget,
+                  double.infinity,
+                ),
+              ),
+              // `Chip` puts a `softWrap: false` default style over its label, which is
+              // what turned a too-long label into a fade instead of a second line. The
+              // `Text`'s own values win over the inherited ones.
+              child: Text(
+                '$label  $count',
+                softWrap: true,
+                // `maxLines` is inherited too, and `Chip`'s default is 1 — so wrapping
+                // alone still truncated, one line lower down. Three is enough for the
+                // longest status at 200%; the chip grows to fit rather than cutting.
+                maxLines: 3,
+                overflow: TextOverflow.visible,
               ),
             ),
           ),
@@ -209,13 +422,14 @@ class _StaleNotice extends StatelessWidget {
 
 class _Section extends StatelessWidget {
   const _Section({
-    required this.title,
     required this.documents,
     required this.onOpen,
     required this.onGetHelp,
+    this.title,
   });
 
-  final String title;
+  /// Null under a status filter, where the chip is the heading.
+  final String? title;
   final List<DocumentSummary> documents;
   final void Function(DocumentSummary) onOpen;
   final void Function(DocumentSummary) onGetHelp;
@@ -226,11 +440,13 @@ class _Section extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Semantics(
-          header: true,
-          child: Text(title, style: theme.textTheme.titleMedium),
-        ),
-        const SizedBox(height: AppSpacing.xs),
+        if (title != null) ...<Widget>[
+          Semantics(
+            header: true,
+            child: Text(title!, style: theme.textTheme.titleMedium),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
         for (final DocumentSummary document in documents)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),

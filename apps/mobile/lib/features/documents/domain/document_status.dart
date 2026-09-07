@@ -194,6 +194,15 @@ enum PlainStatus {
   bool get offersSupport =>
       this == PlainStatus.needsAnotherCopy || this == PlainStatus.unknown;
 
+  /// The status a filter stands for, with [unknown] folded into [beingChecked].
+  ///
+  /// **Because they already share one label.** `labelOf` renders both as "Being checked",
+  /// so a filter row built straight off the enum would draw two chips with identical
+  /// words and split one pile of documents between them — a bug the user can see and
+  /// cannot explain.
+  PlainStatus get filterGroup =>
+      this == PlainStatus.unknown ? PlainStatus.beingChecked : this;
+
   /// Whether this counts as finished, for the list's two sections.
   bool get isFinished =>
       this == PlainStatus.notarized ||

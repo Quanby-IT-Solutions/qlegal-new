@@ -124,6 +124,41 @@ class DocumentList {
 
   bool get isEmpty => documents.isEmpty;
 
+  /// How many documents sit under each status, in the enum's own lifecycle order.
+  ///
+  /// **Only statuses that are actually present.** A filter row is built from this, and a
+  /// chip for a pile the user does not have is a control whose only outcome is an empty
+  /// screen. Order comes from [PlainStatus]'s declaration, which already runs from
+  /// "being checked" through to "cancelled" — the order a document travels in.
+  Map<PlainStatus, int> get countsByStatus {
+    final Map<PlainStatus, int> counts = <PlainStatus, int>{};
+    for (final PlainStatus status in PlainStatus.values) {
+      final PlainStatus group = status.filterGroup;
+      if (group != status) continue;
+      final int count = documents
+          .where((DocumentSummary d) => d.status.filterGroup == group)
+          .length;
+      if (count > 0) counts[group] = count;
+    }
+    return counts;
+  }
+
+  /// The documents under one status, or all of them when [group] is null.
+  ///
+  /// Folded through [PlainStatus.filterGroup], so selecting "Being checked" also returns
+  /// the documents whose server state this build does not recognise — which is what the
+  /// row they are reading already says they are.
+  DocumentList whereStatus(PlainStatus? group) {
+    if (group == null) return this;
+    return DocumentList(
+      documents: documents
+          .where((DocumentSummary d) => d.status.filterGroup == group.filterGroup)
+          .toList(),
+      retrievedAt: retrievedAt,
+      isStale: isStale,
+    );
+  }
+
   /// Filters by title or reference.
   ///
   /// **Reference as well as title**, because the number is what a user reads off an email

@@ -9934,3 +9934,81 @@ evidence anywhere.
 
 **Owner action:** reproduce once with the log on, and the next line of this note writes
 itself.
+
+## WN-227 — "My Documents" was one scroll, and the answer was always further down
+
+**Recorded:** 2026-09-07 · **Ticket:** DOC-2 (document list) · **Status: built**
+
+Reported from a device: the list is "like scrollable" — every document in two long
+sections, so "which of mine needs a quote?" was answered by reading to the bottom. The
+screen had a search field, which only helps a user who already knows the document's name;
+the question people actually arrive with is about a *state*.
+
+**Filter chips, one per pile the user actually has.** Built from `DocumentList
+.countsByStatus`, labelled with `PlainStatus.labelOf` — the very string the rows below
+carry, so the filter and the thing it filters cannot drift into two vocabularies for one
+state — and each carrying its count, which makes the row a summary before anything is
+tapped. `unknown` folds into `beingChecked` because they already share a label, and two
+chips reading "Being checked" is a bug the user can see and cannot explain.
+
+**Counted before the filter, never after**, or every chip but the selected one reads zero.
+**Only when there is more than one pile**, or the row is two controls doing one job. And a
+filter whose pile empties under a search falls back to all, rather than leaving an empty
+screen beneath a chip insisting something is selected.
+
+**Three defects the evidence renders caught, in order.** The first render showed the
+selected chip losing its outline to the page background, reading as a heading rather than
+a control — and selection carried by fill alone is what SF-07 forbids, so the tick is now
+shown. The second showed "Waiting for notary  1" clipped at 200%: `Wrap` hands its children
+unbounded width, so a chip wider than the line overflows instead of wrapping. Capping the
+chip was not enough — the label inside still laid out unbounded — and capping the label was
+not enough either, because `Chip` puts `softWrap: false, maxLines: 1` over it by default.
+All three are overridden now, and the chip grows to two lines instead of cutting.
+
+**A horizontal scrolling strip was tried first and rejected.** It put "Notarized" and
+"Cancelled" off the right edge — the same "it is all hidden past the fold" the filter
+exists to fix, behind a swipe SF-14 discourages. Wrapping costs a line and shows every pile
+at once.
+
+**Owner action:** none. Two catalogue entries added (`docListFilterAll`,
+`docListFilterCount`) plus `docListFilterSelected` for the live region; the status labels
+themselves are the ones the Copy Deck already approved.
+
+## WN-228 — The book button was right, and said nothing about why
+
+**Recorded:** 2026-09-07 · **Ticket:** VID-2 (session signing) · **Status: built**
+
+Reported twice from a device: after finishing *Sign now*, the action already reads *Sign the
+notarial book*. The database settles it. From appointment `a882b2be` on 6 Sep:
+
+| Time | Event |
+|---|---|
+| 16:49:12 | the principal's document signature recorded |
+| 16:49:14 | ENB phase auto-started |
+| 16:49:23 | the principal's book entry created |
+| 16:51:34 | the **notary** signs the document, two minutes later |
+
+So the entry opens on the signer's own signature and does not wait for the notary, and the
+button was reporting that correctly — `enb.hasWork` is its only input, and the server's
+`hasUserCompletedAllDocumentSignatures` gate is what held it back until the signature landed.
+
+**The order is kept, deliberately.** Waiting for the notary would mean a client whose notary
+seals late is left holding an unsigned book entry after they have closed the app, and the act
+never completes. Finishing your own part in one sitting is the better failure mode.
+
+**What was actually wrong was the silence.** `_signingStatusLine` returned null for this
+stage, so the action changed from "Sign now" to "Sign the notarial book" with nothing on
+screen explaining that notarisation takes two signatures — and it read as the app asking for
+the same signature twice. It now says so, and says when one signature covers several entries.
+
+**And one real early-fire, narrower than the report.**
+`hasUserCompletedAllDocumentSignatures` answered from the signature rows that exist, and rows
+exist only once a document's envelope has been sent. In a session whose documents are plotted
+one at a time, finishing the first opened the book entry while the second had not been sent —
+a book entry against half an act. It now also requires every notarizable document to have
+been requested at all.
+
+**Owner action:** the sequencing is a product decision and is recorded here rather than
+assumed. If a principal should not sign the book until the notary has signed the document,
+the change is one line in `buildStatus` — `isAllDocumentSigningComplete` in place of
+`hasUserCompletedAllDocumentSignatures` — and both helpers already exist.

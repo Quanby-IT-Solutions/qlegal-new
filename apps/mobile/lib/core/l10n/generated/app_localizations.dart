@@ -2400,6 +2400,24 @@ abstract class AppL10n {
   /// **'Search documents'**
   String get docListSearchHint;
 
+  /// DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get docListFilterAll;
+
+  /// DOC-2 — spoken alongside a filter chip's label, so a screen reader announces "Cancelled, 3 documents" rather than "Cancelled 3". The number is visible on the chip; this gives it a noun.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 document} other{{count} documents}}'**
+  String docListFilterCount(num count);
+
+  /// DOC-2 — the live-region line announced when a status filter is applied, so a screen-reader user learns the list changed under them. {status} is a docStatus* label, {count} is docListFilterCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {status}. {count}.'**
+  String docListFilterSelected(String status, String count);
+
   /// DOC-2 — section heading, verbatim from Annex A-2 screen 10.
   ///
   /// In en, this message translates to:
@@ -4379,6 +4397,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'There\'s nothing waiting for your signature in the notarial book.'**
   String get enbNothingPending;
+
+  /// VID-2 / WN-228 — the status line shown the moment the notarial book entry opens, which is immediately after the user's own document signature lands and before the notary has signed. Without it the action silently changed from "Sign now" to "Sign the notarial book" and read as the app asking for the same signature twice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document signature is recorded. One step left: the notarial book entry.'**
+  String get enbNextStep;
 
   /// VID-2 / WN-218 — the session action that opens the book entry, offered once document signing is behind the signer.
   ///

@@ -371,6 +371,23 @@ void main() {
       expect(journey.canSignBookEntry, isTrue);
       expect(journey.canSignDocument, isFalse);
       expect(journey.pendingBookEntries, 2);
+      expect(
+        journey.coversMultipleBookEntries,
+        isTrue,
+        reason: 'signing once records both, and a signer expecting a second round should '
+            'be told that rather than left to find out',
+      );
+    });
+
+    test('one pending entry does not claim to cover several', () {
+      // `WN-228`: the sentence about covering all of them is only true when there are
+      // several, and a screen that says it about one is a screen nobody trusts twice.
+      final SigningJourney journey = journeyOf(
+        signers: roster(meStatus: 'current'),
+        book: enb(status: 'active', pending: 1),
+      );
+      expect(journey.stage, SigningStage.signBookEntry);
+      expect(journey.coversMultipleBookEntries, isFalse);
     });
 
     test('a decline outranks everything, including a pending entry', () {

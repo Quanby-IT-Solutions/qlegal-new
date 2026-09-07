@@ -132,6 +132,13 @@ class SigningJourney {
 
   bool get canSignBookEntry => stage == SigningStage.signBookEntry;
 
+  /// Whether one signature here covers more than one book entry.
+  ///
+  /// Worth saying out loud: the server loops over the signer's whole pending set, so a
+  /// signer with three documents should be told once that this covers all of them rather
+  /// than being left to expect two more rounds.
+  bool get coversMultipleBookEntries => pendingBookEntries > 1;
+
   /// Whether this signer has anything left to do.
   bool get isFinished =>
       stage == SigningStage.complete ||

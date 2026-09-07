@@ -22,6 +22,8 @@
 		"dev:mobile": "flutter run --dart-define-from-file=config/dev.json",
 		"dev:ios": "flutter run -d iphone --dart-define-from-file=config/dev.json",
 		"dev:macos": "flutter run -d macos --dart-define-from-file=config/dev.json",
+		"staging:mobile": "flutter run --dart-define-from-file=config/staging.json",
+		"staging:ios": "flutter run -d iphone --dart-define-from-file=config/staging.json",
 		"fmt": "dart format lib test integration_test",
 		"fmt:check": "dart format --output=none --set-exit-if-changed lib test integration_test",
 		"gate:a11y": "node ../../scripts/mobile/a11y-lint.mjs",

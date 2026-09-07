@@ -961,9 +961,19 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       SigningStage.complete => (text: l10n.vidSignAllDone, isError: false),
       // Nothing to say: either the control speaks for itself, or there is no document and
       // signing is not part of this session at all.
+      // **Says why a second signature is being asked for** (`WN-228`). This stage arrives
+      // the instant the user's own document signature lands — the server opens the book
+      // entry then, without waiting for the notary — so the action silently changed from
+      // "Sign now" to "Sign the notarial book" with nothing on screen explaining it, and
+      // read as the app asking for the same signature twice.
+      SigningStage.signBookEntry => (
+        text: journey.coversMultipleBookEntries
+            ? '${l10n.enbNextStep} ${l10n.enbCoversAll(journey.pendingBookEntries)}'
+            : l10n.enbNextStep,
+        isError: false,
+      ),
       SigningStage.acknowledge ||
       SigningStage.signDocument ||
-      SigningStage.signBookEntry ||
       SigningStage.unknown ||
       SigningStage.noDocument => (text: null, isError: false),
     };

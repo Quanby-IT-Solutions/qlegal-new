@@ -1341,6 +1341,25 @@ class AppL10nEn extends AppL10n {
   String get docListSearchHint => 'Search documents';
 
   @override
+  String get docListFilterAll => 'All';
+
+  @override
+  String docListFilterCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count documents',
+      one: '1 document',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String docListFilterSelected(String status, String count) {
+    return 'Showing $status. $count.';
+  }
+
+  @override
   String get docListSectionInProgress => 'In Progress';
 
   @override
@@ -2528,6 +2547,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get enbNothingPending =>
       'There\'s nothing waiting for your signature in the notarial book.';
+
+  @override
+  String get enbNextStep =>
+      'Your document signature is recorded. One step left: the notarial book entry.';
 
   @override
   String get enbOpen => 'Sign the notarial book';
@@ -4791,6 +4814,25 @@ class AppL10nEnXa extends AppL10nEn {
   String get docListSearchHint => '«Šéářçĥ ðôçûméñţš ng ang»';
 
   @override
+  String get docListFilterAll => '«Åļļ ng ang mga sa»';
+
+  @override
+  String docListFilterCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ðôçûméñţš',
+      one: '1 ðôçûméñţ',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String docListFilterSelected(String status, String count) {
+    return '«Šĥôwîñğ $status. $count. ng ang mga»';
+  }
+
+  @override
   String get docListSectionInProgress => '«Îñ Přôğřéšš ng ang»';
 
   @override
@@ -6017,6 +6059,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enbNothingPending =>
       '«Ţĥéřé\'š ñôţĥîñğ ŵáîţîñğ fôř ÿôûř šîğñáţûřé îñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enbNextStep =>
+      '«Ýôûř ðôçûméñţ šîğñáţûřé îš řéçôřðéð. Ôñé šţép ļéfţ: ţĥé ñôţářîáļ bôôķ éñţřý. ng ang mga sa»';
 
   @override
   String get enbOpen => '«Šîğñ ţĥé ñôţářîáļ bôôķ ng ang mga»';

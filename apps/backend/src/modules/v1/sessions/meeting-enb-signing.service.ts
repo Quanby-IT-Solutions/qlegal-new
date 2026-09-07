@@ -1289,7 +1289,10 @@ export class MeetingEnbSigningService {
 		if (!fileObjectIds.length) return false
 
 		const rows = await db
-			.select({ status: meetingSignatureRequests.status })
+			.select({
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+			})
 			.from(meetingSignatureRequests)
 			.where(
 				and(
@@ -1300,7 +1303,24 @@ export class MeetingEnbSigningService {
 			)
 
 		if (!rows.length) return false
-		return rows.every(r => r.status === "signed")
+		if (!rows.every(r => r.status === "signed")) return false
+
+		// **A document nobody has been asked to sign yet is a document still to come**
+		// (`WN-228`). Signature rows exist only once a document's envelope has been sent, so
+		// "every row I have is signed" is not "I have signed everything" — in a session whose
+		// documents are plotted one at a time, finishing the first made this true while the
+		// second had not been sent. This answer opens the signer's notarial book entry, and a
+		// book entry opened against half an act is the wrong half.
+		const requested = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+		return requested.length === fileObjectIds.length
 	}
 
 	/**

@@ -1,7 +1,8 @@
 # Document converter (Gotenberg) — deployment request
 
 **For:** DevOps · **Raised by:** mobile/backend · **Blocks:** DOC-1 uploads of Word documents
-· **Status:** running locally, absent from staging and production
+· **Status:** running locally; service blocks now in `docker-compose.staging.yml` and
+`docker-compose.production.yml`, still absent from the PM2 host deploy
 
 ## What we need
 
@@ -13,7 +14,7 @@ gotenberg:
   expose:
     - "3202"          # no published port — see "Why it must not be public"
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://localhost:3200/health || exit 1"]
+    test: ["CMD-SHELL", "curl -fsS http://localhost:3202/health || exit 1"]
     interval: 30s
     timeout: 10s
     retries: 5
@@ -33,8 +34,37 @@ That is the whole change. No credentials, no external account, no licence. The i
 public on Docker Hub.
 
 This is already working in `docker-compose.yml` for local development — the service block
-above is copied from it. It is **not** in `docker-compose.staging.yml` or
-`docker-compose.production.yml`, which is the gap.
+above is copied from it, and it has now been added to `docker-compose.staging.yml` and
+`docker-compose.production.yml` with `DOCUMENT_CONVERTER_URL=http://gotenberg:3202` on the
+backend service in each.
+
+## If the environment runs under PM2 rather than compose
+
+`docs/deployment/vps-compose-deploy.md` documents both paths, and the staging host currently
+runs the **PM2** one — host processes, backend on `PORT=3300`, web proxying to
+`127.0.0.1:3300`. There is no compose network there, so the service blocks above do nothing
+for it. Run the container directly on that box instead:
+
+```bash
+docker run -d --name gotenberg --restart unless-stopped \
+  -p 127.0.0.1:3202:3202 \
+  gotenberg/gotenberg:8 gotenberg --api-port=3202
+```
+
+`-p 127.0.0.1:3202:3202` and not `-p 3202:3202`: published to loopback only, so the PM2
+backend on the same host reaches it and the internet does not. That is the same rule the
+`expose` above enforces on the compose path, and it matters for the same reason.
+
+Then, in that host's backend `.env`:
+
+```
+DOCUMENT_CONVERTER_URL=http://127.0.0.1:3202
+```
+
+and restart the API process (`pm2 restart <api process>`). **Set this only once the
+container answers** — a URL that is set but unreachable makes every Word upload take the
+conversion path, fail, and fall back to storing the original, which is the same outcome as
+leaving it unset but with a warning per upload instead of one line at boot.
 
 ## Why
 
