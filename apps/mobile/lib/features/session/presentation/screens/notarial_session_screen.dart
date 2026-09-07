@@ -201,6 +201,35 @@ class NotarialSessionScreen extends StatelessWidget {
   );
 
   Widget _live(BuildContext context, AppL10n l10n) {
+    final Widget session = _session(context, l10n);
+    final Widget? sheet = signing;
+    if (sheet == null) return session;
+
+    // **The whole screen, not the video pane** (`WN-224`). Signing was drawn inside the
+    // video Stack, so the status line, the control row and — worst — the *Sign now* button
+    // stayed on screen beneath the provider's page. That is not only a document squeezed
+    // into the top half of a phone: the button underneath calls `initiate-signing` again,
+    // which opens a second single-use link and reloads the page over a signature the user
+    // was part-way through. When the notary is waiting on a signature, the document is the
+    // screen; the sheet carries its own close control for the way out.
+    return Stack(
+      children: <Widget>[
+        session,
+        Positioned.fill(
+          // **Opaque, or covering is only a look.** A `ColoredBox` paints without hit
+          // testing, so a touch landing in a gap in the sheet passes straight through to
+          // whatever the Stack draws beneath it — which is the button this sheet exists to
+          // replace. The sheet's own controls are hit-tested first; this catches the rest.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            child: sheet,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _session(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
 
     return Column(
@@ -278,9 +307,6 @@ class NotarialSessionScreen extends StatelessWidget {
               // Above everything, including the interruption: a client who cannot see
               // their notary is exactly the one who needs to read what they typed.
               if (chat != null) Positioned.fill(child: chat!),
-              // Above the messages too: when the notary has asked for a signature, that
-              // is the one thing in front of the user.
-              if (signing != null) Positioned.fill(child: signing!),
             ],
           ),
         ),

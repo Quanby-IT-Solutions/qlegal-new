@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/domain/document_type.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -88,6 +89,22 @@ class UploadProgressCard extends StatelessWidget {
                 // Excluded from semantics: the percentage is already in the live region
                 // above, and a second announcement of the same number is noise.
                 semanticsLabel: null,
+              ),
+            ),
+          ],
+
+          // **What the server actually stored** (`WN-222`). A Word document is converted to
+          // PDF on the way in, so the file the notary opens is not always the file the user
+          // picked — and nothing in the app said which. The type appears only once the
+          // upload completes and only when the server reported one: before that there is no
+          // stored file to name, and a type guessed from what was *sent* would say "Word
+          // document" about a document that is now a PDF.
+          if (task.documentType case final DocumentType type) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              type.labelOf(l10n),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],

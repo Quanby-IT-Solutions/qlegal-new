@@ -85,6 +85,7 @@ class RequestDraft {
   const RequestDraft({
     this.documentId,
     this.documentTitle,
+    this.documentMimeType,
     this.act,
     this.mode,
     this.notaryId,
@@ -110,6 +111,18 @@ class RequestDraft {
 
   final String? documentId;
   final String? documentTitle;
+
+  /// The type the server **stored** the document as (`WN-222`).
+  ///
+  /// **Kept because [documentTitle] cannot carry it.** The title is the picked filename
+  /// with its extension removed, deliberately: a `.docx` is converted to PDF on the server,
+  /// so the extension the user picked is a claim about a format that may no longer exist
+  /// (`WN-178`). The result was a step that showed "Deed of Sale" and nothing else. This is
+  /// the format that does exist, reported by the server rather than inferred here.
+  ///
+  /// Null for a draft written before this field existed, and for a capture whose pages were
+  /// stored as more than one type.
+  final String? documentMimeType;
   final NotarialAct? act;
   final SessionMode? mode;
   final String? notaryId;
@@ -187,6 +200,7 @@ class RequestDraft {
   RequestDraft copyWith({
     String? documentId,
     String? documentTitle,
+    String? documentMimeType,
     NotarialAct? act,
     SessionMode? mode,
     String? notaryId,
@@ -204,6 +218,7 @@ class RequestDraft {
   }) => RequestDraft(
     documentId: documentId ?? this.documentId,
     documentTitle: documentTitle ?? this.documentTitle,
+    documentMimeType: documentMimeType ?? this.documentMimeType,
     act: act ?? this.act,
     mode: mode ?? this.mode,
     notaryId: notaryId ?? this.notaryId,
@@ -228,6 +243,7 @@ class RequestDraft {
   RequestDraft scheduledFor(DateTime when) => RequestDraft(
     documentId: documentId,
     documentTitle: documentTitle,
+    documentMimeType: documentMimeType,
     act: act,
     mode: mode,
     notaryId: notaryId,
@@ -245,6 +261,7 @@ class RequestDraft {
   RequestDraft asOnDemand() => RequestDraft(
     documentId: documentId,
     documentTitle: documentTitle,
+    documentMimeType: documentMimeType,
     act: act,
     mode: mode,
     notaryId: notaryId,
@@ -276,6 +293,7 @@ class RequestDraft {
     'draft': jsonEncode(<String, Object?>{
       'documentId': documentId,
       'documentTitle': documentTitle,
+      'documentMimeType': documentMimeType,
       'act': act?.wireName,
       'mode': mode?.wireName,
       'notaryId': notaryId,
@@ -307,6 +325,7 @@ class RequestDraft {
       return RequestDraft(
         documentId: decoded['documentId'] as String?,
         documentTitle: decoded['documentTitle'] as String?,
+        documentMimeType: decoded['documentMimeType'] as String?,
         act: NotarialAct.fromWire(decoded['act'] as String?),
         mode: SessionMode.fromWire(decoded['mode'] as String?),
         notaryId: decoded['notaryId'] as String?,

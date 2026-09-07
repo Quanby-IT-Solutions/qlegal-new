@@ -1,3 +1,5 @@
+import 'package:mobile/features/documents/domain/document_type.dart';
+
 /// Where an upload has got to (FR-DOC-04, NFR-OFF-02).
 enum UploadState {
   /// Accepted and waiting for a turn.
@@ -28,6 +30,8 @@ class UploadTask {
     this.attempts = 0,
     this.capturePageCount,
     this.remoteId,
+    this.storedMimeType,
+    this.sentMimeType,
   });
 
   final String id;
@@ -55,6 +59,37 @@ class UploadTask {
   /// The server's `fileObjectId`, once it answers.
   final String? remoteId;
 
+  /// The mime type the server **stored** the document as (`WN-222`).
+  ///
+  /// **Not the type that was sent.** A Word document is converted to PDF server-side, so
+  /// this is the one field that distinguishes the document the notary will open from the
+  /// one the picker handed over. Null until the upload completes — and null after it, on a
+  /// server that does not report the type yet.
+  final String? storedMimeType;
+
+  /// The type this file was **sent** as — what the picker reported.
+  ///
+  /// Kept as the fallback for [documentType]. It is known the moment the upload starts and
+  /// never depends on the server answering, which is what stops the type line disappearing
+  /// against a deployment that does not report one.
+  final String? sentMimeType;
+
+  /// The type to show, or null when there is nothing truthful to say.
+  ///
+  /// **The stored type wins, and the sent type is the fallback.** For a PDF or a photo the
+  /// two always agree — the server converts neither — so the fallback is exact for the
+  /// documents users actually upload most. For a Word document they can disagree: a server
+  /// that converted it but does not report the result would be described by the format the
+  /// user chose rather than the one that was stored. That is the honest limit of what the
+  /// client knows without being told, and it is better than the alternative this replaced,
+  /// which was to show nothing at all.
+  DocumentType? get documentType =>
+      DocumentType.fromMime(storedMimeType) ??
+      DocumentType.fromMime(sentMimeType);
+
+  /// The mime to carry onwards — the server's if it gave one, otherwise what was sent.
+  String? get effectiveMimeType => storedMimeType ?? sentMimeType;
+
   /// 0.0–1.0. Returns 0 rather than NaN for a zero-byte total, which the constraints
   /// reject anyway but which must not produce a broken progress bar if one slips through.
   double get progress =>
@@ -74,6 +109,8 @@ class UploadTask {
     UploadState? state,
     int? attempts,
     String? remoteId,
+    String? storedMimeType,
+    String? sentMimeType,
   }) => UploadTask(
     id: id,
     displayName: displayName,
@@ -83,6 +120,8 @@ class UploadTask {
     attempts: attempts ?? this.attempts,
     capturePageCount: capturePageCount,
     remoteId: remoteId ?? this.remoteId,
+    storedMimeType: storedMimeType ?? this.storedMimeType,
+    sentMimeType: sentMimeType ?? this.sentMimeType,
   );
 
   @override
@@ -92,8 +131,18 @@ class UploadTask {
       other.sentBytes == sentBytes &&
       other.state == state &&
       other.attempts == attempts &&
-      other.remoteId == remoteId;
+      other.remoteId == remoteId &&
+      other.storedMimeType == storedMimeType &&
+      other.sentMimeType == sentMimeType;
 
   @override
-  int get hashCode => Object.hash(id, sentBytes, state, attempts, remoteId);
+  int get hashCode => Object.hash(
+    id,
+    sentBytes,
+    state,
+    attempts,
+    remoteId,
+    storedMimeType,
+    sentMimeType,
+  );
 }

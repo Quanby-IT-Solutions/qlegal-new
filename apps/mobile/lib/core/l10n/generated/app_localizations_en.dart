@@ -1326,6 +1326,15 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docTypePdf => 'PDF';
+
+  @override
+  String get docTypeWord => 'Word document';
+
+  @override
+  String get docTypePhoto => 'Photo';
+
+  @override
   String get docListTitle => 'My Documents';
 
   @override
@@ -4765,6 +4774,15 @@ class AppL10nEnXa extends AppL10nEn {
     );
     return '«$_temp0 ng ang mga sa ay at ito para ng ang mga»';
   }
+
+  @override
+  String get docTypePdf => '«PÐF ng»';
+
+  @override
+  String get docTypeWord => '«Ŵôřð ðôçûméñţ ng ang»';
+
+  @override
+  String get docTypePhoto => '«Pĥôţô ng»';
 
   @override
   String get docListTitle => '«Mÿ Ðôçûméñţš ng ang»';

@@ -1,9 +1,12 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
@@ -676,6 +679,35 @@ void main() {
       },
     );
 
+    test('a refusal is not sent again, and asks the user once', () async {
+      // `WN-223`: a 400 was retried to the full budget, sending the whole file three times
+      // for an answer that could not change. The upload the server refuses is the one the
+      // user most needs told about, not the one they pay to send twice more.
+      final _ScriptedUploader uploader = _ScriptedUploader(
+        outcomes: List<_Outcome>.filled(5, _Outcome.refused),
+      );
+      final UploadManager manager = UploadManager(
+        uploader: uploader,
+        connectivity: monitor,
+        maxAttempts: 3,
+      );
+      addTearDown(manager.dispose);
+
+      await manager.enqueue(
+        const UploadTask(id: '1', displayName: 'Deed.pdf', totalBytes: 100),
+        path: '/tmp/deed.pdf',
+        mimeType: 'application/pdf',
+      );
+
+      expect(manager.taskOf('1')!.state, UploadState.failed);
+      expect(manager.taskOf('1')!.offersRetry, isTrue);
+      expect(
+        uploader.calls,
+        1,
+        reason: 'the server had already given its answer; the other two sends bought nothing',
+      );
+    });
+
     test('the one tap works, and gives the user a fresh budget', () async {
       final _ScriptedUploader uploader = _ScriptedUploader(
         outcomes: <_Outcome>[
@@ -784,7 +816,7 @@ void main() {
   });
 }
 
-enum _Outcome { succeed, fail, failMidway }
+enum _Outcome { succeed, fail, failMidway, refused }
 
 class _ScriptedUploader implements DocumentUploader {
   _ScriptedUploader({required this.outcomes});
@@ -796,7 +828,7 @@ class _ScriptedUploader implements DocumentUploader {
   bool get supportsResume => false;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
@@ -807,12 +839,22 @@ class _ScriptedUploader implements DocumentUploader {
     switch (outcome) {
       case _Outcome.succeed:
         onProgress(100, 100);
-        return 'file-$calls';
+        return UploadReceipt(
+          fileObjectId: 'file-$calls',
+          mimeType: 'application/pdf',
+        );
       case _Outcome.failMidway:
         onProgress(60, 100);
         throw StateError('connection lost');
       case _Outcome.fail:
         throw StateError('nope');
+      case _Outcome.refused:
+        // How a refusal actually arrives: the shell maps the 400 to a `QFailure` and hands
+        // it to Dio inside a `DioException`, because Dio needs an exception to reject with.
+        throw DioException(
+          requestOptions: RequestOptions(),
+          error: FailureMapper.of(FailureKind.validation),
+        );
     }
   }
 }

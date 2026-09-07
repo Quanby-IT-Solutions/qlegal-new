@@ -77,12 +77,13 @@ void main() {
 
     test('a successful upload returns the server\'s fileObjectId', () async {
       final _Adapter a = _Adapter();
-      final String id = await HttpDocumentUploader(shellLike(a)).send(
-        document.path,
-        mimeType: 'application/pdf',
-        onProgress: noProgress,
-      );
-      expect(id, 'file-1');
+      final UploadReceipt receipt = await HttpDocumentUploader(shellLike(a))
+          .send(
+            document.path,
+            mimeType: 'application/pdf',
+            onProgress: noProgress,
+          );
+      expect(receipt.fileObjectId, 'file-1');
       expect(a.sent.single.method, 'POST');
       expect(a.sent.single.data, isA<FormData>());
     });

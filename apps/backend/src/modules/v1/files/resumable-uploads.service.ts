@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto"
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import { and, eq, isNull, lt } from "drizzle-orm"
 
-import { uploadSessions } from "@repo/db/schema"
+import { fileObjects, uploadSessions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -147,12 +147,29 @@ export class ResumableUploadsService {
 	 * The size is checked against what the client declared, because an upload that ends
 	 * short is a truncated document that would otherwise be notarised.
 	 */
-	async complete(userId: string, uploadId: string): Promise<{ fileObjectId: string }> {
+	async complete(
+		userId: string,
+		uploadId: string
+	): Promise<{ fileObjectId: string; mimeType: string }> {
 		const session = await this.own(userId, uploadId)
 		if (session.completedFileObjectId) {
 			// Idempotent: a retried completion returns the file it already made rather than
 			// creating a second one from a fragment that has since been deleted.
-			return { fileObjectId: session.completedFileObjectId }
+			//
+			// **The mime is read from the stored row, never from `session.mime`** (`WN-222`).
+			// The session records what the client declared before sending; the row records
+			// what was stored after `asPdfIfWord` ran. For a converted Word document those
+			// two disagree, and answering with the declared one would tell a retrying client
+			// its document is still a `.docx` when the notary will open a PDF.
+			const [stored] = await db
+				.select({ mime: fileObjects.mime })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, session.completedFileObjectId))
+				.limit(1)
+			return {
+				fileObjectId: session.completedFileObjectId,
+				mimeType: stored?.mime ?? session.mime,
+			}
 		}
 
 		const written = await stat(session.tempPath).catch(() => null)

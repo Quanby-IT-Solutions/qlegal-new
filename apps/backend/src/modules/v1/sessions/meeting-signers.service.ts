@@ -721,6 +721,18 @@ export class MeetingSignersService {
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
 		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
 
+		// **What this endpoint actually answered.** The meeting UI hides `Plot Signature
+		// Fields` on `plotCompletedAt` alone, so when the button will not go away there are
+		// only three possibilities: the client never asked, the server answered null, or the
+		// client got a timestamp and rendered the button anyway. Nothing distinguished them
+		// from outside — this endpoint logged nothing at all — and each has a different fix.
+		this.log.debug(
+			`listMeetingDocumentSigners appointment=${apt.id} document=${documentId} ` +
+				`project=${qs?.id ? `${qs.id.slice(0, 8)}…` : "none"} ` +
+				`plotCompletedAt=${qs?.plotCompletedAt?.toISOString() ?? "null"} ` +
+				`signers=${signers.length} completed=${completed} sync=${opts?.awaitDoconchainSync === true}`
+		)
+
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
@@ -1115,6 +1127,60 @@ export class MeetingSignersService {
 		}
 	}
 
+	/**
+	 * Marks plotting complete when DocuSign says the envelope was already sent.
+	 *
+	 * **The provider is the evidence, not the browser.** Plot completion was recorded only
+	 * by the meeting tab: the DocuSign popup posts a message to its opener, the opener calls
+	 * `markMeetingDocumentPlotComplete`, and that call is the *only* thing that ever set
+	 * `plotCompletedAt`. Every one of those steps can be lost — the opener reloads and its
+	 * in-memory `plotPopupDocumentIdRef` resets, the popup is closed by hand, the message
+	 * arrives mid-navigation, the tab is killed. When it is lost the fields are placed, the
+	 * envelope is out, the signers can sign — and the UI still shows `Plot Signature Fields`
+	 * with no way back, because plotting the same envelope again is a 400 (`already sent`).
+	 *
+	 * **A sent envelope can only mean plotting finished.** Only two paths call
+	 * `sendEnvelope`, and both are plot confirmations that set `plotCompletedAt` in the same
+	 * breath; otherwise an envelope leaves `created` exclusively when the ENP presses Send
+	 * inside DocuSign's own Sender View, which is the act of finishing plotting. So `sent`
+	 * with no `plotCompletedAt` is never ambiguous — it is a confirmation that never made it
+	 * home, and this is the repair.
+	 *
+	 * Runs inside the existing signature sync, on the envelope status that sync already
+	 * fetched, so recovery costs no additional vendor call.
+	 */
+	private async recoverPlotCompletionFromSentEnvelope(args: {
+		appointmentId: string
+		documentFileId: string
+		enpUserId: string
+		envelopeStatus: string
+	}): Promise<void> {
+		if (!isDocusignEnvelopeAlreadySent(args.envelopeStatus)) return
+
+		const qsRow = await this.loadQuicksignProjectForDocument(
+			args.enpUserId,
+			args.documentFileId,
+			args.appointmentId
+		)
+		// Already recorded, or there is no project to record it on. Both are ordinary.
+		if (!qsRow?.id || qsRow.plotCompletedAt) return
+
+		// `persistPlotCompleteAndNotify`, not a bare update: it also emits the signing-updated
+		// event, which is what moves every *other* participant's screen on. A repair that only
+		// fixed the row would leave the client staring at the same button until something
+		// unrelated refetched.
+		await this.persistPlotCompleteAndNotify({
+			quicksignProjectId: qsRow.id,
+			appointmentId: args.appointmentId,
+			documentId: args.documentFileId,
+		})
+		this.log.warn(
+			`Plot completion recovered from a sent envelope appointment=${args.appointmentId} ` +
+				`document=${args.documentFileId} envelopeStatus=${args.envelopeStatus} — the ` +
+				`client's confirmation never arrived`
+		)
+	}
+
 	private async syncMeetingSignaturesFromDocusign(
 		appointmentId: string,
 		documentFileId: string,
@@ -1123,6 +1189,12 @@ export class MeetingSignersService {
 	): Promise<boolean> {
 		try {
 			const status = await this.docusign.getEnvelopeStatus(envelopeId)
+			await this.recoverPlotCompletionFromSentEnvelope({
+				appointmentId,
+				documentFileId,
+				enpUserId,
+				envelopeStatus: status.status,
+			})
 			const reqRows = await db
 				.select({
 					id: meetingSignatureRequests.id,

@@ -25,14 +25,17 @@ class _Uploader implements DocumentUploader {
   bool get supportsResume => false;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
     int offsetBytes = 0,
   }) async {
     sent.add(path);
-    return 'file_${sent.length}';
+    return UploadReceipt(
+      fileObjectId: 'file_${sent.length}',
+      mimeType: 'application/pdf',
+    );
   }
 }
 

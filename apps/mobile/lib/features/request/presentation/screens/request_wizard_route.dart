@@ -242,6 +242,12 @@ class RequestWizardRoute extends ConsumerWidget {
                       // what the user sees on this step and on review.
                       documentId: added.fileObjectIds.first,
                       documentTitle: added.title,
+                      // **What the file actually is** (`WN-222`). The title is the picked
+                      // name with its extension stripped, because the server may have
+                      // converted the document — so without this the step could show only a
+                      // bare stem, and a user who uploaded a Word file had no way to see it
+                      // had become the PDF the notary will open.
+                      documentMimeType: added.storedMimeType,
                       // **Replaced, not appended.** Adding a second document from this step
                       // means "use this one instead" — the screen offers one document, and
                       // accumulating would send pages the user thought they had swapped.

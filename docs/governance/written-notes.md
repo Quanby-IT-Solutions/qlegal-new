@@ -9795,3 +9795,142 @@ action at all, which is worth knowing before someone reports the same symptom fr
 **Owner action:** none. Noted for DSG-1: a screen whose approved copy includes states the
 screen does not render is the recurring failure here, and the string-lint gate cannot see
 it — it only catches literals, never a catalogue key nothing reads.
+
+## WN-223 — A firm's client could not attach a document at all, and the pool leaked the ones who could
+
+**Recorded:** 2026-09-05 · **Ticket:** BEN-5 (resumable upload) · **Status: built**
+
+Reported as a mobile upload failing with `QL42`. The bytes were arriving: all three
+attempts reached `15621/15621` and the `upload_sessions` row was complete. What failed was
+`complete()`, on the first line of `FilesService.uploadOpenDocumentForClient`:
+
+```ts
+if (await firmSubOrgIdForClientUser(args.userId)) {
+	throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)   // 400
+}
+```
+
+The test account had joined a firm on 2026-09-04 at 19:27, and from that minute the mobile
+document step was a dead end for it. The wizard is document → act → mode → review with **no
+notary picker**, so the open-pool route is the only one it can take, and that route refused
+every firm client. The web client is unaffected because it asks for a notary and posts to
+`POST /files/for-notary`, which nothing in `apps/mobile` has ever called.
+
+**The refusal was also in the wrong place.** Storing a file exposes it to nobody. What
+decides who may see a document is the review request built from it, and that is where the
+firm rule already lived — in `claim`, in `assertAccessOrOpenPool`, and in the notification
+fan-out. Upload now stores a firm client's file in the **firm's** sub-org, which is what
+makes the scoping true of the bytes as well as of the row, and `create` no longer demands a
+named notary. The request becomes `open` in a pool that is the firm's rather than the
+marketplace's: one rule, `enpMayTakeOpenUpload`, replacing two blanket refusals.
+
+**Two leaks found while reading it, both in the direction of too much exposure.**
+`list()` was never filtered — a firm client's open request was returned to every
+independent ENP, title, note and file list included, even though opening it 403'd. And
+`FilesService.getActiveRecordForUser` granted the **bytes** of any open request to any
+certified ENP with no firm check at all, a wider door than the request row it belonged to.
+Both now ask the same pairing. Neither was introduced by this change; both were reachable
+before it, and would have become reachable far more often after.
+
+**Owner action:** none, but the policy moved. A firm client's request is now claimed by
+whichever of the firm's notaries takes it, rather than by one the client named. That is
+still "one of the firm's notaries", which is what `FIRM_OPEN_POOL_MESSAGE` asked for, but
+it is a product decision recorded here rather than assumed.
+
+## WN-224 — The signing page got the top half of the phone, and the button underneath stayed live
+
+**Recorded:** 2026-09-07 · **Ticket:** VID-2 (session signing) · **Status: built**
+
+Reported as "I still see the Sign now button while signing". `NotarialSessionScreen` builds
+a Column — header, video, status line, *Sign now*, controls — and the signing sheet was a
+`Positioned.fill` **inside the video Stack**, so it covered the video pane and nothing else.
+Measured on the 800×600 test surface: `Rect.fromLTRB(0, 65, 800, 422)`, or 357 of 600
+points. A notarial instrument was being read in 60% of a phone screen.
+
+**The button underneath was not cosmetic.** Tapping it calls `_openSigning`, which asks the
+server for another signing link — and the adapter's own note says resolving one "burns the
+one-time redirect". A stray thumb on a control the user had no reason to think was live
+would reload the page over a signature already part-way through. The regression test proves
+it: against the old layout the tap-through fired and the handler ran twice.
+
+**Covering it was not enough on its own.** `ColoredBox` paints without hit testing, so a
+touch landing in a gap in the sheet passed through to whatever the Stack drew beneath. The
+overlay is wrapped in an opaque `GestureDetector`; the sheet's own controls are hit-tested
+first, and this catches the rest.
+
+**Owner action:** the `signing` slot is shared. `SigningAttestationSheet` and
+`EnbBookSigningSheet` render through it and are now full-screen too — consistent, since each
+is the one thing the user is being asked to do and each had the same button beneath it, but
+it is a visible change to two screens nobody reported.
+
+## WN-225 — `drizzle-kit push` dropped four tables from the shared database, twice in three days
+
+**Recorded:** 2026-09-07 · **Ticket:** none (developer environment) · **Status: built**
+
+Mobile upload failed with `QL20` at `0/15621` bytes: `relation "upload_sessions" does not
+exist`. It had existed two days earlier. `push_device_tokens`, `consent_records`,
+`data_subject_requests` and both `maintenance_mode.minimum_*_version` columns were gone with
+it, and the public table count was back to exactly its value before they were applied.
+
+**Push deletes.** It diffs `packages/db/src/schema.ts` against the target and drops whatever
+the schema does not declare. All five tables are declared **only on the `mobile` branch** —
+`dev`'s `schema.ts` has zero references to any of them — so anyone working from `dev` who
+runs `pnpm --filter @repo/db push` against the shared Supabase database removes them. No
+mistake is required beyond being on the wrong branch.
+
+**`seed` made it worse by ordering.** It is `pnpm push && tsx src/seed.ts`, and only the
+seed step called the non-local-host guard in `scripts/assert-disposable-database.ts` — so
+pointing `pnpm seed` at the shared database dropped the tables and *then* refused to seed.
+The safety check fired after the damage.
+
+`push` now runs `assertPushTargetAllowed` first, which refuses a non-local host unless
+`ALLOW_REMOTE_PUSH=1` is set. **An opt-in and not a refusal**, deliberately: push is how
+schema reaches that database at all — `drizzle.__drizzle_migrations` is empty and there is
+no `meta/_journal.json`, so `drizzle-kit migrate` has never applied anything there, and
+blocking push outright would leave no mechanism.
+
+**Owner action: required.** The guard buys time; it does not fix the cause. While these
+tables live only on `mobile`, the shared database and the shared schema disagree by design,
+and every teammate's push is an invitation to resolve that disagreement by deletion. Landing
+the schema on `dev` is the fix. Until then,
+`node packages/db/scripts/apply-pending-mobile-migrations.mjs` restores them and reports
+SKIP for whatever is already there.
+
+## WN-226 — "The book button shows already", and nothing on the device could say why
+
+**Recorded:** 2026-09-07 · **Ticket:** VID-2 (session signing) · **Status: investigating**
+
+Reported from a device: the session action reads *Sign the notarial book* earlier than
+expected. No fix yet, because the report cannot be placed against a stage — and that is
+itself the finding.
+
+**The client does not decide this.** `SigningJourney.from` reaches `signBookEntry` on one
+input, `enb.hasWork`, which is `myPending.isNotEmpty` from
+`GET /sessions/meetings/{id}/enb-signing`. The server empties that list unless
+`hasUserCompletedAllDocumentSignatures` is true for the caller, and mobile calls the same
+gated `getStatus` the web client does. So the button appearing is the server reporting that
+this signer's document signatures are all `signed`. Either that is true — in which case the
+button is right and the expectation is what is off — or the server's gate is wrong. Nothing
+in between.
+
+**One way the gate can fire early, recorded so it is not re-derived.**
+`hasUserCompletedAllDocumentSignatures` reads the signer's `meeting_signature_requests` rows
+and returns `rows.every(status === "signed")`. Rows exist only for documents whose envelope
+has been sent, so in a session where the notary plots documents one at a time, a signer who
+has finished the first is "complete" while a later document is still coming. Whether that is
+a defect depends on whether an unsent document is owed yet, which is a product question, not
+a code one.
+
+**What was ruled out:** the label and the action agree (`signActionLabel` and `onSign` both
+switch on `canSignBookEntry`); the book stage outranking the roster is deliberate and
+documented; a failed ENB read leaves `EnbSigningStatus.notStarted`, which has no work; and
+`_enb` is per-route state that cannot survive from another appointment.
+
+**What changed:** `_logJourney` now prints the chosen stage with the inputs behind it —
+pending book entries, this signer's turn, whether fields are plotted, the signed count, and
+whether the statement is outstanding — on each change of stage. `_refreshSigning` logged
+every read *failure* and never the result, so the one question worth answering had no
+evidence anywhere.
+
+**Owner action:** reproduce once with the log on, and the next line of this note writes
+itself.

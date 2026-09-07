@@ -208,7 +208,7 @@ class _AlwaysFailingUploader implements DocumentUploader {
   bool get supportsResume => true;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,

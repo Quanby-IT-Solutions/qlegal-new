@@ -65,7 +65,23 @@ describe("BEN-5 resumable uploads", () => {
 			// A retried completion must not build a second file from a fragment that has
 			// since been deleted.
 			expect(service).toContain("if (session.completedFileObjectId)")
-			expect(service).toContain("return { fileObjectId: session.completedFileObjectId }")
+			expect(service).toContain("fileObjectId: session.completedFileObjectId")
+		})
+
+		it("the answer names the type the file was stored as", () => {
+			// `WN-222` — a Word document is converted to PDF on the way in, so the type the
+			// client sent and the type the notary opens are different files. Without this the
+			// reply carried only an id and no client could tell the two apart.
+			expect(service).toContain("mimeType")
+		})
+
+		it("a repeated completion reads the mime from the stored row, not the session", () => {
+			// `session.mime` is what the client declared before sending; `fileObjects.mime` is
+			// what was stored after conversion. For a converted document those disagree, and
+			// answering with the declared one would tell a retrying client its `.docx` is
+			// still a `.docx`.
+			expect(service).toContain("select({ mime: fileObjects.mime })")
+			expect(service).toContain("mimeType: stored?.mime ?? session.mime")
 		})
 	})
 

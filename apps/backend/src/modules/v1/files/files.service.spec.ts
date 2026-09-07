@@ -125,7 +125,12 @@ describe("FilesService", () => {
 				} as Express.Multer.File,
 			})
 
-			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			// The stored mime travels with the id (`WN-222`): a Word document converted on
+			// the way in is a PDF by the time it is stored, and the client is told which.
+			expect(result).toEqual({
+				fileObjectId: "file-object-id",
+				mimeType: "application/pdf",
+			})
 			expect(mockResolveLabels).toHaveBeenCalledWith({
 				subOrgId: "enp-sub-org",
 				preferredUserId: "enp-user-id",
@@ -158,6 +163,52 @@ describe("FilesService", () => {
 			expect(mockDb.insert.mock.results[1]?.value.values).toHaveBeenCalledWith({
 				fileObjectId: "file-object-id",
 			})
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
+	it("stores a firm client's open upload under the firm, not refused", async () => {
+		// `WN-223`: this threw `FIRM_OPEN_POOL_MESSAGE`, which left the mobile wizard — whose
+		// document step has no notary picker and so can only take this route — with no way for
+		// a firm's client to attach anything at all.
+		const tempPath = await createTempFile("deed.pdf", "pdf")
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					leftJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest
+								.fn()
+								.mockResolvedValue([
+									{ firmSubOrgId: "firm-sub-org", kind: "firm", deletedAt: null },
+								]),
+						}),
+					}),
+				}),
+			})
+
+			const result = await service.uploadOpenDocumentForClient({
+				userId: "firm-client-id",
+				file: {
+					path: tempPath,
+					mimetype: "application/pdf",
+					size: 3,
+					originalname: "deed.pdf",
+				} as Express.Multer.File,
+			})
+
+			expect(result.fileObjectId).toBe("file-object-id")
+			// The firm's own sub-org, so the notaries who may claim it can read the bytes and
+			// nobody outside the firm can.
+			expect(insertedValues).toMatchObject({
+				subOrgId: "firm-sub-org",
+				ownerUserId: "firm-client-id",
+				purpose: "appointment_attachment",
+			})
+			expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+				expect.objectContaining({ subOrgId: "firm-sub-org" })
+			)
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}

@@ -577,6 +577,37 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         '[signing] could not read the book phase: $error',
       );
     }
+
+    _logJourney();
+  }
+
+  /// The stage the last log line named, so a poll that changes nothing stays quiet.
+  SigningStage? _loggedStage;
+
+  /// Says which stage the session action is offering, and on whose answer.
+  ///
+  /// **The button is a conclusion, and only its inputs explain it** (`WN-226`). Every read
+  /// above logs its own failure and nothing logs the result, so "the wrong button is
+  /// showing" had no evidence behind it at all: whether the book entry outranked the
+  /// roster, whether the roster said it was this signer's turn, whether the server had
+  /// emptied `myPending` — none of it reached a log, and each has a different fix.
+  ///
+  /// Printed only when the stage changes. `_refreshSigning` runs on every socket event and
+  /// after every outcome, and a line per poll would bury the transition worth reading.
+  void _logJourney() {
+    final SigningJourney journey = _journey;
+    if (journey.stage == _loggedStage) return;
+    _loggedStage = journey.stage;
+
+    final DocumentSigner? me = _roster?.forEmail(_email ?? '');
+    QDiagnostics.debugPrint(
+      '[signing] stage=${journey.stage.name} '
+      'bookEntries=${journey.pendingBookEntries} '
+      'myTurn=${me?.turn.name ?? 'none'} '
+      'plotted=${_roster?.fieldsPlaced ?? false} '
+      'signed=${journey.signedCount}/${journey.totalCount} '
+      'statementOutstanding=${_attestation.isOutstanding}',
+    );
   }
 
   /// Opens the statement this signer must acknowledge (`WN-219`).

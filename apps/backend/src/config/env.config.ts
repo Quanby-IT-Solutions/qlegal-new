@@ -528,8 +528,10 @@ export const env = createEnv({
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
-		 * When `true` and NODE_ENV is `development`, skip the lobby location gate at the join-token mint
-		 * step (UI gate still runs). Only intended for local testing on machines without GPS.
+		 * When `true` and NODE_ENV is `development`, skip the lobby location gate entirely: the
+		 * join-token mint step, the `verifyLocation` endpoint (no GPS, IP, geocode or VPN lookup) and
+		 * `checkVpn`. Only intended for local testing on machines without GPS or provider keys. No
+		 * audit row is written for a relaxed verification.
 		 */
 		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
 		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */

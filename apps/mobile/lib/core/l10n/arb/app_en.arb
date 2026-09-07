@@ -1746,6 +1746,15 @@
     "placeholders": { "count": { "type": "num" } }
   },
 
+  "docTypePdf": "PDF",
+  "@docTypePdf": { "description": "WN-222 — the type the document was STORED as, shown on the upload card once it is sent. A Word document converted server-side reads PDF here, which is how the user sees the conversion worked. Same word as docSourceFileSubtitle and docLimitsTypesOnly already use." },
+
+  "docTypeWord": "Word document",
+  "@docTypeWord": { "description": "WN-222 — the stored type when a .docx was kept as a .docx: the converter was not configured, or it failed and the original was stored. Worded exactly as docLimitsTypesOnly and docRejectUnsupported already word it." },
+
+  "docTypePhoto": "Photo",
+  "@docTypePhoto": { "description": "WN-222 — the stored type for any image/*. \"Photo\" rather than \"Image\" because that is the word the add-document screen, the help topic and the rejection copy all use for the same file." },
+
   "docListTitle": "My Documents",
   "@docListTitle": { "description": "DOC-2 — the list heading, verbatim from Annex A-2 screen 10." },
 

@@ -54,7 +54,7 @@ import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
 	assertSameFirmOrIndependent,
-	FIRM_OPEN_POOL_MESSAGE,
+	enpMayTakeOpenUpload,
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -154,7 +154,7 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
-	}): Promise<{ fileObjectId: string }> {
+	}): Promise<{ fileObjectId: string; mimeType: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
 
@@ -227,7 +227,12 @@ export class FilesService {
 				return created
 			})
 
-			return { fileObjectId: row!.id }
+			// **The stored mime, not the declared one** (`WN-222`). By this point
+			// `asPdfIfWord` has already run, so a `.docx` that converted reports
+			// `application/pdf` and one that did not reports the Word type it still is. That
+			// difference is the only thing that lets a client say which file the notary will
+			// actually open, and it is the fact the mobile upload card now shows.
+			return { fileObjectId: row!.id, mimeType: args.file.mimetype }
 		} finally {
 			try {
 				await unlink(args.file.path)
@@ -247,7 +252,7 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string }> {
+	}): Promise<{ fileObjectId: string; mimeType: string }> {
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -280,15 +285,22 @@ export class FilesService {
 	/**
 	 * Principal open-pool upload: stores under the client's personal sub-org so any
 	 * certified ENP can view after the request is posted (via document-review access).
+	 *
+	 * **A firm client's document lands in the firm, and is no longer refused** (`WN-223`).
+	 * This threw `FIRM_OPEN_POOL_MESSAGE` at every firm client, which made the whole mobile
+	 * document step a dead end for them: the wizard has no notary picker, so the only upload
+	 * route it can take is this one. The refusal was also in the wrong place. Storing a file
+	 * exposes it to nobody — what decides who may see a document is the review request built
+	 * from it, and `DocumentReviewRequestsService` scopes the pool by firm at every point
+	 * that matters (listing, opening, claiming, notifying). Keeping the file in the firm's
+	 * sub-org is what makes that scoping true of the bytes as well as the row.
 	 */
 	async uploadOpenDocumentForClient(args: {
 		userId: string
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string }> {
-		if (await firmSubOrgIdForClientUser(args.userId)) {
-			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
-		}
-		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
+	}): Promise<{ fileObjectId: string; mimeType: string }> {
+		const firmSubOrgId = await firmSubOrgIdForClientUser(args.userId)
+		const subOrgId = firmSubOrgId ?? (await this.ensureClientPersonalSubOrgId(args.userId))
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
@@ -740,7 +752,14 @@ export class FilesService {
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, ctx.userId))
 					.limit(1)
-				if (enp?.certificateStatus === "certified") {
+				// **Certified is not enough; the pool has to match** (`WN-223`). An unclaimed
+				// upload from a firm's client belongs to that firm, and this branch handed its
+				// bytes to every certified ENP on the platform — a wider door than the request
+				// row itself, which `claim` and `assertAccessOrOpenPool` already scope.
+				if (
+					enp?.certificateStatus === "certified" &&
+					(await enpMayTakeOpenUpload(reviewLink.clientUserId, ctx.userId))
+				) {
 					return row
 				}
 			}

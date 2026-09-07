@@ -44,7 +44,7 @@ class ResumableDocumentUploader implements DocumentUploader {
   bool get supportsResume => true;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
@@ -154,14 +154,15 @@ class ResumableDocumentUploader implements DocumentUploader {
     throw FailureMapper.of(FailureKind.server);
   }
 
-  Future<String> _complete(String uploadId) async {
+  Future<UploadReceipt> _complete(String uploadId) async {
     final Response<Object?> response = await _dio.post<Object?>(
       completeEndpoint(uploadId),
     );
     final Object? body = response.data;
-    final Object? id = body is Map<String, Object?>
-        ? body['fileObjectId']
+    final Map<String, Object?>? map = body is Map<String, Object?>
+        ? body
         : null;
+    final Object? id = map?['fileObjectId'];
     if (id is! String || id.isEmpty) {
       // A 2xx with no id means the document is somewhere the app can never refer to again.
       QDiagnostics.debugPrint(
@@ -169,6 +170,13 @@ class ResumableDocumentUploader implements DocumentUploader {
       );
       throw FailureMapper.of(FailureKind.server);
     }
-    return id;
+    // The type the assembled file was **stored** as, which is the one thing that says
+    // whether the Word document the user chose reached the notary as a PDF (`WN-222`).
+    // Missing on an older server: reported as unknown, never assumed to be what was sent.
+    final Object? mime = map?['mimeType'];
+    return UploadReceipt(
+      fileObjectId: id,
+      mimeType: mime is String && mime.isNotEmpty ? mime : null,
+    );
   }
 }

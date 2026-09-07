@@ -162,14 +162,15 @@ void main() {
     test('every byte arrives, in order, once', () async {
       final _UploadServer server = _UploadServer();
       final List<int> progress = <int>[];
-      final String id = await ResumableDocumentUploader(shellLike(server)).send(
-        document.path,
-        mimeType: 'application/pdf',
-        onProgress: (int sent, int total) => progress.add(sent),
-        offsetBytes: 0,
-      );
+      final UploadReceipt receipt =
+          await ResumableDocumentUploader(shellLike(server)).send(
+            document.path,
+            mimeType: 'application/pdf',
+            onProgress: (int sent, int total) => progress.add(sent),
+            offsetBytes: 0,
+          );
 
-      expect(id, 'file-9');
+      expect(receipt.fileObjectId, 'file-9');
       // Byte-identical to a single-shot upload of the same source, which is the criterion.
       expect(server.assembled.toBytes(), source);
       expect(

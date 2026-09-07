@@ -3,6 +3,7 @@ import { describe, it } from "node:test"
 
 import {
 	assertDisposableDatabaseUrl,
+	assertPushTargetAllowed,
 	assertSeedDatabaseUrl,
 	isDisposableDatabaseName,
 } from "./assert-disposable-database.ts"
@@ -97,5 +98,45 @@ describe("assertDisposableDatabaseUrl", () => {
 			() => assertDisposableDatabaseUrl("postgres://postgres:postgres@localhost:5432/qlegal"),
 			/non-disposable database "qlegal"/
 		)
+	})
+})
+
+describe("assertPushTargetAllowed", () => {
+	const shared = "postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+
+	it("lets a local push through without being asked", () => {
+		assert.doesNotThrow(() =>
+			assertPushTargetAllowed("postgres://postgres:postgres@localhost:5432/q-legal-new", undefined)
+		)
+	})
+
+	it("refuses the shared database by default", () => {
+		// The whole point: `push` drops what the current branch's schema does not declare,
+		// and the branch is the thing nobody checks before running it.
+		assert.throws(
+			() => assertPushTargetAllowed(shared, undefined),
+			/Refusing to push a schema to "aws-0-ap-southeast-1\.pooler\.supabase\.com"/
+		)
+	})
+
+	it("names the opt-in so the message is a way forward, not a wall", () => {
+		assert.throws(() => assertPushTargetAllowed(shared, undefined), /ALLOW_REMOTE_PUSH=1/)
+	})
+
+	for (const optIn of ["1", "true", "YES"]) {
+		it(`allows the shared database when asked with ${optIn}`, () => {
+			assert.doesNotThrow(() => assertPushTargetAllowed(shared, optIn))
+		})
+	}
+
+	for (const optIn of ["0", "false", "", " "]) {
+		it(`still refuses when the opt-in says ${JSON.stringify(optIn)}`, () => {
+			assert.throws(() => assertPushTargetAllowed(shared, optIn))
+		})
+	}
+
+	it("requires a database url at all", () => {
+		assert.throws(() => assertPushTargetAllowed(undefined, "1"), /DATABASE_URL is required/)
+		assert.throws(() => assertPushTargetAllowed("not-a-url", "1"), /must be a valid URL/)
 	})
 })

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/domain/document_type.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
@@ -236,9 +237,31 @@ class _DocumentStep extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         if (draft.documentTitle != null)
           QCard(
-            child: Text(
-              draft.documentTitle!,
-              style: Theme.of(context).textTheme.titleMedium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  draft.documentTitle!,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                // **The format the server stored** (`WN-222`). The title above is the
+                // picked filename with its extension removed — correct, because a `.docx`
+                // is converted on the way in and the picked extension would name a file
+                // that no longer exists (`WN-178`) — but on its own it left this card
+                // showing a bare word. Shown only when the server reported a type: an
+                // older server reports none, and a mixed-format capture has no single
+                // answer to give.
+                if (DocumentType.fromMime(draft.documentMimeType)
+                    case final DocumentType type) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    type.labelOf(l10n),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           )
         else

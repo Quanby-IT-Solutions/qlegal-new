@@ -137,7 +137,7 @@ export class FilesController {
 	async uploadForOpenPool(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<{ fileObjectId: string; mimeType: string }> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
@@ -339,13 +339,19 @@ export class FilesController {
 		return this.resumable.append(q.userId, id, offset, chunk)
 	}
 
-	/** Assembles the fragment into a file object, through the single-shot upload path. */
+	/**
+	 * Assembles the fragment into a file object, through the single-shot upload path.
+	 *
+	 * Answers with the **stored** mime type as well as the id (`WN-222`), because a Word
+	 * document is converted to PDF on the way in and the client otherwise has no way to know
+	 * which of the two it ended up with.
+	 */
 	@Post("uploads/:id/complete")
 	@UseInterceptors(SessionContextInterceptor)
 	async completeUpload(
 		@Param("id") id: string,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<{ fileObjectId: string; mimeType: string }> {
 		const q = req.qlegalSessionContext
 		if (!q) throw new BadRequestException("Missing session")
 		return this.resumable.complete(q.userId, id)

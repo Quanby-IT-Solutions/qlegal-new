@@ -495,7 +495,17 @@ export function useListMeetingDocumentSignersQuery(
 						notarizedPdfReady?: boolean
 				  }
 				| undefined
-			if (!data?.doconchainProjectUuid) return false
+			// **No data is not the same as "nothing to poll for"** (`WN-224`). A query in an
+			// error state has no data, and this gate used to read that as a reason to stop —
+			// so a single failed request switched polling off for good and the card sat there
+			// until someone reloaded the page. That is exactly what happened while the signers
+			// endpoint was answering 400: the ENP watched a client sign on their phone and the
+			// meeting screen never moved, because it had stopped asking minutes earlier.
+			//
+			// Keep asking, a little slower. The server throttles its own provider read, so a
+			// recovering poll costs one vendor call at most every 8s.
+			if (!data) return 5_000
+			if (!data.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 
 			// Polling used to stop entirely while a socket was connected, on the

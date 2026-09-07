@@ -61,7 +61,9 @@ class UploadManager {
     required String path,
     required String mimeType,
   }) async {
-    _tasks[task.id] = task;
+    // The sent type is recorded on the task the moment it is queued, so the queue can name
+    // the document without waiting for — or depending on — the server saying what it stored.
+    _tasks[task.id] = task.copyWith(sentMimeType: mimeType);
     _paths[task.id] = (path, mimeType);
     _emit();
     await _drain();
@@ -140,7 +142,7 @@ class UploadManager {
     _emit();
 
     try {
-      final String remoteId = await _uploader.send(
+      final UploadReceipt receipt = await _uploader.send(
         source.$1,
         mimeType: source.$2,
         offsetBytes: _uploader.supportsResume ? task.sentBytes : 0,
@@ -153,8 +155,13 @@ class UploadManager {
       );
       _tasks[task.id] = _tasks[task.id]!.copyWith(
         state: UploadState.completed,
-        remoteId: remoteId,
+        remoteId: receipt.fileObjectId,
         sentBytes: task.totalBytes,
+        // The type the server stored, which is what the card shows (`WN-222`). Null on a
+        // server that does not report one — `UploadTask.documentType` then falls back to
+        // the type that was sent, which is exact for a PDF or a photo and only approximate
+        // for a Word document the server may have converted without saying so.
+        storedMimeType: receipt.mimeType,
       );
     } on Object catch (error) {
       final UploadTask current = _tasks[task.id]!;
@@ -165,11 +172,17 @@ class UploadManager {
       // explaining it — the same silence `WN-212` cost two rounds on. The kind and support
       // code are what separate a refused file from a dropped connection from a server
       // fault, and none of that reached a log.
+      //
+      // **Read through the wrapper, not past it** (`WN-223`). `error is QFailure` is the
+      // exact test `failureOf` exists to replace: the shell puts the typed failure inside a
+      // `DioException`, so this printed `DioException [bad response]: null` — the one line
+      // meant to name the reason naming nothing.
+      final QFailure? failure = failureOf(error);
       QDiagnostics.debugPrint(
         '[upload] attempt ${current.attempts}/$maxAttempts failed for '
         '${current.displayName} (${current.sentBytes}/${current.totalBytes} bytes, '
-        'offline=$offline): ${error is QFailure ? '${error.kind.name} '
-                  '[${error.supportCode}]' : error}',
+        'offline=$offline): ${failure == null ? error : '${failure.kind.name} '
+                  '[${failure.supportCode}]'}',
       );
 
       if (offline) {
@@ -186,12 +199,20 @@ class UploadManager {
         // task is already parked, and the answer arrives as a notification either way.
         _connectivity.check().ignore();
       }
+      // **A refusal is not worth repeating** (`WN-223`). `isAutomaticallyRetryable` is
+      // `timeout` and `server` only, and nothing asked it: a 400 the server will give again
+      // for the same reason was answered by sending the whole file twice more, which on a
+      // metered connection costs the user three copies to reach the same answer. An
+      // untyped throw is still retried — not recognising an error is no evidence that
+      // trying again is pointless.
+      final bool worthRetrying = failure?.isAutomaticallyRetryable ?? true;
       _tasks[task.id] = current.copyWith(
-        // Offline is a pause. Anything else, once the attempts are used up, is a failure
-        // the user is asked about — and until then the queue tries again itself.
+        // Offline is a pause. Anything else, once the attempts are used up — or once the
+        // server has refused the file itself — is a failure the user is asked about, and
+        // until then the queue tries again itself.
         state: offline
             ? UploadState.waitingForConnection
-            : current.attempts >= maxAttempts
+            : !worthRetrying || current.attempts >= maxAttempts
             ? UploadState.failed
             : UploadState.queued,
       );

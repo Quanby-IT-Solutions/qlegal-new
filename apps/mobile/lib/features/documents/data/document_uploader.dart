@@ -20,17 +20,46 @@ abstract interface class DocumentUploader {
   /// Whether an interrupted send can continue from [offsetBytes] rather than restart.
   bool get supportsResume;
 
-  /// Sends [path], reporting progress. Returns the server's `fileObjectId`.
+  /// Sends [path], reporting progress. Returns what the server made of it.
   ///
   /// [offsetBytes] is honoured only when [supportsResume]; otherwise it is ignored and the
   /// whole file is sent. Ignoring it silently would be the trap — the manager checks the
   /// flag and reports "starting again" rather than "resuming".
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
     int offsetBytes = 0,
   });
+}
+
+/// What the server answered with (`WN-222`).
+///
+/// **Two facts, not one.** The id was always enough to carry on with; it was never enough
+/// to *tell the user anything*. A `.docx` is converted to PDF server-side before it is
+/// stored, so the file the notary opens can be a different format from the one the user
+/// picked — and until this type existed, no client had any way to know which. The mime
+/// travels beside the id so the upload card can name the document that actually exists.
+class UploadReceipt {
+  const UploadReceipt({required this.fileObjectId, this.mimeType});
+
+  final String fileObjectId;
+
+  /// The **stored** mime type, as the server reports it after any conversion.
+  ///
+  /// Nullable, and deliberately so: a build talking to a server deployed before `WN-222`
+  /// gets no mime in the reply, and the card then shows the name and the progress it always
+  /// did rather than a type it had to invent.
+  final String? mimeType;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UploadReceipt &&
+      other.fileObjectId == fileObjectId &&
+      other.mimeType == mimeType;
+
+  @override
+  int get hashCode => Object.hash(fileObjectId, mimeType);
 }
 
 /// The shipped implementation: refuses.
@@ -46,7 +75,7 @@ class UnavailableDocumentUploader implements DocumentUploader {
   bool get supportsResume => false;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,

@@ -18,12 +18,29 @@ sealed class IntakeOutcome {
 /// and N ids — no page-combining step, no PDF generator, and nothing invented that the
 /// server contract does not already say.
 final class IntakeCompleted extends IntakeOutcome {
-  const IntakeCompleted({required this.fileObjectIds, required this.title});
+  const IntakeCompleted({
+    required this.fileObjectIds,
+    required this.title,
+    this.storedMimeType,
+  });
 
   final List<String> fileObjectIds;
 
   /// What the request will be called. The first file's own name, never generated.
   final String title;
+
+  /// The type the server **stored** these files as (`WN-222`).
+  ///
+  /// **The one fact [title] deliberately throws away.** `_withoutExtension` drops the
+  /// picked extension because a `.docx` becomes a PDF on the server and calling the stored
+  /// file `test.docx` would be a claim about a format that no longer exists (`WN-178`) —
+  /// correct, but it left the wizard showing a bare stem and nothing else. This is the
+  /// honest other half: not the extension that was picked, but the format that exists.
+  ///
+  /// Null when the server did not report one, or when a multi-page capture produced files
+  /// of more than one type — there is no single answer to give then, and the screen says
+  /// nothing rather than naming one of them.
+  final String? storedMimeType;
 }
 
 /// The user backed out of the picker. Not an error, and nothing to show.
@@ -77,14 +94,22 @@ class DocumentIntake {
     }
 
     final List<String> ids = <String>[];
+    final Set<String?> storedTypes = <String?>{};
     for (final ChosenDocument file in chosen) {
-      final String? id = await _upload(file, pages: chosen.length);
+      final UploadTask? sent = await _upload(file, pages: chosen.length);
+      final String? id = sent?.remoteId;
       if (id == null) return const IntakeFailed();
       ids.add(id);
+      // The server's answer when there is one, the sent type when there is not — the wizard
+      // must be able to name the document either way.
+      storedTypes.add(sent?.effectiveMimeType);
     }
     return IntakeCompleted(
       fileObjectIds: ids,
       title: _withoutExtension(chosen.first.displayName),
+      // One answer only when every file agrees. A capture that produced a JPEG and a PDF
+      // has no single type, and picking either would name a format half the pages are not.
+      storedMimeType: storedTypes.length == 1 ? storedTypes.first : null,
     );
   }
 
@@ -108,21 +133,25 @@ class DocumentIntake {
   Future<DocumentChoice> choose(DocumentSource source) =>
       _picker.choose(source);
 
-  /// Queues one file and resolves when the server has answered with its id.
+  /// Queues one file and resolves when the server has answered.
+  ///
+  /// Returns the finished task rather than its id alone, because the id is not the only
+  /// thing the server said: [UploadTask.storedMimeType] is what the file was actually
+  /// stored as, and the wizard has no other way to learn it (`WN-222`).
   ///
   /// Goes through [UploadManager] rather than calling the uploader directly, so the queue's
   /// retry, its attempt ceiling and its offline pause all still apply — an upload started
   /// on a dropping connection waits rather than failing (NFR-OFF-02).
-  Future<String?> _upload(ChosenDocument file, {required int pages}) async {
+  Future<UploadTask?> _upload(ChosenDocument file, {required int pages}) async {
     final String id = '${file.path}#${file.sizeBytes}';
-    final Completer<String?> done = Completer<String?>();
+    final Completer<UploadTask?> done = Completer<UploadTask?>();
 
     final StreamSubscription<List<UploadTask>> watch = _uploads.changes.listen((
       List<UploadTask> tasks,
     ) {
       final UploadTask? task = _uploads.taskOf(id);
       if (task == null || done.isCompleted) return;
-      if (task.isTerminal) done.complete(task.remoteId);
+      if (task.isTerminal) done.complete(task);
       // `failed` is terminal *for this call* but not for the queue: the task stays, and the
       // Documents queue can still offer the user a retry. What must not happen is this
       // future hanging for ever on a document the wizard is waiting for.
@@ -142,8 +171,8 @@ class DocumentIntake {
       mimeType: file.mimeType,
     );
 
-    final String? remote = await done.future;
+    final UploadTask? finished = await done.future;
     await watch.cancel();
-    return remote;
+    return finished;
   }
 }

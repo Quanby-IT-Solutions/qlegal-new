@@ -41,9 +41,11 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import {
 	assertSameFirmOrIndependent,
-	FIRM_OPEN_POOL_MESSAGE,
+	enpMayTakeOpenUpload,
+	evaluateFirmPairing,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
+	firmSubOrgIdsForClientUsers,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -143,8 +145,14 @@ export class DocumentReviewRequestsService {
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const canBrowseOpenPool =
-			(await this.userIsCertifiedEnp(ctx.userId)) && !(await firmSubOrgIdForEnpUser(ctx.userId))
+		// **Every certified ENP browses a pool; which pool is what differs** (`WN-223`). A
+		// firm's notaries were excluded outright, which was the only way to keep a firm
+		// client's upload away from the marketplace while the client could not post one at
+		// all. Now they can, so the pool is filtered by the same pairing `claim` enforces —
+		// and that filter also closes the older leak in the other direction, where a firm
+		// client's open request was listed to every independent ENP even though opening or
+		// claiming it was refused.
+		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
 		const visibility = canBrowseOpenPool
 			? or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
@@ -162,7 +170,9 @@ export class DocumentReviewRequestsService {
 			.where(visibility)
 			.orderBy(desc(documentReviewRequests.createdAt))
 
-		return this.shapeMany(rows)
+		const visible = canBrowseOpenPool ? await this.filterOpenPoolByFirm(ctx.userId, rows) : rows
+
+		return this.shapeMany(visible)
 	}
 
 	async getOne(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
@@ -227,10 +237,6 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
-		const clientFirmId = await firmSubOrgIdForClientUser(ctx.userId)
-		if (clientFirmId && !targetEnpId) {
-			throw new ORPCError("BAD_REQUEST", { message: FIRM_OPEN_POOL_MESSAGE })
-		}
 
 		let selectedDocTypes: Awaited<
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
@@ -353,18 +359,16 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
 		}
 
-		if (await firmSubOrgIdForEnpUser(ctx.userId)) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Firm notaries cannot claim marketplace uploads",
-			})
-		}
-
 		const [openRow] = await db
 			.select({ clientUserId: documentReviewRequests.clientUserId })
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
-		if (openRow && (await firmSubOrgIdForClientUser(openRow.clientUserId))) {
+		// One rule where there were two refusals (`WN-223`): a firm's notary may take that
+		// firm's client, an independent notary may take an independent client, and neither
+		// may cross. Stated as a pairing, the firm-internal pool a firm client can now post
+		// to is reachable by exactly the notaries who were always meant to see it.
+		if (openRow && !(await enpMayTakeOpenUpload(openRow.clientUserId, ctx.userId))) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "This upload is limited to the client's law firm",
 			})
@@ -2050,7 +2054,7 @@ export class DocumentReviewRequestsService {
 		clientId: string
 	): Promise<void> {
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.select({ userId: enpProfiles.userId, kind: subOrgs.kind, subOrgId: subOrgs.id })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
@@ -2062,13 +2066,48 @@ export class DocumentReviewRequestsService {
 				)
 			)
 
+		// **The firm the upload belongs to, not "everyone independent"** (`WN-223`). A firm
+		// client's upload used to reach no notary at all here — every firm ENP was skipped and
+		// every independent one was told about a request they could not claim. The client's
+		// own firm decides which of the two sets is right.
+		const clientFirmId = await firmSubOrgIdForClientUser(clientId)
 		for (const enp of enpRows) {
-			if (enp.kind === "firm") continue
+			const enpFirmId = enp.kind === "firm" ? enp.subOrgId : null
+			if (evaluateFirmPairing(clientFirmId, enpFirmId) !== "ok") continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
 			})
 		}
+	}
+
+	/**
+	 * Drops the open-pool rows that belong to somebody else's pool.
+	 *
+	 * Done here rather than in the `where` clause because the client's firm is two joins
+	 * away from the request row, and the same pairing has to hold in `claim`,
+	 * `assertAccessOrOpenPool` and `FilesService` — a rule written four times in SQL is a
+	 * rule that will be changed in three of them.
+	 */
+	private async filterOpenPoolByFirm(
+		viewerUserId: string,
+		rows: (typeof documentReviewRequests.$inferSelect)[]
+	): Promise<(typeof documentReviewRequests.$inferSelect)[]> {
+		const isPoolRow = (row: typeof documentReviewRequests.$inferSelect): boolean =>
+			row.status === "open" && !row.enpUserId && row.clientUserId !== viewerUserId
+		const poolRows = rows.filter(isPoolRow)
+		if (poolRows.length === 0) return rows
+
+		const [viewerFirmId, clientFirmIds] = await Promise.all([
+			firmSubOrgIdForEnpUser(viewerUserId),
+			firmSubOrgIdsForClientUsers(poolRows.map(row => row.clientUserId)),
+		])
+
+		return rows.filter(
+			row =>
+				!isPoolRow(row) ||
+				evaluateFirmPairing(clientFirmIds.get(row.clientUserId) ?? null, viewerFirmId) === "ok"
+		)
 	}
 
 	private assertAccess(
@@ -2088,10 +2127,7 @@ export class DocumentReviewRequestsService {
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
 		if (row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
-			if (await firmSubOrgIdForEnpUser(ctx.userId)) {
-				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
-			}
-			if (await firmSubOrgIdForClientUser(row.clientUserId)) {
+			if (!(await enpMayTakeOpenUpload(row.clientUserId, ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 			}
 			return

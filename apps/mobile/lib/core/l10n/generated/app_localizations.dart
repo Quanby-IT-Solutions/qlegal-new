@@ -2370,6 +2370,24 @@ abstract class AppL10n {
   /// **'{count, plural, =1{Your page is saved and won\'t need retaking.} other{Your {count} pages are saved and won\'t need retaking.}}'**
   String docUploadPagesKept(num count);
 
+  /// WN-222 — the type the document was STORED as, shown on the upload card once it is sent. A Word document converted server-side reads PDF here, which is how the user sees the conversion worked. Same word as docSourceFileSubtitle and docLimitsTypesOnly already use.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF'**
+  String get docTypePdf;
+
+  /// WN-222 — the stored type when a .docx was kept as a .docx: the converter was not configured, or it failed and the original was stored. Worded exactly as docLimitsTypesOnly and docRejectUnsupported already word it.
+  ///
+  /// In en, this message translates to:
+  /// **'Word document'**
+  String get docTypeWord;
+
+  /// WN-222 — the stored type for any image/*. "Photo" rather than "Image" because that is the word the add-document screen, the help topic and the rejection copy all use for the same file.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get docTypePhoto;
+
   /// DOC-2 — the list heading, verbatim from Annex A-2 screen 10.
   ///
   /// In en, this message translates to:

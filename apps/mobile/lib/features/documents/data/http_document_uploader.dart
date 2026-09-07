@@ -10,7 +10,7 @@ import 'package:mobile/features/documents/data/document_uploader.dart';
 /// The shipped upload transport (WIR-12, FR-DOC-01..04).
 ///
 /// `POST /files/for-open-upload` takes a single multipart `file` field and returns
-/// `{ fileObjectId }`. It is **rate-limited per user**, and there is no ranged or chunked
+/// `{ fileObjectId, mimeType }` — the id, and the type the file was **stored** as. It is **rate-limited per user**, and there is no ranged or chunked
 /// variant — which is why [supportsResume] is false and stays false until BEN-5.
 class HttpDocumentUploader implements DocumentUploader {
   const HttpDocumentUploader(this._dio);
@@ -28,7 +28,7 @@ class HttpDocumentUploader implements DocumentUploader {
   bool get supportsResume => false;
 
   @override
-  Future<String> send(
+  Future<UploadReceipt> send(
     String path, {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
@@ -64,14 +64,22 @@ class HttpDocumentUploader implements DocumentUploader {
     );
 
     final Object? body = response.data;
-    final Object? id = body is Map<String, Object?>
-        ? body['fileObjectId']
+    final Map<String, Object?>? map = body is Map<String, Object?>
+        ? body
         : null;
+    final Object? id = map?['fileObjectId'];
     if (id is! String || id.isEmpty) {
       // A 2xx with no id means the document is somewhere the app can never refer to again.
       // Reporting success would leave the user believing it arrived.
       throw FailureMapper.of(FailureKind.server);
     }
-    return id;
+    // The **stored** type (`WN-222`) — `application/pdf` for a Word document the server
+    // converted, and the Word type for one it could not. Absent on a server deployed before
+    // that change, which the card handles by saying nothing rather than guessing.
+    final Object? mime = map?['mimeType'];
+    return UploadReceipt(
+      fileObjectId: id,
+      mimeType: mime is String && mime.isNotEmpty ? mime : null,
+    );
   }
 }
