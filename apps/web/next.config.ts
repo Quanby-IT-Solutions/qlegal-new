@@ -93,6 +93,11 @@ const config: NextConfig = {
 	 * compiles that pull icon/date/chart libraries.
 	 */
 	experimental: {
+		/** Cap webpack build worker parallelism. Unset means one worker per CPU
+		 *  core, each duplicating the full build graph — OOM-kills the build on
+		 *  memory-constrained hosts (observed on staging as a bare SIGKILL with
+		 *  no error output). Set higher only once the host's headroom is known. */
+		cpus: 1,
 		optimizePackageImports: [
 			"@hugeicons/core-free-icons",
 			"@hugeicons/react",

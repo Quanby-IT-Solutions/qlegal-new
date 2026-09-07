@@ -1297,6 +1297,40 @@ export class MeetingSignersService {
 	}
 
 	/**
+	 * Webhook entry point (see AdobeSignWebhookController) — lets Adobe's own
+	 * status-change notification trigger the same sync a poll would eventually
+	 * do anyway, without waiting out the normal poll interval. No-op (returns
+	 * false) for agreements that aren't meeting-linked documents; standalone
+	 * QuickSign projects use a separate completion-check path this does not
+	 * cover yet.
+	 */
+	async refreshAdobeSignAgreement(agreementId: string): Promise<boolean> {
+		const [project] = await db
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.doconchainProjectUuid, agreementId))
+			.limit(1)
+		if (!project?.appointmentId) return false
+
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, project.appointmentId))
+			.limit(1)
+		if (!apt?.enpUserId) return false
+
+		return this.syncMeetingSignaturesFromAdobeSign(
+			project.appointmentId,
+			project.documentFileId,
+			agreementId,
+			apt.enpUserId
+		)
+	}
+
+	/**
 	 * Mirrors syncMeetingSignaturesFromDocusign. Matches by email only. Relies
 	 * on getAgreementStatus's participants[].status (participant SET status,
 	 * ACTIVE → COMPLETED per signer) — confirmed live 2026-08-21 on a real

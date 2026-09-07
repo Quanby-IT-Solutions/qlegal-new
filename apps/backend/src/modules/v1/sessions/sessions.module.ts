@@ -1,5 +1,6 @@
 import { forwardRef, Module } from "@nestjs/common"
 
+import { AdobeSignWebhookController } from "@/services/adobe-sign/adobe-sign-webhook.controller"
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -45,6 +46,7 @@ import { SessionsService } from "./sessions.service"
 		MeetingDocumentNotarizedController,
 		LocationVerificationController,
 		SessionPresenceController,
+		AdobeSignWebhookController,
 	],
 	providers: [
 		SessionsService,
