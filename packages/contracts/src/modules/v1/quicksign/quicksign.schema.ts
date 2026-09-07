@@ -162,6 +162,10 @@ export const QuicksignPrincipalSignerStatusSchema = QuicksignSignerStatusSchema
 export const QuicksignPlotLinkResponseSchema = z.object({
 	plotLink: z.string().url(),
 	projectUuid: z.string(),
+	/** Which e-sign vendor actually generated this plot link — lets the UI tailor the
+	 * plot-confirm dialog per provider (e.g. Adobe Sign sends on confirm; DocOnChain
+	 * plot links are single-use so either answer just records plotting as done). */
+	provider: z.enum(["doconchain", "docusign", "adobe_sign"]).optional(),
 })
 
 export const QuicksignPlotCompleteResponseSchema = z.object({

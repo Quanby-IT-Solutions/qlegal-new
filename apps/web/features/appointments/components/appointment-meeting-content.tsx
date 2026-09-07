@@ -1455,20 +1455,7 @@ export function AppointmentMeetingContent({
 											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 										</DropdownMenuItem>
 									) : null}
-									{showCompleteNotarization ? (
-										<DropdownMenuItem
-											disabled={completeNotarizationDisabled}
-											onClick={() => void onCompleteNotarization()}
-										>
-											{startEnbSigning.isPending
-												? "Starting..."
-												: enbSigningStatus === "active"
-													? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-													: documentSignedPrincipalCount > 0
-														? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-														: "Complete notarization"}
-										</DropdownMenuItem>
-									) : null}
+									{/* Complete notarization moved to the Docs panel below the signer list. */}
 									{showEnbHandoffAction ? (
 										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
 											QR / signing link
@@ -1538,29 +1525,7 @@ export function AppointmentMeetingContent({
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
-						{showCompleteNotarization ? (
-							<Button
-								variant="default"
-								size="sm"
-								disabled={completeNotarizationDisabled}
-								onClick={() => void onCompleteNotarization()}
-								title={
-									enbSigningStatus === "active"
-										? "Open notarial book signing for principals who finished the document, or re-send prompts"
-										: canStartEnbSigning
-											? "Open notarial book signing for principals who have finished the document"
-											: "Waiting for at least one principal to finish signing the document"
-								}
-							>
-								{startEnbSigning.isPending
-									? "Starting…"
-									: enbSigningStatus === "active"
-										? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-										: documentSignedPrincipalCount > 0
-											? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-											: "Complete notarization"}
-							</Button>
-						) : null}
+						{/* Moved below the signer/Signed list in the Docs panel — was hard to find here. */}
 						{showEnbHandoffAction ? (
 							<Button
 								variant="outline"
@@ -1817,6 +1782,20 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
+											enbSigning={
+												showCompleteNotarization
+													? {
+															status: enbSigningStatus,
+															disabled: completeNotarizationDisabled,
+															isStarting: startEnbSigning.isPending,
+															canStart: canStartEnbSigning,
+															signedCount: enbSignedPrincipalCount,
+															progressTotal: enbProgressTotal,
+															documentSignedCount: documentSignedPrincipalCount,
+															onComplete: () => void onCompleteNotarization(),
+														}
+													: undefined
+											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (
@@ -1897,6 +1876,8 @@ export function AppointmentMeetingContent({
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+				onCancel={documentPlotting.handleCancelPlot}
+				provider={documentPlotting.plotConfirmProvider ?? undefined}
 			/>
 
 			<DynamicNotarialAttestationDialog

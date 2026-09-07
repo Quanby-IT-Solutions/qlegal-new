@@ -2207,7 +2207,7 @@ export class MeetingSignersService {
 				this.log.debug(
 					`generateMeetingDocumentPlotLink (DocuSign) appointment=${apt.id} document=${documentId} envelope=…${projectUuid.slice(-12)}`
 				)
-				return { plotLink: url, projectUuid }
+				return { plotLink: url, projectUuid, provider: "docusign" }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throw new ORPCError("BAD_REQUEST", {
@@ -2236,6 +2236,7 @@ export class MeetingSignersService {
 							documentId,
 						}),
 						projectUuid,
+						provider: "adobe_sign",
 					}
 				}
 
@@ -2259,7 +2260,7 @@ export class MeetingSignersService {
 				this.log.debug(
 					`generateMeetingDocumentPlotLink (Adobe Sign) appointment=${apt.id} document=${documentId} agreement=…${newUuid.slice(-12)}`
 				)
-				return { plotLink: url, projectUuid: newUuid }
+				return { plotLink: url, projectUuid: newUuid, provider: "adobe_sign" }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throw new ORPCError("BAD_REQUEST", {
@@ -2411,7 +2412,7 @@ export class MeetingSignersService {
 			this.log.debug(
 				`generateMeetingDocumentPlotLink appointment=${apt.id} document=${documentId} project=…${activeUuid.slice(-12)}`
 			)
-			return { plotLink, projectUuid: activeUuid }
+			return { plotLink, projectUuid: activeUuid, provider: "doconchain" }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (qs?.id && !qs.plotCompletedAt && isDoconchainProjectAlreadySentError(msg)) {

@@ -368,6 +368,10 @@ export const MeetingDocumentPlotLinkInputSchema = z.object({
 export const MeetingDocumentPlotLinkResultSchema = z.object({
 	plotLink: z.string().min(1),
 	projectUuid: z.string().min(1),
+	/** Which e-sign vendor actually generated this plot link — lets the UI tailor the
+	 * plot-confirm dialog per provider (e.g. Adobe Sign sends on confirm; DocOnChain
+	 * plot links are single-use so either answer just records plotting as done). */
+	provider: z.enum(["doconchain", "docusign", "adobe_sign"]).optional(),
 })
 
 export const MarkMeetingDocumentPlotCompleteInputSchema = z.object({

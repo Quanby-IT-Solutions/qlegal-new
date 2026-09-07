@@ -1134,6 +1134,17 @@ function groupAttachmentsByBookedType(
 	}
 }
 
+export interface SessionDocumentsEnbSigningProps {
+	status: "not_started" | "active" | "completed"
+	disabled: boolean
+	isStarting: boolean
+	canStart: boolean
+	signedCount: number
+	progressTotal: number
+	documentSignedCount: number
+	onComplete: () => void
+}
+
 export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
@@ -1142,6 +1153,7 @@ export function SessionDocumentsPanel({
 	paymentStatus,
 	documentSigning,
 	documentPlotting,
+	enbSigning,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -1152,6 +1164,8 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
+	/** ENP-only, appointment-wide (not per-document) — shown once, below the document list. */
+	enbSigning?: SessionDocumentsEnbSigningProps
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
@@ -1623,6 +1637,32 @@ export function SessionDocumentsPanel({
 								{renderInstrumentCards(grouped.uncategorized)}
 							</div>
 						</section>
+					) : null}
+
+					{enbSigning ? (
+						<div className="rounded-lg border border-dashed p-3">
+							<Button
+								type="button"
+								className="h-9 w-full text-xs"
+								disabled={enbSigning.disabled}
+								onClick={enbSigning.onComplete}
+								title={
+									enbSigning.status === "active"
+										? "Open notarial book signing for principals who finished the document, or re-send prompts"
+										: enbSigning.canStart
+											? "Open notarial book signing for principals who have finished the document"
+											: "Waiting for at least one principal to finish signing the document"
+								}
+							>
+								{enbSigning.isStarting
+									? "Starting…"
+									: enbSigning.status === "active"
+										? `ENB signing (${enbSigning.signedCount}/${enbSigning.progressTotal})`
+										: enbSigning.documentSignedCount > 0
+											? `Complete notarization (${enbSigning.documentSignedCount}/${enbSigning.progressTotal} doc signed)`
+											: "Complete notarization"}
+							</Button>
+						</div>
 					) : null}
 				</div>
 			</div>

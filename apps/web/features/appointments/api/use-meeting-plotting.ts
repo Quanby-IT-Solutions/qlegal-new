@@ -54,6 +54,12 @@ export function useMeetingPlotting(meetingId: string) {
 	const [plotConfirmDocumentId, setPlotConfirmDocumentId] = React.useState<string | null>(null)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [plottingDocumentId, setPlottingDocumentId] = React.useState<string | null>(null)
+	const [plotConfirmProvider, setPlotConfirmProvider] = React.useState<
+		"doconchain" | "docusign" | "adobe_sign" | null
+	>(null)
+	const plotProviderByDocumentIdRef = React.useRef<Map<string, "doconchain" | "docusign" | "adobe_sign">>(
+		new Map()
+	)
 
 	const plotPopupDocumentIdRef = React.useRef<string | null>(null)
 	const plotMarkTriggeredRef = React.useRef(false)
@@ -173,6 +179,7 @@ export function useMeetingPlotting(meetingId: string) {
 			try {
 				const ok = await confirmPlotForDocument(documentId)
 				if (!ok) {
+					setPlotConfirmProvider(plotProviderByDocumentIdRef.current.get(documentId) ?? null)
 					setPlotConfirmDocumentId(documentId)
 				}
 			} finally {
@@ -206,6 +213,7 @@ export function useMeetingPlotting(meetingId: string) {
 
 			plotMarkTriggeredRef.current = true
 			clearPlotWatchers()
+			setPlotConfirmProvider(plotProviderByDocumentIdRef.current.get(documentId) ?? null)
 			setPlotConfirmDocumentId(documentId)
 			plotPopupDocumentIdRef.current = null
 		},
@@ -254,6 +262,17 @@ export function useMeetingPlotting(meetingId: string) {
 					closeDoconchainTab(pendingTab)
 					toast.error("Could not load the signature plotter link.")
 					return
+				}
+
+				const provider = (
+					typeof data === "object" && data
+						? (data as { provider?: "doconchain" | "docusign" | "adobe_sign" }).provider
+						: undefined
+				) as "doconchain" | "docusign" | "adobe_sign" | undefined
+				if (provider) {
+					plotProviderByDocumentIdRef.current.set(documentId, provider)
+				} else {
+					plotProviderByDocumentIdRef.current.delete(documentId)
 				}
 
 				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
@@ -315,10 +334,18 @@ export function useMeetingPlotting(meetingId: string) {
 		const documentId = plotConfirmDocumentId
 		if (!documentId || !meetingId) {
 			setPlotConfirmDocumentId(null)
+			setPlotConfirmProvider(null)
 			return
 		}
 		await confirmPlotForDocument(documentId)
+		setPlotConfirmProvider(null)
 	}, [confirmPlotForDocument, meetingId, plotConfirmDocumentId])
+
+	/** Adobe-only "No" — closes without sending. Re-plotting resets the popup-close flag itself. */
+	const handleCancelPlot = React.useCallback(() => {
+		setPlotConfirmDocumentId(null)
+		setPlotConfirmProvider(null)
+	}, [])
 
 	const isPlottingPending = Boolean(plottingDocumentId)
 
@@ -326,6 +353,8 @@ export function useMeetingPlotting(meetingId: string) {
 		plotConfirmDocumentId,
 		setPlotConfirmDocumentId,
 		plotConfirmDocumentName,
+		plotConfirmProvider,
+		handleCancelPlot,
 		isConfirmingPlot,
 		plottingDocumentId,
 		isPlottingPending,

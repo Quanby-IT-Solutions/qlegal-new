@@ -1870,7 +1870,7 @@ export class QuicksignService {
 				// DocuSign Sender View "Send" already shipped the envelope; open our return
 				// page so the QuickSign tab can mark plot complete without re-tagging.
 				if (alreadySent) {
-					return { plotLink: returnUrl, projectUuid }
+					return { plotLink: returnUrl, projectUuid, provider: "docusign" as const }
 				}
 
 				const envelopeSigners = await this.buildDocusignSignersFromQuicksign(row, signers, {
@@ -1886,7 +1886,7 @@ export class QuicksignService {
 					envelopeId: projectUuid,
 					returnUrl,
 				})
-				return { plotLink: url, projectUuid }
+				return { plotLink: url, projectUuid, provider: "docusign" as const }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throwQuicksign(
@@ -1905,7 +1905,7 @@ export class QuicksignService {
 				const alreadySent = agreementStatus.status !== "authoring"
 				if (alreadySent) {
 					const returnUrl = adobeSignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
-					return { plotLink: returnUrl, projectUuid }
+					return { plotLink: returnUrl, projectUuid, provider: "adobe_sign" as const }
 				}
 
 				// Adobe can't update participants on an existing draft — recreate with the
@@ -1929,7 +1929,7 @@ export class QuicksignService {
 					agreementId: newUuid,
 					actingUserEmail: enp.email,
 				})
-				return { plotLink: url, projectUuid: newUuid }
+				return { plotLink: url, projectUuid: newUuid, provider: "adobe_sign" as const }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				throwQuicksign(
@@ -2045,7 +2045,7 @@ export class QuicksignService {
 				`DC plot link (quicksign) project=${activeUuid} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
 			)
 
-			return { plotLink, projectUuid: activeUuid }
+			return { plotLink, projectUuid: activeUuid, provider: "doconchain" as const }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)

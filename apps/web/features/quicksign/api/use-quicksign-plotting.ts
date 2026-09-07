@@ -52,6 +52,10 @@ export function useQuicksignPlotting(projectId: string | null) {
 	const [plotConfirmOpen, setPlotConfirmOpen] = React.useState(false)
 	const [isConfirmingPlot, setIsConfirmingPlot] = React.useState(false)
 	const [isPlottingPending, setIsPlottingPending] = React.useState(false)
+	const [plotConfirmProvider, setPlotConfirmProvider] = React.useState<
+		"doconchain" | "docusign" | "adobe_sign" | null
+	>(null)
+	const plotProviderRef = React.useRef<"doconchain" | "docusign" | "adobe_sign" | null>(null)
 
 	const plotMarkTriggeredRef = React.useRef(false)
 	const plotListenersCleanupRef = React.useRef<(() => void) | null>(null)
@@ -109,6 +113,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 			})
 			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			setPlotConfirmOpen(false)
+			setPlotConfirmProvider(null)
 			toast.success("Signature fields saved. You can now send signing links.")
 			return true
 		} catch (e) {
@@ -120,6 +125,12 @@ export function useQuicksignPlotting(projectId: string | null) {
 		}
 	}, [projectId, queryClient])
 
+	/** Adobe-only "No" — closes without sending. Re-plotting resets the popup-close flag itself. */
+	const handleCancelPlot = React.useCallback(() => {
+		setPlotConfirmOpen(false)
+		setPlotConfirmProvider(null)
+	}, [])
+
 	const finishPlotAfterDocuSignReturn = React.useCallback(async () => {
 		if (plotMarkTriggeredRef.current || autoConfirmInFlightRef.current) return
 		plotMarkTriggeredRef.current = true
@@ -128,6 +139,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 		try {
 			const ok = await handleConfirmPlotDone()
 			if (!ok) {
+				setPlotConfirmProvider(plotProviderRef.current)
 				setPlotConfirmOpen(true)
 			}
 		} finally {
@@ -158,6 +170,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 			plotMarkTriggeredRef.current = true
 			clearPlotWatchers()
+			setPlotConfirmProvider(plotProviderRef.current)
 			setPlotConfirmOpen(true)
 		},
 		[clearPlotWatchers, finishPlotAfterDocuSignReturn]
@@ -204,6 +217,12 @@ export function useQuicksignPlotting(projectId: string | null) {
 					toast.error("Could not load the signature plotter link.")
 					return
 				}
+
+				plotProviderRef.current = (
+					typeof data === "object" && data
+						? (data as { provider?: "doconchain" | "docusign" | "adobe_sign" }).provider
+						: undefined
+				) as "doconchain" | "docusign" | "adobe_sign" | null
 
 				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
 
@@ -254,7 +273,9 @@ export function useQuicksignPlotting(projectId: string | null) {
 		setPlotConfirmOpen,
 		isConfirmingPlot,
 		isPlottingPending,
+		plotConfirmProvider,
 		handlePlotClick,
 		handleConfirmPlotDone,
+		handleCancelPlot,
 	}
 }
