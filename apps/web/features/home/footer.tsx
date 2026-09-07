@@ -147,36 +147,6 @@ const socialLinks = [
 	},
 ]
 
-const organizationJsonLd = {
-	"@context": "https://schema.org",
-	"@type": "Organization",
-	"name": "Quanby Solutions Inc.",
-	"alternateName": "Quanby Legal",
-	"email": "inquiries@quanbyit.com",
-	"url": "https://quanbyit.com",
-	"sameAs": socialLinks.map(link => link.href),
-	"contactPoint": offices.map(office => ({
-		"@type": "ContactPoint",
-		"contactType": office.name,
-		"telephone": office.phone,
-		"areaServed": office.id === "las-vegas" ? "US" : "PH",
-	})),
-	"location": offices.map(office => ({
-		"@type": "Place",
-		"name": office.name,
-		"address": {
-			"@type": "PostalAddress",
-			"streetAddress": office.address,
-		},
-		"geo": {
-			"@type": "GeoCoordinates",
-			"latitude": office.coordinates.latitude,
-			"longitude": office.coordinates.longitude,
-		},
-		"telephone": office.phone,
-	})),
-}
-
 const legalLinkClassName = cn(
 	"border-primary/20 bg-primary/10 inline-flex items-center rounded-md border px-2.5 py-1",
 	"text-primary text-xs font-medium transition-colors",
@@ -231,10 +201,6 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 export function Footer() {
 	return (
 		<footer id="contact" className="bg-muted/30 border-t px-4 py-16 sm:px-6 lg:px-8">
-			<script
-				type="application/ld+json"
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
-			/>
 			<div className="mx-auto max-w-7xl space-y-10">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
