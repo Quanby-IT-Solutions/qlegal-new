@@ -86,9 +86,6 @@ export function DocumentInstrumentSelect({
 										data-checked={selected === option.value || undefined}
 										onSelect={() => {
 											onSelectedChange(option.value)
-											if (option.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE) {
-												onCustomTitleChange("")
-											}
 											setOpen(false)
 										}}
 										className="items-start py-2.5 whitespace-normal"

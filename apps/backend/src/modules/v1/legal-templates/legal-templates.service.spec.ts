@@ -152,6 +152,10 @@ describe("LegalTemplatesService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.insert.mockReset()
+		mockDb.update.mockReset()
+		mockDb.transaction.mockReset()
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)
@@ -511,11 +515,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("creates default field config from detected DOCX placeholders", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		const upload = makeUpload({
 			id: "upload-1",
@@ -535,7 +539,7 @@ describe("LegalTemplatesService", () => {
 		enqueueUpdate()
 		const firstInsert = enqueueInsert({ id: "field-1" })
 		const secondInsert = enqueueInsert({ id: "field-2" })
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
 
@@ -576,11 +580,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("repairs missing default fields when a DOCX upload is revalidated", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
@@ -597,7 +601,7 @@ describe("LegalTemplatesService", () => {
 		enqueueSelectWhere([])
 		enqueueUpdate()
 		enqueueInsert({ id: "field-1" })
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
 
@@ -616,10 +620,10 @@ describe("LegalTemplatesService", () => {
 			},
 		])
 		enqueueUpdate()
-		const { isDocxMimeType } = jest.requireMock("./docx-template-utils") as {
-			isDocxMimeType: jest.Mock
+		const { isDocxFile } = jest.requireMock("./docx-template-utils") as {
+			isDocxFile: jest.Mock
 		}
-		isDocxMimeType.mockReturnValue(false)
+		isDocxFile.mockReturnValue(false)
 
 		await expect(
 			service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
@@ -635,11 +639,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("keeps the prior built-in upload active when a pending replacement has no placeholders", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
@@ -656,7 +660,7 @@ describe("LegalTemplatesService", () => {
 			},
 		])
 		enqueueUpdate()
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue([])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
 
@@ -672,11 +676,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("activates a validated pending replacement only after retiring the prior upload", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
@@ -697,7 +701,7 @@ describe("LegalTemplatesService", () => {
 		enqueueUpdate()
 		enqueueSelectWhere([])
 		enqueueInsert({ id: "field-1" })
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
 
@@ -718,11 +722,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("reconciles replacement fields by preserving matches, adding new keys, and retiring removed keys", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
@@ -744,7 +748,7 @@ describe("LegalTemplatesService", () => {
 		enqueueSelectWhere([{ key: "client_name" }, { key: "removed_required_field" }])
 		enqueueUpdate()
 		const insert = enqueueInsert({ id: "field-2" })
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
 
@@ -760,11 +764,11 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects validation results above the supported field limit", async () => {
-		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+		const { extractDocxPlaceholderKeys, isDocxFile } = jest.requireMock(
 			"./docx-template-utils"
 		) as {
 			extractDocxPlaceholderKeys: jest.Mock
-			isDocxMimeType: jest.Mock
+			isDocxFile: jest.Mock
 		}
 		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
@@ -775,7 +779,7 @@ describe("LegalTemplatesService", () => {
 			},
 		])
 		enqueueUpdate()
-		isDocxMimeType.mockReturnValue(true)
+		isDocxFile.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(
 			Array.from({ length: 201 }, (_, index) => `field_${index}`)
 		)

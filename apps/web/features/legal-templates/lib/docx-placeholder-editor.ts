@@ -24,6 +24,29 @@ export async function extractDocxText(file: File) {
 	return result.value.trim()
 }
 
+function decodeXmlText(value: string) {
+	return value
+		.replaceAll("&lt;", "<")
+		.replaceAll("&gt;", ">")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&apos;", "'")
+		.replaceAll("&amp;", "&")
+}
+
+const WORD_PARAGRAPH_PATTERN = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g
+const WORD_TEXT_PATTERN = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g
+
+function extractTextFromDocumentXml(documentXml: string) {
+	const paragraphs: string[] = []
+	for (const paragraph of documentXml.matchAll(WORD_PARAGRAPH_PATTERN)) {
+		const text = [...(paragraph[1] ?? "").matchAll(WORD_TEXT_PATTERN)]
+			.map(match => decodeXmlText(match[1] ?? ""))
+			.join("")
+		paragraphs.push(text)
+	}
+	return paragraphs.join("\n").trim()
+}
+
 function escapeXml(value: string) {
 	return value
 		.replaceAll("&", "&amp;")
@@ -63,7 +86,13 @@ function replaceDocumentBodyText(documentXml: string, text: string) {
 }
 
 function appendPlaceholderParagraphs(documentXml: string, text: string) {
-	if (detectPlaceholderKeys(text).length === 0) return documentXml
+	const textKeys = detectPlaceholderKeys(text)
+	if (textKeys.length === 0) return documentXml
+
+	const sourceKeys = new Set(detectPlaceholderKeys(extractTextFromDocumentXml(documentXml)))
+	const hasNewPlaceholder = textKeys.some(key => !sourceKeys.has(key))
+	if (!hasNewPlaceholder) return documentXml
+
 	return replaceDocumentBodyText(documentXml, text)
 }
 

@@ -14,7 +14,7 @@ import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/docum
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
 
-const DOCUMENT_TYPE_COLORS = ["#4a0173", "#8b30ec", "#c300b0", "#e22c9a", "#ff5e7e"] as const
+const DOCUMENT_TYPE_COLORS = ["#0346b4", "#ba1318", "#f3b11c", "#5b8dff", "#d43a3e"] as const
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"

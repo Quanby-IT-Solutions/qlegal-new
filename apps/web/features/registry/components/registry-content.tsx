@@ -146,6 +146,10 @@ export function RegistryContent({
 		setPage(1)
 	}, [search, actTypeFilter, bookFilter, sortBy, pageSize])
 
+	React.useEffect(() => {
+		if (page > totalPages) setPage(totalPages)
+	}, [page, totalPages])
+
 	const kpis = React.useMemo(() => {
 		const total = acts.length
 		const currentBookCount = acts.filter(a => bookYearKey(a) === activeBookKey).length

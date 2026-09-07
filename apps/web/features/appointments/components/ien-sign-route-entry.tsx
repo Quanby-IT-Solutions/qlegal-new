@@ -112,6 +112,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
+	/** Avoid SSR/client auth mismatch: server often has no session while the browser cookie does. */
 	const [hasHydrated, setHasHydrated] = React.useState(false)
 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {

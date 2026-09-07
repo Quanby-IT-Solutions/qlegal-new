@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizz
 import type { Response } from "express"
 
 import {
+	normalizeEdstCount,
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
 	type CreateQuicksignProject,
@@ -3814,6 +3815,121 @@ export class QuicksignService {
 		})
 	}
 
+	/** Quoted notarial fee / eDST from the review file linked to this QuickSign project. */
+	private async loadReviewQuoteFeeForProject(projectId: string): Promise<{
+		feePhp: number | null
+		edstCount: number
+		enpDocumentTypeId: string | null
+	}> {
+		await ensureReviewFileQuicksignLink(projectId)
+		const [reviewFile] = await db
+			.select({
+				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
+				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+			.limit(1)
+		const feePhp =
+			typeof reviewFile?.feePhp === "number" && reviewFile.feePhp > 0
+				? Math.floor(reviewFile.feePhp)
+				: null
+		return {
+			feePhp,
+			edstCount: normalizeEdstCount(reviewFile?.edstCount),
+			enpDocumentTypeId: reviewFile?.enpDocumentTypeId ?? null,
+		}
+	}
+
+	/**
+	 * Ensure the meeting appointment document carries the review quote fee (IEN finalize
+	 * previously inserted links without feePhp, which made the notarial book default to ₱500).
+	 */
+	private async upsertAppointmentDocumentWithReviewFee(args: {
+		appointmentId: string
+		fileObjectId: string
+		displayName: string
+		documentType: string
+		notarizationType:
+			| "acknowledgment"
+			| "jurat"
+			| "oath_affirmation"
+			| "copy_certification"
+			| "signature_witnessing"
+		projectId: string
+		createdAt: Date
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: SessionSignerRole[]
+	}): Promise<void> {
+		const quote = await this.loadReviewQuoteFeeForProject(args.projectId)
+		const [existingDoc] = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				feePhp: appointmentDocuments.feePhp,
+			})
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId)
+				)
+			)
+			.limit(1)
+
+		if (!existingDoc) {
+			await db.insert(appointmentDocuments).values({
+				appointmentId: args.appointmentId,
+				fileObjectId: args.fileObjectId,
+				displayName: args.displayName,
+				documentType: args.documentType,
+				notarizationType: args.notarizationType,
+				feePhp: quote.feePhp,
+				edstCount: quote.edstCount,
+				enpDocumentTypeId: quote.enpDocumentTypeId,
+				expectedSessionSignerCount: args.expectedSessionSignerCount,
+				sessionSignerRoles: args.sessionSignerRoles,
+				createdAt: args.createdAt,
+			})
+			return
+		}
+
+		const existingFeeMissing =
+			existingDoc.feePhp === null ||
+			existingDoc.feePhp === undefined ||
+			!Number.isFinite(existingDoc.feePhp) ||
+			existingDoc.feePhp <= 0
+		const patch: {
+			feePhp?: number
+			edstCount?: number
+			enpDocumentTypeId?: string
+			expectedSessionSignerCount?: number
+			sessionSignerRoles?: SessionSignerRole[]
+		} = {}
+		if (existingFeeMissing && quote.feePhp !== null) {
+			patch.feePhp = quote.feePhp
+			patch.edstCount = quote.edstCount
+			if (quote.enpDocumentTypeId) patch.enpDocumentTypeId = quote.enpDocumentTypeId
+		}
+		if (args.expectedSessionSignerCount !== undefined) {
+			patch.expectedSessionSignerCount = args.expectedSessionSignerCount
+		}
+		if (args.sessionSignerRoles !== undefined) {
+			patch.sessionSignerRoles = args.sessionSignerRoles
+		}
+		if (Object.keys(patch).length === 0) return
+
+		await db
+			.update(appointmentDocuments)
+			.set(patch)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId)
+				)
+			)
+	}
+
 	private async resolveReviewQueueSharedAppointmentId(projectId: string): Promise<string | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -3989,47 +4105,22 @@ export class QuicksignService {
 			keepFileObjectIds: row.documentFileObjectId ? [row.documentFileObjectId] : undefined,
 		})
 
-		const [existingDoc] = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
-			.from(appointmentDocuments)
-			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, sharedAppointmentId),
-					eq(appointmentDocuments.fileObjectId, row.documentFileObjectId)
-				)
-			)
-			.limit(1)
-
-		if (!existingDoc) {
-			const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
-				sharedAppointmentId,
-				apt.title,
-				title
-			)
-			await db.insert(appointmentDocuments).values({
-				appointmentId: sharedAppointmentId,
-				fileObjectId: row.documentFileObjectId,
-				displayName: title,
-				documentType: instrumentDocumentType,
-				notarizationType: input.notarizationType,
-				expectedSessionSignerCount,
-				sessionSignerRoles,
-				createdAt: now,
-			})
-		} else if (sessionSignerQuote) {
-			await db
-				.update(appointmentDocuments)
-				.set({
-					expectedSessionSignerCount,
-					sessionSignerRoles,
-				})
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, sharedAppointmentId),
-						eq(appointmentDocuments.fileObjectId, row.documentFileObjectId)
-					)
-				)
-		}
+		const instrumentDocumentType = await this.resolveInstrumentDocumentTypeForAppointment(
+			sharedAppointmentId,
+			apt.title,
+			title
+		)
+		await this.upsertAppointmentDocumentWithReviewFee({
+			appointmentId: sharedAppointmentId,
+			fileObjectId: row.documentFileObjectId,
+			displayName: title,
+			documentType: instrumentDocumentType,
+			notarizationType: input.notarizationType,
+			projectId: row.id,
+			createdAt: now,
+			expectedSessionSignerCount,
+			sessionSignerRoles,
+		})
 
 		if (sessionSignerQuote && expectedSessionSignerCount > (apt.expectedSessionSignerCount ?? 2)) {
 			await db
@@ -4436,12 +4527,13 @@ export class QuicksignService {
 				apt.title,
 				title
 			)
-			await db.insert(appointmentDocuments).values({
+			await this.upsertAppointmentDocumentWithReviewFee({
 				appointmentId: apt.id,
 				fileObjectId: row.documentFileObjectId,
 				displayName: title,
 				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
+				projectId: row.id,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				createdAt: now,

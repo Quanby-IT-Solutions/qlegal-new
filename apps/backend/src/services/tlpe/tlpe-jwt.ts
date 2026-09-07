@@ -55,11 +55,9 @@ function loadRsaPublicKey(authorization: string): KeyObject | null {
 
 export type TlpeJwtAlgorithm = "HS256" | "RS256"
 
-/** Pick signing algorithm. TLPE test API uses HS256; live uses RS256 when secret is RSA PKCS#8. */
-export function resolveTlpeSigningAlgorithm(secret: string, apiUrl?: string): TlpeJwtAlgorithm {
-	const url = apiUrl?.trim() ?? ""
-	if (url.includes("test-api") || url.includes("test.")) return "HS256"
-	return loadRsaPrivateKey(secret) ? "RS256" : "HS256"
+/** Pick signing algorithm for outbound TLPE JWTs (checkout, refund, sync). AltPayNet expects HS256 with TLPE_SECRET on both test and live APIs. */
+export function resolveTlpeSigningAlgorithm(_secret: string, _apiUrl?: string): TlpeJwtAlgorithm {
+	return "HS256"
 }
 
 /** Sign a JWT for TLPE checkout / notify responses ([checkout docs](https://developers.tlpe.io/post-payment-checkout/)). */

@@ -26,6 +26,7 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
+// Avoid loading @orpc/contract ESM via @repo/contracts (Jest CJS cannot parse .mjs).
 jest.mock("@repo/contracts", () => {
 	const schemas = jest.requireActual(
 		"../../../../../../packages/contracts/src/modules/v1/shared/schemas.ts"
@@ -33,6 +34,13 @@ jest.mock("@repo/contracts", () => {
 	return {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
+		normalizeEdstCount: (value: unknown) => {
+			if (typeof value !== "number" || !Number.isFinite(value)) return 0
+			const n = Math.floor(value)
+			if (n < 0) return 0
+			if (n > 10) return 10
+			return n
+		},
 	}
 })
 
@@ -502,6 +510,9 @@ function mockSelectLimitRows(rows: unknown[]) {
 describe("QuicksignService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb.insert.mockReset()
+		mockDb.update.mockReset()
+		mockDb.select.mockReset()
 	})
 
 	describe("create", () => {
@@ -659,12 +670,14 @@ describe("QuicksignService", () => {
 	describe("finalize", () => {
 		it("copies quicksign document type snapshots onto the appointment", async () => {
 			const { service } = createService()
+			jest
+				.spyOn(service as any, "upsertAppointmentDocumentWithReviewFee")
+				.mockResolvedValue(undefined)
 			mockInsertReturning(appointments, [
 				{
 					id: "apt-1",
 				},
 			])
-			mockInsertValues(appointmentDocuments)
 			mockSelectRows([
 				{ enpDocumentTypeId: "dt-1", pricePhpSnapshot: 250 },
 				{ enpDocumentTypeId: "dt-2", pricePhpSnapshot: 400 },
@@ -696,12 +709,14 @@ describe("QuicksignService", () => {
 
 		it("skips appointment document type rows for legacy quicksign projects", async () => {
 			const { service } = createService()
+			jest
+				.spyOn(service as any, "upsertAppointmentDocumentWithReviewFee")
+				.mockResolvedValue(undefined)
 			mockInsertReturning(appointments, [
 				{
 					id: "apt-1",
 				},
 			])
-			mockInsertValues(appointmentDocuments)
 			mockSelectRows([])
 			mockUpdateWhere(quicksignProjects)
 
@@ -713,7 +728,7 @@ describe("QuicksignService", () => {
 				sessionMode: "hybrid",
 			})
 
-			expect(mockDb.insert).toHaveBeenCalledTimes(2)
+			expect(mockDb.insert).toHaveBeenCalledTimes(1)
 			expect(mockDb.insert).not.toHaveBeenCalledWith(appointmentDocumentTypes)
 		})
 
