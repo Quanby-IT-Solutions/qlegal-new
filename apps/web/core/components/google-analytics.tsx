@@ -1,5 +1,9 @@
 import { GoogleAnalyticsClient } from "@/core/components/google-analytics-client"
-import { DEFAULT_GA_MEASUREMENT_ID, parseGaMeasurementId } from "@/core/lib/ga-measurement-id"
+import {
+	DEFAULT_GA_MEASUREMENT_ID,
+	parseGaMeasurementId,
+	parseGoogleAdsConversionId,
+} from "@/core/lib/ga-measurement-id"
 
 export function GoogleAnalytics({
 	adsConversionId,
@@ -8,7 +12,15 @@ export function GoogleAnalytics({
 	adsConversionId?: string
 	measurementId?: string
 } = {}) {
-	const id = parseGaMeasurementId(measurementId ?? DEFAULT_GA_MEASUREMENT_ID)
-	if (!id) return null
-	return <GoogleAnalyticsClient measurementId={id} />
+	const parsedAdsConversionId = parseGoogleAdsConversionId(adsConversionId)
+	const parsedMeasurementId = parseGaMeasurementId(
+		measurementId ?? (parsedAdsConversionId ? undefined : DEFAULT_GA_MEASUREMENT_ID)
+	)
+	if (!parsedMeasurementId && !parsedAdsConversionId) return null
+	return (
+		<GoogleAnalyticsClient
+			adsConversionId={parsedAdsConversionId}
+			measurementId={parsedMeasurementId}
+		/>
+	)
 }

@@ -43,11 +43,6 @@ export const SecretaryOverviewMetricsSchema = z.object({
 	pendingScSyncs: z.number().int().nonnegative(),
 })
 
-export const SecretaryOverviewSchema = z.object({
-	assignedEnps: z.array(SecretaryAssignedEnpSchema),
-	metrics: SecretaryOverviewMetricsSchema,
-})
-
 export const SecretaryRequestFileSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string(),
@@ -66,6 +61,40 @@ export const SecretaryAppointmentSchema = z.object({
 	notarizationType: z.string(),
 	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
+})
+
+export const SecretaryOverviewActionQueueSchema = z.object({
+	needsQuote: z.number().int().nonnegative(),
+	quoteSent: z.number().int().nonnegative(),
+	needsReassignment: z.number().int().nonnegative(),
+	awaitingClientReassignment: z.number().int().nonnegative(),
+	pendingEnbAccess: z.number().int().nonnegative(),
+	pendingScSyncs: z.number().int().nonnegative(),
+})
+
+export const SecretaryOverviewEnpWorkloadSchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
+	appointments: z.number().int().nonnegative(),
+	inSession: z.number().int().nonnegative(),
+	documentReviews: z.number().int().nonnegative(),
+	needsReassignment: z.number().int().nonnegative(),
+})
+
+export const SecretaryOverviewSchema = z.object({
+	selectedDate: CalendarYmdStringSchema,
+	dateLabels: z.object({
+		appointments: z.string(),
+		documentReviews: z.string(),
+		enbAccessRequests: z.string(),
+		registryActs: z.string(),
+	}),
+	assignedEnps: z.array(SecretaryAssignedEnpSchema),
+	metrics: SecretaryOverviewMetricsSchema,
+	currentAppointments: z.array(SecretaryAppointmentSchema),
+	upcomingAppointments: z.array(SecretaryAppointmentSchema),
+	actionQueue: SecretaryOverviewActionQueueSchema,
+	enpWorkload: z.array(SecretaryOverviewEnpWorkloadSchema),
 })
 
 export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.extend({
@@ -205,6 +234,8 @@ export type SecretaryScopedListInput = z.infer<typeof SecretaryScopedListInputSc
 export type SecretaryScopedFilterInput = z.infer<typeof SecretaryScopedFilterInputSchema>
 export type SecretaryAssignedEnp = z.infer<typeof SecretaryAssignedEnpSchema>
 export type SecretaryOverview = z.infer<typeof SecretaryOverviewSchema>
+export type SecretaryOverviewActionQueue = z.infer<typeof SecretaryOverviewActionQueueSchema>
+export type SecretaryOverviewEnpWorkload = z.infer<typeof SecretaryOverviewEnpWorkloadSchema>
 export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSchema>
 export type SecretaryRequestFile = z.infer<typeof SecretaryRequestFileSchema>
 export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
