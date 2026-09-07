@@ -328,7 +328,13 @@ export function WhyQLegal() {
 					))}
 				</div>
 
-				<div className="mt-20 text-center lg:mt-20">
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 28 }}
+					transition={{ duration: 0.65, ease: "easeOut" }}
+					className="mt-20 text-center motion-reduce:transform-none! motion-reduce:opacity-100! lg:mt-20"
+				>
 					<h2 className="mx-auto block max-w-6xl bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text pb-2 text-center text-2xl leading-tight font-bold tracking-tight text-transparent sm:text-3xl lg:text-5xl">
 						Secure the Transaction. Verify the Identity. Preserve the Trust.
 					</h2>
@@ -343,7 +349,7 @@ export function WhyQLegal() {
 							Apply as an ENP
 						</Link>
 					</div>
-				</div>
+				</MotionEffect>
 			</div>
 		</section>
 	)

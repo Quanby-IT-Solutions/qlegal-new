@@ -96,7 +96,7 @@ export function FAQ() {
 			<MotionEffect
 				inView
 				fade={!reduceMotion}
-				slide={reduceMotion ? false : { direction: "down", offset: 28 }}
+				slide={reduceMotion ? false : { direction: "up", offset: 28 }}
 				transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeOut" }}
 				className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8"
 			>
