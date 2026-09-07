@@ -1145,6 +1145,12 @@ export interface SessionDocumentsEnbSigningProps {
 	onComplete: () => void
 }
 
+export interface SessionDocumentsMySignActionProps {
+	label: string
+	pendingCount: number
+	onClick: () => void
+}
+
 export function SessionDocumentsPanel({
 	appointmentId,
 	isEnp,
@@ -1154,6 +1160,7 @@ export function SessionDocumentsPanel({
 	documentSigning,
 	documentPlotting,
 	enbSigning,
+	mySignAction,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -1166,6 +1173,8 @@ export function SessionDocumentsPanel({
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
 	/** ENP-only, appointment-wide (not per-document) — shown once, below the document list. */
 	enbSigning?: SessionDocumentsEnbSigningProps
+	/** Whoever (client or ENP) has a pending notarial-book entry to sign — shown once, below the document list. */
+	mySignAction?: SessionDocumentsMySignActionProps
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
@@ -1637,6 +1646,20 @@ export function SessionDocumentsPanel({
 								{renderInstrumentCards(grouped.uncategorized)}
 							</div>
 						</section>
+					) : null}
+
+					{mySignAction ? (
+						<div className="rounded-lg border border-dashed p-3">
+							<Button
+								type="button"
+								className="h-9 w-full text-xs"
+								onClick={mySignAction.onClick}
+								title={`Open the ${mySignAction.label.toLowerCase()} pad`}
+							>
+								{mySignAction.label}
+								{mySignAction.pendingCount > 1 ? ` (${mySignAction.pendingCount})` : ""}
+							</Button>
+						</div>
 					) : null}
 
 					{enbSigning ? (

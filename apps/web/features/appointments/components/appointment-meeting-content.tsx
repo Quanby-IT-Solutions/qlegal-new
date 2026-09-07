@@ -1449,13 +1449,7 @@ export function AppointmentMeetingContent({
 											Invite Witness / Principal
 										</DropdownMenuItem>
 									) : null}
-									{showEnbSignAction ? (
-										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
-											{enbSignLabel}
-											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-										</DropdownMenuItem>
-									) : null}
-									{/* Complete notarization moved to the Docs panel below the signer list. */}
+									{/* Sign notarial book + Complete notarization moved to the Docs panel below the signer list. */}
 									{showEnbHandoffAction ? (
 										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
 											QR / signing link
@@ -1514,18 +1508,7 @@ export function AppointmentMeetingContent({
 								Invite Witness / Principal
 							</Button>
 						) : null}
-						{showEnbSignAction ? (
-							<Button
-								variant="default"
-								size="sm"
-								onClick={() => setEnbModalOpen(true)}
-								title={`Open the ${enbSignLabel.toLowerCase()} pad`}
-							>
-								{enbSignLabel}
-								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-							</Button>
-						) : null}
-						{/* Moved below the signer/Signed list in the Docs panel — was hard to find here. */}
+						{/* Sign notarial book + Complete notarization moved below the signer/Signed list in the Docs panel — was hard to find here. */}
 						{showEnbHandoffAction ? (
 							<Button
 								variant="outline"
@@ -1793,6 +1776,15 @@ export function AppointmentMeetingContent({
 															progressTotal: enbProgressTotal,
 															documentSignedCount: documentSignedPrincipalCount,
 															onComplete: () => void onCompleteNotarization(),
+														}
+													: undefined
+											}
+											mySignAction={
+												showEnbSignAction
+													? {
+															label: enbSignLabel,
+															pendingCount: myEnbPending.length,
+															onClick: () => setEnbModalOpen(true),
 														}
 													: undefined
 											}
