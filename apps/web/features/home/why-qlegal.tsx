@@ -2,6 +2,13 @@ import type { ReactNode } from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import {
+	CheckmarkCircle02Icon,
+	DocumentValidationIcon,
+	Shield01Icon,
+	UserCheck01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -14,7 +21,7 @@ const stories: Array<{
 	content: ReactNode
 }> = [
 	{
-		image: "/about/qlegal1.jpg",
+		image: "/about/1.png",
 		alt: "QLegal secure digital notarization and identity verification platform",
 		content: (
 			<>
@@ -55,7 +62,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal3.jpg",
+		image: "/about/2.png",
 		alt: "QLegal pioneering trusted digital notarization in the Philippines",
 		content: (
 			<>
@@ -99,7 +106,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal7.jpg",
+		image: "/about/3.png",
 		alt: "Trusted Electronic Notaries Public supporting secure digital verification",
 		content: (
 			<>
@@ -119,7 +126,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal5.jpg",
+		image: "/about/4.png",
 		alt: "QLegal compliance and trust controls for digital transactions",
 		content: (
 			<>
@@ -139,7 +146,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal6.jpg",
+		image: "/about/6.png",
 		alt: "QLegal compliance controls for electronic notarization",
 		content: (
 			<>
@@ -198,6 +205,36 @@ const stories: Array<{
 	},
 ]
 
+const trustPillars = [
+	"Supreme Court-accredited ENF",
+	"IEN and REN workflows",
+	"Identity and liveness checks",
+	"Tamper-evident records",
+]
+
+const introCards = [
+	{
+		title: "Accessible legal workflows",
+		body: "Electronic notarization and legal document services are easier to start, track, and complete from one secure platform.",
+		icon: DocumentValidationIcon,
+	},
+	{
+		title: "Verified identity",
+		body: "KYC, liveness checks, and multi-factor authentication help confirm who is participating in each transaction.",
+		icon: UserCheck01Icon,
+	},
+	{
+		title: "Court-aligned compliance",
+		body: "The platform supports electronic notarial acts under the Rules on Electronic Notarization and applicable Philippine requirements.",
+		icon: Shield01Icon,
+	},
+	{
+		title: "Confidential by design",
+		body: "Secure document handling, encrypted workflows, and audit trails help preserve transaction integrity.",
+		icon: CheckmarkCircle02Icon,
+	},
+]
+
 export function WhyQLegal() {
 	return (
 		<section
@@ -205,45 +242,62 @@ export function WhyQLegal() {
 			aria-labelledby="why-qlegal-heading"
 			className="relative scroll-mt-20 overflow-hidden pt-20 pb-0 lg:pt-28"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-				<div className="mx-auto max-w-4xl text-center">
-					<h2
-						id="why-qlegal-heading"
-						className="inline-block bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text pb-1 text-3xl leading-tight font-bold tracking-tight text-transparent sm:text-4xl lg:text-5xl"
-					>
-						Why QLegal?
-					</h2>
-					<div className="text-muted-foreground mt-6 space-y-4 text-justify text-base leading-relaxed sm:text-lg">
-						<p>
-							<strong className="text-primary font-bold">Quanby Legal or QLegal</strong> is a secure
-							digital legal platform dedicated to making electronic notarization and legal document
-							services more accessible, efficient, and trustworthy. As a platform designed to
-							support electronic notarization, QLegal is committed to upholding the highest
-							standards of security, identity verification, and legal compliance.
+			<div className="mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
+				<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(22rem,0.65fr)] lg:gap-14">
+					<div>
+						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+							Digital trust infrastructure
 						</p>
-						<p>
-							Our Electronic Notarization Facility (ENF) is accredited by the Supreme Court of the
-							Philippines, allowing Electronic Notaries Public (ENPs) to perform electronic notarial
-							acts in accordance with the Rules on Electronic Notarization. This accreditation
-							demonstrates that our platform meets the technical, security, and operational
-							requirements established by the Supreme Court for electronic notarization services.
+						<h2
+							id="why-qlegal-heading"
+							className="mt-4 bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text pb-1 text-4xl leading-tight font-bold tracking-tight text-transparent sm:text-5xl lg:text-6xl"
+						>
+							Why QLegal?
+						</h2>
+						<p className="text-muted-foreground mt-6 max-w-3xl text-base leading-relaxed sm:text-lg lg:text-xl">
+							<strong className="text-primary font-bold">Quanby Legal or QLegal</strong> brings
+							electronic notarization, identity verification, secure document handling, and legal
+							compliance into one reliable digital workflow for individuals, enterprises, and legal
+							professionals.
 						</p>
-						<p>
-							With advanced identity verification, secure document handling, multi-factor
-							authentication, and encrypted digital workflows, QLegal helps ensure that
-							electronically notarized documents are authentic, tamper-evident, and legally
-							recognized under Philippine law.
-						</p>
-						<p>
-							Whether you&apos;re an individual, enterprise, or legal professional, QLegal provides
-							a reliable and convenient way to complete legally compliant electronic notarization
-							anytime and anywhere, while maintaining the integrity and confidentiality of every
-							transaction.
-						</p>
+					</div>
+
+					<div className="border-border/70 bg-background/80 rounded-2xl border p-5 shadow-sm backdrop-blur">
+						<p className="text-foreground text-sm font-semibold tracking-tight">Trust framework</p>
+						<div className="mt-4 grid gap-3">
+							{trustPillars.map(pillar => (
+								<div key={pillar} className="flex items-center gap-3">
+									<HugeiconsIcon
+										icon={CheckmarkCircle02Icon}
+										strokeWidth={2}
+										className="size-5 shrink-0 text-emerald-600"
+										aria-hidden
+									/>
+									<span className="text-muted-foreground text-sm leading-snug">{pillar}</span>
+								</div>
+							))}
+						</div>
 					</div>
 				</div>
 
-				<div className="mt-20 space-y-16 lg:space-y-24">
+				<div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+					{introCards.map(card => (
+						<div
+							key={card.title}
+							className="border-border/70 bg-background/70 rounded-2xl border p-5 shadow-sm"
+						>
+							<div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-xl">
+								<HugeiconsIcon icon={card.icon} strokeWidth={1.8} className="size-5" aria-hidden />
+							</div>
+							<h3 className="text-foreground mt-5 text-base font-bold tracking-tight">
+								{card.title}
+							</h3>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">{card.body}</p>
+						</div>
+					))}
+				</div>
+
+				<div className="mt-16 space-y-16 lg:mt-20 lg:space-y-24">
 					{stories.map((story, index) => (
 						<MotionEffect
 							key={story.image}
@@ -257,7 +311,7 @@ export function WhyQLegal() {
 						>
 							<div
 								className={cn(
-									"relative mx-auto aspect-square w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-sm",
+									"relative mx-auto aspect-square w-full max-w-[44rem] min-w-0 shrink-0 overflow-hidden rounded-2xl border shadow-sm",
 									index % 2 === 1 && "lg:order-2"
 								)}
 							>
@@ -265,6 +319,7 @@ export function WhyQLegal() {
 									src={story.image}
 									alt={story.alt}
 									fill
+									unoptimized
 									sizes="(min-width: 1280px) 576px, (min-width: 1024px) calc((100vw - 120px) / 2), (min-width: 640px) 576px, calc(100vw - 32px)"
 									className="object-contain"
 								/>
@@ -274,7 +329,13 @@ export function WhyQLegal() {
 					))}
 				</div>
 
-				<div className="mt-20 text-center lg:mt-20">
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 28 }}
+					transition={{ duration: 0.65, ease: "easeOut" }}
+					className="mt-20 text-center motion-reduce:transform-none! motion-reduce:opacity-100! lg:mt-20"
+				>
 					<h2 className="mx-auto block max-w-6xl bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text pb-2 text-center text-2xl leading-tight font-bold tracking-tight text-transparent sm:text-3xl lg:text-5xl">
 						Secure the Transaction. Verify the Identity. Preserve the Trust.
 					</h2>
@@ -289,7 +350,7 @@ export function WhyQLegal() {
 							Apply as an ENP
 						</Link>
 					</div>
-				</div>
+				</MotionEffect>
 			</div>
 		</section>
 	)

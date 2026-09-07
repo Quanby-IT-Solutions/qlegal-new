@@ -57,13 +57,13 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 export function TrustedBy() {
 	return (
 		<section className="bg-muted/20 relative overflow-hidden border-y py-12">
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<h2 className="text-muted-foreground text-center text-sm font-semibold tracking-wider uppercase">
 					Trusted by legal and technology partners
 				</h2>
 			</div>
 
-			<div className="mx-auto mt-8 flex max-w-7xl flex-wrap justify-center gap-3 px-4 sm:gap-4 sm:px-6 lg:px-8">
+			<div className="mx-auto mt-8 flex max-w-7xl flex-wrap justify-center gap-3 px-4 min-[1920px]:max-w-[96rem] sm:gap-4 sm:px-6 lg:px-8">
 				{partners.map(partner => (
 					<PartnerCard key={partner.name} partner={partner} />
 				))}
