@@ -18,6 +18,14 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/core/components/ui/table"
+import {
 	useSecretaryAssignedEnpsQuery,
 	useSecretaryOverviewQuery,
 } from "@/features/secretary/api/secretary.hooks"
@@ -44,6 +52,21 @@ const DATE_LABELS: Array<[keyof SecretaryOverview["dateLabels"], string]> = [
 	["registryActs", "Registry acts"],
 ]
 
+function formatTime(value: string): string {
+	const date = new Date(value)
+	if (Number.isNaN(date.getTime())) return value.slice(11, 16)
+	return new Intl.DateTimeFormat(undefined, {
+		hour: "numeric",
+		minute: "2-digit",
+	}).format(date)
+}
+
+function sessionModeLabel(value: string): string {
+	if (value === "remote") return "Remote"
+	if (value === "in_person") return "In Person"
+	return "Hybrid"
+}
+
 export function SecretaryConsoleContent() {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -60,6 +83,8 @@ export function SecretaryConsoleContent() {
 	const assignedEnps = assignedQ.data ?? overviewQ.data?.assignedEnps ?? []
 	const dateLabels = overviewQ.data?.dateLabels
 	const metrics = overviewQ.data?.metrics
+	const currentAppointments = overviewQ.data?.currentAppointments ?? []
+	const upcomingAppointments = overviewQ.data?.upcomingAppointments ?? []
 
 	function replaceOverviewDate(nextDate: string, nextEnpUserId = enpUserId) {
 		const qs = secretaryOverviewSearchParams({
@@ -183,6 +208,15 @@ export function SecretaryConsoleContent() {
 				</CardContent>
 			</Card>
 
+			<SecretaryAppointmentsTable
+				title="Current Appointments"
+				rows={currentAppointments}
+				loading={overviewQ.isPending}
+				emptyMessage="No appointments currently in session."
+			/>
+
+			<SecretaryAppointmentsAgenda rows={upcomingAppointments} loading={overviewQ.isPending} />
+
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 				{METRIC_LABELS.map(([key, label]) => (
 					<Card key={key}>
@@ -198,5 +232,88 @@ export function SecretaryConsoleContent() {
 				))}
 			</div>
 		</div>
+	)
+}
+
+function SecretaryAppointmentsAgenda({
+	rows,
+	loading,
+}: {
+	rows: SecretaryOverview["upcomingAppointments"]
+	loading: boolean
+}) {
+	return (
+		<SecretaryAppointmentsTable
+			title="Selected-Date Agenda"
+			rows={rows}
+			loading={loading}
+			emptyMessage="No appointments scheduled for this date."
+		/>
+	)
+}
+
+function SecretaryAppointmentsTable({
+	title,
+	rows,
+	loading,
+	emptyMessage,
+}: {
+	title: string
+	rows: SecretaryOverview["upcomingAppointments"]
+	loading: boolean
+	emptyMessage: string
+}) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>
+					<h2>{title}</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Time</TableHead>
+							<TableHead>Title</TableHead>
+							<TableHead>ENP</TableHead>
+							<TableHead>Status</TableHead>
+							<TableHead>Mode</TableHead>
+							<TableHead>Documents</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rows.map(row => (
+							<TableRow key={row.id}>
+								<TableCell className="font-medium tabular-nums">
+									{formatTime(row.scheduledAt)}
+								</TableCell>
+								<TableCell className="max-w-64 truncate">{row.title}</TableCell>
+								<TableCell>{row.enpName}</TableCell>
+								<TableCell>
+									<Badge variant="secondary">{row.status}</Badge>
+								</TableCell>
+								<TableCell>{sessionModeLabel(row.sessionMode)}</TableCell>
+								<TableCell className="tabular-nums">{row.files.length}</TableCell>
+							</TableRow>
+						))}
+						{loading ? (
+							<TableRow>
+								<TableCell colSpan={6} className="py-4">
+									<Skeleton className="h-6 w-full" />
+								</TableCell>
+							</TableRow>
+						) : null}
+						{!loading && rows.length === 0 ? (
+							<TableRow>
+								<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
+									{emptyMessage}
+								</TableCell>
+							</TableRow>
+						) : null}
+					</TableBody>
+				</Table>
+			</CardContent>
+		</Card>
 	)
 }
