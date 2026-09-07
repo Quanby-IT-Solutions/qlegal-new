@@ -62,13 +62,13 @@ describe("WhyQLegal", () => {
 		).toBeVisible()
 
 		const expectedStories = [
-			["Every Signature. Verified. Every Document. Trusted.", "/about/qlegal1.jpg"],
+			["Every Signature. Verified. Every Document. Trusted.", "/about/1.png"],
 			["Secure Your Business. Build Trust with QLegal.", "/about/qlegal2.jpg"],
-			["Pioneering the Future of Digital Trust", "/about/qlegal3.jpg"],
+			["Pioneering the Future of Digital Trust", "/about/2.png"],
 			["Technology Verifies. Humans Build Trust.", "/about/qlegal4.jpg"],
-			["Human Trust, Powered by Technology", "/about/qlegal7.jpg"],
-			["Defining What Matters: Trust in Every Digital Transaction", "/about/qlegal5.jpg"],
-			["Compliance at the Core", "/about/qlegal6.jpg"],
+			["Human Trust, Powered by Technology", "/about/3.png"],
+			["Defining What Matters: Trust in Every Digital Transaction", "/about/4.png"],
+			["Compliance at the Core", "/about/6.png"],
 			["Built to Protect What Matters", "/about/qlegal8.jpg"],
 			["Electronic Notarization Is Just the Beginning", "/about/qlegal9.jpg"],
 		] as const

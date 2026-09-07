@@ -41,7 +41,20 @@ describe("GoogleAnalytics", () => {
 			"https://www.googletagmanager.com/gtag/js?id=G-R41ZVFL9HC"
 		)
 
-		const init = screen.getByTestId("google-analytics")
+		const init = screen.getByTestId("google-tag")
 		expect(init.textContent).toContain("gtag('config', 'G-R41ZVFL9HC')")
+	})
+
+	it("renders the Google tag when only an Ads conversion id is passed", () => {
+		render(<GoogleAnalytics adsConversionId="AW-123456789" />)
+
+		const loader = screen.getByTestId("ga-src")
+		expect(loader).toHaveAttribute(
+			"src",
+			"https://www.googletagmanager.com/gtag/js?id=AW-123456789"
+		)
+
+		const init = screen.getByTestId("google-tag")
+		expect(init.textContent).toContain("gtag('config', 'AW-123456789')")
 	})
 })
