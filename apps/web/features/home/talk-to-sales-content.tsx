@@ -25,6 +25,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
@@ -169,6 +170,7 @@ export function TalkToSalesContent() {
 					helpTopic,
 					helpDetails: value.helpDetails.trim(),
 				})
+				trackLandingConversion("talk_to_sales_submit")
 				setSubmitted(true)
 				form.reset()
 				toast.success("Thanks — we received your request.", {

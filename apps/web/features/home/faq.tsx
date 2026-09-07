@@ -16,18 +16,6 @@ import {
 import { faqSections } from "@/features/home/lib/faq-accordion-content"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
-const faqJsonLd = {
-	"@context": "https://schema.org",
-	"@type": "FAQPage",
-	"mainEntity": faqSections.flatMap(section =>
-		section.items.map(faq => ({
-			"@type": "Question",
-			"name": faq.question,
-			"acceptedAnswer": { "@type": "Answer", "text": faq.answer },
-		}))
-	),
-}
-
 const emphasizedFaqText = "“Apply as an ENP”"
 const onboardingRequirements =
 	"QLegal’s ENP onboarding, KYC, certification, and facility requirements"
@@ -103,11 +91,6 @@ export function FAQ() {
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
-			<script
-				type="application/ld+json"
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-			/>
-
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 
 			<MotionEffect

@@ -179,16 +179,21 @@ export function Hero({
 					</div>
 				</div>
 
-				<ul className="text-muted-foreground mx-auto mt-10 grid w-full max-w-lg grid-cols-1 gap-x-8 gap-y-3.5 text-base sm:max-w-xl sm:grid-cols-2 sm:text-lg lg:mx-0 lg:mt-12">
+				<ul className="text-muted-foreground mx-auto mt-10 grid w-full grid-cols-1 gap-x-8 gap-y-3.5 text-base sm:grid-cols-2 sm:text-lg lg:mx-0 lg:mt-12 lg:grid-cols-4 xl:gap-x-10">
 					{proofPoints.map(point => (
-						<li key={point} className="flex items-center justify-center gap-2.5 sm:justify-start">
+						<li
+							key={point}
+							className="flex min-w-0 items-center justify-center gap-2.5 sm:justify-start"
+						>
 							<HugeiconsIcon
 								icon={CheckmarkCircle02Icon}
 								strokeWidth={2}
 								className="size-5 shrink-0 text-emerald-600 sm:size-[1.375rem]"
 								aria-hidden
 							/>
-							<span className="text-left leading-snug">{point}</span>
+							<span className="min-w-0 text-left leading-snug sm:whitespace-nowrap lg:text-[clamp(0.875rem,1.05vw,1.125rem)]">
+								{point}
+							</span>
 						</li>
 					))}
 				</ul>

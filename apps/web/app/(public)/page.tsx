@@ -7,21 +7,22 @@ import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { FAQ } from "@/features/home/faq"
+import { FaqStructuredData } from "@/features/home/faq-structured-data"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
-	title: "Electronic Notarial Facility Built for the Digital Economy",
+	title: "Online Notarization Philippines | Electronic Notarial Facility",
 	description:
-		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+		"Notarize documents online in the Philippines with QLegal. Supreme Court-accredited ENF workflows, verified identity, electronic signing, and sealed records.",
 	alternates: { canonical: "/" },
 	openGraph: {
 		type: "website",
 		siteName: "Quanby Legal",
 		locale: "en_PH",
-		title: "Electronic Notarial Facility Built for the Digital Economy",
+		title: "Online Notarization Philippines | Electronic Notarial Facility",
 		description:
-			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+			"Notarize documents online in the Philippines with QLegal. Supreme Court-accredited ENF workflows, verified identity, electronic signing, and sealed records.",
 		url: "/",
 	},
 }
@@ -34,6 +35,7 @@ export default async function Page() {
 	return (
 		<div className="relative">
 			<LandingStructuredData />{" "}
+			<FaqStructuredData />
 			<a
 				href="#main"
 				className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"
