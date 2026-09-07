@@ -21,7 +21,7 @@ const stories: Array<{
 	content: ReactNode
 }> = [
 	{
-		image: "/about/qlegal1.jpg",
+		image: "/about/1.png",
 		alt: "QLegal secure digital notarization and identity verification platform",
 		content: (
 			<>
@@ -62,7 +62,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal3.jpg",
+		image: "/about/2.png",
 		alt: "QLegal pioneering trusted digital notarization in the Philippines",
 		content: (
 			<>
@@ -106,7 +106,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal7.jpg",
+		image: "/about/3.png",
 		alt: "Trusted Electronic Notaries Public supporting secure digital verification",
 		content: (
 			<>
@@ -126,7 +126,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal5.jpg",
+		image: "/about/4.png",
 		alt: "QLegal compliance and trust controls for digital transactions",
 		content: (
 			<>
@@ -146,7 +146,7 @@ const stories: Array<{
 		),
 	},
 	{
-		image: "/about/qlegal6.jpg",
+		image: "/about/6.png",
 		alt: "QLegal compliance controls for electronic notarization",
 		content: (
 			<>
@@ -311,7 +311,7 @@ export function WhyQLegal() {
 						>
 							<div
 								className={cn(
-									"relative mx-auto aspect-square w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-sm",
+									"relative mx-auto size-[min(36rem,calc(100vw-2rem))] shrink-0 overflow-hidden rounded-2xl border shadow-sm lg:size-[min(36rem,calc((100vw-7.5rem)/2))]",
 									index % 2 === 1 && "lg:order-2"
 								)}
 							>
@@ -319,6 +319,7 @@ export function WhyQLegal() {
 									src={story.image}
 									alt={story.alt}
 									fill
+									unoptimized
 									sizes="(min-width: 1280px) 576px, (min-width: 1024px) calc((100vw - 120px) / 2), (min-width: 640px) 576px, calc(100vw - 32px)"
 									className="object-contain"
 								/>
