@@ -211,11 +211,14 @@ function SecretaryAccountMenu({ user }: { user: SecretarySidebarShellProps["user
 	)
 }
 
-export function SecretarySidebarShell({ user, children }: SecretarySidebarShellProps) {
+export function SecretarySidebarShell({ user, profile, children }: SecretarySidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQ = useConversationsQuery()
 	const unreadCount = unreadConversationCount(conversationsQ.data as Conversation[] | undefined)
 	const fullBleedContent = isMessagesPath(pathname)
+	const firmBranding = profile?.firmBranding ?? null
+	const brandName = firmBranding?.name ?? null
+	const logoUrl = firmBranding?.logoUrl ?? null
 
 	return (
 		<TooltipProvider>
@@ -223,7 +226,12 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 				<Sidebar collapsible="icon">
 					<SidebarHeader className="gap-3">
 						<div className="flex items-center justify-between gap-2">
-							<SidebarBrandLink href={"/secretary" as Route} portalLabel="Secretary Console" />
+							<SidebarBrandLink
+								href={"/secretary" as Route}
+								portalLabel="Secretary Console"
+								brandName={brandName}
+								logoUrl={logoUrl}
+							/>
 							<SidebarTrigger className="md:hidden" />
 						</div>
 						<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">
@@ -245,8 +253,10 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 					<header className="bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden">
 						<SidebarTrigger />
 						<div className="min-w-0">
-							<p className="truncate text-sm font-medium">Secretary Console</p>
-							<p className="text-muted-foreground truncate text-xs">{user.email}</p>
+							<p className="truncate text-sm font-medium">{brandName ?? "Secretary Console"}</p>
+							<p className="text-muted-foreground truncate text-xs">
+								{brandName ? "Secretary Console" : user.email}
+							</p>
 						</div>
 					</header>
 					<main

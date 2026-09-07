@@ -11,7 +11,7 @@ import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
-	title: "24/7 Electronic Notarization Philippines",
+	title: "Electronic Notarial Facility Built for the Digital Economy",
 	description:
 		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
 	alternates: { canonical: "/" },
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 		type: "website",
 		siteName: "Quanby Legal",
 		locale: "en_PH",
-		title: "24/7 Electronic Notarization in the Philippines | Quanby Legal",
+		title: "Electronic Notarial Facility Built for the Digital Economy",
 		description:
 			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
 		url: "/",

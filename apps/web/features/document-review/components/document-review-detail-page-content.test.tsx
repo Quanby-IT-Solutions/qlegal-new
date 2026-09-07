@@ -97,8 +97,13 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
+	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
+}))
+
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
+	useSearchParams: () => new URLSearchParams(),
 }))
 
 vi.mock("./document-review-quote-dialog", () => ({
@@ -146,6 +151,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByText("Waiting for ENP to start")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Cancel appointment" })).toBeVisible()
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
 	})
@@ -172,6 +178,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		)
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting for the principal once the ENP starts", () => {
