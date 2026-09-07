@@ -158,7 +158,10 @@ function Header() {
 				<div className="flex items-center gap-2">
 					<Link
 						href={"/enp-commission-application" as Route}
-						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden sm:inline-flex")}
+						className={cn(
+							buttonVariants({ variant: "ghost", size: "sm" }),
+							"hidden sm:inline-flex"
+						)}
 					>
 						Apply as ENP
 					</Link>
@@ -209,20 +212,14 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 									<TrackedLandingLink
 										href={content.secondaryHref}
 										action={content.secondaryAction}
-										className={cn(
-											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 px-7"
-										)}
+										className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 px-7")}
 									>
 										{content.secondary}
 									</TrackedLandingLink>
 								) : (
 									<Link
 										href={content.secondaryHref}
-										className={cn(
-											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 px-7"
-										)}
+										className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 px-7")}
 									>
 										{content.secondary}
 									</Link>
@@ -237,7 +234,9 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 								</span>
 								<div>
 									<p className="text-sm font-semibold">Trust framework</p>
-									<p className="text-muted-foreground text-sm">Built for regulated legal workflows.</p>
+									<p className="text-muted-foreground text-sm">
+										Built for regulated legal workflows.
+									</p>
 								</div>
 							</div>
 							<ul className="mt-5 space-y-3">
@@ -302,7 +301,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 				</section>
 
 				<section className="px-4 pb-14 sm:px-6 lg:px-8">
-					<div className="mx-auto grid max-w-7xl gap-8 rounded-2xl border border-border/70 bg-background p-6 sm:p-8 lg:grid-cols-[0.85fr_1.15fr]">
+					<div className="border-border/70 bg-background mx-auto grid max-w-7xl gap-8 rounded-2xl border p-6 sm:p-8 lg:grid-cols-[0.85fr_1.15fr]">
 						<div>
 							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
 								Before you continue
@@ -335,7 +334,9 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
 								Questions before you start
 							</p>
-							<h2 className="mt-3 text-3xl font-semibold tracking-tight">Fast answers for buyers.</h2>
+							<h2 className="mt-3 text-3xl font-semibold tracking-tight">
+								Fast answers for buyers.
+							</h2>
 						</div>
 						<div className="space-y-3">
 							{content.faqs.map(([question, answer]) => (
