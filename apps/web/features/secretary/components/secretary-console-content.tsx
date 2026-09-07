@@ -1,11 +1,14 @@
 "use client"
 
 import * as React from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { SecretaryOverview } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Input } from "@/core/components/ui/input"
 import {
 	Select,
 	SelectContent,
@@ -18,6 +21,12 @@ import {
 	useSecretaryAssignedEnpsQuery,
 	useSecretaryOverviewQuery,
 } from "@/features/secretary/api/secretary.hooks"
+import {
+	addDaysToYmd,
+	secretaryOverviewSearchParams,
+	selectedOverviewDateFromSearch,
+	todayYmd,
+} from "@/features/secretary/lib/secretary-overview-date"
 
 const METRIC_LABELS: Array<[keyof SecretaryOverview["metrics"], string]> = [
 	["appointments", "Appointments"],
@@ -29,14 +38,91 @@ const METRIC_LABELS: Array<[keyof SecretaryOverview["metrics"], string]> = [
 ]
 
 export function SecretaryConsoleContent() {
-	const [enpUserId, setEnpUserId] = React.useState<string>("all")
+	const router = useRouter()
+	const pathname = usePathname()
+	const searchParams = useSearchParams()
+	const selectedDate = selectedOverviewDateFromSearch(searchParams)
+	const requestedEnpUserId = searchParams.get("enpUserId") ?? "all"
+	const [enpUserId, setEnpUserId] = React.useState<string>(requestedEnpUserId)
 	const assignedQ = useSecretaryAssignedEnpsQuery()
-	const overviewQ = useSecretaryOverviewQuery(enpUserId === "all" ? {} : { enpUserId })
+	const overviewInput =
+		enpUserId === "all"
+			? { from: selectedDate, to: selectedDate }
+			: { enpUserId, from: selectedDate, to: selectedDate }
+	const overviewQ = useSecretaryOverviewQuery(overviewInput)
 	const assignedEnps = assignedQ.data ?? overviewQ.data?.assignedEnps ?? []
 	const metrics = overviewQ.data?.metrics
 
+	function replaceOverviewDate(nextDate: string, nextEnpUserId = enpUserId) {
+		const qs = secretaryOverviewSearchParams({
+			date: nextDate,
+			enpUserId: nextEnpUserId,
+		}).toString()
+		router.replace(`${pathname}?${qs}`, { scroll: false })
+	}
+
+	function handleEnpChange(value: string | null) {
+		const nextEnpUserId = value || "all"
+		setEnpUserId(nextEnpUserId)
+		replaceOverviewDate(selectedDate, nextEnpUserId)
+	}
+
 	return (
 		<div className="space-y-6">
+			<div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+				<div className="space-y-1.5">
+					<label
+						htmlFor="secretary-overview-date"
+						className="text-muted-foreground text-xs font-medium"
+					>
+						Selected Date
+					</label>
+					<Input
+						id="secretary-overview-date"
+						type="date"
+						value={selectedDate}
+						onChange={event => replaceOverviewDate(event.target.value)}
+						className="h-9 w-full sm:w-44"
+					/>
+				</div>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						aria-label="Previous Day"
+						onClick={() => replaceOverviewDate(addDaysToYmd(selectedDate, -1))}
+					>
+						Previous
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => replaceOverviewDate(todayYmd())}
+					>
+						Today
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						aria-label="Next Day"
+						onClick={() => replaceOverviewDate(addDaysToYmd(selectedDate, 1))}
+					>
+						Next
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => replaceOverviewDate(addDaysToYmd(todayYmd(), 1))}
+					>
+						Tomorrow
+					</Button>
+				</div>
+			</div>
+
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div className="space-y-1">
@@ -45,7 +131,7 @@ export function SecretaryConsoleContent() {
 							Data shown here is limited to your sub-organization.
 						</p>
 					</div>
-					<Select value={enpUserId} onValueChange={value => setEnpUserId(value ?? "all")}>
+					<Select value={enpUserId} onValueChange={handleEnpChange}>
 						<SelectTrigger className="w-56">
 							<SelectValue />
 						</SelectTrigger>
