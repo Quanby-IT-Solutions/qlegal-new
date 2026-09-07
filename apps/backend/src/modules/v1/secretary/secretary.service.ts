@@ -56,6 +56,13 @@ const EMPTY_METRICS: SecretaryOverviewMetrics = {
 	pendingScSyncs: 0,
 }
 
+const OVERVIEW_DATE_LABELS = {
+	appointments: "Scheduled on selected date",
+	documentReviews: "Created on selected date",
+	enbAccessRequests: "Requested on selected date",
+	registryActs: "Executed on selected date",
+}
+
 function statusCondition(
 	column:
 		| typeof appointments.status
@@ -144,7 +151,25 @@ export class SecretaryService {
 	): Promise<SecretaryOverview> {
 		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
 		const enpIds = assignedEnps.map(enp => enp.id)
-		if (enpIds.length === 0) return { assignedEnps: [], metrics: { ...EMPTY_METRICS } }
+		if (enpIds.length === 0) {
+			return {
+				selectedDate: this.selectedDateFromInput(input),
+				dateLabels: OVERVIEW_DATE_LABELS,
+				assignedEnps: [],
+				metrics: { ...EMPTY_METRICS },
+				currentAppointments: [],
+				upcomingAppointments: [],
+				actionQueue: {
+					needsQuote: 0,
+					quoteSent: 0,
+					needsReassignment: 0,
+					awaitingClientReassignment: 0,
+					pendingEnbAccess: 0,
+					pendingScSyncs: 0,
+				},
+				enpWorkload: [],
+			}
+		}
 
 		const [appointmentsTotal, reviewsTotal, quicksignTotal, enbTotal, registryTotal, pendingSc] =
 			await Promise.all([
@@ -155,8 +180,32 @@ export class SecretaryService {
 				this.countRegistryActs(enpIds, input),
 				this.countRegistryActs(enpIds, { ...input, status: "sync_failed" }),
 			])
+		const listInput = this.overviewListInput(input)
+		const [appointmentsPage, needsQuote, quoteSent, cancelledPage, pendingEnbAccess] =
+			await Promise.all([
+				this.listAppointments(secretaryUserId, {
+					...listInput,
+					status: "confirmed,in_session",
+				}),
+				this.countDocumentReviews(enpIds, { ...input, status: "pending" }),
+				this.countDocumentReviews(enpIds, { ...input, status: "quote_sent" }),
+				this.listCancelledAppointments(secretaryUserId, listInput),
+				this.countEnbAccessRequests(enpIds, { ...input, status: "pending" }),
+			])
+
+		const { currentAppointments, upcomingAppointments } = this.splitOverviewAppointments(
+			appointmentsPage.items
+		)
+		const needsReassignment = cancelledPage.items.filter(
+			row => !row.activeReassignmentProposal
+		).length
+		const awaitingClientReassignment = cancelledPage.items.filter(
+			row => row.activeReassignmentProposal?.status === "pending"
+		).length
 
 		return {
+			selectedDate: this.selectedDateFromInput(input),
+			dateLabels: OVERVIEW_DATE_LABELS,
 			assignedEnps,
 			metrics: {
 				appointments: appointmentsTotal,
@@ -166,7 +215,51 @@ export class SecretaryService {
 				registryActs: registryTotal,
 				pendingScSyncs: pendingSc,
 			},
+			currentAppointments,
+			upcomingAppointments,
+			actionQueue: {
+				needsQuote,
+				quoteSent,
+				needsReassignment,
+				awaitingClientReassignment,
+				pendingEnbAccess,
+				pendingScSyncs: pendingSc,
+			},
+			enpWorkload: assignedEnps.map(enp => ({
+				enpUserId: enp.id,
+				enpName: enp.name,
+				appointments: appointmentsPage.items.filter(row => row.enpUserId === enp.id).length,
+				inSession: currentAppointments.filter(row => row.enpUserId === enp.id).length,
+				documentReviews: 0,
+				needsReassignment: cancelledPage.items.filter(row => row.enpUserId === enp.id).length,
+			})),
 		}
+	}
+
+	private selectedDateFromInput(input: SecretaryScopedFilterInput): string {
+		return input.from ?? input.to ?? new Date().toISOString().slice(0, 10)
+	}
+
+	private overviewListInput(input: SecretaryScopedFilterInput): SecretaryScopedListInput {
+		return {
+			...input,
+			limit: 100,
+			offset: 0,
+		}
+	}
+
+	private splitOverviewAppointments(rows: SecretaryAppointment[]): {
+		currentAppointments: SecretaryAppointment[]
+		upcomingAppointments: SecretaryAppointment[]
+	} {
+		const currentAppointments = rows
+			.filter(row => row.status === "in_session")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+		const upcomingAppointments = rows
+			.filter(row => row.status === "confirmed")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+			.slice(0, 12)
+		return { currentAppointments, upcomingAppointments }
 	}
 
 	async listAppointments(
@@ -1003,7 +1096,7 @@ export class SecretaryService {
 
 	private async countDocumentReviews(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })
@@ -1025,7 +1118,7 @@ export class SecretaryService {
 
 	private async countEnbAccessRequests(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })
