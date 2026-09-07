@@ -79,6 +79,7 @@ describe("TermsAcceptanceModal", () => {
 		acceptTerms.mockReset()
 		refresh.mockReset()
 		signOutMutate.mockReset()
+		sessionStorage.clear()
 	})
 
 	it("shows the consent checkbox only after all three documents are reached", async () => {
@@ -119,5 +120,21 @@ describe("TermsAcceptanceModal", () => {
 		await user.click(finalConsentCheckbox)
 
 		expect(acceptButton).toBeEnabled()
+	})
+
+	it("uses OAuth pre-consent to enable final acceptance after identity is verified", async () => {
+		const user = userEvent.setup()
+		sessionStorage.setItem("ql-terms-consented", "1")
+
+		renderModal()
+
+		await user.click(screen.getByRole("button", { name: /continue to next document/i }))
+		await user.click(screen.getByRole("button", { name: /continue to next document/i }))
+
+		expect(
+			screen.getByRole("checkbox", { name: /i have read and accept the terms/i })
+		).toBeChecked()
+		expect(screen.getByRole("button", { name: /accept.*enter platform/i })).toBeEnabled()
+		expect(sessionStorage.getItem("ql-terms-consented")).toBeNull()
 	})
 })
