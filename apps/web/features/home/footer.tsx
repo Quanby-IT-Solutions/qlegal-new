@@ -200,8 +200,8 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 
 export function Footer() {
 	return (
-		<footer id="contact" className="bg-muted/30 border-t px-4 py-16 sm:px-6 lg:px-8">
-			<div className="mx-auto max-w-7xl space-y-10">
+		<footer id="contact" className="bg-muted/30 border-t py-16">
+			<div className="mx-auto max-w-7xl space-y-10 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
 						<Logo href={"/" as Route} text="QLegal" size="default" />

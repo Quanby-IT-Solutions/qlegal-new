@@ -98,7 +98,7 @@ export function FAQ() {
 				fade={!reduceMotion}
 				slide={reduceMotion ? false : { direction: "up", offset: 28 }}
 				transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeOut" }}
-				className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8"
+				className="relative z-10 mx-auto max-w-6xl px-4 min-[1920px]:max-w-[80rem] sm:px-6 lg:px-8"
 			>
 				<div className="mx-auto mb-8 max-w-2xl text-center">
 					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">

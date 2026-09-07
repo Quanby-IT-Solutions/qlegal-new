@@ -242,7 +242,7 @@ export function WhyQLegal() {
 			aria-labelledby="why-qlegal-heading"
 			className="relative scroll-mt-20 overflow-hidden pt-20 pb-0 lg:pt-28"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(22rem,0.65fr)] lg:gap-14">
 					<div>
 						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
@@ -311,7 +311,7 @@ export function WhyQLegal() {
 						>
 							<div
 								className={cn(
-									"relative mx-auto size-[min(36rem,calc(100vw-2rem))] shrink-0 overflow-hidden rounded-2xl border shadow-sm lg:size-[min(36rem,calc((100vw-7.5rem)/2))]",
+									"relative mx-auto aspect-square w-full max-w-[44rem] min-w-0 shrink-0 overflow-hidden rounded-2xl border shadow-sm",
 									index % 2 === 1 && "lg:order-2"
 								)}
 							>

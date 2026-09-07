@@ -44,11 +44,11 @@ export function Hero({
 	}, [])
 
 	return (
-		<section className="relative isolate min-h-dvh overflow-x-clip pt-28 pb-16">
+		<section className="relative isolate min-h-[min(100dvh,60rem)] overflow-x-clip pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto w-full max-w-full min-w-0 px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-16">
+			<div className="relative z-10 mx-auto w-full max-w-7xl min-w-0 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<div className="grid min-w-0 grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-8 xl:gap-10">
 					<MotionEffect
 						fade
@@ -111,7 +111,7 @@ export function Hero({
 									Electronic Notarial Facility Built for the Digital Economy
 								</span>
 							</h1>
-							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-none xl:text-lg">
+							<div className="mx-auto w-full max-w-full space-y-3 text-justify text-xs leading-relaxed text-pretty sm:text-base lg:mx-0 lg:text-base xl:max-w-[40rem] xl:text-lg">
 								<p className="text-foreground font-semibold">
 									Not just a place to ENotarize. A facility that connects trust.
 								</p>
@@ -191,7 +191,7 @@ export function Hero({
 								className="size-5 shrink-0 text-emerald-600 sm:size-[1.375rem]"
 								aria-hidden
 							/>
-							<span className="min-w-0 text-left leading-snug sm:whitespace-nowrap lg:text-[clamp(0.875rem,1.05vw,1.125rem)]">
+							<span className="min-w-0 text-left leading-snug lg:text-[clamp(0.875rem,1.05vw,1.125rem)]">
 								{point}
 							</span>
 						</li>
