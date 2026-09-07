@@ -47,3 +47,17 @@
 
 - Full backend typecheck is not currently green due to unrelated existing TypeScript errors outside this fix wave.
 - The uncapped reassignment queue path intentionally loads selected-date cancelled appointment ids to classify pending proposals. It avoids the previous 100-row undercount while keeping secretary sub-organization scoping, but a future aggregate SQL helper could reduce memory use on exceptionally large days.
+
+## Follow-up typing fix
+
+- Root cause: `rowsFor()` in `secretary.service.spec.ts` did not declare a return type, so TypeScript inferred a union from the `secretarySubOrgMemberships` branch's mapped object shape and the generic fixture row shape. The test query sorter indexes rows by field name, so that union made `scheduledAt` inaccessible during backend typecheck.
+- Change: declared `rowsFor()` as returning `Array<Record<string, unknown>>`, matching the existing `Fixture` test-harness convention and preserving runtime behavior.
+
+### Follow-up verification
+
+- `pnpm --filter backend test secretary.service.spec.ts`
+  - PASS: 1 suite, 12 tests.
+- `pnpm --filter backend typecheck`
+  - FAILS on unrelated existing backend errors, but no `src/modules/v1/secretary/secretary.service.spec.ts` errors are reported.
+- `pnpm --filter backend exec prettier --check src/modules/v1/secretary/secretary.service.spec.ts`
+  - PASS.

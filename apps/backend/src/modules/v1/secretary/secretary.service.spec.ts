@@ -632,7 +632,7 @@ function rowsFor(
 	selection: Record<string, unknown> | undefined,
 	fixture: Fixture,
 	filter: QueryFilter
-) {
+): Array<Record<string, unknown>> {
 	const isCount = Boolean(selection && "total" in selection)
 	if (table === secretarySubOrgMemberships) {
 		return fixture.assignedEnps.map(({ membershipCreatedAt, membershipId, ...enp }) => ({
