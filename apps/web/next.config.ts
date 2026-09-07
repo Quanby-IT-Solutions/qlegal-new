@@ -123,8 +123,14 @@ const config: NextConfig = {
 		return [{ source: "/:path*", headers: securityHeaders }]
 	},
 
-	/** React Compiler adds meaningful per-module cost in `next dev`; keep for production. */
-	reactCompiler: process.env.NODE_ENV === "production",
+	/**
+	 * React Compiler adds meaningful per-module cost in `next dev`; keep for
+	 * production normally. Off via env because it's an extra Babel-based pass
+	 * over every component on top of webpack's own graph — real weight on a
+	 * memory-constrained build host (staging OOM-killed even with `cpus: 1`
+	 * above). Set STAGING_BUILD_LOW_MEM=1 in the build environment to skip it.
+	 */
+	reactCompiler: process.env.NODE_ENV === "production" && process.env.STAGING_BUILD_LOW_MEM !== "1",
 
 	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
 	devIndicators: { position: "bottom-left" },
