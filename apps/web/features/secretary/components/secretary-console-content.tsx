@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import type { SecretaryOverview } from "@repo/contracts"
@@ -52,6 +54,17 @@ const DATE_LABELS: Array<[keyof SecretaryOverview["dateLabels"], string]> = [
 	["registryActs", "Registry acts"],
 ]
 
+const ACTION_LINKS = [
+	["Needs Quote", "needsQuote", "/secretary/requests"],
+	["Quote Sent", "quoteSent", "/secretary/requests?view=quote_sent"],
+	["Needs Reassignment", "needsReassignment", "/secretary/requests?view=cancelled"],
+	["Awaiting Client", "awaitingClientReassignment", "/secretary/requests?view=cancelled"],
+	["ENB Access Pending", "pendingEnbAccess", "/secretary/enb-access"],
+	["SC Sync Failed", "pendingScSyncs", "/secretary/registry"],
+] as const
+
+type SecretaryAppointmentRows = SecretaryOverview["upcomingAppointments"][number][]
+
 function formatTime(value: string): string {
 	const date = new Date(value)
 	if (Number.isNaN(date.getTime())) return value.slice(11, 16)
@@ -85,6 +98,8 @@ export function SecretaryConsoleContent() {
 	const metrics = overviewQ.data?.metrics
 	const currentAppointments = overviewQ.data?.currentAppointments ?? []
 	const upcomingAppointments = overviewQ.data?.upcomingAppointments ?? []
+	const actionQueue = overviewQ.data?.actionQueue
+	const enpWorkload = overviewQ.data?.enpWorkload
 
 	function replaceOverviewDate(nextDate: string, nextEnpUserId = enpUserId) {
 		const qs = secretaryOverviewSearchParams({
@@ -217,6 +232,11 @@ export function SecretaryConsoleContent() {
 
 			<SecretaryAppointmentsAgenda rows={upcomingAppointments} loading={overviewQ.isPending} />
 
+			<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+				<SecretaryActionQueue queue={actionQueue} />
+				<SecretaryEnpWorkload rows={enpWorkload} />
+			</div>
+
 			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
 				{METRIC_LABELS.map(([key, label]) => (
 					<Card key={key}>
@@ -239,7 +259,7 @@ function SecretaryAppointmentsAgenda({
 	rows,
 	loading,
 }: {
-	rows: SecretaryOverview["upcomingAppointments"]
+	rows: SecretaryAppointmentRows
 	loading: boolean
 }) {
 	return (
@@ -259,7 +279,7 @@ function SecretaryAppointmentsTable({
 	emptyMessage,
 }: {
 	title: string
-	rows: SecretaryOverview["upcomingAppointments"]
+	rows: SecretaryAppointmentRows
 	loading: boolean
 	emptyMessage: string
 }) {
@@ -311,6 +331,71 @@ function SecretaryAppointmentsTable({
 								</TableCell>
 							</TableRow>
 						) : null}
+					</TableBody>
+				</Table>
+			</CardContent>
+		</Card>
+	)
+}
+
+function SecretaryActionQueue({ queue }: { queue: SecretaryOverview["actionQueue"] | undefined }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>
+					<h2>Action Queue</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+				{ACTION_LINKS.map(([label, key, href]) => {
+					const count = queue?.[key] ?? 0
+
+					return (
+						<Link
+							key={key}
+							href={href as Route}
+							aria-label={`${label} ${count}`}
+							className="hover:bg-muted focus-visible:ring-ring flex items-center justify-between gap-3 rounded-md border p-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+						>
+							<span>{label}</span>
+							<span className="font-semibold tabular-nums">{count}</span>
+						</Link>
+					)
+				})}
+			</CardContent>
+		</Card>
+	)
+}
+
+function SecretaryEnpWorkload({ rows }: { rows: SecretaryOverview["enpWorkload"] | undefined }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>
+					<h2>ENP Workload</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>ENP</TableHead>
+							<TableHead>Appointments</TableHead>
+							<TableHead>In Session</TableHead>
+							<TableHead>Reviews</TableHead>
+							<TableHead>Reassignment</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{(rows ?? []).map(row => (
+							<TableRow key={row.enpUserId}>
+								<TableCell>{row.enpName}</TableCell>
+								<TableCell className="tabular-nums">{row.appointments}</TableCell>
+								<TableCell className="tabular-nums">{row.inSession}</TableCell>
+								<TableCell className="tabular-nums">{row.documentReviews}</TableCell>
+								<TableCell className="tabular-nums">{row.needsReassignment}</TableCell>
+							</TableRow>
+						))}
 					</TableBody>
 				</Table>
 			</CardContent>

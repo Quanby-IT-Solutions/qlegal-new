@@ -97,6 +97,50 @@ describe("SecretaryConsoleContent", () => {
 		}
 	}
 
+	function overviewWithQueues() {
+		return {
+			isPending: false,
+			data: {
+				selectedDate: "2026-09-07",
+				dateLabels: {
+					appointments: "Scheduled on selected date",
+					documentReviews: "Created on selected date",
+					enbAccessRequests: "Requested on selected date",
+					registryActs: "Executed on selected date",
+				},
+				assignedEnps: [],
+				metrics: {
+					appointments: 0,
+					documentReviews: 0,
+					quicksignProjects: 0,
+					enbAccessRequests: 0,
+					registryActs: 0,
+					pendingScSyncs: 0,
+				},
+				currentAppointments: [],
+				upcomingAppointments: [],
+				actionQueue: {
+					needsQuote: 2,
+					quoteSent: 3,
+					needsReassignment: 4,
+					awaitingClientReassignment: 5,
+					pendingEnbAccess: 6,
+					pendingScSyncs: 7,
+				},
+				enpWorkload: [
+					{
+						enpUserId: "enp-1",
+						enpName: "ENP One",
+						appointments: 8,
+						inSession: 1,
+						documentReviews: 9,
+						needsReassignment: 4,
+					},
+				],
+			},
+		}
+	}
+
 	beforeEach(() => {
 		mocks.replace.mockClear()
 		mocks.searchParams = "date=2026-09-07"
@@ -197,5 +241,49 @@ describe("SecretaryConsoleContent", () => {
 
 		expect(screen.getByRole("heading", { name: "Selected-Date Agenda" })).toBeInTheDocument()
 		expect(screen.getByText("No appointments scheduled for this date.")).toBeInTheDocument()
+	})
+
+	it("renders secretary action queue counts", () => {
+		mocks.useSecretaryOverviewQuery.mockReturnValue(overviewWithQueues())
+
+		render(<SecretaryConsoleContent />)
+
+		expect(screen.getByRole("link", { name: "Needs Quote 2" })).toHaveAttribute(
+			"href",
+			"/secretary/requests"
+		)
+		expect(screen.getByRole("link", { name: "Quote Sent 3" })).toHaveAttribute(
+			"href",
+			"/secretary/requests?view=quote_sent"
+		)
+		expect(screen.getByRole("link", { name: "Needs Reassignment 4" })).toHaveAttribute(
+			"href",
+			"/secretary/requests?view=cancelled"
+		)
+		expect(screen.getByRole("link", { name: "Awaiting Client 5" })).toHaveAttribute(
+			"href",
+			"/secretary/requests?view=cancelled"
+		)
+		expect(screen.getByRole("link", { name: "ENB Access Pending 6" })).toHaveAttribute(
+			"href",
+			"/secretary/enb-access"
+		)
+		expect(screen.getByRole("link", { name: "SC Sync Failed 7" })).toHaveAttribute(
+			"href",
+			"/secretary/registry"
+		)
+	})
+
+	it("renders ENP workload rows", () => {
+		mocks.useSecretaryOverviewQuery.mockReturnValue(overviewWithQueues())
+
+		render(<SecretaryConsoleContent />)
+
+		expect(screen.getByRole("heading", { name: "ENP Workload" })).toBeInTheDocument()
+		expect(screen.getByRole("columnheader", { name: "Appointments" })).toBeInTheDocument()
+		expect(screen.getByRole("columnheader", { name: "In Session" })).toBeInTheDocument()
+		expect(screen.getByRole("columnheader", { name: "Reviews" })).toBeInTheDocument()
+		expect(screen.getByRole("columnheader", { name: "Reassignment" })).toBeInTheDocument()
+		expect(screen.getByRole("row", { name: "ENP One 8 1 9 4" })).toBeInTheDocument()
 	})
 })
