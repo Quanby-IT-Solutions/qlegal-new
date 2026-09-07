@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useReducedMotion } from "motion/react"
 
 import {
 	Accordion,
@@ -71,6 +72,7 @@ function FaqAnswer({ answer }: { answer: string }) {
 }
 
 export function FAQ() {
+	const reduceMotion = useReducedMotion()
 	const [query, setQuery] = React.useState("")
 	const [openSection, setOpenSection] = React.useState<string | null>(null)
 	const normalizedQuery = query.trim().toLowerCase()
@@ -108,26 +110,20 @@ export function FAQ() {
 
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 
-			<div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5 }}
-					className="mx-auto mb-8 max-w-2xl text-center"
-				>
+			<MotionEffect
+				inView
+				fade={!reduceMotion}
+				slide={reduceMotion ? false : { direction: "down", offset: 28 }}
+				transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeOut" }}
+				className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8"
+			>
+				<div className="mx-auto mb-8 max-w-2xl text-center">
 					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
 						Frequently Asked Questions
 					</h2>
-				</MotionEffect>
+				</div>
 
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 18 }}
-					delay={0.04}
-					transition={{ duration: 0.45 }}
-				>
+				<div>
 					<label className="relative block">
 						<span className="sr-only">Search FAQs</span>
 						<HugeiconsIcon
@@ -144,7 +140,7 @@ export function FAQ() {
 							className="border-border/80 bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:ring-primary/20 h-11 w-full rounded-xl border pr-4 pl-10 text-sm outline-none focus-visible:ring-2"
 						/>
 					</label>
-				</MotionEffect>
+				</div>
 
 				{isSearching ? (
 					<p className="text-muted-foreground mt-8 text-center text-sm">
@@ -245,7 +241,7 @@ export function FAQ() {
 						</a>
 					</p>
 				</div>
-			</div>
+			</MotionEffect>
 		</section>
 	)
 }

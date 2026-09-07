@@ -238,7 +238,7 @@ export function Footer() {
 			<div className="mx-auto max-w-7xl space-y-10">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
-						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+						<Logo href={"/" as Route} text="QLegal" size="default" />
 						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
 							Electronic Notarization Facility for the Philippines, with verified identity, secured
 							documents, and Supreme Court–aligned workflows.
