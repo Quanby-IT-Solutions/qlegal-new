@@ -108,3 +108,41 @@ export async function decryptPasswordProtectedPdf(pdf: Buffer, password?: string
 export async function passthroughPdf(pdf: Buffer): Promise<Buffer> {
 	return pdf
 }
+
+/**
+ * Password-protects a PDF with qpdf, mirroring what DocOnChain already does server-side
+ * for its own sealed PDFs (`document_password`). Adobe Sign and DocuSign have no such
+ * feature — confirmed live against Adobe's API (password-shaped fields on agreement
+ * creation are silently ignored) — so their combined/final PDFs arrive unencrypted and
+ * need this applied on our side before the same `document_password` shown to users
+ * means anything for those two providers.
+ */
+export async function encryptPasswordProtectedPdf(pdf: Buffer, password: string): Promise<Buffer> {
+	const cleanPassword = password.trim()
+	if (!cleanPassword) {
+		throw new Error("Cannot encrypt PDF without a document password.")
+	}
+	if (pdfBufferLooksEncrypted(pdf)) return pdf
+
+	const qpdf = await resolveQpdfBinary()
+	const dir = await mkdtemp(join(tmpdir(), "qlegal-pdf-encrypt-"))
+	const inputPath = join(dir, `${randomUUID()}-input.pdf`)
+	const outputPath = join(dir, `${randomUUID()}-output.pdf`)
+	try {
+		await writeFile(inputPath, pdf)
+		// Same password for both user and owner — there's no separate "owner" secret to
+		// keep private here, and a single password is simplest for the signer to use.
+		await execFileAsync(qpdf, [
+			`--encrypt`,
+			cleanPassword,
+			cleanPassword,
+			"256",
+			"--",
+			inputPath,
+			outputPath,
+		])
+		return await readFile(outputPath)
+	} finally {
+		await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+	}
+}

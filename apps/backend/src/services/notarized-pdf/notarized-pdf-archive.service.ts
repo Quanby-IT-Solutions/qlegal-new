@@ -26,7 +26,7 @@ import {
 	presignedRequiresEnpDoconchainSigning,
 	resolveQuicksignSigningModeFromReview,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
-import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
+import { encryptPasswordProtectedPdf, pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -148,6 +148,7 @@ export class NotarizedPdfArchiveService {
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				signingMode: quicksignProjects.signingMode,
+				documentPassword: quicksignProjects.documentPassword,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
@@ -225,6 +226,8 @@ export class NotarizedPdfArchiveService {
 		if (!bytes?.length) return null
 		if (this.usesVendorEsignForLiveSigning(row.signingMode)) {
 			if (!this.isValidPdfBuffer(bytes)) return null
+			// Adobe Sign / DocuSign don't encrypt their output — DocOnChain does, server-side.
+			bytes = await this.applyDocumentPasswordIfNeeded(bytes, row.documentPassword, projectId)
 		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
 			looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes) ||
@@ -294,6 +297,28 @@ export class NotarizedPdfArchiveService {
 			.where(eq(users.id, enpUserId))
 			.limit(1)
 		return row?.email?.trim() || null
+	}
+
+	/**
+	 * DocOnChain encrypts its own sealed PDFs with `document_password` server-side; Adobe
+	 * Sign and DocuSign don't (confirmed live against Adobe's API), so the same password
+	 * shown to users would otherwise do nothing on those two providers' output. Applies it
+	 * here instead. No-op if the PDF already looks encrypted or no password is set.
+	 */
+	private async applyDocumentPasswordIfNeeded(
+		pdf: Buffer,
+		documentPassword: string | null | undefined,
+		projectUuid: string
+	): Promise<Buffer> {
+		const password = documentPassword?.trim()
+		if (!password) return pdf
+		try {
+			return await encryptPasswordProtectedPdf(pdf, password)
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(`Could not password-protect notarized PDF project=${projectUuid}: ${msg.slice(0, 180)}`)
+			return pdf
+		}
 	}
 
 	private async loadQuicksignPdfContext(quicksignProjectId: string) {
@@ -824,6 +849,7 @@ export class NotarizedPdfArchiveService {
 			enpUserId: string
 			notarizedFileObjectId: string | null
 			signingMode?: string | null
+			documentPassword?: string | null
 		},
 		projectUuid: string,
 		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean }
@@ -849,7 +875,9 @@ export class NotarizedPdfArchiveService {
 		if (usesDocusignForLiveSigning(row.signingMode)) {
 			try {
 				const fromDs = await this.docusign.downloadCombinedPdf(projectUuid)
-				if (this.isValidPdfBuffer(fromDs)) return fromDs
+				if (this.isValidPdfBuffer(fromDs)) {
+					return await this.applyDocumentPasswordIfNeeded(fromDs, row.documentPassword, projectUuid)
+				}
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(
@@ -867,7 +895,9 @@ export class NotarizedPdfArchiveService {
 					agreementId: projectUuid,
 					actingUserEmail,
 				})
-				if (this.isValidPdfBuffer(fromAdobe)) return fromAdobe
+				if (this.isValidPdfBuffer(fromAdobe)) {
+					return await this.applyDocumentPasswordIfNeeded(fromAdobe, row.documentPassword, projectUuid)
+				}
 			} catch (error) {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(
