@@ -1,4 +1,5 @@
 import { Controller, Get, Headers, HttpCode, Logger, Post, Req, Res } from "@nestjs/common"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Request, Response } from "express"
 
 import { env } from "@/config/env.config"
@@ -29,6 +30,7 @@ import { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.ser
  * endpoint gets flagged/disabled by Adobe after repeated delivery failures.
  */
 @Controller({ path: "adobe-sign/webhook", version: "1" })
+@AllowAnonymous()
 export class AdobeSignWebhookController {
 	private readonly log = new Logger(AdobeSignWebhookController.name)
 
