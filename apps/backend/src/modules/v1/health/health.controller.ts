@@ -5,11 +5,7 @@ import type { Response } from "express"
 import { PDFDocument } from "pdf-lib"
 
 import { env } from "@/config/env.config"
-import {
-	decryptPasswordProtectedPdf,
-	encryptPasswordProtectedPdf,
-	resolveQpdfBinary,
-} from "@/utils/decrypt-doconchain-pdf"
+import { decryptPasswordProtectedPdf, encryptPasswordProtectedPdf } from "@/utils/decrypt-doconchain-pdf"
 
 import { HealthService } from "./health.service"
 
@@ -77,25 +73,22 @@ export class HealthController {
 	}
 
 	/**
-	 * Diagnostic-only: proves whether qpdf actually works in THIS running
-	 * container — the notarized-PDF password-protect step (Adobe/DocuSign)
-	 * swallows qpdf failures into a log line, which is invisible when nobody
-	 * has log access. Deliberately NOT token-gated (unlike /internal/health) —
-	 * the response carries no secrets, only a binary path and pass/fail
-	 * booleans, and the token's staging value isn't known. Remove once qpdf
-	 * is confirmed working end-to-end.
+	 * Diagnostic-only: proves whether the notarized-PDF password-protect step
+	 * (Adobe/DocuSign) actually works in THIS running instance — it swallows
+	 * encryption failures into a log line, which is invisible when nobody has
+	 * log access. Deliberately NOT token-gated (unlike /internal/health) — the
+	 * response carries no secrets, only pass/fail booleans and an error
+	 * message if any. Remove once confirmed working end-to-end.
 	 */
 	@Get("internal/health/qpdf")
 	@AllowAnonymous()
 	async qpdfCheck() {
 		try {
-			const binaryPath = await resolveQpdfBinary()
-
 			const doc = await PDFDocument.create()
 			doc.addPage([200, 200])
 			const plainPdf = Buffer.from(await doc.save())
 
-			const password = "qpdf-diagnostic-check"
+			const password = "pdf-encryption-diagnostic-check"
 			const encrypted = await encryptPasswordProtectedPdf(plainPdf, password)
 			const encryptedLooksRight = encrypted.includes(Buffer.from("/Encrypt"))
 			const decrypted = await decryptPasswordProtectedPdf(encrypted, password)
@@ -105,7 +98,6 @@ export class HealthController {
 
 			return {
 				status: encryptedLooksRight && roundTripOk ? "ok" : "error",
-				qpdfBinary: binaryPath,
 				encryptedLooksRight,
 				roundTripOk,
 			}

@@ -27,20 +27,37 @@ describe("decrypt-doconchain-pdf", () => {
 		expect(out.equals(plain)).toBe(true)
 	})
 
-	// encryptPasswordProtectedPdf's real qpdf --encrypt call is only exercised where qpdf
-	// is actually installed (Docker/staging) — same limitation as decryptPasswordProtectedPdf
-	// above, whose real qpdf --decrypt path is likewise never hit by these bytes-in-memory
-	// tests (blankPdf() is never encrypted, so both early-return before invoking qpdf).
 	it("is a no-op on bytes that already look encrypted", async () => {
 		const fakeEncrypted = Buffer.from("%PDF-1.7 /Encrypt fake-body")
 		const out = await encryptPasswordProtectedPdf(fakeEncrypted, "any-password")
 		expect(out.equals(fakeEncrypted)).toBe(true)
 	})
 
-	it("rejects an empty password before touching qpdf", async () => {
+	it("rejects an empty password before touching the encryptor", async () => {
 		const plain = await blankPdf()
 		await expect(encryptPasswordProtectedPdf(plain, "   ")).rejects.toThrow(
 			"Cannot encrypt PDF without a document password."
 		)
+	})
+
+	// muhammara ships a prebuilt native binary fetched at install time — unlike the qpdf
+	// CLI this used to shell out to, no system package is required, so the real
+	// encrypt/decrypt round trip can run here instead of only in Docker/staging.
+	it("round-trips a real encrypt then decrypt with the same password", async () => {
+		const plain = await blankPdf()
+		const encrypted = await encryptPasswordProtectedPdf(plain, "s3cret-pass")
+		expect(pdfBufferLooksEncrypted(encrypted)).toBe(true)
+
+		const decrypted = await decryptPasswordProtectedPdf(encrypted, "s3cret-pass")
+		expect(pdfBufferLooksEncrypted(decrypted)).toBe(false)
+
+		const reopened = await PDFDocument.load(decrypted)
+		expect(reopened.getPageCount()).toBe(1)
+	})
+
+	it("fails to decrypt a real encrypted PDF with the wrong password", async () => {
+		const plain = await blankPdf()
+		const encrypted = await encryptPasswordProtectedPdf(plain, "correct-pass")
+		await expect(decryptPasswordProtectedPdf(encrypted, "wrong-pass")).rejects.toThrow()
 	})
 })
