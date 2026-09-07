@@ -567,10 +567,17 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
 	/**
 	 * IEN/REN live meeting: party ENB uses their DocOnChain document signature —
-	 * no pad and no QR/signing-link handoff for principals/witnesses.
-	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
+	 * no pad and no QR/signing-link handoff for principals/witnesses (auto-recorded on ENP seal).
+	 * Pre-signed IEN/REN keep the handoff; parties confirm with a checkbox and their
+	 * DocOnChain profile signature is recorded (see `enbUsesSavedDoconchainSignature`).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
+	/**
+	 * When true, ENB records a DocOnChain signature (profile default and/or document signer image)
+	 * instead of an in-app pad drawing. Live meetings auto-record (see
+	 * `ienLiveUsesDoconchainPrincipalSignature`); pre-signed meetings show a checkbox confirm.
+	 */
+	enbUsesSavedDoconchainSignature: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema
@@ -582,8 +589,8 @@ export const SignMeetingEnbEntryInputSchema = z.object({
 	signatureAcknowledgment: z.string().min(3).max(500),
 	/**
 	 * PNG data URL from in-app signature pad.
-	 * Optional for IEN/REN live meeting parties — server records their DocOnChain
-	 * document signature instead. Required for pre-signed IEN/REN (pad path).
+	 * Optional when the server records a DocOnChain profile/document signature
+	 * (IEN/REN live auto-record, or pre-signed checkbox confirm). Required for pad path.
 	 */
 	signatureImageData: z
 		.string()

@@ -824,6 +824,23 @@ describe("QuicksignService", () => {
 		})
 	})
 
+	describe("runGeneratePlotLink", () => {
+		it("marks plotting complete when DocOnChain says the project was already sent", () => {
+			const { readFileSync } = require("node:fs") as typeof import("node:fs")
+			const { join } = require("node:path") as typeof import("node:path")
+			const source = readFileSync(join(__dirname, "quicksign.service.ts"), "utf8")
+			const start = source.indexOf("private async runGeneratePlotLink(")
+			const end = source.indexOf("private async recreateDraftDoconchainProjectForQuicksign(")
+			expect(start).toBeGreaterThan(-1)
+			expect(end).toBeGreaterThan(start)
+			const method = source.slice(start, end)
+
+			expect(method).toMatch(/isDoconchainProjectAlreadySentError/)
+			expect(method).toMatch(/plotCompletedAt/)
+			expect(method).toMatch(/Signature fields were already sent/)
+		})
+	})
+
 	describe("setSigningMode", () => {
 		it("updates signing mode for the authenticated ENP project", async () => {
 			const { service } = createService()

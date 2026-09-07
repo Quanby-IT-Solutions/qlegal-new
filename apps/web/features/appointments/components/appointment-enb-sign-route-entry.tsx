@@ -55,6 +55,10 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
+	const enbUsesSavedDoconchainSignature =
+		enbSigningData?.enbUsesSavedDoconchainSignature === true
+	const useDoconchainPrincipalSignature =
+		enbUsesSavedDoconchainSignature && !ienLiveUsesDoconchainPrincipalSignature
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
@@ -206,7 +210,7 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					attestationRequired={attestationRequired}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					sessionMode={apt?.sessionMode ?? "in_person"}
-					useDoconchainPrincipalSignature={false}
+					useDoconchainPrincipalSignature={useDoconchainPrincipalSignature}
 					onSign={onSignEnbEntry}
 				/>
 			</>

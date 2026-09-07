@@ -46,6 +46,7 @@ import {
 	doconchainProjectPlotLinkNeedsRecreate,
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
+	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import {
@@ -1997,6 +1998,23 @@ export class QuicksignService {
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
+			// Pre-signed "Confirm and Sign Now" (and live Send) leave the envelope sent while
+			// QLegal may still have plotCompletedAt unset if the confirm dialog was skipped.
+			if (!row.plotCompletedAt && isDoconchainProjectAlreadySentError(msg)) {
+				const now = new Date()
+				await db
+					.update(quicksignProjects)
+					.set({
+						plotCompletedAt: now,
+						status: "pending_signatures",
+						updatedAt: now,
+					})
+					.where(eq(quicksignProjects.id, row.id))
+				throwQuicksign(
+					"INVALID_STATE",
+					"Signature fields were already sent in DocOnChain. The document was marked ready for signing; refresh if the view does not update."
+				)
+			}
 			throwQuicksign("INVALID_STATE", `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`)
 		}
 	}

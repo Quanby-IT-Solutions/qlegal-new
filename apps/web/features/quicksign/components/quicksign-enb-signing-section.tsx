@@ -128,6 +128,11 @@ export function QuicksignEnbSigningSection({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
+	const enbUsesSavedDoconchainSignature =
+		enbSigningData?.enbUsesSavedDoconchainSignature === true
+	/** Pre-signed (and similar): checkbox confirm; server fetches profile signature. Live auto-hides modal. */
+	const useDoconchainPrincipalSignature =
+		enbUsesSavedDoconchainSignature && !ienLiveUsesDoconchainPrincipalSignature
 	const assignedPrincipalCount = enbSigningData?.assignedPrincipalCount ?? 0
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
@@ -197,7 +202,7 @@ export function QuicksignEnbSigningSection({
 	if (!documentSigningComplete) return null
 
 	// IEN/REN live DocOnChain: pre-sign attestation + ENP seal auto-records the ENB. No separate book UI.
-	// Pre-signed keeps the pad UI below (flag is false).
+	// Pre-signed keeps checkbox confirm (profile signature) below.
 	if (ienLiveUsesDoconchainPrincipalSignature) return null
 
 	async function runStartEnbSigning() {
@@ -405,7 +410,9 @@ export function QuicksignEnbSigningSection({
 							<div className="space-y-2">
 								{myEnbPending.length > 0 ? (
 									<Button className="h-10 w-full" onClick={() => setEnbModalOpen(true)}>
-										{PRESIGNED_ENB_SIGN_BUTTON_LABEL}
+										{useDoconchainPrincipalSignature
+											? "Confirm acknowledgment"
+											: PRESIGNED_ENB_SIGN_BUTTON_LABEL}
 										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 									</Button>
 								) : null}
@@ -505,7 +512,7 @@ export function QuicksignEnbSigningSection({
 					attestationRequired={attestationRequired}
 					notarizationType={notarizationType}
 					sessionMode="in_person"
-					useDoconchainPrincipalSignature={false}
+					useDoconchainPrincipalSignature={useDoconchainPrincipalSignature}
 					onSign={onSignEnbEntry}
 				/>
 			)}

@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm"
 
 import {
 	enbSignatureAckTextFor,
@@ -985,9 +985,9 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
-	 * IEN DocOnChain: after the last document signature (ENP seal), fill reserved stamp acts,
-	 * end the appointment so acts appear in the notarial book, and best-effort record DocOnChain
-	 * ENB signature images (from document signing — no separate ENB signing step).
+	 * IEN DocOnChain: after the last document signature (ENP seal):
+	 * - Live: fill reserved stamp acts, auto-record DocOnChain signatures onto ENB, end session.
+	 * - Pre-signed: open ENB + email/Messages checkbox invites (profile signature) — do not auto-record.
 	 */
 	async finalizeDoconchainIenAfterEnpSeal(appointmentId: string): Promise<void> {
 		const [apt] = await db
@@ -997,7 +997,15 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!apt) return
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
-		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		const usesLiveAutoEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		if (!usesLiveAutoEnb) {
+			// Pre-signed (or other checkbox ENB): parties must confirm the book after ENP seal.
+			if (await this.appointmentUsesSavedDoconchainEnbSignature(apt)) {
+				await this.openPresignedEnbAndNotifyAfterEnpSeal(apt)
+			}
+			return
+		}
 
 		// Already in the notarial book — only backfill ENB signature images, skip heavy re-sync.
 		if (apt.status === "ended") {
@@ -1061,6 +1069,123 @@ export class MeetingEnbSigningService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
 		})
+	}
+
+	/**
+	 * Pre-signed IEN: after ENP seals in DocOnChain, open notarial-book signing and invite
+	 * principals/witnesses to checkbox-confirm (profile signature). Password delivery stays separate.
+	 */
+	private async openPresignedEnbAndNotifyAfterEnpSeal(
+		apt: typeof appointments.$inferSelect
+	): Promise<void> {
+		if (apt.enbSigningStatus === "completed") return
+
+		await this.ensurePresignedPartiesMarkedDocumentSigned(apt)
+
+		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		if (!docsComplete) {
+			this.log.debug(
+				`Pre-signed ENB invite deferred appointment=${apt.id}: waiting for ENP seal / document signatures`
+			)
+			return
+		}
+
+		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		if (progress.documentSignedPrincipalCount === 0) {
+			this.log.warn(
+				`Pre-signed ENB invite skipped appointment=${apt.id}: no document-signed principals`
+			)
+			return
+		}
+
+		const now = new Date()
+		const openingEnb = apt.enbSigningStatus === "not_started"
+		try {
+			await this.registry.syncActsFromEndedMeeting({
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				meetingEndedAt: now,
+				allowDuringActiveSession: apt.status === "in_session",
+				allowWhenMeetingSignaturesComplete: true,
+				allowPartialMeetingSignatures: true,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Pre-signed ENB registry sync appointment=${apt.id}: ${msg.slice(0, 200)}`)
+			if (openingEnb) return
+		}
+
+		await this.createSignatureRequests(apt.id, apt.clientUserId)
+
+		const requests = await db
+			.select({ id: meetingEnbSignatureRequests.id })
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
+		if (!requests.length) {
+			this.log.warn(
+				`Pre-signed ENB invite skipped appointment=${apt.id}: no ENB signature requests after registry sync`
+			)
+			return
+		}
+
+		if (openingEnb) {
+			await db
+				.update(appointments)
+				.set({
+					enbSigningStatus: "active",
+					enbSigningStartedAt: apt.enbSigningStartedAt ?? now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, apt.id))
+		}
+
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, apt.id))
+			.limit(1)
+		const nextApt = freshApt ?? { ...apt, enbSigningStatus: "active" as const }
+
+		try {
+			await this.notifyEnbSignersForCurrentTurn(nextApt, { forceResend: !openingEnb })
+			this.log.log(
+				`Pre-signed ENB checkbox invites sent appointment=${apt.id} requests=${requests.length}`
+			)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`Pre-signed ENB invite email/DM failed appointment=${apt.id}: ${msg.slice(0, 200)}`
+			)
+		}
+
+		const status = await this.buildStatus(nextApt, apt.enpUserId)
+		await this.emitSigningUpdate(apt.id, status)
+	}
+
+	/** Pre-signed parties never sign on DocOnChain — mark them signed so ENB rows/invites can issue. */
+	private async ensurePresignedPartiesMarkedDocumentSigned(
+		apt: typeof appointments.$inferSelect
+	): Promise<void> {
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, apt.enpUserId)
+		if (!fileObjectIds.length) return
+
+		const now = new Date()
+		for (const fileObjectId of fileObjectIds) {
+			if (!(await isPreSignedMeetingDocument(apt.id, fileObjectId))) continue
+			await db
+				.update(meetingSignatureRequests)
+				.set({ status: "signed", signedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, fileObjectId),
+						inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
+						ne(meetingSignatureRequests.status, "signed")
+					)
+				)
+		}
 	}
 
 	private async continueDoconchainEnbSignatureBackfill(appointmentId: string): Promise<void> {
@@ -1190,6 +1315,8 @@ export class MeetingEnbSigningService {
 		const canEndSession = await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)
 		const ienLiveUsesDoconchainPrincipalSignature =
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
+		const enbUsesSavedDoconchainSignature =
+			await this.appointmentUsesSavedDoconchainEnbSignature(workingApt)
 
 		return {
 			appointmentId: workingApt.id,
@@ -1206,6 +1333,7 @@ export class MeetingEnbSigningService {
 			canEndSession,
 			myPending,
 			ienLiveUsesDoconchainPrincipalSignature,
+			enbUsesSavedDoconchainSignature,
 		}
 	}
 
@@ -1661,8 +1789,9 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
-	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain.
-	 * Pre-signed IEN/REN are excluded — parties never sign on DocOnChain, so they use the in-app pad.
+	 * ENB records a DocOnChain signature instead of an in-app pad drawing.
+	 * - Live IEN/REN: document signer image (or profile default) — usually auto-recorded.
+	 * - Pre-signed IEN/REN: profile-default marks from signature setup (checkbox confirm).
 	 * Commission hearings are excluded.
 	 */
 	private async shouldRecordDoconchainPrincipalSignature(
@@ -1680,15 +1809,46 @@ export class MeetingEnbSigningService {
 		) {
 			return false
 		}
-		// Pre-signed: ENP-only on DocOnChain — principals/witnesses draw on the ENB pad.
-		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
+		// Pre-signed: parties never sign on DocOnChain for the document; ENB uses profile marks.
+		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return true
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
-		if (qs?.signingMode === "pre_signed") return false
+		if (qs?.signingMode === "pre_signed") return true
 		return Boolean(qs?.doconchainProjectUuid?.trim())
 	}
 
-	/** True when this meeting uses DocOnChain signatures for ENB (IEN/REN live only — not pre-signed). */
+	/** True when this meeting auto-records ENB from DocOnChain (IEN/REN live only — not pre-signed). */
 	private async appointmentUsesIenLiveDoconchainPrincipalSignature(
+		apt: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		if (apt.kind === "commission_hearing") return false
+		if (
+			apt.sessionMode !== "in_person" &&
+			apt.sessionMode !== "remote" &&
+			apt.sessionMode !== "hybrid"
+		) {
+			return false
+		}
+		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, apt.enpUserId)
+		for (const fileObjectId of fileObjectIds) {
+			// Pre-signed keeps Messages/email handoff + checkbox confirm (not auto-record).
+			if (await isPreSignedMeetingDocument(apt.id, fileObjectId)) continue
+			const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, fileObjectId, apt.id)
+			if (qs?.signingMode === "pre_signed") continue
+			if (await this.shouldRecordDoconchainPrincipalSignature(apt, fileObjectId, "principal")) {
+				return true
+			}
+			if (await this.shouldRecordDoconchainPrincipalSignature(apt, fileObjectId, "witness")) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/**
+	 * True when ENB will fetch a DocOnChain signature (live document or pre-signed profile)
+	 * instead of requiring an in-app pad drawing.
+	 */
+	private async appointmentUsesSavedDoconchainEnbSignature(
 		apt: typeof appointments.$inferSelect
 	): Promise<boolean> {
 		if (apt.kind === "commission_hearing") return false
@@ -1776,6 +1936,16 @@ export class MeetingEnbSigningService {
 			})
 		}
 
+		const isPreSigned =
+			(await isPreSignedMeetingDocument(args.apt.id, args.documentFileId)) ||
+			(
+				await this.loadMeetingDoconchainProject(
+					args.apt.enpUserId,
+					args.documentFileId,
+					args.apt.id
+				)
+			)?.signingMode === "pre_signed"
+
 		// Prefer account-default marks from profile signature setup (Get Signature and Initial).
 		try {
 			const marks = await this.dc.getSignatureAndInitial({ email: signerEmail })
@@ -1788,9 +1958,22 @@ export class MeetingEnbSigningService {
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
+			if (isPreSigned) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"No DocOnChain profile signature found. Open Profile → Signature setup, save your signature, then confirm the notarial book again.",
+				})
+			}
 			this.log.warn(
 				`ENB IEN: profile-default signature unavailable for ${args.signerUserId}: ${msg.slice(0, 200)} — falling back to project signer image`
 			)
+		}
+
+		if (isPreSigned) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"No DocOnChain profile signature found. Open Profile → Signature setup, save your signature, then confirm the notarial book again.",
+			})
 		}
 
 		const qs = await this.loadMeetingDoconchainProject(
@@ -2005,7 +2188,7 @@ export class MeetingEnbSigningService {
 	 * Email / Messages ENB acknowledgments to every pending signer who already finished their
 	 * assigned document signatures. Skipped for IEN/REN live DocOnChain — those ENB rows
 	 * auto-record when the ENP seals (pre-sign attestation is the acknowledgment).
-	 * Pre-signed IEN/REN still receive pad invites.
+	 * Pre-signed IEN/REN still receive checkbox-confirm invites (profile signature fetch).
 	 */
 	private async notifyEnbSignersForCurrentTurn(
 		apt: typeof appointments.$inferSelect,
@@ -2076,7 +2259,7 @@ export class MeetingEnbSigningService {
 			sessionMode: apt.sessionMode,
 		})
 		const usesDoconchainPrincipalSignature =
-			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+			await this.appointmentUsesSavedDoconchainEnbSignature(apt)
 
 		for (const [signerUserId, rows] of bySigner) {
 			const first = rows[0]!
@@ -2114,7 +2297,7 @@ export class MeetingEnbSigningService {
 						? [
 								`${enpName} needs you to confirm the electronic notarial book entry for "${documentTitle}".`,
 								"",
-								"Open this link, read the acknowledgment, check the box, then confirm. We will record the signature you already used on the document:",
+								"Open this link, read the acknowledgment, check the box, then confirm. We will record your DocOnChain profile signature on the notarial book:",
 								signEnbUrl,
 							].join("\n")
 						: [

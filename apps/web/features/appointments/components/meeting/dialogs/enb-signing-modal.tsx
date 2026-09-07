@@ -93,7 +93,10 @@ export function EnbSigningModal({
 	attestationRequired: _attestationRequired,
 	notarizationType,
 	sessionMode: _sessionMode,
-	/** IEN/REN live meeting: record the party's DocOnChain document signature (no pad). */
+	/**
+	 * When true: checkbox confirm only — server records the party's DocOnChain
+	 * profile/document signature (no pad). Used for pre-signed ENB and optional live paths.
+	 */
 	useDoconchainPrincipalSignature = false,
 	onSign,
 }: {
@@ -162,8 +165,8 @@ export function EnbSigningModal({
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs
-								? `Confirm once — this records your DocOnChain signature on all ${remainingEntries} notarial book entries for documents you signed.`
-								: `Confirm the notarial book entry below — we will record the signature you already used on the document.`
+								? `Confirm once — this records your DocOnChain profile signature on all ${remainingEntries} notarial book entries.`
+								: `Confirm the notarial book entry below — we will record your DocOnChain profile signature.`
 							: coversAllDocs
 								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
 								: `Confirm the notarial book entry, then draw your signature.`}
@@ -195,8 +198,8 @@ export function EnbSigningModal({
 					<div className="space-y-4">
 						{enbPrompt}
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your document signature from DocOnChain will be saved on this notarial book entry and
-							shown in the registry.
+							Your DocOnChain profile signature will be saved on this notarial book entry and shown
+							in the registry. Set it up under Profile → Signature if you have not already.
 						</p>
 					</div>
 				) : (

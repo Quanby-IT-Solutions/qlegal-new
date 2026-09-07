@@ -490,7 +490,11 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
+	const enbUsesSavedDoconchainSignature =
+		enbSigningData?.enbUsesSavedDoconchainSignature === true
+	const useDoconchainPrincipalSignature =
+		enbUsesSavedDoconchainSignature && !ienLiveUsesDoconchainPrincipalSignature
+	/** DocOnChain IEN/REN live: no party checkbox invites — ENB auto-records on ENP seal. */
 	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
 	const enbSigningGateBlocked = isEnp
 		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
@@ -1949,7 +1953,7 @@ export function AppointmentMeetingContent({
 				attestationRequired={attestationRequired}
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
-				useDoconchainPrincipalSignature={false}
+				useDoconchainPrincipalSignature={useDoconchainPrincipalSignature}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

@@ -7,7 +7,7 @@ export function buildEnbSigningInviteEmail(args: {
 	notarizationTypeLabel: string
 	signEnbUrl: string
 	requiresIenAcknowledgment?: boolean
-	/** IEN live: principal confirms acknowledgment; DocOnChain document signature is recorded. */
+	/** When true: confirm checkbox; DocOnChain profile/document signature is recorded (no pad). */
 	usesDoconchainPrincipalSignature?: boolean
 }): { subject: string; html: string; text: string } {
 	const ien = args.requiresIenAcknowledgment === true
@@ -26,7 +26,7 @@ export function buildEnbSigningInviteEmail(args: {
 
 	const ienNoticeText = doconchainPrincipal
 		? [
-				"Open the link below, read the notarial acknowledgment, check the confirmation box, then confirm. We will record the signature you already used on the document in the electronic notarial book (ENB).",
+				"Open the link below, read the notarial acknowledgment, check the confirmation box, then confirm. We will record your DocOnChain profile signature in the electronic notarial book (ENB).",
 				"",
 			]
 		: ien
@@ -41,7 +41,7 @@ export function buildEnbSigningInviteEmail(args: {
 
 	const ienNoticeHtml = doconchainPrincipal
 		? `<p style="margin:16px 0 0;padding:12px;background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.35);border-radius:8px;color:#c4b5fd;font-size:13px;line-height:1.5;">
-            <strong style="color:#e9d5ff;">Confirm acknowledgment:</strong> Read the statement, check the box, then confirm. Your DocOnChain document signature is saved on the ENB entry — you do not draw a new signature.
+            <strong style="color:#e9d5ff;">Confirm acknowledgment:</strong> Read the statement, check the box, then confirm. Your DocOnChain profile signature is saved on the ENB entry — you do not draw a new signature.
           </p>`
 		: ien
 			? `<p style="margin:16px 0 0;padding:12px;background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.35);border-radius:8px;color:#c4b5fd;font-size:13px;line-height:1.5;">
