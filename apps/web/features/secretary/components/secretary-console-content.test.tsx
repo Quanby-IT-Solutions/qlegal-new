@@ -74,8 +74,18 @@ describe("SecretaryConsoleContent", () => {
 
 		expect(screen.getByRole("button", { name: "Previous Day" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next Day" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument()
 		expect(screen.getByLabelText("Selected Date")).toHaveValue("2026-09-07")
+	})
+
+	it("renders timestamp semantics for selected-date datasets", () => {
+		render(<SecretaryConsoleContent />)
+
+		expect(screen.getByText("Appointments: Scheduled on selected date")).toBeInTheDocument()
+		expect(screen.getByText("Document reviews: Created on selected date")).toBeInTheDocument()
+		expect(screen.getByText("ENB access: Requested on selected date")).toBeInTheDocument()
+		expect(screen.getByText("Registry acts: Executed on selected date")).toBeInTheDocument()
 	})
 
 	it("calls the overview query with selected date and requested ENP", () => {

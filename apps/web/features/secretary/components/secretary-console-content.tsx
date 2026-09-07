@@ -37,6 +37,13 @@ const METRIC_LABELS: Array<[keyof SecretaryOverview["metrics"], string]> = [
 	["pendingScSyncs", "SC sync pending"],
 ]
 
+const DATE_LABELS: Array<[keyof SecretaryOverview["dateLabels"], string]> = [
+	["appointments", "Appointments"],
+	["documentReviews", "Document reviews"],
+	["enbAccessRequests", "ENB access"],
+	["registryActs", "Registry acts"],
+]
+
 export function SecretaryConsoleContent() {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -51,6 +58,7 @@ export function SecretaryConsoleContent() {
 			: { enpUserId, from: selectedDate, to: selectedDate }
 	const overviewQ = useSecretaryOverviewQuery(overviewInput)
 	const assignedEnps = assignedQ.data ?? overviewQ.data?.assignedEnps ?? []
+	const dateLabels = overviewQ.data?.dateLabels
 	const metrics = overviewQ.data?.metrics
 
 	function replaceOverviewDate(nextDate: string, nextEnpUserId = enpUserId) {
@@ -122,6 +130,16 @@ export function SecretaryConsoleContent() {
 					</Button>
 				</div>
 			</div>
+
+			{dateLabels ? (
+				<div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm">
+					{DATE_LABELS.map(([key, label]) => (
+						<p key={key}>
+							{label}: {dateLabels[key]}
+						</p>
+					))}
+				</div>
+			) : null}
 
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
