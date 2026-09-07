@@ -227,7 +227,7 @@ describe("SecretaryService", () => {
 				enpName: "ENP One",
 				appointments: 2,
 				inSession: 1,
-				documentReviews: 0,
+				documentReviews: 1,
 				needsReassignment: 1,
 			},
 			{
@@ -239,6 +239,127 @@ describe("SecretaryService", () => {
 				needsReassignment: 1,
 			},
 		])
+	})
+
+	it("does not cap selected-date reassignment counts at the overview page size", async () => {
+		const service = createService(
+			createMemoryDb({
+				appointments: [
+					...Array.from({ length: 110 }, (_, index) => ({
+						id: `appt-cancelled-needs-reassignment-${index}`,
+						enpUserId: "enp-1",
+						clientUserId: `client-${index}`,
+						title: `Needs reassignment ${index}`,
+						status: "cancelled",
+						scheduledAt: new Date("2026-08-20T03:00:00.000Z"),
+						durationMinutes: 45,
+						sessionMode: "remote",
+						notarizationType: "jurat",
+						cancelledBy: "enp",
+						cancelReasonCode: null,
+						declineReason: "Unavailable",
+						quoteSentAt: null,
+						bookingPaymentMethod: "online",
+						createdAt: new Date("2026-08-18T04:00:00.000Z"),
+						updatedAt: new Date(`2026-08-18T04:${String(index % 60).padStart(2, "0")}:00.000Z`),
+					})),
+					...Array.from({ length: 105 }, (_, index) => ({
+						id: `appt-cancelled-awaiting-client-${index}`,
+						enpUserId: "enp-2",
+						clientUserId: `awaiting-client-${index}`,
+						title: `Awaiting client ${index}`,
+						status: "cancelled",
+						scheduledAt: new Date("2026-08-20T04:00:00.000Z"),
+						durationMinutes: 45,
+						sessionMode: "remote",
+						notarizationType: "jurat",
+						cancelledBy: "enp",
+						cancelReasonCode: null,
+						declineReason: "Unavailable",
+						quoteSentAt: null,
+						bookingPaymentMethod: "online",
+						createdAt: new Date("2026-08-18T05:00:00.000Z"),
+						updatedAt: new Date(`2026-08-18T05:${String(index % 60).padStart(2, "0")}:00.000Z`),
+					})),
+				],
+				appointmentReassignmentProposals: Array.from({ length: 105 }, (_, index) => ({
+					id: `proposal-${index}`,
+					appointmentId: `appt-cancelled-awaiting-client-${index}`,
+					originalEnpUserId: "enp-2",
+					proposedEnpUserId: "enp-1",
+					status: "pending",
+					secretaryNote: null,
+					clientDecisionReason: null,
+					acceptedReplacementAppointmentId: null,
+					decidedAt: null,
+					expiresAt: null,
+					createdAt: new Date("2026-08-18T05:00:00.000Z"),
+					updatedAt: new Date("2026-08-18T05:00:00.000Z"),
+				})),
+			})
+		)
+
+		const overview = await service.getOverview("sec-1", {
+			from: "2026-08-20",
+			to: "2026-08-20",
+		})
+
+		expect(overview.actionQueue.needsReassignment).toBe(110)
+		expect(overview.actionQueue.awaitingClientReassignment).toBe(105)
+		expect(overview.enpWorkload).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					enpUserId: "enp-1",
+					needsReassignment: 110,
+				}),
+				expect.objectContaining({
+					enpUserId: "enp-2",
+					needsReassignment: 105,
+				}),
+			])
+		)
+	})
+
+	it("keeps the earliest selected-date agenda appointments when the day has more than one overview page", async () => {
+		const laterAppointments = Array.from({ length: 100 }, (_, index) => ({
+			id: `appt-later-${index}`,
+			enpUserId: "enp-1",
+			clientUserId: `client-later-${index}`,
+			title: `Later appointment ${index}`,
+			status: "confirmed",
+			scheduledAt: new Date(`2026-08-20T10:${String(index % 60).padStart(2, "0")}:00.000Z`),
+			durationMinutes: 30,
+			sessionMode: "remote",
+			notarizationType: "jurat",
+			createdAt: new Date("2026-08-18T01:00:00.000Z"),
+		}))
+		const service = createService(
+			createMemoryDb({
+				appointments: [
+					...laterAppointments,
+					{
+						id: "appt-earliest",
+						enpUserId: "enp-1",
+						clientUserId: "client-earliest",
+						title: "Earliest appointment",
+						status: "confirmed",
+						scheduledAt: new Date("2026-08-20T01:00:00.000Z"),
+						durationMinutes: 30,
+						sessionMode: "remote",
+						notarizationType: "jurat",
+						createdAt: new Date("2026-08-18T01:00:00.000Z"),
+					},
+				],
+			})
+		)
+
+		const overview = await service.getOverview("sec-1", {
+			from: "2026-08-20",
+			to: "2026-08-20",
+		})
+
+		expect(overview.upcomingAppointments).toHaveLength(12)
+		expect(overview.upcomingAppointments[0]?.id).toBe("appt-earliest")
 	})
 })
 
@@ -456,6 +577,7 @@ function createQuery(selection: Record<string, unknown> | undefined, fixture: Fi
 	let filter: QueryFilter = {}
 	let limitValue: number | undefined
 	let offsetValue = 0
+	let orderByScheduledAt = false
 	const query = {
 		from(table: unknown) {
 			baseTable = table
@@ -467,7 +589,12 @@ function createQuery(selection: Record<string, unknown> | undefined, fixture: Fi
 			filter = extractFilter(condition)
 			return query
 		},
-		orderBy: () => query,
+		orderBy(...columns: unknown[]) {
+			orderByScheduledAt = columns.some(
+				column => isColumn(column) && column.name === "scheduled_at"
+			)
+			return query
+		},
 		groupBy: () => query,
 		limit(value: number) {
 			limitValue = value
@@ -478,9 +605,15 @@ function createQuery(selection: Record<string, unknown> | undefined, fixture: Fi
 			return query
 		},
 		then(resolve: (value: unknown[]) => void) {
-			resolve(
-				rowsFor(baseTable, selection, fixture, filter).slice(offsetValue, limitValue ?? undefined)
-			)
+			const rows = rowsFor(baseTable, selection, fixture, filter)
+			const orderedRows = orderByScheduledAt
+				? [...rows].sort((a, b) => {
+						const aTime = new Date(String(a.scheduledAt)).getTime()
+						const bTime = new Date(String(b.scheduledAt)).getTime()
+						return aTime - bTime
+					})
+				: rows
+			resolve(orderedRows.slice(offsetValue, limitValue ?? undefined))
 		},
 	}
 	return query

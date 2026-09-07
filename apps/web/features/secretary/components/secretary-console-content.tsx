@@ -85,8 +85,7 @@ export function SecretaryConsoleContent() {
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const selectedDate = selectedOverviewDateFromSearch(searchParams)
-	const requestedEnpUserId = searchParams.get("enpUserId") ?? "all"
-	const [enpUserId, setEnpUserId] = React.useState<string>(requestedEnpUserId)
+	const enpUserId = searchParams.get("enpUserId") ?? "all"
 	const assignedQ = useSecretaryAssignedEnpsQuery()
 	const overviewInput =
 		enpUserId === "all"
@@ -111,7 +110,6 @@ export function SecretaryConsoleContent() {
 
 	function handleEnpChange(value: string | null) {
 		const nextEnpUserId = value || "all"
-		setEnpUserId(nextEnpUserId)
 		replaceOverviewDate(selectedDate, nextEnpUserId)
 	}
 
@@ -233,7 +231,11 @@ export function SecretaryConsoleContent() {
 			<SecretaryAppointmentsAgenda rows={upcomingAppointments} loading={overviewQ.isPending} />
 
 			<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-				<SecretaryActionQueue queue={actionQueue} />
+				<SecretaryActionQueue
+					queue={actionQueue}
+					selectedDate={selectedDate}
+					enpUserId={enpUserId}
+				/>
 				<SecretaryEnpWorkload rows={enpWorkload} />
 			</div>
 
@@ -338,7 +340,15 @@ function SecretaryAppointmentsTable({
 	)
 }
 
-function SecretaryActionQueue({ queue }: { queue: SecretaryOverview["actionQueue"] | undefined }) {
+function SecretaryActionQueue({
+	queue,
+	selectedDate,
+	enpUserId,
+}: {
+	queue: SecretaryOverview["actionQueue"] | undefined
+	selectedDate: string
+	enpUserId: string
+}) {
 	return (
 		<Card>
 			<CardHeader>
@@ -349,11 +359,12 @@ function SecretaryActionQueue({ queue }: { queue: SecretaryOverview["actionQueue
 			<CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
 				{ACTION_LINKS.map(([label, key, href]) => {
 					const count = queue?.[key] ?? 0
+					const targetHref = actionQueueHref(href, selectedDate, enpUserId)
 
 					return (
 						<Link
 							key={key}
-							href={href as Route}
+							href={targetHref as Route}
 							aria-label={`${label} ${count}`}
 							className="hover:bg-muted focus-visible:ring-ring flex items-center justify-between gap-3 rounded-md border p-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
 						>
@@ -365,6 +376,17 @@ function SecretaryActionQueue({ queue }: { queue: SecretaryOverview["actionQueue
 			</CardContent>
 		</Card>
 	)
+}
+
+function actionQueueHref(href: string, selectedDate: string, enpUserId: string): string {
+	const [path = "", rawSearch = ""] = href.split("?")
+	const params = new URLSearchParams(rawSearch)
+	params.set("date", selectedDate)
+	if (enpUserId !== "all") {
+		params.set("enpUserId", enpUserId)
+	}
+	const search = params.toString()
+	return search ? `${path}?${search}` : path
 }
 
 function SecretaryEnpWorkload({ rows }: { rows: SecretaryOverview["enpWorkload"] | undefined }) {
@@ -396,6 +418,13 @@ function SecretaryEnpWorkload({ rows }: { rows: SecretaryOverview["enpWorkload"]
 								<TableCell className="tabular-nums">{row.needsReassignment}</TableCell>
 							</TableRow>
 						))}
+						{(rows ?? []).length === 0 ? (
+							<TableRow>
+								<TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
+									No ENP workload for this date.
+								</TableCell>
+							</TableRow>
+						) : null}
 					</TableBody>
 				</Table>
 			</CardContent>

@@ -209,6 +209,20 @@ describe("SecretaryConsoleContent", () => {
 		})
 	})
 
+	it("uses changed URL ENP state after rerender", () => {
+		mocks.searchParams = "date=2026-09-07&enpUserId=enp-1"
+		const { rerender } = render(<SecretaryConsoleContent />)
+
+		mocks.useSecretaryOverviewQuery.mockClear()
+		mocks.searchParams = "date=2026-09-07"
+		rerender(<SecretaryConsoleContent />)
+
+		expect(mocks.useSecretaryOverviewQuery).toHaveBeenLastCalledWith({
+			from: "2026-09-07",
+			to: "2026-09-07",
+		})
+	})
+
 	it("replaces the URL when the selected date changes", () => {
 		mocks.searchParams = "date=2026-09-07&enpUserId=enp-1"
 		render(<SecretaryConsoleContent />)
@@ -245,32 +259,33 @@ describe("SecretaryConsoleContent", () => {
 
 	it("renders secretary action queue counts", () => {
 		mocks.useSecretaryOverviewQuery.mockReturnValue(overviewWithQueues())
+		mocks.searchParams = "date=2026-09-07&enpUserId=enp-1"
 
 		render(<SecretaryConsoleContent />)
 
 		expect(screen.getByRole("link", { name: "Needs Quote 2" })).toHaveAttribute(
 			"href",
-			"/secretary/requests"
+			"/secretary/requests?date=2026-09-07&enpUserId=enp-1"
 		)
 		expect(screen.getByRole("link", { name: "Quote Sent 3" })).toHaveAttribute(
 			"href",
-			"/secretary/requests?view=quote_sent"
+			"/secretary/requests?view=quote_sent&date=2026-09-07&enpUserId=enp-1"
 		)
 		expect(screen.getByRole("link", { name: "Needs Reassignment 4" })).toHaveAttribute(
 			"href",
-			"/secretary/requests?view=cancelled"
+			"/secretary/requests?view=cancelled&date=2026-09-07&enpUserId=enp-1"
 		)
 		expect(screen.getByRole("link", { name: "Awaiting Client 5" })).toHaveAttribute(
 			"href",
-			"/secretary/requests?view=cancelled"
+			"/secretary/requests?view=cancelled&date=2026-09-07&enpUserId=enp-1"
 		)
 		expect(screen.getByRole("link", { name: "ENB Access Pending 6" })).toHaveAttribute(
 			"href",
-			"/secretary/enb-access"
+			"/secretary/enb-access?date=2026-09-07&enpUserId=enp-1"
 		)
 		expect(screen.getByRole("link", { name: "SC Sync Failed 7" })).toHaveAttribute(
 			"href",
-			"/secretary/registry"
+			"/secretary/registry?date=2026-09-07&enpUserId=enp-1"
 		)
 	})
 
@@ -285,5 +300,12 @@ describe("SecretaryConsoleContent", () => {
 		expect(screen.getByRole("columnheader", { name: "Reviews" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Reassignment" })).toBeInTheDocument()
 		expect(screen.getByRole("row", { name: "ENP One 8 1 9 4" })).toBeInTheDocument()
+	})
+
+	it("renders an empty ENP workload row", () => {
+		render(<SecretaryConsoleContent />)
+
+		expect(screen.getByRole("heading", { name: "ENP Workload" })).toBeInTheDocument()
+		expect(screen.getByText("No ENP workload for this date.")).toBeInTheDocument()
 	})
 })

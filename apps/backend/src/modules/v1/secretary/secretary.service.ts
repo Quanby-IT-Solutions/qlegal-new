@@ -181,27 +181,28 @@ export class SecretaryService {
 				this.countRegistryActs(enpIds, { ...input, status: "sync_failed" }),
 			])
 		const listInput = this.overviewListInput(input)
-		const [appointmentsPage, needsQuote, quoteSent, cancelledPage, pendingEnbAccess] =
-			await Promise.all([
-				this.listAppointments(secretaryUserId, {
-					...listInput,
-					status: "confirmed,in_session",
-				}),
-				this.countDocumentReviews(enpIds, { ...input, status: "pending" }),
-				this.countDocumentReviews(enpIds, { ...input, status: "quote_sent" }),
-				this.listCancelledAppointments(secretaryUserId, listInput),
-				this.countEnbAccessRequests(enpIds, { ...input, status: "pending" }),
-			])
+		const [
+			overviewAppointments,
+			needsQuote,
+			quoteSent,
+			pendingEnbAccess,
+			cancelledStats,
+			documentReviewsByEnp,
+			appointmentsByEnp,
+			inSessionByEnp,
+		] = await Promise.all([
+			this.listOverviewAppointments(enpIds, assignedEnps, listInput),
+			this.countDocumentReviews(enpIds, { ...input, status: "pending" }),
+			this.countDocumentReviews(enpIds, { ...input, status: "quote_sent" }),
+			this.countEnbAccessRequests(enpIds, { ...input, status: "pending" }),
+			this.overviewCancelledStats(enpIds, input),
+			this.documentReviewCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, { ...input, status: "in_session" }),
+		])
 
-		const { currentAppointments, upcomingAppointments } = this.splitOverviewAppointments(
-			appointmentsPage.items
-		)
-		const needsReassignment = cancelledPage.items.filter(
-			row => !row.activeReassignmentProposal
-		).length
-		const awaitingClientReassignment = cancelledPage.items.filter(
-			row => row.activeReassignmentProposal?.status === "pending"
-		).length
+		const { currentAppointments, upcomingAppointments } =
+			this.splitOverviewAppointments(overviewAppointments)
 
 		return {
 			selectedDate: this.selectedDateFromInput(input),
@@ -220,18 +221,18 @@ export class SecretaryService {
 			actionQueue: {
 				needsQuote,
 				quoteSent,
-				needsReassignment,
-				awaitingClientReassignment,
+				needsReassignment: cancelledStats.needsReassignment,
+				awaitingClientReassignment: cancelledStats.awaitingClientReassignment,
 				pendingEnbAccess,
 				pendingScSyncs: pendingSc,
 			},
 			enpWorkload: assignedEnps.map(enp => ({
 				enpUserId: enp.id,
 				enpName: enp.name,
-				appointments: appointmentsPage.items.filter(row => row.enpUserId === enp.id).length,
-				inSession: currentAppointments.filter(row => row.enpUserId === enp.id).length,
-				documentReviews: 0,
-				needsReassignment: cancelledPage.items.filter(row => row.enpUserId === enp.id).length,
+				appointments: appointmentsByEnp.get(enp.id) ?? 0,
+				inSession: inSessionByEnp.get(enp.id) ?? 0,
+				documentReviews: documentReviewsByEnp.get(enp.id) ?? 0,
+				needsReassignment: cancelledStats.totalByEnp.get(enp.id) ?? 0,
 			})),
 		}
 	}
@@ -260,6 +261,49 @@ export class SecretaryService {
 			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
 			.slice(0, 12)
 		return { currentAppointments, upcomingAppointments }
+	}
+
+	private async listOverviewAppointments(
+		enpIds: string[],
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedListInput
+	): Promise<SecretaryAppointment[]> {
+		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
+		const selection = {
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			title: appointments.title,
+			status: appointments.status,
+			scheduledAt: appointments.scheduledAt,
+			durationMinutes: appointments.durationMinutes,
+			sessionMode: appointments.sessionMode,
+			notarizationType: appointments.notarizationType,
+			createdAt: appointments.createdAt,
+		}
+		const [currentRows, upcomingRows] = await Promise.all([
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "in_session" }))
+				.orderBy(appointments.scheduledAt),
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "confirmed" }))
+				.orderBy(appointments.scheduledAt)
+				.limit(12),
+		])
+		const rows = [...currentRows, ...upcomingRows]
+		const filesByAppointment = await this.appointmentFilesById(rows.map(row => row.id))
+
+		return rows.map(row => ({
+			...row,
+			enpName: names.get(row.enpUserId) ?? "ENP",
+			scheduledAt: requiredIso(row.scheduledAt),
+			createdAt: requiredIso(row.createdAt),
+			files: filesByAppointment.get(row.id) ?? [],
+		}))
 	}
 
 	async listAppointments(
@@ -1083,6 +1127,18 @@ export class SecretaryService {
 		return Number(row?.total ?? 0)
 	}
 
+	private async appointmentCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countAppointments([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
 	private async countCancelledAppointments(
 		enpIds: string[],
 		input: SecretaryScopedFilterInput
@@ -1103,6 +1159,51 @@ export class SecretaryService {
 			.from(documentReviewRequests)
 			.where(this.documentReviewWhere(enpIds, input))
 		return Number(row?.total ?? 0)
+	}
+
+	private async documentReviewCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countDocumentReviews([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
+	private async overviewCancelledStats(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput
+	): Promise<{
+		needsReassignment: number
+		awaitingClientReassignment: number
+		totalByEnp: Map<string, number>
+	}> {
+		const rows = await this.database
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(this.cancelledAppointmentWhere(enpIds, input))
+		const proposalMap = await this.activeProposalMap(rows.map(row => row.id))
+		const totalByEnp = new Map<string, number>()
+		let needsReassignment = 0
+		let awaitingClientReassignment = 0
+
+		for (const row of rows) {
+			totalByEnp.set(row.enpUserId, (totalByEnp.get(row.enpUserId) ?? 0) + 1)
+			const proposal = proposalMap.get(row.id)
+			if (proposal?.status === "pending") {
+				awaitingClientReassignment += 1
+			} else {
+				needsReassignment += 1
+			}
+		}
+
+		return { needsReassignment, awaitingClientReassignment, totalByEnp }
 	}
 
 	private async countQuicksignProjects(
