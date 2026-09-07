@@ -29,10 +29,7 @@ describe("secretary overview date helpers", () => {
 
 	it("falls back to today when the query date is missing or invalid", () => {
 		expect(
-			selectedOverviewDateFromSearch(
-				{ get: () => null },
-				new Date("2026-09-07T08:15:00+08:00")
-			)
+			selectedOverviewDateFromSearch({ get: () => null }, new Date("2026-09-07T08:15:00+08:00"))
 		).toBe("2026-09-07")
 		expect(
 			selectedOverviewDateFromSearch(

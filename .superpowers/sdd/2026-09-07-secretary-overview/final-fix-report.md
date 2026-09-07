@@ -61,3 +61,14 @@
   - FAILS on unrelated existing backend errors, but no `src/modules/v1/secretary/secretary.service.spec.ts` errors are reported.
 - `pnpm --filter backend exec prettier --check src/modules/v1/secretary/secretary.service.spec.ts`
   - PASS.
+
+## Formatting wave
+
+- Ran Prettier formatting on the three requested files:
+  - `apps/web/features/secretary/components/secretary-console-content.tsx`
+  - `apps/web/features/secretary/lib/secretary-overview-date.test.ts`
+  - `packages/contracts/src/modules/v1/secretary/secretary.schema.test.ts`
+- Verification:
+  - `pnpm exec prettier --check apps/backend/src/modules/v1/secretary/secretary.service.ts apps/backend/src/modules/v1/secretary/secretary.service.spec.ts apps/web/features/secretary/components/secretary-console-content.tsx apps/web/features/secretary/components/secretary-console-content.test.tsx apps/web/features/secretary/lib/secretary-overview-date.ts apps/web/features/secretary/lib/secretary-overview-date.test.ts packages/contracts/src/modules/v1/secretary/secretary.schema.ts packages/contracts/src/modules/v1/secretary/secretary.schema.test.ts` - PASS.
+  - `pnpm --filter @repo/web exec vitest run --reporter=verbose features/secretary/lib/secretary-overview-date.test.ts features/secretary/components/secretary-console-content.test.tsx` - PASS: 2 files, 16 tests.
+  - `pnpm --filter @repo/contracts test secretary.schema.test.ts` - PASS: 1 file, 2 tests.

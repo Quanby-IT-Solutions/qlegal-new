@@ -243,7 +243,7 @@ export function SecretaryConsoleContent() {
 				{METRIC_LABELS.map(([key, label]) => (
 					<Card key={key}>
 						<CardContent className="p-4">
-							<p className="text-muted-foreground text-xs tracking-wide uppercase">{label}</p>
+							<p className="text-muted-foreground text-xs uppercase tracking-wide">{label}</p>
 							{overviewQ.isPending ? (
 								<Skeleton className="mt-3 h-8 w-16" />
 							) : (
@@ -366,7 +366,7 @@ function SecretaryActionQueue({
 							key={key}
 							href={targetHref as Route}
 							aria-label={`${label} ${count}`}
-							className="hover:bg-muted focus-visible:ring-ring flex items-center justify-between gap-3 rounded-md border p-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+							className="hover:bg-muted focus-visible:ring-ring flex items-center justify-between gap-3 rounded-md border p-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2"
 						>
 							<span>{label}</span>
 							<span className="font-semibold tabular-nums">{count}</span>

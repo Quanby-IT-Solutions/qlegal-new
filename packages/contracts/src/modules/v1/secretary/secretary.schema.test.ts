@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-	SecretaryCancelledAppointmentSchema,
-	SecretaryOverviewSchema,
-} from "./secretary.schema.js"
+import { SecretaryCancelledAppointmentSchema, SecretaryOverviewSchema } from "./secretary.schema.js"
 
 describe("SecretaryOverviewSchema", () => {
 	it("accepts a date-centered operational overview", () => {
