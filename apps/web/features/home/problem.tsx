@@ -42,7 +42,7 @@ const pillars = [
 export function Problem() {
 	return (
 		<section id="pillars" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade

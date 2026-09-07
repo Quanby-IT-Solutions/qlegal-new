@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import dynamic from "next/dynamic"
 import {
 	dehydrate,
@@ -19,13 +20,18 @@ const ReactQueryDevtools = dynamic(
 )
 
 export function QueryProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+	const [mounted, setMounted] = React.useState(false)
 	const queryClient = getQueryClient()
+
+	React.useEffect(() => {
+		setMounted(true)
+	}, [])
 
 	return (
 		<QueryClientProvider client={queryClient}>
 			<MaintenanceCacheSyncListener />
 			{children}
-			{env.NODE_ENV === "development" ? <ReactQueryDevtools /> : null}
+			{env.NODE_ENV === "development" && mounted ? <ReactQueryDevtools /> : null}
 		</QueryClientProvider>
 	)
 }

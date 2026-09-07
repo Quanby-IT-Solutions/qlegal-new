@@ -8,10 +8,13 @@ vi.mock("@/features/dashboard/server/load-session-bootstrap", () => ({
 }))
 
 describe("homepage metadata", () => {
-	it("uses the digital-economy title for browser tabs and social sharing", () => {
-		const title = "Electronic Notarial Facility Built for the Digital Economy"
+	it("uses an online-notarization title for browser tabs and social sharing", () => {
+		const title = "Online Notarization Philippines | Electronic Notarial Facility"
+		const description =
+			"Notarize documents online in the Philippines with QLegal. Supreme Court-accredited ENF workflows, verified identity, electronic signing, and sealed records."
 
 		expect(metadata.title).toBe(title)
-		expect(metadata.openGraph).toMatchObject({ title })
+		expect(metadata.description).toBe(description)
+		expect(metadata.openGraph).toMatchObject({ title, description })
 	})
 })
