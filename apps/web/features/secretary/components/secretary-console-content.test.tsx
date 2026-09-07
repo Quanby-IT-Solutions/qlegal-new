@@ -178,14 +178,28 @@ describe("SecretaryConsoleContent", () => {
 		})
 	})
 
-	it("renders selected-date overview controls", () => {
+	it("renders the selected day as a calendar-led daily overview", () => {
 		render(<SecretaryConsoleContent />)
 
+		expect(
+			screen.getByRole("complementary", { name: "Overview calendar and weekly activity" })
+		).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Monday, September 7" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Day agenda" })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Previous Day" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument()
+		expect(screen.getAllByRole("button", { name: "Today" })).toHaveLength(2)
 		expect(screen.getByRole("button", { name: "Next Day" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Tomorrow" })).toBeInTheDocument()
-		expect(screen.getByLabelText("Selected Date")).toHaveValue("2026-09-07")
+		expect(screen.queryByRole("button", { name: "Tomorrow" })).not.toBeInTheDocument()
+	})
+
+	it("loads actual weekly totals for the activity bars", () => {
+		render(<SecretaryConsoleContent />)
+
+		expect(mocks.useSecretaryOverviewQuery).toHaveBeenCalledWith({
+			from: "2026-09-06",
+			to: "2026-09-12",
+		})
+		expect(screen.getByText("This week")).toBeInTheDocument()
 	})
 
 	it("renders timestamp semantics for selected-date datasets", () => {
@@ -223,13 +237,11 @@ describe("SecretaryConsoleContent", () => {
 		})
 	})
 
-	it("replaces the URL when the selected date changes", () => {
+	it("replaces the URL when a calendar day is selected", () => {
 		mocks.searchParams = "date=2026-09-07&enpUserId=enp-1"
 		render(<SecretaryConsoleContent />)
 
-		fireEvent.change(screen.getByLabelText("Selected Date"), {
-			target: { value: "2026-09-08" },
-		})
+		fireEvent.click(screen.getByRole("button", { name: /Tuesday, September 8/ }))
 
 		expect(mocks.replace).toHaveBeenCalledWith("/secretary?date=2026-09-08&enpUserId=enp-1", {
 			scroll: false,
@@ -241,11 +253,10 @@ describe("SecretaryConsoleContent", () => {
 
 		render(<SecretaryConsoleContent />)
 
-		expect(screen.getByRole("heading", { name: "Current Appointments" })).toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Selected-Date Agenda" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Day agenda" })).toBeInTheDocument()
 		expect(screen.getByText("Ongoing Acknowledgment")).toBeInTheDocument()
 		expect(screen.getByText("Affidavit")).toBeInTheDocument()
-		expect(screen.getAllByText("ENP One")).toHaveLength(3)
+		expect(screen.getAllByText("ENP One").length).toBeGreaterThanOrEqual(2)
 		expect(screen.getByText("Remote")).toBeInTheDocument()
 		expect(screen.getByText("Hybrid")).toBeInTheDocument()
 	})
@@ -253,40 +264,17 @@ describe("SecretaryConsoleContent", () => {
 	it("renders an empty selected-date agenda row", () => {
 		render(<SecretaryConsoleContent />)
 
-		expect(screen.getByRole("heading", { name: "Selected-Date Agenda" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Day agenda" })).toBeInTheDocument()
 		expect(screen.getByText("No appointments scheduled for this date.")).toBeInTheDocument()
 	})
 
-	it("renders secretary action queue counts", () => {
+	it("removes the unsupported action queue while retaining workload data", () => {
 		mocks.useSecretaryOverviewQuery.mockReturnValue(overviewWithQueues())
-		mocks.searchParams = "date=2026-09-07&enpUserId=enp-1"
 
 		render(<SecretaryConsoleContent />)
 
-		expect(screen.getByRole("link", { name: "Needs Quote 2" })).toHaveAttribute(
-			"href",
-			"/secretary/requests?date=2026-09-07&enpUserId=enp-1"
-		)
-		expect(screen.getByRole("link", { name: "Quote Sent 3" })).toHaveAttribute(
-			"href",
-			"/secretary/requests?view=quote_sent&date=2026-09-07&enpUserId=enp-1"
-		)
-		expect(screen.getByRole("link", { name: "Needs Reassignment 4" })).toHaveAttribute(
-			"href",
-			"/secretary/requests?view=cancelled&date=2026-09-07&enpUserId=enp-1"
-		)
-		expect(screen.getByRole("link", { name: "Awaiting Client 5" })).toHaveAttribute(
-			"href",
-			"/secretary/requests?view=cancelled&date=2026-09-07&enpUserId=enp-1"
-		)
-		expect(screen.getByRole("link", { name: "ENB Access Pending 6" })).toHaveAttribute(
-			"href",
-			"/secretary/enb-access?date=2026-09-07&enpUserId=enp-1"
-		)
-		expect(screen.getByRole("link", { name: "SC Sync Failed 7" })).toHaveAttribute(
-			"href",
-			"/secretary/registry?date=2026-09-07&enpUserId=enp-1"
-		)
+		expect(screen.queryByRole("heading", { name: "Action Queue" })).not.toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "ENP workload" })).toBeInTheDocument()
 	})
 
 	it("renders ENP workload rows", () => {
@@ -294,7 +282,7 @@ describe("SecretaryConsoleContent", () => {
 
 		render(<SecretaryConsoleContent />)
 
-		expect(screen.getByRole("heading", { name: "ENP Workload" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "ENP workload" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Appointments" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "In Session" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Reviews" })).toBeInTheDocument()
@@ -305,7 +293,7 @@ describe("SecretaryConsoleContent", () => {
 	it("renders an empty ENP workload row", () => {
 		render(<SecretaryConsoleContent />)
 
-		expect(screen.getByRole("heading", { name: "ENP Workload" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "ENP workload" })).toBeInTheDocument()
 		expect(screen.getByText("No ENP workload for this date.")).toBeInTheDocument()
 	})
 })
