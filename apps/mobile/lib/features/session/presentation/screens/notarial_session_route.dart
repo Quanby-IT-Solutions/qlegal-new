@@ -24,6 +24,7 @@ import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/domain/screen_share_support.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
@@ -301,6 +302,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isMicrophoneOn: room.isMicrophoneOn,
         isCameraOn: room.isCameraOn,
         isSpeakerOn: room.isSpeakerOn,
+        // Read back from the room, never from the tap (`WN-229`): the system consent
+        // dialog decides, and a control drawn as "Stop sharing" over a share the user
+        // declined would be the app claiming their screen is exposed when it is not.
+        isSharingScreen: room.isSharingScreen,
       );
       _room = room;
       // Sharing stopped: forget the swap, so the next shared screen is shown rather than
@@ -426,6 +431,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         unawaited(_videoRoom.setCamera(on: !_state.isCameraOn));
       case SessionControl.speaker:
         unawaited(_videoRoom.setSpeaker(on: !_state.isSpeakerOn));
+      case SessionControl.screenShare:
+        // The words Android puts in the notification the capture service must post. From
+        // the catalogue, because they are as user-visible as anything on the screen.
+        final AppL10n l10n = context.l10n;
+        unawaited(
+          _videoRoom.setScreenShare(
+            on: !_state.isSharingScreen,
+            notificationTitle: l10n.vidShareServiceTitle,
+            notificationBody: l10n.vidShareServiceBody,
+          ),
+        );
       // Neither of these toggles anything; they are handled by the screen's own
       // callbacks, and reaching here would be a bug rather than a state change.
       case SessionControl.help || SessionControl.leave:
@@ -1117,6 +1133,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : null,
       hasCamera: _room.hasCamera,
       hasMicrophone: _room.hasMicrophone,
+      // **Absent, never disabled, where the platform cannot do it** (`WN-229`, `WN-089`).
+      canShareScreen: ScreenShareSupport.isAvailable,
     ),
   );
 }

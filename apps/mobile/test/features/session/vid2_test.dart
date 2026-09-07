@@ -46,6 +46,7 @@ void main() {
     VoidCallback? onSwapView,
     String? swapLabel,
     bool isShowingScreenShare = false,
+    bool canShareScreen = false,
     Widget? chat,
     VoidCallback? onOpenChat,
     int unreadMessages = 0,
@@ -69,6 +70,7 @@ void main() {
           onSwapView: onSwapView,
           swapLabel: swapLabel,
           isShowingScreenShare: isShowingScreenShare,
+          canShareScreen: canShareScreen,
           chat: chat,
           onOpenChat: onOpenChat,
           unreadMessages: unreadMessages,
@@ -104,13 +106,67 @@ void main() {
       }
     });
 
-    test('the set is closed at five', () {
+    test('the set is closed at five, plus screen share where it can work', () {
+      // **Edited deliberately, which is what this assertion existed to force** (`WN-229`,
+      // DES-35). The criterion says "limited to", and the row a user sees still is: the
+      // sixth value is drawn only where the platform can publish a screen, so the approved
+      // five are exactly what appears on a build that cannot. Anything beyond this needs
+      // the same argument made again, in writing.
+      expect(SessionControl.values, hasLength(6));
       expect(
-        SessionControl.values,
+        SessionControl.values
+            .where((SessionControl c) => c != SessionControl.screenShare),
         hasLength(5),
-        reason:
-            'the criterion says "limited to" — the enum is the enforcement, so a sixth '
-            'control cannot appear without editing a list that says why it is closed',
+      );
+    });
+
+    testWidgets('a platform that cannot share draws the approved five and no more', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session());
+      await tester.pump();
+
+      expect(
+        find.text('Share screen'),
+        findsNothing,
+        reason: 'absent, never disabled — a control that can never succeed is the defect '
+            'WN-089 removed from the sign-in screen',
+      );
+      for (final String label in <String>['Mute', 'Camera', 'Speaker', 'Help', 'End']) {
+        expect(find.text(label), findsOneWidget);
+      }
+    });
+
+    testWidgets('a platform that can share draws it, with words like the rest', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(session(canShareScreen: true));
+      await tester.pump();
+
+      expect(find.text('Share screen'), findsOneWidget);
+      for (final String label in <String>['Mute', 'Camera', 'Speaker', 'Help', 'End']) {
+        expect(find.text(label), findsOneWidget);
+      }
+    });
+
+    testWidgets('the label says what the tap will do while sharing', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        session(
+          canShareScreen: true,
+          state: const NotarialSessionState(isSharingScreen: true),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Stop sharing'), findsOneWidget);
+      expect(find.text('Share screen'), findsNothing);
+      expect(
+        find.text('You are sharing your screen'),
+        findsOneWidget,
+        reason: 'somebody who cannot tell they are still sharing is somebody exposing a '
+            'phone they think is private',
       );
     });
 

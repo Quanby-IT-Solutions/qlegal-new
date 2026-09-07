@@ -63,6 +63,12 @@ class _IdleVideo implements SessionVideo {
   @override
   Future<void> setCamera({required bool on}) async {}
   @override
+  Future<void> setScreenShare({
+    required bool on,
+    required String notificationTitle,
+    required String notificationBody,
+  }) async {}
+  @override
   Future<void> setMicrophone({required bool on}) async {}
   @override
   Future<void> setSpeaker({required bool on}) async {}

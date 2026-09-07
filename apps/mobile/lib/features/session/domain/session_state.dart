@@ -10,6 +10,13 @@ import 'package:mobile/core/l10n/l10n.dart';
 enum SessionControl {
   microphone,
   camera,
+  /// Publishing this device's screen into the session (`WN-229`).
+  ///
+  /// **Drawn only where the platform can actually do it** — see `ScreenShareSupport`. It
+  /// sits between the camera and the speaker because it is the other thing the notary can
+  /// be shown, and because the two ends of the row are the ones people hit by accident:
+  /// the microphone they need and the call they must not end.
+  screenShare,
   speaker,
   help,
   leave;
@@ -22,6 +29,9 @@ enum SessionControl {
       isActive ? l10n.vidControlMute : l10n.vidControlUnmute,
     SessionControl.camera =>
       isActive ? l10n.vidControlCamera : l10n.vidControlCameraOff,
+    SessionControl.screenShare => isActive
+        ? l10n.vidControlStopShare
+        : l10n.vidControlShare,
     SessionControl.speaker => l10n.vidControlSpeaker,
     SessionControl.help => l10n.vidControlHelp,
     SessionControl.leave => l10n.vidControlEnd,
@@ -69,6 +79,7 @@ class NotarialSessionState {
     this.isMicrophoneOn = true,
     this.isCameraOn = true,
     this.isSpeakerOn = true,
+    this.isSharingScreen = false,
     this.elapsed = Duration.zero,
     this.reconnectAttempt = 0,
     this.isBatteryLow = false,
@@ -79,6 +90,12 @@ class NotarialSessionState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Whether this device is publishing its screen (`WN-229`).
+  ///
+  /// Starts false and stays false on a platform that cannot share: the system's own
+  /// consent dialog is what turns it true, and nothing here may assume its answer.
+  final bool isSharingScreen;
   final Duration elapsed;
   final int reconnectAttempt;
   final bool isBatteryLow;
@@ -118,6 +135,7 @@ class NotarialSessionState {
     SessionControl.microphone => isMicrophoneOn,
     SessionControl.camera => isCameraOn,
     SessionControl.speaker => isSpeakerOn,
+    SessionControl.screenShare => isSharingScreen,
     SessionControl.help || SessionControl.leave => true,
   };
 
@@ -149,6 +167,7 @@ class NotarialSessionState {
     bool? isMicrophoneOn,
     bool? isCameraOn,
     bool? isSpeakerOn,
+    bool? isSharingScreen,
     Duration? elapsed,
     int? reconnectAttempt,
     bool? isBatteryLow,
@@ -158,6 +177,7 @@ class NotarialSessionState {
     isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    isSharingScreen: isSharingScreen ?? this.isSharingScreen,
     elapsed: elapsed ?? this.elapsed,
     reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
     isBatteryLow: isBatteryLow ?? this.isBatteryLow,

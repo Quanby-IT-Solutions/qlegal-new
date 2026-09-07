@@ -33,6 +33,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onSwapView,
     this.swapLabel,
     this.isShowingScreenShare = false,
+    this.canShareScreen = false,
     this.chat,
     this.onOpenChat,
     this.unreadMessages = 0,
@@ -85,6 +86,14 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// Whether the main view is currently the shared screen.
   final bool isShowingScreenShare;
+
+  /// Whether this platform can publish the screen at all (`WN-229`).
+  ///
+  /// **False draws no control**, rather than a disabled one. A camera the device does not
+  /// have is still a camera the user knows about, so `WN-198` disables it and says why;
+  /// screen sharing on a build without the platform pieces is not a thing the user can
+  /// ever act on, and a permanently dead sixth button is only clutter.
+  final bool canShareScreen;
 
   /// The message panel, when it is open (`WN-205`). Drawn over the session rather than
   /// navigated to, because leaving would end the call.
@@ -298,6 +307,21 @@ class NotarialSessionScreen extends StatelessWidget {
                   right: AppSpacing.md,
                   child: _ScreenShareNotice(label: l10n.vidScreenShareNotice),
                 ),
+              // **Whose screen is on show is two facts, not one** (`WN-229`). The notice
+              // above is about the notary's screen; this one is about the user's own, and
+              // it is the more important of the two: somebody who cannot tell they are
+              // still sharing is somebody exposing a phone they think is private.
+              if (state.isSharingScreen)
+                Positioned(
+                  top: isShowingScreenShare
+                      ? AppSpacing.md + AppSizing.minTouchTarget
+                      : AppSpacing.md,
+                  left: AppSpacing.md,
+                  right: AppSpacing.md,
+                  child: _ScreenShareNotice(
+                    label: l10n.vidOwnScreenShareNotice,
+                  ),
+                ),
               // FR-VID-07 — the interruption covers the video, because a frozen frame
               // behind a banner reads as the session still running.
               if (state.showsStatusOverlay)
@@ -383,6 +407,7 @@ class NotarialSessionScreen extends StatelessWidget {
           onLeave: onLeave,
           hasCamera: hasCamera,
           hasMicrophone: hasMicrophone,
+          canShareScreen: canShareScreen,
         ),
       ],
     );
@@ -591,6 +616,7 @@ class _Controls extends StatelessWidget {
     required this.onLeave,
     required this.hasCamera,
     required this.hasMicrophone,
+    required this.canShareScreen,
   });
 
   final NotarialSessionState state;
@@ -604,11 +630,17 @@ class _Controls extends StatelessWidget {
   /// Whether this device can send audio at all (`WN-200`).
   final bool hasMicrophone;
 
+  /// Whether the screen-share control is drawn at all (`WN-229`).
+  final bool canShareScreen;
+
   static IconData iconFor(SessionControl control, {required bool isActive}) =>
       switch (control) {
         SessionControl.microphone => isActive ? Icons.mic : Icons.mic_off,
         SessionControl.camera => isActive ? Icons.videocam : Icons.videocam_off,
         SessionControl.speaker => isActive ? Icons.volume_up : Icons.volume_off,
+        SessionControl.screenShare => isActive
+            ? Icons.stop_screen_share
+            : Icons.screen_share,
         SessionControl.help => Icons.chat_bubble_outline,
         SessionControl.leave => Icons.call_end,
       };
@@ -640,6 +672,11 @@ class _Controls extends StatelessWidget {
       child: Row(
         children: <Widget>[
           for (final SessionControl control in SessionControl.values)
+            // **Not drawn where it cannot work** (`WN-229`). iOS has no Broadcast Upload
+            // Extension yet, so the row is five controls there and six on Android — which
+            // is also what keeps the approved five intact on the platform this was drawn
+            // for.
+            if (control != SessionControl.screenShare || canShareScreen)
             // `Expanded`, so the five share the width evenly and a long label wraps
             // rather than pushing its neighbour off the screen — which is what happened
             // at +40% message length before this.

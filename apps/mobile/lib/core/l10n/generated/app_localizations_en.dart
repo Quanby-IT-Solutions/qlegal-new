@@ -2376,6 +2376,22 @@ class AppL10nEn extends AppL10n {
       'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.';
 
   @override
+  String get vidShareServiceTitle => 'Sharing your screen';
+
+  @override
+  String get vidShareServiceBody =>
+      'Your notarial session can see your screen. Tap Stop sharing in the session to end it.';
+
+  @override
+  String get vidControlShare => 'Share screen';
+
+  @override
+  String get vidControlStopShare => 'Stop sharing';
+
+  @override
+  String get vidOwnScreenShareNotice => 'You are sharing your screen';
+
+  @override
   String get vidScreenShareNotice => 'Your notary is sharing their screen';
 
   @override
@@ -4814,7 +4830,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get docListSearchHint => '«Šéářçĥ ðôçûméñţš ng ang»';
 
   @override
-  String get docListFilterAll => '«Åļļ ng ang mga sa»';
+  String get docListFilterAll => '«Áļļ ng»';
 
   @override
   String docListFilterCount(num count) {
@@ -4829,7 +4845,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String docListFilterSelected(String status, String count) {
-    return '«Šĥôwîñğ $status. $count. ng ang mga»';
+    return '«Šĥôŵîñğ $status. $count. ng ang»';
   }
 
   @override
@@ -5885,6 +5901,23 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû\'řé çôññéçţéð áñð îñ ţĥé řîğĥţ pļáçé. Ţĥéÿ\'ļļ áppéář ĥéřé áš šôôñ áš ţĥéÿ ĵôîñ — pļéášé šţáÿ ôñ ţĥîš šçřééñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
+  String get vidShareServiceTitle => '«Šĥářîñğ ÿôûř šçřééñ ng ang mga»';
+
+  @override
+  String get vidShareServiceBody =>
+      '«Ÿôûř ñôţářîáļ šéššîôñ çáñ šéé ÿôûř šçřééñ. Ţáp Šţôp šĥářîñğ îñ ţĥé šéššîôñ ţô éñð îţ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidControlShare => '«Šĥářé šçřééñ ng ang»';
+
+  @override
+  String get vidControlStopShare => '«Šţôp šĥářîñğ ng ang»';
+
+  @override
+  String get vidOwnScreenShareNotice =>
+      '«Ÿôû ářé šĥářîñğ ÿôûř šçřééñ ng ang mga»';
+
+  @override
   String get vidScreenShareNotice =>
       '«Ÿôûř ñôţářÿ îš šĥářîñğ ţĥéîř šçřééñ ng ang mga sa»';
 
@@ -6062,7 +6095,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enbNextStep =>
-      '«Ýôûř ðôçûméñţ šîğñáţûřé îš řéçôřðéð. Ôñé šţép ļéfţ: ţĥé ñôţářîáļ bôôķ éñţřý. ng ang mga sa»';
+      '«Ÿôûř ðôçûméñţ šîğñáţûřé îš řéçôřðéð. Ôñé šţép ļéfţ: ţĥé ñôţářîáļ bôôķ éñţřÿ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get enbOpen => '«Šîğñ ţĥé ñôţářîáļ bôôķ ng ang mga»';

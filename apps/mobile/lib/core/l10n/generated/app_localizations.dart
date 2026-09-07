@@ -4122,6 +4122,36 @@ abstract class AppL10n {
   /// **'You\'re connected and in the right place. They\'ll appear here as soon as they join — please stay on this screen.'**
   String get vidNotaryNotJoinedBody;
 
+  /// VID-2 / WN-229 — the Android notification title while the screen is being shared. Android requires a permanent notification for media projection; it is the only thing telling a user their screen is still being captured once they leave the app, so it says the fact rather than the app's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing your screen'**
+  String get vidShareServiceTitle;
+
+  /// VID-2 / WN-229 — the body of that notification. Names where to stop it, because the notification itself cannot be dismissed while capture is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarial session can see your screen. Tap Stop sharing in the session to end it.'**
+  String get vidShareServiceBody;
+
+  /// VID-2 / WN-229 — the session control that starts publishing this device's screen. Drawn only where the platform can do it; absent, never disabled, on a build that cannot.
+  ///
+  /// In en, this message translates to:
+  /// **'Share screen'**
+  String get vidControlShare;
+
+  /// VID-2 / WN-229 — the same control while sharing. Says what the tap will do, not what is currently true, like the microphone and camera labels.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing'**
+  String get vidControlStopShare;
+
+  /// VID-2 / WN-229 — shown while this device is sharing. The counterpart of vidScreenShareNotice, which is about the notary's screen; a user who cannot tell whose screen is on the stage cannot tell whether they are still exposing theirs.
+  ///
+  /// In en, this message translates to:
+  /// **'You are sharing your screen'**
+  String get vidOwnScreenShareNotice;
+
   /// VID-2 — states that the main view is a shared screen rather than leaving the user to work it out from the picture (SF-07). Named as the notary's, because it is their document being shown (WN-204).
   ///
   /// In en, this message translates to:

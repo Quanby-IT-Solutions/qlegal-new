@@ -10012,3 +10012,51 @@ been requested at all.
 assumed. If a principal should not sign the book until the notary has signed the document,
 the change is one line in `buildStatus` — `isAllDocumentSigningComplete` in place of
 `hasUserCompletedAllDocumentSignatures` — and both helpers already exist.
+
+## WN-229 — Mobile could watch a screen share but never send one
+
+**Recorded:** 2026-09-07 · **Ticket:** VID-2 (session signing) · **Status: built (Android), blocked (iOS)**
+
+Asked for from a device: a button to share the phone's screen. The app already received one —
+it renders the notary's, labels it, and swaps it with the camera — but `SessionVideo` had no
+way to publish, so a client asked to *show* something could only describe it.
+
+**The button was the small part.** Screen capture is a platform capability, and the two
+platforms are not in the same state:
+
+* **Android** works, and needed three things beyond Dart: `FOREGROUND_SERVICE` and
+  `FOREGROUND_SERVICE_MEDIA_PROJECTION` in the manifest, a declared media-projection
+  foreground service, and `Helper.requestCapturePermission()` before enabling the share —
+  the order LiveKit's README specifies. Neither `livekit_client` nor `flutter_webrtc` ships
+  a service class; the first attempt here declared
+  `com.cloudwebrtc.webrtc.MediaProjectionService`, which **does not exist**. Reading the
+  plugin found the real answer: LiveKit's own example uses `flutter_background`, and that is
+  now the dependency.
+* **iOS cannot**, and says so rather than pretending. LiveKit captures the iOS screen through
+  a Broadcast Upload Extension — a second Xcode target with its own bundle id, an App Group
+  and its own provisioning profile — and `ios/` has only `Runner`.
+  `ScreenShareSupport.hasIosBroadcastExtension` is false, so the control is absent there, and
+  the simulator cannot share even once it exists.
+
+**The state is read back, never assumed.** The Android consent dialog is the user's to refuse,
+and refusing is ordinary rather than a fault: the share stays off and the notice stays down. A
+banner claiming the screen is being shared when it is not is the one failure here that costs
+privacy rather than a tap. The foreground service is released whether the publish succeeded or
+not, or it outlives the share as a notification nobody can dismiss.
+
+**It is a sixth control, and the test said that needed an argument in writing.**
+`VID2-T01`'s "the set is closed at five" carried its own reason — *"a sixth control cannot
+appear without editing a list that says why it is closed"* — which is precisely the check
+working. The argument is DES-35: the row a user sees is still five where sharing is
+impossible, and screen share belongs beside the camera or nowhere.
+
+**An open gap this uncovered.** `meeting_signing_screen_share_acknowledgments` is described in
+the schema as *"Mandatory screen-share acknowledgments captured per active signing turn"*, and
+the backend records one with `required: true`. The web gate that collects it renders `null` —
+**nothing anywhere actually starts a share**. Signers have been attesting to a screen share
+that never happened, on web as well as mobile. This control is the first half of closing that;
+the second half is a web-side share and a decision on whether signing should be blocked until
+one is live.
+
+**Owner action:** DES-35 needs the Client's yes on a sixth control, and the iOS extension needs
+an Apple developer account decision before it can be built.

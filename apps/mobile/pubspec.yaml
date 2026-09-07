@@ -99,6 +99,15 @@ dependencies:
   file_picker: ^12.1.2
   image_picker: ^1.2.3
   livekit_client: ^2.11.0
+  # VID-2 / WN-229 — holds the media-projection foreground service for the duration of a
+  # screen share. Android refuses MediaProjection without one, and neither livekit_client
+  # nor flutter_webrtc ships a service class; this is the package LiveKit's own example and
+  # README use for it.
+  flutter_background: ^1.3.0+1
+  # Already resolved as livekit_client's own transport layer; named directly because
+  # `Helper.requestCapturePermission` — the Android capture-consent call LiveKit's README
+  # requires before enabling a share — lives here and is not re-exported.
+  flutter_webrtc: ^1.6.0
   webview_flutter: ^4.14.1
 
 dev_dependencies:

@@ -17,6 +17,18 @@
     <!-- FR-VID-08: the screen stays awake for the duration of a session. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- VID-2 / WN-229: publishing this device's screen into a session. Android captures
+         the screen through MediaProjection, which must run under a foreground service —
+         and from Android 14 that service must declare its type, which is what the second
+         permission is. Without both, `setScreenShareEnabled` throws the moment the user
+         accepts the system consent dialog.
+
+         The consent dialog itself is the system's and cannot be bypassed by an app, which
+         is the point: nothing here can start capturing without the user agreeing on a
+         screen this app does not draw. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <!-- FR-AU-06: optional biometric unlock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
@@ -74,6 +86,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- VID-2 / WN-229: the foreground service that owns the MediaProjection session
+             for as long as the screen is being shared. Neither livekit_client nor
+             flutter_webrtc ships a service class — this one comes from `flutter_background`,
+             which is what LiveKit's own README and example use for exactly this. Declared
+             with `mediaProjection` because Android 14+ refuses to start an untyped
+             foreground service. -->
+        <service
+            android:name="de.julianassmann.flutter_background.IsolateHolderService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

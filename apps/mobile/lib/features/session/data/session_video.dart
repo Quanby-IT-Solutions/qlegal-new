@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_background/flutter_background.dart';
+// `Helper.requestCapturePermission` is flutter_webrtc's, reached through livekit_client's
+// own dependency on it — the same package LiveKit's README points at for this step.
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
 import 'package:livekit_client/livekit_client.dart';
 
 import 'package:mobile/core/security/diagnostics.dart';
@@ -59,6 +64,7 @@ class VideoRoomState {
     this.isMicrophoneOn = true,
     this.isCameraOn = true,
     this.isSpeakerOn = true,
+    this.isSharingScreen = false,
     this.hasCamera = true,
     this.hasMicrophone = true,
     this.hasSeenAnyone = false,
@@ -69,6 +75,10 @@ class VideoRoomState {
   final bool isMicrophoneOn;
   final bool isCameraOn;
   final bool isSpeakerOn;
+
+  /// Whether **this** device is publishing its screen (`WN-229`). Distinct from
+  /// [sharingScreen], which is whoever in the room is sharing — usually the notary.
+  final bool isSharingScreen;
 
   /// Whether anyone else has been in this room at any point (`WN-202`).
   ///
@@ -119,6 +129,7 @@ class VideoRoomState {
     bool? isMicrophoneOn,
     bool? isCameraOn,
     bool? isSpeakerOn,
+    bool? isSharingScreen,
     bool? hasCamera,
     bool? hasMicrophone,
     bool? hasSeenAnyone,
@@ -128,6 +139,7 @@ class VideoRoomState {
     isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
     isCameraOn: isCameraOn ?? this.isCameraOn,
     isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
+    isSharingScreen: isSharingScreen ?? this.isSharingScreen,
     hasCamera: hasCamera ?? this.hasCamera,
     hasMicrophone: hasMicrophone ?? this.hasMicrophone,
     hasSeenAnyone: hasSeenAnyone ?? this.hasSeenAnyone,
@@ -161,6 +173,22 @@ abstract interface class SessionVideo {
   Future<void> setMicrophone({required bool on});
   Future<void> setCamera({required bool on});
   Future<void> setSpeaker({required bool on});
+
+  /// Publishes or stops publishing this device's screen (`WN-229`).
+  ///
+  /// The platform's own consent dialog decides whether it starts — on Android that is the
+  /// `MediaProjection` prompt, which cannot be bypassed — so the answer is read back from
+  /// the publish rather than assumed.
+  ///
+  /// [notificationTitle] and [notificationBody] are the words Android shows in the
+  /// permanent notification the foreground service is required to post. They are passed in
+  /// rather than written here because they are user-visible copy and belong to the
+  /// catalogue (NFR-LOC-01), and this layer has no `BuildContext` to read it from.
+  Future<void> setScreenShare({
+    required bool on,
+    required String notificationTitle,
+    required String notificationBody,
+  });
 
   /// Swaps front and back cameras. A document held up to a phone is the reason.
   Future<void> flipCamera();
@@ -400,6 +428,95 @@ class LiveKitSessionVideo implements SessionVideo {
   }
 
   @override
+  Future<void> setScreenShare({
+    required bool on,
+    required String notificationTitle,
+    required String notificationBody,
+  }) async {
+    // **The user's answer to the system prompt is the truth, not the request** (`WN-229`).
+    // Declining the consent dialog is an ordinary outcome and not a fault: the state stays
+    // off rather than showing a share that is not happening. A notice claiming the screen
+    // is being shared when it is not is the one error here that costs privacy rather than
+    // a tap.
+    if (on) {
+      // **Consent first, in this order, because LiveKit's own README says so.** Android
+      // refuses MediaProjection unless a foreground service is already running, and the
+      // service must not be started before the user has agreed to be captured — starting
+      // it first would post a "sharing your screen" notification over a share that never
+      // began.
+      final bool granted = await _requestCapturePermission();
+      if (!granted) {
+        _emit(_state.copyWith(isSharingScreen: false));
+        return;
+      }
+      final bool serviceReady = await _startCaptureService(
+        title: notificationTitle,
+        body: notificationBody,
+      );
+      if (!serviceReady) {
+        _emit(_state.copyWith(isSharingScreen: false));
+        return;
+      }
+    }
+
+    final bool ok = await _publish(
+      () => _room?.localParticipant?.setScreenShareEnabled(on),
+      what: 'screen share',
+    );
+
+    // Released whether the publish succeeded or not: a foreground service outliving the
+    // share it exists for is a permanent notification the user cannot dismiss.
+    if (!on || !ok) await _stopCaptureService();
+
+    _emit(_state.copyWith(isSharingScreen: on && ok));
+    _refresh();
+  }
+
+  /// Android's screen-capture consent. True on platforms that do not ask.
+  Future<bool> _requestCapturePermission() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await Helper.requestCapturePermission();
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] screen capture was refused: $error');
+      return false;
+    }
+  }
+
+  /// Starts the media-projection foreground service Android requires.
+  Future<bool> _startCaptureService({
+    required String title,
+    required String body,
+  }) async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final bool initialised = await FlutterBackground.initialize(
+        androidConfig: FlutterBackgroundAndroidConfig(
+          notificationTitle: title,
+          notificationText: body,
+          notificationImportance: AndroidNotificationImportance.normal,
+        ),
+      );
+      if (!initialised) return false;
+      return await FlutterBackground.enableBackgroundExecution();
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] the capture service did not start: $error');
+      return false;
+    }
+  }
+
+  Future<void> _stopCaptureService() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (FlutterBackground.isBackgroundExecutionEnabled) {
+        await FlutterBackground.disableBackgroundExecution();
+      }
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[session] the capture service did not stop: $error');
+    }
+  }
+
+  @override
   Future<void> setSpeaker({required bool on}) async {
     // Loudspeaker rather than earpiece. A notarial session is two people talking while
     // looking at a screen, which is a speakerphone call, not a phone held to an ear.
@@ -469,6 +586,13 @@ class UnavailableSessionVideo implements SessionVideo {
   Future<void> setMicrophone({required bool on}) async {}
   @override
   Future<void> setCamera({required bool on}) async {}
+
+  @override
+  Future<void> setScreenShare({
+    required bool on,
+    required String notificationTitle,
+    required String notificationBody,
+  }) async {}
   @override
   Future<void> setSpeaker({required bool on}) async {}
   @override
