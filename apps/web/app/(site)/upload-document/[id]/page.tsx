@@ -1,5 +1,7 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 
+import { LoadingState } from "@/core/components/shared-states"
 import { DocumentReviewDetailPageContent } from "@/features/document-review/components/document-review-detail-page-content"
 
 export const metadata: Metadata = {
@@ -15,7 +17,9 @@ export default async function UploadDocumentDetailsPage({
 
 	return (
 		<div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-			<DocumentReviewDetailPageContent reviewRequestId={id} />
+			<Suspense fallback={<LoadingState message="Loading upload..." />}>
+				<DocumentReviewDetailPageContent reviewRequestId={id} />
+			</Suspense>
 		</div>
 	)
 }

@@ -17,9 +17,14 @@ vi.mock("next/navigation", () => ({
 }))
 
 describe("GoogleAnalytics", () => {
-	it("renders nothing without a measurement id", () => {
-		const { container } = render(<GoogleAnalytics />)
-		expect(container).toBeEmptyDOMElement()
+	it("renders the default measurement id when none is configured", () => {
+		render(<GoogleAnalytics />)
+
+		const loader = screen.getByTestId("ga-src")
+		expect(loader).toHaveAttribute(
+			"src",
+			"https://www.googletagmanager.com/gtag/js?id=G-FCG92SV27P"
+		)
 	})
 
 	it("renders nothing for an invalid measurement id", () => {

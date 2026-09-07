@@ -124,8 +124,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 								</h1>
 								{invite ? (
 									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
-										Your upload goes directly to this notary — no marketplace claim or approval
-										step.
+										Your upload goes directly to this notary.
 									</p>
 								) : null}
 							</div>

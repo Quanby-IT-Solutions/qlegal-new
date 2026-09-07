@@ -2946,7 +2946,18 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 
+			const [enpProfile] = await db
+				.select({ subOrgId: enpProfiles.subOrgId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1)
+			const preserveQuoteForSubOrgReassignment = Boolean(
+				enpProfile?.subOrgId && (succeeded || row.bookingPaymentMethod || row.quoteSentAt)
+			)
+
 			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
+				skipWalletCredit: preserveQuoteForSubOrgReassignment,
+				skipQuoteApplyRestore: preserveQuoteForSubOrgReassignment,
 				reasonCode: input.reasonCode,
 			})
 		}
@@ -3064,6 +3075,24 @@ export class AppointmentsService {
 			}
 
 			const now = new Date()
+			const [succeeded] = await tx
+				.select()
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, source.id),
+						eq(paymentIntents.purpose, "meeting_session"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+				.orderBy(desc(paymentIntents.paidAt))
+				.limit(1)
+			const replacementStatus =
+				succeeded || source.bookingPaymentMethod === "cash"
+					? "confirmed"
+					: source.quoteSentAt
+						? "quote_sent"
+						: "pending"
 			const [replacement] = await tx
 				.insert(appointments)
 				.values({
@@ -3071,7 +3100,7 @@ export class AppointmentsService {
 					enpUserId: proposal.proposedEnpUserId,
 					title: source.title,
 					description: source.description,
-					status: "pending",
+					status: replacementStatus,
 					scheduledAt: source.scheduledAt,
 					durationMinutes: source.durationMinutes,
 					location: source.location,
@@ -3081,6 +3110,16 @@ export class AppointmentsService {
 					notarizationType: source.notarizationType,
 					sessionMode: source.sessionMode,
 					appointmentPurpose: source.appointmentPurpose,
+					quoteSentAt: source.quoteSentAt,
+					quoteNotes: source.quoteNotes,
+					bookingPaymentMethod:
+						succeeded || source.bookingPaymentMethod === "cash"
+							? (source.bookingPaymentMethod ?? "online")
+							: null,
+					confirmedAt:
+						succeeded || source.bookingPaymentMethod === "cash"
+							? (source.confirmedAt ?? now)
+							: null,
 					canStart: false,
 					canRejoin: false,
 					expectedSessionSignerCount: source.expectedSessionSignerCount,
@@ -3093,6 +3132,25 @@ export class AppointmentsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", {
 					message: "Could not create replacement appointment",
 				})
+			}
+
+			if (succeeded) {
+				const existingMeta =
+					succeeded.metadata && typeof succeeded.metadata === "object" ? succeeded.metadata : {}
+				await tx
+					.update(paymentIntents)
+					.set({
+						appointmentId: replacement.id,
+						metadata: {
+							...existingMeta,
+							reassignedFromAppointmentId: source.id,
+							reassignedToAppointmentId: replacement.id,
+							reassignmentProposalId: proposal.id,
+							reassignedAt: now.toISOString(),
+						},
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, succeeded.id))
 			}
 
 			const documents = await tx
@@ -3272,6 +3330,11 @@ export class AppointmentsService {
 				cancelledBy: "enp",
 			})
 		}
+		await this.tokens.restoreQuoteCreditOnCancel({
+			userId: row.clientUserId,
+			appointmentId: row.id,
+			cancelledBy: "enp",
+		})
 
 		const now = new Date()
 		await db

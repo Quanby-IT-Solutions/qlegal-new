@@ -1000,12 +1000,15 @@ export function IenReviewDocumentCard({
 				await projectQ.refetch()
 			} catch (e) {
 				closeDoconchainTab(pendingTab)
-				toast.error(
-					getOrpcMutationErrorMessage(
-						e,
-						"Could not prepare the signing project for this document. Use Initiate Signing Process first."
-					)
+				const message = getOrpcMutationErrorMessage(
+					e,
+					"Could not prepare the signing project for this document. Use Initiate Signing Process first."
 				)
+				if (/roll number and NPN commission number/i.test(message)) {
+					toast.info(message)
+				} else {
+					toast.error(message)
+				}
 				return
 			}
 		}

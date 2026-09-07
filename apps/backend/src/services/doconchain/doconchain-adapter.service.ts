@@ -823,15 +823,8 @@ export class DoconchainAdapterService {
 		}
 		fields.document_password = documentPassword
 
-		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
-		// reject bad/encrypted bytes before DocOnChain sees them.
-		assertDoconchainUploadablePdf(args.pdf)
-		const body = buildDoconchainCreateProjectMultipart({
-			boundary,
-			fields,
-			pdf: args.pdf,
-		})
-
+		// Must be on `fields` before multipart framing — otherwise DocOnChain never receives
+		// top-level quanby_url and the seal QR falls back to DOC Verify.
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(args.documentStampJson)
 		if (quanbyUrl) {
 			fields.quanby_url = quanbyUrl
@@ -844,6 +837,15 @@ export class DoconchainAdapterService {
 				`DC stamp quanby_url uses a loopback host (${quanbyUrl}) — set DOCONCHAIN_COMMISSION_QR_PUBLIC_URL to a public HTTPS origin so the ENP Commission QR opens /verify/enp-commission`
 			)
 		}
+
+		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
+		// reject bad/encrypted bytes before DocOnChain sees them.
+		assertDoconchainUploadablePdf(args.pdf)
+		const body = buildDoconchainCreateProjectMultipart({
+			boundary,
+			fields,
+			pdf: args.pdf,
+		})
 
 		const res = await fetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,

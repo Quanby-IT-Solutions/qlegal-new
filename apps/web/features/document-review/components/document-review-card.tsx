@@ -43,6 +43,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { DocumentReviewClaimShare } from "./document-review-claim-share"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -437,10 +438,10 @@ export function DocumentReviewCard({
 				{r.approvedPath === "meeting"
 					? isEnp
 						? "This remote notarization session is finished. Notarized documents are available in Signed."
-						: "Your remote notarization is finished. Download your notarized documents below or from Signed."
+						: "Your remote notarization is finished. Your notarized documents have been sent to your email."
 					: isEnp
 						? "All documents in this request have been notarized and recorded."
-						: "Your in-person notarization is finished. Download your notarized documents below or from Signed."}
+						: "Your in-person notarization is finished. Your notarized documents have been sent to your email."}
 			</p>
 			{r.quicksignQueue && r.quicksignQueue.totalDocuments > 1 ? (
 				<p className="text-muted-foreground mt-1.5 text-xs">
@@ -512,7 +513,7 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
-					{r.files.length > 0 ? (
+					{!isNotarizationComplete && r.files.length > 0 ? (
 						<div className="space-y-1.5">
 							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 								{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
@@ -539,11 +540,16 @@ export function DocumentReviewCard({
 					) : null}
 
 					{r.status === "open" ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							{isEnp
-								? "Shared with certified ENPs until claimed."
-								: "Waiting for a notary to claim."}
-						</p>
+						<div className="space-y-2">
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isEnp
+									? "Shared with certified ENPs until claimed."
+									: "Waiting for a notary to claim. Share the QR or link below with your notary."}
+							</p>
+							{!isEnp ? (
+								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+							) : null}
+						</div>
 					) : null}
 
 					{r.note ? (
@@ -605,8 +611,9 @@ export function DocumentReviewCard({
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
 								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
-								: "Certified notaries can see your upload and will reach out when they are available."}
+								: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
 						</p>
+						{!isEnp ? <DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" /> : null}
 					</ReviewCallout>
 				)}
 
@@ -681,7 +688,7 @@ export function DocumentReviewCard({
 					</div>
 				)}
 
-				{r.files.length > 0 && (
+				{!isNotarizationComplete && r.files.length > 0 && (
 					<ReviewRequestFilesList
 						files={r.files}
 						isQuoted={isQuoted}
