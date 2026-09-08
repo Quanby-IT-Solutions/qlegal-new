@@ -67,6 +67,7 @@ jest.mock("@/services/livekit/livekit-egress.service", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
+	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
 }))
 
 jest.mock("@/common/database/database.client", () => ({

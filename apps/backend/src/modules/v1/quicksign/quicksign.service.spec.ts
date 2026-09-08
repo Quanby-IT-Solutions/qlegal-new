@@ -30,9 +30,13 @@ jest.mock("@repo/contracts", () => {
 	const schemas = jest.requireActual(
 		"../../../../../../packages/contracts/src/modules/v1/shared/schemas.ts"
 	)
+	const sessionMode = jest.requireActual(
+		"../../../../../../packages/contracts/src/modules/v1/appointments/session-mode.ts"
+	)
 	return {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
+		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
 	}
 })
 
