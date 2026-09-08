@@ -1,9 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common"
 import type { Readable } from "node:stream"
 import { eq } from "drizzle-orm"
+import { PDFDocument } from "pdf-lib"
 
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
+import { buildAdobeNotarialCertificatePagePdf } from "@/services/adobe-sign/build-adobe-notarial-certificate-page"
 import { AdobeSignService, type AdobeSignAgreementSigner } from "@/services/adobe-sign/adobe-sign.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
@@ -22,6 +24,7 @@ import {
 	buildDoconchainStampJsonFromEnpRow,
 	describeDoconchainStampQuanbyUrl,
 	type AppointmentSessionMode,
+	type DoconchainEnpStampRow,
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
@@ -47,6 +50,15 @@ async function readableToBuffer(stream: Readable): Promise<Buffer> {
 		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
 	}
 	return Buffer.concat(chunks)
+}
+
+/** Appends every page of `extraPagePdf` to the end of `basePdf`. */
+async function appendPdfPage(basePdf: Buffer, extraPagePdf: Buffer): Promise<Buffer> {
+	const output = await PDFDocument.load(basePdf)
+	const extra = await PDFDocument.load(extraPagePdf)
+	const pages = await output.copyPages(extra, extra.getPageIndices())
+	for (const page of pages) output.addPage(page)
+	return Buffer.from(await output.save())
 }
 
 /**
@@ -176,6 +188,7 @@ export class DoconchainProjectProvisionService {
 		if (provider === "adobe_sign") {
 			return this.createAdobeSignAgreementFromPdfFile({
 				...args,
+				enp,
 				enpEmail: enp.email.trim(),
 				enpName:
 					[enp.prefix, enp.firstName, enp.lastName, enp.suffix].filter(Boolean).join(" ").trim() ||
@@ -338,6 +351,7 @@ export class DoconchainProjectProvisionService {
 
 	private async createAdobeSignAgreementFromPdfFile(
 		args: Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0] & {
+			enp: DoconchainEnpStampRow
 			enpEmail: string
 			enpName: string
 		}
@@ -346,8 +360,29 @@ export class DoconchainProjectProvisionService {
 			args.fileObjectId,
 			args.subOrgIds
 		)
-		const pdf = await readableToBuffer(stream)
+		const originalPdf = await readableToBuffer(stream)
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+
+		// Adobe Sign has no equivalent of DocOnChain's own server-generated notarial
+		// certificate page — append our own (build-adobe-notarial-certificate-page.ts)
+		// BEFORE authoring/signing so the ENP can plot their signature onto it the same
+		// way they already do for the rest of the document.
+		let pdf = originalPdf
+		try {
+			const certificatePage = await buildAdobeNotarialCertificatePagePdf({
+				enp: args.enp,
+				sessionMode: args.sessionMode,
+				notarialBook: args.notarialBook,
+				verifyActNumber: args.notarialBook?.docNo,
+				publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
+			})
+			pdf = await appendPdfPage(originalPdf, certificatePage)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`Adobe Sign notarial certificate page skipped ${args.logContext} enpUserId=${args.enpUserId}: ${msg.slice(0, 200)}`
+			)
+		}
 
 		const { agreementId } = await this.adobeSign.createDraftAgreementFromPdf({
 			pdf,
