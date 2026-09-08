@@ -10,7 +10,7 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest, UserProfile } from "@repo/contracts"
 
-import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
+import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -44,6 +44,7 @@ import {
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
@@ -311,7 +312,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	])
 
 	if (requestQ.isPending) {
-		return <LoadingState message="Loading upload..." />
+		return <DocumentReviewDetailSkeleton />
 	}
 
 	if (requestQ.isError) {
@@ -548,7 +549,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											{index < progressSteps.length - 1 ? (
 												<span
 													className={cn(
-														"bg-border absolute top-8 bottom-0 w-px",
+															"bg-border absolute top-8 bottom-0 w-px",
 														step.state === "complete" && "bg-primary/50"
 													)}
 													aria-hidden="true"

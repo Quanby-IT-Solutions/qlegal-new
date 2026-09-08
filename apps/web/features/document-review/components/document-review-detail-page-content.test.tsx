@@ -62,6 +62,7 @@ const requestFixture: DocumentReviewRequest = {
 }
 
 let requestData = requestFixture
+let requestPending = false
 let profileData: unknown = { role: "user" }
 let appointmentData: Appointment | undefined
 const appointmentRefetchMock = vi.fn()
@@ -73,7 +74,7 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
-		isPending: false,
+		isPending: requestPending,
 		isError: false,
 		refetch: refetchMock,
 	}),
@@ -119,11 +120,20 @@ vi.mock("./send-review-quote-dialog", () => ({
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		requestData = requestFixture
+		requestPending = false
 		profileData = { role: "user" }
 		appointmentData = undefined
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		socketHandlers.clear()
+	})
+
+	it("shows the upload detail skeleton while the request is loading", () => {
+		requestPending = true
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByTestId("document-review-detail-skeleton")).toBeVisible()
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
