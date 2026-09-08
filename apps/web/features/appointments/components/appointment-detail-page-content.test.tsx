@@ -151,7 +151,14 @@ describe("AppointmentDetailPageContent", () => {
 			"/appointments/apt_123/lobby"
 		)
 		expect(screen.getByRole("link", { name: "Back to appointments" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+		const cancelButton = screen.getByRole("button", { name: "Cancel" })
+		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
+		const actions = startMeetingLink.parentElement
+		expect(cancelButton).toBeVisible()
+		expect(actions).not.toBeNull()
+		expect(Array.from(actions!.children).indexOf(cancelButton)).toBeLessThan(
+			Array.from(actions!.children).indexOf(startMeetingLink)
+		)
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()

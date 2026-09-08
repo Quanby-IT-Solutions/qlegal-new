@@ -252,6 +252,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Review quote
 						</Button>
 					) : null}
+					{isClientForAppointment ? (
+						<ClientCancelAppointmentButton appointment={appointment} />
+					) : null}
+					{isEnpForAppointment ? (
+						<EnpCancelAppointmentButton
+							appointment={appointment}
+							onCancelled={() => void appointmentQ.refetch()}
+						/>
+					) : null}
 					{showStartAction ? (
 						<Link
 							href={`/appointments/${appointment.id}/lobby` as Route}
@@ -275,15 +284,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<span className="text-muted-foreground text-xs">
 							Verify identity on Profile to join
 						</span>
-					) : null}
-					{isClientForAppointment ? (
-						<ClientCancelAppointmentButton appointment={appointment} />
-					) : null}
-					{isEnpForAppointment ? (
-						<EnpCancelAppointmentButton
-							appointment={appointment}
-							onCancelled={() => void appointmentQ.refetch()}
-						/>
 					) : null}
 				</div>
 			</div>

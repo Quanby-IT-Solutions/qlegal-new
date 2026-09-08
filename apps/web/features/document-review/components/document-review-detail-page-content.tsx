@@ -454,16 +454,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Send quote
 						</Button>
 					) : null}
-					{showStartMeeting && approvedMeetingHref ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							Start meeting
-						</Link>
-					) : null}
-					{showJoinMeeting && approvedMeetingHref ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							Join meeting
-						</Link>
-					) : null}
 					{!isEnp && approvedMeeting ? (
 						<ClientCancelAppointmentButton appointment={approvedMeeting} />
 					) : null}
@@ -474,7 +464,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								void approvedMeetingQ.refetch()
 								void requestQ.refetch()
 							}}
-						/>
+							/>
+					) : null}
+					{showStartMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Start meeting
+						</Link>
+					) : null}
+					{showJoinMeeting && approvedMeetingHref ? (
+						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+							Join meeting
+						</Link>
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
