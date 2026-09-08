@@ -15,6 +15,7 @@ import {
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 	RequiredSessionSignerSlotsSchema,
+	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
 	validateSessionSignerSlots,
@@ -53,6 +54,26 @@ describe("session signer slots", () => {
 			{ role: "principal", scheduledAt: later },
 			{ role: "witness", scheduledAt: shared },
 		])
+	})
+
+	it("syncs ENP schedule to the latest non-ENP signer time", () => {
+		expect(
+			syncEnpScheduledAtFromNonEnpSigners([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: later },
+				{ role: "witness", scheduledAt: shared },
+			])
+		).toEqual([
+			{ role: "enp", scheduledAt: later },
+			{ role: "principal", scheduledAt: later },
+			{ role: "witness", scheduledAt: shared },
+		])
+	})
+
+	it("leaves ENP-only slots unchanged when syncing", () => {
+		expect(
+			syncEnpScheduledAtFromNonEnpSigners([{ role: "enp", scheduledAt: shared }])
+		).toEqual([{ role: "enp", scheduledAt: shared }])
 	})
 
 	it("requires datetime on each slot for quotes", () => {

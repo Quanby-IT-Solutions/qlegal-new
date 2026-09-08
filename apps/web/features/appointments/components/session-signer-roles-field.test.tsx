@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import {
 	defaultSessionSignerSlots,
 	SessionSignerRolesField,
+	toDatetimeLocalValue,
 } from "./session-signer-roles-field"
 
 const FIXED_SCHEDULE = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
@@ -32,6 +33,36 @@ describe("SessionSignerRolesField", () => {
 		expect(screen.getByRole("combobox", { name: /How many people will sign/i })).toHaveTextContent(
 			"2 — you and the principal only"
 		)
+	})
+
+	it("hides ENP schedule for REN meetings and syncs ENP to signer time", () => {
+		const onChange = vi.fn()
+		const laterIso = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				onChange={onChange}
+				sessionMode="remote"
+			/>
+		)
+
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
+
+		fireEvent.change(screen.getByLabelText("Schedule"), {
+			target: { value: toDatetimeLocalValue(laterIso) },
+		})
+
+		expect(onChange).toHaveBeenCalled()
+		const lastCall = onChange.mock.calls.at(-1)?.[0] as Array<{
+			role: string
+			scheduledAt: string
+		}>
+		expect(lastCall).toHaveLength(2)
+		expect(lastCall[0]?.role).toBe("enp")
+		expect(lastCall[1]?.role).toBe("principal")
+		expect(lastCall[0]?.scheduledAt).toBe(lastCall[1]?.scheduledAt)
 	})
 
 	it("shows an error when a schedule is in the past", () => {

@@ -18,6 +18,7 @@ import {
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
+	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
 	type SessionSignerSlot,
@@ -291,11 +292,12 @@ export function SendReviewQuoteDialog({
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
+			const slotsForQuote =
+				!isConsultation && sessionUsesVideoMeeting(request.sessionMode)
+					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
+					: line.sessionSignerSlots
 			if (!isConsultation) {
-				const roleError = validateSessionSignerSlots(
-					line.sessionSignerSlots,
-					line.signingMode
-				)
+				const roleError = validateSessionSignerSlots(slotsForQuote, line.signingMode)
 				if (roleError) {
 					toast.error(`${line.label}: ${roleError}`)
 					return
@@ -310,9 +312,9 @@ export function SendReviewQuoteDialog({
 					? {}
 					: {
 							signingMode: line.signingMode,
-							expectedSessionSignerCount: line.sessionSignerSlots.length,
-							sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
-							sessionSignerSlots: line.sessionSignerSlots,
+							expectedSessionSignerCount: slotsForQuote.length,
+							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
+							sessionSignerSlots: slotsForQuote,
 						}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 				...(catalogTypes.length === 0
@@ -624,6 +626,7 @@ export function SendReviewQuoteDialog({
 																id={`rq-signers-${line.fileObjectId}`}
 																value={line.sessionSignerSlots}
 																signingMode={line.signingMode}
+																sessionMode={request.sessionMode}
 																onChange={sessionSignerSlots =>
 																	patchLine(line.fileObjectId, { sessionSignerSlots })
 																}

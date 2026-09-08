@@ -85,9 +85,31 @@ export function earliestSessionSignerScheduledAt(slots: SessionSignerSlot[]): st
 	return earliest.scheduledAt
 }
 
+export function latestSessionSignerScheduledAt(slots: SessionSignerSlot[]): string | null {
+	if (slots.length === 0) return null
+	let latest = slots[0]!
+	for (const slot of slots) {
+		if (new Date(slot.scheduledAt).getTime() > new Date(latest.scheduledAt).getTime()) {
+			latest = slot
+		}
+	}
+	return latest.scheduledAt
+}
+
 /** Non-ENP slots used when splitting REN into ENP+signer child meetings. */
 export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSignerSlot[] {
 	return slots.filter(slot => slot.role !== "enp")
+}
+
+/**
+ * REN: ENP signs last and does not pick their own time — mirror the latest non-ENP
+ * signer schedule onto every ENP slot (ENP time is ignored when meetings are split).
+ */
+export function syncEnpScheduledAtFromNonEnpSigners(slots: SessionSignerSlot[]): SessionSignerSlot[] {
+	const nonEnp = nonEnpSessionSignerSlots(slots)
+	const latest = latestSessionSignerScheduledAt(nonEnp)
+	if (!latest) return slots
+	return slots.map(slot => (slot.role === "enp" ? { ...slot, scheduledAt: latest } : slot))
 }
 
 export function sessionSignerSlotsFromRoles(

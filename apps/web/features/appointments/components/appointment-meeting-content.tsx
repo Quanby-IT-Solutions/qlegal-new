@@ -1390,9 +1390,18 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+	const meetingWillRecord =
+		Boolean(apt) &&
+		shouldAutoStartRenRoomRecording({
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			kind: apt!.kind,
+			clientRecordingRequested: apt!.clientRecordingRequested,
+			enpRecordingRequested: apt!.enpRecordingRequested,
+		})
 	const showRecordingsTab =
 		!isConsultation &&
-		Boolean(apt) &&
+		meetingWillRecord &&
 		canAccessRenSessionRecording({
 			sessionMode: apt!.sessionMode,
 			appointmentPurpose: apt!.appointmentPurpose,
@@ -1401,6 +1410,7 @@ export function AppointmentMeetingContent({
 			clientRecordingRequested: apt!.clientRecordingRequested,
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
+	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
 	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
 	const showEnbSignAction =
 		!isConsultation &&
@@ -1445,9 +1455,9 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-						{payload.sessionRoomId && showRecordingsTab ? (
+						{showRecordingStatusBanner ? (
 							<MeetingRecordingStatusBanner
-								sessionRoomId={payload.sessionRoomId}
+								sessionRoomId={payload.sessionRoomId!}
 								recordingActive={serverRecordingActive}
 								recordingStartedAt={recordingStartedAt}
 								recordingFailed={recordingStartFailed}

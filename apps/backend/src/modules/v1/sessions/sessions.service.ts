@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import {
 	canAccessRenSessionRecording,
 	sessionUsesVideoMeeting,
+	shouldAutoStartRenRoomRecording,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -416,7 +417,13 @@ export class SessionsService {
 		}
 
 		const [apt] = await db
-			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.select({
+				appointmentPurpose: appointments.appointmentPurpose,
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, room.appointmentId))
 			.limit(1)
@@ -425,6 +432,23 @@ export class SessionsService {
 				recordingActive: false,
 				reason: "skipped",
 				message: "Server recording is not used for consultation sessions.",
+				recordingStartedAt: null,
+			}
+		}
+		if (
+			apt &&
+			!shouldAutoStartRenRoomRecording({
+				sessionMode: apt.sessionMode,
+				appointmentPurpose: apt.appointmentPurpose,
+				kind: apt.kind,
+				clientRecordingRequested: apt.clientRecordingRequested,
+				enpRecordingRequested: apt.enpRecordingRequested,
+			})
+		) {
+			return {
+				recordingActive: false,
+				reason: "skipped",
+				message: "Session recording was not requested for this meeting.",
 				recordingStartedAt: null,
 			}
 		}

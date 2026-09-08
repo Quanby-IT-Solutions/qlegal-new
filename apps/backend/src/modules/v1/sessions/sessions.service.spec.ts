@@ -67,6 +67,20 @@ jest.mock("@/services/livekit/livekit-egress.service", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
+	shouldAutoStartRenRoomRecording: jest.fn(
+		(input: {
+			kind?: string | null
+			appointmentPurpose?: string | null
+			sessionMode?: string
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+		}) => {
+			if (input.kind === "commission_hearing") return true
+			if (input.appointmentPurpose === "consultation") return false
+			if (input.sessionMode !== "remote" && input.sessionMode !== "hybrid") return false
+			return Boolean(input.clientRecordingRequested) || Boolean(input.enpRecordingRequested)
+		}
+	),
 	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
 }))
 
