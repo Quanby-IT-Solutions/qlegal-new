@@ -106,6 +106,16 @@ vi.mock("@/features/appointments/components/client-cancel-appointment-button", (
 	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
 }))
 
+vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
+	AppointmentEnpChangeRequestPanel: () => (
+		<div>
+			<div>Lawyer Change Requested</div>
+			<button type="button">Accept Change</button>
+			<button type="button">Deny Change</button>
+		</div>
+	),
+}))
+
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 	useSearchParams: () => new URLSearchParams(),
@@ -208,6 +218,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		}
 		appointmentData = {
 			id: "apt_123",
+			clientId: "client_123",
 			status: "cancelled",
 			canRejoin: false,
 		} as Appointment
@@ -236,6 +247,44 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+	})
+
+	it("shows the ENP change request on the upload detail for the principal", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			clientId: "client_123",
+			status: "cancelled",
+			canRejoin: false,
+			activeReassignmentProposal: {
+				id: "proposal-1",
+				appointmentId: "apt_123",
+				originalEnpUserId: "enp_123",
+				originalEnpName: "Atty. Reyes",
+				proposedEnpUserId: "enp_456",
+				proposedEnpName: "Atty. Santos",
+				status: "pending",
+				secretaryNote: null,
+				clientDecisionReason: null,
+				acceptedReplacementAppointmentId: null,
+				decidedAt: null,
+				expiresAt: null,
+				createdAt: "2026-09-08T08:00:00.000Z",
+				updatedAt: "2026-09-08T08:00:00.000Z",
+			},
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
 	})
 
 	it("shows start meeting for the assigned ENP after payment", () => {

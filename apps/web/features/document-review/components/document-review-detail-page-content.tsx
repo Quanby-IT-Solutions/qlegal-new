@@ -24,6 +24,7 @@ import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
@@ -342,6 +343,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
+	const isClientForApprovedMeeting = Boolean(
+		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
+	)
 	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
@@ -627,6 +631,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							)}
 						</CardHeader>
 						<CardContent className="space-y-4">
+							{isClientForApprovedMeeting &&
+							approvedMeeting?.status === "cancelled" &&
+							approvedMeeting.activeReassignmentProposal ? (
+								<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+							) : null}
 							<div className="space-y-2">
 								<div className="flex items-center justify-between gap-3 text-xs">
 									<span className="font-medium">Progress</span>

@@ -816,7 +816,7 @@ export class AppointmentsService {
 				.select()
 				.from(appointments)
 				.where(listWhere)
-				.orderBy(desc(appointments.createdAt))
+				.orderBy(appointments.scheduledAt, desc(appointments.createdAt))
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
