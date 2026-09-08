@@ -18,4 +18,10 @@ describe("DocumentReviewRequestsService source contract", () => {
 			approveForQuicksign.indexOf("bootstrapQuicksignForReviewFile")
 		)
 	})
+
+	it("repairs stale approved uploads to their accepted replacement appointment", () => {
+		expect(source).toContain("relinkAcceptedReassignment")
+		expect(source).toContain("appointmentReassignmentProposals.acceptedReplacementAppointmentId")
+		expect(source).toContain("approvedAppointmentId: replacement.id")
+	})
 })

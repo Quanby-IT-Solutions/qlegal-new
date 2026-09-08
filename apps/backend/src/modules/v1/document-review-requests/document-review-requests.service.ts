@@ -26,6 +26,7 @@ import {
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
+	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
 	documentReviewRequestDocumentTypes,
@@ -228,7 +229,54 @@ export class DocumentReviewRequestsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
 		await this.assertAccessOrOpenPool(ctx, row)
-		return (await this.shapeMany([row]))[0]!
+		const current = await this.relinkAcceptedReassignment(row)
+		return (await this.shapeMany([current]))[0]!
+	}
+
+	/** Repair approved uploads created before reassignment also updated their active appointment link. */
+	private async relinkAcceptedReassignment(
+		row: DocumentReviewRequestRow
+	): Promise<DocumentReviewRequestRow> {
+		if (row.status !== "approved" || !row.approvedAppointmentId) return row
+
+		const [proposal] = await db
+			.select({
+				replacementId: appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+			})
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					eq(appointmentReassignmentProposals.appointmentId, row.approvedAppointmentId),
+					eq(appointmentReassignmentProposals.status, "accepted")
+				)
+			)
+			.orderBy(desc(appointmentReassignmentProposals.updatedAt))
+			.limit(1)
+
+		if (!proposal?.replacementId) return row
+
+		const [replacement] = await db
+			.select({ id: appointments.id, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, proposal.replacementId))
+			.limit(1)
+		if (!replacement) return row
+		if (row.approvedAppointmentId === replacement.id && row.enpUserId === replacement.enpUserId) {
+			return row
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				approvedAppointmentId: replacement.id,
+				enpUserId: replacement.enpUserId,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		return updated ?? row
 	}
 
 	async create(
