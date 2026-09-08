@@ -25,6 +25,7 @@ import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -465,6 +466,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{!isEnp && approvedMeeting ? (
 						<ClientCancelAppointmentButton appointment={approvedMeeting} />
+					) : null}
+					{isAssignedEnp && approvedMeeting ? (
+						<EnpCancelAppointmentButton
+							appointment={approvedMeeting}
+							onCancelled={() => {
+								void approvedMeetingQ.refetch()
+								void requestQ.refetch()
+							}}
+						/>
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>

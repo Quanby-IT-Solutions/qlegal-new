@@ -62,6 +62,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isError: false,
 		refetch: vi.fn(),
 	}),
+	useCancelAppointmentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
@@ -146,6 +150,8 @@ describe("AppointmentDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.getByRole("link", { name: "Back to appointments" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()

@@ -37,6 +37,7 @@ import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-h
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -204,8 +205,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
-	const showAppointmentListLink =
-		appointment.status !== "confirmed" && appointment.status !== "in_session"
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
@@ -221,14 +220,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
-					{showAppointmentListLink ? (
-						<Link
-							href={"/appointments" as Route}
-							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
-						>
-							Back to appointment list
-						</Link>
-					) : null}
+					<Link
+						href={"/appointments" as Route}
+						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
+					>
+						Back to appointments
+					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold">{appointment.title}</h1>
@@ -281,6 +278,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					) : null}
 					{isClientForAppointment ? (
 						<ClientCancelAppointmentButton appointment={appointment} />
+					) : null}
+					{isEnpForAppointment ? (
+						<EnpCancelAppointmentButton
+							appointment={appointment}
+							onCancelled={() => void appointmentQ.refetch()}
+						/>
 					) : null}
 				</div>
 			</div>

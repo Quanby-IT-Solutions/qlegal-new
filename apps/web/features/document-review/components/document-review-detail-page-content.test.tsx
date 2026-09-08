@@ -96,6 +96,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		data: appointmentData,
 		refetch: appointmentRefetchMock,
 	}),
+	useCancelAppointmentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
@@ -214,9 +218,9 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting for the principal once the ENP starts", () => {
