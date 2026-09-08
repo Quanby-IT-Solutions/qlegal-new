@@ -75,7 +75,7 @@ vi.mock("./appointment-quote-payment-hold-notice", () => ({
 }))
 
 vi.mock("./client-cancel-appointment-button", () => ({
-	ClientCancelAppointmentButton: () => null,
+	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
 }))
 
 vi.mock("./appointment-enp-change-request-panel", () => ({
@@ -148,6 +148,7 @@ describe("AppointmentDetailPageContent", () => {
 		)
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting only after the session starts", () => {

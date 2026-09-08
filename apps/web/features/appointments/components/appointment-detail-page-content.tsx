@@ -279,7 +279,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Verify identity on Profile to join
 						</span>
 					) : null}
-					<ClientCancelAppointmentButton appointment={appointment} />
+					{isClientForAppointment ? (
+						<ClientCancelAppointmentButton appointment={appointment} />
+					) : null}
 				</div>
 			</div>
 
