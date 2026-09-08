@@ -77,6 +77,24 @@ export class NotarizedPdfArchiveService {
 		return usesDocusignForLiveSigning(signingMode) || usesAdobeSignForLiveSigning(signingMode)
 	}
 
+	/**
+	 * True when a stored Adobe/DocuSign notarized PDF should have been
+	 * password-protected (a `documentPassword` is set on the project) but the
+	 * cached bytes carry no `/Encrypt` dictionary — e.g. archived before
+	 * `applyDocumentPasswordIfNeeded` existed, or from a run where the
+	 * encryptor failed and silently fell back to the plain bytes. Callers use
+	 * this to invalidate the cache and re-fetch + re-encrypt instead of
+	 * serving an unprotected copy forever.
+	 */
+	private isMissingExpectedPasswordProtection(
+		row: { signingMode?: string | null; documentPassword?: string | null },
+		storedBytes: Buffer
+	): boolean {
+		if (!this.usesVendorEsignForLiveSigning(row.signingMode)) return false
+		if (!row.documentPassword?.trim()) return false
+		return !pdfBufferLooksEncrypted(storedBytes)
+	}
+
 	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
 	scheduleArchiveToS3(projectId: string, opts?: { force?: boolean }): void {
 		void this.maybeScheduleArchive(projectId, opts)
@@ -161,7 +179,8 @@ export class NotarizedPdfArchiveService {
 				this.isValidPdfBuffer(stored) &&
 				this.isCompletedNotarizedPdfBytes(stored, {
 					requireReadableSeal: !this.usesVendorEsignForLiveSigning(row.signingMode),
-				})
+				}) &&
+				!this.isMissingExpectedPasswordProtection(row, stored)
 			) {
 				return row.notarizedFileObjectId
 			}
@@ -409,7 +428,12 @@ export class NotarizedPdfArchiveService {
 			if (row.notarizedFileObjectId) {
 				try {
 					const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-					if (this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal })) return stored
+					if (
+						this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal }) &&
+						!this.isMissingExpectedPasswordProtection(row, stored)
+					) {
+						return stored
+					}
 					if (this.isValidPdfBuffer(stored)) {
 						await this.clearInvalidStoredNotarizedPdf(quicksignProjectId)
 					}
@@ -859,7 +883,12 @@ export class NotarizedPdfArchiveService {
 		if (!opts?.skipStoredCopy && row.notarizedFileObjectId) {
 			try {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
-				if (this.isCompletedNotarizedPdfBytes(stored, sealOpts)) return stored
+				if (
+					this.isCompletedNotarizedPdfBytes(stored, sealOpts) &&
+					!this.isMissingExpectedPasswordProtection(row, stored)
+				) {
+					return stored
+				}
 				if (this.isValidPdfBuffer(stored)) {
 					await this.clearInvalidStoredNotarizedPdf(row.id)
 				}
