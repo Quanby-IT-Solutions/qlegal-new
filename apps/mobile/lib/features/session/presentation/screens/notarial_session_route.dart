@@ -1048,7 +1048,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // finishing are all meant to end this screen. Help never was.
       onHelp: () => SupportScope.openFrom(context, surface: 'session_control'),
       onLeave: () => context.go(AppRoutes.home),
-      onRejoin: () => context.go(AppRoutes.sessionLobby),
+      // **The appointment travels back with them** (`WN-191`). `go(sessionLobby)` with no
+      // appointment returned a lobby that could not work: the liveness row reports unknown
+      // because there is nothing to ask the server about, the "Verify my identity" action
+      // is withheld for the same reason, and Join returns early on the null id — so the one
+      // control on the screen does nothing, which is the outcome WN-089 exists to forbid.
+      onRejoin: () => context.go(
+        widget.appointmentId == null
+            ? AppRoutes.sessionLobby
+            : AppRoutes.sessionLobbyFor(widget.appointmentId!),
+      ),
       onDone: () => context.go(AppRoutes.documents),
       // The notary's tile. Null while nobody else is in the room, which is the state the
       // screen already draws as waiting rather than as a blank rectangle.

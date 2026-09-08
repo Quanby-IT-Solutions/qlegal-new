@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import docusign from "docusign-esign"
 
-import { docusignEmbeddedReturnUrl } from "@/config/env.config"
+import { docusignEmbeddedReturnUrl, env } from "@/config/env.config"
 
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
 import { toImageDataUrl } from "@/common/media/image-data-url"
@@ -106,7 +106,25 @@ export class DocusignEsignService {
 				: {}),
 		})
 
-		const result = await envelopesApi.createEnvelope(accountId, { envelopeDefinition })
+		// **Say what was sent and how long it took** — the failure this replaces was
+		// `timeout of 60000ms exceeded` and nothing else: no document, no size, no elapsed
+		// time, so "DocuSign is slow" and "this PDF is too big to upload in a minute" were
+		// indistinguishable. The envelope carries the PDF base64-encoded inline, which is
+		// ~33% larger than the file on disk, and that inflated number is the one that has
+		// to cross the wire inside the budget.
+		const startedAt = Date.now()
+		let result
+		try {
+			result = await envelopesApi.createEnvelope(accountId, { envelopeDefinition })
+		} catch (e) {
+			const elapsedMs = Date.now() - startedAt
+			this.log.error(
+				`DocuSign createEnvelope failed after ${elapsedMs}ms — ` +
+					`pdf=${args.pdf.length}B base64=${docBase64.length}B ` +
+					`budget=${env.DOCUSIGN_TIMEOUT_MS}ms signers=${args.signers.length}`
+			)
+			throw e
+		}
 		const envelopeId = result.envelopeId?.trim()
 		if (!envelopeId) {
 			throw new Error("DocuSign createEnvelope did not return envelopeId")

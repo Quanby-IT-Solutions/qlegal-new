@@ -13,6 +13,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/http_session_liveness.dart';
+import 'package:mobile/features/session/data/pending_liveness_store.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -40,6 +41,17 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 @Riverpod(keepAlive: true)
 HttpSessionJoinClient sessionJoinClient(Ref ref) =>
     HttpSessionJoinClient(ref.watch(dioProvider));
+
+/// Opens the provider's hosted check in the browser.
+///
+/// **Its own provider so a test can prove the round trip without a plugin** — the same
+/// seam, and the same reason, as `supportDialler`. The hosted flow is the one part of the
+/// identity check the app does not run, and every defect in it so far has been in the
+/// handover rather than in either side of it.
+typedef HostedCheckOpener = Future<bool> Function(Uri uri, {LaunchMode mode});
+
+@Riverpod(keepAlive: true)
+HostedCheckOpener hostedCheckOpener(Ref ref) => launchUrl;
 
 /// The lobby's identity check (`WN-191`).
 ///
@@ -75,13 +87,36 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   /// The attempt the user was sent away to complete, held so it can be finished when they
   /// come back. Null when nothing is outstanding.
+  ///
+  /// **Mirrored to disk, because the process may not survive the browser** (`WN-191`). See
+  /// [PendingLivenessStore]: an attempt kept only here is lost when Android reclaims the
+  /// backgrounded app, and a lost attempt is a passed selfie the server is never told
+  /// about.
   String? _pendingTransactionId;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _restorePendingVerification();
     _runChecks();
+  }
+
+  /// Picks up an attempt this process did not start.
+  ///
+  /// **A cold start after the provider is the case that matters.** The app was killed while
+  /// the browser had the screen; the user comes back to a fresh process with no
+  /// `didChangeAppLifecycleState` to fire, because nothing was ever paused. Without this
+  /// the outstanding attempt is simply never collected.
+  void _restorePendingVerification() {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    final String? outstanding = ref
+        .read(pendingLivenessStoreProvider)
+        .read(id);
+    if (outstanding == null) return;
+    _pendingTransactionId = outstanding;
+    unawaited(_finishVerification());
   }
 
   @override
@@ -227,7 +262,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         return;
       }
 
-      final bool opened = await launchUrl(
+      final bool opened = await ref.read(hostedCheckOpenerProvider)(
         Uri.parse(start.redirectUrl!),
         mode: LaunchMode.externalApplication,
       );
@@ -239,6 +274,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // Held so returning to the app can finish the attempt. Set only once the browser
       // actually opened, or a failed launch would leave the lobby waiting for a result
       // that was never started.
+      //
+      // Written to disk as well, so the attempt outlives a process the OS reclaims while
+      // the provider has the screen.
+      await ref
+          .read(pendingLivenessStoreProvider)
+          .write(appointmentId: id, transactionId: start.transactionId);
+      if (!mounted) return;
       setState(() => _pendingTransactionId = start.transactionId);
     } on Object {
       if (mounted) _say(l10n.vidLivenessCouldNotOpen);
@@ -253,16 +295,25 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     final String? transaction = _pendingTransactionId;
     if (id == null || transaction == null) return;
     setState(() => _verifying = true);
+
+    // **Forgotten only once the server has answered.** This used to clear the attempt
+    // whatever happened, so a user who glanced back at the app mid-check threw their own
+    // result away: the real return, moments later, had nothing left to complete. The
+    // provider is still working in that case, and an attempt still in flight is precisely
+    // the one worth keeping.
+    bool answered = false;
     try {
       await ref.read(sessionLivenessClientProvider).complete(id, transaction);
+      answered = true;
     } on Object {
-      // The attempt may simply not be finished — the user could have switched back
-      // mid-flow. Nothing is claimed either way; the status read below is what decides.
+      // The attempt may simply not be finished. Nothing is claimed either way; the status
+      // read below is what decides, and the attempt is held for the next return.
     }
+    if (answered) await ref.read(pendingLivenessStoreProvider).clear();
     if (!mounted) return;
     setState(() {
       _verifying = false;
-      _pendingTransactionId = null;
+      if (answered) _pendingTransactionId = null;
     });
     await _refreshLiveness();
   }

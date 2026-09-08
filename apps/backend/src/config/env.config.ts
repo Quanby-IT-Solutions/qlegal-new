@@ -313,6 +313,19 @@ export const env = createEnv({
 		DOCUSIGN_ACCOUNT_ID: z.string().optional(),
 		/** OAuth host only: account-d.docusign.com (demo) or account.docusign.com (prod). */
 		DOCUSIGN_OAUTH_BASE_PATH: z.string().default("account-d.docusign.com"),
+		/**
+		 * HTTP budget for every DocuSign API call, in milliseconds.
+		 *
+		 * **The SDK's own default is 60s and nothing overrode it**, which is how a signing
+		 * project that could not finish its upload in a minute reported `timeout of 60000ms
+		 * exceeded` — a message naming no document, no call and no cause. An envelope carries
+		 * the whole PDF base64-encoded in one request body, so the budget is a function of
+		 * document size and link speed rather than of DocuSign being slow.
+		 *
+		 * Raised rather than removed: a request with no ceiling holds a worker until the
+		 * socket dies, and the caller is an interactive handler with a person waiting on it.
+		 */
+		DOCUSIGN_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(600_000).default(120_000),
 		DOCUSIGN_PRIVATE_KEY_PATH: z.string().optional(),
 		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
 		DOCUSIGN_PRIVATE_KEY: z.string().optional(),

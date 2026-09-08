@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:livekit_client/livekit_client.dart' show TrackSource;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -15,6 +16,7 @@ import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
@@ -28,6 +30,13 @@ import 'package:mobile/features/session/domain/session_state.dart';
 /// `livekit_client` was not a dependency, nothing pushed `AppRoutes.sessionLive`, and the
 /// mic and camera buttons flipped booleans against no media. Tapping Join did nothing.
 void main() {
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    prefs = await SharedPreferences.getInstance();
+  });
+
   const JoinTicket ticket = JoinTicket(
     token: 'jwt',
     livekitUrl: 'wss://livekit.example',
@@ -113,6 +122,7 @@ void main() {
             dioProvider.overrideWithValue(dio),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+            sharedPreferencesProvider.overrideWithValue(prefs),
           ],
           child: MaterialApp.router(
             routerConfig: router,
@@ -203,6 +213,7 @@ void main() {
             dioProvider.overrideWithValue(dio),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+            sharedPreferencesProvider.overrideWithValue(prefs),
           ],
           child: MaterialApp(
             theme: AppTheme.light(),

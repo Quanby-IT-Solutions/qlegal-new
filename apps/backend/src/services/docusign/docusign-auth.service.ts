@@ -51,6 +51,10 @@ export class DocusignAuthService {
 		const session = await this.getSession()
 		const apiClient = new docusign.ApiClient()
 		apiClient.setBasePath(session.basePath)
+		// **The SDK ships a 60s default and this never set it** — see DOCUSIGN_TIMEOUT_MS.
+		// An envelope create carries the whole PDF in one body, so the minute was spent on
+		// the upload rather than on DocuSign thinking.
+		apiClient.timeout = env.DOCUSIGN_TIMEOUT_MS
 		apiClient.addDefaultHeader("Authorization", `Bearer ${session.accessToken}`)
 		return { apiClient, accountId: session.accountId }
 	}
@@ -72,6 +76,9 @@ export class DocusignAuthService {
 
 		const apiClient = new docusign.ApiClient()
 		apiClient.setOAuthBasePath(oauthHost)
+		// The JWT grant is small, but it is on the same critical path: a token request that
+		// hangs strands every signing call behind it.
+		apiClient.timeout = env.DOCUSIGN_TIMEOUT_MS
 
 		const jwtLifeSec = 60 * 60
 		let tokenResponse: { body: { access_token: string; expires_in?: number } }

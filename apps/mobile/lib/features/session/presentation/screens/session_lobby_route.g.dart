@@ -179,6 +179,53 @@ final class SessionJoinClientProvider
 
 String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 
+@ProviderFor(hostedCheckOpener)
+const hostedCheckOpenerProvider = HostedCheckOpenerProvider._();
+
+final class HostedCheckOpenerProvider
+    extends
+        $FunctionalProvider<
+          HostedCheckOpener,
+          HostedCheckOpener,
+          HostedCheckOpener
+        >
+    with $Provider<HostedCheckOpener> {
+  const HostedCheckOpenerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'hostedCheckOpenerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$hostedCheckOpenerHash();
+
+  @$internal
+  @override
+  $ProviderElement<HostedCheckOpener> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  HostedCheckOpener create(Ref ref) {
+    return hostedCheckOpener(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(HostedCheckOpener value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<HostedCheckOpener>(value),
+    );
+  }
+}
+
+String _$hostedCheckOpenerHash() => r'86c57481ec64c83eff9ca6b4e3dc1b30ee35e33d';
+
 /// The lobby's identity check (`WN-191`).
 ///
 /// **Separate from the join client on purpose.** That one holds the rule that a token is
