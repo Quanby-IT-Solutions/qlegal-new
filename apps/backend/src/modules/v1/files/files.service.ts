@@ -27,6 +27,13 @@ const WORD_MIMES = new Set<string>([
 /** A conversion that has not answered by now is not going to save this upload. */
 const CONVERT_TIMEOUT_MS = 30_000
 
+
+/** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
+const COMPRESS_IMAGE_QUALITY = 80
+
+/** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
+const COMPRESS_TIMEOUT_MS = 120_000
+
 import {
 	appointmentDocuments,
 	appointments,
@@ -69,6 +76,7 @@ import {
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
 } from "./file-buckets"
+import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
@@ -180,10 +188,19 @@ export class FilesService {
 		}
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
-		assertFileSizeForBucket(bucket, args.file.size)
-		assertFileSizeForPurpose(purpose, args.file.size)
 
-		const sha256 = await sha256File(args.file.path)
+		// **Compressed before it is measured, not after it is refused.**
+		// A 40MB phone-camera scan of a four-page deed is the ordinary oversized upload —
+		// the size comes from how it was captured, not from what it says — and rejecting it
+		// asks a notary to do image processing the platform can do itself. Runs ahead of the
+		// size assertions on purpose: compressing after the refusal would be pointless, and
+		// refusing a document we could have saved is the failure this exists to prevent.
+		const file = await this.compressedForSigning(args.file, purpose)
+
+		assertFileSizeForBucket(bucket, file.size)
+		assertFileSizeForPurpose(purpose, file.size)
+
+		const sha256 = await sha256File(file.path)
 		const objectId = randomUUID()
 		const labels = await resolveDocumentStorageLabels({
 			subOrgId: args.subOrgId,
@@ -194,7 +211,7 @@ export class FilesService {
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: args.file.originalname,
+			originalName: file.originalname,
 		})
 
 		try {
@@ -202,8 +219,8 @@ export class FilesService {
 				bucket,
 				key: s3Key,
 				subOrgId: args.subOrgId,
-				filePath: args.file.path,
-				contentType: args.file.mimetype,
+				filePath: file.path,
+				contentType: file.mimetype,
 			})
 
 			const row = await db.transaction(async tx => {
@@ -215,8 +232,8 @@ export class FilesService {
 						ownerUserId: args.userId,
 						bucket,
 						s3Key,
-						mime: args.file.mimetype,
-						sizeBytes: args.file.size,
+						mime: file.mimetype,
+						sizeBytes: file.size,
 						sha256,
 						purpose,
 						virusScanStatus: "pending",
@@ -232,10 +249,10 @@ export class FilesService {
 			// `application/pdf` and one that did not reports the Word type it still is. That
 			// difference is the only thing that lets a client say which file the notary will
 			// actually open, and it is the fact the mobile upload card now shows.
-			return { fileObjectId: row!.id, mimeType: args.file.mimetype }
+			return { fileObjectId: row!.id, mimeType: file.mimetype }
 		} finally {
 			try {
-				await unlink(args.file.path)
+				await unlink(file.path)
 			} catch {
 				// temp file may already be removed
 			}
@@ -308,6 +325,106 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * Shrinks an oversized scan before it is measured, stored or signed.
+	 *
+	 * **The size of a notarial PDF says how it was captured, not what it contains.** A
+	 * twelve-page deed exported from Word is under 2MB; the same deed photographed with a
+	 * phone is 40MB. DocuSign refuses documents over 25MB, so the second one could never be
+	 * notarised — and the platform accepted it anyway and only said so at `createEnvelope`,
+	 * mid-session, as a bare `413`.
+	 *
+	 * Downsampling the images fixes the actual problem rather than the symptom. Chunked
+	 * upload would get the same 40MB past DocuSign and leave it 40MB everywhere else: in
+	 * the mobile signing WebView over cellular data, in storage forever, on the client's
+	 * device.
+	 *
+	 * **Before signing, never after.** The instrument the parties sign must be the one that
+	 * gets sealed, so re-encoding a signed document would be tampering. Here the document
+	 * has not been signed, plotted or stamped — it has only just arrived.
+	 *
+	 * Best-effort in both directions: a converter that is absent, down or unhelpful leaves
+	 * the original untouched, and the size guard behind this still refuses what cannot be
+	 * signed. The result is used **only when it is actually smaller** — an already-optimised
+	 * or text-only PDF can come back larger, and storing a worse file to run a compressor is
+	 * the opposite of the point.
+	 */
+	private async compressedForSigning(
+		file: Express.Multer.File,
+		purpose: QlegalFilePurpose
+	): Promise<Express.Multer.File> {
+		if (
+			!shouldOptimizeForSigning({
+				purpose,
+				mimetype: file.mimetype,
+				sizeBytes: file.size,
+			})
+		) {
+			return file
+		}
+
+		// Same `process.env` read as `asPdfIfWord`, and for the same reason — see its note.
+		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) {
+			this.log.warn(
+				`Storing a ${Math.round(file.size / (1024 * 1024))}MB document uncompressed: ` +
+					`DOCUMENT_CONVERTER_URL is not set`
+			)
+			return file
+		}
+
+		try {
+			const source = await readFile(file.path)
+			const started = Date.now()
+			const form = new FormData()
+			form.append(
+				"files",
+				new Blob([new Uint8Array(source)], { type: "application/pdf" }),
+				file.originalname
+			)
+			// 1-100. 80 is Gotenberg's own default and the point where scanned text stops
+			// visibly degrading — legibility is a legal requirement of the record, not a
+			// preference, so this is deliberately not tuned for maximum shrinkage.
+			form.append("imageQuality", String(COMPRESS_IMAGE_QUALITY))
+
+			const response = await fetch(`${converter.replace(/\/$/, "")}/forms/pdfengines/optimize`, {
+				method: "POST",
+				body: form,
+				signal: AbortSignal.timeout(COMPRESS_TIMEOUT_MS),
+			})
+			if (!response.ok) throw new Error(`converter answered ${response.status}`)
+
+			const optimised = Buffer.from(await response.arrayBuffer())
+			if (optimised.length === 0) throw new Error("converter returned an empty document")
+			if (optimised.length >= source.length) {
+				this.log.log(
+					`Kept the original ${source.length}B document: optimising returned ` +
+						`${optimised.length}B`
+				)
+				return file
+			}
+
+			const tmpPath = join(os.tmpdir(), `optimised-${randomUUID()}.pdf`)
+			await writeFile(tmpPath, optimised)
+			// `uploadMultipart` unlinks the path it is handed, so the original is removed
+			// here or it accumulates in the temp directory — the rule `asPdfIfWord` follows.
+			await unlink(file.path).catch(() => undefined)
+			this.log.log(
+				`Optimised document in ${Date.now() - started}ms ` +
+					`(${source.length} -> ${optimised.length} bytes)`
+			)
+			return { ...file, path: tmpPath, size: optimised.length } as Express.Multer.File
+		} catch (error: unknown) {
+			// Stored as-is. The size guard decides whether it may proceed, and it will say
+			// so in words the ENP can act on.
+			this.log.warn(
+				`Storing the document uncompressed: ` +
+					`${error instanceof Error ? error.message : String(error)}`
+			)
+			return file
+		}
 	}
 
 	/**

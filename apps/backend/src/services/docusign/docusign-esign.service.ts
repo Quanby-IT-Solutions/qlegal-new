@@ -3,6 +3,8 @@ import docusign from "docusign-esign"
 
 import { docusignEmbeddedReturnUrl, env } from "@/config/env.config"
 
+import { assertDocusignEnvelopeDocumentSize } from "./lib/assert-envelope-document-size"
+
 export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
 import { toImageDataUrl } from "@/common/media/image-data-url"
 import { buildDocusignEventNotification } from "./lib/event-notification"
@@ -66,9 +68,21 @@ export class DocusignEsignService {
 		documentName: string
 		signers: DocusignEnvelopeSigner[]
 		emailSubject?: string
+		/**
+		 * The document's size before the notarial certificate was burned in.
+		 *
+		 * Carried only so an over-limit refusal can say whether our own stamping pushed it
+		 * over — `render-notarial-stamp.ts:157` saves with `useObjectStreams: false` to keep
+		 * the seal marker readable, which grows the file. Telling someone to compress a
+		 * document that was under the limit when they uploaded it would be blaming them for
+		 * our own overhead.
+		 */
+		sourceBytes?: number
 	}): Promise<{ envelopeId: string }> {
 		const { apiClient, accountId } = await this.auth.getApiClient()
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
+
+		assertDocusignEnvelopeDocumentSize(args.pdf, args.sourceBytes)
 
 		const docBase64 = args.pdf.toString("base64")
 		const filename = args.documentName.toLowerCase().endsWith(".pdf")

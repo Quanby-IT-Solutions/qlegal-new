@@ -261,6 +261,9 @@ export class DoconchainProjectProvisionService {
 
 		const { envelopeId } = await this.docusign.createDraftEnvelopeFromPdf({
 			pdf,
+			// Pre-stamp size, so an over-limit refusal can tell the ENP whether their own
+			// file was too large or our notarial certificate is what pushed it over.
+			sourceBytes: source.length,
 			documentName: args.documentName,
 			emailSubject: `QLegal: ${args.documentName}`,
 			signers: [
