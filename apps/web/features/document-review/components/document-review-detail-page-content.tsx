@@ -339,10 +339,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
-	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
+	const showStartMeeting = Boolean(
+		approvedMeetingHref &&
+		isAssignedEnp &&
+		approvedMeeting?.status === "confirmed" &&
+		!approvedMeetingStarted
+	)
 	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
 	const showWaitingForEnp = Boolean(
-		approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted
+		approvedMeetingHref &&
+		approvedMeeting?.status === "confirmed" &&
+		!isAssignedEnp &&
+		!approvedMeetingStarted
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length

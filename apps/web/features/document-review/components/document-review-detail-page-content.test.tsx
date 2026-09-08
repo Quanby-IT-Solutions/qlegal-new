@@ -198,6 +198,46 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
 	})
 
+	it("hides the ENP meeting action after the appointment is cancelled", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "cancelled",
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+	})
+
+	it("does not show the client waiting state after the appointment is cancelled", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "cancelled",
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+	})
+
 	it("shows start meeting for the assigned ENP after payment", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
