@@ -78,6 +78,10 @@ vi.mock("./client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => null,
 }))
 
+vi.mock("./appointment-enp-change-request-panel", () => ({
+	AppointmentEnpChangeRequestPanel: () => <div>Lawyer Change Requested</div>,
+}))
+
 vi.mock("./booking-quote-review-dialog", () => ({
 	BookingQuoteReviewDialog: ({ open }: { open: boolean }) =>
 		open ? <div aria-label="Review notary quote" role="dialog" /> : null,
@@ -163,5 +167,40 @@ describe("AppointmentDetailPageContent", () => {
 			"/appointments/apt_123/lobby"
 		)
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
+	})
+
+	it("does not show reassignment decisions to the assigned ENP", () => {
+		profileData = {
+			id: "enp_456",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "cancelled",
+			cancelledBy: "enp",
+			declineReason: "Personal emergency",
+			activeReassignmentProposal: {
+				id: "proposal-1",
+				appointmentId: "apt_123",
+				originalEnpUserId: "enp_123",
+				originalEnpName: "Atty. Reyes",
+				proposedEnpUserId: "enp_456",
+				proposedEnpName: "Atty. Santos",
+				status: "pending",
+				secretaryNote: null,
+				clientDecisionReason: null,
+				acceptedReplacementAppointmentId: null,
+				decidedAt: null,
+				expiresAt: null,
+				createdAt: "2026-09-08T08:00:00.000Z",
+				updatedAt: "2026-09-08T08:00:00.000Z",
+			},
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText("Lawyer Change Requested")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Accept Change" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny Change" })).not.toBeInTheDocument()
 	})
 })

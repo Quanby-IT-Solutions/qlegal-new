@@ -194,6 +194,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	}
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const showStartAction =
@@ -313,13 +314,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}
-						{appointment.status === "cancelled" && appointment.activeReassignmentProposal ? (
+						{isClientForAppointment &&
+						appointment.status === "cancelled" &&
+						appointment.activeReassignmentProposal ? (
 							<AppointmentEnpChangeRequestPanel appointment={appointment} />
 						) : null}
 						{appointment.status === "cancelled" && appointment.refundRequestStatus ? (
 							<AppointmentRefundStatusNotice status={appointment.refundRequestStatus} />
 						) : appointment.status === "cancelled" ? (
-							<AppointmentEnpCancelledPaymentNotice appointment={appointment} />
+							<AppointmentEnpCancelledPaymentNotice
+								appointment={appointment}
+								viewer={isEnpForAppointment ? "enp" : "client"}
+							/>
 						) : null}
 						{appointment.status === "ended" ? (
 							<AppointmentPaymentReceiptDisclosure
