@@ -3047,8 +3047,28 @@ export class AppointmentsService {
 					.from(appointments)
 					.where(eq(appointments.id, proposal.acceptedReplacementAppointmentId))
 					.limit(1)
-				if (replacement)
-					return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+				if (replacement) {
+					const [reviewRequest] = await tx
+						.select({ id: documentReviewRequests.id })
+						.from(documentReviewRequests)
+						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
+						.limit(1)
+					if (reviewRequest) {
+						await tx
+							.update(documentReviewRequests)
+							.set({
+								approvedAppointmentId: replacement.id,
+								enpUserId: replacement.enpUserId,
+								updatedAt: new Date(),
+							})
+							.where(eq(documentReviewRequests.id, reviewRequest.id))
+					}
+					return {
+						appointment: replacement,
+						requestedByUserId: proposal.requestedByUserId,
+						reviewRequestId: reviewRequest?.id ?? null,
+					}
+				}
 			}
 
 			if (proposal.status !== "pending") {
@@ -3132,6 +3152,22 @@ export class AppointmentsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", {
 					message: "Could not create replacement appointment",
 				})
+			}
+
+			const [reviewRequest] = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, source.id))
+				.limit(1)
+			if (reviewRequest) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						approvedAppointmentId: replacement.id,
+						enpUserId: replacement.enpUserId,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, reviewRequest.id))
 			}
 
 			if (succeeded) {
@@ -3275,7 +3311,11 @@ export class AppointmentsService {
 				})
 				.where(eq(appointmentReassignmentProposals.id, proposal.id))
 
-			return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+			return {
+				appointment: replacement,
+				requestedByUserId: proposal.requestedByUserId,
+				reviewRequestId: reviewRequest?.id ?? null,
+			}
 		})
 
 		const payload = { appointmentId: result.appointment.id, status: result.appointment.status }
@@ -3285,6 +3325,20 @@ export class AppointmentsService {
 		}
 		if (result.requestedByUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.requestedByUserId, "appointments:updated", payload)
+		}
+		if (result.reviewRequestId) {
+			const reviewPayload = {
+				reviewRequestId: result.reviewRequestId,
+				status: "approved" as const,
+			}
+			this.events.emitToUser(
+				result.appointment.clientUserId,
+				"document-review:updated",
+				reviewPayload
+			)
+			if (result.requestedByUserId !== result.appointment.clientUserId) {
+				this.events.emitToUser(result.requestedByUserId, "document-review:updated", reviewPayload)
+			}
 		}
 		return (await this.shapeMany([result.appointment]))[0]!
 	}
