@@ -52,6 +52,8 @@ import { useConversationsQuery, type Conversation } from "@/features/messages/ap
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { SecretaryRealtimeNotifier } from "@/features/secretary/components/secretary-realtime-notifier"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary": Home01Icon,
@@ -260,6 +262,8 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 
 	return (
 		<TooltipProvider>
+			<SiteRealtimeClient />
+			<SecretaryRealtimeNotifier />
 			<SidebarProvider
 				className={cn(
 					(fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden"
