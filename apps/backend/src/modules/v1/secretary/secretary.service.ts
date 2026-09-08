@@ -22,6 +22,7 @@ import type {
 	SecretaryRegistryAct,
 	SecretaryReports,
 	SecretaryRequestFile,
+	SecretaryReassignment,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "@repo/contracts"
@@ -409,6 +410,152 @@ export class SecretaryService {
 				}),
 			})),
 			total,
+			limit: input.limit,
+			offset: input.offset,
+		}
+	}
+
+	async listAppointmentReassignments(
+		secretaryUserId: string,
+		input: SecretaryScopedListInput
+	): Promise<Page<SecretaryReassignment>> {
+		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
+		const enpIds = assignedEnps.map(enp => enp.id)
+		if (!enpIds.length) return emptyPage(input)
+
+		const proposalRows = await this.database
+			.select()
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					inArray(appointmentReassignmentProposals.status, ["pending", "accepted"]),
+					or(
+						inArray(appointmentReassignmentProposals.originalEnpUserId, enpIds),
+						inArray(appointmentReassignmentProposals.proposedEnpUserId, enpIds)
+					) as SQL
+				)
+			)
+			.orderBy(desc(appointmentReassignmentProposals.updatedAt))
+
+		if (!proposalRows.length) return emptyPage(input)
+
+		const sourceIds = proposalRows.map(row => row.appointmentId)
+		const replacementIds = proposalRows
+			.map(row => row.acceptedReplacementAppointmentId)
+			.filter(Boolean) as string[]
+		const [sourceRows, replacementRows] = await Promise.all([
+			this.database
+				.select({
+					id: appointments.id,
+					enpUserId: appointments.enpUserId,
+					clientUserId: appointments.clientUserId,
+					title: appointments.title,
+					status: appointments.status,
+					scheduledAt: appointments.scheduledAt,
+					durationMinutes: appointments.durationMinutes,
+					sessionMode: appointments.sessionMode,
+					notarizationType: appointments.notarizationType,
+					cancelledBy: appointments.cancelledBy,
+					cancelReasonCode: appointments.cancelReasonCode,
+					declineReason: appointments.declineReason,
+					quoteSentAt: appointments.quoteSentAt,
+					bookingPaymentMethod: appointments.bookingPaymentMethod,
+					createdAt: appointments.createdAt,
+				})
+				.from(appointments)
+				.where(inArray(appointments.id, sourceIds)),
+			replacementIds.length
+				? this.database
+						.select({
+							id: appointments.id,
+							enpUserId: appointments.enpUserId,
+							clientUserId: appointments.clientUserId,
+							title: appointments.title,
+							status: appointments.status,
+							scheduledAt: appointments.scheduledAt,
+							durationMinutes: appointments.durationMinutes,
+							sessionMode: appointments.sessionMode,
+							notarizationType: appointments.notarizationType,
+							createdAt: appointments.createdAt,
+						})
+						.from(appointments)
+						.where(inArray(appointments.id, replacementIds))
+					: [],
+		])
+
+		const sourceById = new Map(sourceRows.map(row => [row.id, row]))
+		const replacementById = new Map(replacementRows.map(row => [row.id, row]))
+		const allUserIds = [
+			...new Set(
+				proposalRows.flatMap(row => [row.originalEnpUserId, row.proposedEnpUserId]).concat(
+					sourceRows.flatMap(row => [row.enpUserId, row.clientUserId]),
+					replacementRows.flatMap(row => [row.enpUserId, row.clientUserId])
+				)
+			),
+		]
+		const nameRows = await this.database
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.where(inArray(users.id, allUserIds))
+		const names = new Map(nameRows.map(row => [row.id, row.name]))
+		const filesByAppointment = await this.appointmentFilesById([
+			...sourceRows.map(row => row.id),
+			...replacementRows.map(row => row.id),
+		])
+		const [creditMap, quoteTotals] = await Promise.all([
+			this.cancelCreditPhpByAppointmentId(sourceRows.map(row => row.id)),
+			this.appointmentQuoteTotalsById(sourceRows.map(row => row.id)),
+		])
+
+		const items = proposalRows.flatMap(row => {
+			const source = sourceById.get(row.appointmentId)
+			if (!source || source.status !== "cancelled" || source.cancelledBy !== "enp") return []
+			const scheduledMs = new Date(source.scheduledAt).getTime()
+			const from = fromYmd(input.from)?.getTime()
+			const to = throughYmd(input.to)?.getTime()
+			if ((from !== undefined && scheduledMs < from) || (to !== undefined && scheduledMs > to)) {
+				return []
+			}
+			const proposal = this.shapeReassignmentProposal(row, names)
+			const sourceAppointment = this.shapeCancelledAppointment({
+				row: source,
+				enpName: names.get(source.enpUserId) ?? "ENP",
+				files: filesByAppointment.get(source.id) ?? [],
+				proposal,
+				replacementStatusMap: new Map(),
+				quoteTotalPhp: source.quoteSentAt ? (quoteTotals.get(source.id) ?? 0) : null,
+				releasedPaymentCreditPhp: creditMap.get(source.id) ?? null,
+			})
+			const replacement = row.acceptedReplacementAppointmentId
+				? replacementById.get(row.acceptedReplacementAppointmentId)
+				: undefined
+			return [
+				{
+					proposal,
+					sourceAppointment,
+					replacementAppointment: replacement
+						? {
+							id: replacement.id,
+							enpUserId: replacement.enpUserId,
+							enpName: names.get(replacement.enpUserId) ?? "ENP",
+							clientUserId: replacement.clientUserId,
+							title: replacement.title,
+							status: replacement.status,
+							scheduledAt: requiredIso(replacement.scheduledAt),
+							durationMinutes: replacement.durationMinutes,
+							sessionMode: replacement.sessionMode,
+							notarizationType: replacement.notarizationType,
+							files: filesByAppointment.get(replacement.id) ?? [],
+							createdAt: requiredIso(replacement.createdAt),
+						}
+						: null,
+				},
+			] satisfies SecretaryReassignment[]
+		})
+
+		return {
+			items: items.slice(input.offset, input.offset + input.limit),
+			total: items.length,
 			limit: input.limit,
 			offset: input.offset,
 		}
@@ -933,6 +1080,28 @@ export class SecretaryService {
 			})
 		}
 		return map
+	}
+
+	private shapeReassignmentProposal(
+		row: typeof appointmentReassignmentProposals.$inferSelect,
+		names: Map<string, string>
+	): AppointmentReassignmentProposal {
+		return {
+			id: row.id,
+			appointmentId: row.appointmentId,
+			originalEnpUserId: row.originalEnpUserId,
+			originalEnpName: names.get(row.originalEnpUserId) ?? "Original ENP",
+			proposedEnpUserId: row.proposedEnpUserId,
+			proposedEnpName: names.get(row.proposedEnpUserId) ?? "Replacement ENP",
+			status: row.status,
+			secretaryNote: row.secretaryNote ?? null,
+			clientDecisionReason: row.clientDecisionReason ?? null,
+			acceptedReplacementAppointmentId: row.acceptedReplacementAppointmentId ?? null,
+			decidedAt: toIso(row.decidedAt),
+			expiresAt: toIso(row.expiresAt),
+			createdAt: requiredIso(row.createdAt),
+			updatedAt: requiredIso(row.updatedAt),
+		}
 	}
 
 	private async replacementAppointmentStatusMap(

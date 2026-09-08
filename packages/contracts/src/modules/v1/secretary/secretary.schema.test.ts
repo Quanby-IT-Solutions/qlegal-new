@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { SecretaryCancelledAppointmentSchema, SecretaryOverviewSchema } from "./secretary.schema.js"
+import {
+	SecretaryCancelledAppointmentSchema,
+	SecretaryOverviewSchema,
+	SecretaryPaginatedReassignmentsSchema,
+} from "./secretary.schema.js"
 
 describe("SecretaryOverviewSchema", () => {
 	it("accepts a date-centered operational overview", () => {
@@ -113,5 +117,83 @@ describe("SecretaryCancelledAppointmentSchema", () => {
 
 		expect(result.replacementAppointmentStatus).toBe("quote_sent")
 		expect(result.activeReassignmentProposal?.status).toBe("accepted")
+	})
+})
+
+describe("SecretaryPaginatedReassignmentsSchema", () => {
+	it("accepts pending and accepted reassignment history rows", () => {
+		const source = {
+			id: "appt-source",
+			enpUserId: "enp-old",
+			enpName: "Original ENP",
+			clientUserId: "client-1",
+			title: "Affidavit",
+			status: "cancelled" as const,
+			scheduledAt: "2026-09-08T09:00:00.000Z",
+			durationMinutes: 60,
+			sessionMode: "remote" as const,
+			notarizationType: "jurat",
+			files: [],
+			createdAt: "2026-09-08T08:00:00.000Z",
+			cancelledBy: "enp" as const,
+			cancelReasonCode: "enp_unavailable",
+			declineReason: "Unavailable",
+			quoteTotalPhp: 1500,
+			bookingPaymentMethod: "online" as const,
+			releasedPaymentCreditPhp: null,
+			activeReassignmentProposal: null,
+			replacementAppointmentStatus: null,
+		}
+		const proposal = {
+			id: "proposal-1",
+			appointmentId: "appt-source",
+			originalEnpUserId: "enp-old",
+			originalEnpName: "Original ENP",
+			proposedEnpUserId: "enp-new",
+			proposedEnpName: "Replacement ENP",
+			status: "pending" as const,
+			secretaryNote: null,
+			clientDecisionReason: null,
+			acceptedReplacementAppointmentId: null,
+			decidedAt: null,
+			expiresAt: null,
+			createdAt: "2026-09-08T08:30:00.000Z",
+			updatedAt: "2026-09-08T08:30:00.000Z",
+		}
+		const replacement = {
+			id: "appt-replacement",
+			enpUserId: "enp-new",
+			enpName: "Replacement ENP",
+			clientUserId: "client-1",
+			title: "Affidavit",
+			status: "confirmed" as const,
+			scheduledAt: source.scheduledAt,
+			durationMinutes: source.durationMinutes,
+			sessionMode: source.sessionMode,
+			notarizationType: source.notarizationType,
+			files: [],
+			createdAt: "2026-09-08T08:35:00.000Z",
+		}
+
+		const result = SecretaryPaginatedReassignmentsSchema.parse({
+			items: [
+				{ proposal, sourceAppointment: source, replacementAppointment: null },
+				{
+					proposal: {
+						...proposal,
+						status: "accepted",
+						acceptedReplacementAppointmentId: replacement.id,
+					},
+					sourceAppointment: source,
+					replacementAppointment: replacement,
+				},
+			],
+			total: 2,
+			limit: 20,
+			offset: 0,
+		})
+
+		expect(result.items[0]?.replacementAppointment).toBeNull()
+		expect(result.items[1]?.replacementAppointment?.status).toBe("confirmed")
 	})
 })

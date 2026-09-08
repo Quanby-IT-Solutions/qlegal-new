@@ -212,6 +212,16 @@ export const SecretaryPaginatedCancelledAppointmentsSchema =
 		items: z.array(SecretaryCancelledAppointmentSchema),
 	})
 
+export const SecretaryReassignmentSchema = z.object({
+	proposal: AppointmentReassignmentProposalSchema,
+	sourceAppointment: SecretaryCancelledAppointmentSchema,
+	replacementAppointment: SecretaryAppointmentSchema.nullable(),
+})
+
+export const SecretaryPaginatedReassignmentsSchema = SecretaryPaginatedAppointmentsSchema.extend({
+	items: z.array(SecretaryReassignmentSchema),
+})
+
 export const SecretaryPaginatedDocumentReviewsSchema = SecretaryPaginatedAppointmentsSchema.extend({
 	items: z.array(SecretaryDocumentReviewSchema),
 })
@@ -240,6 +250,7 @@ export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSc
 export type SecretaryRequestFile = z.infer<typeof SecretaryRequestFileSchema>
 export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
 export type SecretaryCancelledAppointment = z.infer<typeof SecretaryCancelledAppointmentSchema>
+export type SecretaryReassignment = z.infer<typeof SecretaryReassignmentSchema>
 export type SecretaryReassignmentCandidate = z.infer<typeof SecretaryReassignmentCandidateSchema>
 export type CreateSecretaryReassignmentProposalInput = z.infer<
 	typeof CreateSecretaryReassignmentProposalInputSchema
