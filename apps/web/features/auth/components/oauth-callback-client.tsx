@@ -15,7 +15,6 @@ interface OAuthCallbackMfaClient {
 		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
 	}
 	authProfile: {
-		acceptTerms: () => Promise<{ acceptedAt: string }>
 		ensureClientProfile: () => Promise<unknown>
 		update: (input: { phone: string }) => Promise<unknown>
 	}
@@ -38,17 +37,6 @@ export function OAuthCallbackClient() {
 			clearPendingOAuthRole()
 
 			const profileClient = orpcClient as unknown as OAuthCallbackMfaClient
-
-			// If the user explicitly consented to terms before the OAuth redirect,
-			// persist acceptance to the DB now so the dashboard modal is skipped.
-			try {
-				if (sessionStorage.getItem("ql-terms-consented") === "1") {
-					sessionStorage.removeItem("ql-terms-consented")
-					await profileClient.authProfile.acceptTerms()
-				}
-			} catch (error) {
-				console.error("[OAuth] acceptTerms after consent flag failed", error)
-			}
 
 			// Persist PH contact number captured on Google sign-up consent.
 			try {

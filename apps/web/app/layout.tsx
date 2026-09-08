@@ -69,7 +69,10 @@ export default function RootLayout({
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning
 			>
-				<GoogleAnalytics measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID} />
+				<GoogleAnalytics
+					adsConversionId={env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID}
+					measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID}
+				/>
 				<RootClientProviders>{children}</RootClientProviders>
 			</body>
 		</html>

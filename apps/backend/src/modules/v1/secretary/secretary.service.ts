@@ -56,6 +56,13 @@ const EMPTY_METRICS: SecretaryOverviewMetrics = {
 	pendingScSyncs: 0,
 }
 
+const OVERVIEW_DATE_LABELS = {
+	appointments: "Scheduled on selected date",
+	documentReviews: "Created on selected date",
+	enbAccessRequests: "Requested on selected date",
+	registryActs: "Executed on selected date",
+}
+
 function statusCondition(
 	column:
 		| typeof appointments.status
@@ -144,7 +151,25 @@ export class SecretaryService {
 	): Promise<SecretaryOverview> {
 		const assignedEnps = await this.listAssignedEnps(secretaryUserId, input.enpUserId)
 		const enpIds = assignedEnps.map(enp => enp.id)
-		if (enpIds.length === 0) return { assignedEnps: [], metrics: { ...EMPTY_METRICS } }
+		if (enpIds.length === 0) {
+			return {
+				selectedDate: this.selectedDateFromInput(input),
+				dateLabels: OVERVIEW_DATE_LABELS,
+				assignedEnps: [],
+				metrics: { ...EMPTY_METRICS },
+				currentAppointments: [],
+				upcomingAppointments: [],
+				actionQueue: {
+					needsQuote: 0,
+					quoteSent: 0,
+					needsReassignment: 0,
+					awaitingClientReassignment: 0,
+					pendingEnbAccess: 0,
+					pendingScSyncs: 0,
+				},
+				enpWorkload: [],
+			}
+		}
 
 		const [appointmentsTotal, reviewsTotal, quicksignTotal, enbTotal, registryTotal, pendingSc] =
 			await Promise.all([
@@ -155,8 +180,33 @@ export class SecretaryService {
 				this.countRegistryActs(enpIds, input),
 				this.countRegistryActs(enpIds, { ...input, status: "sync_failed" }),
 			])
+		const listInput = this.overviewListInput(input)
+		const [
+			overviewAppointments,
+			needsQuote,
+			quoteSent,
+			pendingEnbAccess,
+			cancelledStats,
+			documentReviewsByEnp,
+			appointmentsByEnp,
+			inSessionByEnp,
+		] = await Promise.all([
+			this.listOverviewAppointments(enpIds, assignedEnps, listInput),
+			this.countDocumentReviews(enpIds, { ...input, status: "pending" }),
+			this.countDocumentReviews(enpIds, { ...input, status: "quote_sent" }),
+			this.countEnbAccessRequests(enpIds, { ...input, status: "pending" }),
+			this.overviewCancelledStats(enpIds, input),
+			this.documentReviewCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, input),
+			this.appointmentCountsByEnp(assignedEnps, { ...input, status: "in_session" }),
+		])
+
+		const { currentAppointments, upcomingAppointments } =
+			this.splitOverviewAppointments(overviewAppointments)
 
 		return {
+			selectedDate: this.selectedDateFromInput(input),
+			dateLabels: OVERVIEW_DATE_LABELS,
 			assignedEnps,
 			metrics: {
 				appointments: appointmentsTotal,
@@ -166,7 +216,94 @@ export class SecretaryService {
 				registryActs: registryTotal,
 				pendingScSyncs: pendingSc,
 			},
+			currentAppointments,
+			upcomingAppointments,
+			actionQueue: {
+				needsQuote,
+				quoteSent,
+				needsReassignment: cancelledStats.needsReassignment,
+				awaitingClientReassignment: cancelledStats.awaitingClientReassignment,
+				pendingEnbAccess,
+				pendingScSyncs: pendingSc,
+			},
+			enpWorkload: assignedEnps.map(enp => ({
+				enpUserId: enp.id,
+				enpName: enp.name,
+				appointments: appointmentsByEnp.get(enp.id) ?? 0,
+				inSession: inSessionByEnp.get(enp.id) ?? 0,
+				documentReviews: documentReviewsByEnp.get(enp.id) ?? 0,
+				needsReassignment: cancelledStats.totalByEnp.get(enp.id) ?? 0,
+			})),
 		}
+	}
+
+	private selectedDateFromInput(input: SecretaryScopedFilterInput): string {
+		return input.from ?? input.to ?? new Date().toISOString().slice(0, 10)
+	}
+
+	private overviewListInput(input: SecretaryScopedFilterInput): SecretaryScopedListInput {
+		return {
+			...input,
+			limit: 100,
+			offset: 0,
+		}
+	}
+
+	private splitOverviewAppointments(rows: SecretaryAppointment[]): {
+		currentAppointments: SecretaryAppointment[]
+		upcomingAppointments: SecretaryAppointment[]
+	} {
+		const currentAppointments = rows
+			.filter(row => row.status === "in_session")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+		const upcomingAppointments = rows
+			.filter(row => row.status === "confirmed")
+			.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+			.slice(0, 12)
+		return { currentAppointments, upcomingAppointments }
+	}
+
+	private async listOverviewAppointments(
+		enpIds: string[],
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedListInput
+	): Promise<SecretaryAppointment[]> {
+		const names = new Map(assignedEnps.map(enp => [enp.id, enp.name]))
+		const selection = {
+			id: appointments.id,
+			enpUserId: appointments.enpUserId,
+			clientUserId: appointments.clientUserId,
+			title: appointments.title,
+			status: appointments.status,
+			scheduledAt: appointments.scheduledAt,
+			durationMinutes: appointments.durationMinutes,
+			sessionMode: appointments.sessionMode,
+			notarizationType: appointments.notarizationType,
+			createdAt: appointments.createdAt,
+		}
+		const [currentRows, upcomingRows] = await Promise.all([
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "in_session" }))
+				.orderBy(appointments.scheduledAt),
+			this.database
+				.select(selection)
+				.from(appointments)
+				.where(this.appointmentWhere(enpIds, { ...input, status: "confirmed" }))
+				.orderBy(appointments.scheduledAt)
+				.limit(12),
+		])
+		const rows = [...currentRows, ...upcomingRows]
+		const filesByAppointment = await this.appointmentFilesById(rows.map(row => row.id))
+
+		return rows.map(row => ({
+			...row,
+			enpName: names.get(row.enpUserId) ?? "ENP",
+			scheduledAt: requiredIso(row.scheduledAt),
+			createdAt: requiredIso(row.createdAt),
+			files: filesByAppointment.get(row.id) ?? [],
+		}))
 	}
 
 	async listAppointments(
@@ -990,6 +1127,18 @@ export class SecretaryService {
 		return Number(row?.total ?? 0)
 	}
 
+	private async appointmentCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countAppointments([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
 	private async countCancelledAppointments(
 		enpIds: string[],
 		input: SecretaryScopedFilterInput
@@ -1003,13 +1152,58 @@ export class SecretaryService {
 
 	private async countDocumentReviews(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })
 			.from(documentReviewRequests)
 			.where(this.documentReviewWhere(enpIds, input))
 		return Number(row?.total ?? 0)
+	}
+
+	private async documentReviewCountsByEnp(
+		assignedEnps: SecretaryAssignedEnp[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): Promise<Map<string, number>> {
+		const entries = await Promise.all(
+			assignedEnps.map(
+				async enp => [enp.id, await this.countDocumentReviews([enp.id], input)] as const
+			)
+		)
+		return new Map(entries)
+	}
+
+	private async overviewCancelledStats(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput
+	): Promise<{
+		needsReassignment: number
+		awaitingClientReassignment: number
+		totalByEnp: Map<string, number>
+	}> {
+		const rows = await this.database
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(this.cancelledAppointmentWhere(enpIds, input))
+		const proposalMap = await this.activeProposalMap(rows.map(row => row.id))
+		const totalByEnp = new Map<string, number>()
+		let needsReassignment = 0
+		let awaitingClientReassignment = 0
+
+		for (const row of rows) {
+			totalByEnp.set(row.enpUserId, (totalByEnp.get(row.enpUserId) ?? 0) + 1)
+			const proposal = proposalMap.get(row.id)
+			if (proposal?.status === "pending") {
+				awaitingClientReassignment += 1
+			} else {
+				needsReassignment += 1
+			}
+		}
+
+		return { needsReassignment, awaitingClientReassignment, totalByEnp }
 	}
 
 	private async countQuicksignProjects(
@@ -1025,7 +1219,7 @@ export class SecretaryService {
 
 	private async countEnbAccessRequests(
 		enpIds: string[],
-		input: SecretaryScopedFilterInput
+		input: SecretaryScopedFilterInput & { status?: string }
 	): Promise<number> {
 		const [row] = await this.database
 			.select({ total: count() })

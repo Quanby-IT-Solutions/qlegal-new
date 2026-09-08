@@ -15,6 +15,22 @@ export function buildLandingJsonLd(baseUrl: string) {
 		"url": `${base}/`,
 		"logo": `${base}/LOGO.png`,
 		"email": "inquiries@quanbyit.com",
+		"contactPoint": [
+			{
+				"@type": "ContactPoint",
+				"contactType": "sales",
+				"email": "inquiries@quanbyit.com",
+				"areaServed": "PH",
+				"availableLanguage": ["en", "fil"],
+			},
+		],
+		"knowsAbout": [
+			"Electronic notarization",
+			"Electronic Notarial Facility",
+			"Electronic Notary Public",
+			"Identity verification",
+			"Digital legal document workflows",
+		],
 		"sameAs": [
 			"https://www.facebook.com/profile.php?id=61575593270836",
 			"https://www.facebook.com/quanbysolutionsinc",
@@ -51,6 +67,39 @@ export function buildLandingJsonLd(baseUrl: string) {
 					{ "@type": "Audience", "audienceType": "Businesses" },
 					{ "@type": "Audience", "audienceType": "Electronic Notaries Public" },
 				],
+				"hasOfferCatalog": {
+					"@type": "OfferCatalog",
+					"name": "QLegal electronic notarization workflows",
+					"itemListElement": [
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Online notarization for individuals",
+								"serviceType": "Online notarization",
+								"url": `${base}/online-notarization-philippines`,
+							},
+						},
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Business electronic notarization",
+								"serviceType": "Enterprise electronic notarization",
+								"url": `${base}/business-electronic-notarization`,
+							},
+						},
+						{
+							"@type": "Offer",
+							"itemOffered": {
+								"@type": "Service",
+								"name": "Electronic Notary Public platform",
+								"serviceType": "ENP commissioning and platform workflow",
+								"url": `${base}/enp-commission-application`,
+							},
+						},
+					],
+				},
 			},
 		],
 	}
