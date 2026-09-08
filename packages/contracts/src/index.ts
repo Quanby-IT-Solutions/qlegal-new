@@ -220,6 +220,7 @@ export type {
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
+	SecretaryReassignment,
 	CreateSecretaryReassignmentProposalInput,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,

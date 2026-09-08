@@ -20,6 +20,13 @@ describe("secretary requests view", () => {
 		expect(SECRETARY_REQUEST_VIEWS.find(view => view.id === "quicksign")?.label).toBe("IEN session")
 	})
 
+	it("parses and serializes the reassigned view", () => {
+		expect(secretaryRequestsViewFromSearch(params("view=reassigned"))).toBe("reassigned")
+		expect(
+			secretaryRequestsSearchParams({ view: "reassigned", appointmentsWhen: "upcoming" }).toString()
+		).toBe("view=reassigned")
+	})
+
 	it("defaults to needs quote and keeps quote sent out of appointments", () => {
 		expect(secretaryRequestsViewFromSearch(params(""))).toBe("needs_quote")
 		expect(secretaryAppointmentsWhenFromParam(null)).toBe("upcoming")

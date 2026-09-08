@@ -73,6 +73,7 @@ import {
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
+	secretarySubOrgMemberships,
 	sessionRooms,
 	subOrgs,
 	users,
@@ -463,6 +464,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		this.log.log(
 			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
@@ -814,7 +816,7 @@ export class AppointmentsService {
 				.select()
 				.from(appointments)
 				.where(listWhere)
-				.orderBy(desc(appointments.createdAt))
+				.orderBy(appointments.scheduledAt, desc(appointments.createdAt))
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
@@ -2668,6 +2670,10 @@ export class AppointmentsService {
 			appointmentId: inserted.id,
 			clientId: ctx.userId,
 		})
+		this.notifySecretaryUsersForEnp(input.enpId, "appointments:pending", {
+			appointmentId: inserted.id,
+			clientId: ctx.userId,
+		})
 
 		return shaped
 	}
@@ -2775,6 +2781,10 @@ export class AppointmentsService {
 			appointmentId,
 			status: "quote_sent",
 		})
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
 		return shaped
 	}
 
@@ -2871,6 +2881,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		const [clientUser] = await db
 			.select({ email: users.email })
@@ -3047,8 +3058,28 @@ export class AppointmentsService {
 					.from(appointments)
 					.where(eq(appointments.id, proposal.acceptedReplacementAppointmentId))
 					.limit(1)
-				if (replacement)
-					return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+				if (replacement) {
+					const [reviewRequest] = await tx
+						.select({ id: documentReviewRequests.id })
+						.from(documentReviewRequests)
+						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
+						.limit(1)
+					if (reviewRequest) {
+						await tx
+							.update(documentReviewRequests)
+							.set({
+								approvedAppointmentId: replacement.id,
+								enpUserId: replacement.enpUserId,
+								updatedAt: new Date(),
+							})
+							.where(eq(documentReviewRequests.id, reviewRequest.id))
+					}
+					return {
+						appointment: replacement,
+						requestedByUserId: proposal.requestedByUserId,
+						reviewRequestId: reviewRequest?.id ?? null,
+					}
+				}
 			}
 
 			if (proposal.status !== "pending") {
@@ -3132,6 +3163,22 @@ export class AppointmentsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", {
 					message: "Could not create replacement appointment",
 				})
+			}
+
+			const [reviewRequest] = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, source.id))
+				.limit(1)
+			if (reviewRequest) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						approvedAppointmentId: replacement.id,
+						enpUserId: replacement.enpUserId,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, reviewRequest.id))
 			}
 
 			if (succeeded) {
@@ -3275,7 +3322,11 @@ export class AppointmentsService {
 				})
 				.where(eq(appointmentReassignmentProposals.id, proposal.id))
 
-			return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+			return {
+				appointment: replacement,
+				requestedByUserId: proposal.requestedByUserId,
+				reviewRequestId: reviewRequest?.id ?? null,
+			}
 		})
 
 		const payload = { appointmentId: result.appointment.id, status: result.appointment.status }
@@ -3283,8 +3334,23 @@ export class AppointmentsService {
 		if (result.appointment.enpUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.appointment.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(result.appointment.enpUserId, "appointments:updated", payload)
 		if (result.requestedByUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.requestedByUserId, "appointments:updated", payload)
+		}
+		if (result.reviewRequestId) {
+			const reviewPayload = {
+				reviewRequestId: result.reviewRequestId,
+				status: "approved" as const,
+			}
+			this.events.emitToUser(
+				result.appointment.clientUserId,
+				"document-review:updated",
+				reviewPayload
+			)
+			if (result.requestedByUserId !== result.appointment.clientUserId) {
+				this.events.emitToUser(result.requestedByUserId, "document-review:updated", reviewPayload)
+			}
 		}
 		return (await this.shapeMany([result.appointment]))[0]!
 	}
@@ -3353,6 +3419,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		if (proposal.requestedByUserId !== row.clientUserId) {
 			this.events.emitToUser(proposal.requestedByUserId, "appointments:updated", payload)
 		}
@@ -3458,6 +3525,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		return shaped
 	}
 
@@ -3932,6 +4000,7 @@ export class AppointmentsService {
 		if (enpUserId !== clientUserId) {
 			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:payment-updated", payloadEvent)
 	}
 
 	private emitMeetingPaymentRefresh(
@@ -3944,6 +4013,24 @@ export class AppointmentsService {
 		if (enpUserId !== clientUserId) {
 			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:payment-updated", payloadEvent)
+	}
+
+	private notifySecretaryUsersForEnp(enpUserId: string, event: string, payload: unknown): void {
+		void db
+			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
+			.from(secretarySubOrgMemberships)
+			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.then(rows => {
+				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
+					this.events.emitToUser(secretaryUserId, event, payload)
+				}
+			})
+			.catch(error => {
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
+			})
 	}
 
 	/**
@@ -3961,6 +4048,7 @@ export class AppointmentsService {
 			if (enpId !== clientId) {
 				this.events.emitToUser(enpId, "appointments:updated", payload)
 			}
+			this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
 		})
 		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
 			this.events.emitToUser(clientId, "document-review:updated", payload)
@@ -5770,6 +5858,7 @@ export class AppointmentsService {
 			if (row.enpUserId !== row.clientUserId) {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 			}
+			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		}
 
 		if (status === "confirmed" || status === "declined") {

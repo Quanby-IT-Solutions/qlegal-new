@@ -361,6 +361,65 @@ describe("SecretaryService", () => {
 		expect(overview.upcomingAppointments).toHaveLength(12)
 		expect(overview.upcomingAppointments[0]?.id).toBe("appt-earliest")
 	})
+
+	it("lists accepted reassignment history with its replacement appointment", async () => {
+		const service = createService(
+			createMemoryDb({
+				appointments: [
+					{
+						id: "appt-source-accepted",
+						enpUserId: "enp-1",
+						clientUserId: "client-accepted",
+						title: "Accepted reassignment",
+						status: "cancelled",
+						scheduledAt: new Date("2026-08-20T03:00:00.000Z"),
+						durationMinutes: 60,
+						sessionMode: "remote",
+						notarizationType: "jurat",
+						cancelledBy: "enp",
+						declineReason: "Unavailable",
+						createdAt: new Date("2026-08-18T01:00:00.000Z"),
+					},
+					{
+						id: "appt-replacement",
+						enpUserId: "enp-2",
+						clientUserId: "client-accepted",
+						title: "Accepted reassignment",
+						status: "confirmed",
+						scheduledAt: new Date("2026-08-20T03:00:00.000Z"),
+						durationMinutes: 60,
+						sessionMode: "remote",
+						notarizationType: "jurat",
+						createdAt: new Date("2026-08-18T02:00:00.000Z"),
+					},
+				],
+				appointmentReassignmentProposals: [
+					{
+						id: "proposal-accepted",
+						appointmentId: "appt-source-accepted",
+						originalEnpUserId: "enp-1",
+						proposedEnpUserId: "enp-2",
+						status: "accepted",
+						secretaryNote: "Replacement confirmed",
+						clientDecisionReason: null,
+						acceptedReplacementAppointmentId: "appt-replacement",
+						decidedAt: new Date("2026-08-18T03:00:00.000Z"),
+						createdAt: new Date("2026-08-18T02:30:00.000Z"),
+						updatedAt: new Date("2026-08-18T03:00:00.000Z"),
+					},
+				],
+			})
+		)
+
+		const history = await service.listAppointmentReassignments("sec-1", { limit: 20, offset: 0 })
+
+		expect(history.items).toHaveLength(1)
+		expect(history.items[0]?.proposal.status).toBe("accepted")
+		expect(history.items[0]?.replacementAppointment).toMatchObject({
+			id: "appt-replacement",
+			status: "confirmed",
+		})
+	})
 })
 
 function createService(database: never) {
@@ -735,7 +794,7 @@ function extractFilter(condition: unknown): QueryFilter {
 }
 
 function isFixtureStatus(value: string): boolean {
-	return ["confirmed", "in_session", "cancelled", "pending", "quote_sent", "sync_failed"].includes(
+	return ["confirmed", "in_session", "cancelled", "pending", "accepted", "quote_sent", "sync_failed"].includes(
 		value
 	)
 }

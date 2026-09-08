@@ -35,8 +35,10 @@ import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-reque
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -51,10 +53,6 @@ const STATUS_VARIANT: Record<
 	cancelled: "outline",
 }
 
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
-
 function formatAppointmentDate(iso: string): string {
 	return format(parseISO(iso), "MMM d, yyyy · h:mm a")
 }
@@ -65,93 +63,6 @@ function DetailItem({ label, value }: { label: string; value: React.ReactNode })
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
 			<div className="text-sm font-medium">{value}</div>
 		</div>
-	)
-}
-
-function AppointmentStatusSummary({ appointment }: { appointment: Appointment }) {
-	const quoteTotal =
-		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
-			? formatPhp(appointment.quoteTotalPhp)
-			: null
-
-	if (appointment.status === "quote_sent") {
-		return (
-			<>
-				<CardTitle>Quote ready</CardTitle>
-				<CardDescription>
-					{quoteTotal ? `${quoteTotal} is ready for review.` : "Review the notary quote."}
-				</CardDescription>
-				{appointment.quoteNotes ? (
-					<p className="text-muted-foreground text-sm leading-relaxed whitespace-pre-wrap">
-						{appointment.quoteNotes}
-					</p>
-				) : null}
-			</>
-		)
-	}
-
-	if (appointment.status === "confirmed") {
-		return (
-			<>
-				<CardTitle>Appointment confirmed</CardTitle>
-				<CardDescription>
-					{appointment.confirmedAt
-						? `Confirmed ${formatAppointmentDate(appointment.confirmedAt)}.`
-						: "Your appointment is confirmed."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "in_session") {
-		return (
-			<>
-				<CardTitle>Session in progress</CardTitle>
-				<CardDescription>Return to the lobby when the meeting is active.</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "ended") {
-		return (
-			<>
-				<CardTitle>Appointment complete</CardTitle>
-				<CardDescription>
-					Receipts and completed payment details are available here.
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "cancelled") {
-		return (
-			<>
-				<CardTitle>Appointment cancelled</CardTitle>
-				<CardDescription>
-					{appointment.declineReason ?? "This appointment is no longer active."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	if (appointment.status === "declined") {
-		return (
-			<>
-				<CardTitle>Request declined</CardTitle>
-				<CardDescription>
-					{appointment.declineReason ?? "The notary declined this appointment request."}
-				</CardDescription>
-			</>
-		)
-	}
-
-	return (
-		<>
-			<CardTitle>Waiting for notary review</CardTitle>
-			<CardDescription>
-				Your notary will review the appointment and send the next step.
-			</CardDescription>
-		</>
 	)
 }
 
@@ -194,6 +105,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	}
 
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const showStartAction =
@@ -203,8 +115,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
-	const showAppointmentListLink =
-		appointment.status !== "confirmed" && appointment.status !== "in_session"
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
@@ -220,14 +130,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
-					{showAppointmentListLink ? (
-						<Link
-							href={"/appointments" as Route}
-							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
-						>
-							Back to appointment list
-						</Link>
-					) : null}
+					<Link
+						href={"/appointments" as Route}
+						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")}
+					>
+						Back to appointments
+					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold">{appointment.title}</h1>
@@ -254,6 +162,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Review quote
 						</Button>
 					) : null}
+					{isClientForAppointment ? (
+						<ClientCancelAppointmentButton appointment={appointment} />
+					) : null}
+					{isEnpForAppointment ? (
+						<EnpCancelAppointmentButton
+							appointment={appointment}
+							onCancelled={() => void appointmentQ.refetch()}
+						/>
+					) : null}
 					{showStartAction ? (
 						<Link
 							href={`/appointments/${appointment.id}/lobby` as Route}
@@ -278,7 +195,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Verify identity on Profile to join
 						</span>
 					) : null}
-					<ClientCancelAppointmentButton appointment={appointment} />
 				</div>
 			</div>
 
@@ -313,13 +229,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}
-						{appointment.status === "cancelled" && appointment.activeReassignmentProposal ? (
+						{isClientForAppointment &&
+						appointment.status === "cancelled" &&
+						appointment.activeReassignmentProposal ? (
 							<AppointmentEnpChangeRequestPanel appointment={appointment} />
 						) : null}
 						{appointment.status === "cancelled" && appointment.refundRequestStatus ? (
 							<AppointmentRefundStatusNotice status={appointment.refundRequestStatus} />
 						) : appointment.status === "cancelled" ? (
-							<AppointmentEnpCancelledPaymentNotice appointment={appointment} />
+							<AppointmentEnpCancelledPaymentNotice
+								appointment={appointment}
+								viewer={isEnpForAppointment ? "enp" : "client"}
+							/>
 						) : null}
 						{appointment.status === "ended" ? (
 							<AppointmentPaymentReceiptDisclosure

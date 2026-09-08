@@ -65,6 +65,17 @@ export function useSecretaryCancelledAppointmentsQuery(
 	})
 }
 
+export function useSecretaryAppointmentReassignmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.secretary.appointmentReassignments.queryOptions({ input }),
+		staleTime: 15 * 1000,
+		enabled: options?.enabled ?? true,
+	})
+}
+
 export function useSecretaryReassignmentCandidatesQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean }

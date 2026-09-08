@@ -7,6 +7,7 @@ import {
 	SecretaryOverviewSchema,
 	SecretaryPaginatedAppointmentsSchema,
 	SecretaryPaginatedCancelledAppointmentsSchema,
+	SecretaryPaginatedReassignmentsSchema,
 	SecretaryPaginatedDocumentReviewsSchema,
 	SecretaryPaginatedEnbAccessRequestsSchema,
 	SecretaryPaginatedQuicksignProjectsSchema,
@@ -56,6 +57,16 @@ export const secretaryContract = {
 		})
 		.input(SecretaryScopedListInputSchema)
 		.output(SecretaryPaginatedCancelledAppointmentsSchema),
+
+	appointmentReassignments: oc
+		.route({
+			method: "GET",
+			path: "/secretary/appointment-reassignments",
+			summary: "List pending and accepted ENP reassignment proposals",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryScopedListInputSchema)
+		.output(SecretaryPaginatedReassignmentsSchema),
 
 	reassignmentCandidates: oc
 		.route({

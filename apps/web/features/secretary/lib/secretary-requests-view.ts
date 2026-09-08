@@ -2,6 +2,7 @@ export type SecretaryRequestsView =
 	| "needs_quote"
 	| "quote_sent"
 	| "cancelled"
+	| "reassigned"
 	| "closed"
 	| "appointments"
 	| "quicksign"
@@ -15,6 +16,7 @@ export const SECRETARY_REQUEST_VIEWS: Array<{
 	{ id: "needs_quote", label: "Needs quote" },
 	{ id: "quote_sent", label: "Quote sent" },
 	{ id: "cancelled", label: "Cancelled" },
+	{ id: "reassigned", label: "Reassigned" },
 	{ id: "closed", label: "Closed" },
 	{ id: "appointments", label: "Appointments" },
 	{ id: "quicksign", label: "IEN session" },

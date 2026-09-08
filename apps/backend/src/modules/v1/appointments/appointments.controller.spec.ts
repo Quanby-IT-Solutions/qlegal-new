@@ -35,4 +35,17 @@ describe("AppointmentsController source contract", () => {
 
 		expect(method).toContain("await this.assertMeetingDocumentFeesEditable(row)")
 	})
+
+	it("repoints an approved upload to the replacement appointment after reassignment", () => {
+		const start = serviceSource.indexOf("async acceptEnpReassignment(")
+		const end = serviceSource.indexOf("async denyEnpReassignment(", start)
+		const method = serviceSource.slice(start, end)
+
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		expect(method).toContain("documentReviewRequests.approvedAppointmentId")
+		expect(method).toContain("approvedAppointmentId: replacement.id")
+		expect(method).toContain("enpUserId: replacement.enpUserId")
+		expect(method).toContain('"document-review:updated"')
+	})
 })

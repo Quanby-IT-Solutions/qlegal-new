@@ -8,9 +8,9 @@ import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { DocumentReviewRequest, UserProfile } from "@repo/contracts"
+import type { Appointment, DocumentReviewRequest, UserProfile } from "@repo/contracts"
 
-import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
+import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -24,7 +24,11 @@ import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
+import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
@@ -44,6 +48,7 @@ import {
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
@@ -104,12 +109,12 @@ function reviewNextAction({
 	request,
 	isEnp,
 	isAssignedEnp,
-	meetingStarted,
+	approvedMeeting,
 }: {
 	request: DocumentReviewRequest
 	isEnp: boolean
 	isAssignedEnp: boolean
-	meetingStarted: boolean
+	approvedMeeting: Pick<Appointment, "status"> | undefined
 }): string {
 	if (request.status === "open") {
 		return isEnp ? "Claim this upload and prepare a quote." : "Wait for an ENP to claim the upload."
@@ -123,10 +128,14 @@ function reviewNextAction({
 		return isEnp ? "Wait for the principal to pay." : "Review and pay the quote."
 	}
 	if (request.status === "approved" && request.approvedPath === "meeting") {
-		if (meetingStarted) return "Join the live notarial session."
-		return isEnp && isAssignedEnp
-			? "Start the live notarial session."
-			: "Wait for the ENP to start the live notarial session."
+		if (approvedMeeting) {
+			return getAppointmentNextAction({
+				appointment: approvedMeeting,
+				viewer: isEnp ? "enp" : "client",
+				isAssignedEnp,
+			})
+		}
+		return "Wait for the appointment to become available."
 	}
 	if (request.status === "approved" && request.approvedPath === "quicksign") {
 		return isEnp ? "Open the IEN session." : "Wait for the ENP to complete notarization."
@@ -311,7 +320,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	])
 
 	if (requestQ.isPending) {
-		return <LoadingState message="Loading upload..." />
+		return <DocumentReviewDetailSkeleton />
 	}
 
 	if (requestQ.isError) {
@@ -334,13 +343,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
+	const isClientForApprovedMeeting = Boolean(
+		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
+	)
 	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
-	const showStartMeeting = Boolean(approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted)
+	const showStartMeeting = Boolean(
+		approvedMeetingHref &&
+		isAssignedEnp &&
+		approvedMeeting?.status === "confirmed" &&
+		!approvedMeetingStarted
+	)
 	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
 	const showWaitingForEnp = Boolean(
-		approvedMeetingHref && !isAssignedEnp && !approvedMeetingStarted
+		approvedMeetingHref &&
+		approvedMeeting?.status === "confirmed" &&
+		!isAssignedEnp &&
+		!approvedMeetingStarted
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
@@ -349,7 +369,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request,
 		isEnp,
 		isAssignedEnp,
-		meetingStarted: approvedMeetingStarted,
+		approvedMeeting,
 	})
 	const canOpenIen =
 		isEnp &&
@@ -452,6 +472,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Send quote
 						</Button>
 					) : null}
+					{!isEnp && approvedMeeting ? (
+						<ClientCancelAppointmentButton appointment={approvedMeeting} />
+					) : null}
+					{isAssignedEnp && approvedMeeting ? (
+						<EnpCancelAppointmentButton
+							appointment={approvedMeeting}
+							onCancelled={() => {
+								void approvedMeetingQ.refetch()
+								void requestQ.refetch()
+							}}
+							/>
+					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Start meeting
@@ -461,9 +493,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Join meeting
 						</Link>
-					) : null}
-					{!isEnp && approvedMeeting ? (
-						<ClientCancelAppointmentButton appointment={approvedMeeting} />
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
@@ -548,7 +577,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											{index < progressSteps.length - 1 ? (
 												<span
 													className={cn(
-														"bg-border absolute top-8 bottom-0 w-px",
+															"bg-border absolute top-8 bottom-0 w-px",
 														step.state === "complete" && "bg-primary/50"
 													)}
 													aria-hidden="true"
@@ -592,10 +621,21 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				<div className="space-y-4">
 					<Card>
 						<CardHeader>
-							<CardTitle>Status</CardTitle>
-							<CardDescription>{statusDescription(request, isEnp)}</CardDescription>
+							{approvedMeeting ? (
+								<AppointmentStatusSummary appointment={approvedMeeting} />
+							) : (
+								<>
+									<CardTitle>Status</CardTitle>
+									<CardDescription>{statusDescription(request, isEnp)}</CardDescription>
+								</>
+							)}
 						</CardHeader>
 						<CardContent className="space-y-4">
+							{isClientForApprovedMeeting &&
+							approvedMeeting?.status === "cancelled" &&
+							approvedMeeting.activeReassignmentProposal ? (
+								<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+							) : null}
 							<div className="space-y-2">
 								<div className="flex items-center justify-between gap-3 text-xs">
 									<span className="font-medium">Progress</span>

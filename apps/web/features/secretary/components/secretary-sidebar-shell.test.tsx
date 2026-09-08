@@ -15,6 +15,14 @@ vi.mock("@/features/messages/api/messages.hooks", () => ({
 	useConversationsQuery: () => ({ data: [] }),
 }))
 
+vi.mock("@/features/realtime/components/site-realtime-client", () => ({
+	SiteRealtimeClient: () => null,
+}))
+
+vi.mock("./secretary-realtime-notifier", () => ({
+	SecretaryRealtimeNotifier: () => null,
+}))
+
 describe("SecretarySidebarShell", () => {
 	it("provides a shared daily overview header with the navigation toggle", () => {
 		render(

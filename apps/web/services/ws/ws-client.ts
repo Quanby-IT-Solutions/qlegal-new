@@ -251,6 +251,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("ws:joined")
 	forward("appointments:pending")
 	forward("appointments:updated")
+	forward("appointment-reassignment:requested")
 	forward("appointments:payment-updated")
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")

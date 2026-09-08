@@ -20,6 +20,7 @@ import type {
 	SecretaryCancelledAppointment,
 	SecretaryDocumentReview,
 	SecretaryQuicksignProject,
+	SecretaryReassignment,
 	SecretaryRequestFile,
 } from "@repo/contracts"
 
@@ -68,6 +69,7 @@ import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,
 	useSecretaryCancelledAppointmentsQuery,
+	useSecretaryAppointmentReassignmentsQuery,
 	useSecretaryDocumentReviewsQuery,
 	useSecretaryQuicksignProjectsQuery,
 } from "@/features/secretary/api/secretary.hooks"
@@ -138,6 +140,7 @@ const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	quote_sent: "No quotes waiting on the client.",
 	closed: "No closed uploads.",
 	cancelled: "No ENP-cancelled appointments need reassignment.",
+	reassigned: "No pending or accepted ENP reassignments.",
 	appointments: "No booked appointments in this view.",
 	quicksign: "No IEN sessions found.",
 }
@@ -182,6 +185,9 @@ export function SecretaryRequestsContent() {
 		status: "quote_sent",
 	})
 	const cancelledQ = useSecretaryCancelledAppointmentsQuery(scopedInput)
+	const reassignedQ = useSecretaryAppointmentReassignmentsQuery(scopedInput, {
+		enabled: view === "reassigned",
+	})
 	const closedUploadsQ = useSecretaryDocumentReviewsQuery({
 		...scopedInput,
 		status: secretaryStatusListParam(SECRETARY_CLOSED_UPLOAD_STATUSES),
@@ -218,12 +224,19 @@ export function SecretaryRequestsContent() {
 	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
 		matchesSearch(row, searchQuery)
 	)
+	const reassignmentRows = listItems<SecretaryReassignment>(
+		reassignedQ.data as { items?: SecretaryReassignment[] } | undefined
+	)
+	const filteredReassignmentRows = reassignmentRows.filter(row =>
+		JSON.stringify(row).toLowerCase().includes(searchQuery.trim().toLowerCase())
+	)
 	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
 	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
+		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
 		closed: pageTotal(closedUploadsQ.data as { total?: number } | undefined),
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
@@ -394,6 +407,13 @@ export function SecretaryRequestsContent() {
 							rows={filteredCancelledAppointments}
 							loading={cancelledQ.isPending}
 							empty={EMPTY_COPY.cancelled}
+						/>
+					) : null}
+					{view === "reassigned" ? (
+						<ReassignmentsTable
+							rows={filteredReassignmentRows}
+							loading={reassignedQ.isPending}
+							empty={EMPTY_COPY.reassigned}
 						/>
 					) : null}
 					{view === "appointments" ? (
@@ -681,6 +701,58 @@ function CancelledAppointmentsTable({
 					</RequestActions>,
 				]
 			})}
+		/>
+	)
+}
+
+function ReassignmentsTable({
+	rows,
+	loading,
+	empty,
+}: {
+	rows: SecretaryReassignment[]
+	loading: boolean
+	empty: string
+}) {
+	return (
+		<ReadonlyTable
+			loading={loading}
+			empty={empty}
+			headers={["Appointment", "Original ENP", "Proposed ENP", "Status", "Replacement"]}
+			rows={rows.map(row => [
+				<div key="appointment" className="min-w-0 space-y-1">
+					<p className="max-w-56 truncate font-medium">{row.sourceAppointment.title}</p>
+					<p className="text-muted-foreground text-xs">
+						{formatDateTime(row.sourceAppointment.scheduledAt)}
+					</p>
+				</div>,
+				row.proposal.originalEnpName,
+				<div key="proposed" className="min-w-0 space-y-1">
+					<p>{row.proposal.proposedEnpName}</p>
+					{row.proposal.secretaryNote ? (
+						<p className="text-muted-foreground max-w-48 truncate text-xs">
+							{row.proposal.secretaryNote}
+						</p>
+					) : null}
+				</div>,
+				<Badge key="status" variant={row.proposal.status === "accepted" ? "secondary" : "outline"}>
+					{row.proposal.status === "accepted" ? "Reassigned" : "Awaiting client"}
+				</Badge>,
+				row.replacementAppointment ? (
+					<div key="replacement" className="space-y-1">
+						<Badge variant="secondary">
+							{appointmentStatusLabel(row.replacementAppointment.status)}
+						</Badge>
+						<p className="text-muted-foreground text-xs">
+							{formatDateTime(row.replacementAppointment.scheduledAt)}
+						</p>
+					</div>
+				) : (
+					<span key="replacement-unavailable" className="text-muted-foreground text-xs">
+						{row.proposal.status === "accepted" ? "Replacement unavailable" : "Pending client decision"}
+					</span>
+				),
+			])}
 		/>
 	)
 }

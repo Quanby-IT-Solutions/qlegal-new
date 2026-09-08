@@ -62,6 +62,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isError: false,
 		refetch: vi.fn(),
 	}),
+	useCancelAppointmentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
@@ -75,7 +79,17 @@ vi.mock("./appointment-quote-payment-hold-notice", () => ({
 }))
 
 vi.mock("./client-cancel-appointment-button", () => ({
-	ClientCancelAppointmentButton: () => null,
+	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
+}))
+
+vi.mock("./appointment-enp-change-request-panel", () => ({
+	AppointmentEnpChangeRequestPanel: () => (
+		<div>
+			<div>Lawyer Change Requested</div>
+			<button type="button">Accept Change</button>
+			<button type="button">Deny Change</button>
+		</div>
+	),
 }))
 
 vi.mock("./booking-quote-review-dialog", () => ({
@@ -142,8 +156,18 @@ describe("AppointmentDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.getByRole("link", { name: "Back to appointments" })).toBeVisible()
+		const cancelButton = screen.getByRole("button", { name: "Cancel" })
+		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
+		const actions = startMeetingLink.parentElement
+		expect(cancelButton).toBeVisible()
+		expect(actions).not.toBeNull()
+		expect(Array.from(actions!.children).indexOf(cancelButton)).toBeLessThan(
+			Array.from(actions!.children).indexOf(startMeetingLink)
+		)
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting only after the session starts", () => {
@@ -163,5 +187,71 @@ describe("AppointmentDetailPageContent", () => {
 			"/appointments/apt_123/lobby"
 		)
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
+	})
+
+	it("does not show reassignment decisions to the assigned ENP", () => {
+		profileData = {
+			id: "enp_456",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "cancelled",
+			cancelledBy: "enp",
+			declineReason: "Personal emergency",
+			activeReassignmentProposal: {
+				id: "proposal-1",
+				appointmentId: "apt_123",
+				originalEnpUserId: "enp_123",
+				originalEnpName: "Atty. Reyes",
+				proposedEnpUserId: "enp_456",
+				proposedEnpName: "Atty. Santos",
+				status: "pending",
+				secretaryNote: null,
+				clientDecisionReason: null,
+				acceptedReplacementAppointmentId: null,
+				decidedAt: null,
+				expiresAt: null,
+				createdAt: "2026-09-08T08:00:00.000Z",
+				updatedAt: "2026-09-08T08:00:00.000Z",
+			},
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText("Lawyer Change Requested")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Accept Change" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny Change" })).not.toBeInTheDocument()
+	})
+
+	it("shows reassignment decisions to the principal", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "cancelled",
+			cancelledBy: "enp",
+			declineReason: "Personal emergency",
+			activeReassignmentProposal: {
+				id: "proposal-1",
+				appointmentId: "apt_123",
+				originalEnpUserId: "enp_123",
+				originalEnpName: "Atty. Reyes",
+				proposedEnpUserId: "enp_456",
+				proposedEnpName: "Atty. Santos",
+				status: "pending",
+				secretaryNote: null,
+				clientDecisionReason: null,
+				acceptedReplacementAppointmentId: null,
+				decidedAt: null,
+				expiresAt: null,
+				createdAt: "2026-09-08T08:00:00.000Z",
+				updatedAt: "2026-09-08T08:00:00.000Z",
+			},
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
 	})
 })
