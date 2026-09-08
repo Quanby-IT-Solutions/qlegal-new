@@ -2150,6 +2150,10 @@ export const appointments = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording (requires their tab/screen share in REN). */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording (requires their tab/screen share in REN). */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		declineReason: t.text("decline_reason"),
 		/** Who cancelled the appointment when status is cancelled. */
 		cancelledBy: t.text("cancelled_by").$type<"client" | "enp" | null>(),
@@ -3010,6 +3014,10 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording for the eventual REN meeting. */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording when sending the quote. */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		status: t
 			.text("status")
 			.notNull()

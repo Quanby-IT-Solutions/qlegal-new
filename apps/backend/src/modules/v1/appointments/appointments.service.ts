@@ -21,6 +21,7 @@ import {
 import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
+	canAccessRenSessionRecording,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	quotedFeePhpWithEdstFloor,
@@ -1821,6 +1822,21 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		await this.assertAppointmentParticipantAccess(ctx, row)
 
+		const viewerRole =
+			ctx.userId === row.enpUserId ? "enp" : ctx.userId === row.clientUserId ? "client" : "guest"
+		if (
+			!canAccessRenSessionRecording({
+				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose,
+				kind: row.kind,
+				viewerRole,
+				clientRecordingRequested: row.clientRecordingRequested,
+				enpRecordingRequested: row.enpRecordingRequested,
+			})
+		) {
+			return []
+		}
+
 		const links = await db
 			.select({
 				fileObjectId: appointmentDocuments.fileObjectId,
@@ -2011,13 +2027,33 @@ export class AppointmentsService {
 			.select({
 				id: appointments.id,
 				title: appointments.title,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId)))
 
-		if (!appointmentRows.length) return []
-		const appointmentIds = appointmentRows.map(a => a.id)
-		const titleByAppointmentId = new Map(appointmentRows.map(a => [a.id, a.title]))
+		const accessibleAppointmentRows = appointmentRows.filter(row => {
+			const viewerRole =
+				ctx.userId === row.enpUserId ? "enp" : ctx.userId === row.clientUserId ? "client" : "guest"
+			return canAccessRenSessionRecording({
+				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose,
+				kind: row.kind,
+				viewerRole,
+				clientRecordingRequested: row.clientRecordingRequested,
+				enpRecordingRequested: row.enpRecordingRequested,
+			})
+		})
+
+		if (!accessibleAppointmentRows.length) return []
+		const appointmentIds = accessibleAppointmentRows.map(a => a.id)
+		const titleByAppointmentId = new Map(accessibleAppointmentRows.map(a => [a.id, a.title]))
 
 		const links = await db
 			.select({
@@ -2739,6 +2775,21 @@ export class AppointmentsService {
 				message: "Only the assigned ENP or principal may link session recordings",
 			})
 		}
+		const linkerRole = isAssignedEnp ? "enp" : "client"
+		if (
+			!canAccessRenSessionRecording({
+				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose,
+				kind: row.kind,
+				viewerRole: linkerRole,
+				clientRecordingRequested: row.clientRecordingRequested,
+				enpRecordingRequested: row.enpRecordingRequested,
+			})
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session recording is only available to parties who opted into recording",
+			})
+		}
 		if (row.status !== "in_session" && row.status !== "ended") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Recordings can only be linked during or immediately after a live session",
@@ -2978,6 +3029,9 @@ export class AppointmentsService {
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				clientRecordingRequested:
+					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				enpRecordingRequested: false,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				createdAt: now,
 				updatedAt: now,
@@ -3110,6 +3164,9 @@ export class AppointmentsService {
 				notarizationType: primaryAct,
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
+				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+					? Boolean(input.enpRecordingRequested)
+					: false,
 				updatedAt: now,
 			})
 			.where(eq(appointments.id, appointmentId))
@@ -3427,6 +3484,8 @@ export class AppointmentsService {
 					notarizationType: source.notarizationType,
 					sessionMode: source.sessionMode,
 					appointmentPurpose: source.appointmentPurpose,
+					clientRecordingRequested: source.clientRecordingRequested,
+					enpRecordingRequested: source.enpRecordingRequested,
 					canStart: false,
 					canRejoin: false,
 					expectedSessionSignerCount: source.expectedSessionSignerCount,
@@ -6124,12 +6183,43 @@ export class AppointmentsService {
 	}
 
 	private notifyMeetingRecordingParties(
-		row: Pick<typeof appointments.$inferSelect, "id" | "clientUserId" | "enpUserId">,
+		row: Pick<
+			typeof appointments.$inferSelect,
+			| "id"
+			| "clientUserId"
+			| "enpUserId"
+			| "sessionMode"
+			| "appointmentPurpose"
+			| "kind"
+			| "clientRecordingRequested"
+			| "enpRecordingRequested"
+		>,
 		event: "appointments:meeting-recording-added" | "appointments:meeting-recording-removed",
 		payload: { appointmentId: string; fileObjectId: string; uploadedByUserId?: string }
 	) {
-		this.events.emitToUser(row.clientUserId, event, payload)
-		this.events.emitToUser(row.enpUserId, event, payload)
+		const accessInput = {
+			sessionMode: row.sessionMode,
+			appointmentPurpose: row.appointmentPurpose,
+			kind: row.kind,
+			clientRecordingRequested: row.clientRecordingRequested,
+			enpRecordingRequested: row.enpRecordingRequested,
+		}
+		if (
+			canAccessRenSessionRecording({
+				...accessInput,
+				viewerRole: "client",
+			})
+		) {
+			this.events.emitToUser(row.clientUserId, event, payload)
+		}
+		if (
+			canAccessRenSessionRecording({
+				...accessInput,
+				viewerRole: "enp",
+			})
+		) {
+			this.events.emitToUser(row.enpUserId, event, payload)
+		}
 		void db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
@@ -6755,6 +6845,8 @@ export class AppointmentsService {
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				kind: row.kind,
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				declineReason: row.declineReason,
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,

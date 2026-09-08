@@ -41,6 +41,10 @@ import {
 	defaultSessionSignerSlots,
 	SessionSignerRolesField,
 } from "@/features/appointments/components/session-signer-roles-field"
+import {
+	RenRecordingPreferenceCheckbox,
+	shouldNudgeRenRecordingPreference,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -109,6 +113,10 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
@@ -142,6 +150,9 @@ export function SendReviewQuoteDialog({
 		)
 		setConsultationFeePhp("")
 		setNotes("")
+		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setHighlightRecording(false)
+		recordingNudgeShownRef.current = false
 		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, defaultAct])
 
@@ -169,6 +180,56 @@ export function SendReviewQuoteDialog({
 		} finally {
 			setFileBusy(null)
 		}
+	}
+
+	function sendReviewQuote(draft: {
+		id: string
+		quoteProposedSlots: string[]
+		notes?: string
+		lineItems: Array<Record<string, unknown>>
+		consultationFeePhp?: number
+	}) {
+		if (!request || sendQuote.isPending) return
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode: request.sessionMode,
+				recordingRequested: enpRecordingRequested,
+				appointmentPurpose: request.appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
+		sendQuote.mutate(
+			{
+				id: draft.id,
+				quoteProposedSlots: draft.quoteProposedSlots,
+				notes: draft.notes,
+				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
+					? enpRecordingRequested
+					: false,
+				lineItems: draft.lineItems as never,
+				...(draft.consultationFeePhp !== undefined
+					? { consultationFeePhp: draft.consultationFeePhp }
+					: {}),
+			},
+			{
+				onSuccess: () => {
+					toast.success("Quote sent to client")
+					onOpenChange(false)
+					onSent?.()
+				},
+				onError: err => {
+					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+				},
+			}
+		)
 	}
 
 	function handleSubmit(e: React.FormEvent) {
@@ -199,25 +260,13 @@ export function SendReviewQuoteDialog({
 				}
 			}
 
-			sendQuote.mutate(
-				{
-					id: request.id,
-					quoteProposedSlots,
-					notes: notes.trim() || undefined,
-					lineItems: [],
-					consultationFeePhp: feePhp,
-				},
-				{
-					onSuccess: () => {
-						toast.success("Quote sent to client")
-						onOpenChange(false)
-						onSent?.()
-					},
-					onError: err => {
-						toast.error(err instanceof Error ? err.message : "Failed to send quote")
-					},
-				}
-			)
+			sendReviewQuote({
+				id: request.id,
+				quoteProposedSlots,
+				notes: notes.trim() || undefined,
+				lineItems: [],
+				consultationFeePhp: feePhp,
+			})
 			return
 		}
 
@@ -287,24 +336,12 @@ export function SendReviewQuoteDialog({
 			}
 		}
 
-		sendQuote.mutate(
-			{
-				id: request.id,
-				quoteProposedSlots,
-				notes: notes.trim() || undefined,
-				lineItems,
-			},
-			{
-				onSuccess: () => {
-					toast.success("Quote sent to client")
-					onOpenChange(false)
-					onSent?.()
-				},
-				onError: err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
-				},
-			}
-		)
+		sendReviewQuote({
+			id: request.id,
+			quoteProposedSlots,
+			notes: notes.trim() || undefined,
+			lineItems,
+		})
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
@@ -660,6 +697,21 @@ export function SendReviewQuoteDialog({
 									className="min-h-20 resize-none"
 								/>
 							</section>
+
+							{isVideoMeeting ? (
+								<RenRecordingPreferenceCheckbox
+									id="review-quote-enp-recording"
+									checked={enpRecordingRequested}
+									onCheckedChange={checked => {
+										setEnpRecordingRequested(checked)
+										if (checked) setHighlightRecording(false)
+									}}
+									disabled={sendQuote.isPending}
+									highlighted={highlightRecording}
+									containerRef={recordingCheckboxRef}
+									label="Record my screen in this session"
+								/>
+							) : null}
 						</form>
 					)}
 				</div>

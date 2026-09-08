@@ -94,6 +94,8 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	clientRecordingRequested: z.boolean().default(false),
+	enpRecordingRequested: z.boolean().default(false),
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
@@ -145,6 +147,8 @@ export const CreateDocumentReviewRequestSchema = z
 		signingMode: SigningModeEnum.default("live").optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		/** Client opt-in for REN room recording (ignored for in-person). */
+		clientRecordingRequested: z.boolean().default(false).optional(),
 		/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
 		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
 		/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */
@@ -220,6 +224,8 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** ENP opt-in for REN room recording (requires their tab/screen share). */
+	enpRecordingRequested: z.boolean().default(false).optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */

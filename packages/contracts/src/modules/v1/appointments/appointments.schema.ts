@@ -105,6 +105,10 @@ export const AppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	/** Client opted into room recording; requires their tab/screen share in REN. */
+	clientRecordingRequested: z.boolean().default(false),
+	/** ENP opted into room recording; requires their tab/screen share in REN. */
+	enpRecordingRequested: z.boolean().default(false),
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
@@ -159,6 +163,8 @@ export const CreateAppointmentSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
+	/** Client opt-in for REN room recording (ignored for in-person). */
+	clientRecordingRequested: z.boolean().default(false).optional(),
 	/** ENP-configured document type IDs selected by the client (1+ required). */
 	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
@@ -596,6 +602,8 @@ export const BookingQuoteLineItemSchema = z
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+	/** ENP opt-in for REN room recording (requires their tab/screen share). */
+	enpRecordingRequested: z.boolean().default(false).optional(),
 })
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({

@@ -39,6 +39,8 @@ const requestFixture: DocumentReviewRequest = {
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
 	sessionSignerSlots: [],
+	clientRecordingRequested: false,
+	enpRecordingRequested: true,
 	respondedAt: null,
 	files: [
 		{
@@ -131,6 +133,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
 		expect(screen.getByText("affidavit.pdf")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+		expect(screen.getByText("Yes — ENP only")).toBeVisible()
 	})
 
 	it("shows waiting for ENP after payment instead of an appointment handoff", () => {

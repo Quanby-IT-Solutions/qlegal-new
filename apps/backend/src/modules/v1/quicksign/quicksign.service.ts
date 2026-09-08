@@ -6,6 +6,7 @@ import type { Response } from "express"
 import {
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
+	sessionUsesVideoMeeting,
 	type CreateQuicksignProject,
 	type QuicksignErrorCode,
 	type QuicksignProject,
@@ -4489,6 +4490,7 @@ export class QuicksignService {
 				| "signature_witnessing"
 			sessionMode: "remote" | "in_person" | "hybrid"
 			notes?: string
+			enpRecordingRequested?: boolean
 			prepareOnly?: boolean
 		}
 	) {
@@ -4618,6 +4620,9 @@ export class QuicksignService {
 					expectedSessionSignerCount,
 					sessionSignerRoles,
 					sessionSignerSlots,
+					clientRecordingRequested: false,
+					enpRecordingRequested:
+						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.enpRecordingRequested),
 					confirmedAt: now,
 					canStart: true,
 					canRejoin: true,

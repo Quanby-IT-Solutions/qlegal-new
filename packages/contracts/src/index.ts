@@ -140,6 +140,12 @@ export type {
 	AppointmentSessionMode,
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
+export {
+	canAccessRenSessionRecording,
+	requireMeetingScreenShareForParticipant,
+	shouldAutoStartRenRoomRecording,
+} from "./modules/v1/appointments/ren-recording-preference.js"
+export type { RenRecordingSessionMode } from "./modules/v1/appointments/ren-recording-preference.js"
 export type {
 	Conversation,
 	DmPeer,

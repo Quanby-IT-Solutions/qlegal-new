@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
+	canAccessRenSessionRecording,
 	sessionUsesVideoMeeting,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
@@ -127,6 +128,11 @@ export class SessionsService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -579,7 +585,16 @@ export class SessionsService {
 	 */
 	private async finalizeActiveEgressRecording(
 		room: typeof sessionRooms.$inferSelect,
-		apt: { id: string; enpUserId: string; clientUserId: string }
+		apt: {
+			id: string
+			enpUserId: string
+			clientUserId: string
+			sessionMode: (typeof appointments.$inferSelect)["sessionMode"]
+			appointmentPurpose: (typeof appointments.$inferSelect)["appointmentPurpose"]
+			kind: (typeof appointments.$inferSelect)["kind"]
+			clientRecordingRequested: boolean
+			enpRecordingRequested: boolean
+		}
 	): Promise<string | null> {
 		const now = new Date()
 		if (!room.recordingEgressId || room.recordingStoppedAt) {
@@ -647,16 +662,37 @@ export class SessionsService {
 								appointmentId: apt.id,
 								fileObjectId: file.id,
 							}
-							this.events.emitToUser(
-								apt.clientUserId,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
-							this.events.emitToUser(
-								apt.enpUserId,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
+							const accessInput = {
+								sessionMode: apt.sessionMode,
+								appointmentPurpose: apt.appointmentPurpose,
+								kind: apt.kind,
+								clientRecordingRequested: apt.clientRecordingRequested,
+								enpRecordingRequested: apt.enpRecordingRequested,
+							}
+							if (
+								canAccessRenSessionRecording({
+									...accessInput,
+									viewerRole: "client",
+								})
+							) {
+								this.events.emitToUser(
+									apt.clientUserId,
+									"appointments:meeting-recording-added",
+									recordingPayload
+								)
+							}
+							if (
+								canAccessRenSessionRecording({
+									...accessInput,
+									viewerRole: "enp",
+								})
+							) {
+								this.events.emitToUser(
+									apt.enpUserId,
+									"appointments:meeting-recording-added",
+									recordingPayload
+								)
+							}
 							this.events.emitToSession(
 								room.id,
 								"appointments:meeting-recording-added",

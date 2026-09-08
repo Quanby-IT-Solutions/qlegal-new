@@ -20,9 +20,12 @@ import { toast } from "sonner"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	canAccessRenSessionRecording,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
+	requireMeetingScreenShareForParticipant,
 	requiresNotarialAttestation,
+	shouldAutoStartRenRoomRecording,
 	type Appointment,
 	type AppointmentAttachment,
 	type IenAttestationRole,
@@ -305,10 +308,15 @@ export function AppointmentMeetingContent({
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
-		apt.kind !== "commission_hearing" &&
-		apt.sessionMode !== "in_person" &&
-		(apt.appointmentPurpose ?? "notarization") !== "consultation" &&
-		canShareScreen
+		requireMeetingScreenShareForParticipant({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			participantRole: payload?.participantRole ?? null,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+			canShareScreen,
+		})
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
@@ -512,7 +520,7 @@ export function AppointmentMeetingContent({
 			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
-			if (!canShareScreen) {
+			if (!canShareScreen || !requireMeetingScreenShare) {
 				void afterReady()
 				return
 			}
@@ -523,7 +531,7 @@ export function AppointmentMeetingContent({
 			}
 			gate.requireScreenShareBeforeSigning(input, afterReady)
 		},
-		[canShareScreen]
+		[canShareScreen, requireMeetingScreenShare]
 	)
 
 	function handleDeleteRecording(fileObjectId: string) {
@@ -987,12 +995,20 @@ export function AppointmentMeetingContent({
 
 	function startRecordingAfterConnect() {
 		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!apt) return
 		recordingStartRequestedRef.current = true
 		const roomId = payload.sessionRoomId
+		const shouldRecord = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
 		void joinSessionRoom(roomId)
 			.catch(() => undefined)
 			.then(async () => {
-				if (isConsultation) {
+				if (!shouldRecord) {
 					setServerRecordingActive(false)
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
@@ -1023,6 +1039,12 @@ export function AppointmentMeetingContent({
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
 			})
 	}
+
+	React.useEffect(() => {
+		if (!apt || !payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		startRecordingAfterConnect()
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
+	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
@@ -1368,7 +1390,17 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
-	const showRecordingsTab = !isConsultation
+	const showRecordingsTab =
+		!isConsultation &&
+		Boolean(apt) &&
+		canAccessRenSessionRecording({
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			kind: apt!.kind,
+			viewerRole: isEnp ? "enp" : isClient ? "client" : "guest",
+			clientRecordingRequested: apt!.clientRecordingRequested,
+			enpRecordingRequested: apt!.enpRecordingRequested,
+		})
 	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
 	const showEnbSignAction =
 		!isConsultation &&

@@ -363,6 +363,9 @@ export class DocumentReviewRequestsService {
 				sessionMode: input.sessionMode,
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
+				clientRecordingRequested:
+					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				enpRecordingRequested: false,
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
@@ -734,6 +737,9 @@ export class DocumentReviewRequestsService {
 					: null,
 				quoteDurationMinutes: input.durationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
+				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+					? Boolean(input.enpRecordingRequested)
+					: false,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
@@ -1461,6 +1467,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				confirmedAt: now,
 				canStart: true,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
@@ -1599,6 +1607,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
 				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
+				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
 				declineReason: createdAppt.declineReason,
 				documentsCount: fileLinks.length,
@@ -1722,6 +1732,8 @@ export class DocumentReviewRequestsService {
 					notarizationType: args.primaryNotarizationType,
 					sessionMode: args.row.sessionMode,
 					appointmentPurpose: args.row.appointmentPurpose ?? "notarization",
+					clientRecordingRequested: args.row.clientRecordingRequested ?? false,
+					enpRecordingRequested: args.row.enpRecordingRequested ?? false,
 					confirmedAt: now,
 					canStart: true,
 					expectedSessionSignerCount: 2,
@@ -2606,12 +2618,17 @@ export class DocumentReviewRequestsService {
 				) {
 					await pruneOrphanAppointmentDocumentLinks(existing.id)
 				}
+				const now = new Date()
+				await db
+					.update(appointments)
+					.set({
+						clientRecordingRequested: row.clientRecordingRequested ?? false,
+						enpRecordingRequested: row.enpRecordingRequested ?? false,
+						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, existing.id))
 				if (lockedScheduledAt) {
-					const now = new Date()
-					await db
-						.update(appointments)
-						.set({ scheduledAt: lockedScheduledAt, updatedAt: now })
-						.where(eq(appointments.id, existing.id))
 					await db
 						.update(documentReviewRequests)
 						.set({ quoteScheduledAt: lockedScheduledAt, updatedAt: now })
@@ -2695,6 +2712,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteNotes: row.quoteNotes,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
@@ -3004,6 +3023,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: apt.clientRecordingRequested ?? false,
+				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,
 				declineReason: apt.declineReason,
 				bookingPaymentMethod: apt.bookingPaymentMethod ?? null,
@@ -3333,6 +3354,8 @@ export class DocumentReviewRequestsService {
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import type { DocumentReviewRequest, UserProfile } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -45,6 +46,18 @@ function formatTimestamp(iso: string | Date): string {
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function renRecordingSummary(request: DocumentReviewRequest): string | null {
+	if ((request.appointmentPurpose ?? "notarization") === "consultation") return null
+	if (!sessionUsesVideoMeeting(request.sessionMode)) return null
+
+	const clientOpted = Boolean(request.clientRecordingRequested)
+	const enpOpted = Boolean(request.enpRecordingRequested)
+	if (clientOpted && enpOpted) return "Yes — client and ENP"
+	if (clientOpted) return "Yes — client only"
+	if (enpOpted) return "Yes — ENP only"
+	return "No"
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
@@ -116,6 +129,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const recordingLabel = renRecordingSummary(request)
 	const approvedMeetingHref = approvedMeetingAppointmentId
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
@@ -311,6 +325,17 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{request.files.length} document{request.files.length === 1 ? "" : "s"}
 							</p>
 						</div>
+						{recordingLabel ? (
+							<div className="space-y-1 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Recording
+								</p>
+								<p className="text-sm font-medium">{recordingLabel}</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Only parties who opted in can access the session recording after the meeting.
+								</p>
+							</div>
+						) : null}
 					</CardContent>
 				</Card>
 
