@@ -222,6 +222,7 @@ export type {
 	SecretaryCancelledAppointment,
 	SecretaryReassignment,
 	CreateSecretaryReassignmentProposalInput,
+	FinalizeSecretaryCancellationInput,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
 	SecretaryOverview,

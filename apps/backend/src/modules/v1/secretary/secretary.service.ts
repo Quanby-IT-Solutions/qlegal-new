@@ -5,7 +5,21 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	ne,
+	or,
+	sql,
+	type SQL,
+} from "drizzle-orm"
 
 import type {
 	AppointmentReassignmentProposal,
@@ -18,11 +32,11 @@ import type {
 	SecretaryOverview,
 	SecretaryOverviewMetrics,
 	SecretaryQuicksignProject,
+	SecretaryReassignment,
 	SecretaryReassignmentCandidate,
 	SecretaryRegistryAct,
 	SecretaryReports,
 	SecretaryRequestFile,
-	SecretaryReassignment,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "@repo/contracts"
@@ -378,6 +392,7 @@ export class SecretaryService {
 					cancelledBy: appointments.cancelledBy,
 					cancelReasonCode: appointments.cancelReasonCode,
 					declineReason: appointments.declineReason,
+					reassignmentClosedAt: appointments.reassignmentClosedAt,
 					quoteSentAt: appointments.quoteSentAt,
 					bookingPaymentMethod: appointments.bookingPaymentMethod,
 					createdAt: appointments.createdAt,
@@ -428,7 +443,10 @@ export class SecretaryService {
 			.from(appointmentReassignmentProposals)
 			.where(
 				and(
-					inArray(appointmentReassignmentProposals.status, ["pending", "accepted"]),
+					inArray(
+						appointmentReassignmentProposals.status,
+						input.status === "denied" ? ["denied"] : ["pending", "accepted"]
+					),
 					or(
 						inArray(appointmentReassignmentProposals.originalEnpUserId, enpIds),
 						inArray(appointmentReassignmentProposals.proposedEnpUserId, enpIds)
@@ -458,6 +476,7 @@ export class SecretaryService {
 					cancelledBy: appointments.cancelledBy,
 					cancelReasonCode: appointments.cancelReasonCode,
 					declineReason: appointments.declineReason,
+					reassignmentClosedAt: appointments.reassignmentClosedAt,
 					quoteSentAt: appointments.quoteSentAt,
 					bookingPaymentMethod: appointments.bookingPaymentMethod,
 					createdAt: appointments.createdAt,
@@ -480,17 +499,19 @@ export class SecretaryService {
 						})
 						.from(appointments)
 						.where(inArray(appointments.id, replacementIds))
-					: [],
+				: [],
 		])
 
 		const sourceById = new Map(sourceRows.map(row => [row.id, row]))
 		const replacementById = new Map(replacementRows.map(row => [row.id, row]))
 		const allUserIds = [
 			...new Set(
-				proposalRows.flatMap(row => [row.originalEnpUserId, row.proposedEnpUserId]).concat(
-					sourceRows.flatMap(row => [row.enpUserId, row.clientUserId]),
-					replacementRows.flatMap(row => [row.enpUserId, row.clientUserId])
-				)
+				proposalRows
+					.flatMap(row => [row.originalEnpUserId, row.proposedEnpUserId])
+					.concat(
+						sourceRows.flatMap(row => [row.enpUserId, row.clientUserId]),
+						replacementRows.flatMap(row => [row.enpUserId, row.clientUserId])
+					)
 			),
 		]
 		const nameRows = await this.database
@@ -535,19 +556,19 @@ export class SecretaryService {
 					sourceAppointment,
 					replacementAppointment: replacement
 						? {
-							id: replacement.id,
-							enpUserId: replacement.enpUserId,
-							enpName: names.get(replacement.enpUserId) ?? "ENP",
-							clientUserId: replacement.clientUserId,
-							title: replacement.title,
-							status: replacement.status,
-							scheduledAt: requiredIso(replacement.scheduledAt),
-							durationMinutes: replacement.durationMinutes,
-							sessionMode: replacement.sessionMode,
-							notarizationType: replacement.notarizationType,
-							files: filesByAppointment.get(replacement.id) ?? [],
-							createdAt: requiredIso(replacement.createdAt),
-						}
+								id: replacement.id,
+								enpUserId: replacement.enpUserId,
+								enpName: names.get(replacement.enpUserId) ?? "ENP",
+								clientUserId: replacement.clientUserId,
+								title: replacement.title,
+								status: replacement.status,
+								scheduledAt: requiredIso(replacement.scheduledAt),
+								durationMinutes: replacement.durationMinutes,
+								sessionMode: replacement.sessionMode,
+								notarizationType: replacement.notarizationType,
+								files: filesByAppointment.get(replacement.id) ?? [],
+								createdAt: requiredIso(replacement.createdAt),
+							}
 						: null,
 				},
 			] satisfies SecretaryReassignment[]
@@ -575,6 +596,7 @@ export class SecretaryService {
 			cancelledBy: (typeof appointments.$inferSelect)["cancelledBy"]
 			cancelReasonCode: string | null
 			declineReason: string | null
+			reassignmentClosedAt: Date | string | null
 			bookingPaymentMethod: (typeof appointments.$inferSelect)["bookingPaymentMethod"]
 			createdAt: Date | string
 		}
@@ -603,6 +625,7 @@ export class SecretaryService {
 			cancelledBy: row.cancelledBy ?? null,
 			cancelReasonCode: row.cancelReasonCode ?? null,
 			declineReason: row.declineReason ?? null,
+			reassignmentClosedAt: toIso(row.reassignmentClosedAt),
 			quoteTotalPhp: input.quoteTotalPhp,
 			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 			releasedPaymentCreditPhp: input.releasedPaymentCreditPhp,
@@ -930,9 +953,13 @@ export class SecretaryService {
 	): SQL {
 		const conditions: SQL[] = [
 			inArray(appointments.enpUserId, enpIds),
-			or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person")) as SQL,
 			this.notAcceptedReassignmentSource(),
 		]
+		if (!input.includeInPersonQuicksign) {
+			conditions.push(
+				or(ne(appointments.kind, "quicksign"), ne(appointments.sessionMode, "in_person")) as SQL
+			)
+		}
 		const statusSql = statusCondition(appointments.status, input.status)
 		if (statusSql) conditions.push(statusSql)
 		const from = fromYmd(input.from)
@@ -946,6 +973,7 @@ export class SecretaryService {
 		enpIds: string[],
 		input: SecretaryScopedFilterInput & { status?: string }
 	): SQL {
+		const historyOnly = input.status === "history"
 		const conditions: SQL[] = [
 			inArray(appointments.enpUserId, enpIds),
 			sql`${appointments.updatedAt} >= (
@@ -956,12 +984,19 @@ export class SecretaryService {
 			)`,
 			eq(appointments.status, "cancelled"),
 			eq(appointments.cancelledBy, "enp"),
-			or(
-				isNull(appointments.cancelReasonCode),
-				ne(appointments.cancelReasonCode, "client_unresponsive")
-			) as SQL,
+			historyOnly
+				? isNotNull(appointments.reassignmentClosedAt)
+				: isNull(appointments.reassignmentClosedAt),
 			this.notAcceptedReassignmentSource(),
 		]
+		if (!historyOnly) {
+			conditions.push(
+				or(
+					isNull(appointments.cancelReasonCode),
+					ne(appointments.cancelReasonCode, "client_unresponsive")
+				) as SQL
+			)
+		}
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
 		if (from) conditions.push(gte(appointments.scheduledAt, from))
@@ -1003,6 +1038,7 @@ export class SecretaryService {
 				cancelledBy: appointments.cancelledBy,
 				cancelReasonCode: appointments.cancelReasonCode,
 				declineReason: appointments.declineReason,
+				reassignmentClosedAt: appointments.reassignmentClosedAt,
 				quoteSentAt: appointments.quoteSentAt,
 				bookingPaymentMethod: appointments.bookingPaymentMethod,
 				createdAt: appointments.createdAt,
@@ -1200,9 +1236,8 @@ export class SecretaryService {
 	private quicksignWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
 		const conditions: SQL[] = [inArray(quicksignProjects.enpUserId, enpIds)]
 		if ("status" in input && input.status) {
-			conditions.push(
-				eq(quicksignProjects.status, input.status as typeof quicksignProjects.$inferSelect.status)
-			)
+			const statusSql = statusCondition(quicksignProjects.status, input.status)
+			if (statusSql) conditions.push(statusSql)
 		}
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
