@@ -8,6 +8,7 @@ import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
+import { AppointmentsService } from "../appointments/appointments.service"
 import { SecretaryService } from "./secretary.service"
 
 function secretaryUserId(req: Request): string {
@@ -20,7 +21,10 @@ function secretaryUserId(req: Request): string {
 @UseGuards(QlegalSessionGuard, RoleGuard)
 @Roles("secretary")
 export class SecretaryController {
-	constructor(private readonly service: SecretaryService) {}
+	constructor(
+		private readonly service: SecretaryService,
+		private readonly appointmentsService: AppointmentsService
+	) {}
 
 	@Implement(v1.secretary.assignedEnps)
 	async assignedEnps(@Req() req: Request) {
@@ -68,6 +72,16 @@ export class SecretaryController {
 	async createReassignmentProposal(@Req() req: Request) {
 		return implement(v1.secretary.createReassignmentProposal).handler(async ({ input }) => {
 			return this.service.createReassignmentProposal(secretaryUserId(req), input)
+		})
+	}
+
+	@Implement(v1.secretary.finalizeCancellation)
+	async finalizeCancellation(@Req() req: Request) {
+		return implement(v1.secretary.finalizeCancellation).handler(async ({ input }) => {
+			return this.appointmentsService.finalizeSecretaryCancellation(
+				req.qlegalSessionContext ?? null,
+				input
+			)
 		})
 	}
 
