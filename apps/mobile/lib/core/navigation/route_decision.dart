@@ -94,6 +94,23 @@ abstract final class RouteRules {
         at == AppRoutes.liveness;
   }
 
+  /// Where a completed Google sign-in lands, when it was taken from the signup screens.
+  ///
+  /// **Google does not distinguish signing up from signing in, and this code did.** ONB-4
+  /// and ONB-5 offer the shortcut as a way to skip typing a name and an address, so both
+  /// sent every success straight to ONB-7 — the identity intro. But the same Google account
+  /// signs an *existing* holder in just as well, and a user whose ID the server has already
+  /// verified was marched back through verification with no way past it. The login screen
+  /// has always got this right and goes to Home; the two signup screens did not.
+  ///
+  /// [isIdentityVerified] is the server's verdict, never an inference from having finished
+  /// onboarding — that inference is `WN-130`, and it let unverified users into the
+  /// notarisation flow. Unknown counts as unverified here: sending a verified user through
+  /// one extra screen is a nuisance, and admitting an unverified one is the failure this
+  /// whole step exists to prevent.
+  static String afterGoogleShortcut({required bool isIdentityVerified}) =>
+      isIdentityVerified ? AppRoutes.home : AppRoutes.identityIntro;
+
   /// ONB-10, which is an onboarding route for rule 1 — a user who has just finished must
   /// not be bounced back to screen 1 — but deliberately not for rule 2, whose single
   /// destination would override screen 10's intent-dependent hand-off (AC 4).
@@ -141,7 +158,20 @@ abstract final class RouteRules {
 
       if (!hasSession) {
         // FR-ON-RES-01 / AC-F-04 — the one resume jump of this launch.
-        if (!resumeApplied && resume != null) {
+        // **Finished is not somewhere to resume to** (`WN-121`-adjacent).
+        //
+        // `OnboardingResume` reports `success` whenever the server says the account is
+        // done, which is right for the user who owns it. But this branch is the *signed
+        // out* one, and sending someone with no session to Annex A screen 10 shows them
+        // "You're all set" and a Start-notarization button for an account they are not in
+        // — a congratulations screen belonging to whoever used the handset last. A user
+        // who signs in with Google, signs out, and taps sign-up gets exactly that.
+        //
+        // There is nothing to continue when the stored point is the end, so the resume is
+        // declined and the rules below place them on the way in.
+        if (!resumeApplied &&
+            resume != null &&
+            resume.step != OnboardingStep.success) {
           final OnboardingStep? here = OnboardingStep.forRoute(path(location));
           // Only ever forward. A user quick enough to tap through before the vault read
           // returns is *ahead* of their stored point, and pulling them back would undo a

@@ -155,7 +155,10 @@ class HomeDashboard extends StatelessWidget {
                         style: theme.textTheme.titleLarge,
                       ),
                     ),
-                    if (summary.documents.isNotEmpty)
+                    // Offered whenever the list is not known to be empty — including
+                    // while it is still unknown, which is exactly when a user who has
+                    // documents needs a way through to them.
+                    if (summary.documents.isNotEmpty || summary.documentsUnknown)
                       QTapTarget(
                         child: TextButton(
                           onPressed: onSeeAllDocuments,
@@ -166,16 +169,25 @@ class HomeDashboard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
 
-                if (summary.documents.isEmpty)
+                // **Only when the list is known to be empty** (`documentsUnknown`).
+                // Home used to say "Nothing here yet" from a field nothing ever filled;
+                // now it can still be asked before the list has been answered, and
+                // claiming emptiness then would be the same false sentence from a
+                // different cause.
+                if (summary.documents.isEmpty && !summary.documentsUnknown)
                   // FR-NAV-06 / FR-GEN-09 — never a blank area. Qee names the first action
                   // rather than the absence.
                   QGuidanceSlot(
                     title: l10n.homeEmptyDocumentsTitle,
                     message: l10n.homeEmptyDocumentsBody,
                     tone: QCardTone.tinted,
+                    // Q-8, delivered 2026-09-09. The stand-in illustration that held this
+                    // slot while the pose was missing is back where it belongs — on the
+                    // documents list, whose empty state is about adding a document rather
+                    // than about Qee naming the first action.
                     mascot: const QMascotSlot(
                       pose: QeePose.neutral,
-                      height: 72,
+                      height: AppSizing.illustrationSm,
                       semantics: QImageSemantics.decorative(),
                     ),
                   )
@@ -244,25 +256,58 @@ class _PrimaryCard extends StatelessWidget {
                     color: QCard.heroForeground,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        l10n.homePrimaryAction,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: QCard.heroForeground,
+                const SizedBox(height: AppSpacing.md),
+                // **The action, drawn as one** (FR-NAV-01, SF-12).
+                //
+                // This was a line of `titleMedium` in the same white as the title beside a
+                // white icon — the one dominant action on the home screen rendered as a
+                // second line of copy. The whole card has always been the tap target, so
+                // it *worked*; nothing about it said so, which is a different failure and
+                // the one a user reported.
+                //
+                // Inverting the hero gradient — solid white behind royal-purple copy — is
+                // the strongest contrast this surface can carry, and `royalPurple on white`
+                // is already an SF-06 registered pairing at `normalText`, so no new
+                // evidence is needed for it.
+                //
+                // **Not a `QButton`.** The card is already one target with one semantic
+                // label; a real button inside it would be a second focus stop announcing
+                // the same thing twice, and SF-30 names "button, button" as the noise to
+                // avoid. This is the affordance without the duplicate control.
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: QCard.heroForeground,
+                    borderRadius: AppRadius.pillAll,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Flexible(
+                          child: Text(
+                            l10n.homePrimaryAction,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: QCard.heroAccent,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: AppSpacing.xs),
+                        // Keeps the product's own mark rather than swapping in a generic
+                        // arrow: the pill shape already carries "this is an action", and
+                        // the seal is what says *which* action (`WN-136`).
+                        const QIcon(
+                          QIcons.notarialSeal,
+                          size: AppSizing.iconMd,
+                          color: QCard.heroAccent,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    // The card's `IconTheme` colours this, for the same reason.
-                    const QIcon(
-                      QIcons.notarialSeal,
-                      size: AppSizing.iconMd,
-                      color: QCard.heroForeground,
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),

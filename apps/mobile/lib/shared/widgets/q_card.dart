@@ -60,6 +60,17 @@ class QCard extends StatelessWidget {
   /// rather than `onPrimary` — which tracks the theme, and this surface does not.
   static const Color heroForeground = AppPalette.white;
 
+  /// What an **inverted** element on the hero surface paints its content in — copy or an
+  /// icon sitting on a [heroForeground] fill rather than on the gradient.
+  ///
+  /// **Fixed for the same reason [heroForeground] is.** The hero surface does not track
+  /// the theme, so neither can anything drawn on top of it: `colorScheme.primary` is
+  /// royal purple in the light scheme and a pale lilac in the dark one, and the second
+  /// would leave a near-invisible label on a white pill. `royalPurple on white` is a
+  /// registered SF-06 pairing at `normalText`, which this is the only correct way to
+  /// reach from a hero card.
+  static const Color heroAccent = AppPalette.royalPurple;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);

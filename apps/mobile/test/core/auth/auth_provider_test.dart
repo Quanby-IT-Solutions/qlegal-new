@@ -11,6 +11,8 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/onboarding/data/intent_store.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -150,6 +152,44 @@ void main() {
         );
       },
     );
+  });
+
+  group('AUTH1-T22 — the previous user does not shape the next one', () {
+    test('onboarding completion and the chosen intent do not survive sign-out', () async {
+      // Neither was in the purge. `hasCompletedOnboarding` is set by *signing in* — Google
+      // included (`WN-121`) — so it belonged to whoever last used the handset, and with a
+      // resume point that had reached the end it sent the next person to Annex A screen
+      // 10: "You're all set", for an account they had just signed out of.
+      //
+      // `IntentStore`'s own doc has always claimed sign-out clears it. It did not.
+      final ProviderContainer container = await makeContainer(<String, Object>{
+        'onboarding_completed': true,
+        'onboarding_intent': 'notarize',
+      });
+
+      expect(
+        container.read(onboardingStateProvider),
+        isTrue,
+        reason: 'the fixture must start from the state the defect needed',
+      );
+
+      await expectLater(
+        container.read(signOutPurgeProvider).run(),
+        throwsA(isA<Object>()),
+      );
+
+      expect(
+        container.read(onboardingStateProvider),
+        isFalse,
+        reason:
+            'the next person arrives at an app that believes their onboarding is done',
+      );
+      expect(
+        container.read(intentStoreProvider).read(),
+        isNull,
+        reason: "the previous user's intent steers the next one's onboarding",
+      );
+    });
   });
 
   group('AUTH1-T21 — sign-out purges across every owner', () {

@@ -212,7 +212,21 @@ class _AcceptedIds extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(l10n.onbAcceptedIdsHeading, style: theme.textTheme.titleSmall),
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.sm),
+            // **Informative, and the one illustration in this app that is** (DES-11).
+            // The list below names which documents count; it cannot show how to present
+            // one, and "all four corners visible, filling the frame" is the difference
+            // between a capture that passes and the rejections `_RejectionNotice` spends
+            // its time explaining. Qee stays at the top of the screen as the decorative
+            // mascot — this sits with the list it belongs to rather than replacing him.
+            Center(
+              child: QIllustration(
+                QIllustrations.sampleGovernmentId,
+                height: AppSizing.illustrationMd,
+                semantics: QImageSemantics.informative(l10n.onbAcceptedIdsSampleAlt),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             if (ids.isEmpty)
               // Named, not guessed. Listing an ID the Client has not approved would be
               // the Developer authoring regulatory copy, which DES-32 prohibits — and

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="?android:colorBackground" />
+<!--
+  The launch screen (`WN-085`-adjacent).
 
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+  This was the unmodified Flutter template — a plain white fill with the "insert your own
+  image assets here" comment still in place — so the app opened on a white flash before
+  its first frame, in an app whose every other surface is purple.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_background" />
+    <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:src="@drawable/launch_image" />
+    </item>
 </layer-list>

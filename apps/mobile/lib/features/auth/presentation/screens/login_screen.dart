@@ -17,7 +17,6 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/shared/widgets/app_text_field.dart';
-import 'package:mobile/shared/widgets/app_button.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.initialEmail = ''});
@@ -203,6 +202,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _failureBody = message;
       });
     } else {
+      final AppL10n l10n = context.l10n;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -211,8 +211,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.transparent,
             content: AwesomeSnackbarContent(
-              title: 'Welcome back!',
-              message: 'You have signed in successfully.',
+              title: l10n.signInSuccessTitle,
+              message: l10n.signInSuccessBody,
               contentType: ContentType.success,
             ),
           ),
@@ -340,10 +340,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     _SignInProblem(title: _failureTitle!, body: _failureBody!),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  AppButton(
+                  // **The design system's button, not the template's** (DES-28). `AppButton`
+                  // came from the Flutter starter: it has one shape, no variants, no
+                  // disabled reason and no loading label, so this screen could not express
+                  // a primary and an alternative — and SF-08 and SF-30 both go unanswered
+                  // by a control that cannot say why it is unavailable or what it is doing.
+                  QButton.primary(
+                    label: l10n.signInAction,
                     onPressed: isLoading ? null : _handleSignIn,
                     isLoading: isLoading,
-                    child: Text(l10n.signInAction),
+                    loadingLabel: l10n.shellLoadingLabel,
+                    disabledReason: isLoading ? l10n.shellLoadingBody : null,
+                    analyticsAction: 'sign_in',
                   ),
                   // WIR-26 — Google sign-in, **only when this build is configured**.
                   //
@@ -354,10 +362,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   // removed from this same screen.
                   if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
                     const SizedBox(height: AppSpacing.md),
-                    AppButton(
-                      onPressed: _busyWithGoogle ? null : _handleGoogleSignIn,
-                      isLoading: _busyWithGoogle,
-                      child: Text(context.l10n.signInWithGoogle),
+                    // **Separated, because they are two different ways in and not two
+                    // steps.** Stacked flush against each other the second control reads
+                    // as "and then this"; a rule with a word in it is the conventional way
+                    // to say "or instead".
+                    _OrDivider(label: context.l10n.signInOrDivider),
+                    const SizedBox(height: AppSpacing.md),
+                    // **Secondary, not a second primary** (DES-28: "at most one per
+                    // screen"). This was the same `AppButton` as Sign in, in the same
+                    // royal purple at the same weight, so the screen offered two equally
+                    // dominant actions and made the user choose which was the real one.
+                    // Email and password is the path most people are on; Google is the
+                    // alternative beside it.
+                    // Google's own button, used as supplied. See `GoogleSignInButton`
+                    // for why this is not a `QButton` carrying their logo.
+                    Center(
+                      child: GoogleSignInButton(
+                        onPressed: _busyWithGoogle ? null : _handleGoogleSignIn,
+                        isLoading: _busyWithGoogle,
+                        semanticLabel: l10n.signInWithGoogle,
+                        loadingLabel: l10n.shellLoadingLabel,
+                      ),
                     ),
                   ],
                   const SizedBox(height: AppSpacing.md),
@@ -386,14 +411,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        "Don't have an account?",
+                        l10n.signInNoAccountPrompt,
+                        // `onSurfaceVariant` is the token for supporting copy. The alpha
+                        // this replaces was `onSurface` at 60%, which is the same idea
+                        // expressed as an arithmetic operation on a colour the scheme
+                        // already provides a muted partner for — and it lands differently
+                        // in the dark theme, where the scheme's own pairing is tuned and a
+                        // faded one is not (SF-06).
                         style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.6,
-                          ),
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      AppTextButton(
+                      QButton.tertiary(
                         // **Onboarding is how a QLegal account is made** — there is no
                         // separate registration form. The one that used to be here was the
                         // Flutter template's, and it created an account outside Annex A
@@ -429,7 +458,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             context.go(AppRoutes.chooseOption);
                           }
                         },
-                        child: const Text('Sign Up'),
+                        label: l10n.signInCreateAccountAction,
+                        analyticsAction: 'sign_up_from_sign_in',
                       ),
                     ],
                   ),
@@ -501,6 +531,44 @@ class _SignInProblem extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A labelled rule between two alternatives.
+///
+/// **Decorative, and hidden from assistive tech.** The word "or" between two named
+/// controls tells a sighted reader they are alternatives; read aloud between "Sign in,
+/// button" and "Continue with Google, button" it is a loose syllable with nothing to
+/// attach to. The controls already announce themselves (SF-30).
+class _OrDivider extends StatelessWidget {
+  const _OrDivider({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Widget rule = Expanded(
+      child: Divider(color: theme.colorScheme.outlineVariant),
+    );
+
+    return ExcludeSemantics(
+      child: Row(
+        children: <Widget>[
+          rule,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          rule,
+        ],
       ),
     );
   }

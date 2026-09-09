@@ -27,6 +27,19 @@ class BrandAssets {
   /// The circular mark alone, for places too narrow for the full lockup.
   static const String mark = 'assets/brand/quanby-legal-mark.png';
 
+  /// Google's "Sign in with Google" button, light mode, exactly as Google supplies it.
+  ///
+  /// The complete button — boundary, logo and text — not the logo alone. Google's branding
+  /// guidelines list "the Google icon or logo by itself without the button boundary and
+  /// without text" among the things not to do, and a custom button would additionally have
+  /// to be set in Google Sans Medium on a white, light, dark or neutral background.
+  ///
+  /// @see https://developers.google.com/identity/branding-guidelines
+  static const String googleSignInLight = 'assets/brand/google-signin-light.png';
+
+  /// The dark-mode button. Google ships both and says to pick by mode.
+  static const String googleSignInDark = 'assets/brand/google-signin-dark.png';
+
   /// The foliage backdrop Annex A screen 1 stands Qee on.
   ///
   /// Decorative (DES-11): leaves either side and a plinth under his feet. Supplied as a

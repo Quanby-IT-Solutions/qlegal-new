@@ -278,20 +278,14 @@ class _YourNameScreenState extends State<YourNameScreen> {
                     // Above the fields, not below: an offer to avoid a form is only useful
                     // before the form has been filled in.
                     if (widget.onUseGoogle != null) ...<Widget>[
-                      QButton.secondary(
-                        label: l10n.onbUseGoogleAction,
-                        onPressed: widget.isGoogleBusy
-                            ? null
-                            : widget.onUseGoogle,
-                        isLoading: widget.isGoogleBusy,
-                        loadingLabel: l10n.shellLoadingLabel,
-                        // SF-08: a disabled control says why. Without this the design
-                        // system refuses to build it, which is how this was caught.
-                        disabledReason: widget.isGoogleBusy
-                            ? l10n.shellLoadingBody
-                            : null,
-                        fullWidth: true,
-                        analyticsAction: 'use_google_from_your_name',
+                      // Google's own button, used as supplied — see `GoogleSignInButton`.
+                      Center(
+                        child: GoogleSignInButton(
+                          onPressed: widget.isGoogleBusy ? null : widget.onUseGoogle,
+                          isLoading: widget.isGoogleBusy,
+                          semanticLabel: l10n.onbUseGoogleAction,
+                          loadingLabel: l10n.shellLoadingLabel,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(

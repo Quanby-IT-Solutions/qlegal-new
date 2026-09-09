@@ -12,6 +12,8 @@ import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 /// lived there and were found by a user tapping a button. Every case below is one that was
 /// previously unassertable.
 void main() {
+  _finishedResumeIsNotADestination();
+  _afterGoogleShortcut();
   String? go(
     String location, {
     bool isOnboardingDone = false,
@@ -309,6 +311,70 @@ void main() {
         isFalse,
       );
       expect(RouteRules.isSuccess(AppRoutes.onboardingSuccess), isTrue);
+    });
+  });
+}
+
+/// `WN-093`'s shortcut, taken by someone who already has an account.
+///
+/// Google does not distinguish signing up from signing in. ONB-4 and ONB-5 offered the
+/// shortcut as a way past typing a name and an address and sent every success to the
+/// identity intro — so a holder whose ID the server had already verified was marched back
+/// through verification. The login screen has always gone to Home from the same exchange.
+void _afterGoogleShortcut() {
+  group('a Google shortcut lands on the server verdict, not on the screen it came from', () {
+    test('an already-verified holder goes Home, not back through verification', () {
+      expect(
+        RouteRules.afterGoogleShortcut(isIdentityVerified: true),
+        AppRoutes.home,
+      );
+    });
+
+    test('a genuinely new user still verifies', () {
+      expect(
+        RouteRules.afterGoogleShortcut(isIdentityVerified: false),
+        AppRoutes.identityIntro,
+      );
+    });
+  });
+}
+
+/// The previous account's trophy screen, shown to the next person.
+///
+/// Google sign-in sets the completion flag (`WN-121`) and onboarding records a furthest
+/// step. Neither the flag nor the intent was purged on sign-out, so a user who signed in
+/// with Google, signed out and tapped sign-up was redirected to Annex A screen 10 —
+/// "You're all set", with a Start-notarization button, for an account they had just left.
+void _finishedResumeIsNotADestination() {
+  group('a finished resume point is not somewhere to send a signed-out user', () {
+    RouteDecision at(String location, {required OnboardingStep step}) =>
+        RouteRules.resolve(
+          location: location,
+          isOnboardingDone: false,
+          hasSession: false,
+          resume: ResumePoint(step: step, source: ResumeSource.local),
+          resumeApplied: false,
+        );
+
+    test('success is declined, and the user is left on the screen they chose', () {
+      // They tapped sign-up and arrived at screen 3. There is nothing to continue.
+      final RouteDecision decision = at(
+        AppRoutes.chooseOption,
+        step: OnboardingStep.success,
+      );
+      expect(decision.redirect, isNot(AppRoutes.onboardingSuccess));
+      expect(decision.applyResume, isFalse);
+    });
+
+    test('a genuinely unfinished step still resumes', () {
+      // The fix must not disable resume itself — an interrupted verification is exactly
+      // what FR-ON-RES-01 exists to return the user to.
+      final RouteDecision decision = at(
+        AppRoutes.welcome,
+        step: OnboardingStep.identityIntro,
+      );
+      expect(decision.redirect, AppRoutes.identityIntro);
+      expect(decision.applyResume, isTrue);
     });
   });
 }

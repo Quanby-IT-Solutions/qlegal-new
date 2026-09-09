@@ -413,11 +413,14 @@ void main() {
       // Google removes entirely (`WN-093`).
       await tester.pumpWidget(screen());
       await tester.pump();
-      expect(find.text('Continue with Google'), findsNothing);
+      // **Found by type, not by text.** The wording lives inside Google's supplied artwork
+      // now, so there is no `Text` to match — the label a user hears comes from the widget's
+      // `semanticLabel`. See `GoogleSignInButton` for why the button is theirs and not ours.
+      expect(find.byType(GoogleSignInButton), findsNothing);
 
       await tester.pumpWidget(screen(onUseGoogle: () {}));
       await tester.pump();
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.byType(GoogleSignInButton), findsOneWidget);
     });
 
     test('the refusing seam is no longer what ships', () async {

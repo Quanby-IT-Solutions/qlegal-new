@@ -188,3 +188,8 @@ client_secret*.json
 client_*.apps.googleusercontent.com*.plist
 GoogleService-Info.plist
 google-services.json
+
+# Sample certificates rendered by scripts/render-sample-certificate.ts — review artefacts,
+# not source. Regenerate rather than commit one.
+apps/backend/*.pdf
+sample-certificate.pdf

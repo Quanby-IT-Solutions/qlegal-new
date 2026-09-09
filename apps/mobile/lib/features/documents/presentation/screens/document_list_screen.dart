@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
@@ -163,6 +164,14 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       title: l10n.docListEmptyTitle,
                       message: l10n.docListEmptyBody,
                       tone: QCardTone.tinted,
+                      // Decorative: the title and body already say there is nothing here
+                      // and what will fill it. The picture repeats that, it does not add
+                      // to it — so announcing it would be noise (DES-11, SF-30).
+                      mascot: const QIllustration(
+                        QIllustrations.addDocument,
+                        height: AppSizing.illustrationSm,
+                        semantics: QImageSemantics.decorative(),
+                      ),
                     )
                   else if (shown.isEmpty)
                     // Not the same state as having no documents, and saying so matters: one

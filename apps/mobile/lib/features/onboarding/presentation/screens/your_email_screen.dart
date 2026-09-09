@@ -257,19 +257,14 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                     // clearest: this is the screen whose cost — type an address, wait for a
                     // code, type that too — Google removes entirely (`WN-093`).
                     if (widget.onUseGoogle != null) ...<Widget>[
-                      QButton.secondary(
-                        label: l10n.onbUseGoogleAction,
-                        onPressed: widget.isGoogleBusy
-                            ? null
-                            : widget.onUseGoogle,
-                        isLoading: widget.isGoogleBusy,
-                        loadingLabel: l10n.shellLoadingLabel,
-                        // SF-08: a disabled control says why it is unavailable.
-                        disabledReason: widget.isGoogleBusy
-                            ? l10n.shellLoadingBody
-                            : null,
-                        fullWidth: true,
-                        analyticsAction: 'use_google_from_your_email',
+                      // Google's own button, used as supplied — see `GoogleSignInButton`.
+                      Center(
+                        child: GoogleSignInButton(
+                          onPressed: widget.isGoogleBusy ? null : widget.onUseGoogle,
+                          isLoading: widget.isGoogleBusy,
+                          semanticLabel: l10n.onbUseGoogleAction,
+                          loadingLabel: l10n.shellLoadingLabel,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(

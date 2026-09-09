@@ -20,6 +20,8 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -63,6 +65,17 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
   tokens: ref.watch(tokenStoreProvider),
   drafts: ref.watch(draftStoreProvider),
   extraPurges: <Future<void> Function()>[
+    // **Whether this device has finished onboarding is a fact about a person, not about
+    // the handset** (SEC-05, FR-AU-05). It was set by whoever last signed in — Google
+    // sign-in sets it too (`WN-121`) — and it survived them, so the next user arrived at
+    // an app that believed their onboarding was already done. Combined with a resume point
+    // that had reached the end, that is how a signed-out user tapping sign-up was shown
+    // "You're all set" for an account they had just left.
+    () => ref.read(onboardingStateProvider.notifier).resetOnboarding(),
+    // ONB-3's chosen intent. Its own doc has always said it is cleared on sign-out
+    // ("sign-out (SEC-05), and starting onboarding over") — it simply was not in this
+    // list, so the next person's onboarding was steered by the last person's choice.
+    () => ref.read(onboardingIntentControllerProvider.notifier).clear(),
     // OBS-1's consent decision is personal state, so it goes with the account (SEC-05).
     () => ref.read(analyticsConsentControllerProvider.notifier).clear(),
     // ONB-11's resume state — the furthest step, the invitation reference and any

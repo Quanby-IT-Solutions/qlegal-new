@@ -165,6 +165,16 @@ flutter:
     - assets/brand/qee/images/qee-thinking/
     - assets/brand/qee/images/qee-writing/
     - assets/brand/qee/images/qee-holding_id/
+    # Illustrations — raster art shown at size, not glyphs. Distinct from `assets/icons/`
+    # on purpose: `QIcons` is a deliberately tiny SVG set that grows only when a domain
+    # concept has no honest platform glyph, and these are neither icons nor Qee poses.
+    # One entry: Flutter resolves `2.0x/` and `3.0x/` as variants of the files beside them,
+    # the same way `assets/brand/` gets its buckets (PERF-06).
+    - assets/illustrations/
     # DES-11 — the two domain icons. Flat directory, so one entry bundles it.
     - assets/icons/
     - assets/brand/qee/images/qee-envelope/
+    - assets/brand/qee/images/qee-sent/
+    - assets/brand/qee/images/qee-head_turn/
+    - assets/brand/qee/images/qee-celebration/
+    - assets/brand/qee/images/qee-neutral/

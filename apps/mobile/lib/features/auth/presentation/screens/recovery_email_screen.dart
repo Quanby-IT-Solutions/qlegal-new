@@ -173,14 +173,18 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
         onPressed: widget.onTryAnotherWay,
         analyticsAction: 'recovery_try_another_way',
       ),
+      // Same defect the support chat's send button had: nulling `onPressed` leaves the
+      // control disabled with no reason given, which `QButton` asserts against (SF-08) —
+      // a red screen on the next build, on the screen someone reaches when they are
+      // already locked out. `isLoading` disables it *and* says why.
       secondaryAction: QButton.secondary(
         label: l10n.recoverySentResend,
-        onPressed: _busy
-            ? null
-            : () {
-                setState(() => _sent = false);
-                _send();
-              },
+        isLoading: _busy,
+        loadingLabel: l10n.shellLoadingLabel,
+        onPressed: () {
+          setState(() => _sent = false);
+          _send();
+        },
         analyticsAction: 'recovery_resend_link',
       ),
       children: <Widget>[

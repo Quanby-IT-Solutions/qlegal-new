@@ -94,8 +94,18 @@ enum QeePose {
     ),
   ),
 
-  /// ONB-6 — the sent-state illustration.
-  sent('sent'),
+  /// ONB-6 — the sent-state illustration. Delivered, so it carries measured geometry.
+  sent(
+    'sent',
+    geometry: PoseGeometry(
+      fillWidth: 0.9800,
+      fillHeight: 0.8249,
+      bodyOffsetX: 0.0750,
+      reachX: 0.5650,
+      topOffsetY: 0.0644,
+      frameAspect: 400 / 497,
+    ),
+  ),
 
   /// ONB-7 — "Qee holding an ID". Delivered, so it carries measured geometry (`WN-128`).
   holdingId(
@@ -111,11 +121,31 @@ enum QeePose {
   ),
 
   /// ONB-9 — head-turn guidance. **Informative, not decorative** (DES-11): it tells the
-  /// user which way to turn.
-  headTurn('head_turn'),
+  /// user which way to turn. Delivered, so it carries measured geometry.
+  headTurn(
+    'head_turn',
+    geometry: PoseGeometry(
+      fillWidth: 0.7250,
+      fillHeight: 0.8089,
+      bodyOffsetX: -0.0050,
+      reachX: 0.3650,
+      topOffsetY: 0.1288,
+      frameAspect: 400 / 497,
+    ),
+  ),
 
-  /// ONB-10 — "celebration Qee".
-  celebration('celebration'),
+  /// ONB-10 — "celebration Qee". Delivered, so it carries measured geometry.
+  celebration(
+    'celebration',
+    geometry: PoseGeometry(
+      fillWidth: 0.9778,
+      fillHeight: 0.8546,
+      bodyOffsetX: 0.0000,
+      reachX: 0.4889,
+      topOffsetY: 0.0671,
+      frameAspect: 360 / 447,
+    ),
+  ),
 
   /// ONB-3 — Qee considering the four options, with a question mark.
   thinking(
@@ -130,8 +160,23 @@ enum QeePose {
     ),
   ),
 
-  /// NAV-1 — home and empty states.
-  neutral('neutral');
+  /// NAV-1 — home and empty states. Delivered, so it carries measured geometry.
+  ///
+  /// **Fills its frame edge to edge** — `fillWidth` and `fillHeight` are both 1.0 and the
+  /// crown sits at 0.0. Measured, not rounded up: across the 75 frames the union of his
+  /// bounding boxes touches every side, because he is drawn larger in this pose than in
+  /// the others and moves within the frame.
+  neutral(
+    'neutral',
+    geometry: PoseGeometry(
+      fillWidth: 0.9944,
+      fillHeight: 0.9978,
+      bodyOffsetX: -0.0056,
+      reachX: 0.5000,
+      topOffsetY: 0.0000,
+      frameAspect: 360 / 447,
+    ),
+  );
 
   const QeePose(this.assetName, {this.geometry});
 
@@ -185,6 +230,13 @@ class QMascotSlot extends StatefulWidget {
     QeePose.writing,
     QeePose.envelope,
     QeePose.holdingId,
+    // Delivered 2026-09-09, completing Q-4, Q-6, Q-7 and Q-8 of the brand asset manifest.
+    // Every one of these was already requested by a screen, so each addition here fills a
+    // slot that was rendering nothing.
+    QeePose.sent,
+    QeePose.headTurn,
+    QeePose.celebration,
+    QeePose.neutral,
   };
 
   static bool hasArtworkFor(QeePose pose) => availablePoses.contains(pose);
@@ -270,13 +322,21 @@ class _QMascotSlotState extends State<QMascotSlot>
     final double height = widget.height;
 
     if (!QMascotSlot.hasArtworkFor(pose)) {
-      // Deliberately empty rather than a box, a shimmer or an outline. A visible
-      // placeholder on a first-launch screen reads to a user as something that failed to
-      // load, and to a reviewer as a design decision — and neither is true. The space is
-      // held; nothing is drawn in it.
-      return ExcludeSemantics(
-        child: SizedBox(height: height, width: height),
-      );
+      // No placeholder — no box, no shimmer, no outline. One on a first-launch screen
+      // reads to a user as something that failed to load and to a reviewer as a design
+      // decision, and neither is true.
+      //
+      // **And no reserved square either.** Holding `height × height` of nothing was the
+      // other half of that same mistake: it produced exactly the blank area the callers
+      // exist to prevent — `home_dashboard.dart` asks for this pose directly under the
+      // words "never a blank area" (FR-NAV-06 / FR-GEN-09) and got a 72px hole beside its
+      // text; the liveness screen reserves 180. `QGuidanceSlot` and every other caller
+      // already lay out correctly with no mascot at all, so collapsing gives them the
+      // layout they were designed for instead of a gap that looks broken.
+      //
+      // The space returns on its own when the pose is delivered — nothing here needs to
+      // change for that, and `availablePoses` is what decides.
+      return const SizedBox.shrink();
     }
 
     // Whether anything moves is decided in [_syncMotion], which honours SF-09's Reduce

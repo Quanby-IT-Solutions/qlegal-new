@@ -1326,6 +1326,12 @@ abstract class AppL10n {
   /// **'What this means for you'**
   String get onbAssuranceListLabel;
 
+  /// ONB-7 / DES-11 — describes the sample-ID illustration for a screen reader. Says what the picture TELLS the user (how to present the card), not what it depicts, because the framing is the part the accepted-ID list cannot convey in words.
+  ///
+  /// In en, this message translates to:
+  /// **'A sample government ID lying flat, filling the frame with all four corners visible.'**
+  String get onbAcceptedIdsSampleAlt;
+
   /// ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied.
   ///
   /// In en, this message translates to:
@@ -1823,6 +1829,36 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Passwords are at least 8 characters.'**
   String get signInPasswordTooShort;
+
+  /// AUTH-1 — the confirmation shown after a successful sign-in. Was hardcoded English on the screen, so it never translated.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back!'**
+  String get signInSuccessTitle;
+
+  /// AUTH-1 — body of the sign-in confirmation. Was hardcoded English on the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'You have signed in successfully.'**
+  String get signInSuccessBody;
+
+  /// AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t have an account?'**
+  String get signInNoAccountPrompt;
+
+  /// AUTH-1 — opens Annex A screen 3, which is where a QLegal account is actually made; there is no separate registration form. Was hardcoded English on the screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign Up'**
+  String get signInCreateAccountAction;
+
+  /// AUTH-1 — separates signing in with an email and password from continuing with Google. One word, because it is a separator and not an instruction; the two controls either side already say what they do.
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get signInOrDivider;
 
   /// WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim.
   ///

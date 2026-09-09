@@ -45,6 +45,7 @@ class QButton extends StatelessWidget {
     required this.onPressed,
     required this.variant,
     this.icon,
+    this.leading,
     this.disabledReason,
     this.isLoading = false,
     this.fullWidth = true,
@@ -90,6 +91,7 @@ class QButton extends StatelessWidget {
     required String label,
     required VoidCallback? onPressed,
     IconData? icon,
+    Widget? leading,
     String? disabledReason,
     bool isLoading = false,
     String? loadingLabel,
@@ -101,6 +103,7 @@ class QButton extends StatelessWidget {
          onPressed: onPressed,
          variant: QButtonVariant.secondary,
          icon: icon,
+         leading: leading,
          disabledReason: disabledReason,
          isLoading: isLoading,
          loadingLabel: loadingLabel,
@@ -173,6 +176,18 @@ class QButton extends StatelessWidget {
   final String? disabledReason;
 
   final bool isLoading;
+
+  /// An image that stands in front of the label, where a glyph cannot say it.
+  ///
+  /// **Separate from [icon], because it is not one.** `icon` is an `IconData` painted in
+  /// the button's foreground colour, which is right for the platform glyphs this library
+  /// uses. A third-party mark — Google's, on the sign-in button — is multi-coloured
+  /// artwork whose whole value is being recognisable, and recolouring it to the button's
+  /// foreground would both destroy that and breach the terms it is supplied under.
+  ///
+  /// Decorative by construction: [label] already names the action, so the mark is wrapped
+  /// in `ExcludeSemantics` rather than announced a second time (SF-30).
+  final Widget? leading;
 
   /// Announced while [isLoading] — "Sending your code", not a bare spinner (SF-30).
   final String? loadingLabel;
@@ -304,14 +319,17 @@ class QButton extends StatelessWidget {
       );
     }
 
-    if (icon == null) {
+    if (icon == null && leading == null) {
       return Text(label, textAlign: TextAlign.center);
     }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(icon, size: AppSizing.iconMd),
+        if (leading != null)
+          ExcludeSemantics(child: leading!)
+        else
+          Icon(icon, size: AppSizing.iconMd),
         const SizedBox(width: AppSpacing.sm),
         Flexible(child: Text(label)),
       ],

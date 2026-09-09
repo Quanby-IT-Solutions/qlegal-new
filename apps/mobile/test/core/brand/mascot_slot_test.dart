@@ -272,17 +272,33 @@ void main() {
     });
   });
 
-  group('MASCOT-T02 — an undelivered pose still reserves its space', () {
-    testWidgets('nothing is drawn, and the box is unchanged', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(slot(QeePose.celebration));
-      await tester.pump();
-
-      // Not a shimmer, not an outline: a visible placeholder reads as something that
-      // failed to load.
-      expect(find.byType(LottieBuilder), findsNothing);
-      expect(tester.getSize(find.byType(QMascotSlot)).height, 220);
+  group('MASCOT-T02 — every declared pose has artwork', () {
+    test('no screen can ask for a pose that renders nothing', () {
+      // **This group used to prove the opposite.** It asserted that an *undelivered* pose
+      // took up no room, using `celebration` as its example — and four of the nine poses
+      // were undelivered, so seven screens drew a blank where Qee belongs. The Client
+      // supplied Q-4, Q-6, Q-7 and Q-8 on 2026-09-09 and the set is now complete, which
+      // leaves the old assertion with no subject.
+      //
+      // The stronger claim replaces it: the availability set covers the whole enum, so a
+      // screen cannot name a pose that has no artwork behind it. `QMascotSlot` still
+      // collapses rather than reserving a hole if that ever stops being true — the branch
+      // is kept for the next pose the design adds, and this test is what would catch its
+      // arrival before a user does.
+      expect(
+        QMascotSlot.availablePoses,
+        QeePose.values.toSet(),
+        reason: 'a pose outside the availability set renders nothing on every screen '
+            'that asks for it',
+      );
+      for (final QeePose pose in QeePose.values) {
+        expect(
+          pose.geometry,
+          isNotNull,
+          reason: '$pose is available but carries no measured geometry, and the slot '
+              'reads `geometry!` — this is a crash, not a blank',
+        );
+      }
     });
   });
 

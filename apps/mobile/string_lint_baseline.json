@@ -8,14 +8,5 @@
 		"The shared spine — lib/core/l10n, lib/core/theme, lib/shared/widgets — may never appear",
 		"here. A component that defaults a display string is what LOC-1 exists to prevent."
 	],
-	"entries": {
-		"lib/features/auth/presentation/screens/login_screen.dart": 9,
-		"lib/features/auth/presentation/screens/register_screen.dart": 13,
-		"lib/features/home/presentation/screens/home_screen.dart": 6,
-		"lib/features/home/presentation/widgets/dashboard_tab.dart": 11,
-		"lib/features/home/presentation/widgets/settings_tab.dart": 18,
-		"lib/features/onboarding/presentation/screens/onboarding_screen.dart": 5,
-		"lib/features/profile/presentation/screens/profile_screen.dart": 14,
-		"lib/features/todos/presentation/screens/todos_screen.dart": 19
-	}
+	"entries": {}
 }

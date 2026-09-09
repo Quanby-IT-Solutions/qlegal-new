@@ -1077,6 +1077,11 @@
     "description": "ONB-7 — SF-30: names the group of assurance pills so a screen reader introduces three claims rather than reading three loose phrases. Developer-authored pending the Copy Deck."
   },
 
+  "onbAcceptedIdsSampleAlt": "A sample government ID lying flat, filling the frame with all four corners visible.",
+  "@onbAcceptedIdsSampleAlt": {
+    "description": "ONB-7 / DES-11 — describes the sample-ID illustration for a screen reader. Says what the picture TELLS the user (how to present the card), not what it depicts, because the framing is the part the accepted-ID list cannot convey in words."
+  },
+
   "onbAcceptedIdsHeading": "IDs we accept",
   "@onbAcceptedIdsHeading": {
     "description": "ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied."
@@ -1428,6 +1433,31 @@
   "@signInPasswordTooShort": {
     "description": "AUTH-1 — below the server's real minimum. Verified against the running backend: 7 characters answers PASSWORD_TOO_SHORT, 8 succeeds."
   },
+  "signInSuccessTitle": "Welcome back!",
+  "@signInSuccessTitle": {
+    "description": "AUTH-1 — the confirmation shown after a successful sign-in. Was hardcoded English on the screen, so it never translated."
+  },
+
+  "signInSuccessBody": "You have signed in successfully.",
+  "@signInSuccessBody": {
+    "description": "AUTH-1 — body of the sign-in confirmation. Was hardcoded English on the screen."
+  },
+
+  "signInNoAccountPrompt": "Don't have an account?",
+  "@signInNoAccountPrompt": {
+    "description": "AUTH-1 — precedes the sign-up entry at the foot of the sign-in screen. Was hardcoded English on the screen."
+  },
+
+  "signInCreateAccountAction": "Sign Up",
+  "@signInCreateAccountAction": {
+    "description": "AUTH-1 — opens Annex A screen 3, which is where a QLegal account is actually made; there is no separate registration form. Was hardcoded English on the screen."
+  },
+
+  "signInOrDivider": "or",
+  "@signInOrDivider": {
+    "description": "AUTH-1 — separates signing in with an email and password from continuing with Google. One word, because it is a separator and not an instruction; the two controls either side already say what they do."
+  },
+
   "signInWithGoogle": "Continue with Google",
   "@signInWithGoogle": { "description": "WIR-26 — native Google sign-in. Google's brand guidelines require 'Continue with Google' or 'Sign in with Google' verbatim." },
 

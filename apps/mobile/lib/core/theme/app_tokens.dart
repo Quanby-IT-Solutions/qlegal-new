@@ -111,6 +111,16 @@ class AppSizing {
   /// Icon carrying a step or status on its own.
   static const double iconLg = 32;
 
+  /// Illustration beside guidance copy — an empty state, a hint card.
+  ///
+  /// **Sized well above [iconLg] on purpose.** These are pictures rather than glyphs, and
+  /// an illustration shrunk to icon size reads as a badly-drawn icon: the detail that makes
+  /// it legible is the first thing lost.
+  static const double illustrationSm = 72;
+
+  /// Illustration leading a screen, above the title.
+  static const double illustrationMd = 112;
+
   /// Height of the gradient progress bar (DES-24).
   static const double progressBarHeight = 6;
 

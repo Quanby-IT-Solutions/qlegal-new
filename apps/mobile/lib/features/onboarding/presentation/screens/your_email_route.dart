@@ -6,6 +6,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
@@ -15,7 +18,6 @@ import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
-import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 part 'your_email_route.g.dart';
@@ -68,7 +70,14 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
 
     switch (outcome) {
       case ShortcutTaken():
-        context.go(AppRoutes.identityIntro);
+        // Screens 5 and 6 are answered: Google supplied the address and the proof that it
+        // belongs to this user, which is the only thing screen 6 was ever asking.
+        //
+        // **But it may have signed an existing holder in, not signed a new one up.** This
+        // went to the identity intro unconditionally, so a user whose ID the server has
+        // already verified was sent back through verification. The server is asked rather
+        // than assumed (`WN-130`).
+        await _goAfterShortcut();
       case ShortcutCancelled():
         break;
       case ShortcutFailed():
@@ -76,6 +85,25 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
           SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
         );
     }
+  }
+
+  /// Reads the server's verdict on this account, then routes on it.
+  ///
+  /// The profile is invalidated first: it is `keepAlive`, and the copy held from before
+  /// this sign-in belongs to whoever was signed in then — which, on a fresh install, is
+  /// nobody.
+  Future<void> _goAfterShortcut() async {
+    ref.invalidate(currentProfileProvider);
+    bool verified = false;
+    try {
+      final UserProfile? profile = await ref.read(currentProfileProvider.future);
+      verified = profile?.identityStatus.isVerified ?? false;
+    } on Object {
+      // A profile we could not read is not a verification. Falls through to the identity
+      // intro, which is the safe direction.
+    }
+    if (!mounted) return;
+    context.go(RouteRules.afterGoogleShortcut(isIdentityVerified: verified));
   }
 
   @override

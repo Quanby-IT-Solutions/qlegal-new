@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
@@ -44,10 +45,11 @@ abstract final class QPage {
     GoRouterState state, {
     required Widget child,
   }) {
+    final Widget page = _opaque(child);
     if (MotionPolicy.reduceMotionOf(context)) {
       return CustomTransitionPage<void>(
         key: state.pageKey,
-        child: child,
+        child: page,
         transitionDuration: AppMotion.fast,
         reverseTransitionDuration: AppMotion.fast,
         transitionsBuilder:
@@ -59,8 +61,34 @@ abstract final class QPage {
             ) => FadeTransition(opacity: animation, child: child),
       );
     }
-    return CupertinoPage<void>(key: state.pageKey, child: child);
+    return CupertinoPage<void>(key: state.pageKey, child: page);
   }
+
+  /// Gives a pushed route a surface of its own.
+  ///
+  /// **A route pushed over another must hide it, and ten of these did not.** The four tabs
+  /// get their background from `AppShell`'s `Scaffold`, so the screens inside it can use
+  /// `MaterialType.transparency` safely. The full-screen routes — Settings and its four
+  /// children, recovery, signing, the invitation and booking-invite screens, the completed
+  /// delivery — sit *outside* that shell and had no opaque surface anywhere: not from the
+  /// shell, which is gone, and not from themselves.
+  ///
+  /// So Settings drew its rows straight over a still-visible Home. The complaint reads as a
+  /// slow or stuttering transition — "the content shows but the home screen is still there,
+  /// like it is overlaid" — and the animation was never the problem: both screens were
+  /// legitimately on screen at once, for the whole push and after it settled.
+  ///
+  /// A `ColoredBox` rather than a `Scaffold`: this owes the route a background and nothing
+  /// else. A Scaffold would also bring an app bar slot, a floating-action slot and its own
+  /// `SafeArea` behaviour to screens that have already made those decisions for themselves.
+  static Widget _opaque(Widget child) => Builder(
+    builder: (BuildContext context) => ColoredBox(
+      // Read at build time, not captured when the page was created, so the surface follows
+      // a theme change rather than freezing at whichever scheme was live on push.
+      color: Theme.of(context).colorScheme.surface,
+      child: child,
+    ),
+  );
 }
 
 /// The four tabs, all alive, with the one in front sliding into place (NAV-1, `WN-161`).

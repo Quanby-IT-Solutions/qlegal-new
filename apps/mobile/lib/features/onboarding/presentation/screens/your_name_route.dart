@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/route_decision.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/google_onboarding_shortcut.dart';
 import 'package:mobile/features/onboarding/data/google_onboarding_shortcut_provider.dart';
@@ -54,7 +57,12 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       case ShortcutTaken():
         // Screens 5 and 6 are answered: Google supplied the address and the proof that it
         // belongs to this user, which is the only thing screen 6 was ever asking.
-        context.go(AppRoutes.identityIntro);
+        //
+        // **But it may have signed an existing holder in, not signed a new one up.** This
+        // went to the identity intro unconditionally, so a user whose ID the server has
+        // already verified was sent back through verification. The server is asked rather
+        // than assumed (`WN-130`).
+        await _goAfterShortcut();
       // Backing out of the account sheet is an ordinary thing to do, not a fault. The
       // screen returns to what it was, with the fields still there to type into.
       case ShortcutCancelled():
@@ -64,6 +72,25 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
           SnackBar(content: Text(context.l10n.signInWithGoogleUnavailable)),
         );
     }
+  }
+
+  /// Reads the server's verdict on this account, then routes on it.
+  ///
+  /// The profile is invalidated first: it is `keepAlive`, and the copy held from before
+  /// this sign-in belongs to whoever was signed in then — which, on a fresh install, is
+  /// nobody.
+  Future<void> _goAfterShortcut() async {
+    ref.invalidate(currentProfileProvider);
+    bool verified = false;
+    try {
+      final UserProfile? profile = await ref.read(currentProfileProvider.future);
+      verified = profile?.identityStatus.isVerified ?? false;
+    } on Object {
+      // A profile we could not read is not a verification. Falls through to the identity
+      // intro, which is the safe direction.
+    }
+    if (!mounted) return;
+    context.go(RouteRules.afterGoogleShortcut(isIdentityVerified: verified));
   }
 
   @override

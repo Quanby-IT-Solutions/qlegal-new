@@ -10,6 +10,7 @@ import {
 	parseNotarialStamp,
 	renderNotarialStampPdf,
 	sanitizeForStandardFont,
+	composeCertificateRows,
 } from "./render-notarial-stamp"
 
 async function sourcePdf(pages = 2): Promise<Buffer> {
@@ -189,5 +190,115 @@ describe("notarial certificate renderer (DS-SEAL-1 / F-06)", () => {
 			expect(sanitizeForStandardFont("a—b")).toBe("a-b")
 			expect(sanitizeForStandardFont("Peña")).toBe("Pe?a")
 		})
+	})
+})
+
+/**
+ * The approved certificate design, reproduced.
+ *
+ * The layout was measured out of the Client's approved PDF rather than estimated, so these
+ * assertions are about the things that would silently drift: the panel, the seal, both QR
+ * codes, the composite row labels and the register block. A certificate missing any of them
+ * is still a plausible-looking page, which is exactly why it needs pinning.
+ */
+describe("the approved certificate layout", () => {
+	const info: Record<string, string> = {
+		atty_name: "Mavis Montesor",
+		roll_no: "29395",
+		commission_no: "NPN-2026-00013",
+		commission_no_valid_until: "2026-12-04",
+		PTR_no: "6034312",
+		PTR_no_location: "Mandaluyong City",
+		PTR_no_date: "09/30/2026",
+		IBP_no: "583375",
+		email_address: "mavismontesor@gmail.com",
+		business_address: "DOSC Legazpi",
+		MCLE_no: "Exempt",
+		MCLE_no_date_valid: "09/03/2026",
+		MCLE_no_date_until: "01/24/2025",
+		mode_of_notarization: "IEN",
+	}
+
+	it("groups related particulars onto one row, as the design sets them", () => {
+		// The approved certificate joins these with ` & ` on a single line, because that is
+		// how a notary reads them back. Nine atomic rows said the same thing in an order
+		// nobody proofreads against.
+		const rows = composeCertificateRows(info)
+		const byLabel = new Map(rows.map(r => [r.label, r.value]))
+
+		expect(byLabel.get("PTR No. & Place of Issuance & Date of Issuance:")).toBe(
+			"6034312 & Mandaluyong City & 09/30/2026"
+		)
+		expect(byLabel.get("Commission No. & Validity of Commission")).toBe(
+			"NPN-2026-00013 & 2026-12-04"
+		)
+		// The third value is prefixed so the line reads as a sentence rather than as three
+		// dates in a row.
+		expect(byLabel.get("MCLE Compliance No. & Date & Compliance Note:")).toBe(
+			"Exempt & 09/03/2026 & Valid until 01/24/2025"
+		)
+	})
+
+	it("keeps the order the approved design prints", () => {
+		expect(composeCertificateRows(info).map(r => r.label)).toEqual([
+			"ENP Name:",
+			"Roll of Attorney's No:",
+			"Commission No. & Validity of Commission",
+			"PTR No. & Place of Issuance & Date of Issuance:",
+			"IBP Membership No.:",
+			"ENP's email address:",
+			"ENP's business address:",
+			"MCLE Compliance No. & Date & Compliance Note:",
+			"Mode of Electronic Notarization:",
+		])
+	})
+
+	it("drops a row rather than printing a label with nothing after it", () => {
+		// A certificate carrying "IBP Membership No.:" and no number asserts an absence it
+		// has no business asserting.
+		const rows = composeCertificateRows({ ...info, IBP_no: "  " })
+		expect(rows.map(r => r.label)).not.toContain("IBP Membership No.:")
+	})
+
+	it("composes a partial row from the values it does have", () => {
+		// A notary with no PTR place on file still has a PTR number and date, and the row
+		// should say so rather than vanish.
+		const rows = composeCertificateRows({ ...info, PTR_no_location: "" })
+		const ptr = rows.find(r => r.label.startsWith("PTR No."))
+		expect(ptr?.value).toBe("6034312 & 09/30/2026")
+	})
+
+	it("keeps every particular when the values are long enough to overflow", () => {
+		// A notary with a long name, a long address and a long email overflowed the table,
+		// and the renderer simply stopped drawing — dropping `Mode of Electronic
+		// Notarization`, which the certificate must state and which the seal heuristic
+		// looks for. Composition must yield every row regardless of length; the layout
+		// closes the spacing to fit them.
+		const stressed = {
+			...info,
+			atty_name: "Ma. Consuelo Bernardette Villanueva-Hernandez",
+			business_address:
+				"Unit 2704, 27th Floor, One Corporate Centre, Julia Vargas Avenue corner Meralco Avenue, Ortigas Center, Pasig City, Metro Manila 1605",
+			email_address: "ma.consuelo.bernardette.villanueva.hernandez@verylongdomainname.example",
+		}
+		expect(composeCertificateRows(stressed).map(r => r.label)).toEqual(
+			composeCertificateRows(info).map(r => r.label)
+		)
+	})
+
+	it("keeps the wording the seal heuristic proves a document by", async () => {
+		// `requireReadableSeal` accepts a PDF when any one marker matches. The approved
+		// wording carries three; losing them would make our certificates unrecognisable to
+		// our own check.
+		const base = await PDFDocument.create()
+		base.addPage([612, 792])
+		const pdf = await renderNotarialStampPdf({
+			pdf: Buffer.from(await base.save()),
+			stampJson: JSON.stringify({
+				seal: { type: "notary", enp_name: "Mavis Montesor", enp_role_number: "29395" },
+				notary_info: info,
+			}),
+		})
+		expect(pdfHasDoconchainNotarialSeal(pdf)).toBe(true)
 	})
 })

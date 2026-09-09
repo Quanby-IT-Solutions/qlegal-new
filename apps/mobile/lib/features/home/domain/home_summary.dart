@@ -62,6 +62,7 @@ class HomeSummary {
   const HomeSummary({
     this.firstName,
     this.documents = const <HomeDocument>[],
+    this.documentsUnknown = false,
     this.isVerified = false,
   });
 
@@ -71,6 +72,15 @@ class HomeSummary {
 
   /// The most recent few. Empty is a first-class state, not an error (FR-NAV-06).
   final List<HomeDocument> documents;
+
+  /// True while the list has never been answered — no cache, no server reply yet.
+  ///
+  /// **Empty and unknown are not the same sentence, and the difference is the whole bug.**
+  /// `DocumentListController` returns an empty-and-stale list on a cold start and says why:
+  /// *"No documents yet" shown to someone who has simply never been online is a confident
+  /// lie*. Home is where that lie would be told, so it carries the distinction rather than
+  /// flattening it into `documents.isEmpty`.
+  final bool documentsUnknown;
 
   /// Whether identity verification is complete.
   ///

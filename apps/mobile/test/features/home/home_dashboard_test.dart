@@ -105,20 +105,48 @@ void main() {
         final AppL10n l10n = AppL10n.of(
           tester.element(find.byType(HomeDashboard)),
         );
-        for (final String copy in <String>[
-          l10n.homePrimaryTitle,
-          l10n.homePrimaryAction,
-        ]) {
-          final Color? colour = paintedColour(tester, copy);
-          expect(colour, isNotNull, reason: '$copy has no resolved colour');
-          expect(
-            colour!.computeLuminance(),
-            greaterThan(0.5),
-            reason:
-                '"$copy" is painted $colour on the hero gradient in the $name theme — '
-                'the gradient is fixed, so the copy on it must be too',
-          );
-        }
+
+        // The title sits directly on the gradient, so it must stay light.
+        final Color? title = paintedColour(tester, l10n.homePrimaryTitle);
+        expect(title, isNotNull, reason: 'the title has no resolved colour');
+        expect(
+          title!.computeLuminance(),
+          greaterThan(0.5),
+          reason:
+              '"${l10n.homePrimaryTitle}" is painted $title on the hero gradient in the '
+              '$name theme — the gradient is fixed, so the copy on it must be too',
+        );
+
+        // **The action no longer sits on the gradient**, so asserting it is light would
+        // now assert the opposite of what is readable: it is drawn on a solid
+        // `heroForeground` pill, and light copy on white is the same failure `WN-135` was,
+        // inverted. The rule the original test encodes — *the surface is fixed, so the
+        // copy on it must be too* — is unchanged; only which surface it sits on is.
+        final Color? action = paintedColour(tester, l10n.homePrimaryAction);
+        expect(action, isNotNull, reason: 'the action has no resolved colour');
+        expect(
+          action,
+          QCard.heroAccent,
+          reason:
+              '"${l10n.homePrimaryAction}" must take the fixed accent, not a theme colour: '
+              'the pill behind it is white in both schemes',
+        );
+        expect(
+          action!.computeLuminance(),
+          lessThan(0.5),
+          reason: 'the action is painted $action on a white pill in the $name theme',
+        );
+
+        // And the pill really is there — a colour assertion alone would still pass if the
+        // fill were dropped, leaving dark copy on the dark gradient.
+        expect(
+          tester
+              .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+              .map((DecoratedBox d) => (d.decoration as BoxDecoration).color)
+              .contains(QCard.heroForeground),
+          isTrue,
+          reason: 'the action has no filled pill behind it in the $name theme',
+        );
       });
     }
   });

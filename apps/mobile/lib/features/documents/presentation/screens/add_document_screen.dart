@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
@@ -116,6 +117,24 @@ class AddDocumentScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    // Leads the screen, above the title (DOC-1). Decorative: `docAddTitle`
+                    // and `docAddIntro` already say what this screen is for, and the three
+                    // routes below name themselves — the picture sets the subject, it does
+                    // not carry information the copy leaves out.
+                    //
+                    // **Not on the three source rows.** Those keep their platform glyphs:
+                    // a camera, a file and a cloud are concepts the whole world shares, and
+                    // `QIcons` exists to say that redrawing them buys unfamiliarity at the
+                    // price of drawing them. One illustrated row beside two Material icons
+                    // would also read as a half-finished migration.
+                    Center(
+                      child: QIllustration(
+                        QIllustrations.scanDocument,
+                        height: AppSizing.illustrationMd,
+                        semantics: const QImageSemantics.decorative(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     Text(
                       l10n.docAddTitle,
                       style: theme.textTheme.headlineMedium,

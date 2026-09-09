@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/home/domain/recent_home_documents.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -25,9 +28,27 @@ class HomeRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // **The list Home never had** (`WN-190`-shaped: built, and joined to nothing). This
+    // route set only a greeting and a verification flag, so `documents` fell through to its
+    // empty default and a user with notarised documents was told "Nothing here yet".
+    //
+    // The same controller the Documents tab uses, deliberately: it answers from cache
+    // first and refreshes behind that, so Home shows real rows on the first frame instead
+    // of waiting on a round trip, and the two screens cannot disagree about what the user
+    // has.
+    final AsyncValue<DocumentList> documents = ref.watch(
+      documentListControllerProvider,
+    );
+    final DocumentList? list = documents.value;
+
     final HomeSummary data =
         summary ??
         HomeSummary(
+          documents: recentHomeDocuments(list?.documents ?? const <DocumentSummary>[]),
+          // Empty *and* stale means the list has never been answered — no cache, no reply.
+          // Saying "Nothing here yet" then is the confident lie `DocumentListController`
+          // documents; saying nothing is honest and lets "See all" carry the user through.
+          documentsUnknown: list == null || (list.isEmpty && list.isStale),
           // The server's verdict (`WN-130`). This inferred verification from onboarding
           // completion, and `_startNotarization` below admits a verified user straight into
           // the wizard — so the inference did not merely mislabel a badge, it opened the

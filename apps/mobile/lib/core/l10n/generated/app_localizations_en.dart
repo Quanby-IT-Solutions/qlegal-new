@@ -699,6 +699,10 @@ class AppL10nEn extends AppL10n {
   String get onbAssuranceListLabel => 'What this means for you';
 
   @override
+  String get onbAcceptedIdsSampleAlt =>
+      'A sample government ID lying flat, filling the frame with all four corners visible.';
+
+  @override
   String get onbAcceptedIdsHeading => 'IDs we accept';
 
   @override
@@ -987,6 +991,21 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get signInPasswordTooShort => 'Passwords are at least 8 characters.';
+
+  @override
+  String get signInSuccessTitle => 'Welcome back!';
+
+  @override
+  String get signInSuccessBody => 'You have signed in successfully.';
+
+  @override
+  String get signInNoAccountPrompt => 'Don\'t have an account?';
+
+  @override
+  String get signInCreateAccountAction => 'Sign Up';
+
+  @override
+  String get signInOrDivider => 'or';
 
   @override
   String get signInWithGoogle => 'Continue with Google';
@@ -4168,6 +4187,10 @@ class AppL10nEnXa extends AppL10nEn {
   String get onbAssuranceListLabel => '«Ŵĥáţ ţĥîš méáñš fôř ÿôû ng ang mga»';
 
   @override
+  String get onbAcceptedIdsSampleAlt =>
+      '«Á šámpļé ğôvéřñméñţ ÎÐ ļÿîñğ fļáţ, fîļļîñğ ţĥé fřámé ŵîţĥ áļļ fôûř çôřñéřš vîšîbļé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
   String get onbAcceptedIdsHeading => '«ÎÐš ŵé áççépţ ng ang»';
 
   @override
@@ -4469,6 +4492,22 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get signInPasswordTooShort =>
       '«Páššŵôřðš ářé áţ ļéášţ 8 çĥářáçţéřš. ng ang mga sa ay»';
+
+  @override
+  String get signInSuccessTitle => '«Ŵéļçômé báçķ! ng ang»';
+
+  @override
+  String get signInSuccessBody =>
+      '«Ÿôû ĥávé šîğñéð îñ šûççéššfûļļÿ. ng ang mga sa»';
+
+  @override
+  String get signInNoAccountPrompt => '«Ðôñ\'ţ ĥávé áñ áççôûñţ? ng ang mga»';
+
+  @override
+  String get signInCreateAccountAction => '«Šîğñ Ûp ng»';
+
+  @override
+  String get signInOrDivider => '«ôř ng»';
 
   @override
   String get signInWithGoogle => '«Çôñţîñûé ŵîţĥ Ğôôğļé ng ang mga»';

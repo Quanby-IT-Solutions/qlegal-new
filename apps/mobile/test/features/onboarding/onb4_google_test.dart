@@ -34,7 +34,10 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text('Continue with Google'), findsNothing);
+      // **Found by type, not by text.** The wording lives inside Google's supplied artwork
+      // now, so there is no `Text` to match — the label a user hears comes from the widget's
+      // `semanticLabel`. See `GoogleSignInButton` for why the button is theirs and not ours.
+      expect(find.byType(GoogleSignInButton), findsNothing);
       // The screen still does its own job.
       expect(find.byType(TextField), findsWidgets);
     });
@@ -45,7 +48,7 @@ void main() {
       await tester.pumpWidget(screen(onUseGoogle: () {}));
       await tester.pump();
 
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.byType(GoogleSignInButton), findsOneWidget);
       // SF-19: say what will be taken and what is gained, before they commit.
       expect(
         find.text(
@@ -67,7 +70,7 @@ void main() {
 
       // An offer to avoid a form is only useful before the form has been filled in.
       final double shortcut = tester
-          .getTopLeft(find.text('Continue with Google'))
+          .getTopLeft(find.byType(GoogleSignInButton))
           .dy;
       final double firstField = tester
           .getTopLeft(find.byType(TextField).first)
@@ -87,9 +90,14 @@ void main() {
       // control is disabled while in flight — and SF-08 requires a disabled control to
       // say why, which is asserted here because the design system enforces it at build
       // time and a silent regression would be a crash rather than a lapse.
-      final QButton button = tester.widget<QButton>(find.byType(QButton).first);
+      final GoogleSignInButton button = tester.widget<GoogleSignInButton>(
+        find.byType(GoogleSignInButton),
+      );
       expect(button.onPressed, isNull);
-      expect(button.disabledReason, isNotNull);
+      // SF-30: a busy control announces what it is doing. `QButton` asserts this; this one
+      // is an image and cannot, so the obligation is checked here instead.
+      expect(button.isLoading, isTrue);
+      expect(button.loadingLabel, isNotNull);
     });
   });
 }

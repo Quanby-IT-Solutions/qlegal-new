@@ -110,20 +110,25 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   maxLines: 3,
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the
+                // label by hand and left the button *disabled with no reason given*, which
+                // is the one thing `QButton` asserts against (SF-08) — so sending a support
+                // message threw on the very next build and put a red screen in front of
+                // someone who was already asking for help.
+                //
+                // The busy state exists for this: `_enabled` is false while it is set, so
+                // the double-submit this guarded against is still guarded, and the spinner
+                // and `loadingLabel` say so in words rather than by going grey.
                 QButton.primary(
-                  label: widget.isSending
-                      ? l10n.supChatSending
-                      : l10n.supChatSend,
-                  // Disabled while in flight: the screen where nothing visibly happens is
-                  // the screen where people press again.
-                  onPressed: widget.isSending
-                      ? null
-                      : () {
-                          final String body = _controller.text.trim();
-                          if (body.isEmpty) return;
-                          widget.onSend(body);
-                          _controller.clear();
-                        },
+                  label: l10n.supChatSend,
+                  isLoading: widget.isSending,
+                  loadingLabel: l10n.supChatSending,
+                  onPressed: () {
+                    final String body = _controller.text.trim();
+                    if (body.isEmpty) return;
+                    widget.onSend(body);
+                    _controller.clear();
+                  },
                   analyticsAction: 'support_message_sent',
                 ),
               ],
