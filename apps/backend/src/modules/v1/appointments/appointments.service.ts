@@ -43,6 +43,7 @@ import {
 	type DeclineBookingQuote,
 	type DirectorySearchInput,
 	type EnpDocumentTypeOverview,
+	type FinalizeSecretaryCancellationInput,
 	type ListAppointmentsInput,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
@@ -80,6 +81,7 @@ import {
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
+	secretarySubOrgMemberships,
 	sessionRooms,
 	subOrgs,
 	users,
@@ -494,6 +496,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		this.log.log(
 			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
@@ -845,7 +848,7 @@ export class AppointmentsService {
 				.select()
 				.from(appointments)
 				.where(listWhere)
-				.orderBy(desc(appointments.createdAt))
+				.orderBy(appointments.scheduledAt, desc(appointments.createdAt))
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
@@ -3077,6 +3080,10 @@ export class AppointmentsService {
 			appointmentId: inserted.id,
 			clientId: ctx.userId,
 		})
+		this.notifySecretaryUsersForEnp(input.enpId, "appointments:pending", {
+			appointmentId: inserted.id,
+			clientId: ctx.userId,
+		})
 
 		return shaped
 	}
@@ -3187,6 +3194,10 @@ export class AppointmentsService {
 			appointmentId,
 			status: "quote_sent",
 		})
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "quote_sent",
+		})
 		return shaped
 	}
 
@@ -3283,6 +3294,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
 		const [clientUser] = await db
 			.select({ email: users.email })
@@ -3365,7 +3377,18 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 
+			const [enpProfile] = await db
+				.select({ subOrgId: enpProfiles.subOrgId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.enpUserId))
+				.limit(1)
+			const preserveQuoteForSubOrgReassignment = Boolean(
+				enpProfile?.subOrgId && (succeeded || row.bookingPaymentMethod || row.quoteSentAt)
+			)
+
 			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
+				skipWalletCredit: preserveQuoteForSubOrgReassignment,
+				skipQuoteApplyRestore: preserveQuoteForSubOrgReassignment,
 				reasonCode: input.reasonCode,
 			})
 		}
@@ -3428,6 +3451,101 @@ export class AppointmentsService {
 		return this.wallet.getClientCancelPreview(ctx, appointmentId)
 	}
 
+	/**
+	 * Permanently closes an ENP-cancelled appointment when its secretary decides not to
+	 * request a replacement. The appointment remains cancelled, but leaves the reassignment
+	 * queue; any held session payment or quote credit is released using the same idempotent
+	 * cancellation-credit paths as a client-denied reassignment.
+	 */
+	async finalizeSecretaryCancellation(
+		ctx: QlegalSessionContext | null,
+		input: FinalizeSecretaryCancellationInput
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (ctx.role !== "secretary") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only a secretary can finalize this cancellation",
+			})
+		}
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
+			.innerJoin(
+				secretarySubOrgMemberships,
+				eq(secretarySubOrgMemberships.subOrgId, enpProfiles.subOrgId)
+			)
+			.where(
+				and(
+					eq(appointments.id, input.appointmentId),
+					eq(secretarySubOrgMemberships.secretaryUserId, ctx.userId),
+					eq(appointments.status, "cancelled"),
+					eq(appointments.cancelledBy, "enp")
+				)
+			)
+			.limit(1)
+		const appointment = row?.appointments
+		if (!appointment) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "ENP-cancelled appointment is not available for final cancellation",
+			})
+		}
+
+		if (appointment.reassignmentClosedAt) {
+			return (await this.shapeMany([appointment]))[0]!
+		}
+
+		const reason =
+			input.reason?.trim() || "Secretary cancelled the appointment without reassignment"
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointment.id)
+		if (succeeded) {
+			await this.tokens.creditFromCancelledMeeting({
+				userId: appointment.clientUserId,
+				appointmentId: appointment.id,
+				intent: succeeded,
+				reason,
+				cancelledBy: "enp",
+			})
+		}
+		await this.tokens.restoreQuoteCreditOnCancel({
+			userId: appointment.clientUserId,
+			appointmentId: appointment.id,
+			cancelledBy: "enp",
+		})
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(appointments)
+				.set({ reassignmentClosedAt: now, updatedAt: now })
+				.where(and(eq(appointments.id, appointment.id), isNull(appointments.reassignmentClosedAt)))
+			await tx
+				.update(appointmentReassignmentProposals)
+				.set({
+					status: "withdrawn",
+					clientDecisionReason: reason,
+					decidedByUserId: ctx.userId,
+					decidedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointmentReassignmentProposals.appointmentId, appointment.id),
+						eq(appointmentReassignmentProposals.status, "pending")
+					)
+				)
+		})
+
+		const payload = { appointmentId: appointment.id, status: "cancelled" as const }
+		this.events.emitToUser(appointment.clientUserId, "appointments:updated", payload)
+		if (appointment.enpUserId !== appointment.clientUserId) {
+			this.events.emitToUser(appointment.enpUserId, "appointments:updated", payload)
+		}
+		this.notifySecretaryUsersForEnp(appointment.enpUserId, "appointments:updated", payload)
+		return (await this.shapeMany([appointment]))[0]!
+	}
+
 	async acceptEnpReassignment(
 		ctx: QlegalSessionContext | null,
 		input: DecideAppointmentReassignmentInput
@@ -3455,8 +3573,28 @@ export class AppointmentsService {
 					.from(appointments)
 					.where(eq(appointments.id, proposal.acceptedReplacementAppointmentId))
 					.limit(1)
-				if (replacement)
-					return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+				if (replacement) {
+					const [reviewRequest] = await tx
+						.select({ id: documentReviewRequests.id })
+						.from(documentReviewRequests)
+						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
+						.limit(1)
+					if (reviewRequest) {
+						await tx
+							.update(documentReviewRequests)
+							.set({
+								approvedAppointmentId: replacement.id,
+								enpUserId: replacement.enpUserId,
+								updatedAt: new Date(),
+							})
+							.where(eq(documentReviewRequests.id, reviewRequest.id))
+					}
+					return {
+						appointment: replacement,
+						requestedByUserId: proposal.requestedByUserId,
+						reviewRequestId: reviewRequest?.id ?? null,
+					}
+				}
 			}
 
 			if (proposal.status !== "pending") {
@@ -3483,6 +3621,24 @@ export class AppointmentsService {
 			}
 
 			const now = new Date()
+			const [succeeded] = await tx
+				.select()
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, source.id),
+						eq(paymentIntents.purpose, "meeting_session"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+				.orderBy(desc(paymentIntents.paidAt))
+				.limit(1)
+			const replacementStatus =
+				succeeded || source.bookingPaymentMethod === "cash"
+					? "confirmed"
+					: source.quoteSentAt
+						? "quote_sent"
+						: "pending"
 			const [replacement] = await tx
 				.insert(appointments)
 				.values({
@@ -3490,7 +3646,7 @@ export class AppointmentsService {
 					enpUserId: proposal.proposedEnpUserId,
 					title: source.title,
 					description: source.description,
-					status: "pending",
+					status: replacementStatus,
 					scheduledAt: source.scheduledAt,
 					durationMinutes: source.durationMinutes,
 					location: source.location,
@@ -3502,6 +3658,16 @@ export class AppointmentsService {
 					appointmentPurpose: source.appointmentPurpose,
 					clientRecordingRequested: source.clientRecordingRequested,
 					enpRecordingRequested: source.enpRecordingRequested,
+					quoteSentAt: source.quoteSentAt,
+					quoteNotes: source.quoteNotes,
+					bookingPaymentMethod:
+						succeeded || source.bookingPaymentMethod === "cash"
+							? (source.bookingPaymentMethod ?? "online")
+							: null,
+					confirmedAt:
+						succeeded || source.bookingPaymentMethod === "cash"
+							? (source.confirmedAt ?? now)
+							: null,
 					canStart: false,
 					canRejoin: false,
 					expectedSessionSignerCount: source.expectedSessionSignerCount,
@@ -3515,6 +3681,41 @@ export class AppointmentsService {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", {
 					message: "Could not create replacement appointment",
 				})
+			}
+
+			const [reviewRequest] = await tx
+				.select({ id: documentReviewRequests.id })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, source.id))
+				.limit(1)
+			if (reviewRequest) {
+				await tx
+					.update(documentReviewRequests)
+					.set({
+						approvedAppointmentId: replacement.id,
+						enpUserId: replacement.enpUserId,
+						updatedAt: now,
+					})
+					.where(eq(documentReviewRequests.id, reviewRequest.id))
+			}
+
+			if (succeeded) {
+				const existingMeta =
+					succeeded.metadata && typeof succeeded.metadata === "object" ? succeeded.metadata : {}
+				await tx
+					.update(paymentIntents)
+					.set({
+						appointmentId: replacement.id,
+						metadata: {
+							...existingMeta,
+							reassignedFromAppointmentId: source.id,
+							reassignedToAppointmentId: replacement.id,
+							reassignmentProposalId: proposal.id,
+							reassignedAt: now.toISOString(),
+						},
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, succeeded.id))
 			}
 
 			const documents = await tx
@@ -3640,7 +3841,11 @@ export class AppointmentsService {
 				})
 				.where(eq(appointmentReassignmentProposals.id, proposal.id))
 
-			return { appointment: replacement, requestedByUserId: proposal.requestedByUserId }
+			return {
+				appointment: replacement,
+				requestedByUserId: proposal.requestedByUserId,
+				reviewRequestId: reviewRequest?.id ?? null,
+			}
 		})
 
 		const payload = { appointmentId: result.appointment.id, status: result.appointment.status }
@@ -3648,8 +3853,23 @@ export class AppointmentsService {
 		if (result.appointment.enpUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.appointment.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(result.appointment.enpUserId, "appointments:updated", payload)
 		if (result.requestedByUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.requestedByUserId, "appointments:updated", payload)
+		}
+		if (result.reviewRequestId) {
+			const reviewPayload = {
+				reviewRequestId: result.reviewRequestId,
+				status: "approved" as const,
+			}
+			this.events.emitToUser(
+				result.appointment.clientUserId,
+				"document-review:updated",
+				reviewPayload
+			)
+			if (result.requestedByUserId !== result.appointment.clientUserId) {
+				this.events.emitToUser(result.requestedByUserId, "document-review:updated", reviewPayload)
+			}
 		}
 		return (await this.shapeMany([result.appointment]))[0]!
 	}
@@ -3695,6 +3915,11 @@ export class AppointmentsService {
 				cancelledBy: "enp",
 			})
 		}
+		await this.tokens.restoreQuoteCreditOnCancel({
+			userId: row.clientUserId,
+			appointmentId: row.id,
+			cancelledBy: "enp",
+		})
 
 		const now = new Date()
 		await db
@@ -3713,6 +3938,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		if (proposal.requestedByUserId !== row.clientUserId) {
 			this.events.emitToUser(proposal.requestedByUserId, "appointments:updated", payload)
 		}
@@ -3818,6 +4044,7 @@ export class AppointmentsService {
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		return shaped
 	}
 
@@ -4292,6 +4519,7 @@ export class AppointmentsService {
 		if (enpUserId !== clientUserId) {
 			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:payment-updated", payloadEvent)
 	}
 
 	private emitMeetingPaymentRefresh(
@@ -4304,6 +4532,24 @@ export class AppointmentsService {
 		if (enpUserId !== clientUserId) {
 			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
 		}
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:payment-updated", payloadEvent)
+	}
+
+	private notifySecretaryUsersForEnp(enpUserId: string, event: string, payload: unknown): void {
+		void db
+			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
+			.from(secretarySubOrgMemberships)
+			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.then(rows => {
+				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
+					this.events.emitToUser(secretaryUserId, event, payload)
+				}
+			})
+			.catch(error => {
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
+			})
 	}
 
 	/**
@@ -4321,6 +4567,7 @@ export class AppointmentsService {
 			if (enpId !== clientId) {
 				this.events.emitToUser(enpId, "appointments:updated", payload)
 			}
+			this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
 		})
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			appointmentId,
@@ -6143,6 +6390,7 @@ export class AppointmentsService {
 			if (row.enpUserId !== row.clientUserId) {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 			}
+			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		}
 
 		if (status === "confirmed" || status === "declined") {

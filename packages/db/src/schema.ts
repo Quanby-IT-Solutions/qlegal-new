@@ -1138,6 +1138,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.references(() => onboardingPartners.id, { onDelete: "set null" }),
 	/** When true, partner was set via promo QR and must not be changed by the ENP. */
 	onboardingPartnerLocked: t.boolean("onboarding_partner_locked").notNull().default(false),
+	/** Current sub-organization membership start for secretary-scoped reporting. */
+	subOrgJoinedAt: t.timestamp("sub_org_joined_at").notNull().defaultNow(),
 	/** Set when ENP explicitly skips KYC during onboarding (can verify later). */
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	/** ENP certification course (read-through modules) marked complete. */
@@ -2162,6 +2164,8 @@ export const appointments = createTable(
 		 * Human-readable text stays in decline_reason.
 		 */
 		cancelReasonCode: t.text("cancel_reason_code"),
+		/** Set when a secretary closes an ENP cancellation without requesting reassignment. */
+		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),

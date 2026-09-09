@@ -82,7 +82,7 @@ export function CTA() {
 		<section id="get-started" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
 
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade

@@ -17,6 +17,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
+import { DropdownMenuItem } from "@/core/components/ui/dropdown-menu"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -34,8 +35,10 @@ import {
 
 export function SecretaryReassignEnpDialog({
 	appointment,
+	menuItem = false,
 }: {
 	appointment: SecretaryCancelledAppointment
+	menuItem?: boolean
 }) {
 	const [open, setOpen] = React.useState(false)
 	const [proposedEnpUserId, setProposedEnpUserId] = React.useState("")
@@ -75,12 +78,20 @@ export function SecretaryReassignEnpDialog({
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger
 				render={
-					<Button type="button" size="sm" disabled={pendingProposal}>
-						<HugeiconsIcon icon={UserMultiple02Icon} className="size-3.5" aria-hidden="true" />
-						{pendingProposal ? "Awaiting Client" : "Reassign"}
-					</Button>
+					menuItem ? (
+						<DropdownMenuItem disabled={pendingProposal} />
+					) : (
+						<Button type="button" size="sm" disabled={pendingProposal} />
+					)
 				}
-			/>
+			>
+				<HugeiconsIcon
+					icon={UserMultiple02Icon}
+					className={menuItem ? "size-4" : "size-3.5"}
+					aria-hidden="true"
+				/>
+				{pendingProposal ? "Awaiting Client" : menuItem ? "Reassign ENP" : "Reassign"}
+			</DialogTrigger>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Reassign ENP</DialogTitle>

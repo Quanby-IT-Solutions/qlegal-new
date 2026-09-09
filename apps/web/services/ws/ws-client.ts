@@ -30,6 +30,13 @@ export type QlegalServerToClientEvents = {
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
 	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	/** Client: secretary requested that an ENP-cancelled appointment move to another ENP */
+	"appointment-reassignment:requested": (payload: {
+		appointmentId: string
+		proposalId: string | null
+		originalEnpUserId: string
+		proposedEnpUserId: string
+	}) => void
 	"appointments:payment-updated": (payload: {
 		appointmentId: string
 		status: "succeeded" | string
@@ -244,6 +251,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("ws:joined")
 	forward("appointments:pending")
 	forward("appointments:updated")
+	forward("appointment-reassignment:requested")
 	forward("appointments:payment-updated")
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")

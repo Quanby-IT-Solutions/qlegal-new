@@ -51,13 +51,14 @@ function resolveQuoteTotalPhp(
 	request: DocumentReviewRequest | null,
 	quotedLines: { feePhp?: number | null }[]
 ): number {
-	if (typeof request?.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
-		return request.quoteTotalPhp
+	const fromRequest = Number(request?.quoteTotalPhp)
+	if (Number.isFinite(fromRequest) && fromRequest > 0) {
+		return Math.floor(fromRequest)
 	}
-	return quotedLines.reduce(
-		(sum, line) => sum + (typeof line.feePhp === "number" && line.feePhp > 0 ? line.feePhp : 0),
-		0
-	)
+	return quotedLines.reduce((sum, line) => {
+		const fee = Number(line.feePhp)
+		return sum + (Number.isFinite(fee) && fee > 0 ? Math.floor(fee) : 0)
+	}, 0)
 }
 
 export function DocumentReviewQuoteDialog({
@@ -80,7 +81,11 @@ export function DocumentReviewQuoteDialog({
 
 	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
 
-	const quotedLines = request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
+	const quotedLines =
+		request?.files.filter(f => {
+			const fee = Number(f.feePhp)
+			return Number.isFinite(fee) && fee > 0
+		}) ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const offeredSlots = request?.quoteProposedSlots ?? []
@@ -281,102 +286,110 @@ export function DocumentReviewQuoteDialog({
 	return (
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
-					<DialogHeader>
-						<DialogTitle>
-							{mode === "decline" ? "Decline quote" : "Review notary quote"}
-						</DialogTitle>
-						<DialogDescription>
-							{mode === "decline"
-								? "Tell your notary why you are declining this quote."
-								: requiresSlot
-									? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
-									: isVideoMeeting
-										? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
-										: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
-						</DialogDescription>
-					</DialogHeader>
+				<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+					<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
+						<DialogHeader className="gap-1.5">
+							<DialogTitle>
+								{mode === "decline" ? "Decline quote" : "Review notary quote"}
+							</DialogTitle>
+							<DialogDescription>
+								{mode === "decline"
+									? "Tell your notary why you are declining this quote."
+									: requiresSlot
+										? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
+										: isVideoMeeting
+											? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
+											: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
+							</DialogDescription>
+						</DialogHeader>
+					</div>
 
 					{mode === "review" ? (
-						<div className="space-y-4">
-							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">
-									{isVideoMeeting ? "Meeting" : "Visit"}
-								</p>
-								<p>
-									{requiresSlot
-										? "Pick one of the times below. Your session is scheduled for that slot after payment."
-										: isVideoMeeting
-											? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
-											: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
-								</p>
+						<>
+							<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+								<div className="bg-muted/50 rounded-lg p-3 text-sm">
+									<p className="text-muted-foreground mb-1 text-xs font-medium">
+										{isVideoMeeting ? "Meeting" : "Visit"}
+									</p>
+									<p>
+										{requiresSlot
+											? "Pick one of the times below. Your session is scheduled for that slot after payment."
+											: isVideoMeeting
+												? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
+												: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
+									</p>
+								</div>
+
+								{requiresSlot ? (
+									<div className="space-y-2">
+										<p className="text-sm font-medium">Available times</p>
+										<RadioGroup
+											value={selectedSlot}
+											onValueChange={value =>
+												setSelectedSlot(typeof value === "string" ? value : "")
+											}
+										>
+											{offeredSlots.map(slot => (
+												<label
+													key={slot}
+													className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"
+												>
+													<RadioGroupItem value={slot} />
+													<span>{new Date(slot).toLocaleString()}</span>
+												</label>
+											))}
+										</RadioGroup>
+									</div>
+								) : null}
+
+								<ul className="space-y-2">
+									{quotedLines.map(line => (
+										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
+											<div className="flex items-start justify-between gap-3">
+												<div className="min-w-0 space-y-2">
+													<div>
+														<p className="truncate font-medium">
+															{line.displayName ?? "Document"}
+														</p>
+														<p className="text-muted-foreground text-xs">
+															{line.notarizationType
+																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
+																	line.notarizationType)
+																: "Notarial act"}
+														</p>
+													</div>
+													<QuoteLineSessionDetails
+														documentType={line.documentType}
+														signingMode={line.signingMode ?? request?.signingMode}
+														expectedSessionSignerCount={line.expectedSessionSignerCount}
+														sessionSignerRoles={line.sessionSignerRoles}
+														sessionSignerSlots={line.sessionSignerSlots}
+														showSigningDetails={showSigningDetails}
+													/>
+												</div>
+												<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+											</div>
+											<EdstQuoteAttach
+												count={line.edstCount ?? 0}
+												documentType={line.documentType ?? line.displayName}
+											/>
+										</li>
+									))}
+								</ul>
+
+								{request?.quoteNotes ? (
+									<div className="bg-muted/50 rounded-lg p-3 text-sm">
+										<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
+										<p>{request.quoteNotes}</p>
+									</div>
+								) : null}
+
+								{quoteTotalPhp > 0 ? (
+									<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
+								) : null}
 							</div>
 
-							{requiresSlot ? (
-								<div className="space-y-2">
-									<p className="text-sm font-medium">Available times</p>
-									<RadioGroup
-										value={selectedSlot}
-										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
-									>
-										{offeredSlots.map(slot => (
-											<label
-												key={slot}
-												className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"
-											>
-												<RadioGroupItem value={slot} />
-												<span>{new Date(slot).toLocaleString()}</span>
-											</label>
-										))}
-									</RadioGroup>
-								</div>
-							) : null}
-
-							<ul className="space-y-2">
-								{quotedLines.map(line => (
-									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
-										<div className="flex items-start justify-between gap-3">
-											<div className="min-w-0 space-y-2">
-												<div>
-													<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
-													<p className="text-muted-foreground text-xs">
-														{line.notarizationType
-															? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-																line.notarizationType)
-															: "Notarial act"}
-													</p>
-												</div>
-												<QuoteLineSessionDetails
-													documentType={line.documentType}
-													signingMode={line.signingMode ?? request?.signingMode}
-													expectedSessionSignerCount={line.expectedSessionSignerCount}
-													sessionSignerRoles={line.sessionSignerRoles}
-													sessionSignerSlots={line.sessionSignerSlots}
-													showSigningDetails={showSigningDetails}
-												/>
-											</div>
-											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
-										</div>
-										<EdstQuoteAttach
-											count={line.edstCount ?? 0}
-											documentType={line.documentType ?? line.displayName}
-										/>
-									</li>
-								))}
-							</ul>
-
-							{request?.quoteNotes ? (
-								<div className="bg-muted/50 rounded-lg p-3 text-sm">
-									<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
-									<p>{request.quoteNotes}</p>
-								</div>
-							) : null}
-
-							{quoteTotalPhp > 0 ? (
-								<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
-							) : null}
-
-							<DialogFooter className="gap-2 sm:justify-between">
+							<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-between">
 								<Button type="button" variant="outline" onClick={() => setMode("decline")}>
 									Decline
 								</Button>
@@ -398,20 +411,22 @@ export function DocumentReviewQuoteDialog({
 									</Button>
 								)}
 							</DialogFooter>
-						</div>
+						</>
 					) : (
-						<form onSubmit={handleDecline} className="space-y-4">
-							<div className="space-y-1.5">
-								<Label htmlFor="decline-review-quote-reason">Reason</Label>
-								<Textarea
-									id="decline-review-quote-reason"
-									value={declineReason}
-									onChange={e => setDeclineReason(e.target.value)}
-									rows={3}
-									placeholder="e.g. Fee too high, timing no longer works…"
-								/>
+						<form onSubmit={handleDecline} className="flex min-h-0 flex-1 flex-col">
+							<div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+								<div className="space-y-1.5">
+									<Label htmlFor="decline-review-quote-reason">Reason</Label>
+									<Textarea
+										id="decline-review-quote-reason"
+										value={declineReason}
+										onChange={e => setDeclineReason(e.target.value)}
+										rows={3}
+										placeholder="e.g. Fee too high, timing no longer works…"
+									/>
+								</div>
 							</div>
-							<DialogFooter>
+							<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
 								<Button type="button" variant="outline" onClick={() => setMode("review")}>
 									Back
 								</Button>

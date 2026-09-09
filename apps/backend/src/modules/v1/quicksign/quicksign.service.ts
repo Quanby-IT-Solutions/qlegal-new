@@ -3813,51 +3813,29 @@ export class QuicksignService {
 		witnessUserIds: string[]
 	): Promise<void> {
 		if (!witnessUserIds.length) return
-		/** REN/hybrid create LiveKit rooms via ensureRoom; IEN skips video but still needs a room row for guest roster. */
+
+		const [apt] = await db
+			.select({
+				sessionMode: appointments.sessionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		/**
+		 * In-person IEN never creates a LiveKit session room. Witnesses are already
+		 * rostered via meeting document signers — skip guest-room enrollment.
+		 */
+		if (!apt || !sessionUsesVideoMeeting(apt.sessionMode)) {
+			return
+		}
+
 		await this.sessions.ensureRoomForAppointment(appointmentId)
-		let [room] = await db
+		const [room] = await db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
 			.where(eq(sessionRooms.appointmentId, appointmentId))
 			.limit(1)
-		if (!room) {
-			const [apt] = await db
-				.select({
-					id: appointments.id,
-					status: appointments.status,
-					sessionMode: appointments.sessionMode,
-					kind: appointments.kind,
-				})
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			const canCreateIenRosterRoom =
-				apt &&
-				apt.status === "in_session" &&
-				apt.sessionMode === "in_person" &&
-				apt.kind === "quicksign"
-			if (canCreateIenRosterRoom) {
-				const now = new Date()
-				try {
-					;[room] = await db
-						.insert(sessionRooms)
-						.values({
-							appointmentId,
-							livekitRoomName: `qlegal-apt-${appointmentId}`,
-							startedAt: now,
-							createdAt: now,
-							updatedAt: now,
-						})
-						.returning({ id: sessionRooms.id })
-				} catch {
-					;[room] = await db
-						.select({ id: sessionRooms.id })
-						.from(sessionRooms)
-						.where(eq(sessionRooms.appointmentId, appointmentId))
-						.limit(1)
-				}
-			}
-		}
 		if (!room) {
 			throwQuicksign(
 				"INVALID_STATE",

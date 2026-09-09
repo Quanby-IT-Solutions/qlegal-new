@@ -43,6 +43,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { DocumentReviewClaimShare } from "./document-review-claim-share"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -539,11 +540,16 @@ export function DocumentReviewCard({
 					) : null}
 
 					{r.status === "open" ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							{isEnp
-								? "Shared with certified ENPs until claimed."
-								: "Waiting for a notary to claim."}
-						</p>
+						<div className="space-y-2">
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{isEnp
+									? "Shared with certified ENPs until claimed."
+									: "Waiting for a notary to claim. Share the QR or link below with your notary."}
+							</p>
+							{!isEnp ? (
+								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
+							) : null}
+						</div>
 					) : null}
 
 					{r.note ? (
@@ -605,8 +611,9 @@ export function DocumentReviewCard({
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
 								? "Visible to all certified ENPs until someone claims it. Review the document(s), claim the upload, then contact the client in Messages."
-								: "Certified notaries can see your upload and will reach out when they are available."}
+								: "Certified notaries can see your upload and will reach out when they are available. Or share the QR / link below with your notary to claim it instantly."}
 						</p>
+						{!isEnp ? <DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" /> : null}
 					</ReviewCallout>
 				)}
 

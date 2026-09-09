@@ -25,6 +25,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
@@ -169,6 +170,7 @@ export function TalkToSalesContent() {
 					helpTopic,
 					helpDetails: value.helpDetails.trim(),
 				})
+				trackLandingConversion("talk_to_sales_submit")
 				setSubmitted(true)
 				form.reset()
 				toast.success("Thanks — we received your request.", {
@@ -240,7 +242,7 @@ export function TalkToSalesContent() {
 								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
-								Contact Sales
+								Talk to Sales
 							</motion.h1>
 							<motion.p
 								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed dark:text-white/55"

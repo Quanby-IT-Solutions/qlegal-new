@@ -20,6 +20,17 @@ type HowItWorksStep = {
 
 const steps: HowItWorksStep[] = [
 	{
+		title: "Upload Document",
+		lottieSrc: "/home/lottie/upload_a_document_2.json",
+		imageSrc: null,
+		imageAlt: null,
+		items: [
+			"Upload Signed or Unsigned Document",
+			"Select In Person (IEN) or Remote (REN) Notarization",
+			"Submit for Online ENP Review",
+		],
+	},
+	{
 		title: "Review & Pay",
 		lottieSrc: "/home/lottie/review_and_pay.json",
 		imageSrc: null,
@@ -129,7 +140,7 @@ export function HowItWorks() {
 	return (
 		<section id="how-it-works" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -149,7 +160,7 @@ export function HowItWorks() {
 					</p>
 				</MotionEffect>
 
-				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
 					{steps.map((step, index) => (
 						<li key={step.title} className="flex">
 							<HowItWorksStepCard step={step} index={index} />

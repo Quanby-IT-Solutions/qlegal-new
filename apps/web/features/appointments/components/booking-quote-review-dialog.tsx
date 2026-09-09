@@ -140,16 +140,18 @@ export function BookingQuoteReviewDialog({
 	return (
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent className="max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-2xl">
-					<DialogHeader>
-						<DialogTitle>Review notary quote</DialogTitle>
-						<DialogDescription>
-							Your notary reviewed your document and proposed the following fees and meeting time.
-							To cancel, contact your notary — only they can withdraw this booking.
-						</DialogDescription>
-					</DialogHeader>
+				<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+					<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
+						<DialogHeader className="gap-1.5">
+							<DialogTitle>Review notary quote</DialogTitle>
+							<DialogDescription>
+								Your notary reviewed your document and proposed the following fees and meeting
+								time. To cancel, contact your notary — only they can withdraw this booking.
+							</DialogDescription>
+						</DialogHeader>
+					</div>
 
-					<div className="space-y-4">
+					<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
 						{appointment?.scheduledAt ? (
 							<div className="space-y-1">
 								<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
@@ -197,35 +199,35 @@ export function BookingQuoteReviewDialog({
 						{quoteTotalPhp > 0 ? (
 							<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 						) : null}
+					</div>
 
-						<DialogFooter className="gap-2 sm:justify-end">
-							{feeRequired ? (
-								paymentsDisabled ? (
-									<Button
-										type="button"
-										variant="secondary"
-										disabled
-										className="opacity-60"
-										onClick={openPayment}
-									>
-										Coming soon
-									</Button>
-								) : (
-									<Button type="button" onClick={openPayment}>
-										Pay now
-									</Button>
-								)
-							) : (
+					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
+						{feeRequired ? (
+							paymentsDisabled ? (
 								<Button
 									type="button"
-									onClick={handleAcceptZeroFee}
-									disabled={acceptQuote.isPending}
+									variant="secondary"
+									disabled
+									className="opacity-60"
+									onClick={openPayment}
 								>
-									{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+									Coming soon
 								</Button>
-							)}
-						</DialogFooter>
-					</div>
+							) : (
+								<Button type="button" onClick={openPayment}>
+									Pay now
+								</Button>
+							)
+						) : (
+							<Button
+								type="button"
+								onClick={handleAcceptZeroFee}
+								disabled={acceptQuote.isPending}
+							>
+								{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+							</Button>
+						)}
+					</DialogFooter>
 				</DialogContent>
 			</Dialog>
 

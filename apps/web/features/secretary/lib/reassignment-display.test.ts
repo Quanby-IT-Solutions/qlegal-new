@@ -44,6 +44,20 @@ describe("secretaryReassignmentDisplay", () => {
 		})
 	})
 
+	it("marks closed cancellations as complete", () => {
+		expect(
+			secretaryReassignmentDisplay({
+				activeReassignmentProposal: null,
+				reassignmentClosedAt: "2026-09-09",
+			})
+		).toEqual({
+			assigned: true,
+			enpName: null,
+			label: "Cancelled completely",
+			badgeVariant: "outline",
+		})
+	})
+
 	it("shows the proposed ENP while waiting for client approval", () => {
 		expect(
 			secretaryReassignmentDisplay(

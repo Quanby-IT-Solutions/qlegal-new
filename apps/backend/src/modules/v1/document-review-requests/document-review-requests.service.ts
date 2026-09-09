@@ -27,6 +27,7 @@ import {
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
+	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
 	documentReviewRequestDocumentTypes,
@@ -36,6 +37,7 @@ import {
 	fileObjects,
 	paymentIntents,
 	quicksignProjects,
+	secretarySubOrgMemberships,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -287,7 +289,54 @@ export class DocumentReviewRequestsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
 		await this.assertAccessOrOpenPool(ctx, row)
-		return (await this.shapeMany([row]))[0]!
+		const current = await this.relinkAcceptedReassignment(row)
+		return (await this.shapeMany([current]))[0]!
+	}
+
+	/** Repair approved uploads created before reassignment also updated their active appointment link. */
+	private async relinkAcceptedReassignment(
+		row: DocumentReviewRequestRow
+	): Promise<DocumentReviewRequestRow> {
+		if (row.status !== "approved" || !row.approvedAppointmentId) return row
+
+		const [proposal] = await db
+			.select({
+				replacementId: appointmentReassignmentProposals.acceptedReplacementAppointmentId,
+			})
+			.from(appointmentReassignmentProposals)
+			.where(
+				and(
+					eq(appointmentReassignmentProposals.appointmentId, row.approvedAppointmentId),
+					eq(appointmentReassignmentProposals.status, "accepted")
+				)
+			)
+			.orderBy(desc(appointmentReassignmentProposals.updatedAt))
+			.limit(1)
+
+		if (!proposal?.replacementId) return row
+
+		const [replacement] = await db
+			.select({ id: appointments.id, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, proposal.replacementId))
+			.limit(1)
+		if (!replacement) return row
+		if (row.approvedAppointmentId === replacement.id && row.enpUserId === replacement.enpUserId) {
+			return row
+		}
+
+		const now = new Date()
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				approvedAppointmentId: replacement.id,
+				enpUserId: replacement.enpUserId,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		return updated ?? row
 	}
 
 	async create(
@@ -456,6 +505,10 @@ export class DocumentReviewRequestsService {
 				reviewRequestId: inserted.id,
 				clientId: ctx.userId,
 			})
+			this.notifySecretaryUsersForEnp(targetEnpId, "document-review:pending", {
+				reviewRequestId: inserted.id,
+				clientId: ctx.userId,
+			})
 		} else {
 			await this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId)
 		}
@@ -548,6 +601,12 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: updated.id,
 			status: "pending",
 		})
+		if (updated.enpUserId) {
+			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", {
+				reviewRequestId: updated.id,
+				status: "pending",
+			})
+		}
 
 		return (await this.shapeMany([updated]))[0]!
 	}
@@ -803,6 +862,12 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: row.id,
 			status: "quote_sent",
 		})
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "quote_sent",
+			})
+		}
 
 		await this.ensureQuoteAppointmentForRow(updated)
 
@@ -1014,6 +1079,7 @@ export class DocumentReviewRequestsService {
 							if (enpId !== clientId) {
 								this.events.emitToUser(enpId, "appointments:updated", payload)
 							}
+							this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
 						}
 					)
 				} else if (apt.bookingPaymentMethod === "online" && !paid) {
@@ -1123,6 +1189,11 @@ export class DocumentReviewRequestsService {
 					status: "approved",
 					appointmentId: apt.id,
 				})
+				this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "approved",
+					appointmentId: apt.id,
+				})
 				return this.buildAcceptQuoteResponseForApproved(approved)
 			}
 
@@ -1146,6 +1217,11 @@ export class DocumentReviewRequestsService {
 			}
 
 			this.events.emitToUser(enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "approved",
+				appointmentId: result.appointment.id,
+			})
+			this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "approved",
 				appointmentId: result.appointment.id,
@@ -1194,9 +1270,21 @@ export class DocumentReviewRequestsService {
 				appointmentId: paidQuoteAppointmentId,
 				status: "confirmed",
 			})
+			if (row.enpUserId) {
+				this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", {
+					appointmentId: paidQuoteAppointmentId,
+					status: "confirmed",
+				})
+			}
 		}
 
 		this.events.emitToUser(enpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			...(paidQuoteAppointmentId ? { appointmentId: paidQuoteAppointmentId } : {}),
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
 			quicksignProjectId: result.quicksign?.quicksignProjectId,
@@ -1259,7 +1347,12 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to decline quote" })
 		}
 
-		this.events.emitToUser(requireAssignedEnpUserId(row), "document-review:updated", {
+		const assignedEnpUserId = requireAssignedEnpUserId(row)
+		this.events.emitToUser(assignedEnpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "declined",
+		})
+		this.notifySecretaryUsersForEnp(assignedEnpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "declined",
 		})
@@ -1826,6 +1919,13 @@ export class DocumentReviewRequestsService {
 			status: "approved",
 			quicksignProjectId: bootstrap.quicksignProjectId,
 		})
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "approved",
+				quicksignProjectId: bootstrap.quicksignProjectId,
+			})
+		}
 
 		return {
 			reviewRequest: (await this.shapeMany([updated]))[0]!,
@@ -1879,6 +1979,12 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: row.id,
 			status: "rejected",
 		})
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "rejected",
+			})
+		}
 
 		const [clientUser] = await db
 			.select({ email: users.email })
@@ -1935,6 +2041,10 @@ export class DocumentReviewRequestsService {
 
 		if (row.enpUserId) {
 			this.events.emitToUser(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "cancelled",
+			})
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
 				reviewRequestId: row.id,
 				status: "cancelled",
 			})
@@ -2440,7 +2550,28 @@ export class DocumentReviewRequestsService {
 				reviewRequestId,
 				clientId,
 			})
+			this.notifySecretaryUsersForEnp(enp.userId, "document-review:open", {
+				reviewRequestId,
+				clientId,
+			})
 		}
+	}
+
+	private notifySecretaryUsersForEnp(enpUserId: string, event: string, payload: unknown): void {
+		void db
+			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
+			.from(secretarySubOrgMemberships)
+			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.then(rows => {
+				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
+					this.events.emitToUser(secretaryUserId, event, payload)
+				}
+			})
+			.catch(error => {
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
+			})
 	}
 
 	private assertAccess(
@@ -2849,7 +2980,16 @@ export class DocumentReviewRequestsService {
 			appointmentId: quoteAppointmentId,
 			status: "confirmed",
 		})
+		this.notifySecretaryUsersForEnp(args.enpUserId, "appointments:updated", {
+			appointmentId: quoteAppointmentId,
+			status: "confirmed",
+		})
 		this.events.emitToUser(args.enpUserId, "document-review:updated", {
+			reviewRequestId: row.id,
+			status: "approved",
+			appointmentId: apt.id,
+		})
+		this.notifySecretaryUsersForEnp(args.enpUserId, "document-review:updated", {
 			reviewRequestId: row.id,
 			status: "approved",
 			appointmentId: apt.id,

@@ -9,6 +9,7 @@ import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 const RECOVERY_MAX_FAILURES = 12
 
@@ -48,9 +49,16 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 		},
 	})
 
-	const loginHref = pathname.startsWith("/admin") ? "/admin/signin" : "/login"
+	const loginBase = pathname.startsWith("/admin") ? "/admin/signin" : "/login"
 	const sessionReady = Boolean(sessionQ.data?.user)
 	const showChildren = mounted && sessionReady
+
+	function loginHrefWithReturn(): string {
+		const returnPath = `${window.location.pathname}${window.location.search}`
+		if (!returnPath.startsWith("/") || returnPath.startsWith("//")) return loginBase
+		savePostLoginRedirect(returnPath)
+		return `${loginBase}?redirect=${encodeURIComponent(returnPath)}`
+	}
 
 	React.useEffect(() => {
 		if (sessionQ.data?.user) {
@@ -69,7 +77,7 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 			clearBetterAuthBrowserState()
 			destroyQlegalSocket()
 			queryClient.clear()
-			window.location.replace(loginHref)
+			window.location.replace(loginHrefWithReturn())
 			return
 		}
 
@@ -80,10 +88,10 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 
 		if (exhaustedNetworkRetries) {
 			redirectedRef.current = true
-			window.location.replace(loginHref)
+			window.location.replace(loginHrefWithReturn())
 		}
 	}, [
-		loginHref,
+		loginBase,
 		queryClient,
 		router,
 		sessionQ.data?.user,

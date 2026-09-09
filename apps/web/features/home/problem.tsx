@@ -42,7 +42,7 @@ const pillars = [
 export function Problem() {
 	return (
 		<section id="pillars" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
@@ -73,10 +73,16 @@ export function Problem() {
 							href={verifyDocumentPageHref()}
 							className={cn(
 								buttonVariants({ size: "lg" }),
-								"bg-primary text-primary-foreground hover:bg-primary/90 h-auto min-h-[7.5rem] w-full max-w-[15rem] rounded-3xl px-5 py-6 text-center text-base leading-snug font-semibold whitespace-normal sm:max-w-[16rem] sm:text-lg"
+								"bg-primary text-primary-foreground hover:bg-primary/90 h-auto min-h-[7.5rem] w-full max-w-[15rem] flex-row gap-3 rounded-3xl px-5 py-6 text-center text-base leading-snug font-semibold whitespace-normal sm:max-w-[16rem] sm:text-lg"
 							)}
 						>
-							Verify a QLegal Notarized Document
+							<HugeiconsIcon
+								icon={FileValidationIcon}
+								className="size-8"
+								strokeWidth={1.75}
+								aria-hidden
+							/>
+							<span>Verify a QLegal Notarized Document</span>
 						</Link>
 					</div>
 				</MotionEffect>

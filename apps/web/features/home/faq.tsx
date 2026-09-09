@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useReducedMotion } from "motion/react"
 
 import {
 	Accordion,
@@ -14,18 +15,6 @@ import {
 } from "@/core/components/ui/accordion"
 import { faqSections } from "@/features/home/lib/faq-accordion-content"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-const faqJsonLd = {
-	"@context": "https://schema.org",
-	"@type": "FAQPage",
-	"mainEntity": faqSections.flatMap(section =>
-		section.items.map(faq => ({
-			"@type": "Question",
-			"name": faq.question,
-			"acceptedAnswer": { "@type": "Answer", "text": faq.answer },
-		}))
-	),
-}
 
 const emphasizedFaqText = "“Apply as an ENP”"
 const onboardingRequirements =
@@ -71,6 +60,7 @@ function FaqAnswer({ answer }: { answer: string }) {
 }
 
 export function FAQ() {
+	const reduceMotion = useReducedMotion()
 	const [query, setQuery] = React.useState("")
 	const [openSection, setOpenSection] = React.useState<string | null>(null)
 	const normalizedQuery = query.trim().toLowerCase()
@@ -101,40 +91,22 @@ export function FAQ() {
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
-			<script
-				type="application/ld+json"
-				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-			/>
-
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 
-			<div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5 }}
-					className="mx-auto mb-8 max-w-2xl text-center"
-				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+			<MotionEffect
+				inView
+				fade={!reduceMotion}
+				slide={reduceMotion ? false : { direction: "up", offset: 28 }}
+				transition={{ duration: reduceMotion ? 0 : 0.65, ease: "easeOut" }}
+				className="relative z-10 mx-auto max-w-6xl px-4 min-[1920px]:max-w-[80rem] sm:px-6 lg:px-8"
+			>
+				<div className="mx-auto mb-8 max-w-2xl text-center">
+					<h2 className="text-primary text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
 						Frequently Asked Questions
-					</p>
-					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						Choose the account that fits your needs
 					</h2>
-					<p className="text-muted-foreground mt-4 text-justify text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, document eligibility, and QLegal
-						policies for clients, businesses, and lawyers applying as Electronic Notaries Public.
-					</p>
-				</MotionEffect>
+				</div>
 
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 18 }}
-					delay={0.04}
-					transition={{ duration: 0.45 }}
-				>
+				<div>
 					<label className="relative block">
 						<span className="sr-only">Search FAQs</span>
 						<HugeiconsIcon
@@ -151,7 +123,7 @@ export function FAQ() {
 							className="border-border/80 bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:ring-primary/20 h-11 w-full rounded-xl border pr-4 pl-10 text-sm outline-none focus-visible:ring-2"
 						/>
 					</label>
-				</MotionEffect>
+				</div>
 
 				{isSearching ? (
 					<p className="text-muted-foreground mt-8 text-center text-sm">
@@ -192,7 +164,7 @@ export function FAQ() {
 													<AccordionTrigger className="hover:text-primary py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
 														{faq.question}
 													</AccordionTrigger>
-													<AccordionContent className="text-muted-foreground space-y-4 pb-5 leading-relaxed">
+													<AccordionContent className="text-muted-foreground space-y-4 pb-5 text-justify leading-relaxed">
 														<FaqAnswer answer={faq.answer} />
 													</AccordionContent>
 												</AccordionItem>
@@ -239,7 +211,7 @@ export function FAQ() {
 							rel="noopener noreferrer"
 							className="text-primary underline underline-offset-2"
 						>
-							Supreme Court PH — eNotary FAQs
+							Supreme Court PH: eNotary FAQs
 						</a>{" "}
 						·{" "}
 						<a
@@ -252,7 +224,7 @@ export function FAQ() {
 						</a>
 					</p>
 				</div>
-			</div>
+			</MotionEffect>
 		</section>
 	)
 }
