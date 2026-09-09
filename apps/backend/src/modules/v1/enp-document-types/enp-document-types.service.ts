@@ -138,7 +138,7 @@ export class EnpDocumentTypesService {
 	async resolveAndValidateSelection(args: {
 		enpId: string
 		documentTypeIds: string[]
-	}): Promise<{ id: string; pricePhp: number }[]> {
+	}): Promise<{ id: string; name: string; pricePhp: number }[]> {
 		const ids = [...new Set(args.documentTypeIds.map(s => s.trim()).filter(Boolean))]
 		if (ids.length === 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "At least one document type must be selected" })
@@ -157,7 +157,11 @@ export class EnpDocumentTypesService {
 		}
 
 		const rows = await db
-			.select({ id: enpDocumentTypes.id, pricePhp: enpDocumentTypes.pricePhp })
+			.select({
+				id: enpDocumentTypes.id,
+				name: enpDocumentTypes.name,
+				pricePhp: enpDocumentTypes.pricePhp,
+			})
 			.from(enpDocumentTypes)
 			.where(
 				and(

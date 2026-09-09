@@ -93,6 +93,7 @@ export type {
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	RescheduleIenSignerSlots,
+	RescheduleRenSignerSlots,
 	SendBookingQuote,
 	BookingQuoteLineItem,
 	DirectorySearchInput,

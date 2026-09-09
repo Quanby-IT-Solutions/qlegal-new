@@ -53,6 +53,7 @@ import {
 	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
 	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	VisaSrcCheckoutInputSchema,
 	VisaSrcCheckoutResultSchema,
@@ -326,6 +327,16 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(RescheduleIenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleRenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ren-signer-slots",
+			summary: "ENP reschedules Client/Witness meeting times on a REN appointment",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleRenSignerSlotsSchema)
 		.output(AppointmentSchema),
 
 	sendBookingQuote: oc

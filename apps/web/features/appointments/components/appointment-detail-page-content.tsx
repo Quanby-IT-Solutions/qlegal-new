@@ -6,6 +6,7 @@ import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
 import type { Appointment, UserProfile } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -20,6 +21,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
@@ -40,12 +42,8 @@ import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
+import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
-import {
-	formatSignerScheduleLabel,
-	roleLabelForSignerSchedule,
-	splitRenSignerMeetings,
-} from "@/features/document-review/lib/ren-signer-meeting-schedules"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -117,41 +115,49 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
-	const splitMeetings = hasSplitRenChildren
-		? splitRenSignerMeetings({
-				slots: appointment.sessionSignerSlots ?? [],
-				childAppointmentIds,
-			})
-		: []
+	const signerSlots = appointment.sessionSignerSlots ?? []
+	/**
+	 * Children stay in the DB (schedules remain individually editable).
+	 * Matching Client/Witness times → one shared Start meeting on the parent;
+	 * different times → per-child Start actions.
+	 */
+	const showPerChildMeetingStarts =
+		hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
 	const startWindowOpen = appointment.canStart === true
+	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
+	const canEditRenSchedules =
+		isRenSession &&
+		isEnpForAppointment &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
 		startWindowOpen &&
-		!hasSplitRenChildren
+		!showPerChildMeetingStarts
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
 		!startWindowOpen &&
-		!hasSplitRenChildren
+		!showPerChildMeetingStarts
 	const showJoinAction =
-		usesMeetingLobby && meetingStarted && kycVerified && !hasSplitRenChildren
+		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
 	const showWaitingForEnp =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		!isEnpForAppointment &&
 		kycVerified &&
-		!hasSplitRenChildren
+		!showPerChildMeetingStarts
 	const showSplitRenActions =
-		hasSplitRenChildren &&
+		showPerChildMeetingStarts &&
 		isEnpForAppointment &&
 		kycVerified &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
-	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
 	const showGuestInviteActions =
 		usesMeetingLobby &&
 		isEnpForAppointment &&
@@ -162,7 +168,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
-	const headerScheduleLabel = hasSplitRenChildren
+	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
 		: formatAppointmentDate(appointment.scheduledAt)
 
@@ -279,29 +285,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
 							}
 						/>
-						{hasSplitRenChildren ? (
+						{isRenSession ? (
+							<RenSignerScheduleEditor
+								appointment={appointment}
+								canEdit={canEditRenSchedules}
+							/>
+						) : hasSplitRenChildren ? (
 							<div className="space-y-2 sm:col-span-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 									Signer schedules
 								</p>
-								<ul className="space-y-1.5">
-									{splitMeetings.map(meeting => (
-										<li key={meeting.childAppointmentId} className="text-sm">
-											<span className="font-medium">
-												{roleLabelForSignerSchedule(meeting.role)}
-											</span>
-											<span className="text-muted-foreground">
-												{" "}
-												·{" "}
-												{meeting.scheduledAt
-													? formatSignerScheduleLabel(meeting.scheduledAt)
-													: "Schedule pending"}
-											</span>
-										</li>
-									))}
-								</ul>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									You sign last in each signer meeting.
+								<p className="text-muted-foreground text-sm">
+									Separate signer meetings are scheduled for this appointment.
 								</p>
 							</div>
 						) : (
@@ -313,7 +308,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions
 								appointment={appointment}
-								childAppointmentIds={childAppointmentIds}
+								childAppointmentIds={
+									showPerChildMeetingStarts ? childAppointmentIds : []
+								}
 							/>
 						) : null}
 						<DetailItem label="Documents" value={documentsLabel} />

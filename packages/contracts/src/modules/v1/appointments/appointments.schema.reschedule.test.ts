@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { RescheduleIenSignerSlotsSchema } from "./appointments.schema.js"
+import {
+	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
+} from "./appointments.schema.js"
 
 describe("RescheduleIenSignerSlotsSchema", () => {
 	const future = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
@@ -39,5 +42,22 @@ describe("RescheduleIenSignerSlotsSchema", () => {
 			],
 		})
 		expect(result.success).toBe(false)
+	})
+})
+
+describe("RescheduleRenSignerSlotsSchema", () => {
+	const future = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
+	const later = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+	it("accepts split Client/Witness schedules", () => {
+		const parsed = RescheduleRenSignerSlotsSchema.parse({
+			id: "apt-parent",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: future },
+				{ role: "principal", scheduledAt: future },
+				{ role: "witness", scheduledAt: later },
+			],
+		})
+		expect(parsed.sessionSignerSlots).toHaveLength(3)
 	})
 })

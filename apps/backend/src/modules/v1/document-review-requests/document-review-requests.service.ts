@@ -6,7 +6,6 @@ import {
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	normalizeEdstCount,
-	normalizeSessionSignerRolesForSigningMode,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
@@ -1796,6 +1795,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerRoles: createdAppt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: createdAppt.sessionSignerSlots ?? [],
 				parentAppointmentId: createdAppt.parentAppointmentId ?? null,
+				childAppointmentIds: [],
 				createdAt: createdAppt.createdAt,
 				updatedAt: createdAppt.updatedAt,
 			},
@@ -3137,6 +3137,16 @@ export class DocumentReviewRequestsService {
 			return { reviewRequest: shapedReview, appointment: null, quicksign: null }
 		}
 		const enpName = apt.enpUserId ? await this.loadDisplayName(apt.enpUserId) : "ENP"
+		const childRows = await db
+			.select({ id: appointments.id })
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.parentAppointmentId, apt.id),
+					inArray(appointments.status, ["confirmed", "in_session"])
+				)
+			)
+			.orderBy(asc(appointments.createdAt), asc(appointments.id))
 		return {
 			reviewRequest: shapedReview,
 			appointment: {
@@ -3172,6 +3182,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerRoles: apt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: apt.sessionSignerSlots ?? [],
 				parentAppointmentId: apt.parentAppointmentId ?? null,
+				childAppointmentIds: childRows.map(child => child.id),
 				createdAt: apt.createdAt,
 				updatedAt: apt.updatedAt,
 			},
@@ -3314,11 +3325,18 @@ export class DocumentReviewRequestsService {
 				if (!apt) continue
 
 				const children = childrenByParent.get(aptId) ?? []
-				if (children.length > 0) {
-					if (!children.every(child => child.status === "ended")) continue
-				} else if (apt.status !== "ended") {
-					continue
-				}
+				/** Ignore cancelled/declined shells left over from topology changes. */
+				const activeChildren = children.filter(
+					child => child.status !== "cancelled" && child.status !== "declined"
+				)
+				/**
+				 * Complete when the approved parent session ended (including shared-schedule
+				 * parent lobby), or when every active split child meeting has ended.
+				 */
+				const completeViaParent = apt.status === "ended"
+				const completeViaChildren =
+					activeChildren.length > 0 && activeChildren.every(child => child.status === "ended")
+				if (!completeViaParent && !completeViaChildren) continue
 
 				if (
 					projectIds.length > 0 &&

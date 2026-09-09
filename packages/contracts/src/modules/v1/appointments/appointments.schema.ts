@@ -520,6 +520,20 @@ export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 	}
 })
 
+/** ENP reschedules Client/Witness meeting times on a confirmed REN (remote/hybrid) appointment. */
+export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
+}).superRefine((data, ctx) => {
+	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	if (slotError) {
+		ctx.addIssue({
+			code: "custom",
+			message: slotError,
+			path: ["sessionSignerSlots"],
+		})
+	}
+})
+
 export const BookingQuoteLineItemSchema = z
 	.object({
 		fileObjectId: z.string().min(1),
@@ -846,6 +860,7 @@ export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSche
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
+export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
