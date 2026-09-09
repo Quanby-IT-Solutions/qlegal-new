@@ -85,7 +85,6 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
-	useMeetingSignerParticipantsQuery,
 	usePauseMeetingMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
@@ -125,7 +124,6 @@ import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watche
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import {
 	DynamicEnbSigningModal,
-	DynamicInviteGuestDialog,
 	DynamicMeetingPaymentPanel,
 	DynamicNotarialAttestationDialog,
 	DynamicPlotConfirmDialog,
@@ -269,7 +267,6 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
-	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -285,12 +282,6 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
-	const participantsQ = useMeetingSignerParticipantsQuery(
-		apt?.status === "in_session" && isEnp ? appointmentId : undefined
-	)
-	const sessionSignerCap = Math.max(2, apt?.expectedSessionSignerCount ?? 2)
-	const atSessionSignerCap =
-		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
@@ -1411,7 +1402,6 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
-	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
 	const showEnbSignAction =
 		!isConsultation &&
 		myEnbPending.length > 0 &&
@@ -1425,7 +1415,6 @@ export function AppointmentMeetingContent({
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showEndSessionAction = isEnp
 	const hasMobileMeetingActions =
-		showInviteGuestAction ||
 		showEnbSignAction ||
 		showCompleteNotarization ||
 		showEnbHandoffAction ||
@@ -1485,11 +1474,6 @@ export function AppointmentMeetingContent({
 									Actions
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-									{showInviteGuestAction ? (
-										<DropdownMenuItem onClick={() => setInviteOpen(true)}>
-											Invite Witness / Principal
-										</DropdownMenuItem>
-									) : null}
 									{showEnbSignAction ? (
 										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
 											{enbSignLabel}
@@ -1516,10 +1500,7 @@ export function AppointmentMeetingContent({
 										</DropdownMenuItem>
 									) : null}
 									{(showEndSessionAction || showNoShowCancelButton) &&
-									(showInviteGuestAction ||
-										showEnbSignAction ||
-										showCompleteNotarization ||
-										showEnbHandoffAction) ? (
+									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
 										<DropdownMenuSeparator />
 									) : null}
 									{showEndSessionAction ? (
@@ -1558,16 +1539,6 @@ export function AppointmentMeetingContent({
 						</Button>
 					</div>
 					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
-						{showInviteGuestAction ? (
-							<Button
-								variant="secondary"
-								size="sm"
-								onClick={() => setInviteOpen(true)}
-								title="Invite a Witness or Principal so they can join, then add them as signers"
-							>
-								Invite Witness / Principal
-							</Button>
-						) : null}
 						{showEnbSignAction ? (
 							<Button
 								variant="default"
@@ -2019,15 +1990,6 @@ export function AppointmentMeetingContent({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
-			) : null}
-
-			{isEnp ? (
-				<DynamicInviteGuestDialog
-					appointmentId={appointmentId}
-					open={inviteOpen}
-					onOpenChange={setInviteOpen}
-					sessionMode={apt?.sessionMode}
-				/>
 			) : null}
 
 			{isEnp ? (

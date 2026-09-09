@@ -37,6 +37,13 @@ import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-h
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
+import {
+	formatSignerScheduleLabel,
+	roleLabelForSignerSchedule,
+	splitRenSignerMeetings,
+} from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -196,29 +203,58 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const usesMeetingLobby = canAccessMeetingLobby(appointment)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
+	const childAppointmentIds = appointment.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const splitMeetings = hasSplitRenChildren
+		? splitRenSignerMeetings({
+				slots: appointment.sessionSignerSlots ?? [],
+				childAppointmentIds,
+			})
+		: []
 	const startWindowOpen = appointment.canStart === true
 	const showStartAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
-		startWindowOpen
+		startWindowOpen &&
+		!hasSplitRenChildren
 	const showPrepareLobbyAction =
 		usesMeetingLobby &&
 		appointment.status === "confirmed" &&
 		isEnpForAppointment &&
 		kycVerified &&
-		!startWindowOpen
-	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
+		!startWindowOpen &&
+		!hasSplitRenChildren
+	const showJoinAction =
+		usesMeetingLobby && meetingStarted && kycVerified && !hasSplitRenChildren
 	const showWaitingForEnp =
-		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
-	const showKycHint = usesMeetingLobby && !kycVerified
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		!isEnpForAppointment &&
+		kycVerified &&
+		!hasSplitRenChildren
+	const showSplitRenActions =
+		hasSplitRenChildren &&
+		isEnpForAppointment &&
+		kycVerified &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const showGuestInviteActions =
+		usesMeetingLobby &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showKycHint = usesMeetingLobby && !kycVerified
 	const showAppointmentListLink =
 		appointment.status !== "confirmed" && appointment.status !== "in_session"
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
+	const headerScheduleLabel = hasSplitRenChildren
+		? "Separate signer meetings"
+		: formatAppointmentDate(appointment.scheduledAt)
 
 	return (
 		<div className="space-y-5">
@@ -253,9 +289,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								/>
 							) : null}
 						</div>
-						<p className="text-muted-foreground text-sm">
-							{formatAppointmentDate(appointment.scheduledAt)}
-						</p>
+						<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 					</div>
 				</div>
 
@@ -294,6 +328,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Join meeting
 						</Link>
 					) : null}
+					{showSplitRenActions ? (
+						<SplitRenChildMeetingActions
+							childAppointmentIds={childAppointmentIds}
+							slots={appointment.sessionSignerSlots ?? []}
+						/>
+					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
 					) : null}
@@ -323,7 +363,43 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
 							}
 						/>
-						<DetailItem label="Schedule" value={formatAppointmentDate(appointment.scheduledAt)} />
+						{hasSplitRenChildren ? (
+							<div className="space-y-2 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Signer schedules
+								</p>
+								<ul className="space-y-1.5">
+									{splitMeetings.map(meeting => (
+										<li key={meeting.childAppointmentId} className="text-sm">
+											<span className="font-medium">
+												{roleLabelForSignerSchedule(meeting.role)}
+											</span>
+											<span className="text-muted-foreground">
+												{" "}
+												·{" "}
+												{meeting.scheduledAt
+													? formatSignerScheduleLabel(meeting.scheduledAt)
+													: "Schedule pending"}
+											</span>
+										</li>
+									))}
+								</ul>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									You sign last in each signer meeting.
+								</p>
+							</div>
+						) : (
+							<DetailItem
+								label="Schedule"
+								value={formatAppointmentDate(appointment.scheduledAt)}
+							/>
+						)}
+						{showGuestInviteActions ? (
+							<AppointmentGuestInviteActions
+								appointment={appointment}
+								childAppointmentIds={childAppointmentIds}
+							/>
+						) : null}
 						<DetailItem label="Documents" value={documentsLabel} />
 					</CardContent>
 				</Card>

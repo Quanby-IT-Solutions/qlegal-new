@@ -208,6 +208,7 @@ export function InviteGuestDialog({
 	lockRole = false,
 	sessionMode,
 	title = "Invite Witness or Principal",
+	description,
 }: {
 	appointmentId: string
 	open: boolean
@@ -216,19 +217,30 @@ export function InviteGuestDialog({
 	lockRole?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	title?: string
+	description?: React.ReactNode
 }) {
+	const hybridHint =
+		sessionMode === "hybrid"
+			? " For hybrid, also choose whether they appear in person or on video."
+			: ""
+	const resolvedDescription =
+		description ?? (
+			<>
+				Invite a <span className="font-medium">Witness</span> or{" "}
+				<span className="font-medium">Principal</span> into this live session. Their role is saved
+				with the invite and prefilled when you add them as signers on the document.
+				{hybridHint}
+			</>
+		)
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>
-						Invite a <span className="font-medium">Witness</span> or{" "}
-						<span className="font-medium">Principal</span> into this live session. Their role is
-						saved with the invite and prefilled when you add them as signers on the document.
-						{sessionMode === "hybrid"
-							? " For hybrid, also choose whether they appear in person or on video."
-							: ""}
+						{resolvedDescription}
+						{description && hybridHint ? hybridHint : null}
 					</DialogDescription>
 				</DialogHeader>
 

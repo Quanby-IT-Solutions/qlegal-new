@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import type { DocumentReviewRequest, UserProfile } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
+import { nonEnpSessionSignerSlots, sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -30,13 +30,21 @@ import {
 } from "../api/document-review.hooks"
 import {
 	formatBytes,
+	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import {
+	formatSignerScheduleLabel,
+	isSharedRenSignerSchedule,
+	resolveReviewSessionSignerSlots,
+	roleLabelForSignerSchedule,
+} from "../lib/ren-signer-meeting-schedules"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -106,8 +114,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== approvedMeetingAppointmentId) return
 			void refetchApprovedMeeting()
+			// Payment may confirm the appointment before the review payload is refreshed.
+			void refetchReviewRequest()
 		})
-	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
+	}, [approvedMeetingAppointmentId, refetchApprovedMeeting, refetchReviewRequest])
 
 	if (requestQ.isPending) {
 		return <LoadingState message="Loading upload..." />
@@ -138,9 +148,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request?.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
-	const showStartMeeting = Boolean(
-		approvedMeetingHref && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
-	)
+	const meetingEligibleForStart =
+		Boolean(approvedMeetingHref) && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+	const startWindowOpen = approvedMeetingQ.data?.canStart === true
+	const showStartMeeting = meetingEligibleForStart && startWindowOpen
+	const showPrepareLobby = meetingEligibleForStart && !startWindowOpen
 	const showJoinMeeting = Boolean(
 		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
 	)
@@ -152,6 +164,45 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		Boolean(request.activeQuicksignProjectId)
+
+	const isApprovedMeeting =
+		request.status === "approved" && request.approvedPath === "meeting"
+	const signerSlots = resolveReviewSessionSignerSlots({
+		request,
+		appointment: approvedMeetingQ.data ?? null,
+	})
+	const nonEnpSignerSlots = nonEnpSessionSignerSlots(signerSlots)
+	const showSplitSignerSchedules =
+		isApprovedMeeting &&
+		sessionUsesVideoMeeting(request.sessionMode) &&
+		!isSharedRenSignerSchedule(signerSlots) &&
+		nonEnpSignerSlots.length > 0
+	const meetingScheduleIso =
+		approvedMeetingQ.data?.scheduledAt?.trim() ||
+		request.quoteScheduledAt?.trim() ||
+		(isSharedRenSignerSchedule(signerSlots)
+			? (nonEnpSignerSlots[0]?.scheduledAt?.trim() ?? signerSlots[0]?.scheduledAt?.trim() ?? "")
+			: "") ||
+		null
+	const statusDescription = (() => {
+		if (request.status === "quote_sent") {
+			return isEnp
+				? "Waiting for the client to review and pay."
+				: "Review the quote and continue to payment."
+		}
+		if (request.status === "approved") {
+			if (isApprovedMeeting && (showSplitSignerSchedules || hasSplitRenChildren)) {
+				return "Separate signer meetings are scheduled below."
+			}
+			if (isApprovedMeeting && meetingScheduleIso) {
+				return `Meeting scheduled for ${formatSlotIso(meetingScheduleIso)}.`
+			}
+			return "The quote has been accepted."
+		}
+		if (request.status === "pending") return "The ENP is reviewing this upload."
+		if (request.status === "open") return "This upload is waiting to be claimed."
+		return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
+	})()
 
 	async function claimRequest() {
 		try {
@@ -251,22 +302,34 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Start meeting
 						</Link>
 					) : null}
+					{showPrepareLobby && approvedMeetingHref ? (
+						<>
+							<Button
+								type="button"
+								disabled
+								title="Start opens shortly before the scheduled signing time."
+							>
+								Start meeting
+							</Button>
+							<Link
+								href={`${approvedMeetingHref}/lobby` as Route}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Prepare lobby
+							</Link>
+						</>
+					) : null}
 					{showJoinMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Join meeting
 						</Link>
 					) : null}
-					{hasSplitRenChildren && isAssignedEnp
-						? childAppointmentIds.map((childId, index) => (
-								<Link
-									key={childId}
-									href={`/appointments/${childId}/lobby` as Route}
-									className={buttonVariants({ variant: index === 0 ? "default" : "outline" })}
-								>
-									Open meeting {index + 1}
-								</Link>
-							))
-						: null}
+					{hasSplitRenChildren && isAssignedEnp ? (
+						<SplitRenChildMeetingActions
+							childAppointmentIds={childAppointmentIds}
+							slots={signerSlots}
+						/>
+					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
 					) : null}
@@ -325,6 +388,35 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{request.files.length} document{request.files.length === 1 ? "" : "s"}
 							</p>
 						</div>
+						{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+							<div className="space-y-1 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Schedule
+								</p>
+								<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
+							</div>
+						) : null}
+						{showSplitSignerSchedules ? (
+							<div className="space-y-2 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Signer schedules
+								</p>
+								<ul className="space-y-1.5">
+									{nonEnpSignerSlots.map((slot, index) => (
+										<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
+											<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
+											<span className="text-muted-foreground">
+												{" "}
+												· {formatSignerScheduleLabel(slot.scheduledAt)}
+											</span>
+										</li>
+									))}
+								</ul>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									You sign last in each signer meeting.
+								</p>
+							</div>
+						) : null}
 						{recordingLabel ? (
 							<div className="space-y-1 sm:col-span-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -342,21 +434,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				<Card>
 					<CardHeader>
 						<CardTitle>Status</CardTitle>
-						<CardDescription>
-							{request.status === "quote_sent"
-								? isEnp
-									? "Waiting for the client to review and pay."
-									: "Review the quote and continue to payment."
-								: request.status === "approved"
-									? "The quote has been accepted."
-									: request.status === "pending"
-										? "The ENP is reviewing this upload."
-										: request.status === "open"
-											? "This upload is waiting to be claimed."
-											: (request.declineReason ??
-												request.rejectionReason ??
-												"No further action is needed.")}
-						</CardDescription>
+						<CardDescription>{statusDescription}</CardDescription>
 					</CardHeader>
 				</Card>
 			</div>

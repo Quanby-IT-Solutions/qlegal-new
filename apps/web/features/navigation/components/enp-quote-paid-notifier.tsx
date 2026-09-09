@@ -107,6 +107,7 @@ export function EnpQuotePaidNotifier() {
 			void queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 
 			void fetchAppointment(appointmentId).then(appointment => {
 				if (!appointment || appointment.status !== "confirmed") return

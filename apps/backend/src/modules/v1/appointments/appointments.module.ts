@@ -31,6 +31,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		WalletModule,
 		TokensModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
+		forwardRef(() => require("../document-review-requests/document-review-requests.module").DocumentReviewRequestsModule),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],
 	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],

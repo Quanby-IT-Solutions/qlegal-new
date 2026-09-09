@@ -147,6 +147,8 @@ export const AppointmentSchema = z.object({
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
 	parentAppointmentId: z.string().nullable().optional(),
+	/** Child REN meetings when this appointment is the split-schedule parent shell. */
+	childAppointmentIds: z.array(z.string()).optional().default([]),
 	...TimestampFields,
 })
 

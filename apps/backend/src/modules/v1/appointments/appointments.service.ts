@@ -216,6 +216,10 @@ const getRegistryService = () =>
 	require("../registry/registry.service")
 		.RegistryService as typeof import("../registry/registry.service").RegistryService
 
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
+
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
 }
@@ -316,6 +320,10 @@ export class AppointmentsService {
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
 		private readonly tokens: TokensService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
@@ -3289,12 +3297,19 @@ export class AppointmentsService {
 			})
 		}
 
-		await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			row.id,
+			(clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
-		})
+		)
 
 		return shaped
 	}
@@ -4306,12 +4321,19 @@ export class AppointmentsService {
 				this.events.emitToUser(enpId, "appointments:updated", payload)
 			}
 		})
-		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			appointmentId,
+			(clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
-		})
+		)
 		await this.wallet.collectPendingCancellationFeeDebts({
 			clientUserId,
 			collectedOnAppointmentId: appointmentId,
@@ -6813,6 +6835,27 @@ export class AppointmentsService {
 		const appliedSavedCreditMap = await loadAppliedSavedPaymentCreditsByAppointmentIds(ids)
 		const reassignmentProposalMap = await this.loadActiveReassignmentProposalByAppointmentId(ids)
 
+		const childAppointmentRows =
+			ids.length > 0
+				? await db
+						.select({
+							id: appointments.id,
+							parentAppointmentId: appointments.parentAppointmentId,
+							scheduledAt: appointments.scheduledAt,
+						})
+						.from(appointments)
+						.where(inArray(appointments.parentAppointmentId, ids))
+						.orderBy(asc(appointments.scheduledAt), asc(appointments.id))
+				: []
+		const childIdsByParent = new Map<string, string[]>()
+		for (const child of childAppointmentRows) {
+			const parentId = child.parentAppointmentId?.trim()
+			if (!parentId) continue
+			const bucket = childIdsByParent.get(parentId) ?? []
+			bucket.push(child.id)
+			childIdsByParent.set(parentId, bucket)
+		}
+
 		const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
 		const now = new Date()
 
@@ -6869,6 +6912,7 @@ export class AppointmentsService {
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: row.sessionSignerSlots ?? [],
 				parentAppointmentId: row.parentAppointmentId ?? null,
+				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
 				createdAt: row.createdAt,
 				updatedAt: row.updatedAt,
 			}
