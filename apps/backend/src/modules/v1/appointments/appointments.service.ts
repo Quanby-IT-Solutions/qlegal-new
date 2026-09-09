@@ -146,6 +146,7 @@ import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
+import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
@@ -6259,6 +6260,8 @@ export class AppointmentsService {
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
+		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 

@@ -120,6 +120,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	})
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
+	const aptLoading = aptQ.isPending || aptQ.isLoading
+	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
 	const signerAvailableAt = React.useMemo(() => {
 		const slots = apt?.sessionSignerSlots ?? []
 		const slotRole = role === "enp" ? "enp" : role
@@ -495,6 +497,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				<Spinner />
 				Redirecting to sign in…
 			</div>
+		)
+	}
+
+	// Appointment mode drives presence vs ack-only — wait so IEN witnesses never skip the gate.
+	if (aptLoading) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (aptUnavailable) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Could not open signing</CardTitle>
+					<CardDescription>
+						This signing link could not load the appointment. Ask the ENP to confirm you are assigned
+						as a signer, then open the invite again.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						variant="outline"
+						className="w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Back to meeting
+					</Button>
+				</CardContent>
+			</Card>
 		)
 	}
 
