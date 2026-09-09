@@ -15,6 +15,7 @@ import {
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
 	RequiredSessionSignerSlotsSchema,
+	shouldSplitRenIntoChildMeetings,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
@@ -39,6 +40,23 @@ describe("session signer slots", () => {
 			areSignerSchedulesShared([
 				{ role: "enp", scheduledAt: shared },
 				{ role: "principal", scheduledAt: later },
+			])
+		).toBe(false)
+	})
+
+	it("shouldSplitRenIntoChildMeetings when non-ENP times differ", () => {
+		expect(
+			shouldSplitRenIntoChildMeetings([
+				{ role: "enp", scheduledAt: later },
+				{ role: "principal", scheduledAt: shared },
+				{ role: "witness", scheduledAt: later },
+			])
+		).toBe(true)
+		expect(
+			shouldSplitRenIntoChildMeetings([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: shared },
+				{ role: "witness", scheduledAt: shared },
 			])
 		).toBe(false)
 	})

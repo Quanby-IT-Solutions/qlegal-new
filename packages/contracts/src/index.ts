@@ -305,6 +305,7 @@ export {
 	normalizePreSignedSessionSignerRoles,
 	normalizeSessionSignerRolesForSigningMode,
 	nonEnpSessionSignerSlots,
+	shouldSplitRenIntoChildMeetings,
 	pickSessionSignerRolesForEstimate,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,

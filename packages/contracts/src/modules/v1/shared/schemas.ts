@@ -101,6 +101,11 @@ export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSig
 	return slots.filter(slot => slot.role !== "enp")
 }
 
+/** True when REN should create one child meeting per non-ENP signer (distinct schedules). */
+export function shouldSplitRenIntoChildMeetings(slots: SessionSignerSlot[]): boolean {
+	return !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+}
+
 /**
  * REN: ENP signs last and does not pick their own time — mirror the latest non-ENP
  * signer schedule onto every ENP slot (ENP time is ignored when meetings are split).
