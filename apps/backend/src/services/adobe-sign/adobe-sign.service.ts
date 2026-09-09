@@ -118,13 +118,18 @@ export class AdobeSignService {
 	}
 
 	private buildParticipantSetsInfo(signers: AdobeSignAgreementSigner[]) {
-		// Flatten to order:1 for every participant set — mirrors the DocuSign
-		// buildDocusignSignersFromQuicksign() decision: QLegal enforces its own
-		// signer sequencing app-side, so vendor routing should not block
-		// embedded views.
+		// Principal/witnesses at order:1, notary at order:2 — Adobe enforces order
+		// groups sequentially (a higher order can't act until every lower order
+		// finishes), same-order participants sign in parallel. This mirrors
+		// QLegal's own "notary always signs last" rule at the vendor level too:
+		// app-side gating (assertIenLiveNonNotaryPartiesComplete) only guards
+		// QLegal's own API calls, not Adobe's own hosted authoring→signing
+		// redirect inside the tab we hand off to Adobe — so Adobe itself has to
+		// refuse to let the notary sign early, QLegal can't do it from outside.
+		// DocuSign's equivalent (buildDocusignSignersFromQuicksign) is untouched.
 		return signers.map(s => ({
 			memberInfos: [{ email: s.email, name: s.name }],
-			order: 1,
+			order: s.role === "notary" ? 2 : 1,
 			role: "SIGNER" as const,
 		}))
 	}
