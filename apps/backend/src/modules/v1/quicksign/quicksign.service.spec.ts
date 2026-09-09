@@ -33,6 +33,7 @@ jest.mock("@repo/contracts", () => {
 	return {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
+		sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
 	}
 })
 
@@ -740,6 +741,24 @@ describe("QuicksignService", () => {
 			expect(result.appointmentId).toBe("apt-1")
 			expect(result.signingLinksSent).toBe(false)
 			expect(email.sendQuicksignSessionInvite).not.toHaveBeenCalled()
+		})
+
+		it("does not require a LiveKit room when enrolling IEN in-person witnesses", async () => {
+			const { service, sessions } = createService()
+			mockSelectLimitRows([{ sessionMode: "in_person" }])
+
+			await expect(
+				(
+					service as unknown as {
+						ensureWitnessSessionParticipants: (
+							appointmentId: string,
+							witnessUserIds: string[]
+						) => Promise<void>
+					}
+				).ensureWitnessSessionParticipants("apt-1", ["witness-user-1"])
+			).resolves.toBeUndefined()
+
+			expect(sessions.ensureRoomForAppointment).not.toHaveBeenCalled()
 		})
 
 		it("returns valid sign URLs when the project is already linked to an appointment", async () => {

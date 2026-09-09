@@ -6,6 +6,7 @@ import type { Response } from "express"
 import {
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
+	sessionUsesVideoMeeting,
 	type CreateQuicksignProject,
 	type QuicksignErrorCode,
 	type QuicksignProject,
@@ -3650,6 +3651,23 @@ export class QuicksignService {
 		witnessUserIds: string[]
 	): Promise<void> {
 		if (!witnessUserIds.length) return
+
+		const [apt] = await db
+			.select({
+				sessionMode: appointments.sessionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		/**
+		 * In-person IEN never creates a LiveKit session room. Witnesses are already
+		 * rostered via meeting document signers — skip guest-room enrollment.
+		 */
+		if (!apt || !sessionUsesVideoMeeting(apt.sessionMode)) {
+			return
+		}
+
 		await this.sessions.ensureRoomForAppointment(appointmentId)
 		const [room] = await db
 			.select({ id: sessionRooms.id })
