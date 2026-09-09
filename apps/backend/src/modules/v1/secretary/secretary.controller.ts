@@ -50,6 +50,13 @@ export class SecretaryController {
 		})
 	}
 
+	@Implement(v1.secretary.appointmentReassignments)
+	async appointmentReassignments(@Req() req: Request) {
+		return implement(v1.secretary.appointmentReassignments).handler(async ({ input }) => {
+			return this.service.listAppointmentReassignments(secretaryUserId(req), input)
+		})
+	}
+
 	@Implement(v1.secretary.reassignmentCandidates)
 	async reassignmentCandidates(@Req() req: Request) {
 		return implement(v1.secretary.reassignmentCandidates).handler(async ({ input }) => {

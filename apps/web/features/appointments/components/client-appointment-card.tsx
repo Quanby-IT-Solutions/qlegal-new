@@ -190,7 +190,7 @@ export function ClientAppointmentCard({
 			{a.status === "cancelled" && a.refundRequestStatus ? (
 				<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
 			) : a.status === "cancelled" ? (
-				<AppointmentEnpCancelledPaymentNotice appointment={a} />
+				<AppointmentEnpCancelledPaymentNotice appointment={a} viewer="client" />
 			) : null}
 		</div>
 	) : null

@@ -41,7 +41,6 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarProvider,
-	SidebarRail,
 	SidebarSeparator,
 	SidebarTrigger,
 	useSidebar,
@@ -53,6 +52,8 @@ import { useConversationsQuery, type Conversation } from "@/features/messages/ap
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { SecretaryRealtimeNotifier } from "@/features/secretary/components/secretary-realtime-notifier"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary": Home01Icon,
@@ -70,6 +71,43 @@ const navGroups = [
 		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
 	},
 ] as const
+
+const secretaryPageHeaders = [
+	{
+		path: "/secretary/requests",
+		title: "Requests",
+		description: "Needs quote, quote sent, booked appointments, and QuickSign.",
+	},
+	{
+		path: "/secretary/enb-access",
+		title: "ENB access",
+		description: "Read-only ENB access requests for assigned ENPs.",
+	},
+	{
+		path: "/secretary/registry",
+		title: "Registry",
+		description: "Read-only notarial registry acts for assigned ENPs.",
+	},
+	{
+		path: "/secretary/reports",
+		title: "Reports",
+		description: "Summary rollups for assigned ENP work.",
+	},
+	{
+		path: "/secretary/messages",
+		title: "Messages",
+		description: "Conversations with clients and assigned ENPs.",
+	},
+] as const
+
+function secretaryPageHeader(pathname: string): { title: string; description: string } {
+	return (
+		secretaryPageHeaders.find(item => pathname.startsWith(item.path)) ?? {
+			title: "Daily overview",
+			description: "Assigned ENP activity and pending work.",
+		}
+	)
+}
 
 interface SecretarySidebarShellProps {
 	user: { name: string; email: string; image?: string | null }
@@ -216,23 +254,30 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 	const conversationsQ = useConversationsQuery()
 	const unreadCount = unreadConversationCount(conversationsQ.data as Conversation[] | undefined)
 	const fullBleedContent = isMessagesPath(pathname)
+	const overviewContent = pathname === "/secretary"
+	const pageHeader = secretaryPageHeader(pathname)
 	const firmBranding = profile?.firmBranding ?? null
 	const brandName = firmBranding?.name ?? null
 	const logoUrl = firmBranding?.logoUrl ?? null
 
 	return (
 		<TooltipProvider>
-			<SidebarProvider className={cn(fullBleedContent && "h-svh max-h-dvh overflow-hidden")}>
+			<SiteRealtimeClient />
+			<SecretaryRealtimeNotifier />
+			<SidebarProvider
+				className={cn(
+					(fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden"
+				)}
+			>
 				<Sidebar collapsible="icon">
 					<SidebarHeader className="gap-3">
-						<div className="flex items-center justify-between gap-2">
+						<div className="flex items-center gap-2">
 							<SidebarBrandLink
 								href={"/secretary" as Route}
 								portalLabel="Secretary Console"
 								brandName={brandName}
 								logoUrl={logoUrl}
 							/>
-							<SidebarTrigger className="md:hidden" />
 						</div>
 						<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">
 							Secretary
@@ -247,27 +292,30 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 						</div>
 						<SecretaryAccountMenu user={user} />
 					</SidebarFooter>
-					<SidebarRail />
 				</Sidebar>
-				<SidebarInset className={cn(fullBleedContent && "min-h-0 flex-1 overflow-hidden")}>
-					<header className="bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden">
-						<SidebarTrigger />
+				<SidebarInset
+					className={cn(
+						(fullBleedContent || overviewContent) && "min-h-0 flex-1 overflow-hidden"
+					)}
+				>
+					<header className="bg-background flex h-16 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+						<SidebarTrigger aria-label="Toggle Sidebar" />
 						<div className="min-w-0">
-							<p className="truncate text-sm font-medium">{brandName ?? "Secretary Console"}</p>
-							<p className="text-muted-foreground truncate text-xs">
-								{brandName ? "Secretary Console" : user.email}
-							</p>
+							<h1 className="truncate text-sm font-semibold">{pageHeader.title}</h1>
+							<p className="text-muted-foreground truncate text-xs">{pageHeader.description}</p>
 						</div>
 					</header>
-					<main
+					<div
 						className={cn(
 							fullBleedContent
 								? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-								: "min-h-screen p-4 md:p-6"
+								: overviewContent
+									? "min-h-0 min-w-0 flex-1 overflow-auto"
+									: "min-h-0 flex-1 p-4 md:p-6"
 						)}
 					>
 						{children}
-					</main>
+					</div>
 				</SidebarInset>
 			</SidebarProvider>
 		</TooltipProvider>

@@ -62,6 +62,7 @@ const requestFixture: DocumentReviewRequest = {
 }
 
 let requestData = requestFixture
+let requestPending = false
 let profileData: unknown = { role: "user" }
 let appointmentData: Appointment | undefined
 const appointmentRefetchMock = vi.fn()
@@ -73,7 +74,7 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useDocumentReviewRequestQuery: () => ({
 		data: requestData,
-		isPending: false,
+		isPending: requestPending,
 		isError: false,
 		refetch: refetchMock,
 	}),
@@ -95,10 +96,24 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		data: appointmentData,
 		refetch: appointmentRefetchMock,
 	}),
+	useCancelAppointmentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
 }))
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
 	ClientCancelAppointmentButton: () => <button type="button">Cancel appointment</button>,
+}))
+
+vi.mock("@/features/appointments/components/appointment-enp-change-request-panel", () => ({
+	AppointmentEnpChangeRequestPanel: () => (
+		<div>
+			<div>Lawyer Change Requested</div>
+			<button type="button">Accept Change</button>
+			<button type="button">Deny Change</button>
+		</div>
+	),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -119,11 +134,20 @@ vi.mock("./send-review-quote-dialog", () => ({
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
 		requestData = requestFixture
+		requestPending = false
 		profileData = { role: "user" }
 		appointmentData = undefined
 		refetchMock.mockReset()
 		appointmentRefetchMock.mockReset()
 		socketHandlers.clear()
+	})
+
+	it("shows the upload detail skeleton while the request is loading", () => {
+		requestPending = true
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByTestId("document-review-detail-skeleton")).toBeVisible()
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
@@ -184,6 +208,85 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open session" })).not.toBeInTheDocument()
 	})
 
+	it("hides the ENP meeting action after the appointment is cancelled", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			clientId: "client_123",
+			status: "cancelled",
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+	})
+
+	it("does not show the client waiting state after the appointment is cancelled", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "cancelled",
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+	})
+
+	it("shows the ENP change request on the upload detail for the principal", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			clientId: "client_123",
+			status: "cancelled",
+			canRejoin: false,
+			activeReassignmentProposal: {
+				id: "proposal-1",
+				appointmentId: "apt_123",
+				originalEnpUserId: "enp_123",
+				originalEnpName: "Atty. Reyes",
+				proposedEnpUserId: "enp_456",
+				proposedEnpName: "Atty. Santos",
+				status: "pending",
+				secretaryNote: null,
+				clientDecisionReason: null,
+				acceptedReplacementAppointmentId: null,
+				decidedAt: null,
+				expiresAt: null,
+				createdAt: "2026-09-08T08:00:00.000Z",
+				updatedAt: "2026-09-08T08:00:00.000Z",
+			},
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
+	})
+
 	it("shows start meeting for the assigned ENP after payment", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -204,9 +307,16 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		const cancelButton = screen.getByRole("button", { name: "Cancel" })
+		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
+		const actions = startMeetingLink.parentElement
+		expect(cancelButton).toBeVisible()
+		expect(actions).not.toBeNull()
+		expect(Array.from(actions!.children).indexOf(cancelButton)).toBeLessThan(
+			Array.from(actions!.children).indexOf(startMeetingLink)
+		)
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting for the principal once the ENP starts", () => {
