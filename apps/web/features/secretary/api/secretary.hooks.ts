@@ -100,6 +100,18 @@ export function useCreateSecretaryReassignmentProposalMutation() {
 	})
 }
 
+export function useFinalizeSecretaryCancellationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason?: string }) =>
+			(orpcClient as any).secretary.finalizeCancellation(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		},
+	})
+}
+
 export function useSecretaryDocumentReviewsQuery(
 	input: SecretaryScopedListInput,
 	options?: { enabled?: boolean }

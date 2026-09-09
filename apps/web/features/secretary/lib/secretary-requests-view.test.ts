@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest"
 import {
 	appointmentStatusLabel,
 	partitionSecretaryAppointments,
+	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_HISTORY_QUICKSIGN_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
@@ -18,6 +20,7 @@ function params(query: string) {
 describe("secretary requests view", () => {
 	it("labels quicksign work as IEN session in the requests tabs", () => {
 		expect(SECRETARY_REQUEST_VIEWS.find(view => view.id === "quicksign")?.label).toBe("IEN session")
+		expect(SECRETARY_REQUEST_VIEWS.some(view => view.label === "Closed")).toBe(false)
 	})
 
 	it("parses and serializes the reassigned view", () => {
@@ -61,10 +64,14 @@ describe("secretary requests view", () => {
 	})
 
 	it("joins booked appointment statuses for the list filter", () => {
-		expect(secretaryStatusListParam(["confirmed", "in_session", "ended"])).toBe(
-			"confirmed,in_session,ended"
-		)
-		expect(SECRETARY_BOOKED_APPOINTMENT_STATUSES).toEqual(["confirmed", "in_session", "ended"])
+		expect(secretaryStatusListParam(["confirmed", "in_session"])).toBe("confirmed,in_session")
+		expect(SECRETARY_BOOKED_APPOINTMENT_STATUSES).toEqual(["confirmed", "in_session"])
+		expect(SECRETARY_ACTIVE_QUICKSIGN_STATUSES).toEqual([
+			"draft",
+			"pending_signatures",
+			"partially_signed",
+		])
+		expect(SECRETARY_HISTORY_QUICKSIGN_STATUSES).toEqual(["completed", "expired", "cancelled"])
 	})
 
 	it("hides non-booked rows from booked appointment buckets", () => {
@@ -84,7 +91,7 @@ describe("secretary requests view", () => {
 
 		expect(partitioned.upcoming.map(row => row.id)).toEqual(["soon"])
 		expect(partitioned.in_session.map(row => row.id)).toEqual(["live"])
-		expect(partitioned.past.map(row => row.id)).toEqual(["old", "done"])
+		expect(partitioned.past.map(row => row.id)).toEqual(["old"])
 	})
 
 	it("labels appointment statuses for the table", () => {
