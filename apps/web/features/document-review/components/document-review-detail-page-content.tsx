@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { Appointment, DocumentReviewRequest, UserProfile } from "@repo/contracts"
+import { nonEnpSessionSignerSlots, sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -38,6 +39,7 @@ import {
 } from "../api/document-review.hooks"
 import {
 	formatBytes,
+	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
 	sessionModeLabel,
@@ -47,10 +49,17 @@ import {
 	documentReviewClaimAndQuoteRequested,
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import {
+	formatSignerScheduleLabel,
+	isSharedRenSignerSchedule,
+	resolveReviewSessionSignerSlots,
+	roleLabelForSignerSchedule,
+} from "../lib/ren-signer-meeting-schedules"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
 function formatTimestamp(iso: string | Date): string {
 	const date = typeof iso === "string" ? new Date(iso) : iso
@@ -60,6 +69,18 @@ function formatTimestamp(iso: string | Date): string {
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function renRecordingSummary(request: DocumentReviewRequest): string | null {
+	if ((request.appointmentPurpose ?? "notarization") === "consultation") return null
+	if (!sessionUsesVideoMeeting(request.sessionMode)) return null
+
+	const clientOpted = Boolean(request.clientRecordingRequested)
+	const enpOpted = Boolean(request.enpRecordingRequested)
+	if (clientOpted && enpOpted) return "Yes — client and ENP"
+	if (clientOpted) return "Yes — client only"
+	if (enpOpted) return "Yes — ENP only"
+	return "No"
 }
 
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
@@ -339,6 +360,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const recordingLabel = renRecordingSummary(request)
 	const approvedMeetingHref = approvedMeetingAppointmentId
 		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
 		: null
@@ -349,18 +371,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
-	const showStartMeeting = Boolean(
-		approvedMeetingHref &&
-		isAssignedEnp &&
-		approvedMeeting?.status === "confirmed" &&
-		!approvedMeetingStarted
+	const childAppointmentIds = request.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const meetingEligibleForStart =
+		Boolean(approvedMeetingHref) && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+	const startWindowOpen = approvedMeetingQ.data?.canStart === true
+	const showStartMeeting = meetingEligibleForStart && startWindowOpen
+	const showPrepareLobby = meetingEligibleForStart && !startWindowOpen
+	const showJoinMeeting = Boolean(
+		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
 	)
-	const showJoinMeeting = Boolean(approvedMeetingHref && approvedMeetingStarted)
 	const showWaitingForEnp = Boolean(
 		approvedMeetingHref &&
-		approvedMeeting?.status === "confirmed" &&
-		!isAssignedEnp &&
-		!approvedMeetingStarted
+			approvedMeeting?.status === "confirmed" &&
+			!isAssignedEnp &&
+			!approvedMeetingStarted &&
+			!hasSplitRenChildren
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
@@ -376,6 +402,26 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.status === "approved" &&
 		request.approvedPath === "quicksign" &&
 		Boolean(request.activeQuicksignProjectId)
+
+	const isApprovedMeeting =
+		request.status === "approved" && request.approvedPath === "meeting"
+	const signerSlots = resolveReviewSessionSignerSlots({
+		request,
+		appointment: approvedMeetingQ.data ?? null,
+	})
+	const nonEnpSignerSlots = nonEnpSessionSignerSlots(signerSlots)
+	const showSplitSignerSchedules =
+		isApprovedMeeting &&
+		sessionUsesVideoMeeting(request.sessionMode) &&
+		!isSharedRenSignerSchedule(signerSlots) &&
+		nonEnpSignerSlots.length > 0
+	const meetingScheduleIso =
+		approvedMeetingQ.data?.scheduledAt?.trim() ||
+		request.quoteScheduledAt?.trim() ||
+		(isSharedRenSignerSchedule(signerSlots)
+			? (nonEnpSignerSlots[0]?.scheduledAt?.trim() ?? signerSlots[0]?.scheduledAt?.trim() ?? "")
+			: "") ||
+		null
 
 	async function claimRequest() {
 		try {
@@ -489,10 +535,33 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Start meeting
 						</Link>
 					) : null}
+					{showPrepareLobby && approvedMeetingHref ? (
+						<>
+							<Button
+								type="button"
+								disabled
+								title="Start opens shortly before the scheduled signing time."
+							>
+								Start meeting
+							</Button>
+							<Link
+								href={`${approvedMeetingHref}/lobby` as Route}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Prepare lobby
+							</Link>
+						</>
+					) : null}
 					{showJoinMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 							Join meeting
 						</Link>
+					) : null}
+					{hasSplitRenChildren && isAssignedEnp ? (
+						<SplitRenChildMeetingActions
+							childAppointmentIds={childAppointmentIds}
+							slots={signerSlots}
+						/>
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
@@ -554,6 +623,46 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Schedule
+									</p>
+									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
+								</div>
+							) : null}
+							{showSplitSignerSchedules ? (
+								<div className="space-y-2 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Signer schedules
+									</p>
+									<ul className="space-y-1.5">
+										{nonEnpSignerSlots.map((slot, index) => (
+											<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
+												<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
+												<span className="text-muted-foreground">
+													{" "}
+													· {formatSignerScheduleLabel(slot.scheduledAt)}
+												</span>
+											</li>
+										))}
+									</ul>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										You sign last in each signer meeting.
+									</p>
+								</div>
+							) : null}
+							{recordingLabel ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Recording
+									</p>
+									<p className="text-sm font-medium">{recordingLabel}</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Only parties who opted in can access the session recording after the meeting.
+									</p>
+								</div>
+							) : null}
 						</CardContent>
 					</Card>
 

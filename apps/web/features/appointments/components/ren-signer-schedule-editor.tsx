@@ -1,0 +1,271 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "sonner"
+
+import {
+	nonEnpSessionSignerSlots,
+	syncEnpScheduledAtFromNonEnpSigners,
+	type Appointment,
+	type SessionSignerSlot,
+} from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { Spinner } from "@/core/components/ui/spinner"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useRescheduleRenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
+import {
+	clampScheduleToNotPast,
+	fromDatetimeLocalValue,
+	minDatetimeLocalValue,
+	toDatetimeLocalValue,
+} from "@/features/appointments/components/session-signer-roles-field"
+import {
+	formatSignerScheduleLabel,
+	roleLabelForSignerSchedule,
+	splitRenSignerMeetings,
+} from "@/features/document-review/lib/ren-signer-meeting-schedules"
+
+function slotsEqual(a: SessionSignerSlot[], b: SessionSignerSlot[]): boolean {
+	if (a.length !== b.length) return false
+	return a.every(
+		(slot, index) =>
+			slot.role === b[index]?.role &&
+			new Date(slot.scheduledAt).getTime() === new Date(b[index]!.scheduledAt).getTime()
+	)
+}
+
+export function RenSignerScheduleEditor({
+	appointment,
+	canEdit,
+}: {
+	appointment: Appointment
+	canEdit: boolean
+}) {
+	const slots = appointment.sessionSignerSlots ?? []
+	const childAppointmentIds = appointment.childAppointmentIds ?? []
+	const hasSplitChildren = childAppointmentIds.length > 0
+	const [draftSlots, setDraftSlots] = React.useState<SessionSignerSlot[]>(slots)
+	const [dirty, setDirty] = React.useState(false)
+	const reschedule = useRescheduleRenSignerSlotsMutation()
+
+	React.useEffect(() => {
+		if (dirty) return
+		setDraftSlots(slots)
+	}, [dirty, slots])
+
+	const displaySlots = dirty ? draftSlots : slots
+	const splitMeetings = hasSplitChildren
+		? splitRenSignerMeetings({
+				slots: displaySlots,
+				childAppointmentIds,
+			})
+		: []
+	const nonEnpDraft = nonEnpSessionSignerSlots(displaySlots)
+	const scheduleMin = minDatetimeLocalValue()
+
+	const updateNonEnpAt = (nonEnpIndex: number, scheduledAt: string) => {
+		const next = displaySlots.map(slot => ({ ...slot }))
+		let seen = -1
+		for (let i = 0; i < next.length; i++) {
+			if (next[i]!.role === "enp") continue
+			seen += 1
+			if (seen === nonEnpIndex) {
+				next[i] = { ...next[i]!, scheduledAt }
+				break
+			}
+		}
+		setDraftSlots(syncEnpScheduledAtFromNonEnpSigners(next))
+		setDirty(true)
+	}
+
+	const updateSharedSchedule = (scheduledAt: string) => {
+		setDraftSlots(
+			syncEnpScheduledAtFromNonEnpSigners(
+				displaySlots.map(slot => ({ ...slot, scheduledAt }))
+			)
+		)
+		setDirty(true)
+	}
+
+	async function handleSave() {
+		if (!dirty || !displaySlots.length) return
+		const sessionSignerSlots = syncEnpScheduledAtFromNonEnpSigners(
+			displaySlots.map(slot => ({
+				...slot,
+				scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
+			}))
+		)
+		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
+			toast.error("Each signer needs a valid schedule before updating.")
+			return
+		}
+		try {
+			await reschedule.mutateAsync({
+				id: appointment.id,
+				sessionSignerSlots,
+			})
+			setDraftSlots(sessionSignerSlots)
+			setDirty(false)
+			toast.success("Signer schedules updated. The client was notified in Messages.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update signer schedules."))
+		}
+	}
+
+	function handleReset() {
+		setDraftSlots(slots)
+		setDirty(false)
+	}
+
+	if (!slots.length && !hasSplitChildren) {
+		return (
+			<div className="space-y-1 sm:col-span-2">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Schedule</p>
+				<p className="text-sm font-medium">
+					{formatSignerScheduleLabel(appointment.scheduledAt)}
+				</p>
+			</div>
+		)
+	}
+
+	if (!canEdit) {
+		if (hasSplitChildren) {
+			return (
+				<div className="space-y-2 sm:col-span-2">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Signer schedules
+					</p>
+					<ul className="space-y-1.5">
+						{splitMeetings.map(meeting => (
+							<li key={meeting.childAppointmentId} className="text-sm">
+								<span className="font-medium">{roleLabelForSignerSchedule(meeting.role)}</span>
+								<span className="text-muted-foreground">
+									{" "}
+									·{" "}
+									{meeting.scheduledAt
+										? formatSignerScheduleLabel(meeting.scheduledAt)
+										: "Schedule pending"}
+								</span>
+							</li>
+						))}
+					</ul>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						You sign last in each signer meeting.
+					</p>
+				</div>
+			)
+		}
+		return (
+			<div className="space-y-1 sm:col-span-2">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Schedule</p>
+				<p className="text-sm font-medium">
+					{formatSignerScheduleLabel(appointment.scheduledAt)}
+				</p>
+			</div>
+		)
+	}
+
+	return (
+		<div className="space-y-3 sm:col-span-2" data-testid="ren-signer-schedule-editor">
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				{hasSplitChildren ? "Signer schedules" : "Schedule"}
+			</p>
+			{hasSplitChildren ? (
+				<ul className="space-y-2">
+					{splitMeetings.map((meeting, index) => {
+						const slot = nonEnpDraft[index]
+						return (
+							<li
+								key={meeting.childAppointmentId}
+								className="grid gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)] sm:items-end"
+							>
+								<div className="space-y-1">
+									<p className="text-sm font-medium">{meeting.label}</p>
+									<p className="text-muted-foreground text-xs">
+										{roleLabelForSignerSchedule(meeting.role)} meeting
+									</p>
+								</div>
+								<div className="space-y-1.5">
+									<Label
+										htmlFor={`ren-schedule-${meeting.childAppointmentId}`}
+										className="text-muted-foreground text-xs"
+									>
+										Schedule
+									</Label>
+									<Input
+										id={`ren-schedule-${meeting.childAppointmentId}`}
+										type="datetime-local"
+										min={scheduleMin}
+										value={toDatetimeLocalValue(slot?.scheduledAt ?? meeting.scheduledAt)}
+										onChange={event => {
+											const nextValue = event.target.value
+											updateNonEnpAt(
+												index,
+												nextValue
+													? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+													: slot?.scheduledAt ?? meeting.scheduledAt
+											)
+										}}
+									/>
+								</div>
+							</li>
+						)
+					})}
+				</ul>
+			) : (
+				<div className="space-y-1.5">
+					<Label htmlFor="ren-shared-schedule" className="text-muted-foreground text-xs">
+						Meeting time
+					</Label>
+					<Input
+						id="ren-shared-schedule"
+						type="datetime-local"
+						min={scheduleMin}
+						value={toDatetimeLocalValue(
+							displaySlots[0]?.scheduledAt ?? appointment.scheduledAt
+						)}
+						onChange={event => {
+							const nextValue = event.target.value
+							updateSharedSchedule(
+								nextValue
+									? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+									: appointment.scheduledAt
+							)
+						}}
+					/>
+				</div>
+			)}
+			{hasSplitChildren ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					You sign last in each signer meeting. Matching times share one Start meeting; different
+					times keep separate Start actions. Each schedule stays editable on its own.
+				</p>
+			) : null}
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					type="button"
+					size="sm"
+					disabled={!dirty || reschedule.isPending || slotsEqual(displaySlots, slots)}
+					onClick={() => void handleSave()}
+				>
+					{reschedule.isPending ? <Spinner className="mr-2" /> : null}
+					Update schedules
+				</Button>
+				{dirty ? (
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						disabled={reschedule.isPending}
+						onClick={handleReset}
+					>
+						Reset
+					</Button>
+				) : null}
+			</div>
+		</div>
+	)
+}

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Inject, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 
@@ -50,6 +50,10 @@ import {
 } from "./lib/client-no-show-fee"
 import { enpLedgerEntryTypeForDebtReason } from "./lib/deferred-cancellation-fee"
 
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
+
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
@@ -93,7 +97,11 @@ function shapeEnpLedger(row: EnpLedgerRow): EnpWalletLedgerEntry {
 export class WalletService {
 	constructor(
 		private readonly events: EventsService,
-		private readonly refunds: PaymentRefundService
+		private readonly refunds: PaymentRefundService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>
 	) {}
 
 	private async appointmentTitlesById(
@@ -851,12 +859,19 @@ export class WalletService {
 				clientUserId: row.clientUserId,
 				collectedOnAppointmentId: row.id,
 			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-				this.events.emitToUser(clientId, "document-review:updated", payload)
-				if (enpId && enpId !== clientId) {
-					this.events.emitToUser(enpId, "document-review:updated", payload)
+			await tryFinalizeDocumentReviewAfterQuotePayment(
+				row.id,
+				(clientId, enpId, payload) => {
+					this.events.emitToUser(clientId, "document-review:updated", payload)
+					if (enpId && enpId !== clientId) {
+						this.events.emitToUser(enpId, "document-review:updated", payload)
+					}
+				},
+				{
+					bootstrapQuicksignMeetings: args =>
+						this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 				}
-			})
+			)
 			const [updated] = await db
 				.select({ status: appointments.status })
 				.from(appointments)

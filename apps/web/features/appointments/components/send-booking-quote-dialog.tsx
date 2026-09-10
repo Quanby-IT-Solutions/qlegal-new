@@ -12,6 +12,7 @@ import {
 	parseQuotedFeePhp,
 	quotedFeePhpWithEdstFloor,
 	seedQuotedFeePhp,
+	sessionUsesVideoMeeting,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -41,6 +42,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
+import { RenRecordingPreferenceCheckbox, shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -85,6 +87,10 @@ export function SendBookingQuoteDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
+	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -137,7 +143,10 @@ export function SendBookingQuoteDialog({
 			}))
 		)
 		setNotes("")
-	}, [open, attachmentsQ.data, bookedTypesQ.data, defaultAct])
+		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
+		setHighlightRecording(false)
+		recordingNudgeShownRef.current = false
+	}, [open, attachmentsQ.data, bookedTypesQ.data, defaultAct, appointment?.enpRecordingRequested])
 
 	const bookedTypes = bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined
 
@@ -202,10 +211,27 @@ export function SendBookingQuoteDialog({
 			})
 		}
 
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode: appointment.sessionMode,
+				recordingRequested: enpRecordingRequested,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
 		sendQuote.mutate(
 			{
 				id: appointment.id,
 				notes: notes.trim() || undefined,
+				enpRecordingRequested: sessionUsesVideoMeeting(appointment.sessionMode)
+					? enpRecordingRequested
+					: false,
 				lineItems,
 			},
 			{
@@ -407,11 +433,30 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
+							{appointment && sessionUsesVideoMeeting(appointment.sessionMode) ? (
+								<RenRecordingPreferenceCheckbox
+									id="booking-quote-enp-recording"
+									checked={enpRecordingRequested}
+									onCheckedChange={checked => {
+										setEnpRecordingRequested(checked)
+										if (checked) setHighlightRecording(false)
+									}}
+									disabled={sendQuote.isPending}
+									highlighted={highlightRecording}
+									containerRef={recordingCheckboxRef}
+									label="Record my screen in this session"
+								/>
+							) : null}
+
 							{appointment ? (
 								<AppointmentQreditEstimate
 									appointmentId={appointment.id}
 									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
 									enabled={open}
+									sessionMode={appointment.sessionMode}
+									appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
+									clientRecordingRequested={Boolean(appointment.clientRecordingRequested)}
+									enpRecordingRequested={enpRecordingRequested}
 								/>
 							) : null}
 

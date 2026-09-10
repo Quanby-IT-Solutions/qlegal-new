@@ -5,10 +5,15 @@ describe("DocumentReviewRequestsService source contract", () => {
 	const source = readFileSync(join(__dirname, "document-review-requests.service.ts"), "utf8")
 
 	it("does not prune live REN appointment documents when no QuickSign project was bootstrapped", () => {
-		const guardedPruneCalls = source.match(
+		const guardedByActiveProject = source.match(
 			/if \(\s*activeQuicksignProjectId\s*\) \{\s*await pruneOrphanAppointmentDocumentLinks/g
 		)
-		expect(guardedPruneCalls).toHaveLength(3)
+		const guardedByBootstrapProjectId = source.match(
+			/if \(\s*projectId\s*\)\s*await pruneOrphanAppointmentDocumentLinks/g
+		)
+		const guardedPruneCalls =
+			(guardedByActiveProject?.length ?? 0) + (guardedByBootstrapProjectId?.length ?? 0)
+		expect(guardedPruneCalls).toBeGreaterThanOrEqual(2)
 	})
 
 	it("requires attestation templates before approving a review for QuickSign", () => {

@@ -23,6 +23,10 @@ import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
 
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
+
 @Injectable()
 export class PaymentTlpeWebhookService {
 	private readonly log = new Logger(PaymentTlpeWebhookService.name)
@@ -33,7 +37,11 @@ export class PaymentTlpeWebhookService {
 		@Inject(forwardRef(() => WalletService))
 		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>
 	) {}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
@@ -201,12 +209,19 @@ export class PaymentTlpeWebhookService {
 			}
 		})
 
-		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
-			this.events.emitToUser(clientId, "document-review:updated", payload)
-			if (enpId && enpId !== clientId) {
-				this.events.emitToUser(enpId, "document-review:updated", payload)
+		await tryFinalizeDocumentReviewAfterQuotePayment(
+			appointmentId,
+			(clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			},
+			{
+				bootstrapQuicksignMeetings: args =>
+					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
-		})
+		)
 
 		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
 		await this.wallet.collectPendingCancellationFeeDebts({

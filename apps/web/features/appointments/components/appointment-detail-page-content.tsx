@@ -6,6 +6,7 @@ import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
 import type { Appointment, UserProfile } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -20,6 +21,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
@@ -39,6 +41,9 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
+import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
+import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -108,16 +113,64 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
-	const showStartAction =
-		usesMeetingLobby && appointment.status === "confirmed" && isEnpForAppointment && kycVerified
-	const showJoinAction = usesMeetingLobby && meetingStarted && kycVerified
-	const showWaitingForEnp =
-		usesMeetingLobby && appointment.status === "confirmed" && !isEnpForAppointment && kycVerified
-	const showKycHint = usesMeetingLobby && !kycVerified
+	const childAppointmentIds = appointment.childAppointmentIds ?? []
+	const hasSplitRenChildren = childAppointmentIds.length > 0
+	const signerSlots = appointment.sessionSignerSlots ?? []
+	/**
+	 * Children stay in the DB (schedules remain individually editable).
+	 * Matching Client/Witness times → one shared Start meeting on the parent;
+	 * different times → per-child Start actions.
+	 */
+	const showPerChildMeetingStarts =
+		hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
+	const startWindowOpen = appointment.canStart === true
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
+	const canEditRenSchedules =
+		isRenSession &&
+		isEnpForAppointment &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showStartAction =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		startWindowOpen &&
+		!showPerChildMeetingStarts
+	const showPrepareLobbyAction =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!startWindowOpen &&
+		!showPerChildMeetingStarts
+	const showJoinAction =
+		usesMeetingLobby && meetingStarted && kycVerified && !showPerChildMeetingStarts
+	const showWaitingForEnp =
+		usesMeetingLobby &&
+		appointment.status === "confirmed" &&
+		!isEnpForAppointment &&
+		kycVerified &&
+		!showPerChildMeetingStarts
+	const showSplitRenActions =
+		showPerChildMeetingStarts &&
+		isEnpForAppointment &&
+		kycVerified &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showGuestInviteActions =
+		usesMeetingLobby &&
+		isEnpForAppointment &&
+		kycVerified &&
+		!isConsultation &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
 	}`
+	const headerScheduleLabel = showPerChildMeetingStarts
+		? "Separate signer meetings"
+		: formatAppointmentDate(appointment.scheduledAt)
 
 	return (
 		<div className="space-y-5">
@@ -150,9 +203,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								/>
 							) : null}
 						</div>
-						<p className="text-muted-foreground text-sm">
-							{formatAppointmentDate(appointment.scheduledAt)}
-						</p>
+						<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
 					</div>
 				</div>
 
@@ -179,6 +230,19 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							Start meeting
 						</Link>
 					) : null}
+					{showPrepareLobbyAction ? (
+						<>
+							<Button type="button" disabled title="Start opens shortly before the scheduled signing time.">
+								Start meeting
+							</Button>
+							<Link
+								href={`/appointments/${appointment.id}/lobby` as Route}
+								className={buttonVariants({ variant: "outline" })}
+							>
+								Prepare lobby
+							</Link>
+						</>
+					) : null}
 					{showJoinAction ? (
 						<Link
 							href={`/appointments/${appointment.id}/lobby` as Route}
@@ -186,6 +250,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						>
 							Join meeting
 						</Link>
+					) : null}
+					{showSplitRenActions ? (
+						<SplitRenChildMeetingActions
+							childAppointmentIds={childAppointmentIds}
+							slots={appointment.sessionSignerSlots ?? []}
+						/>
 					) : null}
 					{showWaitingForEnp ? (
 						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
@@ -215,7 +285,34 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
 							}
 						/>
-						<DetailItem label="Schedule" value={formatAppointmentDate(appointment.scheduledAt)} />
+						{isRenSession ? (
+							<RenSignerScheduleEditor
+								appointment={appointment}
+								canEdit={canEditRenSchedules}
+							/>
+						) : hasSplitRenChildren ? (
+							<div className="space-y-2 sm:col-span-2">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Signer schedules
+								</p>
+								<p className="text-muted-foreground text-sm">
+									Separate signer meetings are scheduled for this appointment.
+								</p>
+							</div>
+						) : (
+							<DetailItem
+								label="Schedule"
+								value={formatAppointmentDate(appointment.scheduledAt)}
+							/>
+						)}
+						{showGuestInviteActions ? (
+							<AppointmentGuestInviteActions
+								appointment={appointment}
+								childAppointmentIds={
+									showPerChildMeetingStarts ? childAppointmentIds : []
+								}
+							/>
+						) : null}
 						<DetailItem label="Documents" value={documentsLabel} />
 					</CardContent>
 				</Card>

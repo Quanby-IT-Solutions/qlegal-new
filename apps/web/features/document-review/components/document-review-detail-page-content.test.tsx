@@ -37,6 +37,8 @@ const requestFixture: DocumentReviewRequest = {
 	notarizationComplete: false,
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
+	sessionSignerSlots: [],
+	childAppointmentIds: [],
 	respondedAt: null,
 	files: [
 		{
@@ -52,6 +54,7 @@ const requestFixture: DocumentReviewRequest = {
 			signingMode: "live",
 			expectedSessionSignerCount: 2,
 			sessionSignerRoles: ["enp", "principal"],
+			sessionSignerSlots: [],
 			enpDocumentTypeId: null,
 			quicksignProjectId: null,
 			createdAt: "2026-09-04T00:00:00.000Z",
@@ -129,6 +132,22 @@ vi.mock("./document-review-quote-dialog", () => ({
 vi.mock("./send-review-quote-dialog", () => ({
 	SendReviewQuoteDialog: ({ open }: { open: boolean }) =>
 		open ? <div role="dialog">Send quote dialog</div> : null,
+}))
+
+vi.mock("./split-ren-child-meeting-actions", () => ({
+	SplitRenChildMeetingActions: ({
+		childAppointmentIds,
+	}: {
+		childAppointmentIds: string[]
+	}) => (
+		<div data-testid="split-ren-actions">
+			{childAppointmentIds.map((id, index) => (
+				<a key={id} href={`/appointments/${id}/lobby`}>
+					{index === 0 ? "Start Client meeting" : `Start Witness ${index} meeting`}
+				</a>
+			))}
+		</div>
+	),
 }))
 
 describe("DocumentReviewDetailPageContent", () => {
@@ -294,10 +313,13 @@ describe("DocumentReviewDetailPageContent", () => {
 			status: "approved",
 			approvedPath: "meeting",
 			approvedAppointmentId: "apt_123",
+			quoteScheduledAt: "2026-09-10T06:00:00.000Z",
 		}
 		appointmentData = {
 			id: "apt_123",
 			status: "confirmed",
+			scheduledAt: "2026-09-10T06:00:00.000Z",
+			canStart: true,
 			canRejoin: false,
 		} as Appointment
 
@@ -307,6 +329,7 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.getByText("Schedule")).toBeVisible()
 		const cancelButton = screen.getByRole("button", { name: "Cancel" })
 		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
 		const actions = startMeetingLink.parentElement
@@ -317,6 +340,68 @@ describe("DocumentReviewDetailPageContent", () => {
 		)
 		expect(screen.queryByRole("link", { name: "View appointment" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
+	})
+
+	it("disables start meeting until the scheduled window opens", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			quoteScheduledAt: "2026-09-10T06:00:00.000Z",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			scheduledAt: "2026-09-10T06:00:00.000Z",
+			canStart: false,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Start meeting" })).toBeDisabled()
+		expect(screen.getByRole("link", { name: "Prepare lobby" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+	})
+
+	it("shows per-signer start actions instead of parent Start when children exist", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		const clientAt = "2026-09-10T08:00:00.000Z"
+		const witnessAt = "2026-09-12T08:00:00.000Z"
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_parent",
+			childAppointmentIds: ["apt_child_1", "apt_child_2"],
+			quoteScheduledAt: clientAt,
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: clientAt },
+				{ role: "principal", scheduledAt: clientAt },
+				{ role: "witness", scheduledAt: witnessAt },
+			],
+		}
+		appointmentData = {
+			id: "apt_parent",
+			status: "confirmed",
+			scheduledAt: clientAt,
+			canStart: false,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.getByTestId("split-ren-actions")).toBeVisible()
+		expect(screen.getByText("Signer schedules")).toBeVisible()
+		expect(screen.getByRole("link", { name: "Start Client meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_child_1/lobby"
+		)
 	})
 
 	it("shows join meeting for the principal once the ENP starts", () => {

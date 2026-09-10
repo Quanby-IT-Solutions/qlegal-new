@@ -695,6 +695,8 @@ export class TokensService {
 		documentCount: number
 		sessionMode: "remote" | "in_person" | "hybrid"
 		appointmentPurpose?: "notarization" | "consultation"
+		clientRecordingRequested?: boolean
+		enpRecordingRequested?: boolean
 	}): Promise<void> {
 		const enpUserId = input.enpUserId.trim()
 		if (!enpUserId) return
@@ -705,6 +707,8 @@ export class TokensService {
 			documentCount: input.documentCount,
 			sessionMode: input.sessionMode,
 			appointmentPurpose: input.appointmentPurpose,
+			clientRecordingRequested: Boolean(input.clientRecordingRequested),
+			enpRecordingRequested: Boolean(input.enpRecordingRequested),
 			enpUserId,
 		})
 		const wallet = await this.loadWalletState(enpUserId)
@@ -951,6 +955,8 @@ export class TokensService {
 				appointmentPurpose: appointments.appointmentPurpose,
 				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
 				sessionSignerRoles: appointments.sessionSignerRoles,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -976,6 +982,8 @@ export class TokensService {
 			documentCount: computed.documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId: row.enpUserId,
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
@@ -1016,6 +1024,8 @@ export class TokensService {
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				status: documentReviewRequests.status,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
+				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
@@ -1065,6 +1075,8 @@ export class TokensService {
 			documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId,
 		})
 		const wallet = await this.loadWalletState(enpUserId)
@@ -1125,6 +1137,8 @@ export class TokensService {
 				clientUserId: appointments.clientUserId,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -1858,6 +1872,8 @@ export class TokensService {
 			clientUserId: string
 			sessionMode: "remote" | "in_person" | "hybrid"
 			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
 		}
 	): Promise<{
 		alreadyCharged: boolean
@@ -1930,6 +1946,8 @@ export class TokensService {
 			documentCount,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 

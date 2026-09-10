@@ -1,10 +1,12 @@
 "use client"
 
+import type { Ref } from "react"
 import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 
 import {
 	APPOINTMENT_PURPOSE_OPTIONS,
@@ -72,13 +74,24 @@ export function UploadModeSection({
 	sessionMode,
 	onAppointmentPurposeChange,
 	onSessionModeChange,
+	clientRecordingRequested,
+	onClientRecordingRequestedChange,
+	recordingHighlighted = false,
+	recordingCheckboxRef,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
 	onAppointmentPurposeChange: (purpose: WizardAppointmentPurpose) => void
 	onSessionModeChange: (mode: WizardSessionMode) => void
+	clientRecordingRequested?: boolean
+	onClientRecordingRequestedChange?: (value: boolean) => void
+	recordingHighlighted?: boolean
+	recordingCheckboxRef?: Ref<HTMLDivElement>
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
+	const showRecordingCheckbox =
+		(sessionMode === "remote" || sessionMode === "hybrid") &&
+		typeof onClientRecordingRequestedChange === "function"
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
@@ -111,6 +124,15 @@ export function UploadModeSection({
 						/>
 					))}
 				</div>
+				{showRecordingCheckbox ? (
+					<RenRecordingPreferenceCheckbox
+						id="upload-client-recording"
+						checked={Boolean(clientRecordingRequested)}
+						onCheckedChange={onClientRecordingRequestedChange}
+						highlighted={recordingHighlighted}
+						containerRef={recordingCheckboxRef}
+					/>
+				) : null}
 			</div>
 		</section>
 	)

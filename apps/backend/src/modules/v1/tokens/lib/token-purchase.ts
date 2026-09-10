@@ -85,6 +85,8 @@ export function buildSessionTokenDebits(input: {
 	documentCount: number
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
@@ -102,15 +104,35 @@ export function buildSessionTokenDebits(input: {
 
 	const payers = new Set<string>()
 	payers.add(enpId)
-	if (input.clientUserId.trim()) payers.add(input.clientUserId.trim())
+	const clientId = input.clientUserId.trim()
+	if (clientId) payers.add(clientId)
+	const witnessIds: string[] = []
 	for (const id of input.witnessUserIds) {
 		const trimmed = id.trim()
-		if (trimmed) payers.add(trimmed)
+		if (trimmed && trimmed !== enpId && trimmed !== clientId) {
+			payers.add(trimmed)
+			witnessIds.push(trimmed)
+		}
 	}
 
 	const participantCount = payers.size
 	const debits: SessionTokenDebit[] = []
-	const includeRecordedLive = input.sessionMode !== "in_person"
+	const sessionMode = input.sessionMode ?? "remote"
+	const inclusion = {
+		includePrincipal:
+			sessionMode !== "in_person" && Boolean(input.clientRecordingRequested),
+		includeWitness:
+			sessionMode !== "in_person" &&
+			(Boolean(input.clientRecordingRequested) || Boolean(input.enpRecordingRequested)),
+		includeEnp: sessionMode !== "in_person" && Boolean(input.enpRecordingRequested),
+	}
+	const recordedUsers = new Set<string>()
+	if (inclusion.includeEnp) recordedUsers.add(enpId)
+	if (inclusion.includePrincipal && clientId) recordedUsers.add(clientId)
+	if (inclusion.includeWitness) {
+		for (const id of witnessIds) recordedUsers.add(id)
+	}
+	const recordedLiveCount = recordedUsers.size
 
 	if (participantCount > 0) {
 		debits.push({
@@ -118,11 +140,11 @@ export function buildSessionTokenDebits(input: {
 			entryType: "session_liveness",
 			amountTokens: sessionLivenessKycLedgerQredits(participantCount),
 		})
-		if (includeRecordedLive) {
+		if (recordedLiveCount > 0) {
 			debits.push({
 				userId: enpId,
 				entryType: "session_livekit",
-				amountTokens: participantCount,
+				amountTokens: recordedLiveCount,
 			})
 		}
 		debits.push({
@@ -145,6 +167,8 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	documentCount: number
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
 }): SessionTokenDebit[] {
 	const enpId = input.enpUserId.trim()
 	if (!enpId) return []
@@ -161,8 +185,16 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	}
 
 	const participantCount = Math.max(0, Math.floor(input.participantCount))
+	const roles = sessionParticipantRoles(participantCount)
+	const sessionMode = input.sessionMode ?? "remote"
+	const clientOpted = sessionMode !== "in_person" && Boolean(input.clientRecordingRequested)
+	const enpOpted = sessionMode !== "in_person" && Boolean(input.enpRecordingRequested)
+	let recordedLiveCount = 0
+	if (clientOpted) recordedLiveCount += roles.principalCount
+	if (clientOpted || enpOpted) recordedLiveCount += roles.witnessCount
+	if (enpOpted) recordedLiveCount += roles.enpCount
+
 	const debits: SessionTokenDebit[] = []
-	const includeRecordedLive = input.sessionMode !== "in_person"
 
 	if (participantCount > 0) {
 		debits.push({
@@ -170,11 +202,11 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 			entryType: "session_liveness",
 			amountTokens: sessionLivenessKycLedgerQredits(participantCount),
 		})
-		if (includeRecordedLive) {
+		if (recordedLiveCount > 0) {
 			debits.push({
 				userId: enpId,
 				entryType: "session_livekit",
-				amountTokens: participantCount,
+				amountTokens: recordedLiveCount,
 			})
 		}
 		debits.push({
@@ -200,6 +232,8 @@ export type SessionTokenChargeEstimateInput = {
 	documentCount: number
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
+	clientRecordingRequested?: boolean
+	enpRecordingRequested?: boolean
 	enpUserId: string
 }
 
@@ -265,12 +299,20 @@ function sessionParticipantRoles(participantCount: number): SessionParticipantRo
 
 function buildRenSessionTokenBreakdown(
 	roles: SessionParticipantRoles,
-	options?: { includeRecordedLive?: boolean }
+	options?: {
+		includeRecordedLive?: boolean
+		includePrincipalRecordedLive?: boolean
+		includeWitnessRecordedLive?: boolean
+		includeEnpRecordedLive?: boolean
+	}
 ): {
 	label: string
 	tokens: number
 }[] {
-	const includeRecordedLive = options?.includeRecordedLive !== false
+	const allRecorded = options?.includeRecordedLive === true
+	const includePrincipal = options?.includePrincipalRecordedLive ?? allRecorded
+	const includeWitness = options?.includeWitnessRecordedLive ?? allRecorded
+	const includeEnp = options?.includeEnpRecordedLive ?? allRecorded
 	const breakdown: { label: string; tokens: number }[] = []
 	const livenessLabel = "Liveness + KYC & ID Verification"
 	const recordedLabel = "Recorded Live Session"
@@ -295,25 +337,27 @@ function buildRenSessionTokenBreakdown(
 		})
 	}
 
-	if (includeRecordedLive) {
+	if (includePrincipal) {
 		for (let i = 0; i < roles.principalCount; i++) {
 			breakdown.push({
 				label: `1 Principal ${recordedLabel}`,
 				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
 			})
 		}
+	}
+	if (includeWitness) {
 		for (let i = 0; i < roles.witnessCount; i++) {
 			breakdown.push({
 				label: `1 Witness ${recordedLabel}`,
 				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
 			})
 		}
-		if (roles.enpCount > 0) {
-			breakdown.push({
-				label: `ENP ${recordedLabel}`,
-				tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
-			})
-		}
+	}
+	if (includeEnp && roles.enpCount > 0) {
+		breakdown.push({
+			label: `ENP ${recordedLabel}`,
+			tokens: SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
+		})
 	}
 
 	for (let i = 0; i < roles.principalCount; i++) {
@@ -421,8 +465,17 @@ export function estimateSessionTokenCharge(
 		: sessionParticipantRoles(participantCount)
 
 	const isRen = input.sessionMode !== "in_person"
+	const clientOpted = isRen && Boolean(input.clientRecordingRequested)
+	const enpOpted = isRen && Boolean(input.enpRecordingRequested)
+	const includePrincipal = clientOpted
+	const includeWitness = clientOpted || enpOpted
+	const includeEnp = enpOpted
+	let livekitTokens = 0
+	if (includePrincipal) livekitTokens += roles.principalCount
+	if (includeWitness) livekitTokens += roles.witnessCount
+	if (includeEnp) livekitTokens += roles.enpCount
+	livekitTokens *= SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT
 	const livenessKycTokens = sessionLivenessKycQredits(participantCount)
-	const livekitTokens = isRen ? participantCount * SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT : 0
 	const documentTokens = participantCount * SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT
 	const totalTokens = livenessKycTokens + livekitTokens + documentTokens
 
@@ -439,7 +492,11 @@ export function estimateSessionTokenCharge(
 		livekitTokens,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildRenSessionTokenBreakdown(roles, { includeRecordedLive: isRen }),
+		breakdown: buildRenSessionTokenBreakdown(roles, {
+			includePrincipalRecordedLive: includePrincipal,
+			includeWitnessRecordedLive: includeWitness,
+			includeEnpRecordedLive: includeEnp,
+		}),
 		meetingTimeNote,
 	}
 }
