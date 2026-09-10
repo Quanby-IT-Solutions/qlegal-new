@@ -61,7 +61,8 @@
 		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
 		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
-		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts"
+		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts",
+		"test:repair-coverage": "node --import tsx --test scripts/repair-covers-migrations.test.ts"
 	},
 	"dependencies": {
 		"better-auth": "catalog:",

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/auth.dart';
@@ -38,6 +39,21 @@ ProfileClient profileClient(Ref ref) =>
 /// would sign a user out because a display name failed to load.
 @Riverpod(keepAlive: true)
 Future<UserProfile?> currentProfile(Ref ref) async {
+  // **A profile belongs to a session, so it is derived from one.**
+  //
+  // This used to fetch once and keep the answer for the life of the process. Two failures
+  // came out of that. A read that happened before the token was in place — the router and
+  // the shell both touch this during sign-in — got a 401, cached `null`, and left Settings
+  // saying "Your account" and Home saying "Welcome back!" with no name until the user
+  // pulled to refresh. And signing out and back in as somebody else served the previous
+  // user's name and e-mail, because nothing told a cached profile that the account had
+  // changed.
+  //
+  // Watching the session fixes both: it flips on sign-in, so the fetch is retried at the
+  // moment there is a token to send, and it flips on sign-out, so nothing survives into
+  // the next session.
+  if (!ref.watch(hasValidSessionProvider)) return null;
+
   try {
     return await ref.read(profileClientProvider).me();
   } on Object {

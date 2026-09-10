@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/l10n/generated/app_localizations_en.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
@@ -16,6 +17,7 @@ import '../../support/snapshot_harness.dart';
 
 /// DOC-2 — FR-DOC-05, FR-DOC-06, FR-DOC-09, SF-07, NFR-OFF-04.
 void main() {
+  _liveSessionReadsAsAnInstruction();
   late RecordingAnalyticsSink sink;
   late AnalyticsService analytics;
   final DateTime now = DateTime.utc(2026, 8, 28, 12);
@@ -386,7 +388,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Your notary is waiting'), findsOneWidget);
+      // The label is an instruction now — see `_liveSessionReadsAsAnInstruction` for why.
+      // What it gave up ("your notary is waiting") is still said on the line beneath.
+      expect(find.text('Join now'), findsOneWidget);
+      expect(find.textContaining('waiting for you'), findsOneWidget);
       await tester.tap(find.text('Deed'));
       await tester.pump();
       expect(opened?.id, 'appt-1');
@@ -865,5 +870,42 @@ void main() {
         ),
       );
     });
+  });
+}
+
+/// The live session says what to do, not what is happening.
+///
+/// **Two statuses on one list meant opposite things and read almost the same.** "Waiting
+/// for notary" says do nothing; "Your notary is waiting" says act now — and told apart by
+/// word order alone, on a label people glance at, they were mistaken for each other. The
+/// live one opens with a verb so it cannot be skimmed as passive.
+///
+/// The other two are verbatim from Annex A-2 and are not ours to reword; this one was
+/// authored during `WN-190`, which is why it is the one that moved.
+void _liveSessionReadsAsAnInstruction() {
+  test('the live-session label is an instruction, and the waiting one is not', () {
+    final AppL10n l10n = AppL10nEn();
+
+    expect(
+      l10n.docStatusSessionLive,
+      'Join now',
+      reason: 'a status that needs the user to act must open with the verb',
+    );
+    expect(
+      l10n.docStatusWaitingForNotary,
+      'Waiting for notary',
+      reason: 'verbatim from Annex A-2 screen 10 — not ours to change',
+    );
+
+    // The point of the change: the two no longer share their opening words, so a glance
+    // cannot confuse them.
+    expect(
+      l10n.docStatusSessionLive.split(' ').first.toLowerCase(),
+      isNot(l10n.docStatusWaitingForNotary.split(' ').first.toLowerCase()),
+    );
+
+    // And what the label gave up is still said, one line down.
+    expect(l10n.docStatusSessionLiveDetail, contains('waiting for you'));
+    expect(l10n.docStatusSessionLiveDetail, contains('join'));
   });
 }

@@ -1478,11 +1478,11 @@ class AppL10nEn extends AppL10n {
       'Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.';
 
   @override
-  String get docStatusSessionLive => 'Your notary is waiting';
+  String get docStatusSessionLive => 'Join now';
 
   @override
   String get docStatusSessionLiveDetail =>
-      'Your notarisation has started. Tap to join now.';
+      'Your notary is waiting for you. Tap to join.';
 
   @override
   String get docStatusWaitingForNotary => 'Waiting for notary';
@@ -4987,11 +4987,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř ñôţářÿ ĥáš šéñţ á přîçé. Ôpéñ îţ ţô áççépţ ôř ðéçļîñé — ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String get docStatusSessionLive => '«Ÿôûř ñôţářÿ îš ŵáîţîñğ ng ang mga»';
+  String get docStatusSessionLive => '«Ĵôîñ ñôŵ ng ang»';
 
   @override
   String get docStatusSessionLiveDetail =>
-      '«Ÿôûř ñôţářîšáţîôñ ĥáš šţářţéð. Ţáp ţô ĵôîñ ñôŵ. ng ang mga sa ay at»';
+      '«Ÿôûř ñôţářÿ îš ŵáîţîñğ fôř ÿôû. Ţáp ţô ĵôîñ. ng ang mga sa ay at»';
 
   @override
   String get docStatusWaitingForNotary => '«Ŵáîţîñğ fôř ñôţářÿ ng ang mga»';

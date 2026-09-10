@@ -22,6 +22,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -109,6 +110,26 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
     // cookie: invalidating only re-runs `get-session`, which presents the cookie and is
     // told the session is fine. `signOut` is what deletes it.
     () => ref.read(authStateProvider.notifier).signOut(),
+    // **Clearing the store is only half of it.** Every entry above empties a vault, a
+    // cache or a preference — and four `keepAlive` providers go on holding what they read
+    // from those stores in memory for the life of the process. Signing out and back in as
+    // somebody else left them intact, so the app greeted the new user by the old one's
+    // name and e-mail, which is what surfaced this.
+    //
+    // Invalidated last, so each rebuilds against storage that is already empty rather than
+    // re-reading what the steps above are still clearing.
+    () async {
+      // SET-1's account card and NAV-1's greeting. The reported symptom.
+      ref.invalidate(currentProfileProvider);
+      // DOC-2's list. The cache is cleared above; without this the previous user's titles
+      // and reference numbers stay on screen until a fetch happens to replace them.
+      ref.invalidate(documentListControllerProvider);
+      // ONB-11's resume point, and the invitation — which is a capability to somebody
+      // else's document (SEC-05, FR-AU-05), so it must not outlive the session that
+      // carried it.
+      ref.invalidate(onboardingResumeControllerProvider);
+      ref.invalidate(invitationContextControllerProvider);
+    },
   ],
 );
 

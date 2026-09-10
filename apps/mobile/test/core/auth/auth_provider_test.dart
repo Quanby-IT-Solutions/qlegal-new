@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/onboarding/data/intent_store.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -189,6 +192,67 @@ void main() {
         isNull,
         reason: "the previous user's intent steers the next one's onboarding",
       );
+    });
+  });
+
+  group('AUTH1-T23 — nothing the last user read stays in memory', () {
+    test('the profile is derived from the session, not fetched once and kept', () {
+      // **Two bugs, one cause.** `currentProfile` is `keepAlive`, and it used to fetch
+      // unconditionally and keep whatever came back for the life of the process.
+      //
+      // A read that landed before the token was stored — the router and the shell both
+      // touch this during sign-in — got a 401 and cached `null`, so Settings said "Your
+      // account" and Home said "Welcome back!" with no name until a pull-to-refresh. And
+      // signing out and in as somebody else served the previous user's name and e-mail,
+      // because nothing told the cache the account had changed.
+      //
+      // Watching the session answers both: it flips on sign-in, so the fetch is retried
+      // when there is finally a token to send, and on sign-out, so nothing carries over.
+      final String source = File(
+        'lib/features/settings/presentation/screens/settings_route.dart',
+      ).readAsStringSync();
+
+      final int watch = source.indexOf('ref.watch(hasValidSessionProvider)');
+      final int fetch = source.indexOf('profileClientProvider');
+      expect(watch, greaterThan(-1), reason: 'a cached profile outlives its session');
+      expect(
+        watch,
+        lessThan(fetch),
+        reason: 'the session must be checked before the server is asked',
+      );
+    });
+
+    test('a signed-out container never asks the server who the user is', () async {
+      // The other half of the same defect. This provider used to fetch unconditionally and
+      // keep whatever came back — so a read that landed before the token was stored got a
+      // 401, cached `null`, and left Settings showing "Your account" and Home showing
+      // "Welcome back!" with no name until a pull-to-refresh. Deriving it from the session
+      // means the fetch happens when there is something to authenticate with.
+      final ProviderContainer container = await makeContainer();
+
+      expect(
+        await container.read(currentProfileProvider.future),
+        isNull,
+        reason: 'with no session there is nobody to ask about',
+      );
+    });
+
+    test('the purge names every in-memory cache, not just the stores', () {
+      // A `keepAlive` provider added later that reads user data and is not invalidated
+      // here reproduces this bug exactly, on whichever screen reads it.
+      final String source = File('lib/core/auth/auth_provider.dart').readAsStringSync();
+      for (final String provider in <String>[
+        'currentProfileProvider',
+        'documentListControllerProvider',
+        'onboardingResumeControllerProvider',
+        'invitationContextControllerProvider',
+      ]) {
+        expect(
+          source,
+          contains('ref.invalidate($provider)'),
+          reason: '$provider holds the last session in memory across a sign-out',
+        );
+      }
     });
   });
 

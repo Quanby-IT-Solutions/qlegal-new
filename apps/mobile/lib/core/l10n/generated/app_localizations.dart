@@ -2622,16 +2622,16 @@ abstract class AppL10n {
   /// **'Your notary has sent a price. Open it to accept or decline — nothing is charged until you agree.'**
   String get docStatusQuoteReadyDetail;
 
-  /// DOC-2 — the notarial session is running and the user is not in it. Names who is waiting for whom, because the previous wording said the opposite (WN-190).
+  /// DOC-2 — the notarial session is running and the user is not in it. **An instruction, not a state.** This read "Your notary is waiting", which is true but sits one word away from "Waiting for notary" on the very same list — and those two mean opposite things: one says do nothing, this one says act. Told apart by word order alone, on a label people glance at, they were mistaken for each other. Opening with a verb cannot be read as passive. Who is waiting, and why it is urgent, moves to the detail line beneath (WN-190 named who waits for whom; this keeps that and stops it being skimmed as the opposite).
   ///
   /// In en, this message translates to:
-  /// **'Your notary is waiting'**
+  /// **'Join now'**
   String get docStatusSessionLive;
 
-  /// DOC-2 — says the session is live and that the tap joins it. "Now" because this status expires: the notary does not wait indefinitely.
+  /// DOC-2 — carries what the label no longer has room for: who is waiting, and that the tap joins them. "Waiting for you" rather than "has started" because a session someone is sitting in is a stronger reason to move than a status change.
   ///
   /// In en, this message translates to:
-  /// **'Your notarisation has started. Tap to join now.'**
+  /// **'Your notary is waiting for you. Tap to join.'**
   String get docStatusSessionLiveDetail;
 
   /// DOC-2 / FR-DOC-06 — verbatim from Annex A-2 screen 10. One phrase for the server's pending and confirmed. It no longer covers quote_sent or in_session: both hand the decision back to the user, and telling them to wait for something waiting for them is the WN-179 / WN-190 mistake.

@@ -19,9 +19,29 @@ import type { Express, Response } from "express"
  * legacy format is what clients actually arrive with, and it is the one `mammoth` — and so
  * the browser's own converter — cannot read at all (`WN-173`).
  */
-const WORD_MIMES = new Set<string>([
+/**
+ * What the converter is asked to turn into a PDF.
+ *
+ * **Photographs belong here as much as Word documents do.** FR-DOC-02's first upload route
+ * is "photograph paper pages", and the picker offers it first — but a photograph arrived as
+ * a JPEG and stayed one, and `createProjectUuidFromPdfFile` refuses anything that is not a
+ * PDF with "Signing requires a PDF". So the app's most prominent way to bring in a document
+ * produced a document that could not be notarised.
+ *
+ * The image formats are exactly those Gotenberg's LibreOffice route accepts. `image/heic`
+ * and `image/heif` are deliberately absent — LibreOffice cannot read them, so listing them
+ * would swap a stored HEIC for a failed conversion and the same stored HEIC. iOS's picker
+ * re-encodes to JPEG on the way out, so the camera path does not produce them; a HEIC
+ * arriving from the file picker is handled by `assertConvertedToPdfIfRequired` below.
+ */
+const CONVERTIBLE_MIMES = new Set<string>([
 	"application/msword",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"image/jpeg",
+	"image/png",
+	"image/tiff",
+	"image/bmp",
+	"image/gif",
 ])
 
 /** A conversion that has not answered by now is not going to save this upload. */
@@ -245,7 +265,7 @@ export class FilesService {
 			})
 
 			// **The stored mime, not the declared one** (`WN-222`). By this point
-			// `asPdfIfWord` has already run, so a `.docx` that converted reports
+			// `asPdfIfConvertible` has already run, so a `.docx` that converted reports
 			// `application/pdf` and one that did not reports the Word type it still is. That
 			// difference is the only thing that lets a client say which file the notary will
 			// actually open, and it is the fact the mobile upload card now shows.
@@ -321,7 +341,7 @@ export class FilesService {
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
-			file: await this.asPdfIfWord(args.file),
+			file: await this.asPdfIfConvertible(args.file),
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
@@ -365,7 +385,7 @@ export class FilesService {
 			return file
 		}
 
-		// Same `process.env` read as `asPdfIfWord`, and for the same reason — see its note.
+		// Same `process.env` read as `asPdfIfConvertible`, and for the same reason — see its note.
 		const converter = process.env["DOCUMENT_CONVERTER_URL"]
 		if (!converter) {
 			this.log.warn(
@@ -409,7 +429,7 @@ export class FilesService {
 			const tmpPath = join(os.tmpdir(), `optimised-${randomUUID()}.pdf`)
 			await writeFile(tmpPath, optimised)
 			// `uploadMultipart` unlinks the path it is handed, so the original is removed
-			// here or it accumulates in the temp directory — the rule `asPdfIfWord` follows.
+			// here or it accumulates in the temp directory — the rule `asPdfIfConvertible` follows.
 			await unlink(file.path).catch(() => undefined)
 			this.log.log(
 				`Optimised document in ${Date.now() - started}ms ` +
@@ -428,7 +448,7 @@ export class FilesService {
 	}
 
 	/**
-	 * Converts a Word document to PDF before it is stored (`WN-172`, `WN-173`).
+	 * Converts an uploaded document to PDF before it is stored (`WN-172`, `WN-173`).
 	 *
 	 * **Parity, in the one place both clients pass through.** The browser converts before
 	 * uploading — `apps/web/features/appointments/lib/convert-file-to-pdf.ts` — and the
@@ -451,11 +471,16 @@ export class FilesService {
 	 * the three, because it succeeds.
 	 *
 	 * **A failed conversion also stores the original.** A document reaching the notary as a
-	 * `.docx` beats refusing a file that is perfectly valid — and if it is a `.doc`, the
-	 * bucket refuses it with the same advice the client already gives.
+	 * `.docx` or a photograph beats refusing a file that is perfectly valid — and if it is a
+	 * `.doc`, the bucket refuses it with the same advice the client already gives.
+	 *
+	 * **Photographs go through the same door.** FR-DOC-02's first upload route is "photograph
+	 * paper pages" and the picker offers it first, but the image stayed an image and signing
+	 * refuses anything that is not a PDF — so the most prominent way into the app produced a
+	 * document that could not be notarised.
 	 */
-	private async asPdfIfWord(file: Express.Multer.File): Promise<Express.Multer.File> {
-		if (!WORD_MIMES.has(file.mimetype)) return file
+	private async asPdfIfConvertible(file: Express.Multer.File): Promise<Express.Multer.File> {
+		if (!CONVERTIBLE_MIMES.has(file.mimetype.toLowerCase())) return file
 
 		// **Read from `process.env`, not from `env`** — and that is not laziness. The
 		// validated config is `@t3-oss/env-core`, which ships ESM only; importing it here
@@ -507,7 +532,13 @@ export class FilesService {
 				path: tmpPath,
 				mimetype: "application/pdf",
 				size: pdf.length,
-				originalname: file.originalname.replace(/\.docx?$/i, "") + ".pdf",
+				// Any convertible extension, not just Word's: a photograph called
+				// `IMG_0421.jpg` must not be stored as `IMG_0421.jpg.pdf`.
+				originalname:
+					file.originalname.replace(
+						/\.(docx?|jpe?g|png|tiff?|bmp|gif)$/i,
+						""
+					) + ".pdf",
 			} as Express.Multer.File
 		} catch (error: unknown) {
 			// Still stored, still not fatal — but no longer invisible.

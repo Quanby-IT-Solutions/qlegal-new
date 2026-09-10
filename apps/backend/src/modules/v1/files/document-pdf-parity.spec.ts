@@ -33,7 +33,7 @@ describe("WIR-12 — a Word document is stored as a PDF, whichever client sent i
 		})
 
 		it("that method converts before it stores", () => {
-			expect(service).toContain("file: await this.asPdfIfWord(args.file)")
+			expect(service).toContain("file: await this.asPdfIfConvertible(args.file)")
 		})
 	})
 
@@ -45,7 +45,26 @@ describe("WIR-12 — a Word document is stored as a PDF, whichever client sent i
 			expect(service).toContain(
 				'"application/vnd.openxmlformats-officedocument.wordprocessingml.document"'
 			)
-			expect(service).toContain("if (!WORD_MIMES.has(file.mimetype)) return file")
+			expect(service).toContain("if (!CONVERTIBLE_MIMES.has(file.mimetype.toLowerCase())) return file")
+		})
+
+		it("a photographed page is converted too, not just a Word file", () => {
+			// FR-DOC-02's first upload route is "photograph paper pages", and the picker
+			// offers it first — but the image stayed an image, and
+			// `createProjectUuidFromPdfFile` refuses anything that is not a PDF with
+			// "Signing requires a PDF". The app's most prominent way to bring a document in
+			// produced one that could not be notarised.
+			for (const mime of ['"image/jpeg"', '"image/png"']) {
+				expect(service).toContain(mime)
+			}
+		})
+
+		it("does not claim formats LibreOffice cannot read", () => {
+			// HEIC is the one to get wrong: iOS names it, and listing it would swap a stored
+			// HEIC for a failed conversion and the same stored HEIC. The picker re-encodes to
+			// JPEG on the way out, so the camera path never produces one.
+			expect(service).not.toContain('"image/heic"')
+			expect(service).not.toContain('"image/heif"')
 		})
 
 		it("conversion is LibreOffice, never a text extractor", () => {
