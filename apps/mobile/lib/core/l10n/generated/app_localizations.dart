@@ -1326,12 +1326,6 @@ abstract class AppL10n {
   /// **'What this means for you'**
   String get onbAssuranceListLabel;
 
-  /// ONB-7 / DES-11 — describes the sample-ID illustration for a screen reader. Says what the picture TELLS the user (how to present the card), not what it depicts, because the framing is the part the accepted-ID list cannot convey in words.
-  ///
-  /// In en, this message translates to:
-  /// **'A sample government ID lying flat, filling the frame with all four corners visible.'**
-  String get onbAcceptedIdsSampleAlt;
-
   /// ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied.
   ///
   /// In en, this message translates to:

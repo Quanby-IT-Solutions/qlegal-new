@@ -6,6 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -103,6 +104,10 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
       // intro, which is the safe direction.
     }
     if (!mounted) return;
+    // **`go`, not `push` — the stack is discarded on purpose.** Google has just created
+    // the account: screens 4 to 6 are answered, so leaving them behind would let a
+    // signed-in user walk back into a signup form for an account that exists. Screen 7's
+    // back reads the session and returns them to the app instead.
     context.go(RouteRules.afterGoogleShortcut(isIdentityVerified: verified));
   }
 
@@ -157,7 +162,7 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
               password,
             );
       },
-      onAdvance: () => context.go(AppRoutes.verifyEmail),
+      onAdvance: () => context.push(AppRoutes.verifyEmail),
       // AC 3: the address travels with the user. Retyping what you just typed, to be
       // told you had typed it before, is the part that makes a duplicate feel like a
       // telling-off.
@@ -167,7 +172,7 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
           queryParameters: <String, String>{'email': email},
         ).toString(),
       ),
-      onBack: () => context.go(AppRoutes.yourName),
+      onBack: () => stepBack(context, AppRoutes.yourName),
     );
   }
 }

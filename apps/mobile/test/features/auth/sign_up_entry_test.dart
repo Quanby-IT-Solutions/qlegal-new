@@ -25,7 +25,10 @@ void main() {
     // previous account's furthest step.
     final int flag = source.indexOf('resetOnboarding()');
     final int resume = source.indexOf('clearAll()');
-    final int go = source.indexOf('context.go(AppRoutes.chooseOption)');
+    // Pushed rather than `go`, so backing out of screen 3 returns to sign-in instead of
+    // walking to screen 1's "Let's get started" — see `stepBack`. The ordering this test
+    // exists for is unchanged: both pieces of state must be cleared first either way.
+    final int go = source.indexOf('context.push(AppRoutes.chooseOption)');
 
     expect(flag, greaterThan(-1), reason: 'the redirect would undo the tap');
     expect(
@@ -33,8 +36,73 @@ void main() {
       greaterThan(-1),
       reason: 'a stale resume point hijacks a fresh signup',
     );
+    expect(go, greaterThan(-1), reason: 'the tap must navigate');
     expect(flag, lessThan(go));
     expect(resume, lessThan(go));
+  });
+
+  test('backing out of sign-up returns to sign-in, not to screen 1', () {
+    // Screen 1 is for people opening the app for the first time. Somebody who tapped
+    // "Sign Up" on the sign-in screen has already found it — `WN-112` is that reasoning
+    // applied to the way in, and it has to hold on the way out too.
+    //
+    // Structural, because the guarantee is the pair: this screen must push, and screen 3
+    // must step back rather than name screen 2. Either one reverted brings the walk back.
+    expect(
+      source,
+      contains('context.push(AppRoutes.chooseOption)'),
+      reason: 'a `go` here leaves screen 3 with nothing behind it',
+    );
+
+    final String router = File(
+      'lib/core/navigation/app_router.dart',
+    ).readAsStringSync();
+    expect(
+      router,
+      contains('stepBack(context, AppRoutes.howItWorks)'),
+      reason:
+          "screen 3's back must use the stack when there is one, or it walks to screen 1",
+    );
+  });
+
+  test('walking forward through onboarding keeps the stack', () {
+    // **A forward step that replaces the stack undoes the fix behind it.** After sign-up
+    // pushed screen 3, `chooseOption -> yourName` still used `go`, which threw away both
+    // screen 3 and the sign-in screen under it — so one step forward and one back put the
+    // user on screen 2, and the next tap on screen 1's "Let's get started".
+    //
+    // Every link between screens 1 and 7 must push. The terminal ones must not, and are
+    // asserted separately below.
+    final String router = File(
+      'lib/core/navigation/app_router.dart',
+    ).readAsStringSync();
+    for (final String forward in <String>[
+      'context.push(AppRoutes.howItWorks)',
+      'context.push(AppRoutes.chooseOption)',
+      'context.push(AppRoutes.yourName)',
+    ]) {
+      expect(router, contains(forward), reason: 'a `go` here strands every back after it');
+    }
+
+    for (final (String file, String forward) in <(String, String)>[
+      ('your_name_route.dart', 'context.push(AppRoutes.yourEmail)'),
+      ('your_email_route.dart', 'context.push(AppRoutes.verifyEmail)'),
+      ('verify_email_route.dart', 'context.push(AppRoutes.identityIntro)'),
+    ]) {
+      final String source = File(
+        'lib/features/onboarding/presentation/screens/$file',
+      ).readAsStringSync();
+      expect(source, contains(forward), reason: '$file strands the backs after it');
+    }
+  });
+
+  test('finishing onboarding replaces the stack, so it cannot be reversed into', () {
+    // The counterweight to the rule above. Screen 10 is an ending: a pushed success screen
+    // would leave ID capture one swipe behind it, on a flow the user has completed.
+    final String identity = File(
+      'lib/features/onboarding/presentation/screens/identity_route.dart',
+    ).readAsStringSync();
+    expect(identity, contains('context.go(AppRoutes.onboardingSuccess)'));
   });
 
   test('it opens screen 3, the earliest screen it can', () {

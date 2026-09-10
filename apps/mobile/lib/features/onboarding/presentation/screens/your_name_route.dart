@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -90,6 +91,10 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       // intro, which is the safe direction.
     }
     if (!mounted) return;
+    // **`go`, not `push` — the stack is discarded on purpose.** Google has just created
+    // the account: screens 4 to 6 are answered, so leaving them behind would let a
+    // signed-in user walk back into a signup form for an account that exists. Screen 7's
+    // back reads the session and returns them to the app instead.
     context.go(RouteRules.afterGoogleShortcut(isIdentityVerified: verified));
   }
 
@@ -133,8 +138,8 @@ class _YourNameRouteState extends ConsumerState<YourNameRoute> {
       onUseGoogle: AppConfig.isGoogleSignInConfigured ? _useGoogle : null,
       isGoogleBusy: _googleBusy,
       onContinue: (String first, String middle, String last, String suffix) =>
-          context.go(AppRoutes.yourEmail),
-      onBack: () => context.go(AppRoutes.chooseOption),
+          context.push(AppRoutes.yourEmail),
+      onBack: () => stepBack(context, AppRoutes.chooseOption),
     );
   }
 }

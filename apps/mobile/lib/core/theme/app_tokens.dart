@@ -121,6 +121,10 @@ class AppSizing {
   /// Illustration leading a screen, above the title.
   static const double illustrationMd = 112;
 
+  /// Illustration that is the subject of the screen rather than decoration on it — the
+  /// framing guide on the ID capture step, where the picture is the instruction.
+  static const double illustrationLg = 180;
+
   /// Height of the gradient progress bar (DES-24).
   static const double progressBarHeight = 6;
 

@@ -181,12 +181,21 @@ class HomeDashboard extends StatelessWidget {
                     title: l10n.homeEmptyDocumentsTitle,
                     message: l10n.homeEmptyDocumentsBody,
                     tone: QCardTone.tinted,
-                    // Q-8, delivered 2026-09-09. The stand-in illustration that held this
-                    // slot while the pose was missing is back where it belongs — on the
-                    // documents list, whose empty state is about adding a document rather
-                    // than about Qee naming the first action.
-                    mascot: const QMascotSlot(
-                      pose: QeePose.neutral,
+                    // **One Qee per screen.** The hero card above already carries him
+                    // waving beside the dominant action, and a second mascot two hundred
+                    // pixels below it reads as decoration rather than guidance — the
+                    // brand moment is diluted by being made twice.
+                    //
+                    // The illustration says the thing this card is actually for: a
+                    // document with an add badge, for a list with nothing in it. It is
+                    // also what the Documents tab shows for the same state, so the two
+                    // agree instead of describing one situation two ways.
+                    //
+                    // (`QeePose.neutral` held this slot briefly after it was delivered.
+                    // That was the wrong read — the pose was missing, so anything was an
+                    // improvement; with it present the duplication is the visible problem.)
+                    mascot: const QIllustration(
+                      QIllustrations.addDocument,
                       height: AppSizing.illustrationSm,
                       semantics: QImageSemantics.decorative(),
                     ),

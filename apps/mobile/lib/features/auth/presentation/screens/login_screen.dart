@@ -455,7 +455,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               .read(onboardingProgressStoreProvider)
                               .clearAll();
                           if (context.mounted) {
-                            context.go(AppRoutes.chooseOption);
+                            // **Pushed, so backing out returns here.** `go` replaced the
+                            // stack, which left screen 3 with nothing behind it — and its
+                            // back button then walked to screen 1's "Let's get started", a
+                            // screen for people opening the app for the first time. Somebody
+                            // who tapped "Sign Up" on the sign-in screen is not one of them.
+                            context.push(AppRoutes.chooseOption);
                           }
                         },
                         label: l10n.signInCreateAccountAction,

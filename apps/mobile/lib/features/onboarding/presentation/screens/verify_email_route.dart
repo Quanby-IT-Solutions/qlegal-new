@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
@@ -104,12 +105,12 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
         // **ONB-7, not the `/onboarding` host.** That path served the Flutter template's
         // "Welcome to Turbo" carousel, so verifying a code dropped the user into a
         // different product's onboarding and out of Annex A entirely (`WN-096`).
-        onVerified: () => context.go(AppRoutes.identityIntro),
+        onVerified: () => context.push(AppRoutes.identityIntro),
         // AC 4: screen 5 reopens with the value editable and prior data intact — the
         // draft is untouched, so "intact" is the absence of an action rather than a
         // restore.
         onChangeEmail: () => context.go(AppRoutes.yourEmail),
-        onBack: () => context.go(AppRoutes.yourEmail),
+        onBack: () => stepBack(context, AppRoutes.yourEmail),
       ),
     };
   }

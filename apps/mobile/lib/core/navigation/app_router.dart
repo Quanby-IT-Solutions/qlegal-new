@@ -4,6 +4,8 @@ import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:go_router/go_router.dart';
+
+import 'package:mobile/core/navigation/step_back.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
@@ -296,7 +298,9 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: WelcomeScreen(
-            onGetStarted: () => context.go(AppRoutes.howItWorks),
+            // Pushed, not `go` — see `stepBack`. A forward step that replaces the stack throws
+            // away whatever entered the flow, and every back button after it has to guess.
+            onGetStarted: () => context.push(AppRoutes.howItWorks),
             // AUTH-1 owns the sign-in flow; ONB-1 owns only the entry to it.
             onSignIn: () => context.go(AppRoutes.login),
             // **Always shown, and the condition it replaced was unsatisfiable.**
@@ -324,10 +328,10 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: HowItWorksScreen(
-            onContinue: () => context.go(AppRoutes.chooseOption),
+            onContinue: () => context.push(AppRoutes.chooseOption),
             // SF-21: back returns to screen 1 with nothing lost — this screen collects no
             // input, so "nothing lost" is a property of the screen rather than of a guard.
-            onBack: () => context.go(AppRoutes.welcome),
+            onBack: () => stepBack(context, AppRoutes.welcome),
           ),
         ),
       ),
@@ -344,9 +348,14 @@ GoRouter appRouter(Ref ref) {
                 await ref
                     .read(onboardingIntentControllerProvider.notifier)
                     .choose(intent);
-                if (context.mounted) context.go(AppRoutes.yourName);
+                if (context.mounted) context.push(AppRoutes.yourName);
               },
-              onBack: () => context.go(AppRoutes.howItWorks),
+              // **Screen 1 is for people opening the app for the first time.** A
+              // user who reached screen 3 by tapping "Sign Up" on the sign-in screen has
+              // already found the app; sending them back to "Let's get started" offers a
+              // tour of a building they are standing in (`WN-112`'s reasoning, applied to
+              // the way out as well as the way in).
+              onBack: () => stepBack(context, AppRoutes.howItWorks),
             ),
           ),
         ),
@@ -551,7 +560,10 @@ GoRouter appRouter(Ref ref) {
             // support affordance must reach the same place, or the hotline changes in one
             // and not the other.
             onContact: () => context.go(AppRoutes.help),
-            onVerifyIdentity: () => context.go(AppRoutes.identityIntro),
+            // **Pushed, so back returns here.** `go` replaces the stack, which left the
+            // identity screen with nowhere to go back to — and its fallback walked the
+            // user into onboarding. Settings is somewhere you come back from.
+            onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
             onBack: () => context.go(AppRoutes.home),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
@@ -176,35 +177,28 @@ class IdCaptureScreen extends StatelessWidget {
   }
 }
 
-/// The framed guide with corner marks, as drawn (AC 1).
+/// What a correctly framed ID looks like (AC 1).
 ///
-/// Decorative: it shows where to put the card, and the sentence above already says so.
+/// **This was an empty box.** It drew a rounded border at the ID-1 aspect ratio and
+/// nothing else, under a doc comment promising "corner marks" that were never implemented
+/// — and because the KYC provider is not wired, there is no camera preview behind it
+/// either. A hollow rectangle above the tips list reads as something that failed to load.
+///
+/// The supplied illustration is the thing the box was standing in for: a Philippine ID
+/// inside capture brackets, which shows the framing the three tips below describe in
+/// words. Decorative, because those tips already say it — corners visible, no glare, text
+/// readable — and an image repeating them adds nothing for a screen reader (DES-11).
 class _IdFrameGuide extends StatelessWidget {
   const _IdFrameGuide();
 
-  /// The aspect ratio of an ID-1 card (85.6 × 54 mm) — every Philippine government ID,
-  /// and the shape the provider's own overlay expects.
-  static const double cardAspectRatio = 85.6 / 54;
-
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return ExcludeSemantics(
-      child: AspectRatio(
-        aspectRatio: cardAspectRatio,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.lgAll,
-            border: Border.all(
-              color: theme.colorScheme.primary,
-              width: AppSizing.borderWidthSelected,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Center(
+    child: QIllustration(
+      QIllustrations.sampleGovernmentId,
+      height: AppSizing.illustrationLg,
+      semantics: QImageSemantics.decorative(),
+    ),
+  );
 }
 
 /// One rejection, one instruction (AC 5).

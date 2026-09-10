@@ -699,10 +699,6 @@ class AppL10nEn extends AppL10n {
   String get onbAssuranceListLabel => 'What this means for you';
 
   @override
-  String get onbAcceptedIdsSampleAlt =>
-      'A sample government ID lying flat, filling the frame with all four corners visible.';
-
-  @override
   String get onbAcceptedIdsHeading => 'IDs we accept';
 
   @override
@@ -4185,10 +4181,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbAssuranceListLabel => '«Ŵĥáţ ţĥîš méáñš fôř ÿôû ng ang mga»';
-
-  @override
-  String get onbAcceptedIdsSampleAlt =>
-      '«Á šámpļé ğôvéřñméñţ ÎÐ ļÿîñğ fļáţ, fîļļîñğ ţĥé fřámé ŵîţĥ áļļ fôûř çôřñéřš vîšîbļé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get onbAcceptedIdsHeading => '«ÎÐš ŵé áççépţ ng ang»';
