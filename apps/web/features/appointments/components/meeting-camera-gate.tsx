@@ -37,7 +37,7 @@ export function MeetingCameraOffWarningGuard({
 	requireCamera = false,
 }: {
 	children: React.ReactNode
-	/** When true (REN sessions), camera cannot be turned off. */
+	/** When true, camera cannot be turned off (hard requirement). REN keeps this optional. */
 	requireCamera?: boolean
 }) {
 	const { isCameraEnabled, localParticipant } = useLocalParticipant()
@@ -53,7 +53,7 @@ export function MeetingCameraOffWarningGuard({
 		}
 	}, [isCameraEnabled])
 
-	// Keep camera on for REN: recover if the track drops or is unpublished.
+	// When required, recover if the camera track drops or is unpublished.
 	React.useEffect(() => {
 		if (!requireCamera || isCameraEnabled || restoringRef.current) return
 

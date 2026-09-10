@@ -1,12 +1,15 @@
 import { eq } from "drizzle-orm"
 
-import { appointments, documentReviewRequests } from "@repo/db/schema"
+import { appointments } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+
+import { computeCanStart } from "./compute-can-start"
 
 /**
  * When TLPE/wallet succeeds for a quote-stage meeting_session intent, confirm the appointment.
- * Instant booking: schedule starts now and the session is immediately startable.
+ * Keeps the quoted/signer schedule (does not force "now") and sets canStart from that window.
  * No-op if the appointment is no longer awaiting acceptance.
  */
 export async function tryConfirmAppointmentAfterOnlineBookingPayment(
@@ -21,6 +24,14 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 	if (!row || row.status !== "quote_sent") return false
 
 	const now = new Date()
+	const scheduledAt = row.scheduledAt
+	const canStart = computeCanStart({
+		status: "confirmed",
+		scheduledAt,
+		durationMinutes: row.durationMinutes,
+		now,
+		leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+	})
 
 	await db
 		.update(appointments)
@@ -28,16 +39,10 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 			status: "confirmed",
 			bookingPaymentMethod: "online",
 			confirmedAt: now,
-			scheduledAt: now,
-			canStart: true,
+			canStart,
 			updatedAt: now,
 		})
 		.where(eq(appointments.id, appointmentId))
-
-	await db
-		.update(documentReviewRequests)
-		.set({ quoteScheduledAt: now, updatedAt: now })
-		.where(eq(documentReviewRequests.quoteAppointmentId, appointmentId))
 
 	emitUpdated(row.clientUserId, row.enpUserId)
 	return true

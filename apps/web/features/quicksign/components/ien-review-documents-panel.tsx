@@ -9,6 +9,7 @@ import {
 	type DocumentReviewRequestFile,
 	type MeetingEnbSigningStatus,
 	type SessionSignerRole,
+	type SessionSignerSlot,
 } from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
@@ -26,6 +27,7 @@ interface ReviewDocumentRow {
 	documentTitle: string
 	notarizationType: NotarizationType
 	sessionSignerRoles: SessionSignerRole[]
+	sessionSignerSlots: SessionSignerSlot[]
 	expectedSessionSignerCount: number
 }
 
@@ -112,6 +114,11 @@ export function IenReviewDocumentsPanel({
 					file.sessionSignerRoles ?? review.sessionSignerRoles,
 					expectedSessionSignerCount
 				)
+				const sessionSignerSlots = (file.sessionSignerSlots?.length
+					? file.sessionSignerSlots
+					: review.sessionSignerSlots?.length
+						? review.sessionSignerSlots
+						: []) as SessionSignerSlot[]
 				return {
 					projectId,
 					documentIndex: index + 1,
@@ -120,6 +127,7 @@ export function IenReviewDocumentsPanel({
 						review.notarizationType ??
 						defaultNotarizationType) as NotarizationType,
 					sessionSignerRoles,
+					sessionSignerSlots,
 					expectedSessionSignerCount,
 				}
 			})
@@ -313,6 +321,7 @@ export function IenReviewDocumentsPanel({
 							documentTitle={row.documentTitle}
 							principal={principal}
 							sessionSignerRoles={row.sessionSignerRoles}
+							sessionSignerSlots={row.sessionSignerSlots}
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}

@@ -4,6 +4,10 @@ import { ComplianceExportService, toCsv } from "./compliance-export.service"
 
 const insertValues = jest.fn()
 
+jest.mock("@repo/contracts", () => ({
+	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
+}))
+
 jest.mock("@/config/env.config", () => ({
 	env: { COMPLIANCE_EXPORT_SIGNING_KEY: "test-secret" },
 }))

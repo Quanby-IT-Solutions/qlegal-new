@@ -10,10 +10,16 @@ import {
 import { CalendarYmdStringSchema } from "../shared/schemas.js"
 
 const SecretaryListStatusSchema = z.string().trim().min(1).max(64)
+const BooleanQueryParamSchema = z.preprocess(value => {
+	if (value === "true") return true
+	if (value === "false") return false
+	return value
+}, z.boolean())
 
 export const SecretaryScopedListInputSchema = z.object({
 	enpUserId: z.string().trim().min(1).max(255).optional(),
 	status: SecretaryListStatusSchema.optional(),
+	includeInPersonQuicksign: BooleanQueryParamSchema.optional(),
 	from: CalendarYmdStringSchema.optional(),
 	to: CalendarYmdStringSchema.optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -24,6 +30,7 @@ export const SecretaryScopedFilterInputSchema = SecretaryScopedListInputSchema.p
 	enpUserId: true,
 	from: true,
 	to: true,
+	includeInPersonQuicksign: true,
 })
 
 export const SecretaryAssignedEnpSchema = z.object({
@@ -106,6 +113,12 @@ export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.ex
 	releasedPaymentCreditPhp: z.number().int().nonnegative().nullable(),
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable(),
 	replacementAppointmentStatus: AppointmentStatusEnum.nullable(),
+	reassignmentClosedAt: z.string().nullable().default(null),
+})
+
+export const FinalizeSecretaryCancellationInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	reason: z.string().trim().max(1000).optional(),
 })
 
 export const SecretaryReassignmentCandidateSchema = z.object({
@@ -212,6 +225,16 @@ export const SecretaryPaginatedCancelledAppointmentsSchema =
 		items: z.array(SecretaryCancelledAppointmentSchema),
 	})
 
+export const SecretaryReassignmentSchema = z.object({
+	proposal: AppointmentReassignmentProposalSchema,
+	sourceAppointment: SecretaryCancelledAppointmentSchema,
+	replacementAppointment: SecretaryAppointmentSchema.nullable(),
+})
+
+export const SecretaryPaginatedReassignmentsSchema = SecretaryPaginatedAppointmentsSchema.extend({
+	items: z.array(SecretaryReassignmentSchema),
+})
+
 export const SecretaryPaginatedDocumentReviewsSchema = SecretaryPaginatedAppointmentsSchema.extend({
 	items: z.array(SecretaryDocumentReviewSchema),
 })
@@ -240,6 +263,10 @@ export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSc
 export type SecretaryRequestFile = z.infer<typeof SecretaryRequestFileSchema>
 export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
 export type SecretaryCancelledAppointment = z.infer<typeof SecretaryCancelledAppointmentSchema>
+export type FinalizeSecretaryCancellationInput = z.infer<
+	typeof FinalizeSecretaryCancellationInputSchema
+>
+export type SecretaryReassignment = z.infer<typeof SecretaryReassignmentSchema>
 export type SecretaryReassignmentCandidate = z.infer<typeof SecretaryReassignmentCandidateSchema>
 export type CreateSecretaryReassignmentProposalInput = z.infer<
 	typeof CreateSecretaryReassignmentProposalInputSchema

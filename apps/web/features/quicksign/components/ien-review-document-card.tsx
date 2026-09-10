@@ -14,6 +14,7 @@ import {
 	type MeetingEnbSigningStatus,
 	type QuicksignProject,
 	type SessionSignerRole,
+	type SessionSignerSlot,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -27,7 +28,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { useAppointmentQuery, useRescheduleIenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
@@ -40,6 +41,7 @@ import {
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+import { clampScheduleToNotPast } from "@/features/appointments/components/session-signer-roles-field"
 import {
 	closeDoconchainTab,
 	openDoconchainPendingTab,
@@ -235,6 +237,7 @@ interface IenReviewDocumentCardProps {
 	documentTitle: string
 	principal: SignerPayload
 	sessionSignerRoles: SessionSignerRole[]
+	sessionSignerSlots?: SessionSignerSlot[]
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -252,6 +255,7 @@ export function IenReviewDocumentCard({
 	documentTitle,
 	principal,
 	sessionSignerRoles,
+	sessionSignerSlots: quoteSessionSignerSlots = [],
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -265,6 +269,8 @@ export function IenReviewDocumentCard({
 	const [quoteSignersDirty, setQuoteSignersDirty] = React.useState(false)
 	const [quoteSignersPersisted, setQuoteSignersPersisted] = React.useState(false)
 	const [quoteSignersExpanded, setQuoteSignersExpanded] = React.useState(true)
+	const [draftSignerSlots, setDraftSignerSlots] = React.useState<SessionSignerSlot[]>([])
+	const [schedulesDirty, setSchedulesDirty] = React.useState(false)
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
@@ -276,6 +282,7 @@ export function IenReviewDocumentCard({
 	const plotting = useQuicksignPlotting(projectId)
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setQuoteSignersMutation = useSetQuicksignQuoteSignersMutation()
+	const rescheduleSlotsMutation = useRescheduleIenSignerSlotsMutation()
 
 	const quoteSlots = quoteEditableSignerSlots(sessionSignerRoles)
 	const sessionEnp: SignerPayload = React.useMemo(() => {
@@ -342,6 +349,25 @@ export function IenReviewDocumentCard({
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	const sourceSignerSlots = React.useMemo(() => {
+		const fromAppointment = appointmentQ.data?.sessionSignerSlots
+		if (fromAppointment && fromAppointment.length > 0) return fromAppointment as SessionSignerSlot[]
+		if (quoteSessionSignerSlots.length > 0) return quoteSessionSignerSlots
+		return []
+	}, [appointmentQ.data?.sessionSignerSlots, quoteSessionSignerSlots])
+
+	React.useEffect(() => {
+		if (schedulesDirty) return
+		setDraftSignerSlots(sourceSignerSlots)
+	}, [schedulesDirty, sourceSignerSlots])
+
+	const displaySignerSlots = schedulesDirty ? draftSignerSlots : sourceSignerSlots
+	const schedulesEditable =
+		Boolean(appointmentId) &&
+		appointmentQ.data?.status !== "ended" &&
+		appointmentQ.data?.status !== "cancelled" &&
+		appointmentQ.data?.status !== "declined"
+
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId ?? undefined, {
 		enabled: isPreSigned && Boolean(appointmentId),
 	})
@@ -424,10 +450,40 @@ export function IenReviewDocumentCard({
 			meetingSigners?.signers.filter(
 				s =>
 					s.role === "notary" &&
-					s.email.trim().toLowerCase() !== sessionEnp.email.trim().toLowerCase()
+					(s.email?.trim().toLowerCase() ?? "") !== sessionEnp.email.trim().toLowerCase()
 			) ?? [],
 		[meetingSigners?.signers, sessionEnp.email]
 	)
+
+	const slotSignedByIndex = React.useMemo(() => {
+		if (!displaySignerSlots.length) return []
+		const principalSignedFlags = meetingPrincipals.map(s => s.status === "signed")
+		const witnessSignedFlags = meetingWitnesses.map(s => s.status === "signed")
+		const enpSignedFlag = meetingNotary?.status === "signed"
+		const additionalEnpSigned = meetingAdditionalEnps.map(s => s.status === "signed")
+		let principalOcc = 0
+		let witnessOcc = 0
+		let enpOcc = 0
+		return displaySignerSlots.map(slot => {
+			if (slot.role === "principal") {
+				const signed = principalSignedFlags[principalOcc] ?? false
+				principalOcc++
+				return signed
+			}
+			if (slot.role === "witness") {
+				const signed = witnessSignedFlags[witnessOcc] ?? false
+				witnessOcc++
+				return signed
+			}
+			if (enpOcc === 0) {
+				enpOcc++
+				return Boolean(enpSignedFlag)
+			}
+			const signed = additionalEnpSigned[enpOcc - 1] ?? false
+			enpOcc++
+			return signed
+		})
+	}, [displaySignerSlots, meetingAdditionalEnps, meetingNotary?.status, meetingPrincipals, meetingWitnesses])
 
 	React.useEffect(() => {
 		if (quoteSignersDirty) return
@@ -840,6 +896,32 @@ export function IenReviewDocumentCard({
 		}
 	}
 
+	async function handleUpdateSchedules() {
+		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
+		const sessionSignerSlots = draftSignerSlots.map(slot => ({
+			...slot,
+			scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
+		}))
+		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
+			toast.error("Each signer needs a valid schedule before updating.")
+			return
+		}
+		try {
+			await rescheduleSlotsMutation.mutateAsync({
+				id: appointmentId,
+				sessionSignerSlots,
+			})
+			setDraftSignerSlots(sessionSignerSlots)
+			setSchedulesDirty(false)
+			void appointmentQ.refetch()
+			void meetingSignersQ.refetch()
+			onStatusChange?.()
+			toast.success("Signer schedules updated. Affected signers were notified in Messages.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not update signer schedules."))
+		}
+	}
+
 	async function handleSendSignLink() {
 		if (!plotDone) {
 			toast.error(
@@ -908,7 +990,7 @@ export function IenReviewDocumentCard({
 				const witnessCount = result.witnessSignerStatuses?.length ?? savedWitnessCount
 				toast.success(
 					witnessCount > 0
-						? `Principal signing link sent for document ${documentIndex} (email + Messages). After they sign, witnesses get QR, direct link, email, and Messages.`
+						? `Signing links sent to principal and witness(es) for document ${documentIndex} (email + Messages). Signers whose schedule has not opened yet stay locked until then.`
 						: `Signing link sent for document ${documentIndex} (email + Messages).`
 				)
 			}
@@ -1160,6 +1242,14 @@ export function IenReviewDocumentCard({
 							disabled={signersLocked || setQuoteSignersMutation.isPending}
 							hideRoleSummary={quoteSignersSectionCollapsible}
 							idPrefix={`ien-doc-${documentIndex}`}
+							sessionSignerSlots={displaySignerSlots}
+							schedulesEditable={schedulesEditable}
+							slotSignedByIndex={slotSignedByIndex}
+							onSessionSignerSlotsChange={next => {
+								setDraftSignerSlots(next)
+								setSchedulesDirty(true)
+								setQuoteSignersExpanded(true)
+							}}
 							onAdditionalPrincipalsChange={next => {
 								setAdditionalPrincipals(
 									padSignersToCount(next, quoteSlots.additionalPrincipalCount)
@@ -1181,6 +1271,42 @@ export function IenReviewDocumentCard({
 								setQuoteSignersExpanded(true)
 							}}
 						/>
+						{displaySignerSlots.length > 0 ? (
+							<div className="space-y-1.5">
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="w-full sm:w-auto"
+									disabled={
+										!schedulesEditable ||
+										!schedulesDirty ||
+										rescheduleSlotsMutation.isPending ||
+										draftSignerSlots.length === 0
+									}
+									onClick={() => void handleUpdateSchedules()}
+								>
+									{rescheduleSlotsMutation.isPending && <Spinner className="mr-2" />}
+									Update schedules
+								</Button>
+								{!appointmentId ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Schedules were set on Send Quote. Prepare the session to reschedule
+										signers.
+									</p>
+								) : schedulesDirty ? (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Save to update signing windows. Signers who already received links get
+										a Messages update.
+									</p>
+								) : (
+									<p className="text-muted-foreground text-[11px] leading-snug">
+										Pending signers can be rescheduled. Signed signers show “Signed — locked”
+										and cannot be rescheduled.
+									</p>
+								)}
+							</div>
+						) : null}
 						{editableQuoteSignerCount > 0 ? (
 							<>
 								<Button

@@ -2,7 +2,7 @@ export type SecretaryRequestsView =
 	| "needs_quote"
 	| "quote_sent"
 	| "cancelled"
-	| "closed"
+	| "reassigned"
 	| "appointments"
 	| "quicksign"
 
@@ -15,13 +15,19 @@ export const SECRETARY_REQUEST_VIEWS: Array<{
 	{ id: "needs_quote", label: "Needs quote" },
 	{ id: "quote_sent", label: "Quote sent" },
 	{ id: "cancelled", label: "Cancelled" },
-	{ id: "closed", label: "Closed" },
+	{ id: "reassigned", label: "Reassigned" },
 	{ id: "appointments", label: "Appointments" },
 	{ id: "quicksign", label: "IEN session" },
 ]
 
 export const SECRETARY_CLOSED_UPLOAD_STATUSES = ["rejected", "declined", "cancelled"] as const
-export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = ["confirmed", "in_session", "ended"] as const
+export const SECRETARY_ACTIVE_QUICKSIGN_STATUSES = [
+	"draft",
+	"pending_signatures",
+	"partially_signed",
+] as const
+export const SECRETARY_HISTORY_QUICKSIGN_STATUSES = ["completed", "expired", "cancelled"] as const
+export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = ["confirmed", "in_session"] as const
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
 	pending: "Pending",
@@ -48,7 +54,7 @@ export function secretaryRequestsViewFromSearch(params: {
 	if (tab === "quicksign") return "quicksign"
 
 	const filter = params.get("filter")
-	if (filter === "quote_sent" || filter === "closed") return filter
+	if (filter === "quote_sent") return filter
 	return "needs_quote"
 }
 
@@ -81,8 +87,8 @@ export function appointmentStatusLabel(status: string): string {
 
 export function isSecretaryUploadsView(
 	view: SecretaryRequestsView
-): view is "needs_quote" | "quote_sent" | "closed" {
-	return view === "needs_quote" || view === "quote_sent" || view === "closed"
+): view is "needs_quote" | "quote_sent" {
+	return view === "needs_quote" || view === "quote_sent"
 }
 
 export function partitionSecretaryAppointments<T extends { status: string; scheduledAt: string }>(

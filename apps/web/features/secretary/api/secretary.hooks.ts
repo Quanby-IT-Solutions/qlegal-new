@@ -65,6 +65,17 @@ export function useSecretaryCancelledAppointmentsQuery(
 	})
 }
 
+export function useSecretaryAppointmentReassignmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.secretary.appointmentReassignments.queryOptions({ input }),
+		staleTime: 15 * 1000,
+		enabled: options?.enabled ?? true,
+	})
+}
+
 export function useSecretaryReassignmentCandidatesQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean }
@@ -85,6 +96,18 @@ export function useCreateSecretaryReassignmentProposalMutation() {
 			(orpcClient as any).secretary.createReassignmentProposal(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+		},
+	})
+}
+
+export function useFinalizeSecretaryCancellationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason?: string }) =>
+			(orpcClient as any).secretary.finalizeCancellation(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }

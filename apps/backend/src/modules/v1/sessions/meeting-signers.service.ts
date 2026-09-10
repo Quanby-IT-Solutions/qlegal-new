@@ -5,6 +5,7 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
+	sessionUsesVideoMeeting,
 	type DocoChainSignLinkResult,
 	type InitiateMeetingSigningResult,
 	type ListMeetingDocumentSignerAssignmentsResult,
@@ -66,6 +67,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import {
 	adobeSignEmbeddedReturnUrl,
 	docusignEmbeddedReturnUrl,
+	env,
 	resolveLiveSigningProvider,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
@@ -96,6 +98,11 @@ import {
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import {
+	findSignerSlotScheduledAt,
+	formatSignerScheduleNotOpenMessage,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	hasCapturedInPersonPresence,
 	hasFreshEnpPresenceAnchor,
@@ -436,12 +443,22 @@ export class MeetingSignersService {
 
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
 		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
+		/**
+		 * Remote/hybrid meetings require LiveKit (or invite) participation before assignment.
+		 * In-person IEN has no session room — physically present witnesses/principals are
+		 * assigned from the quote roster without joining video.
+		 */
+		const requireLiveParticipants = sessionUsesVideoMeeting(apt.sessionMode)
 		for (const s of signers) {
-			if (isPendingInviteSignerUserId(s.userId) || !participantIds.has(s.userId)) {
+			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: isPendingInviteSignerUserId(s.userId)
-						? "That invitee must join (or have an account) before they can be assigned as a signer"
-						: "All signers must be meeting participants",
+					message:
+						"That invitee must join (or have an account) before they can be assigned as a signer",
+				})
+			}
+			if (requireLiveParticipants && !participantIds.has(s.userId)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "All signers must be meeting participants",
 				})
 			}
 		}
@@ -512,6 +529,7 @@ export class MeetingSignersService {
 			)
 
 		let order = 1
+		const roleOccurrence = new Map<MeetingSignerRole, number>()
 		for (const s of orderedSigners) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId
@@ -535,6 +553,18 @@ export class MeetingSignersService {
 									isAppointmentClient: s.userId === apt.clientUserId,
 								})
 							: null
+			const occurrenceIndex = roleOccurrence.get(role) ?? 0
+			roleOccurrence.set(role, occurrenceIndex + 1)
+			const slotIso = findSignerSlotScheduledAt({
+				slots: apt.sessionSignerSlots,
+				role,
+				occurrenceIndex,
+			})
+			const scheduledAt = slotIso
+				? new Date(slotIso)
+				: apt.kind === "quicksign" && apt.sessionMode === "in_person"
+					? apt.scheduledAt
+					: null
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
@@ -544,6 +574,8 @@ export class MeetingSignersService {
 				signingOrder: order,
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
+				scheduledAt:
+					scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3053,6 +3085,8 @@ export class MeetingSignersService {
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signingOrder: meetingSignatureRequests.signingOrder,
 				status: meetingSignatureRequests.status,
+				scheduledAt: meetingSignatureRequests.scheduledAt,
+				signerRole: meetingSignatureRequests.signerRole,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -3077,6 +3111,41 @@ export class MeetingSignersService {
 		if (earlierUnsigned) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Wait for earlier signers to finish before opening your signing link",
+			})
+		}
+
+		let scheduledAt = mine.scheduledAt
+		if (!scheduledAt) {
+			const [apt] = await db
+				.select({
+					sessionSignerSlots: appointments.sessionSignerSlots,
+					scheduledAt: appointments.scheduledAt,
+					kind: appointments.kind,
+					sessionMode: appointments.sessionMode,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, args.appointmentId))
+				.limit(1)
+			const fromSlot = findSignerSlotScheduledAt({
+				slots: apt?.sessionSignerSlots,
+				role: mine.signerRole,
+			})
+			if (fromSlot) {
+				const parsed = new Date(fromSlot)
+				scheduledAt = Number.isNaN(parsed.getTime()) ? null : parsed
+			} else if (apt?.kind === "quicksign" && apt.sessionMode === "in_person") {
+				scheduledAt = apt.scheduledAt
+			}
+		}
+
+		if (
+			!isSignerScheduleWindowOpen({
+				scheduledAt,
+				leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: formatSignerScheduleNotOpenMessage(scheduledAt!),
 			})
 		}
 	}
@@ -3322,6 +3391,32 @@ export class MeetingSignersService {
 		const now = new Date()
 		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
 
+		const [aptRow] = await db
+			.select({
+				sessionSignerSlots: appointments.sessionSignerSlots,
+				scheduledAt: appointments.scheduledAt,
+				kind: appointments.kind,
+				sessionMode: appointments.sessionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const fallbackSchedule =
+			aptRow?.kind === "quicksign" && aptRow.sessionMode === "in_person"
+				? aptRow.scheduledAt
+				: null
+		const scheduleForRole = (role: "principal" | "notary") => {
+			const fromSlot = findSignerSlotScheduledAt({
+				slots: aptRow?.sessionSignerSlots,
+				role,
+			})
+			if (fromSlot) {
+				const parsed = new Date(fromSlot)
+				return Number.isNaN(parsed.getTime()) ? fallbackSchedule : parsed
+			}
+			return fallbackSchedule
+		}
+
 		if (isPreSignedEnpDoconchain && clientUserId) {
 			rows.push({
 				appointmentId,
@@ -3331,6 +3426,7 @@ export class MeetingSignersService {
 				signingOrder: 1,
 				status: "signed",
 				signedAt: now,
+				scheduledAt: scheduleForRole("principal"),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3346,6 +3442,7 @@ export class MeetingSignersService {
 				signerRole: "principal",
 				signingOrder: 1,
 				status: "pending",
+				scheduledAt: scheduleForRole("principal"),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3358,6 +3455,7 @@ export class MeetingSignersService {
 			signerRole: "notary",
 			signingOrder: rows.length + 1,
 			status: "pending",
+			scheduledAt: scheduleForRole("notary"),
 			createdAt: now,
 			updatedAt: now,
 		})

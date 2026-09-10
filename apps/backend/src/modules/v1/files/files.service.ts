@@ -8,6 +8,7 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
+import { canAccessRenSessionRecording } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -548,6 +549,11 @@ export class FilesService {
 				appointmentId: appointmentDocuments.appointmentId,
 				clientUserId: appointments.clientUserId,
 				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
@@ -555,15 +561,34 @@ export class FilesService {
 			.limit(1)
 
 		if (appointment) {
-			const isParty =
-				appointment.clientUserId === ctx.userId || appointment.enpUserId === ctx.userId
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
 			const isGuest = isParty
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
-			if (isParty || isGuest) {
-				return row
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
 			}
-			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+
+			if (isParty || isGuest || isSecretary) {
 				return row
 			}
 		}

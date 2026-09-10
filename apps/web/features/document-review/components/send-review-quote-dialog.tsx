@@ -11,15 +11,17 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	migrateSessionSignerRolesToSigningMode,
+	migrateSessionSignerSlotsToSigningMode,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
+	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
-	validateSessionSignerRolesForSigningMode,
+	syncEnpScheduledAtFromNonEnpSigners,
+	validateSessionSignerSlots,
 	type DocumentReviewRequest,
-	type SessionSignerRole,
+	type SessionSignerSlot,
 	type SigningMode,
 } from "@repo/contracts"
 
@@ -36,7 +38,14 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
+import {
+	defaultSessionSignerSlots,
+	SessionSignerRolesField,
+} from "@/features/appointments/components/session-signer-roles-field"
+import {
+	RenRecordingPreferenceCheckbox,
+	shouldNudgeRenRecordingPreference,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -81,7 +90,7 @@ interface QuoteLineDraft {
 	instrumentSelected: string
 	instrumentCustomTitle: string
 	signingMode: SigningMode
-	sessionSignerRoles: SessionSignerRole[]
+	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
 }
 
@@ -105,6 +114,10 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
@@ -132,12 +145,15 @@ export function SendReviewQuoteDialog({
 				instrumentSelected: "",
 				instrumentCustomTitle: "",
 				signingMode: "live",
-				sessionSignerRoles: defaultSessionSignerRoles(),
+				sessionSignerSlots: defaultSessionSignerSlots("live"),
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
 		setConsultationFeePhp("")
 		setNotes("")
+		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setHighlightRecording(false)
+		recordingNudgeShownRef.current = false
 		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, defaultAct])
 
@@ -165,6 +181,56 @@ export function SendReviewQuoteDialog({
 		} finally {
 			setFileBusy(null)
 		}
+	}
+
+	function sendReviewQuote(draft: {
+		id: string
+		quoteProposedSlots: string[]
+		notes?: string
+		lineItems: Array<Record<string, unknown>>
+		consultationFeePhp?: number
+	}) {
+		if (!request || sendQuote.isPending) return
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode: request.sessionMode,
+				recordingRequested: enpRecordingRequested,
+				appointmentPurpose: request.appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
+		sendQuote.mutate(
+			{
+				id: draft.id,
+				quoteProposedSlots: draft.quoteProposedSlots,
+				notes: draft.notes,
+				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
+					? enpRecordingRequested
+					: false,
+				lineItems: draft.lineItems as never,
+				...(draft.consultationFeePhp !== undefined
+					? { consultationFeePhp: draft.consultationFeePhp }
+					: {}),
+			},
+			{
+				onSuccess: () => {
+					toast.success("Quote sent to client")
+					onOpenChange(false)
+					onSent?.()
+				},
+				onError: err => {
+					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+				},
+			}
+		)
 	}
 
 	function handleSubmit(e: React.FormEvent) {
@@ -195,25 +261,13 @@ export function SendReviewQuoteDialog({
 				}
 			}
 
-			sendQuote.mutate(
-				{
-					id: request.id,
-					quoteProposedSlots,
-					notes: notes.trim() || undefined,
-					lineItems: [],
-					consultationFeePhp: feePhp,
-				},
-				{
-					onSuccess: () => {
-						toast.success("Quote sent to client")
-						onOpenChange(false)
-						onSent?.()
-					},
-					onError: err => {
-						toast.error(err instanceof Error ? err.message : "Failed to send quote")
-					},
-				}
-			)
+			sendReviewQuote({
+				id: request.id,
+				quoteProposedSlots,
+				notes: notes.trim() || undefined,
+				lineItems: [],
+				consultationFeePhp: feePhp,
+			})
 			return
 		}
 
@@ -238,11 +292,12 @@ export function SendReviewQuoteDialog({
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
+			const slotsForQuote =
+				!isConsultation && sessionUsesVideoMeeting(request.sessionMode)
+					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
+					: line.sessionSignerSlots
 			if (!isConsultation) {
-				const roleError = validateSessionSignerRolesForSigningMode(
-					line.sessionSignerRoles,
-					line.signingMode
-				)
+				const roleError = validateSessionSignerSlots(slotsForQuote, line.signingMode)
 				if (roleError) {
 					toast.error(`${line.label}: ${roleError}`)
 					return
@@ -257,8 +312,9 @@ export function SendReviewQuoteDialog({
 					? {}
 					: {
 							signingMode: line.signingMode,
-							expectedSessionSignerCount: line.sessionSignerRoles.length,
-							sessionSignerRoles: line.sessionSignerRoles,
+							expectedSessionSignerCount: slotsForQuote.length,
+							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
+							sessionSignerSlots: slotsForQuote,
 						}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 				...(catalogTypes.length === 0
@@ -282,24 +338,12 @@ export function SendReviewQuoteDialog({
 			}
 		}
 
-		sendQuote.mutate(
-			{
-				id: request.id,
-				quoteProposedSlots,
-				notes: notes.trim() || undefined,
-				lineItems,
-			},
-			{
-				onSuccess: () => {
-					toast.success("Quote sent to client")
-					onOpenChange(false)
-					onSent?.()
-				},
-				onError: err => {
-					toast.error(err instanceof Error ? err.message : "Failed to send quote")
-				},
-			}
-		)
+		sendReviewQuote({
+			id: request.id,
+			quoteProposedSlots,
+			notes: notes.trim() || undefined,
+			lineItems,
+		})
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
@@ -321,7 +365,7 @@ export function SendReviewQuoteDialog({
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
 		: lines.length > 0
-			? Math.max(...lines.map(line => line.sessionSignerRoles.length))
+			? Math.max(...lines.map(line => line.sessionSignerSlots.length))
 			: (request?.expectedSessionSignerCount ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
 	const draftSessionSignerRoles = React.useMemo(
 		() =>
@@ -330,8 +374,8 @@ export function SendReviewQuoteDialog({
 				: lines.length > 0
 					? pickSessionSignerRolesForEstimate(
 							lines.map(line => ({
-								expectedSessionSignerCount: line.sessionSignerRoles.length,
-								sessionSignerRoles: line.sessionSignerRoles,
+								expectedSessionSignerCount: line.sessionSignerSlots.length,
+								sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
 								signingMode: line.signingMode,
 							}))
 						)
@@ -348,9 +392,17 @@ export function SendReviewQuoteDialog({
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
 						appointmentPurpose: request.appointmentPurpose ?? "notarization",
+						clientRecordingRequested: Boolean(request.clientRecordingRequested),
+						enpRecordingRequested,
 					}
 				: null,
-		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request]
+		[
+			draftSessionSignerCount,
+			draftSessionSignerRoles,
+			lines.length,
+			request,
+			enpRecordingRequested,
+		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),
@@ -568,9 +620,11 @@ export function SendReviewQuoteDialog({
 																onChange={signingMode =>
 																	patchLine(line.fileObjectId, {
 																		signingMode,
-																		sessionSignerRoles: migrateSessionSignerRolesToSigningMode(
-																			line.sessionSignerRoles,
-																			signingMode
+																		sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																			line.sessionSignerSlots,
+																			signingMode,
+																			line.sessionSignerSlots[0]?.scheduledAt ||
+																				new Date().toISOString()
 																		),
 																	})
 																}
@@ -578,10 +632,11 @@ export function SendReviewQuoteDialog({
 															/>
 															<SessionSignerRolesField
 																id={`rq-signers-${line.fileObjectId}`}
-																value={line.sessionSignerRoles}
+																value={line.sessionSignerSlots}
 																signingMode={line.signingMode}
-																onChange={sessionSignerRoles =>
-																	patchLine(line.fileObjectId, { sessionSignerRoles })
+																sessionMode={request.sessionMode}
+																onChange={sessionSignerSlots =>
+																	patchLine(line.fileObjectId, { sessionSignerSlots })
 																}
 																disabled={sendQuote.isPending}
 															/>
@@ -653,6 +708,21 @@ export function SendReviewQuoteDialog({
 									className="min-h-20 resize-none"
 								/>
 							</section>
+
+							{isVideoMeeting ? (
+								<RenRecordingPreferenceCheckbox
+									id="review-quote-enp-recording"
+									checked={enpRecordingRequested}
+									onCheckedChange={checked => {
+										setEnpRecordingRequested(checked)
+										if (checked) setHighlightRecording(false)
+									}}
+									disabled={sendQuote.isPending}
+									highlighted={highlightRecording}
+									containerRef={recordingCheckboxRef}
+									label="Record my screen in this session"
+								/>
+							) : null}
 						</form>
 					)}
 				</div>
