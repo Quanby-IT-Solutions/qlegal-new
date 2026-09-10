@@ -17,6 +17,7 @@ import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
@@ -99,6 +100,10 @@ export function PrincipalUploadDocumentForm({
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -132,6 +137,21 @@ export function PrincipalUploadDocumentForm({
 		)
 			return
 
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
 		try {
 			const created = await createMutation.mutateAsync({
 				title,
@@ -139,6 +159,8 @@ export function PrincipalUploadDocumentForm({
 				sessionMode,
 				signingMode: "live",
 				appointmentPurpose,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
 				documents: uploadedDocs.map(doc => ({
@@ -209,8 +231,25 @@ export function PrincipalUploadDocumentForm({
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
-					onAppointmentPurposeChange={setAppointmentPurpose}
-					onSessionModeChange={setSessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
 				/>
 
 				<section className="space-y-3">

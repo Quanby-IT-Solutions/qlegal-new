@@ -4,7 +4,9 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
+	canAccessRenSessionRecording,
 	sessionUsesVideoMeeting,
+	shouldAutoStartRenRoomRecording,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -36,6 +38,7 @@ import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
+import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
@@ -96,6 +99,55 @@ export class SessionsService {
 		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
 
 		const [existing] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (existing) {
+			/**
+			 * Room may have been created early so the ENP could email guest invites from
+			 * the appointment details page. Reset the billing clock when the session actually opens.
+			 */
+			if (!existing.endedAt && !existing.meetingEndsAt && (existing.timeBlocksCharged ?? 0) === 0) {
+				const now = new Date()
+				await db
+					.update(sessionRooms)
+					.set({ startedAt: now, updatedAt: now })
+					.where(eq(sessionRooms.id, existing.id))
+			}
+			return
+		}
+
+		const livekitRoomName = `qlegal-apt-${appointmentId}`
+		const now = new Date()
+		await db.insert(sessionRooms).values({
+			appointmentId,
+			livekitRoomName,
+			startedAt: now,
+			createdAt: now,
+			updatedAt: now,
+		})
+	}
+
+	/**
+	 * Create a session room while the appointment is still confirmed so the ENP can
+	 * email guest invite links from the details page before starting the meeting.
+	 */
+	async ensureRoomForGuestInvite(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return
+		if (apt.status !== "confirmed" && apt.status !== "in_session") return
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) return
+
+		const [existing] = await db
 			.select({ id: sessionRooms.id })
 			.from(sessionRooms)
 			.where(eq(sessionRooms.appointmentId, appointmentId))
@@ -127,6 +179,11 @@ export class SessionsService {
 				id: appointments.id,
 				enpUserId: appointments.enpUserId,
 				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -410,7 +467,13 @@ export class SessionsService {
 		}
 
 		const [apt] = await db
-			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.select({
+				appointmentPurpose: appointments.appointmentPurpose,
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, room.appointmentId))
 			.limit(1)
@@ -419,6 +482,23 @@ export class SessionsService {
 				recordingActive: false,
 				reason: "skipped",
 				message: "Server recording is not used for consultation sessions.",
+				recordingStartedAt: null,
+			}
+		}
+		if (
+			apt &&
+			!shouldAutoStartRenRoomRecording({
+				sessionMode: apt.sessionMode,
+				appointmentPurpose: apt.appointmentPurpose,
+				kind: apt.kind,
+				clientRecordingRequested: apt.clientRecordingRequested,
+				enpRecordingRequested: apt.enpRecordingRequested,
+			})
+		) {
+			return {
+				recordingActive: false,
+				reason: "skipped",
+				message: "Session recording was not requested for this meeting.",
 				recordingStartedAt: null,
 			}
 		}
@@ -579,7 +659,16 @@ export class SessionsService {
 	 */
 	private async finalizeActiveEgressRecording(
 		room: typeof sessionRooms.$inferSelect,
-		apt: { id: string; enpUserId: string; clientUserId: string }
+		apt: {
+			id: string
+			enpUserId: string
+			clientUserId: string
+			sessionMode: (typeof appointments.$inferSelect)["sessionMode"]
+			appointmentPurpose: (typeof appointments.$inferSelect)["appointmentPurpose"]
+			kind: (typeof appointments.$inferSelect)["kind"]
+			clientRecordingRequested: boolean
+			enpRecordingRequested: boolean
+		}
 	): Promise<string | null> {
 		const now = new Date()
 		if (!room.recordingEgressId || room.recordingStoppedAt) {
@@ -647,16 +736,37 @@ export class SessionsService {
 								appointmentId: apt.id,
 								fileObjectId: file.id,
 							}
-							this.events.emitToUser(
-								apt.clientUserId,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
-							this.events.emitToUser(
-								apt.enpUserId,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
+							const accessInput = {
+								sessionMode: apt.sessionMode,
+								appointmentPurpose: apt.appointmentPurpose,
+								kind: apt.kind,
+								clientRecordingRequested: apt.clientRecordingRequested,
+								enpRecordingRequested: apt.enpRecordingRequested,
+							}
+							if (
+								canAccessRenSessionRecording({
+									...accessInput,
+									viewerRole: "client",
+								})
+							) {
+								this.events.emitToUser(
+									apt.clientUserId,
+									"appointments:meeting-recording-added",
+									recordingPayload
+								)
+							}
+							if (
+								canAccessRenSessionRecording({
+									...accessInput,
+									viewerRole: "enp",
+								})
+							) {
+								this.events.emitToUser(
+									apt.enpUserId,
+									"appointments:meeting-recording-added",
+									recordingPayload
+								)
+							}
 							this.events.emitToSession(
 								room.id,
 								"appointments:meeting-recording-added",
@@ -704,8 +814,12 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
 	): Promise<{ guestInviteToken: string; expiresAt: string }> {
-		const { room } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
-		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
+		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
+		const { token, expiresAt } = await this.mintGuestInviteToken(
+			room.id,
+			undefined,
+			apt.scheduledAt
+		)
 		return { guestInviteToken: token, expiresAt: expiresAt.toISOString() }
 	}
 
@@ -713,16 +827,28 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		input: InviteSessionGuestInput
 	): Promise<{ guestInviteToken: string; expiresAt: string; joinMeetingUrl: string }> {
-		const [room] = await db
-			.select()
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, input.appointmentId))
-			.limit(1)
-		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const { apt } = await this.assertEnpActiveSessionRoom(ctx, room.id)
-		if (apt.id !== input.appointmentId) {
-			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can create a guest invite",
+			})
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invites are available after the appointment is confirmed",
+			})
+		}
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invites are only available for remote or hybrid meetings",
+			})
 		}
 		if ((apt.appointmentPurpose ?? "notarization") === "consultation") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -731,20 +857,46 @@ export class SessionsService {
 			})
 		}
 
-		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
-		const slotsUsed = await this.countSessionSignerSlots(apt.id, apt.enpUserId, apt.clientUserId)
-		if (slotsUsed >= signerCap) {
+		await this.ensureRoomForGuestInvite(apt.id)
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, apt.id))
+			.limit(1)
+		if (!room || room.endedAt) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: `This session allows up to ${signerCap} participants (set when you sent the quote). You cannot invite additional signers during the session.`,
+				message: "Could not prepare this meeting for guest invites",
 			})
 		}
 
-		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
+		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
+		const emailNorm = input.recipientEmail.trim().toLowerCase()
+		const alreadyInvited = await this.hasGuestInviteForEmail(room.id, emailNorm)
+		const slotsUsed = await this.countSessionSignerSlots({
+			appointmentId: apt.id,
+			enpUserId: apt.enpUserId,
+			clientUserId: apt.clientUserId,
+			sessionSignerRoles: apt.sessionSignerRoles,
+			sessionSignerSlots: apt.sessionSignerSlots,
+			parentAppointmentId: apt.parentAppointmentId,
+			intendedRole: input.intendedRole,
+		})
+		if (!alreadyInvited && slotsUsed >= signerCap) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `This session allows up to ${signerCap} participants (set when you sent the quote). You cannot invite additional signers.`,
+			})
+		}
+
+		const { token, expiresAt } = await this.mintGuestInviteToken(
+			room.id,
+			input.intendedRole,
+			apt.scheduledAt
+		)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
 
 		await this.registerInvitedGuestForSignerList(
 			room.id,
-			ctx!.userId,
+			ctx.userId,
 			input.recipientEmail,
 			input.intendedRole,
 			input.appearanceMode
@@ -753,6 +905,12 @@ export class SessionsService {
 		if (input.sendEmail) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
 			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
+			const scheduledAtLabel = apt.scheduledAt
+				? new Date(apt.scheduledAt).toLocaleString(undefined, {
+						dateStyle: "medium",
+						timeStyle: "short",
+					})
+				: null
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,
@@ -760,6 +918,7 @@ export class SessionsService {
 				joinMeetingUrl,
 				sessionMode: apt.sessionMode,
 				appearanceMode: input.appearanceMode,
+				scheduledAtLabel,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -1084,11 +1243,12 @@ export class SessionsService {
 
 	private async mintGuestInviteToken(
 		sessionRoomId: string,
-		intendedRole?: SessionGuestIntendedRole
+		intendedRole?: SessionGuestIntendedRole,
+		scheduledAt?: Date | string | null
 	): Promise<{ token: string; expiresAt: Date }> {
 		const token = randomBytes(24).toString("base64url")
 		const hash = sha256Hex(token)
-		const expiresAt = new Date(Date.now() + 48 * 3600_000)
+		const expiresAt = computeGuestInviteExpiresAt({ scheduledAt })
 		const now = new Date()
 
 		await db
@@ -1104,12 +1264,40 @@ export class SessionsService {
 		return { token, expiresAt }
 	}
 
-	private async countSessionSignerSlots(
-		appointmentId: string,
-		enpUserId: string,
+	/**
+	 * Counts ENP + applicable principals + invited guests toward the quote cap.
+	 * Split witness-only child meetings do not include the appointment client — that
+	 * person joins the client child meeting, not this room.
+	 */
+	private async countSessionSignerSlots(args: {
+		appointmentId: string
+		enpUserId: string
 		clientUserId: string
-	): Promise<number> {
-		const slots = new Set<string>([enpUserId, clientUserId])
+		sessionSignerRoles?: string[] | null
+		sessionSignerSlots?: Array<{ role: string }> | null
+		parentAppointmentId?: string | null
+		intendedRole?: SessionGuestIntendedRole | null
+	}): Promise<number> {
+		const {
+			appointmentId,
+			enpUserId,
+			clientUserId,
+			sessionSignerRoles,
+			sessionSignerSlots,
+			parentAppointmentId,
+			intendedRole,
+		} = args
+		const slots = new Set<string>([enpUserId])
+		if (
+			this.appointmentCountsClientTowardSignerCap({
+				sessionSignerRoles,
+				sessionSignerSlots,
+				parentAppointmentId,
+				intendedRole,
+			})
+		) {
+			slots.add(clientUserId)
+		}
 
 		const [room] = await db
 			.select({ id: sessionRooms.id })
@@ -1138,9 +1326,16 @@ export class SessionsService {
 		for (const invite of inviteRows) {
 			if (
 				invite.inviteeUserId &&
-				invite.inviteeUserId !== enpUserId &&
-				invite.inviteeUserId !== clientUserId
+				(invite.inviteeUserId === enpUserId || invite.inviteeUserId === clientUserId)
 			) {
+				/**
+				 * Invite resolved to the booking client/ENP account. Those identities are already
+				 * represented (or intentionally excluded on witness-only child rooms) — do not also
+				 * count a pending-email slot or the invite will falsely exhaust a 2-person cap.
+				 */
+				continue
+			}
+			if (invite.inviteeUserId) {
 				slots.add(invite.inviteeUserId)
 				continue
 			}
@@ -1149,6 +1344,49 @@ export class SessionsService {
 		}
 
 		return slots.size
+	}
+
+	/**
+	 * Shared REN meetings include the booking client. Split child meetings do not —
+	 * each child room is ENP + that schedule's signer (client meeting needs no guest invite;
+	 * witness meetings invite the witness only).
+	 */
+	private appointmentCountsClientTowardSignerCap(args: {
+		sessionSignerRoles?: string[] | null
+		sessionSignerSlots?: Array<{ role: string }> | null
+		parentAppointmentId?: string | null
+		intendedRole?: SessionGuestIntendedRole | null
+	}): boolean {
+		if (args.parentAppointmentId) return false
+
+		const roles = Array.isArray(args.sessionSignerRoles) ? args.sessionSignerRoles : []
+		const slotRoles = Array.isArray(args.sessionSignerSlots)
+			? args.sessionSignerSlots.map(slot => slot.role)
+			: []
+		const effective = roles.length > 0 ? roles : slotRoles
+		if (effective.includes("principal")) return true
+		if (effective.includes("witness") && !effective.includes("principal")) return false
+		// Legacy / default shared meeting (often default DB roles ["enp","principal"]).
+		return true
+	}
+
+	private async hasGuestInviteForEmail(
+		sessionRoomId: string,
+		inviteeEmail: string
+	): Promise<boolean> {
+		const emailNorm = inviteeEmail.trim().toLowerCase()
+		if (!emailNorm) return false
+		const [row] = await db
+			.select({ id: sessionRoomGuestInvites.id })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+				)
+			)
+			.limit(1)
+		return Boolean(row?.id)
 	}
 
 	private async assertEnpActiveSessionRoom(

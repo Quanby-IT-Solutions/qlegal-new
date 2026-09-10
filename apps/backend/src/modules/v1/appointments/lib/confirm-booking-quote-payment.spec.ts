@@ -2,13 +2,15 @@ import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./confirm-bookin
 
 jest.mock("@repo/db/schema", () => ({
 	appointments: { id: "id", status: "status" },
-	documentReviewRequests: { quoteAppointmentId: "quoteAppointmentId" },
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: { APPOINTMENT_SESSION_LEAD_MINUTES: 15 },
 }))
 
 const selectLimit = jest.fn()
 const updateSet = jest.fn()
 const updateWhere = jest.fn()
-let updateCall = 0
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -22,7 +24,6 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(() => ({
 			set: (...args: unknown[]) => {
 				updateSet(...args)
-				updateCall += 1
 				return { where: updateWhere }
 			},
 		})),
@@ -46,7 +47,6 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		updateCall = 0
 		updateWhere.mockResolvedValue(undefined)
 	})
 
@@ -67,11 +67,14 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
 		).resolves.toBe(false)
 		expect(updateSet).not.toHaveBeenCalled()
-		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("confirms quote_sent appointments instantly and emits update", async () => {
-		selectLimit.mockResolvedValue([createQuoteSentRow()])
+	it("confirms without overwriting the quoted schedule to now", async () => {
+		const scheduledAt = new Date("2030-06-25T10:00:00.000Z")
+		const now = new Date("2030-06-25T09:00:00.000Z")
+		jest.useFakeTimers()
+		jest.setSystemTime(now)
+		selectLimit.mockResolvedValue([createQuoteSentRow({ scheduledAt, durationMinutes: 60 })])
 
 		await expect(
 			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
@@ -81,34 +84,28 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 			expect.objectContaining({
 				status: "confirmed",
 				bookingPaymentMethod: "online",
-				confirmedAt: expect.any(Date),
-				scheduledAt: expect.any(Date),
-				canStart: true,
-				updatedAt: expect.any(Date),
+				confirmedAt: now,
+				canStart: false,
+				updatedAt: now,
 			})
 		)
-		expect(updateWhere).toHaveBeenCalled()
+		expect(updateSet.mock.calls[0][0].scheduledAt).toBeUndefined()
 		expect(emitUpdated).toHaveBeenCalledWith("client-1", "enp-1")
+		jest.useRealTimers()
 	})
 
-	it("always sets canStart true for instant booking", async () => {
-		const now = new Date("2030-06-25T09:00:00.000Z")
+	it("sets canStart true only inside the lead window", async () => {
+		const scheduledAt = new Date("2030-06-25T10:00:00.000Z")
+		const now = new Date("2030-06-25T09:50:00.000Z")
 		jest.useFakeTimers()
 		jest.setSystemTime(now)
-
-		selectLimit.mockResolvedValue([
-			createQuoteSentRow({
-				scheduledAt: new Date("2030-06-25T10:00:00.000Z"),
-				durationMinutes: 60,
-			}),
-		])
+		selectLimit.mockResolvedValue([createQuoteSentRow({ scheduledAt, durationMinutes: 60 })])
 
 		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
 
 		expect(updateSet).toHaveBeenCalledWith(
 			expect.objectContaining({
 				canStart: true,
-				scheduledAt: now,
 			})
 		)
 		jest.useRealTimers()

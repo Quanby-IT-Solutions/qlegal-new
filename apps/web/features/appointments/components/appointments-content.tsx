@@ -55,6 +55,7 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
+import { appointmentsForSessionList } from "../lib/appointments-for-session-list"
 import {
 	getClientAppointmentsListClassName,
 	readClientAppointmentsLayout,
@@ -221,7 +222,7 @@ export function AppointmentsContent() {
 		excludeInPersonQuicksign: !isClientView,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
-	const appointments: Appointment[] = listResponse?.items ?? []
+	const appointments: Appointment[] = appointmentsForSessionList(listResponse?.items ?? [])
 	const meta = listResponse?.meta
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 

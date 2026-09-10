@@ -17,6 +17,16 @@ function readNestedMessage(value: unknown): string | undefined {
 		const msg = (nestedError as Record<string, unknown>).message
 		if (typeof msg === "string" && msg.trim()) return msg.trim()
 	}
+	const issues = o.issues
+	if (Array.isArray(issues) && issues.length > 0) {
+		const first = issues[0] as { message?: unknown }
+		if (typeof first?.message === "string" && first.message.trim()) return first.message.trim()
+	}
+	const dataIssues = (o.data as Record<string, unknown> | undefined)?.issues
+	if (Array.isArray(dataIssues) && dataIssues.length > 0) {
+		const first = dataIssues[0] as { message?: unknown }
+		if (typeof first?.message === "string" && first.message.trim()) return first.message.trim()
+	}
 	return undefined
 }
 

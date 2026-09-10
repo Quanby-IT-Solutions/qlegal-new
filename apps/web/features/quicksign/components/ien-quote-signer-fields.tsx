@@ -1,9 +1,19 @@
 "use client"
 
-import { sessionParticipantRolesFromSignerRoles, type SessionSignerRole } from "@repo/contracts"
+import {
+	sessionParticipantRolesFromSignerRoles,
+	type SessionSignerRole,
+	type SessionSignerSlot,
+} from "@repo/contracts"
 
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import {
+	clampScheduleToNotPast,
+	fromDatetimeLocalValue,
+	minDatetimeLocalValue,
+	toDatetimeLocalValue,
+} from "@/features/appointments/components/session-signer-roles-field"
 
 import type { SignerPayload, WitnessPayload } from "../lib/fixtures"
 import { isWitnessFieldComplete, witnessesFormValid } from "./quicksign-witness-editor"
@@ -114,24 +124,110 @@ export function witnessesMatchQuoteCount(
 	)
 }
 
+/** Slot indexes grouped by role for schedule field binding. */
+export function sessionSlotIndexesByRole(slots: SessionSignerSlot[]): {
+	enp: number[]
+	principal: number[]
+	witness: number[]
+} {
+	const enp: number[] = []
+	const principal: number[] = []
+	const witness: number[] = []
+	for (const [index, slot] of slots.entries()) {
+		if (slot.role === "enp") enp.push(index)
+		else if (slot.role === "principal") principal.push(index)
+		else witness.push(index)
+	}
+	return { enp, principal, witness }
+}
+
+function SignerScheduleField({
+	id,
+	scheduledAt,
+	disabled,
+	signed,
+	onChange,
+}: {
+	id: string
+	scheduledAt: string | undefined
+	disabled?: boolean
+	signed?: boolean
+	onChange?: (nextIso: string) => void
+}) {
+	const scheduleMin = minDatetimeLocalValue()
+	const value = scheduledAt?.trim() ? toDatetimeLocalValue(scheduledAt) : ""
+	return (
+		<div className="space-y-1">
+			<div className="flex items-center justify-between gap-2">
+				<Label htmlFor={id} className="text-muted-foreground text-[11px]">
+					Schedule
+				</Label>
+				{signed ? (
+					<span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+						Signed — locked
+					</span>
+				) : null}
+			</div>
+			<Input
+				id={id}
+				type="datetime-local"
+				className="h-8 text-xs"
+				disabled={disabled || !onChange}
+				min={scheduleMin}
+				value={value}
+				readOnly={!onChange || disabled}
+				onChange={
+					onChange
+						? event => {
+								const nextValue = event.target.value
+								onChange(
+									nextValue
+										? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+										: ""
+								)
+							}
+						: undefined
+				}
+			/>
+		</div>
+	)
+}
+
 function LockedSignerBlock({
 	label,
 	signer,
 	idPrefix,
+	scheduledAt,
+	scheduleEditable,
+	signed,
+	onScheduleChange,
 }: {
 	label: string
 	signer: SignerPayload
 	idPrefix: string
+	scheduledAt?: string
+	scheduleEditable?: boolean
+	signed?: boolean
+	onScheduleChange?: (nextIso: string) => void
 }) {
 	const name = [signer.firstName, signer.lastName].filter(Boolean).join(" ").trim()
 	return (
-		<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
+		<div className="bg-muted/20 space-y-2 rounded-md border border-dashed p-2.5">
 			<p className="text-[11px] font-medium">{label}</p>
 			<p className="text-muted-foreground text-[11px] leading-snug">
 				{name || signer.email || "—"}
 				{signer.email ? ` (${signer.email})` : null}
 			</p>
 			<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
+			{scheduledAt !== undefined ? (
+				<SignerScheduleField
+					id={`${idPrefix}-schedule`}
+					scheduledAt={scheduledAt}
+					disabled={!scheduleEditable}
+					signed={signed}
+					onChange={scheduleEditable ? onScheduleChange : undefined}
+				/>
+			) : null}
 			<Input id={`${idPrefix}-locked-email`} type="hidden" value={signer.email} readOnly />
 		</div>
 	)
@@ -151,6 +247,10 @@ function EditableSignerFields({
 	idPrefix,
 	fieldKey,
 	onChange,
+	scheduleAts,
+	scheduleEditableFlags,
+	scheduleSignedFlags,
+	onScheduleChange,
 }: {
 	title: string
 	signers: WitnessPayload[]
@@ -158,6 +258,10 @@ function EditableSignerFields({
 	idPrefix: string
 	fieldKey: string
 	onChange: (next: WitnessPayload[]) => void
+	scheduleAts?: Array<string | undefined>
+	scheduleEditableFlags?: boolean[]
+	scheduleSignedFlags?: boolean[]
+	onScheduleChange?: (signerIndex: number, nextIso: string) => void
 }) {
 	function updateSigner(index: number, patch: Partial<WitnessPayload>) {
 		onChange(signers.map((s, i) => (i === index ? { ...s, ...patch } : s)))
@@ -211,6 +315,19 @@ function EditableSignerFields({
 							/>
 						</div>
 					</div>
+					{scheduleAts ? (
+						<SignerScheduleField
+							id={`${idPrefix}-${fieldKey}-schedule-${index}`}
+							scheduledAt={scheduleAts[index]}
+							disabled={!scheduleEditableFlags?.[index]}
+							signed={scheduleSignedFlags?.[index]}
+							onChange={
+								scheduleEditableFlags?.[index] && onScheduleChange
+									? next => onScheduleChange(index, next)
+									: undefined
+							}
+						/>
+					) : null}
 				</div>
 			))}
 		</div>
@@ -227,6 +344,12 @@ interface IenQuoteSignerFieldsProps {
 	disabled?: boolean
 	hideRoleSummary?: boolean
 	idPrefix?: string
+	sessionSignerSlots?: SessionSignerSlot[]
+	/** When true, pending signers' schedules can be edited (appointment exists). */
+	schedulesEditable?: boolean
+	/** Per full slot index: true when that signer already signed (locks schedule). */
+	slotSignedByIndex?: boolean[]
+	onSessionSignerSlotsChange?: (next: SessionSignerSlot[]) => void
 	onAdditionalPrincipalsChange: (next: WitnessPayload[]) => void
 	onAdditionalEnpsChange: (next: WitnessPayload[]) => void
 	onWitnessesChange: (next: WitnessPayload[]) => void
@@ -242,6 +365,10 @@ export function IenQuoteSignerFields({
 	disabled = false,
 	hideRoleSummary = false,
 	idPrefix = "ien-signer",
+	sessionSignerSlots,
+	schedulesEditable = false,
+	slotSignedByIndex,
+	onSessionSignerSlotsChange,
 	onAdditionalPrincipalsChange,
 	onAdditionalEnpsChange,
 	onWitnessesChange,
@@ -250,6 +377,30 @@ export function IenQuoteSignerFields({
 	const roleSummary = formatQuoteSignerRoleSummary(sessionSignerRoles)
 	const editableCount =
 		slots.additionalPrincipalCount + slots.additionalEnpCount + slots.witnessCount
+	const scheduleSlots = sessionSignerSlots ?? []
+	const indexes = sessionSlotIndexesByRole(scheduleSlots)
+
+	function updateSlotSchedule(slotIndex: number, nextIso: string) {
+		if (!onSessionSignerSlotsChange || !scheduleSlots.length) return
+		onSessionSignerSlotsChange(
+			scheduleSlots.map((slot, index) =>
+				index === slotIndex ? { ...slot, scheduledAt: nextIso } : slot
+			)
+		)
+	}
+
+	function scheduleEditableAt(slotIndex: number | undefined): boolean {
+		if (slotIndex == null) return false
+		// Identity fields may lock after links/principal sign; schedules stay editable until that signer signs.
+		if (!schedulesEditable) return false
+		if (slotSignedByIndex?.[slotIndex]) return false
+		return Boolean(onSessionSignerSlotsChange)
+	}
+
+	function scheduleSignedAt(slotIndex: number | undefined): boolean {
+		if (slotIndex == null) return false
+		return Boolean(slotSignedByIndex?.[slotIndex])
+	}
 
 	return (
 		<div className="space-y-3">
@@ -261,12 +412,38 @@ export function IenQuoteSignerFields({
 				or ENP) with that address when they sign.
 			</p>
 
-			<LockedSignerBlock label="ENP (you)" signer={sessionEnp} idPrefix={`${idPrefix}-enp`} />
+			<LockedSignerBlock
+				label="ENP (you)"
+				signer={sessionEnp}
+				idPrefix={`${idPrefix}-enp`}
+				scheduledAt={
+					indexes.enp[0] != null ? scheduleSlots[indexes.enp[0]!]?.scheduledAt : undefined
+				}
+				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
+				signed={scheduleSignedAt(indexes.enp[0])}
+				onScheduleChange={
+					indexes.enp[0] != null
+						? next => updateSlotSchedule(indexes.enp[0]!, next)
+						: undefined
+				}
+			/>
 			{slots.principalCount > 0 ? (
 				<LockedSignerBlock
 					label="Client 1 (review principal)"
 					signer={primaryPrincipal}
 					idPrefix={`${idPrefix}-principal`}
+					scheduledAt={
+						indexes.principal[0] != null
+							? scheduleSlots[indexes.principal[0]!]?.scheduledAt
+							: undefined
+					}
+					scheduleEditable={scheduleEditableAt(indexes.principal[0])}
+					signed={scheduleSignedAt(indexes.principal[0])}
+					onScheduleChange={
+						indexes.principal[0] != null
+							? next => updateSlotSchedule(indexes.principal[0]!, next)
+							: undefined
+					}
 				/>
 			) : (
 				<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
@@ -294,6 +471,13 @@ export function IenQuoteSignerFields({
 					idPrefix={idPrefix}
 					fieldKey="enp"
 					onChange={onAdditionalEnpsChange}
+					scheduleAts={indexes.enp.slice(1).map(i => scheduleSlots[i]?.scheduledAt)}
+					scheduleEditableFlags={indexes.enp.slice(1).map(i => scheduleEditableAt(i))}
+					scheduleSignedFlags={indexes.enp.slice(1).map(i => scheduleSignedAt(i))}
+					onScheduleChange={(signerIndex, next) => {
+						const slotIndex = indexes.enp[signerIndex + 1]
+						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+					}}
 				/>
 			) : null}
 
@@ -305,6 +489,13 @@ export function IenQuoteSignerFields({
 					idPrefix={idPrefix}
 					fieldKey="client"
 					onChange={onAdditionalPrincipalsChange}
+					scheduleAts={indexes.principal.slice(1).map(i => scheduleSlots[i]?.scheduledAt)}
+					scheduleEditableFlags={indexes.principal.slice(1).map(i => scheduleEditableAt(i))}
+					scheduleSignedFlags={indexes.principal.slice(1).map(i => scheduleSignedAt(i))}
+					onScheduleChange={(signerIndex, next) => {
+						const slotIndex = indexes.principal[signerIndex + 1]
+						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+					}}
 				/>
 			) : null}
 
@@ -316,6 +507,13 @@ export function IenQuoteSignerFields({
 					idPrefix={idPrefix}
 					fieldKey="witness"
 					onChange={onWitnessesChange}
+					scheduleAts={indexes.witness.map(i => scheduleSlots[i]?.scheduledAt)}
+					scheduleEditableFlags={indexes.witness.map(i => scheduleEditableAt(i))}
+					scheduleSignedFlags={indexes.witness.map(i => scheduleSignedAt(i))}
+					onScheduleChange={(signerIndex, next) => {
+						const slotIndex = indexes.witness[signerIndex]
+						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+					}}
 				/>
 			) : null}
 
