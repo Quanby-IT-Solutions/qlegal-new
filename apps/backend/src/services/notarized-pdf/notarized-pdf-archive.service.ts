@@ -26,7 +26,11 @@ import {
 	presignedRequiresEnpDoconchainSigning,
 	resolveQuicksignSigningModeFromReview,
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
-import { encryptPasswordProtectedPdf, pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
+import {
+	encryptPasswordProtectedPdf,
+	isPdfOpenableWithPassword,
+	pdfBufferLooksEncrypted,
+} from "@/utils/decrypt-doconchain-pdf"
 import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
@@ -79,20 +83,31 @@ export class NotarizedPdfArchiveService {
 
 	/**
 	 * True when a stored Adobe/DocuSign notarized PDF should have been
-	 * password-protected (a `documentPassword` is set on the project) but the
-	 * cached bytes carry no `/Encrypt` dictionary — e.g. archived before
-	 * `applyDocumentPasswordIfNeeded` existed, or from a run where the
-	 * encryptor failed and silently fell back to the plain bytes. Callers use
-	 * this to invalidate the cache and re-fetch + re-encrypt instead of
-	 * serving an unprotected copy forever.
+	 * password-protected (a `documentPassword` is set on the project) but the cached
+	 * bytes don't actually open with that password — e.g. archived before
+	 * `applyDocumentPasswordIfNeeded` existed, from a run where the encryptor failed
+	 * and silently fell back to the plain bytes, or (confirmed live) Adobe's own
+	 * `combinedDocument` already carries a REAL `/Encrypt` dictionary of its own — a
+	 * post-signature empty-password edit-lock, unrelated to our password — which used
+	 * to make a plain "does `/Encrypt` appear anywhere" check wrongly conclude the
+	 * password was already applied. Verifying the password actually opens the file
+	 * (see {@link isPdfOpenableWithPassword}) catches both cases. Callers use this to
+	 * invalidate the cache and re-fetch + re-encrypt instead of serving a copy that
+	 * opens without our password forever.
 	 */
-	private isMissingExpectedPasswordProtection(
+	private async isMissingExpectedPasswordProtection(
 		row: { signingMode?: string | null; documentPassword?: string | null },
 		storedBytes: Buffer
-	): boolean {
+	): Promise<boolean> {
 		if (!this.usesVendorEsignForLiveSigning(row.signingMode)) return false
-		if (!row.documentPassword?.trim()) return false
-		return !pdfBufferLooksEncrypted(storedBytes)
+		const password = row.documentPassword?.trim()
+		if (!password) return false
+		// A plain unencrypted stale copy has no /Encrypt at all — definitely missing.
+		// (createReader ignores the password option entirely for an unencrypted file
+		// and opens it fine either way, so that check alone can't tell this case apart
+		// from a properly-protected one — confirmed live — hence checking both.)
+		if (!pdfBufferLooksEncrypted(storedBytes)) return true
+		return !(await isPdfOpenableWithPassword(storedBytes, password))
 	}
 
 	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
@@ -180,7 +195,7 @@ export class NotarizedPdfArchiveService {
 				this.isCompletedNotarizedPdfBytes(stored, {
 					requireReadableSeal: !this.usesVendorEsignForLiveSigning(row.signingMode),
 				}) &&
-				!this.isMissingExpectedPasswordProtection(row, stored)
+				!(await this.isMissingExpectedPasswordProtection(row, stored))
 			) {
 				return row.notarizedFileObjectId
 			}
@@ -430,7 +445,7 @@ export class NotarizedPdfArchiveService {
 					const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 					if (
 						this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal }) &&
-						!this.isMissingExpectedPasswordProtection(row, stored)
+						!(await this.isMissingExpectedPasswordProtection(row, stored))
 					) {
 						return stored
 					}
@@ -885,7 +900,7 @@ export class NotarizedPdfArchiveService {
 				const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 				if (
 					this.isCompletedNotarizedPdfBytes(stored, sealOpts) &&
-					!this.isMissingExpectedPasswordProtection(row, stored)
+					!(await this.isMissingExpectedPasswordProtection(row, stored))
 				) {
 					return stored
 				}
