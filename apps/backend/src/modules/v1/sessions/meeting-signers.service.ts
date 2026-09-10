@@ -2586,16 +2586,12 @@ export class MeetingSignersService {
 					message: `Could not finalize Adobe Sign agreement after plotting: ${msg.slice(0, 240)}`,
 				})
 			}
-			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({
-					plotCompletedAt: now,
-					status: "pending_signatures",
-					updatedAt: now,
-				})
-				.where(eq(quicksignProjects.id, qs.id))
-			return { ok: true, plotCompletedAt: now.toISOString() }
+			const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+				quicksignProjectId: qs.id,
+				appointmentId: apt.id,
+				documentId,
+			})
+			return { ok: true, plotCompletedAt }
 		}
 
 		try {
