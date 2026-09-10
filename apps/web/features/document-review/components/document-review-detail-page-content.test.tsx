@@ -135,11 +135,7 @@ vi.mock("./send-review-quote-dialog", () => ({
 }))
 
 vi.mock("./split-ren-child-meeting-actions", () => ({
-	SplitRenChildMeetingActions: ({
-		childAppointmentIds,
-	}: {
-		childAppointmentIds: string[]
-	}) => (
+	SplitRenChildMeetingActions: ({ childAppointmentIds }: { childAppointmentIds: string[] }) => (
 		<div data-testid="split-ren-actions">
 			{childAppointmentIds.map((id, index) => (
 				<a key={id} href={`/appointments/${id}/lobby`}>

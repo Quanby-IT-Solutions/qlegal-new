@@ -129,7 +129,9 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 	})
 })
 
-function mockResolveKind(kind: "client" | "enp" | "secretary" | "ena" | "tech" | "sales" | "other") {
+function mockResolveKind(
+	kind: "client" | "enp" | "secretary" | "ena" | "tech" | "sales" | "other"
+) {
 	const row =
 		kind === "client"
 			? { platformRole: null, hasClientProfile: "client-profile", hasEnpProfile: null }

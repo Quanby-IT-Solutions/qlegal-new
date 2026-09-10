@@ -212,9 +212,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 				],
 			}),
 		])
-		mockSelectLimit([
-			{ status: "confirmed", scheduledAt: new Date(clientAt), durationMinutes: 60 },
-		])
+		mockSelectLimit([{ status: "confirmed", scheduledAt: new Date(clientAt), durationMinutes: 60 }])
 		const appointmentUpdate = mockUpdateWhere()
 		mockUpdateWhere()
 

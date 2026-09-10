@@ -28,7 +28,10 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useAppointmentQuery, useRescheduleIenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	useRescheduleIenSignerSlotsMutation,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
@@ -483,7 +486,13 @@ export function IenReviewDocumentCard({
 			enpOcc++
 			return signed
 		})
-	}, [displaySignerSlots, meetingAdditionalEnps, meetingNotary?.status, meetingPrincipals, meetingWitnesses])
+	}, [
+		displaySignerSlots,
+		meetingAdditionalEnps,
+		meetingNotary?.status,
+		meetingPrincipals,
+		meetingWitnesses,
+	])
 
 	React.useEffect(() => {
 		if (quoteSignersDirty) return
@@ -1291,18 +1300,17 @@ export function IenReviewDocumentCard({
 								</Button>
 								{!appointmentId ? (
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										Schedules were set on Send Quote. Prepare the session to reschedule
-										signers.
+										Schedules were set on Send Quote. Prepare the session to reschedule signers.
 									</p>
 								) : schedulesDirty ? (
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										Save to update signing windows. Signers who already received links get
-										a Messages update.
+										Save to update signing windows. Signers who already received links get a
+										Messages update.
 									</p>
 								) : (
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										Pending signers can be rescheduled. Signed signers show “Signed — locked”
-										and cannot be rescheduled.
+										Pending signers can be rescheduled. Signed signers show “Signed — locked” and
+										cannot be rescheduled.
 									</p>
 								)}
 							</div>

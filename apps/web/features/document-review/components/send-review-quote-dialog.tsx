@@ -39,13 +39,13 @@ import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
-	defaultSessionSignerSlots,
-	SessionSignerRolesField,
-} from "@/features/appointments/components/session-signer-roles-field"
-import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import {
+	defaultSessionSignerSlots,
+	SessionSignerRolesField,
+} from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -396,13 +396,7 @@ export function SendReviewQuoteDialog({
 						enpRecordingRequested,
 					}
 				: null,
-		[
-			draftSessionSignerCount,
-			draftSessionSignerRoles,
-			lines.length,
-			request,
-			enpRecordingRequested,
-		]
+		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request, enpRecordingRequested]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),

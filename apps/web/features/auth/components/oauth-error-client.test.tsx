@@ -71,8 +71,7 @@ describe("OAuthErrorClient", () => {
 	})
 
 	it("for accounting invalid_code, recovers to /accounting/signin", async () => {
-		mocks.searchParams =
-			"error=invalid_code&returnTo=%2Faccounting%2Fsignin&next=%2Faccounting"
+		mocks.searchParams = "error=invalid_code&returnTo=%2Faccounting%2Fsignin&next=%2Faccounting"
 
 		render(<OAuthErrorClient />)
 
@@ -136,8 +135,7 @@ describe("OAuthErrorClient", () => {
 	})
 
 	it("on accounting retry, restores /accounting post-login redirect", async () => {
-		mocks.searchParams =
-			"error=invalid_code&returnTo=%2Faccounting%2Fsignin&next=%2Faccounting"
+		mocks.searchParams = "error=invalid_code&returnTo=%2Faccounting%2Fsignin&next=%2Faccounting"
 		const user = userEvent.setup()
 		render(<OAuthErrorClient />)
 

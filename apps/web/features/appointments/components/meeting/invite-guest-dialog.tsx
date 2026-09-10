@@ -223,15 +223,14 @@ export function InviteGuestDialog({
 		sessionMode === "hybrid"
 			? " For hybrid, also choose whether they appear in person or on video."
 			: ""
-	const resolvedDescription =
-		description ?? (
-			<>
-				Invite a <span className="font-medium">Witness</span> or{" "}
-				<span className="font-medium">Principal</span> into this live session. Their role is saved
-				with the invite and prefilled when you add them as signers on the document.
-				{hybridHint}
-			</>
-		)
+	const resolvedDescription = description ?? (
+		<>
+			Invite a <span className="font-medium">Witness</span> or{" "}
+			<span className="font-medium">Principal</span> into this live session. Their role is saved
+			with the invite and prefilled when you add them as signers on the document.
+			{hybridHint}
+		</>
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>

@@ -29,7 +29,9 @@ export function AppointmentEnpCancelledPaymentNotice({
 		return (
 			<Alert className="border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/30">
 				<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-slate-600" />
-				<AlertTitle className="text-slate-900 dark:text-slate-100">Appointment cancelled</AlertTitle>
+				<AlertTitle className="text-slate-900 dark:text-slate-100">
+					Appointment cancelled
+				</AlertTitle>
 				<AlertDescription className="text-left">
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						This appointment was cancelled
@@ -39,7 +41,8 @@ export function AppointmentEnpCancelledPaymentNotice({
 								<span className="text-foreground/80">({appointment.declineReason})</span>
 							</>
 						) : null}
-						. A secretary may arrange a replacement ENP. No client payment action is required from you.
+						. A secretary may arrange a replacement ENP. No client payment action is required from
+						you.
 					</p>
 				</AlertDescription>
 			</Alert>

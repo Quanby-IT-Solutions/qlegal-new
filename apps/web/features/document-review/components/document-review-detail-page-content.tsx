@@ -8,8 +8,13 @@ import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { Appointment, DocumentReviewRequest, UserProfile } from "@repo/contracts"
-import { nonEnpSessionSignerSlots, sessionUsesVideoMeeting } from "@repo/contracts"
+import {
+	nonEnpSessionSignerSlots,
+	sessionUsesVideoMeeting,
+	type Appointment,
+	type DocumentReviewRequest,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -383,10 +388,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const showWaitingForEnp = Boolean(
 		approvedMeetingHref &&
-			approvedMeeting?.status === "confirmed" &&
-			!isAssignedEnp &&
-			!approvedMeetingStarted &&
-			!hasSplitRenChildren
+		approvedMeeting?.status === "confirmed" &&
+		!isAssignedEnp &&
+		!approvedMeetingStarted &&
+		!hasSplitRenChildren
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
@@ -403,8 +408,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.approvedPath === "quicksign" &&
 		Boolean(request.activeQuicksignProjectId)
 
-	const isApprovedMeeting =
-		request.status === "approved" && request.approvedPath === "meeting"
+	const isApprovedMeeting = request.status === "approved" && request.approvedPath === "meeting"
 	const signerSlots = resolveReviewSessionSignerSlots({
 		request,
 		appointment: approvedMeetingQ.data ?? null,
@@ -528,7 +532,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								void approvedMeetingQ.refetch()
 								void requestQ.refetch()
 							}}
-							/>
+						/>
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
@@ -686,7 +690,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 											{index < progressSteps.length - 1 ? (
 												<span
 													className={cn(
-															"bg-border absolute top-8 bottom-0 w-px",
+														"bg-border absolute top-8 bottom-0 w-px",
 														step.state === "complete" && "bg-primary/50"
 													)}
 													aria-hidden="true"

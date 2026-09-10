@@ -20,11 +20,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import {
-	Progress,
-	ProgressLabel,
-	ProgressValue,
-} from "@/core/components/ui/progress"
+import { Progress, ProgressLabel, ProgressValue } from "@/core/components/ui/progress"
 import {
 	Select,
 	SelectContent,
@@ -275,7 +271,7 @@ export function SecretaryConsoleContent() {
 								: `${appointments.length} ${appointments.length === 1 ? "appointment" : "appointments"} across assigned ENPs`}
 						</p>
 					</div>
-					<div className="flex items-center rounded-lg border bg-background p-1 shadow-xs">
+					<div className="bg-background flex items-center rounded-lg border p-1 shadow-xs">
 						<Button
 							type="button"
 							variant="ghost"

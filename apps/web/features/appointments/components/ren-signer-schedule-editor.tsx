@@ -83,9 +83,7 @@ export function RenSignerScheduleEditor({
 
 	const updateSharedSchedule = (scheduledAt: string) => {
 		setDraftSlots(
-			syncEnpScheduledAtFromNonEnpSigners(
-				displaySlots.map(slot => ({ ...slot, scheduledAt }))
-			)
+			syncEnpScheduledAtFromNonEnpSigners(displaySlots.map(slot => ({ ...slot, scheduledAt })))
 		)
 		setDirty(true)
 	}
@@ -123,10 +121,10 @@ export function RenSignerScheduleEditor({
 	if (!slots.length && !hasSplitChildren) {
 		return (
 			<div className="space-y-1 sm:col-span-2">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Schedule</p>
-				<p className="text-sm font-medium">
-					{formatSignerScheduleLabel(appointment.scheduledAt)}
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Schedule
 				</p>
+				<p className="text-sm font-medium">{formatSignerScheduleLabel(appointment.scheduledAt)}</p>
 			</div>
 		)
 	}
@@ -160,10 +158,10 @@ export function RenSignerScheduleEditor({
 		}
 		return (
 			<div className="space-y-1 sm:col-span-2">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Schedule</p>
-				<p className="text-sm font-medium">
-					{formatSignerScheduleLabel(appointment.scheduledAt)}
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Schedule
 				</p>
+				<p className="text-sm font-medium">{formatSignerScheduleLabel(appointment.scheduledAt)}</p>
 			</div>
 		)
 	}
@@ -206,7 +204,7 @@ export function RenSignerScheduleEditor({
 												index,
 												nextValue
 													? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
-													: slot?.scheduledAt ?? meeting.scheduledAt
+													: (slot?.scheduledAt ?? meeting.scheduledAt)
 											)
 										}}
 									/>
@@ -224,9 +222,7 @@ export function RenSignerScheduleEditor({
 						id="ren-shared-schedule"
 						type="datetime-local"
 						min={scheduleMin}
-						value={toDatetimeLocalValue(
-							displaySlots[0]?.scheduledAt ?? appointment.scheduledAt
-						)}
+						value={toDatetimeLocalValue(displaySlots[0]?.scheduledAt ?? appointment.scheduledAt)}
 						onChange={event => {
 							const nextValue = event.target.value
 							updateSharedSchedule(

@@ -1,11 +1,4 @@
-export type DmParticipantKind =
-	| "ena"
-	| "tech"
-	| "client"
-	| "enp"
-	| "secretary"
-	| "sales"
-	| "other"
+export type DmParticipantKind = "ena" | "tech" | "client" | "enp" | "secretary" | "sales" | "other"
 
 export const CLIENT_ENA_DM_FORBIDDEN_MESSAGE =
 	"Direct messaging between clients and Electronic Notary Administrators is not available."

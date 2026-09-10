@@ -1,7 +1,4 @@
-import {
-	normalizeSignerScheduleMinuteKey,
-	type Appointment,
-} from "@repo/contracts"
+import { normalizeSignerScheduleMinuteKey, type Appointment } from "@repo/contracts"
 
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 
@@ -112,7 +109,5 @@ export function appointmentsForSessionList(items: Appointment[]): Appointment[] 
 		}
 	}
 
-	return items
-		.filter(item => !hideIds.has(item.id))
-		.map(item => replacements.get(item.id) ?? item)
+	return items.filter(item => !hideIds.has(item.id)).map(item => replacements.get(item.id) ?? item)
 }

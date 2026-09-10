@@ -199,9 +199,7 @@ export function InternalPortalSidebarShell({
 					</SidebarFooter>
 					<SidebarRail />
 				</Sidebar>
-				<SidebarInset
-					className={cn(fullBleedContent && "h-svh max-h-dvh min-h-0 overflow-hidden")}
-				>
+				<SidebarInset className={cn(fullBleedContent && "h-svh max-h-dvh min-h-0 overflow-hidden")}>
 					<header
 						className={cn(
 							"bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden",

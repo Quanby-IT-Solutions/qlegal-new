@@ -20,7 +20,12 @@ import { HomeDemoMuxPlayer } from "@/features/home/components/home-demo-mux-play
 
 const HeroCardStack = dynamic(
 	() => import("@/features/home/components/hero-card-stack").then(mod => mod.HeroCardStack),
-	{ ssr: false, loading: () => <div className="bg-muted/40 size-full min-h-[320px] animate-pulse rounded-xl" aria-hidden /> }
+	{
+		ssr: false,
+		loading: () => (
+			<div className="bg-muted/40 size-full min-h-[320px] animate-pulse rounded-xl" aria-hidden />
+		),
+	}
 )
 
 const onboardingCards = [
@@ -198,10 +203,7 @@ function HeroMobileOnboardingCarousel() {
 
 function HeroDesktopOnboardingCards({ scale }: { scale: number }) {
 	return (
-		<div
-			className="relative w-full max-w-full"
-			style={{ height: DESKTOP_ARTBOARD_HEIGHT * scale }}
-		>
+		<div className="relative w-full max-w-full" style={{ height: DESKTOP_ARTBOARD_HEIGHT * scale }}>
 			{/*
 			 * No overflow clip / video-style frame here — the stack needs to breathe.
 			 * Scale from top-left so the artboard still fits the column width.
@@ -215,10 +217,7 @@ function HeroDesktopOnboardingCards({ scale }: { scale: number }) {
 					transformOrigin: "top left",
 				}}
 			>
-				<div
-					className="flex w-full justify-center"
-					style={{ paddingTop: DESKTOP_STACK_TOP_PAD }}
-				>
+				<div className="flex w-full justify-center" style={{ paddingTop: DESKTOP_STACK_TOP_PAD }}>
 					<HeroCardStack />
 				</div>
 			</div>

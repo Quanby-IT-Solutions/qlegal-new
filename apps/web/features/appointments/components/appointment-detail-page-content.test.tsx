@@ -105,11 +105,7 @@ vi.mock("./booking-quote-review-dialog", () => ({
 }))
 
 vi.mock("@/features/document-review/components/split-ren-child-meeting-actions", () => ({
-	SplitRenChildMeetingActions: ({
-		childAppointmentIds,
-	}: {
-		childAppointmentIds: string[]
-	}) => (
+	SplitRenChildMeetingActions: ({ childAppointmentIds }: { childAppointmentIds: string[] }) => (
 		<div data-testid="split-ren-actions">
 			{childAppointmentIds.map((id, index) => (
 				<a key={id} href={`/appointments/${id}/lobby`}>
@@ -127,15 +123,15 @@ vi.mock("./appointment-guest-invite-actions", () => ({
 		childAppointmentIds?: string[]
 	}) => (
 		<div data-testid="guest-invite-actions">
-			{childAppointmentIds.length > 0
-				? childAppointmentIds.map(id => (
-						<button key={id} type="button">
-							Invite for {id}
-						</button>
-					))
-				: (
-						<button type="button">Invite Witness / Principal</button>
-					)}
+			{childAppointmentIds.length > 0 ? (
+				childAppointmentIds.map(id => (
+					<button key={id} type="button">
+						Invite for {id}
+					</button>
+				))
+			) : (
+				<button type="button">Invite Witness / Principal</button>
+			)}
 		</div>
 	),
 }))

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { getOAuthErrorUrl, safeOAuthReturnPath } from "./oauth-urls"
+
 vi.mock("@/core/lib/utils", () => ({
 	getAppUrl: () => "https://stg-qlegal.quanbyit.com",
 }))
-
-import { getOAuthErrorUrl, safeOAuthReturnPath } from "./oauth-urls"
 
 describe("safeOAuthReturnPath", () => {
 	it("accepts same-origin relative paths", () => {
@@ -20,9 +20,7 @@ describe("safeOAuthReturnPath", () => {
 
 describe("getOAuthErrorUrl", () => {
 	it("embeds portal return paths for Better Auth error redirects", () => {
-		expect(
-			getOAuthErrorUrl({ returnTo: "/accounting/signin", next: "/accounting" })
-		).toBe(
+		expect(getOAuthErrorUrl({ returnTo: "/accounting/signin", next: "/accounting" })).toBe(
 			"https://stg-qlegal.quanbyit.com/oauth/error?returnTo=%2Faccounting%2Fsignin&next=%2Faccounting"
 		)
 	})

@@ -37,12 +37,12 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
 	isSignerScheduleWindowOpen,
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
+import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
 	hasCapturedInPersonPresence,
 	hasFreshEnpPresenceAnchor,

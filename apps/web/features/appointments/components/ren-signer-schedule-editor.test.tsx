@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
-import { toDatetimeLocalValue } from "./session-signer-roles-field"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
+import { toDatetimeLocalValue } from "./session-signer-roles-field"
 
 const mutateAsync = vi.fn()
 
