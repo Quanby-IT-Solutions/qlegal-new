@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 export interface GoogleCalendarEvent {
 	summary: string
 	description: string
@@ -23,10 +25,9 @@ export interface GoogleCalendarEventInput {
 	enpEmail?: string | null
 }
 
-/** Google event IDs are restricted to lower-case alpha-numeric characters and hyphens. */
+/** Google event IDs use the lower-case base32hex alphabet (a-v and 0-9). */
 export function googleCalendarEventId(appointmentId: string): string {
-	const normalized = appointmentId.toLowerCase().replace(/[^a-z0-9-]+/g, "-")
-	return `qlegal-${normalized}`.slice(0, 1024)
+	return createHash("sha256").update(appointmentId).digest("hex").slice(0, 32)
 }
 
 export function buildGoogleCalendarEvent(input: GoogleCalendarEventInput): GoogleCalendarEvent {

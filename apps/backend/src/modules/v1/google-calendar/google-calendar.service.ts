@@ -2,16 +2,18 @@ import { Injectable, Logger } from "@nestjs/common"
 import { Cron } from "@nestjs/schedule"
 import { createHash, randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { google, type calendar_v3 } from "googleapis"
 
 import type { GoogleCalendarAvailabilityInput } from "@repo/contracts"
 import {
 	appointments,
+	enpProfiles,
 	googleCalendarConnections,
 	googleCalendarEventLinks,
 	googleCalendarJobs,
 	googleCalendarOAuthStates,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -22,6 +24,7 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 import { buildGoogleCalendarEvent, googleCalendarEventId } from "./google-calendar-event"
+import { isIndependentEnpCalendarSyncCandidate } from "./google-calendar-queue"
 import { classifyGoogleCalendarError, retryDelayMs } from "./google-calendar-retry"
 
 const CALENDAR_SCOPES = [
@@ -33,7 +36,9 @@ const CALENDAR_SCOPES = [
 ] as const
 const OAUTH_STATE_TTL_MS = 10 * 60_000
 const MAX_JOB_ATTEMPTS = 6
+const MAX_JOBS_PER_TICK = 20
 const CALLBACK_PATH = "/api/v1/integrations/google-calendar/callback"
+const PRIMARY_CALENDAR_ID = "primary"
 
 type CalendarConnection = typeof googleCalendarConnections.$inferSelect
 type SyncJob = typeof googleCalendarJobs.$inferSelect
@@ -70,8 +75,8 @@ function connectionResponse(connection: CalendarConnection | null) {
 	return {
 		status: connection.status,
 		googleEmail: connection.googleEmail,
-		selectedCalendarId: connection.selectedCalendarId,
-		selectedCalendarName: connection.selectedCalendarName,
+		selectedCalendarId: PRIMARY_CALENDAR_ID,
+		selectedCalendarName: "Primary calendar",
 		selectedCalendarTimeZone: connection.selectedCalendarTimeZone,
 		lastValidatedAt: connection.lastValidatedAt?.toISOString() ?? null,
 		lastError: connection.lastError,
@@ -181,6 +186,8 @@ export class GoogleCalendarService {
 						env.DATA_ENCRYPTION_KEY
 					),
 					scopes: tokens.scope?.split(" ").filter(Boolean) ?? [...CALENDAR_SCOPES],
+					selectedCalendarId: PRIMARY_CALENDAR_ID,
+					selectedCalendarName: "Primary calendar",
 					status: "connected",
 					lastValidatedAt: now,
 					lastError: null,
@@ -196,6 +203,8 @@ export class GoogleCalendarService {
 							env.DATA_ENCRYPTION_KEY
 						),
 						scopes: tokens.scope?.split(" ").filter(Boolean) ?? [...CALENDAR_SCOPES],
+						selectedCalendarId: PRIMARY_CALENDAR_ID,
+						selectedCalendarName: "Primary calendar",
 						status: "connected",
 						lastValidatedAt: now,
 						lastError: null,
@@ -213,41 +222,26 @@ export class GoogleCalendarService {
 		const connection = await this.connectionForUser(userId)
 		if (!connection)
 			throw new ORPCError("PRECONDITION_FAILED", { message: "Connect Google Calendar first" })
-		try {
-			const { calendar } = this.calendarClient(connection)
-			const response = await calendar.calendarList.list({
-				minAccessRole: "writer",
-				showDeleted: false,
-			})
-			return (response.data.items ?? [])
-				.map(item => ({
-					id: item.id ?? "",
-					name: item.summaryOverride || item.summary || item.id || "Calendar",
-					description: item.description ?? null,
-					timeZone: item.timeZone ?? null,
-					primary: item.primary === true,
-				}))
-				.filter(item => item.id)
-		} catch (error) {
-			await this.recordConnectionError(connection.id, error)
-			throw new ORPCError("BAD_REQUEST", { message: "Unable to read Google Calendars" })
-		}
+		return [
+			{
+				id: PRIMARY_CALENDAR_ID,
+				name: "Primary calendar",
+				description: null,
+				timeZone: connection.selectedCalendarTimeZone ?? null,
+				primary: true,
+			},
+		]
 	}
 
-	async selectCalendar(userId: string, calendarId: string) {
+	async selectCalendar(userId: string, _calendarId: string) {
 		const connection = await this.connectionForUser(userId)
 		if (!connection)
 			throw new ORPCError("PRECONDITION_FAILED", { message: "Connect Google Calendar first" })
-		const calendars = await this.listCalendars(userId)
-		const selected = calendars.find(calendar => calendar.id === calendarId)
-		if (!selected)
-			throw new ORPCError("NOT_FOUND", { message: "Calendar not found or not writable" })
 		const [updated] = await db
 			.update(googleCalendarConnections)
 			.set({
-				selectedCalendarId: selected.id,
-				selectedCalendarName: selected.name,
-				selectedCalendarTimeZone: selected.timeZone,
+				selectedCalendarId: PRIMARY_CALENDAR_ID,
+				selectedCalendarName: "Primary calendar",
 				status: "connected",
 				lastValidatedAt: new Date(),
 				lastError: null,
@@ -271,10 +265,10 @@ export class GoogleCalendarService {
 	async availability(ctx: QlegalSessionContext, input: GoogleCalendarAvailabilityInput) {
 		const targetUserId = await this.targetUserId(ctx, input.targetUserId)
 		const connection = await this.connectionForUser(targetUserId)
-		if (!connection?.selectedCalendarId) {
-			throw new ORPCError("PRECONDITION_FAILED", { message: "Select a Google Calendar first" })
+		if (!connection) {
+			throw new ORPCError("PRECONDITION_FAILED", { message: "Connect Google Calendar first" })
 		}
-		const calendarId = input.calendarId || connection.selectedCalendarId
+		const calendarId = PRIMARY_CALENDAR_ID
 		try {
 			const { calendar } = this.calendarClient(connection)
 			const response = await calendar.freebusy.query({
@@ -301,6 +295,61 @@ export class GoogleCalendarService {
 		}
 	}
 
+	/**
+	 * Validate ENP-proposed appointment slots against the connected account's primary calendar.
+	 * Calendar sync is optional, so unconnected or reauthorization-required accounts
+	 * do not block the QLegal scheduling flow.
+	 */
+	async assertSlotsAvailable(
+		userId: string,
+		slots: string[],
+		durationMinutes: number
+	): Promise<void> {
+		if (slots.length === 0) return
+
+		const connection = await this.connectionForUser(userId)
+		if (!connection || connection.status !== "connected") return
+		const calendarId = PRIMARY_CALENDAR_ID
+
+		const starts = slots.map(slot => new Date(slot))
+		if (starts.some(start => Number.isNaN(start.getTime()))) return
+
+		const durationMs = Math.max(1, durationMinutes) * 60_000
+		const timeMin = new Date(Math.min(...starts.map(start => start.getTime())))
+		const timeMax = new Date(Math.max(...starts.map(start => start.getTime())) + durationMs)
+
+		try {
+			const { calendar } = this.calendarClient(connection)
+			const response = await calendar.freebusy.query({
+				requestBody: {
+					timeMin: timeMin.toISOString(),
+					timeMax: timeMax.toISOString(),
+					items: [{ id: calendarId }],
+				},
+			})
+			const busy = response.data.calendars?.[calendarId]?.busy ?? []
+			const conflict = starts.some(start => {
+				const end = new Date(start.getTime() + durationMs)
+				return busy.some(period => {
+					if (!period.start || !period.end) return false
+					return start < new Date(period.end) && end > new Date(period.start)
+				})
+			})
+
+			if (conflict) {
+				throw new ORPCError("CONFLICT", {
+					message: "One or more offered times conflict with the ENP's Google Calendar",
+				})
+			}
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			await this.recordConnectionError(connection.id, error)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Unable to verify Google Calendar availability",
+			})
+		}
+	}
+
 	async enqueueAppointmentSync(appointmentId: string, operation: "upsert" | "delete") {
 		const [appointment] = await db
 			.select({ id: appointments.id, updatedAt: appointments.updatedAt })
@@ -318,6 +367,22 @@ export class GoogleCalendarService {
 			.onConflictDoNothing({ target: googleCalendarJobs.idempotencyKey })
 	}
 
+	/** Queue only appointments owned by an independent ENP (personal workspace). */
+	async enqueueIndependentEnpAppointmentSync(
+		appointmentId: string,
+		operation: "upsert" | "delete" = "upsert"
+	): Promise<void> {
+		const [appointment] = await db
+			.select({ id: appointments.id, subOrgKind: subOrgs.kind })
+			.from(appointments)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!appointment || appointment.subOrgKind !== "personal") return
+		await this.enqueueAppointmentSync(appointmentId, operation)
+	}
+
 	/** Reconciles appointment changes even when a lifecycle path is added elsewhere later. */
 	@Cron("*/30 * * * * *")
 	async reconcileAppointments(): Promise<void> {
@@ -327,8 +392,16 @@ export class GoogleCalendarService {
 				status: appointments.status,
 				updatedAt: appointments.updatedAt,
 				lastSyncedAt: googleCalendarEventLinks.lastSyncedAt,
+				subOrgKind: subOrgs.kind,
+				connectionStatus: googleCalendarConnections.status,
 			})
 			.from(appointments)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(
+				googleCalendarConnections,
+				eq(googleCalendarConnections.userId, appointments.enpUserId)
+			)
 			.leftJoin(
 				googleCalendarEventLinks,
 				eq(googleCalendarEventLinks.appointmentId, appointments.id)
@@ -336,20 +409,35 @@ export class GoogleCalendarService {
 			.where(inArray(appointments.status, ["confirmed", "in_session", "cancelled"]))
 			.limit(500)
 		for (const row of rows) {
+			if (
+				!isIndependentEnpCalendarSyncCandidate({
+					subOrgKind: row.subOrgKind,
+					connectionStatus: row.connectionStatus,
+				})
+			) {
+				continue
+			}
 			if (!row.lastSyncedAt || asDate(row.lastSyncedAt) < asDate(row.updatedAt)) {
 				await this.enqueueAppointmentSync(row.id, row.status === "cancelled" ? "delete" : "upsert")
 			}
 		}
-		await this.processNextJob()
+		await this.processNextJobs()
 	}
 
 	private async claimNextJob(): Promise<SyncJob | null> {
 		const result = await db.execute(sql`
 			WITH candidate AS (
-				SELECT id FROM google_calendar_jobs
-				WHERE ((status IN ('queued', 'retry') AND available_at <= NOW())
-					OR (status = 'processing' AND locked_at < NOW() - INTERVAL '15 minutes'))
-				ORDER BY available_at ASC, id ASC
+				SELECT job.id FROM google_calendar_jobs AS job
+				INNER JOIN appointments AS appointment ON appointment.id = job.appointment_id
+				INNER JOIN enp_profiles AS enp ON enp.user_id = appointment.enp_user_id
+				INNER JOIN sub_orgs AS workspace ON workspace.id = enp.sub_org_id
+				INNER JOIN google_calendar_connections AS connection
+					ON connection.user_id = appointment.enp_user_id
+				WHERE workspace.kind = 'personal'
+					AND connection.status = 'connected'
+					AND ((job.status IN ('queued', 'retry') AND job.available_at <= NOW())
+						OR (job.status = 'processing' AND job.locked_at < NOW() - INTERVAL '15 minutes'))
+				ORDER BY job.available_at ASC, job.id ASC
 				FOR UPDATE SKIP LOCKED LIMIT 1
 			)
 			UPDATE google_calendar_jobs AS job
@@ -360,44 +448,46 @@ export class GoogleCalendarService {
 		return (result as unknown as { rows: SyncJob[] }).rows[0] ?? null
 	}
 
-	private async processNextJob(): Promise<void> {
-		const job = await this.claimNextJob()
-		if (!job) return
-		try {
-			await this.processJob(job)
-			await db
-				.update(googleCalendarJobs)
-				.set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
-				.where(eq(googleCalendarJobs.id, job.id))
-		} catch (error) {
-			const classification = classifyGoogleCalendarError(error)
-			const message = errorMessage(error)
-			if (classification === "reauthorize") {
-				const [appointment] = await db
-					.select({ enpUserId: appointments.enpUserId })
-					.from(appointments)
-					.where(eq(appointments.id, job.appointmentId))
-					.limit(1)
-				if (appointment) {
-					await db
-						.update(googleCalendarConnections)
-						.set({ status: "reauthorize_required", lastError: message, updatedAt: new Date() })
-						.where(eq(googleCalendarConnections.userId, appointment.enpUserId))
+	private async processNextJobs(): Promise<void> {
+		for (let index = 0; index < MAX_JOBS_PER_TICK; index += 1) {
+			const job = await this.claimNextJob()
+			if (!job) return
+			try {
+				await this.processJob(job)
+				await db
+					.update(googleCalendarJobs)
+					.set({ status: "complete", completedAt: new Date(), updatedAt: new Date() })
+					.where(eq(googleCalendarJobs.id, job.id))
+			} catch (error) {
+				const classification = classifyGoogleCalendarError(error)
+				const message = errorMessage(error)
+				if (classification === "reauthorize") {
+					const [appointment] = await db
+						.select({ enpUserId: appointments.enpUserId })
+						.from(appointments)
+						.where(eq(appointments.id, job.appointmentId))
+						.limit(1)
+					if (appointment) {
+						await db
+							.update(googleCalendarConnections)
+							.set({ status: "reauthorize_required", lastError: message, updatedAt: new Date() })
+							.where(eq(googleCalendarConnections.userId, appointment.enpUserId))
+					}
 				}
+				const retry = classification === "retry" && job.attempts < MAX_JOB_ATTEMPTS
+				await db
+					.update(googleCalendarJobs)
+					.set({
+						status: retry ? "retry" : "failed",
+						availableAt: new Date(Date.now() + retryDelayMs(job.attempts)),
+						lastError: message,
+						updatedAt: new Date(),
+					})
+					.where(eq(googleCalendarJobs.id, job.id))
+				this.logger.warn(
+					`Google Calendar job ${job.id} ${retry ? "will retry" : "failed"}: ${message}`
+				)
 			}
-			const retry = classification === "retry" && job.attempts < MAX_JOB_ATTEMPTS
-			await db
-				.update(googleCalendarJobs)
-				.set({
-					status: retry ? "retry" : "failed",
-					availableAt: new Date(Date.now() + retryDelayMs(job.attempts)),
-					lastError: message,
-					updatedAt: new Date(),
-				})
-				.where(eq(googleCalendarJobs.id, job.id))
-			this.logger.warn(
-				`Google Calendar job ${job.id} ${retry ? "will retry" : "failed"}: ${message}`
-			)
 		}
 	}
 
@@ -454,7 +544,8 @@ export class GoogleCalendarService {
 		}
 
 		const connection = await this.connectionForUser(appointment.enpUserId)
-		if (!connection?.selectedCalendarId || connection.status !== "connected") return
+		if (!connection || connection.status !== "connected") return
+		const calendarId = PRIMARY_CALENDAR_ID
 		const event = buildGoogleCalendarEvent({
 			appointmentId: appointment.id,
 			title: appointment.title,
@@ -468,10 +559,7 @@ export class GoogleCalendarService {
 		})
 		const eventId = googleCalendarEventId(appointment.id)
 		const api = this.calendarClient(connection).calendar
-		if (
-			link &&
-			(link.connectionId !== connection.id || link.calendarId !== connection.selectedCalendarId)
-		) {
+		if (link && (link.connectionId !== connection.id || link.calendarId !== calendarId)) {
 			const oldConnection = await this.connectionForId(link.connectionId)
 			if (oldConnection) {
 				try {
@@ -488,7 +576,7 @@ export class GoogleCalendarService {
 		let saved: calendar_v3.Schema$Event
 		try {
 			const response = await api.events.update({
-				calendarId: connection.selectedCalendarId,
+				calendarId,
 				eventId,
 				sendUpdates: "all",
 				requestBody: event,
@@ -497,7 +585,7 @@ export class GoogleCalendarService {
 		} catch (error) {
 			if (this.statusCode(error) !== 404) throw error
 			const response = await api.events.insert({
-				calendarId: connection.selectedCalendarId,
+				calendarId,
 				sendUpdates: "all",
 				requestBody: { ...event, id: eventId },
 			})
@@ -508,7 +596,7 @@ export class GoogleCalendarService {
 			.values({
 				appointmentId: appointment.id,
 				connectionId: connection.id,
-				calendarId: connection.selectedCalendarId,
+				calendarId,
 				eventId: saved.id ?? eventId,
 				eventEtag: saved.etag ?? null,
 				status: "active",
@@ -519,7 +607,7 @@ export class GoogleCalendarService {
 				target: googleCalendarEventLinks.appointmentId,
 				set: {
 					connectionId: connection.id,
-					calendarId: connection.selectedCalendarId,
+					calendarId,
 					eventId: saved.id ?? eventId,
 					eventEtag: saved.etag ?? null,
 					status: "active",

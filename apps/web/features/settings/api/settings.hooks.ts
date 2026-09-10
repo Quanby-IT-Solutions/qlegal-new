@@ -27,14 +27,6 @@ interface GoogleCalendarStatus {
 	lastError: string | null
 }
 
-interface GoogleCalendarItem {
-	id: string
-	name: string
-	description: string | null
-	timeZone: string | null
-	primary: boolean
-}
-
 async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(`${getAuthUrl()}${path}`, {
 		credentials: "include",
@@ -107,34 +99,12 @@ export function useGoogleCalendarStatusQuery() {
 	})
 }
 
-export function useGoogleCalendarCalendarsQuery(enabled: boolean) {
-	return useQuery<GoogleCalendarItem[]>({
-		...api.googleCalendar.calendars.queryOptions(),
-		enabled,
-		staleTime: 60_000,
-	})
-}
-
-export function useSelectGoogleCalendarMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: { calendarId: string }) =>
-			(orpcClient as any).googleCalendar.selectCalendar(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.googleCalendar.status.key() })
-		},
-	})
-}
-
 export function useDisconnectGoogleCalendarMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async () => (orpcClient as any).googleCalendar.disconnect(),
 		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: api.googleCalendar.status.key() }),
-				queryClient.invalidateQueries({ queryKey: api.googleCalendar.calendars.key() }),
-			])
+			await queryClient.invalidateQueries({ queryKey: api.googleCalendar.status.key() })
 		},
 	})
 }
