@@ -47,7 +47,7 @@ degradation.
 
 ## 4. Operationally required, schema-optional
 
-Not enforced by zod (so the app *boots* without them), but production has no viable fallback —
+Not enforced by zod (so the app _boots_ without them), but production has no viable fallback —
 without these, storage silently degrades to a local disk path inside an ephemeral container.
 
 - `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`,
@@ -58,6 +58,8 @@ without these, storage silently degrades to a local disk path inside an ephemera
 ## 5. Feature-flag / integration secrets (pass through only if the feature is live)
 
 Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_ID`/`SECRET`,
+`GOOGLE_CALENDAR_REDIRECT_URI` (optional; defaults to `PUBLIC_APP_URL` plus
+`/api/v1/integrations/google-calendar/callback`),
 `GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `PROXYCHECK_API_KEY`, `DOCONCHAIN_*`,
 `TLPE_*`, `HYPERVERGE_*`, `METRICS_SCRAPE_TOKEN` (EDG-2), `REDIS_URL`, `LMS_INTEGRATION_*`, etc. —
 is optional at the schema level. Leave unset (or `:-` defaulted) to disable that integration; the
