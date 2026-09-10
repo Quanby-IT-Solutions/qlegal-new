@@ -79,8 +79,6 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "This session has ended."
 		case "identity_required":
 			return "detail" in result ? result.detail : "Complete identity verification before joining."
-		case "guest_requires_google":
-			return "Sign in with Google (or create an account using Google) to join as a guest."
 		case "guest_invite_invalid":
 			return "This invite link is invalid. Ask the notary for a new link."
 		case "guest_invite_expired":
