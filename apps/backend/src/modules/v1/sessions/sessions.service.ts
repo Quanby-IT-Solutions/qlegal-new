@@ -17,7 +17,6 @@ import {
 	type SignerAppearanceMode,
 } from "@repo/contracts"
 import {
-	accounts,
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
@@ -308,9 +307,6 @@ export class SessionsService {
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
 
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
-			const google = await this.hasGoogleAccount(ctx.userId)
-			if (!google) return { kind: "guest_requires_google" }
-
 			const hv = await this.hasSuccessfulHyperverge(ctx.userId)
 			if (!hv) {
 				return {
@@ -1445,15 +1441,6 @@ export class SessionsService {
 		const b = Buffer.from(hash, "hex")
 		if (a.length !== b.length || !timingSafeEqual(a, b)) return "invalid"
 		return "ok"
-	}
-
-	private async hasGoogleAccount(userId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: accounts.userId })
-			.from(accounts)
-			.where(and(eq(accounts.userId, userId), eq(accounts.providerId, "google")))
-			.limit(1)
-		return !!row
 	}
 
 	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {
