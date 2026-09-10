@@ -180,11 +180,7 @@ function SignerScheduleField({
 					onChange
 						? event => {
 								const nextValue = event.target.value
-								onChange(
-									nextValue
-										? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
-										: ""
-								)
+								onChange(nextValue ? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)) : "")
 							}
 						: undefined
 				}
@@ -422,9 +418,7 @@ export function IenQuoteSignerFields({
 				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
 				signed={scheduleSignedAt(indexes.enp[0])}
 				onScheduleChange={
-					indexes.enp[0] != null
-						? next => updateSlotSchedule(indexes.enp[0]!, next)
-						: undefined
+					indexes.enp[0] != null ? next => updateSlotSchedule(indexes.enp[0]!, next) : undefined
 				}
 			/>
 			{slots.principalCount > 0 ? (

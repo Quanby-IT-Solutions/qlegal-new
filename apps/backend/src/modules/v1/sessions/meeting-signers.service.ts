@@ -563,8 +563,7 @@ export class MeetingSignersService {
 				signingOrder: order,
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
-				scheduledAt:
-					scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
+				scheduledAt: scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -3128,9 +3127,7 @@ export class MeetingSignersService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		const fallbackSchedule =
-			aptRow?.kind === "quicksign" && aptRow.sessionMode === "in_person"
-				? aptRow.scheduledAt
-				: null
+			aptRow?.kind === "quicksign" && aptRow.sessionMode === "in_person" ? aptRow.scheduledAt : null
 		const scheduleForRole = (role: "principal" | "notary") => {
 			const fromSlot = findSignerSlotScheduledAt({
 				slots: aptRow?.sessionSignerSlots,

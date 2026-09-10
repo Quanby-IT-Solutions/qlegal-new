@@ -5,6 +5,8 @@ import {
 	QUANBY_TECH_SUPPORT_TAG,
 	resolveSupportPeerDisplayName,
 	resolveSupportPeerTag,
+	SALES_SUPPORT_DISPLAY_NAME,
+	SALES_SUPPORT_TAG,
 } from "./support-peer-display"
 
 describe("supportPeerDisplay", () => {
@@ -18,6 +20,11 @@ describe("supportPeerDisplay", () => {
 			QUANBY_TECH_SUPPORT_DISPLAY_NAME
 		)
 		expect(resolveSupportPeerTag("super_admin")).toBe(QUANBY_TECH_SUPPORT_TAG)
+	})
+
+	it("maps sales to QLegal Sales", () => {
+		expect(resolveSupportPeerDisplayName("sales", "sales")).toBe(SALES_SUPPORT_DISPLAY_NAME)
+		expect(resolveSupportPeerTag("sales")).toBe(SALES_SUPPORT_TAG)
 	})
 
 	it("leaves other roles unchanged", () => {

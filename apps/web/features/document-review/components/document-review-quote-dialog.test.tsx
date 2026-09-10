@@ -58,9 +58,7 @@ describe("DocumentReviewQuoteDialog", () => {
 	})
 
 	it("keeps Pay now visible when the quote includes tall eDST content", () => {
-		render(
-			<DocumentReviewQuoteDialog request={requestFixture} open onOpenChange={vi.fn()} />
-		)
+		render(<DocumentReviewQuoteDialog request={requestFixture} open onOpenChange={vi.fn()} />)
 
 		expect(screen.getByRole("heading", { name: "Review notary quote" })).toBeVisible()
 		expect(screen.getByText("Total: ₱300")).toBeVisible()

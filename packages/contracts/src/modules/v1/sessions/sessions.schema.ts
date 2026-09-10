@@ -47,7 +47,6 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("wrong_status"), status: z.string() }),
 	z.object({ kind: z.literal("session_ended") }),
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
-	z.object({ kind: z.literal("guest_requires_google") }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
 	z.object({

@@ -88,9 +88,7 @@ async function assertPresenceAccess(
 
 	if (isSequentialIenQuicksign(apt)) {
 		if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
-		if (
-			await isIenQuicksignWitnessOnAppointment({ id: appointmentId, ...apt }, userId)
-		) {
+		if (await isIenQuicksignWitnessOnAppointment({ id: appointmentId, ...apt }, userId)) {
 			return
 		}
 	}

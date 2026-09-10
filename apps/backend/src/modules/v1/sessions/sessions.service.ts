@@ -17,7 +17,6 @@ import {
 	type SignerAppearanceMode,
 } from "@repo/contracts"
 import {
-	accounts,
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
@@ -38,9 +37,9 @@ import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
-import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -308,9 +307,6 @@ export class SessionsService {
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
 
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
-			const google = await this.hasGoogleAccount(ctx.userId)
-			if (!google) return { kind: "guest_requires_google" }
-
 			const hv = await this.hasSuccessfulHyperverge(ctx.userId)
 			if (!hv) {
 				return {
@@ -1445,15 +1441,6 @@ export class SessionsService {
 		const b = Buffer.from(hash, "hex")
 		if (a.length !== b.length || !timingSafeEqual(a, b)) return "invalid"
 		return "ok"
-	}
-
-	private async hasGoogleAccount(userId: string): Promise<boolean> {
-		const [row] = await db
-			.select({ id: accounts.userId })
-			.from(accounts)
-			.where(and(eq(accounts.userId, userId), eq(accounts.providerId, "google")))
-			.limit(1)
-		return !!row
 	}
 
 	private async hasSuccessfulHyperverge(userId: string): Promise<boolean> {

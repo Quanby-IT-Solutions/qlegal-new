@@ -41,7 +41,7 @@ export function buildSessionGuestInviteEmail(args: {
 
 	const footerText = inPersonHybrid
 		? "Go to the notary's office. Sign in or create an account if prompted, then check in so the notary can include you in the session."
-		: "Sign in with Google or create an account if prompted. If the meeting has not started yet, wait for the notary — then open this link again to join."
+		: "Sign in or create an account if prompted. If the meeting has not started yet, wait for the notary — then open this link again to join."
 
 	const linkPrompt = inPersonHybrid
 		? "Check in for the in-person session (sign in or create an account if prompted):"

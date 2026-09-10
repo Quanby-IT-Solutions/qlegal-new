@@ -42,7 +42,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
-import { RenRecordingPreferenceCheckbox, shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import {
+	RenRecordingPreferenceCheckbox,
+	shouldNudgeRenRecordingPreference,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"

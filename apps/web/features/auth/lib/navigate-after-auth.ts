@@ -17,6 +17,48 @@ interface NavigateAfterAuthOptions {
 	documentReload?: boolean
 }
 
+/** Query flag when Google/password SSO lands on an operator portal without that role. */
+export const OPERATOR_ACCESS_DENIED_ERROR = "operator_access_denied"
+
+type OperatorPortalGate = {
+	home: string
+	signIn: string
+	allowed: (role: string | null | undefined) => boolean
+}
+
+const OPERATOR_PORTAL_GATES: OperatorPortalGate[] = [
+	{
+		home: "/accounting",
+		signIn: "/accounting/signin",
+		allowed: role => role === "accounting",
+	},
+	{
+		home: "/sales",
+		signIn: "/sales/signin",
+		allowed: role => role === "sales",
+	},
+	{
+		home: "/warehouse",
+		signIn: "/warehouse/signin",
+		allowed: role => role === "warehouse",
+	},
+	{
+		home: "/admin",
+		signIn: "/admin/signin",
+		allowed: role => isAdminRole(role),
+	},
+]
+
+/** Pure helper — which operator portal a post-login path targets, if any. */
+export function matchOperatorPortalGate(path: string): OperatorPortalGate | null {
+	const normalized = path.split("?")[0]?.split("#")[0] ?? path
+	return (
+		OPERATOR_PORTAL_GATES.find(
+			gate => normalized === gate.home || normalized.startsWith(`${gate.home}/`)
+		) ?? null
+	)
+}
+
 function replaceRoute(
 	router: AppRouterInstance,
 	path: string,
@@ -90,6 +132,10 @@ export async function ensureGuestAuthOrNavigate(
  * After OAuth or successful MFA, resolve the next route. Calling `authProfile.me()`
  * ensures a client profile exists and triggers DocOnChain organization auto-join
  * when configured.
+ *
+ * Operator portals (`/accounting`, `/sales`, …) require a matching platform role.
+ * Google SSO alone does not grant that role — wrong accounts are signed out and
+ * sent back to the portal sign-in page instead of the client dashboard/terms gate.
  */
 export async function navigateAfterAuth(
 	router: AppRouterInstance,
@@ -108,6 +154,20 @@ export async function navigateAfterAuth(
 	}
 
 	if (storedRedirect) {
+		const gate = matchOperatorPortalGate(storedRedirect)
+		if (gate && !gate.allowed(me?.role)) {
+			try {
+				await authClient.signOut()
+			} catch {
+				/* still bounce to the portal sign-in */
+			}
+			replaceRoute(
+				router,
+				`${gate.signIn}?error=${OPERATOR_ACCESS_DENIED_ERROR}`,
+				options
+			)
+			return
+		}
 		replaceRoute(router, storedRedirect, options)
 		return
 	}

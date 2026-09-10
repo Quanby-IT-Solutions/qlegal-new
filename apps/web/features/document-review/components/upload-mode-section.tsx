@@ -5,8 +5,8 @@ import { Building02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
-import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	APPOINTMENT_PURPOSE_OPTIONS,

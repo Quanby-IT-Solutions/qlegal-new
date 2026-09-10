@@ -759,9 +759,11 @@ export class MessagesService {
 
 	async listSupportPeers(viewerUserId: string) {
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
-		// Clients: tech support only. ENPs (and operators): tech + ENA/admin.
+		// Clients: tech + sales. ENPs/operators: tech + ENA/admin + sales.
 		const allowedRoles =
-			viewerKind === "client" ? (["super_admin"] as const) : (["admin", "super_admin"] as const)
+			viewerKind === "client"
+				? (["super_admin", "sales"] as const)
+				: (["admin", "super_admin", "sales"] as const)
 
 		const peers = await db
 			.select({
@@ -788,9 +790,10 @@ export class MessagesService {
 
 		if (peers.length === 0) return []
 
-		// Tech support first, then legal/ENA.
+		// Tech support first, then legal/ENA, then sales.
 		const ordered = peers.toSorted((a, b) => {
-			const rank = (role: string | null) => (role === "super_admin" ? 0 : role === "admin" ? 1 : 2)
+			const rank = (role: string | null) =>
+				role === "super_admin" ? 0 : role === "admin" ? 1 : role === "sales" ? 2 : 3
 			return rank(a.platformRole) - rank(b.platformRole) || a.name.localeCompare(b.name)
 		})
 
@@ -851,19 +854,23 @@ export class MessagesService {
 			return null
 		}
 
-		const role: "ENP" | "Client" | "Admin" | "User" =
+		const role: "ENP" | "Client" | "Admin" | "Sales" | "User" =
 			peer.platformRole === "admin" ||
 			peer.platformRole === "super_admin" ||
 			peer.platformRole === "sub_org_admin"
 				? "Admin"
-				: peer.hasEnpProfile
-					? "ENP"
-					: peer.hasClientProfile
-						? "Client"
-						: "User"
+				: peer.platformRole === "sales"
+					? "Sales"
+					: peer.hasEnpProfile
+						? "ENP"
+						: peer.hasClientProfile
+							? "Client"
+							: "User"
 
 		const supportPresentation =
-			peer.platformRole === "admin" || peer.platformRole === "super_admin"
+			peer.platformRole === "admin" ||
+			peer.platformRole === "super_admin" ||
+			peer.platformRole === "sales"
 				? {
 						name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
 						supportTag: resolveSupportPeerTag(peer.platformRole),
@@ -885,7 +892,9 @@ export class MessagesService {
 					? "Chat here for platform and technical issues (login, bugs, app access)."
 					: peer.platformRole === "admin"
 						? "Chat here for notarial and legal matters with the Electronic Notarial Admin."
-						: null,
+						: peer.platformRole === "sales"
+							? "Chat here for enterprise plans, demos, and sales questions."
+							: null,
 			joinedAt: peer.createdAt.toISOString(),
 		}
 	}

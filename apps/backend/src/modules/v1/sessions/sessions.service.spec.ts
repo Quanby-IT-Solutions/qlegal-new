@@ -324,21 +324,24 @@ describe("SessionsService inviteSessionGuest", () => {
 				title: "Affidavit",
 			},
 		])
-		;(service as unknown as { ensureRoomForGuestInvite: jest.Mock }).ensureRoomForGuestInvite =
-			jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { ensureRoomForGuestInvite: jest.Mock }).ensureRoomForGuestInvite = jest
+			.fn()
+			.mockResolvedValue(undefined)
 		mockSelectLimitOnce([{ id: "room-1", appointmentId: "apt-1", endedAt: null }])
 		// hasGuestInviteForEmail → no existing invite
 		mockSelectLimitOnce([])
-		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots =
-			jest.fn().mockResolvedValue(2)
+		;(service as unknown as { countSessionSignerSlots: jest.Mock }).countSessionSignerSlots = jest
+			.fn()
+			.mockResolvedValue(2)
 		;(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken = jest
 			.fn()
 			.mockResolvedValue({ token: "guest-token", expiresAt: new Date("2030-01-01T00:00:00.000Z") })
 		;(service as unknown as { buildGuestMeetingUrl: jest.Mock }).buildGuestMeetingUrl = jest
 			.fn()
 			.mockReturnValue("http://localhost:3000/appointments/apt-1/meeting?guest=guest-token")
-		;(service as unknown as { registerInvitedGuestForSignerList: jest.Mock }).registerInvitedGuestForSignerList =
-			jest.fn().mockResolvedValue(undefined)
+		;(
+			service as unknown as { registerInvitedGuestForSignerList: jest.Mock }
+		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-1",

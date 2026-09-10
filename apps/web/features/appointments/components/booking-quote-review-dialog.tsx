@@ -145,8 +145,8 @@ export function BookingQuoteReviewDialog({
 						<DialogHeader className="gap-1.5">
 							<DialogTitle>Review notary quote</DialogTitle>
 							<DialogDescription>
-								Your notary reviewed your document and proposed the following fees and meeting
-								time. To cancel, contact your notary — only they can withdraw this booking.
+								Your notary reviewed your document and proposed the following fees and meeting time.
+								To cancel, contact your notary — only they can withdraw this booking.
 							</DialogDescription>
 						</DialogHeader>
 					</div>
@@ -219,11 +219,7 @@ export function BookingQuoteReviewDialog({
 								</Button>
 							)
 						) : (
-							<Button
-								type="button"
-								onClick={handleAcceptZeroFee}
-								disabled={acceptQuote.isPending}
-							>
+							<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
 								{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 							</Button>
 						)}

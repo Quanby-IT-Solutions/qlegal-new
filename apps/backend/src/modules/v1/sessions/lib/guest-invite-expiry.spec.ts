@@ -1,7 +1,7 @@
 import {
+	computeGuestInviteExpiresAt,
 	GUEST_INVITE_AFTER_SCHEDULE_MS,
 	GUEST_INVITE_MIN_TTL_MS,
-	computeGuestInviteExpiresAt,
 } from "./guest-invite-expiry"
 
 describe("computeGuestInviteExpiresAt", () => {

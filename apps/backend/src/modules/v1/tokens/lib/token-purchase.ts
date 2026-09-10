@@ -119,8 +119,7 @@ export function buildSessionTokenDebits(input: {
 	const debits: SessionTokenDebit[] = []
 	const sessionMode = input.sessionMode ?? "remote"
 	const inclusion = {
-		includePrincipal:
-			sessionMode !== "in_person" && Boolean(input.clientRecordingRequested),
+		includePrincipal: sessionMode !== "in_person" && Boolean(input.clientRecordingRequested),
 		includeWitness:
 			sessionMode !== "in_person" &&
 			(Boolean(input.clientRecordingRequested) || Boolean(input.enpRecordingRequested)),

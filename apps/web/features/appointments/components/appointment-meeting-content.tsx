@@ -19,8 +19,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
-	CLIENT_CANCELLATION_FEE_PHP,
 	canAccessRenSessionRecording,
+	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requireMeetingScreenShareForParticipant,
