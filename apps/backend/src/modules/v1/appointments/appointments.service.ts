@@ -42,6 +42,7 @@ import {
 	type DeclineBookingQuote,
 	type DirectorySearchInput,
 	type EnpDocumentTypeOverview,
+	type FinalizeSecretaryCancellationInput,
 	type ListAppointmentsInput,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
@@ -3029,6 +3030,101 @@ export class AppointmentsService {
 
 	async getClientCancelPreview(ctx: QlegalSessionContext | null, appointmentId: string) {
 		return this.wallet.getClientCancelPreview(ctx, appointmentId)
+	}
+
+	/**
+	 * Permanently closes an ENP-cancelled appointment when its secretary decides not to
+	 * request a replacement. The appointment remains cancelled, but leaves the reassignment
+	 * queue; any held session payment or quote credit is released using the same idempotent
+	 * cancellation-credit paths as a client-denied reassignment.
+	 */
+	async finalizeSecretaryCancellation(
+		ctx: QlegalSessionContext | null,
+		input: FinalizeSecretaryCancellationInput
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (ctx.role !== "secretary") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only a secretary can finalize this cancellation",
+			})
+		}
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
+			.innerJoin(
+				secretarySubOrgMemberships,
+				eq(secretarySubOrgMemberships.subOrgId, enpProfiles.subOrgId)
+			)
+			.where(
+				and(
+					eq(appointments.id, input.appointmentId),
+					eq(secretarySubOrgMemberships.secretaryUserId, ctx.userId),
+					eq(appointments.status, "cancelled"),
+					eq(appointments.cancelledBy, "enp")
+				)
+			)
+			.limit(1)
+		const appointment = row?.appointments
+		if (!appointment) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "ENP-cancelled appointment is not available for final cancellation",
+			})
+		}
+
+		if (appointment.reassignmentClosedAt) {
+			return (await this.shapeMany([appointment]))[0]!
+		}
+
+		const reason =
+			input.reason?.trim() || "Secretary cancelled the appointment without reassignment"
+		const succeeded = await this.findSucceededMeetingPaymentIntent(appointment.id)
+		if (succeeded) {
+			await this.tokens.creditFromCancelledMeeting({
+				userId: appointment.clientUserId,
+				appointmentId: appointment.id,
+				intent: succeeded,
+				reason,
+				cancelledBy: "enp",
+			})
+		}
+		await this.tokens.restoreQuoteCreditOnCancel({
+			userId: appointment.clientUserId,
+			appointmentId: appointment.id,
+			cancelledBy: "enp",
+		})
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(appointments)
+				.set({ reassignmentClosedAt: now, updatedAt: now })
+				.where(and(eq(appointments.id, appointment.id), isNull(appointments.reassignmentClosedAt)))
+			await tx
+				.update(appointmentReassignmentProposals)
+				.set({
+					status: "withdrawn",
+					clientDecisionReason: reason,
+					decidedByUserId: ctx.userId,
+					decidedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(appointmentReassignmentProposals.appointmentId, appointment.id),
+						eq(appointmentReassignmentProposals.status, "pending")
+					)
+				)
+		})
+
+		const payload = { appointmentId: appointment.id, status: "cancelled" as const }
+		this.events.emitToUser(appointment.clientUserId, "appointments:updated", payload)
+		if (appointment.enpUserId !== appointment.clientUserId) {
+			this.events.emitToUser(appointment.enpUserId, "appointments:updated", payload)
+		}
+		this.notifySecretaryUsersForEnp(appointment.enpUserId, "appointments:updated", payload)
+		return (await this.shapeMany([appointment]))[0]!
 	}
 
 	async acceptEnpReassignment(

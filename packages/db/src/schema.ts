@@ -2160,6 +2160,8 @@ export const appointments = createTable(
 		 * Human-readable text stays in decline_reason.
 		 */
 		cancelReasonCode: t.text("cancel_reason_code"),
+		/** Set when a secretary closes an ENP cancellation without requesting reassignment. */
+		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
