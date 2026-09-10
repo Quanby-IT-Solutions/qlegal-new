@@ -392,9 +392,17 @@ export function SendReviewQuoteDialog({
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
 						appointmentPurpose: request.appointmentPurpose ?? "notarization",
+						clientRecordingRequested: Boolean(request.clientRecordingRequested),
+						enpRecordingRequested,
 					}
 				: null,
-		[draftSessionSignerCount, draftSessionSignerRoles, lines.length, request]
+		[
+			draftSessionSignerCount,
+			draftSessionSignerRoles,
+			lines.length,
+			request,
+			enpRecordingRequested,
+		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),

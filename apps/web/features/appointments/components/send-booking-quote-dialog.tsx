@@ -453,6 +453,10 @@ export function SendBookingQuoteDialog({
 									appointmentId={appointment.id}
 									expectedSessionSignerCount={appointment.expectedSessionSignerCount}
 									enabled={open}
+									sessionMode={appointment.sessionMode}
+									appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
+									clientRecordingRequested={Boolean(appointment.clientRecordingRequested)}
+									enpRecordingRequested={enpRecordingRequested}
 								/>
 							) : null}
 

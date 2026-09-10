@@ -70,8 +70,11 @@ export function SessionQreditEstimateCard({
 			</CardHeader>
 			<CardContent className="space-y-3 text-sm">
 				<ul className="space-y-1.5">
-					{preview.breakdown.map(line => (
-						<li key={line.label} className="flex items-start justify-between gap-3 text-xs">
+					{preview.breakdown.map((line, index) => (
+						<li
+							key={`${index}-${line.label}`}
+							className="flex items-start justify-between gap-3 text-xs"
+						>
 							<span className="text-muted-foreground">{line.label}</span>
 							<span className="shrink-0 font-medium tabular-nums">
 								{formatQreditsLabel(line.tokens)}

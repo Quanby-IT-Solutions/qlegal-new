@@ -543,6 +543,8 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
+				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
@@ -571,6 +573,8 @@ export class DocumentReviewRequestsService {
 			documentCount: fileRows.length,
 			sessionMode: openRow.sessionMode,
 			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(openRow.clientRecordingRequested),
+			enpRecordingRequested: Boolean(openRow.enpRecordingRequested),
 		})
 
 		const now = new Date()
@@ -721,6 +725,10 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+				? Boolean(input.enpRecordingRequested)
+				: false,
 		})
 
 		const bookedTypes = await db
