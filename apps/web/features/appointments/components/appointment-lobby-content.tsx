@@ -31,7 +31,6 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
-import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -67,6 +66,7 @@ import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
@@ -795,9 +795,7 @@ export function AppointmentLobbyContent({
 							</p>
 						) : null}
 
-						{isEnpForAppointment &&
-						meetingApt?.status === "confirmed" &&
-						!isCommissionHearing ? (
+						{isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing ? (
 							<AppointmentQreditEstimate
 								appointmentId={appointmentId}
 								expectedSessionSignerCount={meetingApt.expectedSessionSignerCount}

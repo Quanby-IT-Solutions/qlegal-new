@@ -175,10 +175,7 @@ export function AppointmentQreditEstimate({
 	const previewQ = useSessionTokenChargePreviewQuery(appointmentId, { enabled })
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
 		if (!previewQ.data) return undefined
-		if (
-			clientRecordingRequested === undefined &&
-			enpRecordingRequested === undefined
-		) {
+		if (clientRecordingRequested === undefined && enpRecordingRequested === undefined) {
 			return previewQ.data
 		}
 		if (!sessionMode) return previewQ.data

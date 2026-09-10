@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	areSignerSchedulesShared,
 	BOUNDED_JSON_RECORD_MAX_KEYS,
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
-	areSignerSchedulesShared,
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
@@ -89,9 +89,9 @@ describe("session signer slots", () => {
 	})
 
 	it("leaves ENP-only slots unchanged when syncing", () => {
-		expect(
-			syncEnpScheduledAtFromNonEnpSigners([{ role: "enp", scheduledAt: shared }])
-		).toEqual([{ role: "enp", scheduledAt: shared }])
+		expect(syncEnpScheduledAtFromNonEnpSigners([{ role: "enp", scheduledAt: shared }])).toEqual([
+			{ role: "enp", scheduledAt: shared },
+		])
 	})
 
 	it("requires datetime on each slot for quotes", () => {

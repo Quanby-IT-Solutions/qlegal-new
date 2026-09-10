@@ -516,8 +516,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				<CardHeader>
 					<CardTitle className="text-base">Could not open signing</CardTitle>
 					<CardDescription>
-						This signing link could not load the appointment. Ask the ENP to confirm you are assigned
-						as a signer, then open the invite again.
+						This signing link could not load the appointment. Ask the ENP to confirm you are
+						assigned as a signer, then open the invite again.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -661,11 +661,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<Button
-						variant="outline"
-						className="w-full"
-						disabled
-					>
+					<Button variant="outline" className="w-full" disabled>
 						Continue to sign
 					</Button>
 					<Button

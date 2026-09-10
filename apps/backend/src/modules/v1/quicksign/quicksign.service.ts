@@ -435,11 +435,7 @@ export class QuicksignService {
 							recipientLabel: `principal ${principalSigner.email}`,
 							documentIndex: ordinal?.documentIndex,
 							documentCount: ordinal?.documentCount,
-							scheduledAtLabel: this.resolveIenSignerScheduleLabel(
-								scheduleCtx,
-								"principal",
-								index
-							),
+							scheduledAtLabel: this.resolveIenSignerScheduleLabel(scheduleCtx, "principal", index),
 						})
 					} else {
 						this.log.warn(
@@ -4196,8 +4192,7 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Add a principal signer before sending signing links")
 		}
 		const clientUserId =
-			args.clientUserId ??
-			(await this.resolveClientUserIdForSigner(primarySigner.email, undefined))
+			args.clientUserId ?? (await this.resolveClientUserIdForSigner(primarySigner.email, undefined))
 		return this.sendIenPrincipalSigningInvites({
 			ctx: args.ctx,
 			signers: args.signers,

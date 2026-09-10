@@ -216,12 +216,7 @@ export function SessionSignerRolesField({
 					onValueChange={next => {
 						if (!next) return
 						emitSlots(
-							resizeSlotsForMode(
-								slots,
-								Number.parseInt(next, 10),
-								signingMode,
-								fallbackScheduledAt
-							)
+							resizeSlotsForMode(slots, Number.parseInt(next, 10), signingMode, fallbackScheduledAt)
 						)
 					}}
 				>

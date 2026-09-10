@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	canAccessRenSessionRecording,
 	requireMeetingScreenShareForParticipant,
 	shouldAutoStartRenRoomRecording,
-	canAccessRenSessionRecording,
 } from "./ren-recording-preference.js"
 
 describe("requireMeetingScreenShareForParticipant", () => {

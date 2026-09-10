@@ -27,11 +27,7 @@ export function AppointmentGuestInviteActions({
 }: {
 	appointment: Pick<
 		Appointment,
-		| "id"
-		| "sessionMode"
-		| "sessionSignerSlots"
-		| "appointmentPurpose"
-		| "status"
+		"id" | "sessionMode" | "sessionSignerSlots" | "appointmentPurpose" | "status"
 	>
 	childAppointmentIds?: string[]
 }) {
@@ -122,8 +118,8 @@ export function AppointmentGuestInviteActions({
 					</ul>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						Invite witnesses for later signer meetings now — they do not need to wait for that
-						schedule window. The email includes the meeting time; guests join with the link when
-						you start that meeting. The primary client does not need an invite.
+						schedule window. The email includes the meeting time; guests join with the link when you
+						start that meeting. The primary client does not need an invite.
 					</p>
 				</div>
 			) : (

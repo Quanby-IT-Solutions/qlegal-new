@@ -91,9 +91,7 @@ describe("useRescheduleRenSignerSlotsMutation", () => {
 		expect(mocks.appointmentGetQueryKey).toHaveBeenCalledWith({ input: { id: "apt_child_1" } })
 		expect(mocks.appointmentGetQueryKey).toHaveBeenCalledWith({ input: { id: "apt_child_2" } })
 
-		const invalidatedKeys = invalidateSpy.mock.calls
-			.map(call => call[0]?.queryKey)
-			.filter(Boolean)
+		const invalidatedKeys = invalidateSpy.mock.calls.map(call => call[0]?.queryKey).filter(Boolean)
 		expect(invalidatedKeys).toContainEqual(["appointment", "get", "apt_parent"])
 		expect(invalidatedKeys).toContainEqual(["appointment", "get", "apt_child_1"])
 		expect(invalidatedKeys).toContainEqual(["appointment", "get", "apt_child_2"])

@@ -5,8 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment, UserProfile } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@repo/contracts"
 
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -21,6 +20,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -34,6 +34,7 @@ import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
+import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
@@ -41,9 +42,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
-import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
-import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -121,8 +120,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	 * Matching Client/Witness times → one shared Start meeting on the parent;
 	 * different times → per-child Start actions.
 	 */
-	const showPerChildMeetingStarts =
-		hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
+	const showPerChildMeetingStarts = hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
 	const startWindowOpen = appointment.canStart === true
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
 	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
@@ -232,7 +230,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					) : null}
 					{showPrepareLobbyAction ? (
 						<>
-							<Button type="button" disabled title="Start opens shortly before the scheduled signing time.">
+							<Button
+								type="button"
+								disabled
+								title="Start opens shortly before the scheduled signing time."
+							>
 								Start meeting
 							</Button>
 							<Link
@@ -286,10 +288,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							}
 						/>
 						{isRenSession ? (
-							<RenSignerScheduleEditor
-								appointment={appointment}
-								canEdit={canEditRenSchedules}
-							/>
+							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
 						) : hasSplitRenChildren ? (
 							<div className="space-y-2 sm:col-span-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -300,17 +299,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								</p>
 							</div>
 						) : (
-							<DetailItem
-								label="Schedule"
-								value={formatAppointmentDate(appointment.scheduledAt)}
-							/>
+							<DetailItem label="Schedule" value={formatAppointmentDate(appointment.scheduledAt)} />
 						)}
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions
 								appointment={appointment}
-								childAppointmentIds={
-									showPerChildMeetingStarts ? childAppointmentIds : []
-								}
+								childAppointmentIds={showPerChildMeetingStarts ? childAppointmentIds : []}
 							/>
 						) : null}
 						<DetailItem label="Documents" value={documentsLabel} />

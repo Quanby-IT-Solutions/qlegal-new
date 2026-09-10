@@ -16,8 +16,7 @@ export function computeGuestInviteExpiresAt(args: {
 	const minExpiry = new Date(now.getTime() + GUEST_INVITE_MIN_TTL_MS)
 	if (!args.scheduledAt) return minExpiry
 
-	const scheduled =
-		args.scheduledAt instanceof Date ? args.scheduledAt : new Date(args.scheduledAt)
+	const scheduled = args.scheduledAt instanceof Date ? args.scheduledAt : new Date(args.scheduledAt)
 	if (Number.isNaN(scheduled.getTime())) return minExpiry
 
 	const fromSchedule = new Date(scheduled.getTime() + GUEST_INVITE_AFTER_SCHEDULE_MS)

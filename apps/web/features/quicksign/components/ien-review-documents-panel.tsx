@@ -114,11 +114,13 @@ export function IenReviewDocumentsPanel({
 					file.sessionSignerRoles ?? review.sessionSignerRoles,
 					expectedSessionSignerCount
 				)
-				const sessionSignerSlots = (file.sessionSignerSlots?.length
-					? file.sessionSignerSlots
-					: review.sessionSignerSlots?.length
-						? review.sessionSignerSlots
-						: []) as SessionSignerSlot[]
+				const sessionSignerSlots = (
+					file.sessionSignerSlots?.length
+						? file.sessionSignerSlots
+						: review.sessionSignerSlots?.length
+							? review.sessionSignerSlots
+							: []
+				) as SessionSignerSlot[]
 				return {
 					projectId,
 					documentIndex: index + 1,

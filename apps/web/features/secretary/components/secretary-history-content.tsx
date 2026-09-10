@@ -132,7 +132,7 @@ export function SecretaryHistoryContent() {
 							<div className="relative">
 								<HugeiconsIcon
 									icon={Search01Icon}
-									className="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
 									strokeWidth={2}
 								/>
 								<Input

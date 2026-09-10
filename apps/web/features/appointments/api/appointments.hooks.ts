@@ -369,7 +369,9 @@ export function useRescheduleIenSignerSlotsMutation() {
 					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
 				}),
 				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
-				queryClient.invalidateQueries({ queryKey: api.appointment.listPendingPrincipalIenQuicksign.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+				}),
 			])
 		},
 	})

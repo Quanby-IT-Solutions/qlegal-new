@@ -19,14 +19,20 @@ import {
 } from "drizzle-orm"
 
 import {
-	CLIENT_CANCEL_REASON_OPTIONS,
-	ENP_CANCEL_REASON_OPTIONS,
+	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	CLIENT_CANCEL_REASON_OPTIONS,
+	earliestSessionSignerScheduledAt,
+	ENP_CANCEL_REASON_OPTIONS,
+	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	quotedFeePhpWithEdstFloor,
+	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
+	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
+	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
@@ -57,12 +63,6 @@ import {
 	type SendBookingQuote,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
-	areSignerSchedulesShared,
-	earliestSessionSignerScheduledAt,
-	nonEnpSessionSignerSlots,
-	rolesFromSessionSignerSlots,
-	syncEnpScheduledAtFromNonEnpSigners,
-	validateSessionSignerSlotsForReschedule,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -156,14 +156,6 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
-import {
-	changedSessionSignerSlotIndexes,
-	formatIenScheduleLabel,
-	meetingRoleFromSessionSlotRole,
-	sessionSlotRoleOccurrenceIndex,
-	sessionSlotRolesMatch,
-} from "./lib/reschedule-ien-signer-slots"
-import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -205,6 +197,14 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
+import {
+	changedSessionSignerSlotIndexes,
+	formatIenScheduleLabel,
+	meetingRoleFromSessionSlotRole,
+	sessionSlotRoleOccurrenceIndex,
+	sessionSlotRolesMatch,
+} from "./lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
@@ -334,7 +334,9 @@ export class AppointmentsService {
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
-		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>,
+		private readonly meetingEnbSigning: InstanceType<
+			ReturnType<typeof getMeetingEnbSigningService>
+		>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService
 	) {}
@@ -978,7 +980,11 @@ export class AppointmentsService {
 			sigByDoc.set(key, bucket)
 		}
 
-		function turnOrderReady(appointmentId: string, documentFileId: string, userId: string): boolean {
+		function turnOrderReady(
+			appointmentId: string,
+			documentFileId: string,
+			userId: string
+		): boolean {
 			const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
 			const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
 			if (!mine) return false
@@ -1031,8 +1037,7 @@ export class AppointmentsService {
 				signerRole: row.signerRole as "principal" | "witness",
 				signingLinksSent: linksSent,
 				canSignNow: linksSent && turnReady && scheduleOpen,
-				availableAt:
-					!scheduleOpen && signerSchedule ? dateToIsoOrEpoch(signerSchedule) : null,
+				availableAt: !scheduleOpen && signerSchedule ? dateToIsoOrEpoch(signerSchedule) : null,
 				appointmentStatus: row.aptStatus,
 			})
 		}
@@ -1071,7 +1076,8 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can reschedule signers" })
 		}
@@ -1274,7 +1280,8 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can reschedule signers" })
 		}
@@ -1587,8 +1594,7 @@ export class AppointmentsService {
 
 				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
 				const occurrence = sessionSlotRoleOccurrenceIndex(args.nextSlots, slotIndex)
-				const bucket =
-					msrByRoleDoc.get(`${meetingRole}:${project.documentFileObjectId}`) ?? []
+				const bucket = msrByRoleDoc.get(`${meetingRole}:${project.documentFileObjectId}`) ?? []
 				const match = bucket[occurrence]
 				if (!match || match.status === "signed") continue
 				if (match.signerUserId === args.enpUserId) continue

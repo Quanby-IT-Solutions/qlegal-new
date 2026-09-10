@@ -1,9 +1,6 @@
 import { and, eq } from "drizzle-orm"
 
-import {
-	areSignerSchedulesShared,
-	nonEnpSessionSignerSlots,
-} from "@repo/contracts"
+import { areSignerSchedulesShared, nonEnpSessionSignerSlots } from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -76,8 +73,7 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		sessionSignerRoles: review.sessionSignerRoles,
 		fallbackScheduledAt: scheduledAt.toISOString(),
 	})
-	const shouldSplit =
-		!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+	const shouldSplit = !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
 
 	const canStart = shouldSplit
 		? false

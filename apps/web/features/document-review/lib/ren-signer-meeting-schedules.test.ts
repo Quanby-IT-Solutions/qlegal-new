@@ -75,9 +75,7 @@ describe("ren-signer-meeting-schedules", () => {
 					sessionSignerSlots: [],
 					files: [
 						{
-							sessionSignerSlots: [
-								{ role: "principal", scheduledAt: "2026-09-07T05:00:00.000Z" },
-							],
+							sessionSignerSlots: [{ role: "principal", scheduledAt: "2026-09-07T05:00:00.000Z" }],
 						} as never,
 					],
 				},

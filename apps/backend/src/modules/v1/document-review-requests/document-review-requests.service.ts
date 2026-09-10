@@ -71,6 +71,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
+import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -78,7 +79,6 @@ import {
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
-import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import {
 	areSignerSchedulesShared,
 	nonEnpSessionSignerSlots,
@@ -1004,7 +1004,10 @@ export class DocumentReviewRequestsService {
 					if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
 					if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
 				}
-				if (activeQuicksignProjectId && activeQuicksignProjectId !== current.activeQuicksignProjectId) {
+				if (
+					activeQuicksignProjectId &&
+					activeQuicksignProjectId !== current.activeQuicksignProjectId
+				) {
 					const now = new Date()
 					await db
 						.update(documentReviewRequests)
@@ -1127,7 +1130,8 @@ export class DocumentReviewRequestsService {
 				sessionSignerRoles: row.sessionSignerRoles,
 				fallbackScheduledAt: scheduledAt.toISOString(),
 			})
-			const shouldSplitRen = !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+			const shouldSplitRen =
+				!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
 
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -3463,9 +3467,7 @@ export class DocumentReviewRequestsService {
 
 		const approvedParentIds = [
 			...new Set(
-				rows
-					.map(row => row.approvedAppointmentId?.trim())
-					.filter((id): id is string => Boolean(id))
+				rows.map(row => row.approvedAppointmentId?.trim()).filter((id): id is string => Boolean(id))
 			),
 		]
 		const childAppointmentRows =
