@@ -73,12 +73,24 @@ export function AccountingSignInForm() {
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
-				errorCallbackURL: getOAuthErrorUrl(),
+				errorCallbackURL: getOAuthErrorUrl({
+					returnTo: "/accounting/signin",
+					next: "/accounting",
+				}),
+				disableRedirect: true,
 			})
 			if (result?.error) {
 				setGoogleError(result.error.message || "Google sign-in failed. Please try again.")
 				setGooglePending(false)
+				return
 			}
+			const redirectUrl = result?.data?.url
+			if (typeof redirectUrl === "string" && redirectUrl.length > 0) {
+				window.location.assign(redirectUrl)
+				return
+			}
+			setGoogleError("Google sign-in failed. Please try again.")
+			setGooglePending(false)
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {

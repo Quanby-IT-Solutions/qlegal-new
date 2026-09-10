@@ -119,9 +119,17 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 		await expect(assertClientEnaDmAllowed("enp-1", "client-1")).resolves.toBeUndefined()
 		expect(mockDb.select).toHaveBeenCalledTimes(2)
 	})
+
+	it("allows sales to message clients without secretary scoping", async () => {
+		mockResolveKind("sales")
+		mockResolveKind("client")
+
+		await expect(assertClientEnaDmAllowed("sales-1", "client-1")).resolves.toBeUndefined()
+		expect(mockDb.select).toHaveBeenCalledTimes(2)
+	})
 })
 
-function mockResolveKind(kind: "client" | "enp" | "secretary" | "ena" | "tech" | "other") {
+function mockResolveKind(kind: "client" | "enp" | "secretary" | "ena" | "tech" | "sales" | "other") {
 	const row =
 		kind === "client"
 			? { platformRole: null, hasClientProfile: "client-profile", hasEnpProfile: null }
@@ -133,7 +141,9 @@ function mockResolveKind(kind: "client" | "enp" | "secretary" | "ena" | "tech" |
 						? { platformRole: "admin", hasClientProfile: null, hasEnpProfile: null }
 						: kind === "tech"
 							? { platformRole: "super_admin", hasClientProfile: null, hasEnpProfile: null }
-							: null
+							: kind === "sales"
+								? { platformRole: "sales", hasClientProfile: null, hasEnpProfile: null }
+								: null
 	mockQueryRows(row ? [row] : [])
 }
 
