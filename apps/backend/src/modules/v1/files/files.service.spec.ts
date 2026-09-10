@@ -262,4 +262,77 @@ describe("FilesService", () => {
 			await unlink(tempPath).catch(() => undefined)
 		}
 	})
+
+	// ── WN-231 ────────────────────────────────────────────────────────────────
+	// The app accepts any `image/*`; Gotenberg's LibreOffice route reads five of them. The
+	// rest uploaded cleanly, sat in the list looking like documents, and failed only once
+	// signing began — with a notary already waiting.
+	it("refuses a photo format that will never convert, and names it", async () => {
+		const tempPath = await createTempFile("deed.heic", "heic")
+		try {
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/heic",
+						size: 3,
+						originalname: "deed.heic",
+					} as Express.Multer.File,
+				})
+			).rejects.toThrow(BadRequestException)
+
+			// The format is in the message: "unsupported file type" sends the user back to
+			// guess which part of the file was wrong.
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/heic",
+						size: 3,
+						originalname: "deed.heic",
+					} as Express.Multer.File,
+				})
+			).rejects.toThrow(/HEIC/)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
+	it("does not refuse a format the converter can read when it is simply down", async () => {
+		// A JPEG that is still a JPEG means the converter did not answer, which is
+		// transient and already has an answer: store the original and say so. Refusing it
+		// would turn a Gotenberg outage into a wall of upload failures.
+		const tempPath = await createTempFile("scan.jpg", "jpg")
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					leftJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest
+								.fn()
+								.mockResolvedValue([
+									{ firmSubOrgId: "firm-sub-org", kind: "firm", deletedAt: null },
+								]),
+						}),
+					}),
+				}),
+			})
+
+			await expect(
+				service.uploadOpenDocumentForClient({
+					userId: "firm-client-id",
+					file: {
+						path: tempPath,
+						mimetype: "image/jpeg",
+						size: 3,
+						originalname: "scan.jpg",
+					} as Express.Multer.File,
+				})
+			).resolves.toBeDefined()
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
 })

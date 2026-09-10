@@ -1,3 +1,7 @@
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/shell/connectivity.dart';
@@ -47,6 +51,7 @@ class _Picker implements DocumentPicker {
 }
 
 void main() {
+  wn231ImageNormalisation();
   DocumentIntake intakeWith(_Uploader uploader) => DocumentIntake(
     picker: const _Picker(DocumentChoiceCancelled()),
     uploads: UploadManager(
@@ -241,4 +246,121 @@ void main() {
       );
     });
   });
+}
+
+
+/// WN-231 — an image the pipeline cannot convert is re-encoded, not sent as it is.
+///
+/// The gap this closes: the app accepts any `image/*` and Gotenberg's LibreOffice route
+/// reads five of them. A HEIC picked through Files uploaded cleanly, looked like a
+/// document, and failed only when signing began.
+void wn231ImageNormalisation() {
+  group('WN-231 unconvertible images are normalised', () {
+    late Directory tmp;
+
+    setUp(() => tmp = Directory.systemTemp.createTempSync('wn231'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    File write(String name) =>
+        File('${tmp.path}/$name')..writeAsBytesSync(<int>[1, 2, 3]);
+
+    _PickedFile pick(File f) => _PickedFile(f.path);
+
+    test('a HEIC is re-encoded, and reported as the JPEG it now is', () async {
+      final File heic = write('deed.heic');
+      final File jpeg = write('deed-converted.jpg');
+      String? asked;
+
+      final DocumentChoice choice = await PlatformDocumentPicker(
+        files: () async => pick(heic),
+        normalise: (String p) async {
+          asked = p;
+          return jpeg.path;
+        },
+      ).choose(DocumentSource.deviceFile);
+
+      expect(asked, heic.path, reason: 'the picked file is what gets re-encoded');
+      final ChosenDocument chosen = choice as ChosenDocument;
+      expect(chosen.mimeType, 'image/jpeg');
+      expect(chosen.path, jpeg.path);
+      // The name follows the bytes. "deed.heic" describing a JPEG is a small lie that
+      // resurfaces as a confusing filename on the notary's screen.
+      expect(chosen.displayName, 'deed.jpg');
+    });
+
+    test('a JPEG and a PNG are passed through untouched', () async {
+      for (final String name in <String>['scan.jpg', 'scan.png']) {
+        final File source = write(name);
+        bool called = false;
+
+        final DocumentChoice choice = await PlatformDocumentPicker(
+          files: () async => pick(source),
+          normalise: (String p) async {
+            called = true;
+            return null;
+          },
+        ).choose(DocumentSource.deviceFile);
+
+        expect(called, isFalse, reason: '$name already converts server-side');
+        expect((choice as ChosenDocument).path, source.path);
+      }
+    });
+
+    test('a PDF is never handed to the image encoder', () async {
+      final File pdf = write('deed.pdf');
+      bool called = false;
+
+      await PlatformDocumentPicker(
+        files: () async => pick(pdf),
+        normalise: (String p) async {
+          called = true;
+          return null;
+        },
+      ).choose(DocumentSource.deviceFile);
+
+      expect(called, isFalse);
+    });
+
+    test('a re-encode that fails still offers the original', () async {
+      // The server refuses it with an explanation. A picker that returns nothing at all
+      // would leave the user with a dead button and no reason for it.
+      final File heic = write('deed.heic');
+
+      final DocumentChoice choice = await PlatformDocumentPicker(
+        files: () async => pick(heic),
+        normalise: (String p) async => null,
+      ).choose(DocumentSource.deviceFile);
+
+      final ChosenDocument chosen = choice as ChosenDocument;
+      expect(chosen.path, heic.path);
+      expect(chosen.mimeType, 'image/heic');
+    });
+  });
+}
+
+/// `PlatformFile` is an `abstract base class` with no public constructor, so a picked file
+/// is stood in for by extending it — the same seam the shipped picker returns.
+final class _PickedFile extends PlatformFile {
+  _PickedFile(this._path);
+
+  final String _path;
+
+  @override
+  String get name => _path.split(Platform.pathSeparator).last;
+
+  @override
+  Uri get uri => Uri.file(_path);
+
+  @override
+  XFile get xFile => XFile(_path);
+
+  @override
+  Future<int> length() => File(_path).length();
+
+  @override
+  Future<Uint8List> readAsBytes() => File(_path).readAsBytes();
+
+  @override
+  Stream<Uint8List> readAsByteStream() =>
+      File(_path).openRead().map(Uint8List.fromList);
 }

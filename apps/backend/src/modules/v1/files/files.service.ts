@@ -32,7 +32,7 @@ import type { Express, Response } from "express"
  * and `image/heif` are deliberately absent — LibreOffice cannot read them, so listing them
  * would swap a stored HEIC for a failed conversion and the same stored HEIC. iOS's picker
  * re-encodes to JPEG on the way out, so the camera path does not produce them; a HEIC
- * arriving from the file picker is handled by `assertConvertedToPdfIfRequired` below.
+ * arriving from the file picker is refused by `assertConvertibleImage` below.
  */
 const CONVERTIBLE_MIMES = new Set<string>([
 	"application/msword",
@@ -336,6 +336,7 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string; mimeType: string }> {
+		this.assertConvertibleImage(args.file)
 		const firmSubOrgId = await firmSubOrgIdForClientUser(args.userId)
 		const subOrgId = firmSubOrgId ?? (await this.ensureClientPersonalSubOrgId(args.userId))
 		return this.uploadMultipart({
@@ -479,6 +480,34 @@ export class FilesService {
 	 * refuses anything that is not a PDF — so the most prominent way into the app produced a
 	 * document that could not be notarised.
 	 */
+	/**
+	 * Refuses an image this pipeline can never turn into a PDF, at the moment it is offered.
+	 *
+	 * **The alternative is a failure three screens later.** An unconvertible image uploads
+	 * cleanly, sits in the list looking like a document, and only fails when signing starts
+	 * — `createProjectUuidFromPdfFile` refuses anything that is not a PDF. By then the user
+	 * is in a session with a notary waiting, and the thing to fix is back at the picker.
+	 *
+	 * **Only formats that will never convert.** A `jpeg` that is still a `jpeg` means the
+	 * converter was down, which is transient and already has an answer: store the original
+	 * and say so. A `heic` will not convert on the next attempt either, so retrying is not
+	 * the advice to give.
+	 */
+	private assertConvertibleImage(file: Express.Multer.File): void {
+		const mime = file.mimetype.toLowerCase()
+		if (!mime.startsWith("image/")) return
+		if (CONVERTIBLE_MIMES.has(mime)) return
+
+		// Named, because "unsupported file type" sends the user back to guess which part of
+		// the file was wrong.
+		const format = mime.slice("image/".length).toUpperCase()
+		throw new BadRequestException(
+			`${format} photos can't be turned into a document. ` +
+				`Use "Take a photo" to capture it with the app, ` +
+				`or save it as a JPEG or PNG and try again.`
+		)
+	}
+
 	private async asPdfIfConvertible(file: Express.Multer.File): Promise<Express.Multer.File> {
 		if (!CONVERTIBLE_MIMES.has(file.mimetype.toLowerCase())) return file
 

@@ -109,6 +109,7 @@ dependencies:
   # requires before enabling a share — lives here and is not re-exported.
   flutter_webrtc: ^1.6.0
   webview_flutter: ^4.14.1
+  flutter_image_compress: ^2.5.1
 
 dev_dependencies:
   flutter_test:

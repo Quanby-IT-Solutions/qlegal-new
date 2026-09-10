@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'package:mobile/features/documents/domain/document_source.dart';
 
@@ -47,6 +49,9 @@ typedef TakePhoto = Future<XFile?> Function();
 /// Opens the OS document picker for one file, or returns null if the user backed out.
 typedef PickFile = Future<PlatformFile?> Function();
 
+/// Re-encodes an image as JPEG, returning the new path, or null if it could not.
+typedef NormaliseImage = Future<String?> Function(String path);
+
 /// Opens the platform's own picker for a chosen route.
 abstract interface class DocumentPicker {
   Future<DocumentChoice> choose(DocumentSource source);
@@ -61,15 +66,20 @@ abstract interface class DocumentPicker {
 /// distinction the screen draws is one the user understands rather than one the platform
 /// enforces.
 class PlatformDocumentPicker implements DocumentPicker {
-  const PlatformDocumentPicker({TakePhoto? camera, PickFile? files})
-    : _camera = camera,
-      _files = files;
+  const PlatformDocumentPicker({
+    TakePhoto? camera,
+    PickFile? files,
+    NormaliseImage? normalise,
+  }) : _camera = camera,
+       _files = files,
+       _normalise = normalise;
 
   /// Injected as functions rather than as the packages' own types, because `FilePicker` is
   /// an `abstract final class` of statics in v12 and cannot be substituted. A function is
   /// the seam both routes can share and the only shape a test can stand in for.
   final TakePhoto? _camera;
   final PickFile? _files;
+  final NormaliseImage? _normalise;
 
   @override
   Future<DocumentChoice> choose(DocumentSource source) async {
@@ -89,14 +99,14 @@ class PlatformDocumentPicker implements DocumentPicker {
   Future<DocumentChoice> _photograph() async {
     final XFile? shot = await (_camera ?? _defaultCamera)();
     if (shot == null) return const DocumentChoiceCancelled();
-    return _describe(shot.path, fallbackName: shot.name);
+    return await _describe(shot.path, fallbackName: shot.name);
   }
 
   Future<DocumentChoice> _file() async {
     final PlatformFile? picked = await (_files ?? _defaultFiles)();
     final String? path = picked?.path;
     if (picked == null || path == null) return const DocumentChoiceCancelled();
-    return _describe(path, fallbackName: picked.name);
+    return await _describe(path, fallbackName: picked.name);
   }
 
   /// Full resolution: a notarised document is read, and re-compressing a photograph of
@@ -112,17 +122,87 @@ class PlatformDocumentPicker implements DocumentPicker {
   /// guess. The file is on disk either way and `statSync` is the same answer for both —
   /// and it is the size the uploader will actually send, which is the number the
   /// constraints are about.
-  DocumentChoice _describe(String path, {required String fallbackName}) {
-    final File file = File(path);
+  Future<DocumentChoice> _describe(
+    String path, {
+    required String fallbackName,
+  }) async {
+    if (!File(path).existsSync()) return const DocumentChoiceUnavailable();
+
+    final String name = fallbackName.isEmpty
+        ? path.split(Platform.pathSeparator).last
+        : fallbackName;
+
+    final (String usablePath, String usableName) = await _asUsableImage(
+      path,
+      name,
+    );
+
+    final File file = File(usablePath);
     if (!file.existsSync()) return const DocumentChoiceUnavailable();
     return ChosenDocument(
-      path: path,
-      mimeType: mimeTypeOf(path),
+      path: usablePath,
+      mimeType: mimeTypeOf(usablePath),
       sizeBytes: file.statSync().size,
-      displayName: fallbackName.isEmpty
-          ? path.split(Platform.pathSeparator).last
-          : fallbackName,
+      displayName: usableName,
     );
+  }
+
+  /// The image types Gotenberg's LibreOffice route can read, and so the only ones worth
+  /// sending as they are. Kept beside `mimeTypeOf`, whose job is to name the rest.
+  static const Set<String> convertibleImageTypes = <String>{
+    'image/jpeg',
+    'image/png',
+    'image/tiff',
+    'image/bmp',
+    'image/gif',
+  };
+
+  /// Re-encodes a picked image the server cannot convert, leaving everything else alone.
+  ///
+  /// **The gallery is full of formats the pipeline cannot read.** iOS stores photographs
+  /// as HEIC, and picking one through Files hands over the original — the camera route
+  /// re-encodes to JPEG on the way out, but this one does not. That HEIC uploaded
+  /// cleanly, sat in the list looking like a document, and failed at the point signing
+  /// began, which is the worst moment to learn a file was wrong.
+  ///
+  /// **Re-encoding rather than refusing**, because the fix is mechanical and there is no
+  /// reason to make the user perform it. A `png` or a `jpeg` is passed through untouched:
+  /// converting a screenshot of small print to JPEG would soften the very text the
+  /// document is for.
+  ///
+  /// A failure here is not fatal. The original is offered as it is, and the server refuses
+  /// it with an explanation — one clear rejection is better than a picker that silently
+  /// declines to open anything.
+  Future<(String, String)> _asUsableImage(String path, String name) async {
+    final String mime = mimeTypeOf(path);
+    if (!mime.startsWith('image/')) return (path, name);
+    if (convertibleImageTypes.contains(mime)) return (path, name);
+
+    final String? converted = await (_normalise ?? _defaultNormalise)(path);
+    if (converted == null) return (path, name);
+
+    final int dot = name.lastIndexOf('.');
+    return (converted, '${dot == -1 ? name : name.substring(0, dot)}.jpg');
+  }
+
+  /// Quality 90: high enough that small print stays legible, low enough that a 12MP
+  /// photograph is a fraction of what the HEIC it came from would have cost to upload.
+  static Future<String?> _defaultNormalise(String path) async {
+    try {
+      final Directory dir = await getTemporaryDirectory();
+      final String target =
+          '${dir.path}${Platform.pathSeparator}'
+          'qlegal-${DateTime.now().microsecondsSinceEpoch}.jpg';
+      final XFile? out = await FlutterImageCompress.compressAndGetFile(
+        path,
+        target,
+        format: CompressFormat.jpeg,
+        quality: 90,
+      );
+      return out?.path;
+    } on Object {
+      return null;
+    }
   }
 
   /// The MIME type for a path, from its extension.
