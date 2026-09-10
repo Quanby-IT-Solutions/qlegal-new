@@ -22,6 +22,7 @@ import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-pa
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
+import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { homeContract } from "./home/home.contract.js"
 import { ienAttestationContract } from "./ien-attestation/ien-attestation.contract.js"
@@ -57,6 +58,7 @@ import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.con
 export const v1Contract = oc.prefix("/v1").router(
 	oc.router({
 		health: healthContract,
+		googleCalendar: googleCalendarContract,
 		home: homeContract,
 		example: v1Example,
 		ticket: ticketContract,

@@ -53,6 +53,7 @@ import {
 	useRevokeOtherSessionsMutation,
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
+import { GoogleCalendarCard } from "@/features/settings/components/google-calendar-card"
 import {
 	getDesktopNotificationPermission,
 	requestDesktopNotificationPermission,
@@ -586,6 +587,11 @@ export function SettingsPageContent() {
 						</CardContent>
 					</Card>
 				)}
+
+				{activeSection === "account" &&
+				(profile?.role === "enp" || profile?.role === "secretary") ? (
+					<GoogleCalendarCard />
+				) : null}
 
 				{activeSection === "security" && (
 					<div className="space-y-6">

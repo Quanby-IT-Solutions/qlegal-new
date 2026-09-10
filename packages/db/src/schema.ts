@@ -929,6 +929,123 @@ export const fileScanJobs = createTable(
 	t => [index("file_scan_jobs_claim_idx").on(t.status, t.availableAt)]
 )
 
+/** Per-user Google Calendar authorization and selected destination calendar. */
+export const googleCalendarConnections = createTable(
+	"google_calendar_connections",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.unique()
+			.references(() => users.id, { onDelete: "cascade" }),
+		googleAccountId: t.text("google_account_id"),
+		googleEmail: t.text("google_email"),
+		refreshTokenEncrypted: t.text("refresh_token_encrypted").notNull(),
+		scopes: t
+			.jsonb("scopes")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		selectedCalendarId: t.text("selected_calendar_id"),
+		selectedCalendarName: t.text("selected_calendar_name"),
+		selectedCalendarTimeZone: t.text("selected_calendar_time_zone"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("connected")
+			.$type<"connected" | "reauthorize_required" | "disconnected">(),
+		lastValidatedAt: t.timestamp("last_validated_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_connections_status_idx").on(t.status)]
+)
+
+/** One-time, hashed OAuth state records. The raw state is never persisted. */
+export const googleCalendarOAuthStates = createTable(
+	"google_calendar_oauth_states",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		stateHash: t.text("state_hash").notNull().unique(),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		returnPath: t.text("return_path").notNull().default("/settings"),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		consumedAt: t.timestamp("consumed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_oauth_states_expiry_idx").on(t.expiresAt)]
+)
+
+/** Idempotent link between a QLegal appointment and its Google event. */
+export const googleCalendarEventLinks = createTable(
+	"google_calendar_event_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.unique()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		connectionId: t
+			.text("connection_id")
+			.notNull()
+			.references(() => googleCalendarConnections.id, { onDelete: "cascade" }),
+		calendarId: t.text("calendar_id").notNull(),
+		eventId: t.text("event_id").notNull(),
+		eventEtag: t.text("event_etag"),
+		status: t.text("status").notNull().default("active").$type<"active" | "deleted" | "failed">(),
+		lastSyncedAt: t.timestamp("last_synced_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("google_calendar_event_links_connection_idx").on(t.connectionId),
+		index("google_calendar_event_links_event_idx").on(t.calendarId, t.eventId),
+	]
+)
+
+/** Durable at-least-once outbound Calendar queue. */
+export const googleCalendarJobs = createTable(
+	"google_calendar_jobs",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		operation: t.text("operation").notNull().$type<"upsert" | "delete">(),
+		idempotencyKey: t.text("idempotency_key").notNull().unique(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("queued")
+			.$type<"queued" | "processing" | "retry" | "complete" | "failed">(),
+		attempts: t.integer("attempts").notNull().default(0),
+		availableAt: t.timestamp("available_at").notNull().defaultNow(),
+		lockedAt: t.timestamp("locked_at"),
+		lastError: t.text("last_error"),
+		completedAt: t.timestamp("completed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("google_calendar_jobs_claim_idx").on(t.status, t.availableAt)]
+)
+
 export const hypervergeTransactions = createTable(
 	"hyperverge_transactions",
 	t => ({
@@ -4090,6 +4207,10 @@ export const relations = defineRelations(
 		enterpriseIntakeSubmissions,
 		fileObjects,
 		fileScanJobs,
+		googleCalendarConnections,
+		googleCalendarOAuthStates,
+		googleCalendarEventLinks,
+		googleCalendarJobs,
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
@@ -4171,6 +4292,14 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			googleCalendarConnection: r.one.googleCalendarConnections({
+				from: r.users.id,
+				to: r.googleCalendarConnections.userId,
+			}),
+			googleCalendarOAuthStates: r.many.googleCalendarOAuthStates({
+				from: r.users.id,
+				to: r.googleCalendarOAuthStates.userId,
+			}),
 			ownedSubOrgs: r.many.subOrgs(),
 			registryActsAsEnp: r.many.registryActs({
 				from: r.users.id,
@@ -4449,6 +4578,35 @@ export const relations = defineRelations(
 			fileObject: r.one.fileObjects({
 				from: r.fileScanJobs.fileObjectId,
 				to: r.fileObjects.id,
+			}),
+		},
+		googleCalendarConnections: {
+			user: r.one.users({
+				from: r.googleCalendarConnections.userId,
+				to: r.users.id,
+			}),
+			eventLinks: r.many.googleCalendarEventLinks(),
+		},
+		googleCalendarOAuthStates: {
+			user: r.one.users({
+				from: r.googleCalendarOAuthStates.userId,
+				to: r.users.id,
+			}),
+		},
+		googleCalendarEventLinks: {
+			appointment: r.one.appointments({
+				from: r.googleCalendarEventLinks.appointmentId,
+				to: r.appointments.id,
+			}),
+			connection: r.one.googleCalendarConnections({
+				from: r.googleCalendarEventLinks.connectionId,
+				to: r.googleCalendarConnections.id,
+			}),
+		},
+		googleCalendarJobs: {
+			appointment: r.one.appointments({
+				from: r.googleCalendarJobs.appointmentId,
+				to: r.appointments.id,
 			}),
 		},
 		hypervergeTransactions: {
@@ -4813,6 +4971,11 @@ export const relations = defineRelations(
 				from: r.appointments.id,
 				to: r.appointmentReassignmentProposals.acceptedReplacementAppointmentId,
 			}),
+			googleCalendarEventLink: r.one.googleCalendarEventLinks({
+				from: r.appointments.id,
+				to: r.googleCalendarEventLinks.appointmentId,
+			}),
+			googleCalendarJobs: r.many.googleCalendarJobs(),
 		},
 		appointmentReassignmentProposals: {
 			appointment: r.one.appointments({
