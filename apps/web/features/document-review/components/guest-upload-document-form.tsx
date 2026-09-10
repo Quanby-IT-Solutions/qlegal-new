@@ -10,6 +10,7 @@ import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
@@ -62,6 +63,10 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose>("notarization")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [note, setNote] = React.useState("")
 	const [localDocs, setLocalDocs] = React.useState<LocalPendingDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -88,11 +93,28 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 		e.preventDefault()
 		if (!isValid || !sessionMode || docsUploading || isSaving) return
 
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
 		setIsSaving(true)
 		try {
 			await saveLandingPendingUploadDraft({
 				appointmentPurpose,
 				sessionMode,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				note: note.trim() || undefined,
 				files: localDocs.map(doc => ({
 					id: doc.localId,
@@ -120,8 +142,25 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				<UploadModeSection
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
-					onAppointmentPurposeChange={setAppointmentPurpose}
-					onSessionModeChange={setSessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
 				/>
 
 				<section className="space-y-3">

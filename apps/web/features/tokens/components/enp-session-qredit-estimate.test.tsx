@@ -52,6 +52,8 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 					documentCount: 1,
 					sessionMode: "remote",
 					appointmentPurpose: "notarization",
+					clientRecordingRequested: true,
+					enpRecordingRequested: true,
 				}}
 			/>
 		)
@@ -62,6 +64,72 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 		expect(screen.getByText("ENP Recorded Live Session")).toBeInTheDocument()
 		expect(screen.getByText("1 Witness Blockchain doc storage & security")).toBeInTheDocument()
 		expect(screen.getByText("10.5 Qredits")).toBeInTheDocument()
+	})
+
+	it("shows only ENP Recorded Live when only the ENP checkbox is ticked", () => {
+		render(
+			<DocumentReviewQreditEstimate
+				reviewRequestId="rev_1"
+				expectedSessionSignerCount={2}
+				liveDraft={{
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					documentCount: 1,
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					clientRecordingRequested: false,
+					enpRecordingRequested: true,
+				}}
+			/>
+		)
+
+		expect(screen.getByText("ENP Recorded Live Session")).toBeInTheDocument()
+		expect(screen.queryByText("1 Principal Recorded Live Session")).not.toBeInTheDocument()
+		expect(screen.getByText("6 Qredits")).toBeInTheDocument()
+	})
+
+	it("shows only Principal Recorded Live when only the client opted in at upload", () => {
+		render(
+			<DocumentReviewQreditEstimate
+				reviewRequestId="rev_1"
+				expectedSessionSignerCount={2}
+				liveDraft={{
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					documentCount: 1,
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					clientRecordingRequested: true,
+					enpRecordingRequested: false,
+				}}
+			/>
+		)
+
+		expect(screen.getByText("1 Principal Recorded Live Session")).toBeInTheDocument()
+		expect(screen.queryByText("ENP Recorded Live Session")).not.toBeInTheDocument()
+		expect(screen.getByText("6 Qredits")).toBeInTheDocument()
+	})
+
+	it("omits Recorded Live Session lines when neither party requests recording", () => {
+		render(
+			<DocumentReviewQreditEstimate
+				reviewRequestId="rev_1"
+				expectedSessionSignerCount={2}
+				liveDraft={{
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					documentCount: 1,
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					clientRecordingRequested: false,
+					enpRecordingRequested: false,
+				}}
+			/>
+		)
+
+		expect(screen.getByText("Estimated session Qredits")).toBeInTheDocument()
+		expect(screen.queryByText("ENP Recorded Live Session")).not.toBeInTheDocument()
+		expect(screen.getByText("5 Qredits")).toBeInTheDocument()
 	})
 
 	it("shows consultation live-session breakdown only", () => {

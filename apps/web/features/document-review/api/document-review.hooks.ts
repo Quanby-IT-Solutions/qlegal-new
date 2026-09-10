@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type {
-	AcceptDocumentReviewQuote,
-	ApproveDocumentReviewRequest,
-	CreateDocumentReviewRequest,
-	DeclineDocumentReviewQuote,
-	DocumentReviewRequest,
-	RejectDocumentReviewRequest,
-	SendDocumentReviewQuote,
+import {
+	shouldSplitRenIntoChildMeetings,
+	type AcceptDocumentReviewQuote,
+	type ApproveDocumentReviewRequest,
+	type CreateDocumentReviewRequest,
+	type DeclineDocumentReviewQuote,
+	type DocumentReviewRequest,
+	type RejectDocumentReviewRequest,
+	type SendDocumentReviewQuote,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -15,6 +16,15 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+function reviewNeedsLiveRefresh(request: DocumentReviewRequest | undefined): boolean {
+	if (!request) return false
+	if (request.status === "quote_sent") return true
+	if (request.status !== "approved" || request.approvedPath !== "meeting") return false
+	const slots = request.sessionSignerSlots ?? []
+	if (!shouldSplitRenIntoChildMeetings(slots)) return false
+	return (request.childAppointmentIds?.length ?? 0) === 0
+}
 
 export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
@@ -33,7 +43,13 @@ export function useDocumentReviewRequestQuery(id: string | undefined) {
 			input: { id: id ?? "__none__" },
 		}),
 		enabled: Boolean(id),
-		staleTime: 15 * 1000,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		refetchInterval: query => {
+			if (query.state.error) return false
+			return reviewNeedsLiveRefresh(query.state.data) ? 3_000 : false
+		},
+		refetchIntervalInBackground: false,
 	})
 }
 

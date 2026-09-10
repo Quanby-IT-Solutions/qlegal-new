@@ -4,17 +4,117 @@ import {
 	BOUNDED_JSON_RECORD_MAX_KEYS,
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
+	areSignerSchedulesShared,
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
+	nonEnpSessionSignerSlots,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
 	PhilippinePhoneSchema,
+	RequiredSessionSignerSlotsSchema,
+	shouldSplitRenIntoChildMeetings,
+	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
+	validateSessionSignerSlots,
 } from "./schemas.js"
+
+describe("session signer slots", () => {
+	const shared = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
+	const later = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+	it("treats same-minute schedules as shared", () => {
+		expect(
+			areSignerSchedulesShared([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: shared.replace(/\.\d{3}Z$/, ".030Z") },
+			])
+		).toBe(true)
+	})
+
+	it("detects split schedules across different minutes", () => {
+		expect(
+			areSignerSchedulesShared([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: later },
+			])
+		).toBe(false)
+	})
+
+	it("shouldSplitRenIntoChildMeetings when non-ENP times differ", () => {
+		expect(
+			shouldSplitRenIntoChildMeetings([
+				{ role: "enp", scheduledAt: later },
+				{ role: "principal", scheduledAt: shared },
+				{ role: "witness", scheduledAt: later },
+			])
+		).toBe(true)
+		expect(
+			shouldSplitRenIntoChildMeetings([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: shared },
+				{ role: "witness", scheduledAt: shared },
+			])
+		).toBe(false)
+	})
+
+	it("lists non-ENP slots for REN child meetings", () => {
+		expect(
+			nonEnpSessionSignerSlots([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: later },
+				{ role: "witness", scheduledAt: shared },
+			])
+		).toEqual([
+			{ role: "principal", scheduledAt: later },
+			{ role: "witness", scheduledAt: shared },
+		])
+	})
+
+	it("syncs ENP schedule to the latest non-ENP signer time", () => {
+		expect(
+			syncEnpScheduledAtFromNonEnpSigners([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: later },
+				{ role: "witness", scheduledAt: shared },
+			])
+		).toEqual([
+			{ role: "enp", scheduledAt: later },
+			{ role: "principal", scheduledAt: later },
+			{ role: "witness", scheduledAt: shared },
+		])
+	})
+
+	it("leaves ENP-only slots unchanged when syncing", () => {
+		expect(
+			syncEnpScheduledAtFromNonEnpSigners([{ role: "enp", scheduledAt: shared }])
+		).toEqual([{ role: "enp", scheduledAt: shared }])
+	})
+
+	it("requires datetime on each slot for quotes", () => {
+		expect(
+			RequiredSessionSignerSlotsSchema.safeParse([
+				{ role: "enp", scheduledAt: shared },
+				{ role: "principal", scheduledAt: shared },
+			]).success
+		).toBe(true)
+		expect(validateSessionSignerSlots([{ role: "enp", scheduledAt: "" }], "pre_signed")).toMatch(
+			/needs a schedule/
+		)
+	})
+
+	it("rejects schedules in the past", () => {
+		expect(
+			validateSessionSignerSlots(
+				[{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" }],
+				"pre_signed"
+			)
+		).toMatch(/cannot be in the past/)
+	})
+})
 
 describe("pre-signed session signer roles", () => {
 	it("allows ENP-only roles for pre-signed documents", () => {

@@ -24,6 +24,11 @@ import { PaymentsService } from "./payments.service"
 		EventsModule,
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
+		forwardRef(
+			() =>
+				require("../document-review-requests/document-review-requests.module")
+					.DocumentReviewRequestsModule
+		),
 	],
 	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
 	providers: [

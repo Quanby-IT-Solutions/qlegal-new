@@ -2269,6 +2269,10 @@ export const appointments = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording (requires their tab/screen share in REN). */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording (requires their tab/screen share in REN). */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		declineReason: t.text("decline_reason"),
 		/** Who cancelled the appointment when status is cancelled. */
 		cancelledBy: t.text("cancelled_by").$type<"client" | "enp" | null>(),
@@ -2305,6 +2309,21 @@ export const appointments = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		/**
+		 * Per-signer role + schedule for when they sign.
+		 * Empty until a quote sets slots; otherwise derived from sessionSignerRoles + scheduledAt.
+		 */
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * When REN signer schedules differ, child meetings point at the parent booking/quote appointment.
+		 */
+		parentAppointmentId: t
+			.text("parent_appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2316,6 +2335,7 @@ export const appointments = createTable(
 		index("appointments_kind_idx").on(t.kind),
 		index("appointments_cancel_reason_code_idx").on(t.cancelReasonCode),
 		index("appointments_status_cancelled_by_idx").on(t.status, t.cancelledBy),
+		index("appointments_parent_appointment_id_idx").on(t.parentAppointmentId),
 	]
 )
 
@@ -2710,6 +2730,8 @@ export const meetingSignatureRequests = createTable(
 		signingOrder: t.integer("signing_order").notNull().default(1),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signedAt: t.timestamp("signed_at"),
+		/** When this signer is allowed to open their signing link (IEN schedule gate). */
+		scheduledAt: t.timestamp("scheduled_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -3056,6 +3078,11 @@ export const appointmentDocuments = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -3108,6 +3135,10 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("notarization")
 			.$type<"notarization" | "consultation">(),
+		/** Client opted into LiveKit room recording for the eventual REN meeting. */
+		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
+		/** ENP opted into LiveKit room recording when sending the quote. */
+		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
 		status: t
 			.text("status")
 			.notNull()
@@ -3159,6 +3190,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -3206,6 +3242,11 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.default(sql`'["enp","principal"]'::jsonb`)
 			.$type<("enp" | "principal" | "witness")[]>(),
+		sessionSignerSlots: t
+			.jsonb("session_signer_slots")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),

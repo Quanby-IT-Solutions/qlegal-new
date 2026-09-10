@@ -6,7 +6,6 @@ import {
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	normalizeEdstCount,
-	normalizeSessionSignerRolesForSigningMode,
 	pickSessionSignerRolesForEstimate,
 	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
@@ -22,6 +21,7 @@ import {
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
 	type SendDocumentReviewQuote,
+	type SessionSignerSlot,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -78,6 +78,15 @@ import {
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import {
+	areSignerSchedulesShared,
+	nonEnpSessionSignerSlots,
+	resolveLineSessionSignerSlots,
+	resolveReviewSessionSignerSlots,
+	rolesFromSessionSignerSlots,
+	sharedOrEarliestSignerSchedule,
+} from "./lib/session-signer-slots.js"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
@@ -193,6 +202,55 @@ export class DocumentReviewRequestsService {
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService
 	) {}
+
+	/**
+	 * QuickSign bootstrap after payment finalize created parent and/or child REN meetings.
+	 * Safe to call repeatedly; skips when review is missing or consultation.
+	 */
+	async bootstrapQuicksignAfterQuoteFinalize(args: {
+		reviewId: string
+		parentAppointmentId: string
+		childAppointmentIds: string[]
+		shouldSplit: boolean
+	}): Promise<void> {
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, args.reviewId))
+			.limit(1)
+		if (!row) return
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") return
+		if (!row.enpUserId) return
+
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		const primaryNotarizationType =
+			row.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
+		const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
+		const targets = args.shouldSplit
+			? args.childAppointmentIds
+			: row.activeQuicksignProjectId
+				? []
+				: [args.parentAppointmentId]
+		let activeQuicksignProjectId = row.activeQuicksignProjectId
+		for (const targetId of targets) {
+			const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+				enpCtx,
+				row,
+				targetId,
+				primaryNotarizationType
+			)
+			if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+			if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
+		}
+		if (activeQuicksignProjectId && activeQuicksignProjectId !== row.activeQuicksignProjectId) {
+			await db
+				.update(documentReviewRequests)
+				.set({ activeQuicksignProjectId, updatedAt: new Date() })
+				.where(eq(documentReviewRequests.id, row.id))
+		}
+	}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -403,6 +461,9 @@ export class DocumentReviewRequestsService {
 				sessionMode: input.sessionMode,
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
 				appointmentPurpose,
+				clientRecordingRequested:
+					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				enpRecordingRequested: false,
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
@@ -482,6 +543,8 @@ export class DocumentReviewRequestsService {
 				appointmentPurpose: documentReviewRequests.appointmentPurpose,
 				expectedSessionSignerCount: documentReviewRequests.expectedSessionSignerCount,
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
+				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
+				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
@@ -510,6 +573,8 @@ export class DocumentReviewRequestsService {
 			documentCount: fileRows.length,
 			sessionMode: openRow.sessionMode,
 			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(openRow.clientRecordingRequested),
+			enpRecordingRequested: Boolean(openRow.enpRecordingRequested),
 		})
 
 		const now = new Date()
@@ -626,6 +691,33 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const quoteFallbackSchedule = (
+			quoteProposedSlots[0] ? new Date(quoteProposedSlots[0]) : new Date()
+		).toISOString()
+		const quoteSignerSlots: SessionSignerSlot[] = isConsultation
+			? resolveLineSessionSignerSlots({
+					sessionSignerRoles: quoteSignerRoles,
+					fallbackScheduledAt: quoteFallbackSchedule,
+				})
+			: (() => {
+					const fromLines = input.lineItems
+						.map(item =>
+							resolveLineSessionSignerSlots({
+								sessionSignerSlots: item.sessionSignerSlots,
+								sessionSignerRoles: item.sessionSignerRoles,
+								signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
+								fallbackScheduledAt: quoteFallbackSchedule,
+							})
+						)
+						.sort((a, b) => b.length - a.length)[0]
+					return (
+						fromLines ??
+						resolveLineSessionSignerSlots({
+							sessionSignerRoles: quoteSignerRoles,
+							fallbackScheduledAt: quoteFallbackSchedule,
+						})
+					)
+				})()
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
 			expectedSessionSignerCount: quoteSignerCount,
@@ -633,6 +725,10 @@ export class DocumentReviewRequestsService {
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+				? Boolean(input.enpRecordingRequested)
+				: false,
 		})
 
 		const bookedTypes = await db
@@ -680,15 +776,22 @@ export class DocumentReviewRequestsService {
 			const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
 			const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
 			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
-			const lineSignerCount = normalizeQuoteLineSignerCount(
-				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount,
-				lineSigningMode
-			)
-			const lineSignerRoles = normalizeSessionSignerRolesForSigningMode(
-				item.sessionSignerRoles,
-				lineSigningMode,
-				lineSignerCount
-			)
+			const lineSignerSlots = (() => {
+				try {
+					return resolveLineSessionSignerSlots({
+						sessionSignerSlots: item.sessionSignerSlots,
+						sessionSignerRoles: item.sessionSignerRoles,
+						signingMode: lineSigningMode,
+						fallbackScheduledAt: quoteFallbackSchedule,
+					})
+				} catch (error) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: error instanceof Error ? error.message : "Invalid signer schedules",
+					})
+				}
+			})()
+			const lineSignerCount = lineSignerSlots.length
+			const lineSignerRoles = rolesFromSessionSignerSlots(lineSignerSlots)
 			const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
 			if (roleError) {
 				throw new ORPCError("BAD_REQUEST", { message: roleError })
@@ -702,6 +805,7 @@ export class DocumentReviewRequestsService {
 					signingMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
+					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
 					edstCount: normalizeEdstCount(item.edstCount),
 				})
@@ -740,12 +844,18 @@ export class DocumentReviewRequestsService {
 				signingMode: normalizeReviewSigningMode(row.sessionMode, quoteSigningMode),
 				expectedSessionSignerCount: quoteSignerCount,
 				sessionSignerRoles: quoteSignerRoles,
+				sessionSignerSlots: quoteSignerSlots,
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
-				quoteScheduledAt: null,
+				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
+					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
+					: null,
 				quoteDurationMinutes: input.durationMinutes ?? null,
 				quoteFeePhp: consultationOnlyFee,
+				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
+					? Boolean(input.enpRecordingRequested)
+					: false,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
@@ -841,7 +951,6 @@ export class DocumentReviewRequestsService {
 				sessionUsesVideoMeeting(current.sessionMode) &&
 				current.approvedPath === "meeting" &&
 				current.approvedAppointmentId &&
-				!current.activeQuicksignProjectId &&
 				(current.appointmentPurpose ?? "notarization") !== "consultation"
 			) {
 				const fileLinks = await this.loadOrderedReviewFiles(current.id)
@@ -854,15 +963,48 @@ export class DocumentReviewRequestsService {
 					current,
 					current.approvedAppointmentId
 				)
+				const scheduledAt = current.quoteScheduledAt ?? new Date()
+				const slots = resolveReviewSessionSignerSlots({
+					sessionSignerSlots: current.sessionSignerSlots,
+					sessionSignerRoles: current.sessionSignerRoles,
+					fallbackScheduledAt: scheduledAt.toISOString(),
+				})
+				const shouldSplitRen =
+					!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+				if (shouldSplitRen) {
+					await createRenChildMeetingsForSplitSchedules({
+						parentAppointmentId: current.approvedAppointmentId,
+						row: current,
+						slots,
+						primaryNotarizationType,
+					})
+				}
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
-				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-					enpCtx,
-					current,
-					current.approvedAppointmentId,
-					primaryNotarizationType
-				)
-				if (activeQuicksignProjectId) {
-					await pruneOrphanAppointmentDocumentLinks(current.approvedAppointmentId)
+				const childIds = shouldSplitRen
+					? (
+							await db
+								.select({ id: appointments.id })
+								.from(appointments)
+								.where(eq(appointments.parentAppointmentId, current.approvedAppointmentId))
+						).map(c => c.id)
+					: []
+				const bootstrapTargets = shouldSplitRen
+					? childIds
+					: current.activeQuicksignProjectId
+						? []
+						: [current.approvedAppointmentId]
+				let activeQuicksignProjectId = current.activeQuicksignProjectId
+				for (const targetId of bootstrapTargets) {
+					const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+						enpCtx,
+						current,
+						targetId,
+						primaryNotarizationType
+					)
+					if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+					if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
+				}
+				if (activeQuicksignProjectId && activeQuicksignProjectId !== current.activeQuicksignProjectId) {
 					const now = new Date()
 					await db
 						.update(documentReviewRequests)
@@ -980,6 +1122,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (sessionUsesVideoMeeting(row.sessionMode)) {
+			const slots = resolveReviewSessionSignerSlots({
+				sessionSignerSlots: row.sessionSignerSlots,
+				sessionSignerRoles: row.sessionSignerRoles,
+				fallbackScheduledAt: scheduledAt.toISOString(),
+			})
+			const shouldSplitRen = !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
@@ -993,15 +1142,34 @@ export class DocumentReviewRequestsService {
 					})
 				}
 				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
+				if (shouldSplitRen) {
+					await createRenChildMeetingsForSplitSchedules({
+						parentAppointmentId: quoteAppointmentId,
+						row,
+						slots,
+						primaryNotarizationType,
+					})
+				}
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
-				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-					enpCtx,
-					row,
-					quoteAppointmentId,
-					primaryNotarizationType
-				)
-				if (activeQuicksignProjectId) {
-					await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				const childIds = shouldSplitRen
+					? (
+							await db
+								.select({ id: appointments.id })
+								.from(appointments)
+								.where(eq(appointments.parentAppointmentId, quoteAppointmentId))
+						).map(c => c.id)
+					: []
+				const bootstrapTargets = shouldSplitRen ? childIds : [quoteAppointmentId]
+				let activeQuicksignProjectId: string | null = null
+				for (const targetId of bootstrapTargets) {
+					const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+						enpCtx,
+						row,
+						targetId,
+						primaryNotarizationType
+					)
+					if (!activeQuicksignProjectId && projectId) activeQuicksignProjectId = projectId
+					if (projectId) await pruneOrphanAppointmentDocumentLinks(targetId)
 				}
 				const now = new Date()
 				await db
@@ -1036,12 +1204,20 @@ export class DocumentReviewRequestsService {
 				return this.buildAcceptQuoteResponseForApproved(approved)
 			}
 
-			const result = await this.createRenMeetingFromReview(row, {
-				scheduledAt,
-				durationMinutes: row.quoteDurationMinutes ?? 60,
-				notarizationType: primaryNotarizationType,
-				notes: row.quoteNotes,
-			})
+			const result = shouldSplitRen
+				? await this.createRenMeetingFromReviewWithSplit(row, {
+						scheduledAt,
+						durationMinutes: row.quoteDurationMinutes ?? 60,
+						notarizationType: primaryNotarizationType,
+						notes: row.quoteNotes,
+						slots,
+					})
+				: await this.createRenMeetingFromReview(row, {
+						scheduledAt,
+						durationMinutes: row.quoteDurationMinutes ?? 60,
+						notarizationType: primaryNotarizationType,
+						notes: row.quoteNotes,
+					})
 
 			if (!result.appointment) {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
@@ -1473,10 +1649,17 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				confirmedAt: now,
 				canStart: true,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+				sessionSignerSlots: resolveReviewSessionSignerSlots({
+					sessionSignerSlots: row.sessionSignerSlots,
+					sessionSignerRoles: row.sessionSignerRoles,
+					fallbackScheduledAt: input.scheduledAt.toISOString(),
+				}),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1503,6 +1686,11 @@ export class DocumentReviewRequestsService {
 						f.sessionSignerRoles ??
 						row.sessionSignerRoles ??
 						defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
+					sessionSignerSlots: resolveReviewSessionSignerSlots({
+						sessionSignerSlots: f.sessionSignerSlots,
+						sessionSignerRoles: f.sessionSignerRoles ?? row.sessionSignerRoles,
+						fallbackScheduledAt: input.scheduledAt.toISOString(),
+					}),
 					createdAt: now,
 				}))
 			)
@@ -1601,6 +1789,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
 				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
+				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
 				declineReason: createdAppt.declineReason,
 				documentsCount: fileLinks.length,
@@ -1609,10 +1799,64 @@ export class DocumentReviewRequestsService {
 				enbSigningStatus: createdAppt.enbSigningStatus,
 				enbSigningStartedAt: createdAppt.enbSigningStartedAt?.toISOString() ?? null,
 				enbSigningCompletedAt: createdAppt.enbSigningCompletedAt?.toISOString() ?? null,
+				expectedSessionSignerCount: createdAppt.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: createdAppt.sessionSignerRoles ?? ["enp", "principal"],
+				sessionSignerSlots: createdAppt.sessionSignerSlots ?? [],
+				parentAppointmentId: createdAppt.parentAppointmentId ?? null,
+				childAppointmentIds: [],
 				createdAt: createdAppt.createdAt,
 				updatedAt: createdAppt.updatedAt,
 			},
 		}
+	}
+
+	/** Shared parent + one child REN meeting per non-ENP signer with a distinct schedule. */
+	private async createRenMeetingFromReviewWithSplit(
+		row: DocumentReviewRequestRow,
+		input: {
+			scheduledAt: Date
+			durationMinutes: number
+			notarizationType:
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			notes: string | null
+			slots: SessionSignerSlot[]
+		}
+	): Promise<AcceptDocumentReviewQuoteResponse> {
+		const result = await this.createRenMeetingFromReview(row, {
+			scheduledAt: input.scheduledAt,
+			durationMinutes: input.durationMinutes,
+			notarizationType: input.notarizationType,
+			notes: input.notes,
+		})
+		if (result.appointment?.id) {
+			await createRenChildMeetingsForSplitSchedules({
+				parentAppointmentId: result.appointment.id,
+				row,
+				slots: input.slots,
+				primaryNotarizationType: input.notarizationType,
+			})
+			const enpCtx = await this.buildEnpSessionContext(requireAssignedEnpUserId(row))
+			const childIds = (
+				await db
+					.select({ id: appointments.id })
+					.from(appointments)
+					.where(eq(appointments.parentAppointmentId, result.appointment.id))
+			).map(c => c.id)
+			for (const childId of childIds) {
+				const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+					enpCtx,
+					row,
+					childId,
+					input.notarizationType
+				)
+				if (projectId) await pruneOrphanAppointmentDocumentLinks(childId)
+			}
+		}
+		return result
 	}
 
 	private async approveForQuicksign(
@@ -1868,6 +2112,8 @@ export class DocumentReviewRequestsService {
 				edstCount: documentReviewRequestFiles.edstCount,
 				signingMode: documentReviewRequestFiles.signingMode,
 				expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+				sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
@@ -2505,12 +2751,17 @@ export class DocumentReviewRequestsService {
 				) {
 					await pruneOrphanAppointmentDocumentLinks(existing.id)
 				}
+				const now = new Date()
+				await db
+					.update(appointments)
+					.set({
+						clientRecordingRequested: row.clientRecordingRequested ?? false,
+						enpRecordingRequested: row.enpRecordingRequested ?? false,
+						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, existing.id))
 				if (lockedScheduledAt) {
-					const now = new Date()
-					await db
-						.update(appointments)
-						.set({ scheduledAt: lockedScheduledAt, updatedAt: now })
-						.where(eq(appointments.id, existing.id))
 					await db
 						.update(documentReviewRequests)
 						.set({ quoteScheduledAt: lockedScheduledAt, updatedAt: now })
@@ -2594,10 +2845,17 @@ export class DocumentReviewRequestsService {
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteNotes: row.quoteNotes,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+				sessionSignerSlots: resolveReviewSessionSignerSlots({
+					sessionSignerSlots: row.sessionSignerSlots,
+					sessionSignerRoles: row.sessionSignerRoles,
+					fallbackScheduledAt: scheduledAt.toISOString(),
+				}),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2623,6 +2881,11 @@ export class DocumentReviewRequestsService {
 						f.sessionSignerRoles ??
 						row.sessionSignerRoles ??
 						defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
+					sessionSignerSlots: resolveReviewSessionSignerSlots({
+						sessionSignerSlots: f.sessionSignerSlots,
+						sessionSignerRoles: f.sessionSignerRoles ?? row.sessionSignerRoles,
+						fallbackScheduledAt: scheduledAt.toISOString(),
+					}),
 					createdAt: now,
 				}))
 			)
@@ -2882,6 +3145,16 @@ export class DocumentReviewRequestsService {
 			return { reviewRequest: shapedReview, appointment: null, quicksign: null }
 		}
 		const enpName = apt.enpUserId ? await this.loadDisplayName(apt.enpUserId) : "ENP"
+		const childRows = await db
+			.select({ id: appointments.id })
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.parentAppointmentId, apt.id),
+					inArray(appointments.status, ["confirmed", "in_session"])
+				)
+			)
+			.orderBy(asc(appointments.createdAt), asc(appointments.id))
 		return {
 			reviewRequest: shapedReview,
 			appointment: {
@@ -2902,6 +3175,8 @@ export class DocumentReviewRequestsService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: apt.clientRecordingRequested ?? false,
+				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,
 				declineReason: apt.declineReason,
 				bookingPaymentMethod: apt.bookingPaymentMethod ?? null,
@@ -2911,6 +3186,11 @@ export class DocumentReviewRequestsService {
 				enbSigningStatus: apt.enbSigningStatus,
 				enbSigningStartedAt: apt.enbSigningStartedAt?.toISOString() ?? null,
 				enbSigningCompletedAt: apt.enbSigningCompletedAt?.toISOString() ?? null,
+				expectedSessionSignerCount: apt.expectedSessionSignerCount ?? 2,
+				sessionSignerRoles: apt.sessionSignerRoles ?? ["enp", "principal"],
+				sessionSignerSlots: apt.sessionSignerSlots ?? [],
+				parentAppointmentId: apt.parentAppointmentId ?? null,
+				childAppointmentIds: childRows.map(child => child.id),
 				createdAt: apt.createdAt,
 				updatedAt: apt.updatedAt,
 			},
@@ -2973,12 +3253,34 @@ export class DocumentReviewRequestsService {
 							kind: appointments.kind,
 							sessionMode: appointments.sessionMode,
 							enbSigningStatus: appointments.enbSigningStatus,
+							parentAppointmentId: appointments.parentAppointmentId,
 						})
 						.from(appointments)
 						.where(inArray(appointments.id, [...appointmentIds]))
 				: []
 
 		const aptById = new Map(aptRows.map(apt => [apt.id, apt]))
+
+		const parentIdsForChildren = [...directAppointmentIds]
+		const childRows =
+			parentIdsForChildren.length > 0
+				? await db
+						.select({
+							id: appointments.id,
+							status: appointments.status,
+							parentAppointmentId: appointments.parentAppointmentId,
+						})
+						.from(appointments)
+						.where(inArray(appointments.parentAppointmentId, parentIdsForChildren))
+				: []
+		const childrenByParent = new Map<string, typeof childRows>()
+		for (const child of childRows) {
+			const parentId = child.parentAppointmentId?.trim()
+			if (!parentId) continue
+			const bucket = childrenByParent.get(parentId) ?? []
+			bucket.push(child)
+			childrenByParent.set(parentId, bucket)
+		}
 
 		for (const row of approvedRows) {
 			const files = rawFilesByRequest.get(row.id) ?? []
@@ -3028,7 +3330,21 @@ export class DocumentReviewRequestsService {
 				const aptId = row.approvedAppointmentId?.trim()
 				if (!aptId) continue
 				const apt = aptById.get(aptId)
-				if (!apt || apt.status !== "ended") continue
+				if (!apt) continue
+
+				const children = childrenByParent.get(aptId) ?? []
+				/** Ignore cancelled/declined shells left over from topology changes. */
+				const activeChildren = children.filter(
+					child => child.status !== "cancelled" && child.status !== "declined"
+				)
+				/**
+				 * Complete when the approved parent session ended (including shared-schedule
+				 * parent lobby), or when every active split child meeting has ended.
+				 */
+				const completeViaParent = apt.status === "ended"
+				const completeViaChildren =
+					activeChildren.length > 0 && activeChildren.every(child => child.status === "ended")
+				if (!completeViaParent && !completeViaChildren) continue
 
 				if (
 					projectIds.length > 0 &&
@@ -3080,6 +3396,7 @@ export class DocumentReviewRequestsService {
 						signingMode: documentReviewRequestFiles.signingMode,
 						expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
 						sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+						sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
 						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
@@ -3120,6 +3437,11 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: f.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles:
 					f.sessionSignerRoles ?? defaultSessionSignerRoles(f.expectedSessionSignerCount ?? 2),
+				sessionSignerSlots: resolveReviewSessionSignerSlots({
+					sessionSignerSlots: f.sessionSignerSlots,
+					sessionSignerRoles: f.sessionSignerRoles,
+					fallbackScheduledAt: dateToIsoOrEpoch(f.createdAt),
+				}),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),
@@ -3139,6 +3461,34 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 
+		const approvedParentIds = [
+			...new Set(
+				rows
+					.map(row => row.approvedAppointmentId?.trim())
+					.filter((id): id is string => Boolean(id))
+			),
+		]
+		const childAppointmentRows =
+			approvedParentIds.length > 0
+				? await db
+						.select({
+							id: appointments.id,
+							parentAppointmentId: appointments.parentAppointmentId,
+							scheduledAt: appointments.scheduledAt,
+						})
+						.from(appointments)
+						.where(inArray(appointments.parentAppointmentId, approvedParentIds))
+						.orderBy(asc(appointments.scheduledAt), asc(appointments.id))
+				: []
+		const childIdsByParent = new Map<string, string[]>()
+		for (const child of childAppointmentRows) {
+			const parentId = child.parentAppointmentId?.trim()
+			if (!parentId) continue
+			const bucket = childIdsByParent.get(parentId) ?? []
+			bucket.push(child.id)
+			childIdsByParent.set(parentId, bucket)
+		}
+
 		const shaped: DocumentReviewRequest[] = []
 		for (const row of rows) {
 			const rawFiles = rawFilesByRequest.get(row.id) ?? []
@@ -3150,6 +3500,7 @@ export class DocumentReviewRequestsService {
 					: typeof row.quoteFeePhp === "number" && row.quoteFeePhp > 0
 						? Math.floor(row.quoteFeePhp)
 						: 0
+			const approvedAppointmentId = row.approvedAppointmentId
 			shaped.push({
 				id: row.id,
 				clientId: row.clientUserId,
@@ -3163,6 +3514,8 @@ export class DocumentReviewRequestsService {
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
+				clientRecordingRequested: row.clientRecordingRequested ?? false,
+				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,
@@ -3177,13 +3530,22 @@ export class DocumentReviewRequestsService {
 				quoteDurationMinutes: row.quoteDurationMinutes,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
 				quoteAppointmentId: row.quoteAppointmentId,
-				approvedAppointmentId: row.approvedAppointmentId,
+				approvedAppointmentId,
+				childAppointmentIds: approvedAppointmentId
+					? (childIdsByParent.get(approvedAppointmentId) ?? [])
+					: [],
 				approvedPath: row.approvedPath ?? null,
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+				sessionSignerSlots: resolveReviewSessionSignerSlots({
+					sessionSignerSlots: row.sessionSignerSlots,
+					sessionSignerRoles: row.sessionSignerRoles,
+					fallbackScheduledAt:
+						dateToIsoOrNull(row.quoteScheduledAt) ?? dateToIsoOrEpoch(row.createdAt),
+				}),
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

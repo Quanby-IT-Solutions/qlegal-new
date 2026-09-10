@@ -34,6 +34,7 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -191,6 +192,9 @@ export class SessionLivenessService {
 			const ok = await this.verifyGuestInviteToken(room.id, token)
 			if (ok) return apt
 		}
+
+		// IEN witnesses complete liveness on the sign page without joining a LiveKit room.
+		if (await isIenQuicksignWitnessOnAppointment(apt, userId)) return apt
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
