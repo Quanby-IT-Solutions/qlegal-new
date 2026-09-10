@@ -19,14 +19,21 @@ import {
 } from "drizzle-orm"
 
 import {
-	CLIENT_CANCEL_REASON_OPTIONS,
-	ENP_CANCEL_REASON_OPTIONS,
+	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	CLIENT_CANCEL_REASON_OPTIONS,
+	earliestSessionSignerScheduledAt,
+	ENP_CANCEL_REASON_OPTIONS,
+	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
 	quotedFeePhpWithEdstFloor,
+	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
+	sessionUsesVideoMeeting,
+	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
+	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
@@ -57,13 +64,6 @@ import {
 	type SendBookingQuote,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
-	areSignerSchedulesShared,
-	earliestSessionSignerScheduledAt,
-	nonEnpSessionSignerSlots,
-	rolesFromSessionSignerSlots,
-	sessionUsesVideoMeeting,
-	syncEnpScheduledAtFromNonEnpSigners,
-	validateSessionSignerSlotsForReschedule,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -141,6 +141,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import {
@@ -157,14 +158,6 @@ import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-roo
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
-import {
-	changedSessionSignerSlotIndexes,
-	formatIenScheduleLabel,
-	meetingRoleFromSessionSlotRole,
-	sessionSlotRoleOccurrenceIndex,
-	sessionSlotRolesMatch,
-} from "./lib/reschedule-ien-signer-slots"
-import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -206,6 +199,14 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
+import {
+	changedSessionSignerSlotIndexes,
+	formatIenScheduleLabel,
+	meetingRoleFromSessionSlotRole,
+	sessionSlotRoleOccurrenceIndex,
+	sessionSlotRolesMatch,
+} from "./lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
@@ -335,10 +336,19 @@ export class AppointmentsService {
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
-		private readonly meetingEnbSigning: InstanceType<ReturnType<typeof getMeetingEnbSigningService>>,
+		private readonly meetingEnbSigning: InstanceType<
+			ReturnType<typeof getMeetingEnbSigningService>
+		>,
 		private readonly messages: MessagesService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		void this.googleCalendar
+			.enqueueIndependentEnpAppointmentSync(appointmentId)
+			.catch(() => undefined)
+	}
 
 	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
 	private async markQuicksignProjectsCompletedWhenMeetingEnds(
@@ -979,7 +989,11 @@ export class AppointmentsService {
 			sigByDoc.set(key, bucket)
 		}
 
-		function turnOrderReady(appointmentId: string, documentFileId: string, userId: string): boolean {
+		function turnOrderReady(
+			appointmentId: string,
+			documentFileId: string,
+			userId: string
+		): boolean {
 			const rows = sigByDoc.get(`${appointmentId}:${documentFileId}`) ?? []
 			const mine = rows.find(r => r.signerUserId === userId && r.status === "pending")
 			if (!mine) return false
@@ -1032,8 +1046,7 @@ export class AppointmentsService {
 				signerRole: row.signerRole as "principal" | "witness",
 				signingLinksSent: linksSent,
 				canSignNow: linksSent && turnReady && scheduleOpen,
-				availableAt:
-					!scheduleOpen && signerSchedule ? dateToIsoOrEpoch(signerSchedule) : null,
+				availableAt: !scheduleOpen && signerSchedule ? dateToIsoOrEpoch(signerSchedule) : null,
 				appointmentStatus: row.aptStatus,
 			})
 		}
@@ -1072,7 +1085,8 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can reschedule signers" })
 		}
@@ -1275,7 +1289,8 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the session ENP can reschedule signers" })
 		}
@@ -1588,8 +1603,7 @@ export class AppointmentsService {
 
 				const meetingRole = meetingRoleFromSessionSlotRole(slot.role)
 				const occurrence = sessionSlotRoleOccurrenceIndex(args.nextSlots, slotIndex)
-				const bucket =
-					msrByRoleDoc.get(`${meetingRole}:${project.documentFileObjectId}`) ?? []
+				const bucket = msrByRoleDoc.get(`${meetingRole}:${project.documentFileObjectId}`) ?? []
 				const match = bucket[occurrence]
 				if (!match || match.status === "signed") continue
 				if (match.signerUserId === args.enpUserId) continue
@@ -4852,14 +4866,18 @@ export class AppointmentsService {
 		clientUserId: string,
 		_enpUserId: string
 	): Promise<void> {
-		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-			const payload = { appointmentId, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", payload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", payload)
-			}
-			this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
-		})
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			appointmentId,
+			(clientId, enpId) => {
+				const payload = { appointmentId, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", payload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", payload)
+				}
+				this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			appointmentId,
 			(clientId, enpId, payload) => {

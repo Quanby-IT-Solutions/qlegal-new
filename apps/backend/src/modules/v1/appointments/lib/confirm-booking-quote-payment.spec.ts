@@ -110,4 +110,15 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 		)
 		jest.useRealTimers()
 	})
+
+	it("notifies payment side effects after confirmation", async () => {
+		selectLimit.mockResolvedValue([createQuoteSentRow()])
+		const onConfirmed = jest.fn()
+
+		await expect(
+			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated, onConfirmed)
+		).resolves.toBe(true)
+
+		expect(onConfirmed).toHaveBeenCalledWith("apt-1")
+	})
 })

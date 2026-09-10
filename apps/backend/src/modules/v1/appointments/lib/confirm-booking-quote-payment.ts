@@ -14,7 +14,8 @@ import { computeCanStart } from "./compute-can-start"
  */
 export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 	appointmentId: string,
-	emitUpdated: (clientUserId: string, enpUserId: string) => void
+	emitUpdated: (clientUserId: string, enpUserId: string) => void,
+	onConfirmed?: (appointmentId: string) => void | Promise<void>
 ): Promise<boolean> {
 	const [row] = await db
 		.select()
@@ -45,5 +46,6 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 		.where(eq(appointments.id, appointmentId))
 
 	emitUpdated(row.clientUserId, row.enpUserId)
+	if (onConfirmed) await onConfirmed(appointmentId)
 	return true
 }
