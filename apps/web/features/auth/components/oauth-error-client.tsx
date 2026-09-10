@@ -10,12 +10,7 @@ import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
-import {
-	getOAuthCallbackUrl,
-	getOAuthErrorUrl,
-	safeOAuthReturnPath,
-} from "@/features/auth/lib/oauth-urls"
-import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 /** Cookie/state sync failures — recoverable with a fresh OAuth start. */
@@ -30,40 +25,18 @@ const STATE_RELATED_CODES = new Set([
 	"internal_server_error",
 ])
 
-/** Accounting Google-only: Google rejected the auth-code exchange (stale PKCE / double attempt). */
-const ACCOUNTING_RECOVERABLE_CODES = new Set(["invalid_code", "invalid_grant"])
-
-const ACCOUNTING_SIGNIN_PATH = "/accounting/signin"
-const ACCOUNTING_HOME_PATH = "/accounting"
-
 function normalizeErrorCode(raw: string | null): string | null {
 	if (!raw) return null
 	return raw.trim().toLowerCase().replace(/\s+/g, "_")
 }
 
-function isAccountingReturnTo(path: string | null): boolean {
-	return path === ACCOUNTING_SIGNIN_PATH || path?.startsWith(`${ACCOUNTING_SIGNIN_PATH}/`) === true
-}
-
-function copyForError(
-	code: string | null,
-	cleared: boolean,
-	fromAccounting: boolean
-): { title: string; body: string } {
-	const recoverable =
-		(code && STATE_RELATED_CODES.has(code)) ||
-		(fromAccounting && code && ACCOUNTING_RECOVERABLE_CODES.has(code))
-
-	if (recoverable) {
+function copyForError(code: string | null, cleared: boolean): { title: string; body: string } {
+	if (code && STATE_RELATED_CODES.has(code)) {
 		return {
 			title: "Sign-in needs a fresh start",
 			body: cleared
-				? fromAccounting
-					? "Your Google sign-in got out of sync with the server (common after a double Google attempt or leftover cookies). We’ve cleared the old browser sign-in cookies — try Google again once."
-					: "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). We’ve cleared the old browser sign-in cookies — try Google again."
-				: fromAccounting
-					? "Your Google sign-in got out of sync with the server (common after a double Google attempt or leftover cookies). Clearing old browser sign-in cookies…"
-					: "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). Clearing old browser sign-in cookies…",
+				? "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). We’ve cleared the old browser sign-in cookies — try Google again."
+				: "Your Google sign-in got out of sync with the server (common after a database reset or an old login left open). Clearing old browser sign-in cookies…",
 		}
 	}
 	return {
@@ -75,10 +48,6 @@ function copyForError(
 export function OAuthErrorClient() {
 	const searchParams = useSearchParams()
 	const code = normalizeErrorCode(searchParams.get("error"))
-	const rawReturnTo = safeOAuthReturnPath(searchParams.get("returnTo"))
-	const fromAccounting = isAccountingReturnTo(rawReturnTo)
-	const returnTo = fromAccounting ? ACCOUNTING_SIGNIN_PATH : "/login"
-	const nextPath = fromAccounting ? ACCOUNTING_HOME_PATH : null
 	const [isPending, setIsPending] = React.useState(false)
 	const [isClearing, setIsClearing] = React.useState(true)
 	const [retryError, setRetryError] = React.useState<string | null>(null)
@@ -98,7 +67,7 @@ export function OAuthErrorClient() {
 		}
 	}, [])
 
-	const { title, body } = copyForError(code, !isClearing, fromAccounting)
+	const { title, body } = copyForError(code, !isClearing)
 
 	const handleTryGoogleAgain = React.useCallback(async () => {
 		if (oauthStartLockRef.current) return
@@ -109,16 +78,10 @@ export function OAuthErrorClient() {
 			// Finish any in-flight mount cleanup first; never start OAuth while a
 			// competing signOut could still arrive and wipe the new oauth_state.
 			await prepareFreshOAuthSignIn()
-			if (fromAccounting && nextPath) savePostLoginRedirect(nextPath)
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
-				errorCallbackURL: fromAccounting
-					? getOAuthErrorUrl({
-							returnTo: ACCOUNTING_SIGNIN_PATH,
-							next: ACCOUNTING_HOME_PATH,
-						})
-					: getOAuthErrorUrl(),
+				errorCallbackURL: getOAuthErrorUrl(),
 				disableRedirect: true,
 			})
 			if (result?.error) {
@@ -140,7 +103,7 @@ export function OAuthErrorClient() {
 			oauthStartLockRef.current = false
 			setIsPending(false)
 		}
-	}, [fromAccounting, nextPath])
+	}, [])
 
 	return (
 		<AuthBrandShell>
@@ -182,7 +145,7 @@ export function OAuthErrorClient() {
 						{isPending ? "Redirecting…" : isClearing ? "Preparing…" : "Try Google again"}
 					</Button>
 					<Link
-						href={returnTo as Route}
+						href={"/login" as Route}
 						className={cn(buttonVariants({ variant: "outline" }), "h-10 w-full")}
 						data-testid="oauth-error-back-to-login"
 					>
