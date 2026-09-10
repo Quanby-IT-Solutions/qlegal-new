@@ -85,6 +85,7 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
+	useMeetingSignerParticipantsQuery,
 	usePauseMeetingMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
@@ -125,6 +126,7 @@ import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import {
 	DynamicAdobeSignLinkDialog,
 	DynamicEnbSigningModal,
+	DynamicInviteGuestDialog,
 	DynamicMeetingPaymentPanel,
 	DynamicNotarialAttestationDialog,
 	DynamicPlotConfirmDialog,
@@ -268,6 +270,7 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
+	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -283,6 +286,12 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
+	const participantsQ = useMeetingSignerParticipantsQuery(
+		apt?.status === "in_session" && isEnp ? appointmentId : undefined
+	)
+	const sessionSignerCap = Math.max(2, apt?.expectedSessionSignerCount ?? 2)
+	const atSessionSignerCap =
+		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
@@ -1403,6 +1412,7 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
+	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
 	const showEnbSignAction =
 		!isConsultation &&
 		myEnbPending.length > 0 &&
@@ -1416,6 +1426,7 @@ export function AppointmentMeetingContent({
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showEndSessionAction = isEnp
 	const hasMobileMeetingActions =
+		showInviteGuestAction ||
 		showEnbSignAction ||
 		showCompleteNotarization ||
 		showEnbHandoffAction ||
@@ -1475,15 +1486,22 @@ export function AppointmentMeetingContent({
 									Actions
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-									{/* Invite Witness/Principal moved outside the meeting (appointment-guest-invite-actions.tsx).
-									    Sign notarial book + Complete notarization moved to the Docs panel below the signer list. */}
+									{/* Sign notarial book + Complete notarization moved to the Docs panel below the signer list. */}
+									{showInviteGuestAction ? (
+										<DropdownMenuItem onClick={() => setInviteOpen(true)}>
+											Invite Witness / Principal
+										</DropdownMenuItem>
+									) : null}
 									{showEnbHandoffAction ? (
 										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
 											QR / signing link
 										</DropdownMenuItem>
 									) : null}
 									{(showEndSessionAction || showNoShowCancelButton) &&
-									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
+									(showInviteGuestAction ||
+										showEnbSignAction ||
+										showCompleteNotarization ||
+										showEnbHandoffAction) ? (
 										<DropdownMenuSeparator />
 									) : null}
 									{showEndSessionAction ? (
@@ -1522,8 +1540,17 @@ export function AppointmentMeetingContent({
 						</Button>
 					</div>
 					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
-						{/* Invite Witness/Principal moved outside the meeting (appointment-guest-invite-actions.tsx).
-						    Sign notarial book + Complete notarization moved below the signer/Signed list in the Docs panel — was hard to find here. */}
+						{/* Sign notarial book + Complete notarization moved below the signer/Signed list in the Docs panel — was hard to find here. */}
+						{showInviteGuestAction ? (
+							<Button
+								variant="secondary"
+								size="sm"
+								onClick={() => setInviteOpen(true)}
+								title="Invite a Witness or Principal so they can join, then add them as signers"
+							>
+								Invite Witness / Principal
+							</Button>
+						) : null}
 						{showEnbHandoffAction ? (
 							<Button
 								variant="outline"
@@ -1971,6 +1998,15 @@ export function AppointmentMeetingContent({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
+			) : null}
+
+			{isEnp ? (
+				<DynamicInviteGuestDialog
+					appointmentId={appointmentId}
+					open={inviteOpen}
+					onOpenChange={setInviteOpen}
+					sessionMode={apt?.sessionMode}
+				/>
 			) : null}
 
 			{isEnp ? (
