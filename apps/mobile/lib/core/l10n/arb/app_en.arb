@@ -2827,6 +2827,8 @@
   "vidSignDeclinedByParty": "Someone declined this document, so it can't be notarised. Your notary is still here and will explain what happens next.",
   "@vidSignDeclinedByParty": { "description": "VID-2 / SF-26 / WN-218 — a refusal ends the act. Distinguished from a delay on purpose: a screen still saying \"waiting for the others\" would be telling the signer to wait for something that will never come." },
 
+  "vidSignWaitingNotary": "Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.",
+  "@vidSignWaitingNotary": { "description": "VID-2 / WN-233 \u2014 shown to a party who has signed while the notary has not. The book entry now waits for the whole act to be signed, so without this the control simply is not there and the wait has no stated reason. Names what is happening and what follows it." },
   "vidSignAllDone": "Everyone has signed. Your notary is completing the notarisation now.",
   "@vidSignAllDone": { "description": "VID-2 / WN-218 — the document is fully signed. Names what the notary is doing so the wait has a reason." },
 
@@ -3193,6 +3195,8 @@
   "delUncheckedBody": "This doesn't mean anything is wrong with your document — the verification service didn't answer. Try again in a moment.",
   "@delUncheckedBody": { "description": "DEL-1 — says explicitly that the document is not implicated, because that is the conclusion a worried user would otherwise draw." },
 
+  "delChecking": "Checking this code against the registry\u2026",
+  "@delChecking": { "description": "DEL-1 / SF-08 / SF-30 \u2014 why the check control is briefly unavailable, and what it announces while busy. The ladder had no branch for the check already running, so tapping it disabled the control with nothing to say (WN-235)." },
   "delOfflineNotice": "You're offline. You can still read this document; checking the code needs a connection.",
   "@delOfflineNotice": { "description": "DEL-1 / NFR-OFF-04 — separates what still works offline from what does not, rather than one blanket 'no connection' message." },
 

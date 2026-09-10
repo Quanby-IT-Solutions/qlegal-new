@@ -361,9 +361,18 @@ class _VerificationSection extends StatelessWidget {
                   // Offline, the check cannot run — and a control that spins and fails is
                   // worse than one that says why it is unavailable (SF-08).
                   onPressed: isOffline || isChecking ? null : onCheck,
-                  disabledReason: isOffline ? l10n.delOfflineNotice : null,
+                  // **Both reasons, not one** (`WN-235`). The ladder knew about being
+                  // offline and not about the check already running, so tapping it
+                  // online disabled the control with nothing to say and tripped the
+                  // SF-08 assertion. "Check it now" was also the wrong thing to
+                  // announce while busy — it names the action, not what is happening.
+                  disabledReason: isOffline
+                      ? l10n.delOfflineNotice
+                      : isChecking
+                      ? l10n.delChecking
+                      : null,
                   isLoading: isChecking,
-                  loadingLabel: l10n.delCheckNow,
+                  loadingLabel: l10n.delChecking,
                   analyticsAction: 'delivery_check_code',
                 ),
               ),

@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/widgets.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -210,6 +211,34 @@ void main() {
         ),
       ),
     );
+
+    testWidgets('confirming it does not take the screen down', (
+      WidgetTester tester,
+    ) async {
+      // `WN-235` — reported from a device as a red screen the moment Confirm was tapped
+      // mid-session. `onPressed` and `disabledReason` were separate expressions and
+      // disagreed on the one state a signer reaches by succeeding: ticked and submitting.
+      // `isBusy` disabled the control while the ladder still returned null, because
+      // `_acknowledged` was true, and the SF-08 assertion fired during the act.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(sheet(attestationFrom()));
+      await tester.pump();
+
+      await tester.tap(find.textContaining('read and acknowledge'));
+      await tester.pump();
+
+      // The rebuild the tap causes: same element, so the tick survives into the busy
+      // frame — which is exactly the combination that crashed.
+      await tester.pumpWidget(sheet(attestationFrom(), isBusy: true));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final QButton confirm = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.vidSignAcknowledgeConfirm),
+      );
+      expect(confirm.onPressed, isNull);
+      expect(confirm.disabledReason, l10n.vidSignAcknowledging);
+    });
 
     testWidgets('is the server\'s, shown in full and word for word', (
       WidgetTester tester,

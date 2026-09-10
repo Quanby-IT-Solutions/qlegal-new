@@ -101,6 +101,25 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
 
   Widget _body(ThemeData theme, AppL10n l10n, SignerAttestation attestation) {
     final String text = attestation.text ?? '';
+
+    /// Why Confirm cannot be used, or null when it can.
+    ///
+    /// **One expression decides both** (`WN-184`, `WN-235`). This was two — a condition
+    /// for `onPressed` and a separate ladder for `disabledReason` — and they disagreed on
+    /// the one state a signer reaches by succeeding: ticking the box and tapping Confirm
+    /// set `isBusy`, which disabled the control while the ladder still returned null,
+    /// because `_acknowledged` was true. The SF-08 assertion then fired as a red screen,
+    /// mid-act, at the exact moment the acknowledgement was being recorded.
+    ///
+    /// `vidSignAcknowledging` was written for this branch — "why the acknowledge button is
+    /// briefly unavailable" — and was only ever used as the label.
+    ///
+    /// Ordered as the user should be told: what is happening, then what is missing.
+    final String? blocked = widget.isBusy
+        ? l10n.vidSignAcknowledging
+        : !_acknowledged
+        ? l10n.enbNeedsAcknowledgement
+        : null;
     if (text.isEmpty) {
       // The notary has configured no statement for this role. The session cannot proceed,
       // and inventing a sentence to unblock it would be the one thing this screen must
@@ -156,14 +175,13 @@ class _SigningAttestationSheetState extends State<SigningAttestationSheet> {
 
           const SizedBox(height: AppSpacing.lg),
           QButton.primary(
-            label: widget.isBusy
-                ? l10n.vidSignAcknowledging
-                : l10n.vidSignAcknowledgeConfirm,
-            onPressed: _acknowledged && !widget.isBusy
-                ? widget.onConfirm
-                : null,
-            // SF-08 — names the next action rather than restating that it is disabled.
-            disabledReason: _acknowledged ? null : l10n.enbNeedsAcknowledgement,
+            // **The label holds still and the reason does the talking.** Swapping the
+            // label to `vidSignAcknowledging` *and* using it as the reason printed the
+            // same sentence twice, one above the other. That string was written as "why
+            // the acknowledge button is briefly unavailable" — a reason, not a label.
+            label: l10n.vidSignAcknowledgeConfirm,
+            onPressed: blocked != null ? null : widget.onConfirm,
+            disabledReason: blocked,
             analyticsAction: 'signing_attestation_confirm',
           ),
         ],

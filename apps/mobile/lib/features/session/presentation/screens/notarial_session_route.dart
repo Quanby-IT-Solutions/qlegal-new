@@ -968,8 +968,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
             : l10n.vidSignWaitingTurn(journey.nextSigner!.displayName),
         isError: false,
       ),
+      // **The notary is named when the notary is the wait** (`WN-233`). The book entry
+      // now opens only once the whole act is signed, so a party who has finished sits
+      // here with no control on screen. "1 of 2 signatures done" is true but does not say
+      // who the other one is, or that anything follows it.
       SigningStage.documentSigned => (
-        text: journey.totalCount > 0
+        text: (journey.nextSigner?.isNotary ?? false)
+            ? l10n.vidSignWaitingNotary
+            : journey.totalCount > 0
             ? l10n.vidSignProgress(journey.signedCount, journey.totalCount)
             : l10n.vidSignRecorded,
         isError: false,

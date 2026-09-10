@@ -187,11 +187,35 @@ class SigningJourney {
     // something that will never happen.
     if (roster.declined) return base._as(SigningStage.declined);
 
-    // **The book entry outranks the roster.** The server empties `myPending` until the
-    // signer has finished every document signature they owe, so a non-empty list already
-    // means document signing is behind them — including the case where our own roster
-    // read is stale because the signature landed a moment ago.
-    if (enb.hasWork) return base._as(SigningStage.signBookEntry);
+    // **The book entry waits for the act to be signed** (`WN-233`).
+    //
+    // This read `if (enb.hasWork)` alone. `myPending` is emptied until *this* signer has
+    // finished what they owe, so a non-empty list proves their own signing is behind them
+    // — and proves nothing at all about anybody else's. A party who signed first was
+    // offered the notarial book while the other signers had not started, which is a book
+    // entry against an act that does not exist yet. Reported from a device twice.
+    //
+    // The roster already carries the answer and was being overruled: `completed` is the
+    // server's own `signedCount == totalCount` across every signer on the document, the
+    // notary included.
+    //
+    // **Other people's rows, not this signer's own.** `myPending` is the server's word
+    // that *we* are done, and it outranks a roster read that is a moment stale about us —
+    // that staleness is what `WN-210` was, and withholding the control over it left the
+    // button missing while the notary waited. It says nothing about anybody else, so
+    // everybody else is read from the roster.
+    //
+    // **An absent answer is still not a refusal.** A roster with no signers is the notary
+    // not having assigned them yet, and finds nothing outstanding here — the same
+    // division `awaitingPlot` and `unknown` draw further down. Only a roster that
+    // positively names someone still to sign holds the book shut.
+    final bool othersStillToSign = roster.signers.any(
+      (DocumentSigner s) =>
+          s.email != me?.email && s.turn != SignerTurn.signed,
+    );
+    if (enb.hasWork && !othersStillToSign) {
+      return base._as(SigningStage.signBookEntry);
+    }
 
     // An empty roster on a real document is the notary not having assigned signers yet,
     // not a statement about this user. Treated as unknown so the control stays available

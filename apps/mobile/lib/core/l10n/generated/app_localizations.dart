@@ -4356,6 +4356,12 @@ abstract class AppL10n {
   /// **'Someone declined this document, so it can\'t be notarised. Your notary is still here and will explain what happens next.'**
   String get vidSignDeclinedByParty;
 
+  /// VID-2 / WN-233 — shown to a party who has signed while the notary has not. The book entry now waits for the whole act to be signed, so without this the control simply is not there and the wait has no stated reason. Names what is happening and what follows it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.'**
+  String get vidSignWaitingNotary;
+
   /// VID-2 / WN-218 — the document is fully signed. Names what the notary is doing so the wait has a reason.
   ///
   /// In en, this message translates to:
@@ -5051,6 +5057,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This doesn\'t mean anything is wrong with your document — the verification service didn\'t answer. Try again in a moment.'**
   String get delUncheckedBody;
+
+  /// DEL-1 / SF-08 / SF-30 — why the check control is briefly unavailable, and what it announces while busy. The ladder had no branch for the check already running, so tapping it disabled the control with nothing to say (WN-235).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking this code against the registry…'**
+  String get delChecking;
 
   /// DEL-1 / NFR-OFF-04 — separates what still works offline from what does not, rather than one blanket 'no connection' message.
   ///

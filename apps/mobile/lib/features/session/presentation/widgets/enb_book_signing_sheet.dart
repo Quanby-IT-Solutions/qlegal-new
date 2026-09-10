@@ -136,7 +136,25 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
 
   Widget _entry(ThemeData theme, AppL10n l10n, EnbSignatureRequest entry) {
     final bool needsDrawing = widget.status.usesProviderSignature == false;
-    final bool ready = _acknowledged && (!needsDrawing || _captured != null);
+
+    /// Why Submit cannot be used, or null when it can.
+    ///
+    /// **One expression decides both** (`WN-184`, `WN-235`). This was a `ready` flag for
+    /// `onPressed` and a separate ladder for `disabledReason`, and they disagreed on the
+    /// state a signer reaches by doing everything right: acknowledged, signature drawn,
+    /// Submit tapped — `isBusy` disabled the control while the ladder returned null,
+    /// because both of the reasons it knows about had been satisfied. The SF-08 assertion
+    /// fired as a red screen mid-act, which is the same fault the attestation sheet had
+    /// one step earlier in this flow.
+    ///
+    /// Ordered as the user should be told: what is happening, then what is missing.
+    final String? blocked = widget.isBusy
+        ? l10n.enbSubmitting
+        : !_acknowledged
+        ? l10n.enbNeedsAcknowledgement
+        : needsDrawing && _captured == null
+        ? l10n.enbNeedsSignature
+        : null;
 
     return SingleChildScrollView(
       padding: AppLayout.pagePadding,
@@ -223,17 +241,15 @@ class _EnbBookSigningSheetState extends State<EnbBookSigningSheet> {
 
           const SizedBox(height: AppSpacing.lg),
           QButton.primary(
-            label: widget.isBusy ? l10n.enbSubmitting : l10n.enbSubmit,
-            onPressed: ready && !widget.isBusy
-                ? () => widget.onSign(entry.id, _captured)
-                : null,
+            // As in the attestation sheet: `enbSubmitting` is the reason, not a second
+            // label, or the same sentence renders twice.
+            label: l10n.enbSubmit,
             // SF-08 — a disabled control says why, and names the *next* thing to do
             // rather than restating that it is disabled.
-            disabledReason: _acknowledged
-                ? (needsDrawing && _captured == null
-                      ? l10n.enbNeedsSignature
-                      : null)
-                : l10n.enbNeedsAcknowledgement,
+            onPressed: blocked != null
+                ? null
+                : () => widget.onSign(entry.id, _captured),
+            disabledReason: blocked,
             analyticsAction: 'enb_book_sign',
           ),
         ],

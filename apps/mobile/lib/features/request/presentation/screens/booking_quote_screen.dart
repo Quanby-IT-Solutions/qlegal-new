@@ -89,6 +89,20 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         ? l10n.reqQuoteSlotRequired
         : null;
 
+    /// Why Decline cannot be used, or null when it can.
+    ///
+    /// **Accepting settles the price, both ways** (`WN-232`). This control checked only
+    /// `isBusy`, so it stayed live after the quote was accepted and paid — and the server
+    /// refuses it there ("Only pending or quote-sent appointments can be declined"), so
+    /// the one thing a tap could produce was an error about a decision already made.
+    ///
+    /// Same order as `blocked` above: what has already happened, then what is happening.
+    final String? declineBlocked = widget.isAccepted
+        ? l10n.reqQuoteAcceptedAlready
+        : widget.isBusy
+        ? l10n.shellLoadingBody
+        : null;
+
     return QAnalyticsStep(
       flow: 'request',
       step: 'quote',
@@ -123,8 +137,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           label: l10n.reqQuoteCancel,
           // Same rule, same shape as the primary above: disabled and silent is the SF-08
           // assertion, and this control had it too (`WN-184`).
-          onPressed: widget.isBusy ? null : widget.onCancel,
-          disabledReason: widget.isBusy ? l10n.shellLoadingBody : null,
+          onPressed: declineBlocked != null ? null : widget.onCancel,
+          disabledReason: declineBlocked,
           analyticsAction: 'request_cancel_started',
         ),
         children: <Widget>[

@@ -2516,6 +2516,10 @@ class AppL10nEn extends AppL10n {
       'Someone declined this document, so it can\'t be notarised. Your notary is still here and will explain what happens next.';
 
   @override
+  String get vidSignWaitingNotary =>
+      'Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.';
+
+  @override
   String get vidSignAllDone =>
       'Everyone has signed. Your notary is completing the notarisation now.';
 
@@ -2909,6 +2913,9 @@ class AppL10nEn extends AppL10n {
   @override
   String get delUncheckedBody =>
       'This doesn\'t mean anything is wrong with your document — the verification service didn\'t answer. Try again in a moment.';
+
+  @override
+  String get delChecking => 'Checking this code against the registry…';
 
   @override
   String get delOfflineNotice =>
@@ -6061,6 +6068,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Šôméôñé ðéçļîñéð ţĥîš ðôçûméñţ, šô îţ çáñ\'ţ bé ñôţářîšéð. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé áñð ŵîļļ éxpļáîñ ŵĥáţ ĥáppéñš ñéxţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
+  String get vidSignWaitingNotary =>
+      '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ÿôûř ñôţářÿ îš šîğñîñğ ñôŵ, áñð ţĥé ñôţářîáļ bôôķ ôpéñš šţřáîğĥţ áfţéř. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
   String get vidSignAllDone =>
       '«Évéřÿôñé ĥáš šîğñéð. Ÿôûř ñôţářÿ îš çômpļéţîñğ ţĥé ñôţářîšáţîôñ ñôŵ. ng ang mga sa ay at ito para»';
 
@@ -6462,6 +6473,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get delUncheckedBody =>
       '«Ţĥîš ðôéšñ\'ţ méáñ áñÿţĥîñğ îš ŵřôñğ ŵîţĥ ÿôûř ðôçûméñţ — ţĥé véřîfîçáţîôñ šéřvîçé ðîðñ\'ţ áñšŵéř. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get delChecking =>
+      '«Çĥéçķîñğ ţĥîš çôðé áğáîñšţ ţĥé řéğîšţřÿ… ng ang mga sa ay»';
 
   @override
   String get delOfflineNotice =>

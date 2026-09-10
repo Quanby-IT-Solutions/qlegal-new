@@ -390,6 +390,46 @@ void main() {
       expect(journey.coversMultipleBookEntries, isFalse);
     });
 
+    group('WN233 — the book entry waits for the act to be signed', () {
+      test('a co-signer still to sign holds the book shut', () {
+        // Reported twice from a device: the party who signed first was offered the
+        // notarial book while the others had not started. `myPending` proves this
+        // signer's own signing is done and says nothing about anybody else's.
+        final SigningJourney journey = journeyOf(
+          signers: roster(meStatus: 'signed', otherStatus: 'current'),
+          book: enb(status: 'active', pending: 1),
+        );
+
+        expect(journey.canSignBookEntry, isFalse);
+        expect(journey.stage, SigningStage.documentSigned);
+      });
+
+      test('once every signer is done, it opens', () {
+        final SigningJourney journey = journeyOf(
+          signers: roster(meStatus: 'signed', completed: true),
+          book: enb(status: 'active', pending: 1),
+        );
+
+        expect(journey.canSignBookEntry, isTrue);
+        expect(journey.stage, SigningStage.signBookEntry);
+      });
+
+      test('a roster that cannot answer does not withhold it', () {
+        // `WN-210` — an empty roster is the notary not having assigned signers yet, not a
+        // statement that signing is outstanding. Withholding on an absent answer is what
+        // left the control missing at the moment the notary was waiting for it.
+        final SigningJourney journey = journeyOf(
+          signers: MeetingDocumentSigners.fromJson(<String, Object?>{
+            'signers': <Object?>[],
+            'fieldsPlaced': true,
+          }),
+          book: enb(status: 'active', pending: 1),
+        );
+
+        expect(journey.canSignBookEntry, isTrue);
+      });
+    });
+
     test('a decline outranks everything, including a pending entry', () {
       // A screen still saying "waiting for the others" over a declined envelope is
       // telling a signer to wait for something that will never happen.
@@ -410,6 +450,20 @@ void main() {
       );
       expect(journey.stage, SigningStage.documentSigned);
       expect(journey.isFinished, isFalse);
+    });
+
+    test('a signer waiting on the notary is told it is the notary', () {
+      // `WN-233` — the book entry now opens only once the whole act is signed, so a party
+      // who has finished sits with no control on screen. The status line names the notary,
+      // and this is the fact it branches on: the outstanding signer is the notary.
+      final SigningJourney journey = journeyOf(
+        signers: roster(meStatus: 'signed', otherStatus: 'current'),
+        book: enb(status: 'active'),
+      );
+
+      expect(journey.stage, SigningStage.documentSigned);
+      expect(journey.canSignBookEntry, isFalse);
+      expect(journey.nextSigner?.isNotary, isTrue);
     });
 
     test('signed with the book completed is finished', () {
@@ -526,6 +580,7 @@ void main() {
     Widget sheet(
       EnbSigningStatus s, {
       void Function(String, QSignature?)? onSign,
+      bool isBusy = false,
     }) => MaterialApp(
       theme: AppTheme.light(),
       locale: AppLocale.english,
@@ -534,11 +589,37 @@ void main() {
       home: Scaffold(
         body: EnbBookSigningSheet(
           status: s,
+          isBusy: isBusy,
           onSign: onSign ?? (String _, QSignature? _) {},
           onClose: () {},
         ),
       ),
     );
+
+    testWidgets('submitting the entry does not take the screen down', (
+      WidgetTester tester,
+    ) async {
+      // `WN-235` — the same fault the attestation sheet had one step earlier, and reached
+      // the same way: acknowledge, submit, and the busy rebuild disabled the control while
+      // the reason ladder returned null, because every reason it knew about had been
+      // satisfied. The SF-08 assertion then fired mid-act.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(sheet(status()));
+      await tester.pump();
+
+      await tester.tap(find.textContaining('read and acknowledge'));
+      await tester.pump();
+
+      await tester.pumpWidget(sheet(status(), isBusy: true));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final QButton submit = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.enbSubmit),
+      );
+      expect(submit.onPressed, isNull);
+      expect(submit.disabledReason, l10n.enbSubmitting);
+    });
 
     testWidgets('the statement the signer files is shown in full', (
       WidgetTester tester,

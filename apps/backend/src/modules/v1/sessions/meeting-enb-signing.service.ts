@@ -965,22 +965,18 @@ export class MeetingEnbSigningService {
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
 				if (usesDoconchainEnb && docsCompleteIncludingNotary) {
-					// DocOnChain IEN/REN: parties already attested + signed the document; create ENB
-					// rows if missing, then publish the book. Signature images backfill if lagged.
+					// **Open the entry; do not sign it for them** (`WN-236`). This created the
+					// ENB rows and published the book in the same breath, so the control
+					// appeared for one poll and vanished — reported from a device as "it shows
+					// after all signers signed but disappears after a couple of seconds".
+					//
+					// Nothing about this path removes the principal from the act. It only means
+					// the signature is the one they already made with the provider rather than a
+					// second, different mark — which is what `ienLiveUsesDoconchainPrincipalSignature`
+					// tells the sheet, and why it drops the drawing pad and asks for a tick
+					// instead. The acknowledgement is still theirs to give, and the notarial
+					// register is the one place it cannot be given on their behalf.
 					await this.createSignatureRequests(apt.id, apt.clientUserId)
-					const now = new Date()
-					const [updated] = await db
-						.update(appointments)
-						.set({
-							enbSigningStatus: "completed",
-							enbSigningCompletedAt: now,
-							updatedAt: now,
-						})
-						.where(eq(appointments.id, apt.id))
-						.returning()
-					if (updated) {
-						await this.finalizeIenQuicksignIfReady(updated)
-					}
 					return
 				}
 				this.log.warn(
@@ -1009,25 +1005,12 @@ export class MeetingEnbSigningService {
 		}
 
 		const allSigned = rows.every(r => r.status === "signed")
-		if (!allSigned) {
-			// DocOnChain IEN/REN: do not block notarial-book publish on signature-image fetch lag.
-			if (usesDoconchainEnb && docsCompleteIncludingNotary) {
-				const now = new Date()
-				const [updated] = await db
-					.update(appointments)
-					.set({
-						enbSigningStatus: "completed",
-						enbSigningCompletedAt: now,
-						updatedAt: now,
-					})
-					.where(eq(appointments.id, apt.id))
-					.returning()
-				if (updated) {
-					await this.finalizeIenQuicksignIfReady(updated)
-				}
-			}
-			return
-		}
+		// **A pending row is a person, not a lag** (`WN-236`). This published the book while
+		// entries were still outstanding, which closed the act over an acknowledgement
+		// nobody had given. The bypass it used belongs one step further down, where every
+		// row *is* signed and only the signature images are behind — that is the fetch lag
+		// the comment was written about, and it is still honoured there.
+		if (!allSigned) return
 
 		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
 		if (!fullyComplete && !(usesDoconchainEnb && docsCompleteIncludingNotary)) return
@@ -1241,7 +1224,23 @@ export class MeetingEnbSigningService {
 			currentUserId,
 			workingApt.enpUserId
 		)
-		if (!userDocComplete) {
+		// **The book opens only once the act is fully signed** (`WN-233`). This was gated on
+		// the signer's own signatures alone, so the control appeared the instant a party
+		// signed and while the notary still had the document open — read from a device as
+		// "the Sign the notarial book button shows already".
+		//
+		// The order it replaces was a deliberate one, and the trade is worth stating: a
+		// party now waits for the notary rather than the other way round, so a session
+		// abandoned before the notary seals leaves the book entry unsigned. That is
+		// acceptable here and was not before, because this is a live session — every party
+		// is present for the act, so "wait for the notary" is a wait of seconds with
+		// everyone still on the call.
+		const everyoneDocComplete = await this.isAllDocumentSigningComplete(
+			workingApt.id,
+			workingApt.enpUserId,
+			{ includeNotary: true, requireEveryDocumentRequested: true }
+		)
+		if (!userDocComplete || !everyoneDocComplete) {
 			myPending = []
 		}
 
@@ -1331,7 +1330,7 @@ export class MeetingEnbSigningService {
 	private async isAllDocumentSigningComplete(
 		appointmentId: string,
 		enpUserId: string,
-		opts?: { includeNotary?: boolean }
+		opts?: { includeNotary?: boolean; requireEveryDocumentRequested?: boolean }
 	): Promise<boolean> {
 		const includeNotary = opts?.includeNotary === true
 		const [apt] = await db
@@ -1359,7 +1358,30 @@ export class MeetingEnbSigningService {
 
 		const relevant = includeNotary ? rows : rows.filter(r => r.signerRole !== "notary")
 		if (!relevant.length) return false
-		return relevant.every(r => r.status === "signed")
+		if (!relevant.every(r => r.status === "signed")) return false
+		if (opts?.requireEveryDocumentRequested !== true) return true
+
+		// **A document nobody has been asked to sign yet is a document still to come**
+		// (`WN-228`, `WN-233`). The rule `hasUserCompletedAllDocumentSignatures` already
+		// applies to one signer, and it holds just as well for all of them: rows exist only
+		// once an envelope has been sent, so "every row is signed" is not "everyone has
+		// signed everything". In a session whose documents are plotted one at a time, the
+		// first finishing made this true while the second had not been sent.
+		//
+		// Off by default, and asked for only by the book-entry gate: the DocOnChain
+		// auto-completion callers read this predicate to decide the act is done, and a
+		// stricter answer there would change when the book publishes rather than when the
+		// button appears.
+		const requested = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+		return requested.length === fileObjectIds.length
 	}
 
 	private async countPrincipalProgress(

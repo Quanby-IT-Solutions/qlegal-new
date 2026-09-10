@@ -585,28 +585,60 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   ///
   /// A user who simply does not want the price should not have to justify it, so the field
   /// may be left empty — the contract's requirement is met by the default above.
-  Future<String?> _askForReason(AppL10n l10n) async {
-    final TextEditingController controller = TextEditingController();
-    final String? answer = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text(l10n.reqQuoteDeclineReasonPrompt),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 3,
-          maxLength: 2000,
-          textCapitalization: TextCapitalization.sentences,
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(''),
-            child: Text(l10n.commonContinue),
-          ),
-        ],
+  Future<String?> _askForReason(AppL10n l10n) async => showDialog<String>(
+    context: context,
+    builder: (BuildContext context) => const _DeclineReasonDialog(),
+  );
+}
+
+/// The "why are you declining" prompt, which owns its own field controller.
+///
+/// **The controller has to outlive the dialog's exit animation** — the same fault this
+/// file's sibling screen had. `showDialog` returns when the route is popped, not when it
+/// is gone, and disposing on the next line left the fading dialog rebuilding a field whose
+/// controller had been destroyed ("A TextEditingController was used after being
+/// disposed"). A `State` disposes it after the transition, where Flutter already sequences
+/// it.
+///
+/// **And the answer is now the one that was typed.** The single action popped a literal
+/// `''`, so every reason a user wrote was discarded on its way out and the act recorded
+/// the default. The field had no effect on anything.
+class _DeclineReasonDialog extends StatefulWidget {
+  const _DeclineReasonDialog();
+
+  @override
+  State<_DeclineReasonDialog> createState() => _DeclineReasonDialogState();
+}
+
+class _DeclineReasonDialogState extends State<_DeclineReasonDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.reqQuoteDeclineReasonPrompt),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 3,
+        maxLength: 2000,
+        textCapitalization: TextCapitalization.sentences,
       ),
+      actions: <Widget>[
+        TextButton(
+          // Empty is still a valid answer — the prompt says the reason is optional, and
+          // the caller substitutes the contract's default for it.
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(l10n.commonContinue),
+        ),
+      ],
     );
-    controller.dispose();
-    return answer;
   }
 }

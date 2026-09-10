@@ -137,4 +137,41 @@ void main() {
       expect(button.disabledReason, l10n.reqQuoteAcceptedAlready);
     });
   });
+
+  /// WN-232 — the same rule for the way out of the price.
+  ///
+  /// Reported from a device: after paying and accepting, "Decline this price" was still
+  /// live. The server refuses a decline once the quote has been accepted, so the only
+  /// thing the tap could produce was an error about a decision the user had already made.
+  group('WN232-T01 — declining ends when accepting does', () {
+    testWidgets('decline is unavailable once accepted, and says why', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen(isAccepted: true));
+      await tester.pump();
+
+      final QButton decline = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqQuoteCancel),
+      );
+      expect(decline.onPressed, isNull);
+      expect(decline.disabledReason, l10n.reqQuoteAcceptedAlready);
+    });
+
+    testWidgets('decline stays available on a quote not yet accepted', (
+      WidgetTester tester,
+    ) async {
+      // The guard is about acceptance, not about the screen. A user still deciding must
+      // keep the way out.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final QButton decline = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqQuoteCancel),
+      );
+      expect(decline.onPressed, isNotNull);
+      expect(decline.disabledReason, isNull);
+    });
+  });
 }

@@ -182,32 +182,11 @@ class _DocumentStep extends StatelessWidget {
   /// A dialog rather than a step of its own: the list answers for most people, and giving
   /// the minority their own screen would lengthen the wizard for everyone.
   Future<void> _askForInstrument(BuildContext context, AppL10n l10n) async {
-    final TextEditingController controller = TextEditingController(
-      text: draft.documentType ?? '',
-    );
     final String? typed = await showDialog<String>(
       context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text(l10n.reqInstrumentPrompt),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (String value) => Navigator.of(context).pop(value),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(l10n.commonContinue),
-          ),
-        ],
-      ),
+      builder: (BuildContext context) =>
+          _InstrumentDialog(initialValue: draft.documentType ?? ''),
     );
-    controller.dispose();
     final String answer = (typed ?? '').trim();
     if (answer.isNotEmpty) onDocumentTypeChosen?.call(answer);
   }
@@ -642,6 +621,67 @@ class _FeeLine extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The "name your document" dialog, which owns its own field controller.
+///
+/// **The controller has to outlive the dialog's exit animation.** This was a
+/// `TextEditingController` created beside `showDialog` and disposed on the line after the
+/// await — but the await returns when the route is *popped*, not when it is gone, and the
+/// dialog keeps rebuilding all the way through its fade. The next frame reattached the
+/// field's listeners to a controller that no longer existed:
+///
+///     A TextEditingController was used after being disposed.
+///
+/// Red screen, then a cascade of "deactivated widget's ancestor" as the half-built subtree
+/// came apart. Reported from a device after backing out of Add Document.
+///
+/// Owning it in a `State` puts disposal where Flutter already sequences it — after the
+/// route's transition finishes and the subtree is unmounted — rather than at a moment the
+/// caller has to guess.
+class _InstrumentDialog extends StatefulWidget {
+  const _InstrumentDialog({required this.initialValue});
+
+  final String initialValue;
+
+  @override
+  State<_InstrumentDialog> createState() => _InstrumentDialogState();
+}
+
+class _InstrumentDialogState extends State<_InstrumentDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.reqInstrumentPrompt),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        onSubmitted: (String value) => Navigator.of(context).pop(value),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(l10n.commonContinue),
+        ),
+      ],
     );
   }
 }
