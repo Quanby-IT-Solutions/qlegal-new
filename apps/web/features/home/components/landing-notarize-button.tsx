@@ -3,7 +3,6 @@
 import * as React from "react"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
 
@@ -22,15 +21,7 @@ export function LandingNotarizeButton({
 
 	return (
 		<>
-			<Button
-				type="button"
-				size={size}
-				className={className}
-				onClick={() => {
-					trackLandingConversion("notarize_start")
-					setOpen(true)
-				}}
-			>
+			<Button type="button" size={size} className={className} onClick={() => setOpen(true)}>
 				{children}
 			</Button>
 			<UploadDocumentDialog open={open} onOpenChange={setOpen} guestMode />
@@ -50,10 +41,7 @@ export function LandingNotarizeLinkButton({
 			<button
 				type="button"
 				className={cn(buttonVariants({ size }), className)}
-				onClick={() => {
-					trackLandingConversion("notarize_start")
-					setOpen(true)
-				}}
+				onClick={() => setOpen(true)}
 			>
 				{children}
 			</button>

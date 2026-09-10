@@ -20,12 +20,7 @@ import { HomeDemoMuxPlayer } from "@/features/home/components/home-demo-mux-play
 
 const HeroCardStack = dynamic(
 	() => import("@/features/home/components/hero-card-stack").then(mod => mod.HeroCardStack),
-	{
-		ssr: false,
-		loading: () => (
-			<div className="bg-muted/40 size-full min-h-[320px] animate-pulse rounded-xl" aria-hidden />
-		),
-	}
+	{ ssr: false, loading: () => <div className="min-h-[560px]" aria-hidden /> }
 )
 
 const onboardingCards = [
@@ -50,26 +45,20 @@ const onboardingCards = [
 ]
 
 const phaseTransition = {
-	initial: { opacity: 0 },
-	animate: { opacity: 1 },
-	exit: { opacity: 0 },
-	transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const },
+	initial: { opacity: 0, scale: 0.96 },
+	animate: { opacity: 1, scale: 1 },
+	exit: { opacity: 0, scale: 0.98 },
+	transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const },
 }
 
-/** Design-size artboard for the desktop CardSwap — keep in sync with `HeroCardStack`. */
 const DESKTOP_ARTBOARD_WIDTH = 860
-const DESKTOP_CARD_SWAP_HEIGHT = 620
-/** Room above the canvas so the stacked back-cards aren’t clipped. */
-const DESKTOP_STACK_TOP_PAD = 104
-const DESKTOP_ARTBOARD_HEIGHT = DESKTOP_STACK_TOP_PAD + DESKTOP_CARD_SWAP_HEIGHT
-/** If the demo never fires `ended`, still reveal onboarding. */
-const DEMO_FALLBACK_MS = 90_000
+const DESKTOP_CARDS_ARTBOARD_HEIGHT = 644
 
 function useContainerFitScale(
 	containerRef: React.RefObject<HTMLDivElement | null>,
 	artboardWidth: number
 ) {
-	const [scale, setScale] = React.useState(1)
+	const [scale, setScale] = React.useState<number | null>(null)
 
 	React.useLayoutEffect(() => {
 		const container = containerRef.current
@@ -106,7 +95,7 @@ function HeroDemoVideoPanel({
 	return (
 		<div
 			className={cn(
-				"border-border/80 bg-card ring-primary/15 shadow-primary/10 aspect-video max-w-full overflow-hidden rounded-2xl border shadow-2xl ring-1",
+				"border-border/80 bg-card ring-primary/15 shadow-primary/10 max-w-full overflow-hidden rounded-2xl border shadow-2xl ring-1",
 				className
 			)}
 		>
@@ -201,26 +190,10 @@ function HeroMobileOnboardingCarousel() {
 	)
 }
 
-function HeroDesktopOnboardingCards({ scale }: { scale: number }) {
+function HeroDesktopOnboardingStack() {
 	return (
-		<div className="relative w-full max-w-full" style={{ height: DESKTOP_ARTBOARD_HEIGHT * scale }}>
-			{/*
-			 * No overflow clip / video-style frame here — the stack needs to breathe.
-			 * Scale from top-left so the artboard still fits the column width.
-			 */}
-			<div
-				className="absolute top-0 left-0"
-				style={{
-					width: DESKTOP_ARTBOARD_WIDTH,
-					height: DESKTOP_ARTBOARD_HEIGHT,
-					transform: `scale(${scale})`,
-					transformOrigin: "top left",
-				}}
-			>
-				<div className="flex w-full justify-center" style={{ paddingTop: DESKTOP_STACK_TOP_PAD }}>
-					<HeroCardStack />
-				</div>
-			</div>
+		<div className="pt-4 xl:pt-6">
+			<HeroCardStack />
 		</div>
 	)
 }
@@ -240,11 +213,7 @@ export function HeroVisualStage({
 		setPhase("onboarding")
 	}, [])
 
-	React.useEffect(() => {
-		if (phase !== "video") return
-		const id = window.setTimeout(() => setPhase("onboarding"), DEMO_FALLBACK_MS)
-		return () => window.clearTimeout(id)
-	}, [phase])
+	const desktopCardsScale = desktopScale ?? 1
 
 	if (variant === "mobile") {
 		return (
@@ -279,8 +248,26 @@ export function HeroVisualStage({
 						<HeroDemoVideoPanel onEnded={handleDemoEnded} className="shadow-primary/15 w-full" />
 					</motion.div>
 				) : (
-					<motion.div key="hero-onboarding-desktop" className="w-full min-w-0" {...phaseTransition}>
-						<HeroDesktopOnboardingCards scale={desktopScale} />
+					<motion.div
+						key="hero-onboarding-desktop"
+						className="w-full min-w-0 overflow-hidden"
+						{...phaseTransition}
+					>
+						<div
+							className="relative mx-auto w-full max-w-full"
+							style={{ height: DESKTOP_CARDS_ARTBOARD_HEIGHT * desktopCardsScale }}
+						>
+							<div
+								className="absolute top-0 left-1/2 -translate-x-1/2"
+								style={{
+									width: DESKTOP_ARTBOARD_WIDTH,
+									transform: `scale(${desktopCardsScale})`,
+									transformOrigin: "top center",
+								}}
+							>
+								<HeroDesktopOnboardingStack />
+							</div>
+						</div>
 					</motion.div>
 				)}
 			</AnimatePresence>

@@ -5,8 +5,8 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { motion, useReducedMotion } from "motion/react"
 
-import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -19,8 +19,8 @@ import {
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import { LandingNotarizeLinkButton } from "@/features/home/components/landing-notarize-button"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 
 export type NavbarItem = {
 	label: string
@@ -28,10 +28,8 @@ export type NavbarItem = {
 }
 
 export const defaultNavItems: NavbarItem[] = [
-	{ label: "Why QLegal", href: "#why-qlegal" },
 	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Features", href: "#solutions" },
-	{ label: "Pricing", href: "#get-started" },
+	{ label: "Solutions", href: "#solutions" },
 	{ label: "FAQs", href: "#faqs" },
 	{ label: "Contact", href: "#contact" },
 ]
@@ -46,6 +44,7 @@ export function Navbar({
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
+	const shouldReduceMotion = useReducedMotion()
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -55,22 +54,36 @@ export function Navbar({
 	}, [])
 
 	return (
-		<header
+		<motion.header
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -28 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={
+				shouldReduceMotion
+					? { duration: 0 }
+					: { type: "spring", stiffness: 160, damping: 22, delay: 0.05 }
+			}
 			className={cn(
 				"fixed inset-x-0 top-0 z-50 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
 				isScrolled ? "px-0 pt-0" : "px-3 pt-3 sm:px-4 sm:pt-4"
 			)}
 		>
-			<nav
+			<motion.nav
+				initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
+				animate={{ opacity: 1, scale: 1 }}
+				transition={
+					shouldReduceMotion
+						? { duration: 0 }
+						: { type: "spring", stiffness: 180, damping: 24, delay: 0.12 }
+				}
 				className={cn(
-					"mx-auto flex h-14 items-center gap-2 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4",
+					"mx-auto flex h-14 items-center gap-3 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4",
 					isScrolled
-						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl min-[1920px]:px-[max(1.5rem,calc((100vw-96rem)/2+1.5rem))] sm:px-6 xl:px-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]"
-						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl min-[1920px]:max-w-[96rem]"
+						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl sm:px-6"
+						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
-				<Logo href={"/" as Route} text="QLegal" size="default" />
-				<div className="ml-auto hidden items-center gap-1 xl:flex">
+				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
+				<div className="ml-auto hidden items-center gap-1 lg:flex">
 					<Link
 						href={"/enp-commission-application" as Route}
 						className={cn(buttonVariants({ size: "sm" }), "font-medium")}
@@ -97,7 +110,7 @@ export function Navbar({
 						)
 					)}
 				</div>
-				<div className="ml-auto flex items-center gap-1 sm:gap-2 xl:ml-2">
+				<div className="ml-auto flex items-center gap-2 lg:ml-2">
 					<ThemeSwitcher />
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />
@@ -110,19 +123,22 @@ export function Navbar({
 									"hidden font-medium sm:inline-flex"
 								)}
 							>
-								Log in
+								Sign in
 							</Link>
-							<LandingNotarizeLinkButton size="sm" />
+							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
+								Get Started
+							</Link>
 						</>
 					)}
 
 					<Sheet>
 						<SheetTrigger
+							nativeButton
 							render={
 								<Button
 									variant="ghost"
 									size="icon-sm"
-									className="xl:hidden"
+									className="lg:hidden"
 									aria-label="Open menu"
 								/>
 							}
@@ -183,10 +199,6 @@ export function Navbar({
 								{!user ? (
 									<>
 										<div className="bg-border my-2 h-px" aria-hidden />
-										<LandingNotarizeLinkButton
-											size="lg"
-											className="h-12 w-full justify-start text-base font-medium"
-										/>
 										<SheetClose
 											render={
 												<Link
@@ -206,7 +218,7 @@ export function Navbar({
 						</SheetContent>
 					</Sheet>
 				</div>
-			</nav>
-		</header>
+			</motion.nav>
+		</motion.header>
 	)
 }

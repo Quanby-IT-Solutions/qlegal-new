@@ -3,21 +3,19 @@ import { describe, expect, it, vi } from "vitest"
 
 import { Features } from "./features"
 
-vi.mock("@/features/home/components/how-it-works-lottie", () => ({
-	HowItWorksLottie: () => <div />,
-}))
-
 vi.mock("@/features/home/ui/motion-effect", () => ({
 	MotionEffect: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 describe("Features", () => {
-	it("uses the updated blockchain security description", () => {
+	it("renders the solutions grid with digital seal copy", () => {
 		render(<Features />)
 
+		expect(screen.getByRole("heading", { name: "For every notarization" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Digital Seal & Audit Trail" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Every notarized document is protected by a digital notarial seal and blockchain-secured in tamper-evident records ensuring authenticity, integrity, and a verifiable audit trail."
+				"Each file carries an accredited notarial seal and a tamper-evident trail of the session."
 			)
 		).toBeInTheDocument()
 	})

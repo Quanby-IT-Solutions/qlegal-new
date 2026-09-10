@@ -32,11 +32,10 @@ export function HeroCardStack() {
 		<CardSwap
 			width={860}
 			height={620}
-			cardDistance={90}
-			verticalDistance={100}
+			cardDistance={100}
+			verticalDistance={115}
 			delay={5000}
 			opticalCenter={false}
-			skewAmount={4}
 		>
 			{swapCards.map(card => (
 				<Card

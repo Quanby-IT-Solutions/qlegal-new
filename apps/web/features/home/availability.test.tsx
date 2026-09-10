@@ -7,39 +7,18 @@ vi.mock("@hugeicons/react", () => ({
 	HugeiconsIcon: () => <span aria-hidden="true" />,
 }))
 
-vi.mock("@/features/home/components/supreme-court-podcast-card", () => ({
-	SupremeCourtPodcastCard: () => <div />,
-}))
-
-vi.mock("@/features/home/components/landing-notarize-button", () => ({
-	LandingNotarizeButton: ({ children }: { children: React.ReactNode }) => (
-		<button type="button">{children}</button>
-	),
-}))
-
 vi.mock("@/features/home/ui/motion-effect", () => ({
 	MotionEffect: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 describe("Availability", () => {
-	it("renders the updated availability messaging", () => {
+	it("renders NotarioPH availability messaging", () => {
 		render(<Availability />)
 
-		const brandName = screen.getByText("QLegal")
-		expect(brandName.tagName).toBe("STRONG")
-		expect(brandName).toHaveClass("text-primary")
-
-		expect(
-			screen.getByText(
-				"Connect with clients across the Philippines and abroad. Start and manage notarization sessions anytime day or night, including weekends and holidays."
-			)
-		).toBeInTheDocument()
-
-		expect(screen.getByText("Flexible Scheduling")).toBeInTheDocument()
-		expect(
-			screen.getByText(
-				"Choose a time that works for you. Start when you’re ready and easily reschedule when plans change without the hassle of queues or fixed office hours."
-			)
-		).toBeInTheDocument()
+		expect(screen.getByText(/NotarioPH gives you secure access/i)).toBeInTheDocument()
+		expect(screen.getByText("Available 24/7")).toBeInTheDocument()
+		expect(screen.getByText("No Appointment Needed")).toBeInTheDocument()
+		expect(screen.getByText("Remote or In Person")).toBeInTheDocument()
+		expect(screen.getByText("Accessible Nationwide")).toBeInTheDocument()
 	})
 })

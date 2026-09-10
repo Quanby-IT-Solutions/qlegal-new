@@ -14,7 +14,7 @@ describe("buildLandingJsonLd", () => {
 						"@type": "WebSite",
 						"@id": "https://quanbylegal.com/#website",
 						"url": "https://quanbylegal.com/",
-						"name": "Quanby Legal",
+						"name": "NotarioPH",
 						"inLanguage": "en-PH",
 					}),
 					expect.objectContaining({

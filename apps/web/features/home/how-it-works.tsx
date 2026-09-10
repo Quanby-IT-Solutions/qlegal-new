@@ -1,169 +1,116 @@
 "use client"
 
-import * as React from "react"
-import Image from "next/image"
+import {
+	Calendar03Icon,
+	CheckmarkBadge01Icon,
+	File02Icon,
+	SignatureIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
-import { HowItWorksLottie } from "@/features/home/components/how-it-works-lottie"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
- * Four steps, mirroring the client workflow described in the FAQ.
- * CTA lives in pricing / final CTA — this section is the product story only.
+ * Client notarization flow as a horizontal NotarioPH process strip —
+ * typography-first, no card grid and no vertical timeline.
  */
-type HowItWorksStep = {
-	title: string
-	lottieSrc: string | null
-	imageSrc: string | null
-	imageAlt: string | null
-	items: readonly string[]
-}
-
-const steps: HowItWorksStep[] = [
+const steps = [
 	{
-		title: "Upload Document",
-		lottieSrc: "/home/lottie/upload_a_document_2.json",
-		imageSrc: null,
-		imageAlt: null,
-		items: [
-			"Upload Signed or Unsigned Document",
-			"Select In Person (IEN) or Remote (REN) Notarization",
-			"Submit for Online ENP Review",
-		],
+		icon: File02Icon,
+		title: "Upload Your Document",
+		description:
+			"Choose IEN or REN, pick the document type, and submit. An ENP reviews your request and sends a quote.",
 	},
 	{
-		title: "Review & Pay",
-		lottieSrc: "/home/lottie/review_and_pay.json",
-		imageSrc: null,
-		imageAlt: null,
-		items: ["Review ENP Quote", "Pay Online or in Cash"],
+		icon: Calendar03Icon,
+		title: "Review and Pay",
+		description:
+			"Message the ENP if you have questions, accept the quotation, then pay online or with cash.",
 	},
 	{
-		title: "Verify & Sign",
-		lottieSrc: "/home/lottie/review_and_sign.json",
-		imageSrc: null,
-		imageAlt: null,
-		items: [
-			"Liveness & KYC Check",
-			"Location Verification",
-			"Document Acknowledgment",
-			"Secure Signing",
-		],
+		icon: SignatureIcon,
+		title: "Verify and Sign",
+		description:
+			"Complete eKYC / liveness, then sign the required fields in your IEN or REN session.",
 	},
 	{
-		title: "Notarization Complete",
-		lottieSrc: null,
-		imageSrc: "/home/gold_seal/qlegal_gold_seal.png",
-		imageAlt: "QLegal gold seal",
-		items: ["Notarization Completed", "View, Download & Save Document"],
+		icon: CheckmarkBadge01Icon,
+		title: "Receive Your Notarized Document",
+		description:
+			"The ENP finalizes the act, the file syncs to the Supreme Court registry, and you download it from your account.",
 	},
 ]
 
-function HowItWorksStepCard({ step, index }: { step: HowItWorksStep; index: number }) {
-	const [hovered, setHovered] = React.useState(false)
-	const [toggled, setToggled] = React.useState(false)
-	const playing = hovered || toggled
-	const hasLottie = Boolean(step.lottieSrc)
-	const hasMedia = hasLottie || Boolean(step.imageSrc)
-
-	return (
-		<MotionEffect
-			inView
-			fade
-			slide={{ direction: "up", offset: 20 }}
-			delay={index * 0.06}
-			transition={{ duration: 0.45 }}
-			className="group bg-background/80 hover:border-primary/30 hover:shadow-primary/10 w-full rounded-lg border p-6 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-7"
-			onMouseEnter={() => setHovered(true)}
-			onMouseLeave={() => setHovered(false)}
-			onFocus={() => setHovered(true)}
-			onBlur={() => setHovered(false)}
-		>
-			<div
-				className={`flex w-full flex-col text-left ${hasLottie ? "cursor-pointer" : ""}`}
-				role={hasLottie ? "button" : undefined}
-				tabIndex={hasLottie ? 0 : undefined}
-				aria-pressed={hasLottie ? toggled : undefined}
-				aria-label={
-					hasLottie
-						? `${step.title}. ${playing ? "Animation playing" : "Play animation"}`
-						: undefined
-				}
-				onClick={() => {
-					if (!hasLottie) return
-					setToggled(current => !current)
-				}}
-				onKeyDown={event => {
-					if (!hasLottie) return
-					if (event.key !== "Enter" && event.key !== " ") return
-					event.preventDefault()
-					setToggled(current => !current)
-				}}
-			>
-				<div className="mb-5 flex items-start gap-3">
-					<span
-						className="text-muted-foreground/40 group-hover:text-primary/45 text-3xl font-bold tabular-nums transition-colors duration-300"
-						aria-hidden
-					>
-						{index + 1}
-					</span>
-					{hasMedia ? (
-						<div className="ml-auto flex size-24 shrink-0 items-center justify-center sm:size-28 lg:size-32">
-							{step.lottieSrc ? (
-								<HowItWorksLottie src={step.lottieSrc} playing={playing} />
-							) : step.imageSrc ? (
-								<Image
-									src={step.imageSrc}
-									alt={step.imageAlt ?? ""}
-									width={128}
-									height={128}
-									className="size-full object-contain"
-								/>
-							) : null}
-						</div>
-					) : null}
-				</div>
-				<h3 className="text-lg font-semibold">{step.title}</h3>
-				<ul className="text-muted-foreground mt-2 space-y-2 text-sm leading-relaxed">
-					{step.items.map(item => (
-						<li key={item} className="flex gap-2 text-left">
-							<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" aria-hidden />
-							<span>{item}</span>
-						</li>
-					))}
-				</ul>
-			</div>
-		</MotionEffect>
-	)
-}
-
 export function HowItWorks() {
 	return (
-		<section id="how-it-works" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto max-w-7xl px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
+		<section
+			id="how-it-works"
+			className="bg-background relative overflow-hidden py-16 lg:py-24"
+			aria-labelledby="how-it-works-title"
+		>
+			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5 }}
-					className="mx-auto mb-12 max-w-3xl text-center"
+					slide={{ direction: "up", offset: 20 }}
+					transition={{ duration: 0.45 }}
+					className="max-w-2xl"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+					<p className="text-xs font-semibold tracking-[0.22em] text-[var(--brand-red)] uppercase">
 						How it works
 					</p>
-					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Securely notarize your document in minutes.
+					<h2
+						id="how-it-works-title"
+						className="mt-3 text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl lg:text-5xl dark:text-white"
+					>
+						Get a legally secured document in minutes
 					</h2>
-					<p className="text-muted-foreground mt-4 text-center text-lg">
-						No office visits No printing. No couriers. Complete the entire notarization process in
+					<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+						No office visits. No printing. No couriers. Complete the entire notarization process in
 						your browser, anytime 24/7.
 					</p>
 				</MotionEffect>
 
-				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+				<ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4 lg:gap-0">
 					{steps.map((step, index) => (
-						<li key={step.title} className="flex">
-							<HowItWorksStepCard step={step} index={index} />
+						<li key={step.title} className="relative">
+							{index < steps.length - 1 ? (
+								<span
+									className="pointer-events-none absolute top-5 right-0 left-[2.75rem] hidden h-px bg-[var(--brand-navy)]/15 lg:block"
+									aria-hidden
+								>
+									<span className="absolute top-1/2 right-3 size-1.5 -translate-y-1/2 rounded-full bg-[var(--brand-red)]" />
+								</span>
+							) : null}
+
+							<MotionEffect
+								inView
+								fade
+								slide={{ direction: "up", offset: 16 }}
+								delay={index * 0.05}
+								transition={{ duration: 0.4 }}
+								className="lg:pr-8"
+							>
+								<div className="flex items-center gap-3">
+									<div className="flex size-10 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white dark:bg-white dark:text-[var(--brand-navy)]">
+										<HugeiconsIcon
+											icon={step.icon}
+											strokeWidth={2}
+											className="size-4"
+											aria-hidden
+										/>
+									</div>
+									<span className="text-sm font-semibold tracking-[0.18em] text-[var(--brand-red)] tabular-nums">
+										{String(index + 1).padStart(2, "0")}
+									</span>
+								</div>
+								<h3 className="mt-5 text-lg font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
+									{step.title}
+								</h3>
+								<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+									{step.description}
+								</p>
+							</MotionEffect>
 						</li>
 					))}
 				</ol>

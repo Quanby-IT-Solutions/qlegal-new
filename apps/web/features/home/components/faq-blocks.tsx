@@ -3,43 +3,36 @@ import Link from "next/link"
 
 import { cn } from "@/core/lib/utils"
 import type { FaqBlock } from "@/features/home/lib/faq-content"
-import { extractFaqSections } from "@/features/home/lib/faq-section-utils"
+import { faqSectionId } from "@/features/home/lib/faq-section-utils"
 
 export function FaqBlocks({
 	blocks,
 	withSectionIds = false,
-	onNestedFaqClick,
 }: {
 	blocks: FaqBlock[]
 	withSectionIds?: boolean
-	onNestedFaqClick?: (question: string) => void
 }) {
-	const headingIds = withSectionIds ? extractFaqSections(blocks).map(section => section.id) : []
-	let headingIndex = 0
-
 	return (
-		<div className="text-muted-foreground space-y-0 font-sans text-[11px] leading-[1.25]">
+		<div className="space-y-3">
 			{blocks.map((block, index) => {
 				const key = `${block.type}-${index}`
 				switch (block.type) {
-					case "h": {
-						const headingId = withSectionIds ? headingIds[headingIndex++] : undefined
+					case "h":
 						return (
 							<p
 								key={key}
-								id={headingId}
+								id={withSectionIds ? faqSectionId(block.text) : undefined}
 								className={cn(
-									"text-foreground mt-2 font-sans text-[11px] font-semibold first:mt-0",
+									"text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0",
 									withSectionIds && "scroll-mt-3"
 								)}
 							>
 								{block.text}
 							</p>
 						)
-					}
 					case "p":
 						return (
-							<p key={key} className="text-left">
+							<p key={key} className="text-justify">
 								{block.linkLabel && block.href && block.text.includes(block.linkLabel) ? (
 									<>
 										{block.text.split(block.linkLabel)[0]}
@@ -73,14 +66,14 @@ export function FaqBlocks({
 						return (
 							<p
 								key={key}
-								className="border-border/70 bg-muted/40 mt-2 rounded-lg border px-2.5 py-1.5 text-left text-[11px] leading-[1.25]"
+								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-justify text-sm leading-relaxed"
 							>
 								{block.text}
 							</p>
 						)
 					case "ul":
 						return (
-							<ul key={key} className="list-disc space-y-0 pl-5 text-left">
+							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
@@ -88,35 +81,22 @@ export function FaqBlocks({
 						)
 					case "ol":
 						return (
-							<ol key={key} className="list-decimal space-y-0 pl-5 text-left">
+							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
 							</ol>
 						)
-					case "nestedFaq":
-						return (
-							<p key={key}>
-								<button
-									type="button"
-									onClick={() => onNestedFaqClick?.(block.question)}
-									className="text-primary text-left font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
-									style={{ textDecorationLine: "underline" }}
-								>
-									{block.question}
-								</button>
-							</p>
-						)
 					case "table":
 						return (
-							<div key={key} className="border-border/70 mt-2 overflow-x-auto rounded-lg border">
-								<table className="w-full min-w-[20rem] text-left text-[11px] leading-[1.25]">
+							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
+								<table className="w-full min-w-[20rem] text-left text-sm">
 									<thead className="bg-muted/50">
 										<tr>
 											{block.headers.map(header => (
 												<th
 													key={header}
-													className="text-foreground border-border/60 border-b px-2 py-1 font-semibold"
+													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
 												>
 													{header}
 												</th>
@@ -129,7 +109,7 @@ export function FaqBlocks({
 												{row.map((cell, cellIndex) => (
 													<td
 														key={`${row[0]}-${cellIndex}`}
-														className="text-muted-foreground px-2 py-1 align-top"
+														className="text-muted-foreground px-3 py-2 align-top"
 													>
 														{cell}
 													</td>

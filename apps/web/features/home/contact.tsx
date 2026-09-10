@@ -175,6 +175,27 @@ function OfficeLocationPanel({ office }: { office: Office }) {
 	)
 }
 
+const organizationJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	"name": "Quanby Solutions Inc.",
+	"alternateName": "Quanby Legal",
+	"email": email.title,
+	"sameAs": socialChannels.map(item => item.href),
+	"contactPoint": offices.map(office => ({
+		"@type": "ContactPoint",
+		"contactType": office.label,
+		"telephone": office.phone,
+		"areaServed": office.label === "Las Vegas" ? "US" : "PH",
+	})),
+	"location": offices.map(office => ({
+		"@type": "Place",
+		"name": office.label,
+		"address": { "@type": "PostalAddress", "streetAddress": office.address },
+		"telephone": office.phone,
+	})),
+}
+
 export function Contact() {
 	const [selectedOfficeId, setSelectedOfficeId] = useState<(typeof offices)[number]["id"]>(
 		offices[0].id
@@ -183,7 +204,11 @@ export function Contact() {
 
 	return (
 		<section id="contact" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+			/>
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(2,26,74)]/6 to-[rgb(3,70,180)]/6" />
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
@@ -196,7 +221,7 @@ export function Contact() {
 					<p className="text-muted-foreground mt-4 text-lg">
 						Wether youre an individual looking to notarize a document, a business seeking a smarter
 						way to manage notarization or an organization interested in enterprise solutions
-						integrations, Quanby Legal is here to help.
+						integrations, NotarioPH is here to help.
 					</p>
 					<a
 						href={email.href}
