@@ -9,6 +9,10 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
+vi.mock("./enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: () => null,
+}))
+
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
 	DocumentReviewQreditEstimate: () => null,
 	useDocumentReviewQreditPreview: () => ({

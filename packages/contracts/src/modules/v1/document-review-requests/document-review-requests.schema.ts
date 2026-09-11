@@ -329,3 +329,21 @@ export type PrepareDocumentReviewQuicksignSigning = z.infer<
 export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
 	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >
+
+/** Short-lived signed download for a client KYC ID scan (ENP review dialog). */
+export const DocumentReviewClientKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const DocumentReviewClientKycIdSchema = z.object({
+	clientName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: DocumentReviewClientKycImageSchema.nullable(),
+	back: DocumentReviewClientKycImageSchema.nullable(),
+})
+
+export type DocumentReviewClientKycImage = z.infer<typeof DocumentReviewClientKycImageSchema>
+export type DocumentReviewClientKycId = z.infer<typeof DocumentReviewClientKycIdSchema>

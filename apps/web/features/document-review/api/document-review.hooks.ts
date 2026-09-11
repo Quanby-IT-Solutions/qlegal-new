@@ -6,6 +6,7 @@ import {
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type DeclineDocumentReviewQuote,
+	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type RejectDocumentReviewRequest,
 	type SendDocumentReviewQuote,
@@ -195,6 +196,19 @@ export function useClaimDocumentReviewRequestMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
+	})
+}
+
+export function useDocumentReviewClientKycIdQuery(
+	reviewRequestId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<DocumentReviewClientKycId>({
+		...api.documentReviewRequest.getClientKycId.queryOptions({
+			input: { id: reviewRequestId ?? "__none__" },
+		}),
+		enabled: Boolean(reviewRequestId) && (options?.enabled ?? true),
+		staleTime: 60_000,
 	})
 }
 

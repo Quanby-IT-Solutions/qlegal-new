@@ -618,6 +618,8 @@ export type {
 	CreateDocumentReviewRequest,
 	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
+	DocumentReviewClientKycId,
+	DocumentReviewClientKycImage,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,

@@ -178,4 +178,15 @@ export class DocumentReviewRequestsController {
 			return this.service.claim(qlegal, input.id)
 		})
 	}
+
+	@Implement(v1.documentReviewRequest.getClientKycId)
+	async getClientKycId(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getClientKycId).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getClientKycId(qlegal, input.id)
+			}
+		)
+	}
 }

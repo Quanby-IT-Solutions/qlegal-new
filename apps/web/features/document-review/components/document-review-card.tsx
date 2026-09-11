@@ -42,8 +42,12 @@ import {
 	consumePrincipalReviewApprovedGlow,
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { downloadReviewFile } from "../lib/review-file-actions"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
+import {
+	EnpReviewDocumentDialog,
+	type EnpReviewDocumentTarget,
+} from "./enp-review-document-dialog"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -134,7 +138,7 @@ function ReviewRequestFilesList({
 	files: DocumentReviewRequest["files"]
 	isQuoted: boolean
 	fileBusy: { id: string; action: "view" | "download" } | null
-	onView: (fileObjectId: string) => void
+	onView: (fileObjectId: string, displayName: string | null) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
 	className?: string
@@ -210,7 +214,7 @@ function ReviewRequestFilesList({
 											size="sm"
 											variant="outline"
 											className="h-7 px-2.5 text-xs"
-											onClick={() => onView(f.fileObjectId)}
+											onClick={() => onView(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
 											aria-label={`Review ${f.displayName ?? "document"}`}
 										>
@@ -263,6 +267,8 @@ export function DocumentReviewCard({
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const [approvalGlow, setApprovalGlow] = React.useState(false)
+	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
+	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
 
 	React.useEffect(() => {
@@ -320,15 +326,9 @@ export function DocumentReviewCard({
 			? `To ${r.enpName}`
 			: "Waiting for a notary to claim your upload"
 
-	async function viewFile(fileObjectId: string) {
-		setFileBusy({ id: fileObjectId, action: "view" })
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open document")
-		} finally {
-			setFileBusy(null)
-		}
+	function viewFile(fileObjectId: string, displayName: string | null) {
+		setReviewTarget({ fileObjectId, displayName })
+		setReviewDialogOpen(true)
 	}
 
 	async function downloadFile(fileObjectId: string, name: string | null) {
@@ -478,8 +478,23 @@ export function DocumentReviewCard({
 		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 
+	const reviewDialog = (
+		<EnpReviewDocumentDialog
+			open={reviewDialogOpen}
+			onOpenChange={open => {
+				setReviewDialogOpen(open)
+				if (!open) setReviewTarget(null)
+			}}
+			reviewRequestId={r.id}
+			clientName={r.clientName}
+			target={reviewTarget}
+			showClientKyc={isEnp}
+		/>
+	)
+
 	if (layout === "grid") {
 		return (
+			<>
 			<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 				<CardHeader className="border-b pb-3">
 					<div className="flex items-start justify-between gap-2">
@@ -523,7 +538,7 @@ export function DocumentReviewCard({
 								isQuoted={isQuoted}
 								fileBusy={fileBusy}
 								signingMode={r.signingMode}
-								onView={fileObjectId => void viewFile(fileObjectId)}
+								onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 								onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 								compact={r.files.length > 3}
 							/>
@@ -569,10 +584,13 @@ export function DocumentReviewCard({
 					<CardFooter className="flex flex-wrap gap-2 border-t">{actionButtons}</CardFooter>
 				) : null}
 			</Card>
+			{reviewDialog}
+			</>
 		)
 	}
 
 	return (
+		<>
 		<Card size="sm" className={cn("w-full", cardClassName)}>
 			<CardContent className="flex flex-col gap-3">
 				<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -694,7 +712,7 @@ export function DocumentReviewCard({
 						isQuoted={isQuoted}
 						fileBusy={fileBusy}
 						signingMode={r.signingMode}
-						onView={fileObjectId => void viewFile(fileObjectId)}
+						onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 						onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 					/>
 				)}
@@ -718,5 +736,7 @@ export function DocumentReviewCard({
 				) : null}
 			</CardContent>
 		</Card>
+		{reviewDialog}
+		</>
 	)
 }
