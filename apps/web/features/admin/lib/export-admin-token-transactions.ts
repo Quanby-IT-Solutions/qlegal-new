@@ -79,15 +79,7 @@ function escapeCsvField(value: string): string {
 }
 
 function toCsvRow(row: ExportRow): string {
-	return [
-		row.when,
-		row.user,
-		row.email,
-		row.type,
-		row.amount,
-		row.balanceAfter,
-		row.reference,
-	]
+	return [row.when, row.user, row.email, row.type, row.amount, row.balanceAfter, row.reference]
 		.map(escapeCsvField)
 		.join(",")
 }

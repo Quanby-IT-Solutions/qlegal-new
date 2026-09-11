@@ -34,11 +34,11 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import {
 	downloadAdminTokenTransactionsCsv,
 	downloadAdminTokenTransactionsPdf,
 } from "@/features/admin/lib/export-admin-token-transactions"
-import { orpcClient } from "@/services/orpc/client"
 
 const PAGE_SIZE = 25
 
@@ -170,9 +170,7 @@ export function AdminTokenTransactionsContent() {
 		setExporting("csv")
 		try {
 			downloadAdminTokenTransactionsCsv(items, exportMeta)
-			toast.success(
-				`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as CSV.`
-			)
+			toast.success(`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as CSV.`)
 		} catch {
 			toast.error("Could not generate CSV.")
 		} finally {
@@ -188,9 +186,7 @@ export function AdminTokenTransactionsContent() {
 		setExporting("pdf")
 		try {
 			await downloadAdminTokenTransactionsPdf(items, exportMeta)
-			toast.success(
-				`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as PDF.`
-			)
+			toast.success(`Exported ${items.length} transaction${items.length === 1 ? "" : "s"} as PDF.`)
 		} catch {
 			toast.error("Could not generate PDF.")
 		} finally {
