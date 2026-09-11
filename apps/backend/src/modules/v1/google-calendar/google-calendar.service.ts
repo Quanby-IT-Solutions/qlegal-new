@@ -26,6 +26,7 @@ import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-
 import { buildGoogleCalendarEvent, googleCalendarEventId } from "./google-calendar-event"
 import {
 	isEnpCalendarSyncCandidate,
+	mapClaimedGoogleCalendarJob,
 	shouldSyncAppointmentCalendarEvent,
 } from "./google-calendar-queue"
 import { classifyGoogleCalendarError, retryDelayMs } from "./google-calendar-retry"
@@ -44,7 +45,7 @@ const CALLBACK_PATH = "/api/v1/integrations/google-calendar/callback"
 const PRIMARY_CALENDAR_ID = "primary"
 
 type CalendarConnection = typeof googleCalendarConnections.$inferSelect
-type SyncJob = typeof googleCalendarJobs.$inferSelect
+type SyncJob = ReturnType<typeof mapClaimedGoogleCalendarJob>
 
 function errorMessage(error: unknown): string {
 	return (error instanceof Error ? error.message : String(error)).slice(0, 1_000)
@@ -456,7 +457,9 @@ export class GoogleCalendarService {
 			FROM candidate WHERE job.id = candidate.id
 			RETURNING job.*
 		`)
-		return (result as unknown as { rows: SyncJob[] }).rows[0] ?? null
+		const row = (result as unknown as { rows: Parameters<typeof mapClaimedGoogleCalendarJob>[0][] })
+			.rows[0]
+		return row ? mapClaimedGoogleCalendarJob(row) : null
 	}
 
 	private async processNextJobs(): Promise<void> {
