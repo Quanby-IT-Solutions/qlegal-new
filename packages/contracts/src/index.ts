@@ -48,6 +48,7 @@ export type {
 	SuggestContractCopilotInput,
 	SuggestContractCopilotResult,
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export type { GoogleCalendarAvailabilityInput } from "./modules/v1/google-calendar/google-calendar.schema.js"
 export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,

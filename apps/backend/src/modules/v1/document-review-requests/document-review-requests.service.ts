@@ -64,6 +64,7 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { MEETING_DOCUMENT_REQUEST_MAX_BYTES } from "../files/file-buckets"
 import { FilesService } from "../files/files.service"
+import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
@@ -75,7 +76,6 @@ import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
-	requireFirmNotarizationQuoteSlots,
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
@@ -200,8 +200,22 @@ export class DocumentReviewRequestsService {
 		private readonly files: FilesService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly quicksign: QuicksignService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueCalendarSync(
+		appointmentId: string,
+		operation: "upsert" | "delete" = "upsert"
+	): void {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch(error => {
+			this.log.warn(
+				`Google Calendar enqueue failed for appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
+	}
 
 	/**
 	 * QuickSign bootstrap after payment finalize created parent and/or child REN meetings.
@@ -233,6 +247,14 @@ export class DocumentReviewRequestsService {
 			: row.activeQuicksignProjectId
 				? []
 				: [args.parentAppointmentId]
+		for (const targetId of targets) {
+			this.enqueueCalendarSync(targetId)
+		}
+		if (args.shouldSplit) {
+			// The parent is a billing/registry shell for split REN schedules. Queue it
+			// after children exist so the worker removes any earlier placeholder event.
+			this.enqueueCalendarSync(args.parentAppointmentId)
+		}
 		let activeQuicksignProjectId = row.activeQuicksignProjectId
 		for (const targetId of targets) {
 			const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
@@ -645,12 +667,7 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
 
-		const firmId = row.enpUserId ? await firmSubOrgIdForEnpUser(row.enpUserId) : null
-		const isFirmNotarization =
-			Boolean(firmId) && (row.appointmentPurpose ?? "notarization") === "notarization"
-		const quoteProposedSlots = isFirmNotarization
-			? requireFirmNotarizationQuoteSlots(input.quoteProposedSlots)
-			: parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
@@ -718,6 +735,11 @@ export class DocumentReviewRequestsService {
 						})
 					)
 				})()
+		await this.googleCalendar.assertSlotsAvailable(
+			requireAssignedEnpUserId(row),
+			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+			input.durationMinutes ?? 60
+		)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
 			expectedSessionSignerCount: quoteSignerCount,
@@ -1032,12 +1054,20 @@ export class DocumentReviewRequestsService {
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const feeTotal = this.resolveReviewQuoteFeeTotalPhp(row, fileLinks)
 		const enpUserId = requireAssignedEnpUserId(row)
+		const enpSubOrgId = await firmSubOrgIdForEnpUser(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
+		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
+			await this.googleCalendar.assertSlotsAvailable(
+				enpUserId,
+				[scheduledAt.toISOString()],
+				row.quoteDurationMinutes ?? 60
+			)
+		}
 
 		if (feeTotal > 0) {
 			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -1112,6 +1142,7 @@ export class DocumentReviewRequestsService {
 					})
 					.where(eq(appointments.id, quoteAppointmentId))
 			}
+			this.enqueueCalendarSync(quoteAppointmentId)
 		}
 
 		// Consultation (REN or IEN): view-only meeting — no QuickSign / DocOnChain.
@@ -1147,13 +1178,17 @@ export class DocumentReviewRequestsService {
 				}
 				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
 				if (shouldSplitRen) {
-					await createRenChildMeetingsForSplitSchedules({
+					const childAppointmentIds = await createRenChildMeetingsForSplitSchedules({
 						parentAppointmentId: quoteAppointmentId,
 						row,
 						slots,
 						primaryNotarizationType,
 					})
+					for (const childAppointmentId of childAppointmentIds) {
+						this.enqueueCalendarSync(childAppointmentId)
+					}
 				}
+				this.enqueueCalendarSync(quoteAppointmentId)
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
 				const childIds = shouldSplitRen
 					? (
@@ -1672,7 +1707,6 @@ export class DocumentReviewRequestsService {
 		if (!createdAppt) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
 		}
-
 		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
 				meetingFileLinks.map(f => ({
@@ -1837,12 +1871,16 @@ export class DocumentReviewRequestsService {
 			notes: input.notes,
 		})
 		if (result.appointment?.id) {
-			await createRenChildMeetingsForSplitSchedules({
+			const createdChildIds = await createRenChildMeetingsForSplitSchedules({
 				parentAppointmentId: result.appointment.id,
 				row,
 				slots: input.slots,
 				primaryNotarizationType: input.notarizationType,
 			})
+			for (const childId of createdChildIds) {
+				this.enqueueCalendarSync(childId)
+			}
+			this.enqueueCalendarSync(result.appointment.id)
 			const enpCtx = await this.buildEnpSessionContext(requireAssignedEnpUserId(row))
 			const childIds = (
 				await db
@@ -2967,6 +3005,7 @@ export class DocumentReviewRequestsService {
 				updatedAt: now,
 			})
 			.where(eq(appointments.id, quoteAppointmentId))
+		this.enqueueCalendarSync(quoteAppointmentId)
 		await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
 		await db
 			.update(documentReviewRequests)
@@ -3107,7 +3146,9 @@ export class DocumentReviewRequestsService {
 		if (!appointmentId) return
 
 		const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
-		const scheduledAt = row.quoteScheduledAt ?? (offered.length === 0 ? new Date() : null)
+		const scheduledAt =
+			row.quoteScheduledAt ??
+			(offered.length === 0 ? resolveQuoteAppointmentPlaceholderSlot(row) : null)
 		if (!scheduledAt) return
 
 		const now = new Date()

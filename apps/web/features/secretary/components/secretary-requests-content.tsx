@@ -49,6 +49,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
@@ -258,16 +259,23 @@ export function SecretaryRequestsContent() {
 	return (
 		<div className="mx-auto w-full max-w-[1440px] space-y-5">
 			<div className="grid gap-3 md:grid-cols-3">
-				<QueueSummary label="Cancelled" value={pageTotal(cancelledQ.data) ?? 0} helper="All time" />
+				<QueueSummary
+					label="Cancelled"
+					value={pageTotal(cancelledQ.data) ?? 0}
+					helper="All time"
+					loading={cancelledQ.isPending}
+				/>
 				<QueueSummary
 					label="Needs Reassignment"
 					value={needsReassignmentCount}
 					helper="Ready to assign"
+					loading={cancelledQ.isPending}
 				/>
 				<QueueSummary
 					label="Awaiting Client"
 					value={awaitingClientCount}
 					helper="Pending confirmation"
+					loading={cancelledQ.isPending}
 				/>
 			</div>
 
@@ -287,12 +295,12 @@ export function SecretaryRequestsContent() {
 							value={searchQuery}
 							onChange={event => setSearchQuery(event.target.value)}
 							placeholder="Search title, client, or ENP..."
-							className="border-border/80 bg-background/75 h-10 rounded-xl pl-9 shadow-sm"
+							className="border-border/80 bg-card h-10 rounded-xl pl-9"
 						/>
 					</div>
 				</div>
 				<nav
-					className="border-border/80 bg-background/65 hidden min-w-0 flex-1 gap-0.5 overflow-hidden rounded-xl border p-1 shadow-sm backdrop-blur-sm 2xl:flex"
+					className="border-border/80 bg-card hidden min-w-0 flex-1 gap-0.5 overflow-hidden rounded-xl border p-1 backdrop-blur-sm 2xl:flex"
 					aria-label="Request views"
 				>
 					{SECRETARY_REQUEST_VIEWS.map(item => {
@@ -306,7 +314,7 @@ export function SecretaryRequestsContent() {
 								className={cn(
 									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors",
 									selected
-										? "bg-background text-foreground font-medium shadow-xs"
+										? "bg-card text-foreground font-medium"
 										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
 								)}
 								onClick={() =>
@@ -345,7 +353,7 @@ export function SecretaryRequestsContent() {
 					>
 						<SelectTrigger
 							id="secretary-request-view"
-							className="border-border/80 bg-background/75 h-10 w-full rounded-xl shadow-sm"
+							className="border-border/80 bg-card h-10 w-full rounded-xl"
 							aria-label="Request view"
 						>
 							<SelectValue />
@@ -451,16 +459,35 @@ export function SecretaryRequestsContent() {
 	)
 }
 
-function QueueSummary({ label, value, helper }: { label: string; value: number; helper: string }) {
+function QueueSummary({
+	label,
+	value,
+	helper,
+	loading,
+}: {
+	label: string
+	value: number
+	helper: string
+	loading: boolean
+}) {
 	return (
-		<Card className="border-border/70 bg-background/75 rounded-2xl shadow-sm backdrop-blur-sm">
+		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
 			<CardContent className="p-4 sm:p-5">
 				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 					{label}
 				</p>
 				<div className="mt-1 flex items-baseline gap-2">
-					<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
-					<p className="text-muted-foreground truncate text-sm">{helper}</p>
+					{loading ? (
+						<>
+							<Skeleton className="h-9 w-14" />
+							<Skeleton className="h-4 w-24" />
+						</>
+					) : (
+						<>
+							<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
+							<p className="text-muted-foreground truncate text-sm">{helper}</p>
+						</>
+					)}
 				</div>
 			</CardContent>
 		</Card>
@@ -1012,7 +1039,6 @@ function SecretarySendQuoteButton({ reviewId }: { reviewId: string }) {
 			<SendReviewQuoteDialog
 				request={reviewQ.data ?? null}
 				open={open && Boolean(reviewQ.data)}
-				requireAvailabilitySlots
 				onOpenChange={next => setOpen(next)}
 			/>
 		</>
@@ -1032,8 +1058,10 @@ function RequestCardList({
 }) {
 	if (loading) {
 		return (
-			<div className="text-muted-foreground rounded-xl border border-dashed py-10 text-center text-sm">
-				Loading requests…
+			<div className="space-y-2.5" aria-label={`${headers[0]} list`} aria-busy="true">
+				{Array.from({ length: 3 }, (_, index) => (
+					<RequestCardSkeleton key={index} />
+				))}
 			</div>
 		)
 	}
@@ -1056,7 +1084,7 @@ function RequestCardList({
 				return (
 					<article
 						key={index}
-						className="border-border/70 bg-background/80 hover:border-primary/30 group rounded-2xl border shadow-sm transition-colors"
+						className="border-border/70 bg-card hover:border-primary/30 group rounded-2xl border transition-colors"
 					>
 						<div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
 							<div className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums sm:size-8">
@@ -1084,5 +1112,33 @@ function RequestCardList({
 				)
 			})}
 		</div>
+	)
+}
+
+function RequestCardSkeleton() {
+	return (
+		<article className="border-border/70 bg-card rounded-2xl border" aria-hidden="true">
+			<div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+				<Skeleton className="size-7 shrink-0 rounded-full sm:size-8" />
+				<div className="min-w-0 flex-1">
+					<div className="grid gap-3 lg:grid-cols-[minmax(13rem,1.4fr)_repeat(3,minmax(8rem,1fr))_auto] lg:items-center">
+						<Skeleton className="h-5 w-3/4 max-w-56" />
+						{Array.from({ length: 3 }, (_, index) => (
+							<div
+								key={index}
+								className="border-border/60 min-w-0 border-t pt-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
+							>
+								<Skeleton className="mb-1 h-3 w-20" />
+								<Skeleton className="h-4 w-28 max-w-full" />
+							</div>
+						))}
+						<div className="flex flex-wrap items-center gap-2 lg:justify-end">
+							<Skeleton className="h-8 w-16" />
+							<Skeleton className="h-8 w-16" />
+						</div>
+					</div>
+				</div>
+			</div>
+		</article>
 	)
 }

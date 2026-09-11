@@ -140,6 +140,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { GoogleCalendarService } from "../google-calendar/google-calendar.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import {
@@ -338,8 +339,13 @@ export class AppointmentsService {
 			ReturnType<typeof getMeetingEnbSigningService>
 		>,
 		private readonly messages: MessagesService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
+	}
 
 	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
 	private async markQuicksignProjectsCompletedWhenMeetingEnds(
@@ -1509,7 +1515,7 @@ export class AppointmentsService {
 		if (!args.clientUserId || args.clientUserId === args.enpUserId) return
 		const changedNonEnp = args.changedIndexes
 			.map(index => args.nextSlots[index])
-			.filter((slot): slot is SessionSignerSlot => Boolean(slot) && slot.role !== "enp")
+			.filter((slot): slot is SessionSignerSlot => slot?.role !== "enp")
 		if (!changedNonEnp.length) return
 
 		const lines = changedNonEnp.map(slot => {
@@ -4857,14 +4863,18 @@ export class AppointmentsService {
 		clientUserId: string,
 		_enpUserId: string
 	): Promise<void> {
-		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-			const payload = { appointmentId, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", payload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", payload)
-			}
-			this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
-		})
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			appointmentId,
+			(clientId, enpId) => {
+				const payload = { appointmentId, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", payload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", payload)
+				}
+				this.notifySecretaryUsersForEnp(enpId, "appointments:updated", payload)
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			appointmentId,
 			(clientId, enpId, payload) => {

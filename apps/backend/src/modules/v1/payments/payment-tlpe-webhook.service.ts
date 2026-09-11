@@ -16,6 +16,7 @@ import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
@@ -41,8 +42,19 @@ export class PaymentTlpeWebhookService {
 		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
 		private readonly documentReviewRequests: InstanceType<
 			ReturnType<typeof getDocumentReviewRequestsService>
-		>
+		>,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(error => {
+			this.log.warn(
+				`Google Calendar enqueue failed for paid appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
+	}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
 		if (!validateTlpeNotifyAuthorization(headers, tlpeAuthorizationHeader())) {
@@ -201,13 +213,17 @@ export class PaymentTlpeWebhookService {
 		}
 
 		// Always confirm/finalize — capture may have succeeded while these were skipped.
-		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-			const confirmedPayload = { appointmentId, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
-			}
-		})
+		await tryConfirmAppointmentAfterOnlineBookingPayment(
+			appointmentId,
+			(clientId, enpId) => {
+				const confirmedPayload = { appointmentId, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", confirmedPayload)
+				}
+			},
+			confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+		)
 
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			appointmentId,
