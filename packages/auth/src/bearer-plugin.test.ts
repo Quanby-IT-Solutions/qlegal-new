@@ -54,7 +54,7 @@ describe("BEN-1 — the registered configuration", () => {
 		const source = readFileSync(
 			fileURLToPath(new URL("./config.ts", import.meta.url)),
 			"utf8"
-		)
+		).replace(/\r\n/g, "\n")
 
 		expect(source).toContain("bearer({ requireSignature: false })")
 		expect(source).toContain("authCookieCleanupPlugin()")
@@ -66,10 +66,12 @@ describe("BEN-1 — the registered configuration", () => {
 		// BEN-1's criterion: the choice is deliberate and recorded. A default inherited
 		// without a decision is a security posture nobody chose, and the reasoning has to
 		// survive the person who made it.
-		const source = require("node:fs").readFileSync(
-			require("node:url").fileURLToPath(new URL("./config.ts", import.meta.url)),
-			"utf8"
-		)
+		const source = require("node:fs")
+			.readFileSync(
+				require("node:url").fileURLToPath(new URL("./config.ts", import.meta.url)),
+				"utf8"
+			)
+			.replace(/\r\n/g, "\n")
 		expect(source).toMatch(/deliberate, recorded decision/)
 		expect(source).toMatch(/WN-072/)
 	})
