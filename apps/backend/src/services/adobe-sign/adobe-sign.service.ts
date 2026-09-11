@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common"
 
 import { AdobeSignAuthService } from "./adobe-sign-auth.service"
+import { AdobeSignSubOrgTokenCache } from "./lib/adobe-sign-sub-org-token-cache"
+import { resolveAdobeSignCredentialsForEmail } from "./lib/resolve-adobe-sign-credentials"
 
 export type AdobeSignAgreementSigner = {
 	email: string
@@ -59,7 +61,10 @@ function appendSigningUrlParams(rawUrl: string): string {
 export class AdobeSignService {
 	private readonly log = new Logger(AdobeSignService.name)
 
-	constructor(private readonly auth: AdobeSignAuthService) {}
+	constructor(
+		private readonly auth: AdobeSignAuthService,
+		private readonly subOrgTokenCache: AdobeSignSubOrgTokenCache
+	) {}
 
 	isConfigured(): boolean {
 		return this.auth.isConfigured()
@@ -94,12 +99,27 @@ export class AdobeSignService {
 			actingUserEmail: string
 		}
 	): Promise<Response> {
-		const url = `${this.auth.baseUrl}/api/rest/v6${path}`
 		const actingEmail = init.actingUserEmail.trim()
-		const headers = await this.auth.authHeaders({
-			...init.headers,
-			...(actingEmail ? { "x-api-user": `email:${actingEmail}` } : {}),
+		const apiUserHeader: Record<string, string> = actingEmail
+			? { "x-api-user": `email:${actingEmail}` }
+			: {}
+
+		const creds = await resolveAdobeSignCredentialsForEmail(actingEmail, {
+			forceParent: !actingEmail,
 		})
+
+		let baseUrl: string
+		let headers: Record<string, string>
+		if (creds?.source === "sub-org") {
+			const accessToken = await this.subOrgTokenCache.getAccessToken(creds)
+			baseUrl = creds.apiBaseUrl.replace(/\/$/, "")
+			headers = { Authorization: `Bearer ${accessToken}`, ...init.headers, ...apiUserHeader }
+		} else {
+			baseUrl = this.auth.baseUrl
+			headers = await this.auth.authHeaders({ ...init.headers, ...apiUserHeader })
+		}
+
+		const url = `${baseUrl}/api/rest/v6${path}`
 		const res = await fetch(url, {
 			method: init.method,
 			body: init.body,
