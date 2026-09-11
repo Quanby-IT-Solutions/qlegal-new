@@ -378,6 +378,32 @@ export const AdminDoconchainSubOrgSecretRevealSchema = z.object({
 	clientSecret: z.string(),
 })
 
+export const AdminAdobeSignSubOrgCredentialsInputSchema = z.object({
+	subOrgId: z.string().trim().min(1),
+})
+
+export const AdminAdobeSignSubOrgCredentialsSchema = z.object({
+	subOrgId: z.string(),
+	oauthClientId: z.string().nullable(),
+	oauthClientSecretMasked: z.string().nullable(),
+	hasOauthClientSecret: z.boolean(),
+	apiBaseUrl: z.string().nullable(),
+	isConnected: z.boolean(),
+})
+
+export const AdminSaveAdobeSignSubOrgCredentialsInputSchema = z.object({
+	subOrgId: z.string().trim().min(1),
+	oauthClientId: z.string().trim().min(1),
+	oauthClientSecret: z.string().trim().min(1),
+	apiBaseUrl: z.string().trim().url(),
+})
+
+export const AdminAdobeSignSubOrgSecretRevealSchema = z.object({
+	subOrgId: z.string(),
+	oauthClientId: z.string().nullable(),
+	oauthClientSecret: z.string(),
+})
+
 export const AdminDoconchainTransferCreditsSchema = z.object({
 	subOrganizationUuid: z.string().min(1),
 	credits: z.coerce.number().int().positive().max(1_000_000),

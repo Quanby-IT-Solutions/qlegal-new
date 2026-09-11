@@ -4,6 +4,9 @@ import { z } from "zod"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminAdobeSignSubOrgCredentialsInputSchema,
+	AdminAdobeSignSubOrgCredentialsSchema,
+	AdminAdobeSignSubOrgSecretRevealSchema,
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -77,6 +80,7 @@ import {
 	AdminResendSubOrgAdminInviteSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
+	AdminSaveAdobeSignSubOrgCredentialsInputSchema,
 	AdminScSyncStatusSchema,
 	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
@@ -551,6 +555,36 @@ export const adminContract = {
 		})
 		.input(AdminDoconchainSubOrgSecretInputSchema)
 		.output(AdminDoconchainSubOrgSecretRevealSchema),
+
+	getAdobeSignSubOrgCredentials: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/{subOrgId}/adobe-sign/credentials",
+			summary: "Get masked stored Adobe Sign OAuth credentials for a sub-org (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminAdobeSignSubOrgCredentialsInputSchema)
+		.output(AdminAdobeSignSubOrgCredentialsSchema),
+
+	saveAdobeSignSubOrgCredentials: oc
+		.route({
+			method: "PUT",
+			path: "/admin/sub-orgs/adobe-sign/credentials",
+			summary: "Save a sub-org's Adobe Sign OAuth app client id/secret + API base URL (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSaveAdobeSignSubOrgCredentialsInputSchema)
+		.output(AdminAdobeSignSubOrgCredentialsSchema),
+
+	revealAdobeSignSubOrgSecret: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/adobe-sign/reveal-secret",
+			summary: "Reveal a sub-org's decrypted Adobe Sign OAuth client secret (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminAdobeSignSubOrgCredentialsInputSchema)
+		.output(AdminAdobeSignSubOrgSecretRevealSchema),
 
 	transferDoconchainCreditsToSubOrg: oc
 		.route({
