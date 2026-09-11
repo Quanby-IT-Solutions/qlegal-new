@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
-import { Controller, Get, Query, Res, UseGuards } from "@nestjs/common"
-import type { Response } from "express"
+import { Controller, Get, Query, Req, Res, UseGuards } from "@nestjs/common"
+import type { Request, Response } from "express"
 
 import { publicAppUrl } from "@/config/env.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
@@ -15,12 +15,12 @@ const OAUTH_SCOPE =
 	"user_read:account user_write:account account_read:account"
 const STATE_TTL_MS = 10 * 60 * 1000
 
-type PendingState = { subOrgId: string; expiresAt: number }
+type PendingState = { subOrgId: string; actorUserId: string | null; expiresAt: number }
 const PENDING_STATES = new Map<string, PendingState>()
 
-function issueState(subOrgId: string): string {
+function issueState(subOrgId: string, actorUserId: string | null): string {
 	const state = randomUUID()
-	PENDING_STATES.set(state, { subOrgId, expiresAt: Date.now() + STATE_TTL_MS })
+	PENDING_STATES.set(state, { subOrgId, actorUserId, expiresAt: Date.now() + STATE_TTL_MS })
 	for (const [key, entry] of PENDING_STATES) {
 		if (entry.expiresAt < Date.now()) PENDING_STATES.delete(key)
 	}
@@ -66,7 +66,11 @@ export class AdobeSignSubOrgOAuthController {
 	@Get("authorize")
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin")
-	async authorize(@Query("subOrgId") subOrgId: string | undefined, @Res() res: Response) {
+	async authorize(
+		@Query("subOrgId") subOrgId: string | undefined,
+		@Req() req: Request,
+		@Res() res: Response
+	) {
 		const id = subOrgId?.trim()
 		if (!id) {
 			res.status(400).send("Pass ?subOrgId=<id>.")
@@ -86,7 +90,7 @@ export class AdobeSignSubOrgOAuthController {
 			response_type: "code",
 			client_id: creds.oauthClientId,
 			scope: OAUTH_SCOPE,
-			state: issueState(id),
+			state: issueState(id, req.qlegalSessionContext?.userId ?? null),
 		})
 		res.redirect(`${oauthHost(creds.apiBaseUrl)}/public/oauth/v2?${params.toString()}`)
 	}
@@ -133,7 +137,9 @@ export class AdobeSignSubOrgOAuthController {
 				throw new Error(`HTTP ${tokenRes.status} ${JSON.stringify(parsed)}`)
 			}
 
-			await persistAdobeSignSubOrgRefreshToken(pending.subOrgId, parsed.refresh_token)
+			await persistAdobeSignSubOrgRefreshToken(pending.subOrgId, parsed.refresh_token, {
+				actorUserId: pending.actorUserId,
+			})
 
 			res.type("html").send(`
 				<html><body style="font-family: monospace; padding: 2rem;">

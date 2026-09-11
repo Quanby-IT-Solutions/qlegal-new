@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common"
 import { and, eq, isNull, sql } from "drizzle-orm"
 
-import { adobeSignSubOrgCredentials, enpProfiles, users } from "@repo/db/schema"
+import { adobeSignSubOrgCredentials, auditEvents, enpProfiles, users } from "@repo/db/schema"
 
 import {
 	decryptEnvelopeString,
@@ -173,12 +173,41 @@ export async function resolveAdobeSignCredentialsForSubOrg(
 
 export async function persistAdobeSignSubOrgRefreshToken(
 	subOrgId: string,
-	refreshToken: string
+	refreshToken: string,
+	options?: { actorUserId?: string | null }
 ): Promise<void> {
 	const { db } = await import("@/common/database/database.client")
 	const encrypted = encryptEnvelopeString(refreshToken, env.DATA_ENCRYPTION_KEY)
-	await db
+	const updated = await db
 		.update(adobeSignSubOrgCredentials)
 		.set({ oauthRefreshTokenEncrypted: encrypted, updatedAt: new Date() })
 		.where(eq(adobeSignSubOrgCredentials.subOrgId, subOrgId))
+		.returning({ subOrgId: adobeSignSubOrgCredentials.subOrgId })
+
+	if (updated.length === 0) {
+		throw new Error(
+			`Adobe Sign credential row for sub-org ${subOrgId} no longer exists — refresh token not stored.`
+		)
+	}
+
+	// Audit here rather than via AdminService.insertAudit: AdobeSignModule cannot import
+	// AdminModule (circular — see AdobeSignSubOrgOAuthController's header comment), so this
+	// writes the same auditEvents row shape AdminService.insertAudit uses.
+	try {
+		await db.insert(auditEvents).values({
+			actorUserId: options?.actorUserId ?? null,
+			subOrgId,
+			eventType: "admin_adobe_sign_sub_org_refresh_token_stored",
+			targetTable: "adobe_sign_sub_org_credentials",
+			targetId: subOrgId,
+			payload: { subOrgId },
+		})
+	} catch (err) {
+		// The token itself is already stored; never fail the OAuth callback on an audit write.
+		log.warn(
+			`Failed to audit Adobe Sign refresh-token store for ${subOrgId}: ${
+				err instanceof Error ? err.message : String(err)
+			}`
+		)
+	}
 }

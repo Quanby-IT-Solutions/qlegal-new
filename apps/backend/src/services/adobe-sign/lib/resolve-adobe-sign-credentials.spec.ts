@@ -5,6 +5,7 @@ import { env } from "@/config/env.config"
 import {
 	decryptStoredAdobeSignSecret,
 	parentAdobeSignApiCredentialsFromEnv,
+	persistAdobeSignSubOrgRefreshToken,
 	resolveAdobeSignCredentialsForEmail,
 	resolveAdobeSignCredentialsForSubOrg,
 } from "./resolve-adobe-sign-credentials"
@@ -31,11 +32,14 @@ jest.mock("@repo/db/schema", () => ({
 		oauthRefreshTokenEncrypted: "adobe_sign_sub_org_credentials.oauth_refresh_token_encrypted",
 		apiBaseUrl: "adobe_sign_sub_org_credentials.api_base_url",
 	},
+	auditEvents: { id: "audit_events.id" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
+		update: jest.fn(),
+		insert: jest.fn(),
 	},
 }))
 
@@ -209,5 +213,59 @@ describe("parentAdobeSignApiCredentialsFromEnv", () => {
 	it("returns null when parent env credentials are incomplete", () => {
 		env.ADOBE_SIGN_OAUTH_CLIENT_ID = ""
 		expect(parentAdobeSignApiCredentialsFromEnv()).toBeNull()
+	})
+})
+
+describe("persistAdobeSignSubOrgRefreshToken", () => {
+	function mockUpdateReturning(rows: unknown[]) {
+		const query = {
+			set: jest.fn(),
+			where: jest.fn(),
+			returning: jest.fn().mockResolvedValue(rows),
+		}
+		query.set.mockReturnValue(query)
+		query.where.mockReturnValue(query)
+		;(db.update as jest.Mock).mockReturnValue(query)
+		return query
+	}
+
+	function mockAuditInsert() {
+		const values = jest.fn().mockResolvedValue(undefined)
+		;(db.insert as jest.Mock).mockReturnValue({ values })
+		return values
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		;(env as { DATA_ENCRYPTION_KEY?: string }).DATA_ENCRYPTION_KEY = DATA_KEY
+	})
+
+	it("throws when the update affects zero rows (credential row gone)", async () => {
+		mockUpdateReturning([])
+		const values = mockAuditInsert()
+		await expect(
+			persistAdobeSignSubOrgRefreshToken("firm-org-1", "refresh-token")
+		).rejects.toThrow(/no longer exists/)
+		expect(values).not.toHaveBeenCalled()
+	})
+
+	it("stores the refresh token encrypted and audits who connected the account", async () => {
+		const query = mockUpdateReturning([{ subOrgId: "firm-org-1" }])
+		const values = mockAuditInsert()
+
+		await persistAdobeSignSubOrgRefreshToken("firm-org-1", "refresh-token", {
+			actorUserId: "admin-user-1",
+		})
+
+		const persisted = query.set.mock.calls[0]?.[0] as { oauthRefreshTokenEncrypted: string }
+		expect(persisted.oauthRefreshTokenEncrypted).not.toContain("refresh-token")
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				actorUserId: "admin-user-1",
+				eventType: "admin_adobe_sign_sub_org_refresh_token_stored",
+				targetTable: "adobe_sign_sub_org_credentials",
+				targetId: "firm-org-1",
+			})
+		)
 	})
 })
