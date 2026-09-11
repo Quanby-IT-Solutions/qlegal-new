@@ -30,6 +30,6 @@ describe("google calendar event mapping", () => {
 
 	it("derives a stable Google event id from the appointment id", () => {
 		expect(googleCalendarEventId("appointment-123")).toBe(googleCalendarEventId("appointment-123"))
-		expect(googleCalendarEventId("appointment-123")).toMatch(/^[a-z0-9-]+$/)
+		expect(googleCalendarEventId("appointment-123")).toMatch(/^[a-v0-9]+$/)
 	})
 })

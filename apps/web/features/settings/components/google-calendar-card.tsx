@@ -13,27 +13,15 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { getApiUrl } from "@/core/lib/utils"
 import {
 	useDisconnectGoogleCalendarMutation,
-	useGoogleCalendarCalendarsQuery,
 	useGoogleCalendarStatusQuery,
-	useSelectGoogleCalendarMutation,
 } from "@/features/settings/api/settings.hooks"
 
 export function GoogleCalendarCard() {
 	const statusQuery = useGoogleCalendarStatusQuery()
 	const status = statusQuery.data
-	const connected = status?.status === "connected" || status?.status === "reauthorize_required"
-	const calendarsQuery = useGoogleCalendarCalendarsQuery(connected)
-	const selectCalendar = useSelectGoogleCalendarMutation()
 	const disconnect = useDisconnectGoogleCalendarMutation()
 
 	function connect() {
@@ -79,39 +67,10 @@ export function GoogleCalendarCard() {
 								Reconnect Google Calendar
 							</Button>
 						) : null}
-						<div className="space-y-2">
-							<label htmlFor="google-calendar-select" className="text-sm font-medium">
-								Calendar for appointments
-							</label>
-							<Select
-								value={status.selectedCalendarId ?? undefined}
-								disabled={calendarsQuery.isLoading || selectCalendar.isPending}
-								onValueChange={calendarId => {
-									if (!calendarId) return
-									selectCalendar.mutate(
-										{ calendarId },
-										{
-											onSuccess: () => toast.success("Appointment calendar updated"),
-											onError: () => toast.error("Could not select that calendar"),
-										}
-									)
-								}}
-							>
-								<SelectTrigger id="google-calendar-select" className="w-full sm:w-96">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{(calendarsQuery.data ?? []).map(calendar => (
-										<SelectItem key={calendar.id} value={calendar.id}>
-											{calendar.name}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							{calendarsQuery.isError ? (
-								<p className="text-destructive text-xs">Could not load writable calendars.</p>
-							) : null}
-						</div>
+						<p className="text-muted-foreground text-sm">
+							Confirmed appointments will be added automatically to this account&apos;s primary
+							Google Calendar.
+						</p>
 						<Button
 							variant="outline"
 							disabled={disconnect.isPending}

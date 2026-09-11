@@ -3,7 +3,6 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -16,15 +15,11 @@ import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
-import { OPERATOR_ACCESS_DENIED_ERROR } from "@/features/auth/lib/navigate-after-auth"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { useAccountingLoginMutation } from "@/features/auth/login/api/accounting-login.hooks"
 import { AdminLoginSchema } from "@/features/auth/login/api/admin-login.schema"
-
-const OPERATOR_ACCESS_DENIED_MESSAGE =
-	"This Google account is not an accounting operator. Use the authorized work account, or sign in with operator credentials."
 
 function SignInError({ error, isError }: { error: unknown; isError: boolean }) {
 	if (!isError) return null
@@ -42,15 +37,10 @@ function SignInError({ error, isError }: { error: unknown; isError: boolean }) {
 }
 
 export function AccountingSignInForm() {
-	const searchParams = useSearchParams()
 	const loginMutation = useAccountingLoginMutation()
 	const isPending = loginMutation.isPending
 	const [googlePending, setGooglePending] = React.useState(false)
-	const [googleError, setGoogleError] = React.useState<string | null>(() =>
-		searchParams.get("error") === OPERATOR_ACCESS_DENIED_ERROR
-			? OPERATOR_ACCESS_DENIED_MESSAGE
-			: null
-	)
+	const [googleError, setGoogleError] = React.useState<string | null>(null)
 	const [googleConsented, setGoogleConsented] = React.useState(false)
 	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
 
@@ -83,12 +73,24 @@ export function AccountingSignInForm() {
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
-				errorCallbackURL: getOAuthErrorUrl(),
+				errorCallbackURL: getOAuthErrorUrl({
+					returnTo: "/accounting/signin",
+					next: "/accounting",
+				}),
+				disableRedirect: true,
 			})
 			if (result?.error) {
 				setGoogleError(result.error.message || "Google sign-in failed. Please try again.")
 				setGooglePending(false)
+				return
 			}
+			const redirectUrl = result?.data?.url
+			if (typeof redirectUrl === "string" && redirectUrl.length > 0) {
+				window.location.assign(redirectUrl)
+				return
+			}
+			setGoogleError("Google sign-in failed. Please try again.")
+			setGooglePending(false)
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error)
 			if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {
