@@ -1,26 +1,34 @@
-import { isIndependentEnpCalendarSyncCandidate } from "./google-calendar-queue"
+import {
+	isEnpCalendarSyncCandidate,
+	shouldSyncAppointmentCalendarEvent,
+} from "./google-calendar-queue"
 
 describe("Google Calendar queue eligibility", () => {
-	it("syncs connected ENPs with a personal workspace", () => {
+	it("syncs connected ENPs with personal or firm workspaces", () => {
 		expect(
-			isIndependentEnpCalendarSyncCandidate({
+			isEnpCalendarSyncCandidate({
 				subOrgKind: "personal",
 				connectionStatus: "connected",
 			})
 		).toBe(true)
 
 		expect(
-			isIndependentEnpCalendarSyncCandidate({
+			isEnpCalendarSyncCandidate({
 				subOrgKind: "firm",
 				connectionStatus: "connected",
 			})
-		).toBe(false)
+		).toBe(true)
 
 		expect(
-			isIndependentEnpCalendarSyncCandidate({
+			isEnpCalendarSyncCandidate({
 				subOrgKind: null,
 				connectionStatus: null,
 			})
 		).toBe(false)
+	})
+
+	it("does not create a calendar event for a split REN parent shell", () => {
+		expect(shouldSyncAppointmentCalendarEvent({ hasChildMeetings: true })).toBe(false)
+		expect(shouldSyncAppointmentCalendarEvent({ hasChildMeetings: false })).toBe(true)
 	})
 })

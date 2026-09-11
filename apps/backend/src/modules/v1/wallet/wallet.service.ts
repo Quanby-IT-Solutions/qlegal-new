@@ -108,9 +108,7 @@ export class WalletService {
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
 		// Calendar synchronization is intentionally best-effort; reconciliation will retry it.
-		void this.googleCalendar
-			.enqueueIndependentEnpAppointmentSync(appointmentId)
-			.catch(() => undefined)
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
 	}
 
 	private async appointmentTitlesById(

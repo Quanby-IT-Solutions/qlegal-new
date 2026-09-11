@@ -24,7 +24,10 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 import { buildGoogleCalendarEvent, googleCalendarEventId } from "./google-calendar-event"
-import { isIndependentEnpCalendarSyncCandidate } from "./google-calendar-queue"
+import {
+	isEnpCalendarSyncCandidate,
+	shouldSyncAppointmentCalendarEvent,
+} from "./google-calendar-queue"
 import { classifyGoogleCalendarError, retryDelayMs } from "./google-calendar-retry"
 
 const CALENDAR_SCOPES = [
@@ -367,8 +370,8 @@ export class GoogleCalendarService {
 			.onConflictDoNothing({ target: googleCalendarJobs.idempotencyKey })
 	}
 
-	/** Queue only appointments owned by an independent ENP (personal workspace). */
-	async enqueueIndependentEnpAppointmentSync(
+	/** Queue appointments owned by an ENP with either a personal or firm workspace. */
+	async enqueueEnpAppointmentSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
 	): Promise<void> {
@@ -379,8 +382,16 @@ export class GoogleCalendarService {
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!appointment || appointment.subOrgKind !== "personal") return
+		if (!appointment || !["personal", "firm"].includes(appointment.subOrgKind)) return
 		await this.enqueueAppointmentSync(appointmentId, operation)
+	}
+
+	/** @deprecated Use enqueueEnpAppointmentSync. */
+	async enqueueIndependentEnpAppointmentSync(
+		appointmentId: string,
+		operation: "upsert" | "delete" = "upsert"
+	): Promise<void> {
+		return this.enqueueEnpAppointmentSync(appointmentId, operation)
 	}
 
 	/** Reconciles appointment changes even when a lifecycle path is added elsewhere later. */
@@ -410,7 +421,7 @@ export class GoogleCalendarService {
 			.limit(500)
 		for (const row of rows) {
 			if (
-				!isIndependentEnpCalendarSyncCandidate({
+				!isEnpCalendarSyncCandidate({
 					subOrgKind: row.subOrgKind,
 					connectionStatus: row.connectionStatus,
 				})
@@ -433,7 +444,7 @@ export class GoogleCalendarService {
 				INNER JOIN sub_orgs AS workspace ON workspace.id = enp.sub_org_id
 				INNER JOIN google_calendar_connections AS connection
 					ON connection.user_id = appointment.enp_user_id
-				WHERE workspace.kind = 'personal'
+				WHERE workspace.kind IN ('personal', 'firm')
 					AND connection.status = 'connected'
 					AND ((job.status IN ('queued', 'retry') AND job.available_at <= NOW())
 						OR (job.status = 'processing' AND job.locked_at < NOW() - INTERVAL '15 minutes'))
@@ -498,11 +509,6 @@ export class GoogleCalendarService {
 			.where(eq(appointments.id, job.appointmentId))
 			.limit(1)
 		if (!appointment) return
-		const [client] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, appointment.clientUserId))
-			.limit(1)
 		const link = (
 			await db
 				.select()
@@ -510,38 +516,27 @@ export class GoogleCalendarService {
 				.where(eq(googleCalendarEventLinks.appointmentId, appointment.id))
 				.limit(1)
 		)[0]
-		if (job.operation === "delete") {
-			if (link) {
-				const connection = (
-					await db
-						.select()
-						.from(googleCalendarConnections)
-						.where(eq(googleCalendarConnections.id, link.connectionId))
+		const childMeetings =
+			job.operation === "upsert"
+				? await db
+						.select({ id: appointments.id })
+						.from(appointments)
+						.where(eq(appointments.parentAppointmentId, appointment.id))
 						.limit(1)
-				)[0]
-				if (connection) {
-					try {
-						await this.calendarClient(connection).calendar.events.delete({
-							calendarId: link.calendarId,
-							eventId: link.eventId,
-							sendUpdates: "all",
-						})
-					} catch (error) {
-						if (this.statusCode(error) !== 404) throw error
-					}
-				}
-				await db
-					.update(googleCalendarEventLinks)
-					.set({
-						status: "deleted",
-						lastSyncedAt: new Date(),
-						lastError: null,
-						updatedAt: new Date(),
-					})
-					.where(eq(googleCalendarEventLinks.id, link.id))
-			}
+				: []
+		if (
+			job.operation === "delete" ||
+			!shouldSyncAppointmentCalendarEvent({ hasChildMeetings: childMeetings.length > 0 })
+		) {
+			await this.deleteLinkedCalendarEvent(link)
 			return
 		}
+
+		const [client] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, appointment.clientUserId))
+			.limit(1)
 
 		const connection = await this.connectionForUser(appointment.enpUserId)
 		if (!connection || connection.status !== "connected") return
@@ -642,5 +637,32 @@ export class GoogleCalendarService {
 			.where(eq(googleCalendarConnections.id, connectionId))
 			.limit(1)
 		return connection ?? null
+	}
+
+	private async deleteLinkedCalendarEvent(
+		link: typeof googleCalendarEventLinks.$inferSelect | undefined
+	): Promise<void> {
+		if (!link) return
+		const connection = await this.connectionForId(link.connectionId)
+		if (connection) {
+			try {
+				await this.calendarClient(connection).calendar.events.delete({
+					calendarId: link.calendarId,
+					eventId: link.eventId,
+					sendUpdates: "all",
+				})
+			} catch (error) {
+				if (this.statusCode(error) !== 404) throw error
+			}
+		}
+		await db
+			.update(googleCalendarEventLinks)
+			.set({
+				status: "deleted",
+				lastSyncedAt: new Date(),
+				lastError: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(googleCalendarEventLinks.id, link.id))
 	}
 }
