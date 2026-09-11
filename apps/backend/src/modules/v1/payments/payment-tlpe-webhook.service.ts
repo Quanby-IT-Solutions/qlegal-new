@@ -47,7 +47,7 @@ export class PaymentTlpeWebhookService {
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
-		void this.googleCalendar.enqueueIndependentEnpAppointmentSync(appointmentId).catch(error => {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(error => {
 			this.log.warn(
 				`Google Calendar enqueue failed for paid appointment ${appointmentId}: ${
 					error instanceof Error ? error.message : String(error)

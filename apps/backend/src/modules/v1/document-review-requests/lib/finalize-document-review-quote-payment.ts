@@ -11,6 +11,7 @@ import {
 	createRenChildMeetingsForSplitSchedules,
 	type RenChildMeetingNotarizationType,
 } from "./create-ren-child-meetings-for-split-schedules"
+import { resolveQuoteAppointmentPlaceholderSlot } from "./quote-proposed-slots"
 import { resolveReviewSessionSignerSlots } from "./session-signer-slots"
 
 export type DocumentReviewQuoteFinalizeEmitter = (
@@ -66,7 +67,7 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	if (review.sessionMode !== "remote" && review.sessionMode !== "hybrid") return false
 
 	const now = new Date()
-	const scheduledAt = review.quoteScheduledAt ?? now
+	const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(review)
 	const durationMinutes = review.quoteDurationMinutes ?? apt.durationMinutes ?? 60
 	const slots = resolveReviewSessionSignerSlots({
 		sessionSignerSlots: review.sessionSignerSlots,

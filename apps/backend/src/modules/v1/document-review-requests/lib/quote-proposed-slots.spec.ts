@@ -57,13 +57,11 @@ describe("parseQuoteProposedSlotsForSend", () => {
 		)
 	})
 
-	it("requires exactly five unique future times for firm notarization", () => {
-		const four = [futureIso(1), futureIso(2), futureIso(3), futureIso(4)]
-		expect(() => requireFirmNotarizationQuoteSlots(four)).toThrow(
-			"Offer exactly 5 available times for firm notarization"
-		)
-		const five = [...four, futureIso(5)]
-		expect(requireFirmNotarizationQuoteSlots(five)).toEqual(five)
+	it("allows firm quotes to rely on signer schedules instead of five legacy slots", () => {
+		expect(requireFirmNotarizationQuoteSlots()).toEqual([])
+
+		const signerSchedule = futureIso(1)
+		expect(requireFirmNotarizationQuoteSlots([signerSchedule])).toEqual([signerSchedule])
 	})
 })
 

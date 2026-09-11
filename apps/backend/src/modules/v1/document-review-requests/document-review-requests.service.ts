@@ -76,7 +76,6 @@ import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
-	requireFirmNotarizationQuoteSlots,
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
@@ -209,15 +208,13 @@ export class DocumentReviewRequestsService {
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
 	): void {
-		void this.googleCalendar
-			.enqueueIndependentEnpAppointmentSync(appointmentId, operation)
-			.catch(error => {
-				this.log.warn(
-					`Google Calendar enqueue failed for appointment ${appointmentId}: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
-			})
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch(error => {
+			this.log.warn(
+				`Google Calendar enqueue failed for appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
 	}
 
 	/**
@@ -250,6 +247,14 @@ export class DocumentReviewRequestsService {
 			: row.activeQuicksignProjectId
 				? []
 				: [args.parentAppointmentId]
+		for (const targetId of targets) {
+			this.enqueueCalendarSync(targetId)
+		}
+		if (args.shouldSplit) {
+			// The parent is a billing/registry shell for split REN schedules. Queue it
+			// after children exist so the worker removes any earlier placeholder event.
+			this.enqueueCalendarSync(args.parentAppointmentId)
+		}
 		let activeQuicksignProjectId = row.activeQuicksignProjectId
 		for (const targetId of targets) {
 			const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
@@ -662,19 +667,7 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
 
-		const firmId = row.enpUserId ? await firmSubOrgIdForEnpUser(row.enpUserId) : null
-		const isFirmNotarization =
-			Boolean(firmId) && (row.appointmentPurpose ?? "notarization") === "notarization"
-		const quoteProposedSlots = isFirmNotarization
-			? requireFirmNotarizationQuoteSlots(input.quoteProposedSlots)
-			: parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
-		if (!firmId) {
-			await this.googleCalendar.assertSlotsAvailable(
-				requireAssignedEnpUserId(row),
-				quoteProposedSlots,
-				input.durationMinutes ?? 60
-			)
-		}
+		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
@@ -742,6 +735,11 @@ export class DocumentReviewRequestsService {
 						})
 					)
 				})()
+		await this.googleCalendar.assertSlotsAvailable(
+			requireAssignedEnpUserId(row),
+			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+			input.durationMinutes ?? 60
+		)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: requireAssignedEnpUserId(row),
 			expectedSessionSignerCount: quoteSignerCount,
@@ -1873,12 +1871,16 @@ export class DocumentReviewRequestsService {
 			notes: input.notes,
 		})
 		if (result.appointment?.id) {
-			await createRenChildMeetingsForSplitSchedules({
+			const createdChildIds = await createRenChildMeetingsForSplitSchedules({
 				parentAppointmentId: result.appointment.id,
 				row,
 				slots: input.slots,
 				primaryNotarizationType: input.notarizationType,
 			})
+			for (const childId of createdChildIds) {
+				this.enqueueCalendarSync(childId)
+			}
+			this.enqueueCalendarSync(result.appointment.id)
 			const enpCtx = await this.buildEnpSessionContext(requireAssignedEnpUserId(row))
 			const childIds = (
 				await db
@@ -3144,7 +3146,9 @@ export class DocumentReviewRequestsService {
 		if (!appointmentId) return
 
 		const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
-		const scheduledAt = row.quoteScheduledAt ?? (offered.length === 0 ? new Date() : null)
+		const scheduledAt =
+			row.quoteScheduledAt ??
+			(offered.length === 0 ? resolveQuoteAppointmentPlaceholderSlot(row) : null)
 		if (!scheduledAt) return
 
 		const now = new Date()

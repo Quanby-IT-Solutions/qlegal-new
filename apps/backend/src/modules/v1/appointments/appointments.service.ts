@@ -30,7 +30,6 @@ import {
 	quotedFeePhpWithEdstFloor,
 	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
-	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
 	validateSessionSignerSlotsForReschedule,
@@ -345,9 +344,7 @@ export class AppointmentsService {
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
-		void this.googleCalendar
-			.enqueueIndependentEnpAppointmentSync(appointmentId)
-			.catch(() => undefined)
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId).catch(() => undefined)
 	}
 
 	/** Mark QuickSign rows completed when every assigned signer has signed (principal Signed page). */
@@ -1518,7 +1515,7 @@ export class AppointmentsService {
 		if (!args.clientUserId || args.clientUserId === args.enpUserId) return
 		const changedNonEnp = args.changedIndexes
 			.map(index => args.nextSlots[index])
-			.filter((slot): slot is SessionSignerSlot => Boolean(slot) && slot.role !== "enp")
+			.filter((slot): slot is SessionSignerSlot => slot?.role !== "enp")
 		if (!changedNonEnp.length) return
 
 		const lines = changedNonEnp.map(slot => {

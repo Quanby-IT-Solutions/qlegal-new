@@ -67,11 +67,6 @@ import {
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
-import {
-	emptyQuoteAvailabilitySlotValues,
-	parseRequiredQuoteAvailabilitySlots,
-	QuoteAvailabilitySlotsFields,
-} from "./quote-availability-slots-fields"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -99,8 +94,6 @@ interface SendReviewQuoteDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void
-	/** Firm / sub-org notarization: collect 5 ENP availability times. */
-	requireAvailabilitySlots?: boolean
 }
 
 export function SendReviewQuoteDialog({
@@ -108,7 +101,6 @@ export function SendReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onSent,
-	requireAvailabilitySlots,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
@@ -118,7 +110,6 @@ export function SendReviewQuoteDialog({
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
-	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -131,8 +122,6 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
-	const requireSlots = requireAvailabilitySlots ?? request?.requiresQuoteAvailabilitySlots ?? false
-
 	React.useEffect(() => {
 		if (!open || !request) return
 		setLines(
@@ -154,7 +143,6 @@ export function SendReviewQuoteDialog({
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
-		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -251,19 +239,9 @@ export function SendReviewQuoteDialog({
 				return
 			}
 
-			let quoteProposedSlots: string[] = []
-			if (requireSlots) {
-				try {
-					quoteProposedSlots = parseRequiredQuoteAvailabilitySlots(slotValues)
-				} catch (error) {
-					toast.error(error instanceof Error ? error.message : "Enter five available times")
-					return
-				}
-			}
-
 			sendReviewQuote({
 				id: request.id,
-				quoteProposedSlots,
+				quoteProposedSlots: [],
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
@@ -328,19 +306,9 @@ export function SendReviewQuoteDialog({
 			})
 		}
 
-		let quoteProposedSlots: string[] = []
-		if (requireSlots) {
-			try {
-				quoteProposedSlots = parseRequiredQuoteAvailabilitySlots(slotValues)
-			} catch (error) {
-				toast.error(error instanceof Error ? error.message : "Enter five available times")
-				return
-			}
-		}
-
 		sendReviewQuote({
 			id: request.id,
-			quoteProposedSlots,
+			quoteProposedSlots: [],
 			notes: notes.trim() || undefined,
 			lineItems,
 		})
@@ -418,11 +386,7 @@ export function SendReviewQuoteDialog({
 								: "Review each document and send quote."}
 							{isConsultationQuote
 								? " Consultation sessions are a meeting between you and the client — no notarization or signing."
-								: requireSlots
-									? " Offer five times the notary may be available; the client picks one when they accept."
-									: isVideoMeeting
-										? " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."
-										: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
+								: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -682,14 +646,6 @@ export function SendReviewQuoteDialog({
 								}
 								enabled={open}
 							/>
-
-							{requireSlots ? (
-								<QuoteAvailabilitySlotsFields
-									values={slotValues}
-									onChange={setSlotValues}
-									disabled={sendQuote.isPending}
-								/>
-							) : null}
 
 							<section className="space-y-2">
 								<Label htmlFor="rq-notes">Notes for client (optional)</Label>

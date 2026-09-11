@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server"
 
-/** Sub-org / firm quotes offer up to five ENP availability times. Marketplace quotes stay instant. */
+/** Legacy quote availability support retained for already-sent quotes. */
 export const QUOTE_PROPOSED_SLOT_COUNT = 5
 
 export function normalizeQuoteProposedSlots(raw: unknown): string[] {
@@ -8,9 +8,24 @@ export function normalizeQuoteProposedSlots(raw: unknown): string[] {
 	return raw.filter((slot): slot is string => typeof slot === "string" && slot.trim().length > 0)
 }
 
+function earliestSignerSchedule(raw: unknown): Date | null {
+	if (!Array.isArray(raw)) return null
+	const dates = raw
+		.map(slot => {
+			if (!slot || typeof slot !== "object") return null
+			const scheduledAt = (slot as { scheduledAt?: unknown }).scheduledAt
+			if (typeof scheduledAt !== "string") return null
+			const date = new Date(scheduledAt)
+			return Number.isNaN(date.getTime()) ? null : date
+		})
+		.filter((date): date is Date => date !== null)
+	if (!dates.length) return null
+	return dates.reduce((earliest, date) => (date < earliest ? date : earliest))
+}
+
 /**
- * Persist offered meeting times for firm/sub-org quotes.
- * Empty input keeps marketplace instant booking (meeting created on payment).
+ * Persist legacy offered meeting times when a caller still sends them.
+ * New quotes use per-signer schedules and send an empty array.
  */
 export function parseQuoteProposedSlotsForSend(raw?: string[]): string[] {
 	const slots = [...new Set(normalizeQuoteProposedSlots(raw).map(slot => slot.trim()))]
@@ -35,15 +50,12 @@ export function parseQuoteProposedSlotsForSend(raw?: string[]): string[] {
 	return slots
 }
 
-/** Firm / sub-org notarization quotes must offer exactly five ENP availability times. */
+/**
+ * Legacy compatibility for callers that still use the old five-slot helper.
+ * New quotes use the per-signer schedules instead of requiring availability slots.
+ */
 export function requireFirmNotarizationQuoteSlots(raw?: string[]): string[] {
-	const slots = parseQuoteProposedSlotsForSend(raw)
-	if (slots.length !== QUOTE_PROPOSED_SLOT_COUNT) {
-		throw new ORPCError("BAD_REQUEST", {
-			message: `Offer exactly ${QUOTE_PROPOSED_SLOT_COUNT} available times for firm notarization`,
-		})
-	}
-	return slots
+	return parseQuoteProposedSlotsForSend(raw)
 }
 
 /** Instant booking: meeting is ready as soon as the client pays / accepts. */
@@ -54,12 +66,13 @@ export function resolveInstantQuoteScheduledAt(row?: { quoteScheduledAt: Date | 
 
 /**
  * Placeholder `scheduled_at` for the quote-payment appointment before payment.
- * Uses the first offered slot when present, otherwise "now".
+ * Uses legacy offered slots, then the earliest signer schedule, otherwise "now".
  */
 export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 	quoteProposedSlots?: unknown
 	quoteScheduledAt?: Date | null
 	proposedSlots?: unknown
+	sessionSignerSlots?: unknown
 }): Date {
 	const quoteScheduledAt = _row?.quoteScheduledAt
 	if (quoteScheduledAt) return quoteScheduledAt
@@ -68,6 +81,8 @@ export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 		const first = new Date(offered[0])
 		if (!Number.isNaN(first.getTime())) return first
 	}
+	const signerSchedule = earliestSignerSchedule(_row?.sessionSignerSlots)
+	if (signerSchedule) return signerSchedule
 	return resolveInstantQuoteScheduledAt(
 		quoteScheduledAt !== null && quoteScheduledAt !== undefined ? { quoteScheduledAt } : undefined
 	)
@@ -82,6 +97,7 @@ export function resolveAcceptedQuoteSlot(
 		quoteProposedSlots?: unknown
 		quoteScheduledAt: Date | null
 		proposedSlots?: unknown
+		sessionSignerSlots?: unknown
 	},
 	selectedSlot?: string | null
 ): Date {
@@ -89,6 +105,8 @@ export function resolveAcceptedQuoteSlot(
 
 	const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
 	if (offered.length === 0) {
+		const signerSchedule = earliestSignerSchedule(row.sessionSignerSlots)
+		if (signerSchedule) return signerSchedule
 		return resolveInstantQuoteScheduledAt(row)
 	}
 
