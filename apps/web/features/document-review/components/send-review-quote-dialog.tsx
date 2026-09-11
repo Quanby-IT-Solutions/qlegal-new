@@ -66,7 +66,11 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { downloadReviewFile } from "../lib/review-file-actions"
+import {
+	EnpReviewDocumentDialog,
+	type EnpReviewDocumentTarget,
+} from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -116,6 +120,8 @@ export function SendReviewQuoteDialog({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
+	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -149,15 +155,9 @@ export function SendReviewQuoteDialog({
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
 	}
 
-	async function handleView(fileObjectId: string) {
-		setFileBusy({ id: fileObjectId, action: "view" })
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open document")
-		} finally {
-			setFileBusy(null)
-		}
+	function handleView(fileObjectId: string, displayName: string | null) {
+		setReviewTarget({ fileObjectId, displayName })
+		setReviewDialogOpen(true)
 	}
 
 	async function handleDownload(fileObjectId: string, name: string) {
@@ -375,6 +375,7 @@ export function SendReviewQuoteDialog({
 			: undefined
 
 	return (
+		<>
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
@@ -449,7 +450,7 @@ export function SendReviewQuoteDialog({
 																variant="outline"
 																size="sm"
 																disabled={fileBusy !== null}
-																onClick={() => void handleView(line.fileObjectId)}
+																onClick={() => handleView(line.fileObjectId, line.label)}
 															>
 																<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
 																<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
@@ -707,5 +708,19 @@ export function SendReviewQuoteDialog({
 				</div>
 			</DialogContent>
 		</Dialog>
+		{request ? (
+			<EnpReviewDocumentDialog
+				open={reviewDialogOpen}
+				onOpenChange={next => {
+					setReviewDialogOpen(next)
+					if (!next) setReviewTarget(null)
+				}}
+				reviewRequestId={request.id}
+				clientName={request.clientName}
+				target={reviewTarget}
+				showClientKyc
+			/>
+		) : null}
+		</>
 	)
 }

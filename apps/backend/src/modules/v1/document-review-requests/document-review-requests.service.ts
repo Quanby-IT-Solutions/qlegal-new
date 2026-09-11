@@ -18,6 +18,8 @@ import {
 	type ApproveDocumentReviewRequestResponse,
 	type CreateDocumentReviewRequest,
 	type DeclineDocumentReviewQuote,
+	type DocumentReviewClientKycId,
+	type DocumentReviewClientKycImage,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
 	type SendDocumentReviewQuote,
@@ -34,6 +36,7 @@ import {
 	documentReviewRequests,
 	enpProfiles,
 	fileObjects,
+	hypervergeTransactions,
 	paymentIntents,
 	quicksignProjects,
 	secretarySubOrgMemberships,
@@ -73,6 +76,10 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import {
+	assertEnpCanViewClientKycForReview,
+	emptyClientKycIdPayload,
+} from "./lib/client-kyc-id-for-review.js"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -312,6 +319,68 @@ export class DocumentReviewRequestsService {
 		await this.assertAccessOrOpenPool(ctx, row)
 		const current = await this.relinkAcceptedReassignment(row)
 		return (await this.shapeMany([current]))[0]!
+	}
+
+	/**
+	 * Signed KYC ID images for the review dialog. Authorized for assigned ENP / secretary
+	 * or certified open-pool ENPs — not a general KYC browse API.
+	 */
+	async getClientKycId(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewClientKycId> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+
+		await assertEnpCanViewClientKycForReview(ctx, row, userId => this.userIsCertifiedEnp(userId))
+
+		const clientName = await this.loadDisplayName(row.clientUserId)
+		const [profile] = await db
+			.select({
+				governmentIdType: clientProfiles.governmentIdType,
+				latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, row.clientUserId))
+			.limit(1)
+
+		const governmentIdType = profile?.governmentIdType?.trim() || null
+		const empty = emptyClientKycIdPayload(clientName, governmentIdType)
+
+		const txnId = profile?.latestHypervergeTxnId
+		if (!txnId) return empty
+
+		const [txn] = await db
+			.select({
+				userId: hypervergeTransactions.userId,
+				idImageFileId: hypervergeTransactions.idImageFileId,
+				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
+			})
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					eq(hypervergeTransactions.id, txnId),
+					eq(hypervergeTransactions.status, "success"),
+					isNull(hypervergeTransactions.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!txn || txn.userId !== row.clientUserId) return empty
+
+		const expiresInSeconds = 900
+		const [front, back] = await Promise.all([
+			this.signKycIdImage(txn.idImageFileId, row.clientUserId, expiresInSeconds),
+			this.signKycIdImage(txn.idImageBackFileId, row.clientUserId, expiresInSeconds),
+		])
+
+		return { clientName, governmentIdType, front, back }
 	}
 
 	/** Repair approved uploads created before reassignment also updated their active appointment link. */
@@ -2650,6 +2719,37 @@ export class DocumentReviewRequestsService {
 			return
 		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+	}
+
+	private async signKycIdImage(
+		fileId: string | null | undefined,
+		clientUserId: string,
+		expiresInSeconds: number
+	): Promise<DocumentReviewClientKycImage | null> {
+		if (!fileId) return null
+
+		const [file] = await db
+			.select({
+				id: fileObjects.id,
+				mime: fileObjects.mime,
+				purpose: fileObjects.purpose,
+				ownerUserId: fileObjects.ownerUserId,
+			})
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+
+		if (!file || file.purpose !== "kyc_id" || file.ownerUserId !== clientUserId) {
+			return null
+		}
+
+		const signed = await this.files.getSignedDownloadUrlById(file.id, expiresInSeconds)
+		return {
+			fileObjectId: file.id,
+			contentType: typeof file.mime === "string" && file.mime.trim() ? file.mime.trim() : "image/jpeg",
+			url: signed.url,
+			expiresInSeconds: signed.expiresInSeconds,
+		}
 	}
 
 	private async assertClientUploadFiles(

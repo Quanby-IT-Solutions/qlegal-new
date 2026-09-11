@@ -2,7 +2,7 @@ import { env } from "@/env"
 
 const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
-async function fetchReviewFileBlob(fileObjectId: string): Promise<Blob> {
+export async function fetchReviewFileBlob(fileObjectId: string): Promise<Blob> {
 	const res = await fetch(`${apiBase}/v1/files/${encodeURIComponent(fileObjectId)}`, {
 		credentials: "include",
 	})
@@ -25,6 +25,8 @@ async function fetchReviewFileBlob(fileObjectId: string): Promise<Blob> {
 
 /**
  * Open the review request's document inline in a new browser tab (PDFs render natively).
+ *
+ * Prefer {@link EnpReviewDocumentDialog} for ENP review. Kept for rare fallbacks.
  *
  * The placeholder tab is opened synchronously so the user-gesture is preserved
  * across the fetch (popup blockers otherwise treat the post-`await` window.open
