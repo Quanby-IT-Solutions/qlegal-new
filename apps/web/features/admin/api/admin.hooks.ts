@@ -609,6 +609,61 @@ export function useRevealAdminDoconchainSubOrgSecretMutation() {
 	})
 }
 
+export function useAdminAdobeSignSubOrgCredentialsQuery(subOrgId: string | null) {
+	return useQuery({
+		...api.admin.getAdobeSignSubOrgCredentials.queryOptions({
+			input: { subOrgId: subOrgId ?? "" },
+			staleTime: 30 * 1000,
+			enabled: Boolean(subOrgId?.trim()),
+		}),
+	})
+}
+
+export function useSaveAdminAdobeSignSubOrgCredentialsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			subOrgId: string
+			oauthClientId: string
+			oauthClientSecret: string
+			apiBaseUrl: string
+		}) => (
+			orpcClient as {
+				admin: {
+					saveAdobeSignSubOrgCredentials: (input: {
+						subOrgId: string
+						oauthClientId: string
+						oauthClientSecret: string
+						apiBaseUrl: string
+					}) => Promise<unknown>
+				}
+			}
+		).admin.saveAdobeSignSubOrgCredentials(input),
+		onSuccess: (_, variables) => {
+			void queryClient.invalidateQueries({
+				queryKey: api.admin.getAdobeSignSubOrgCredentials.key({
+					input: { subOrgId: variables.subOrgId },
+				}),
+			})
+		},
+	})
+}
+
+export function useRevealAdminAdobeSignSubOrgSecretMutation() {
+	return useMutation({
+		mutationFn: async (input: { subOrgId: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						revealAdobeSignSubOrgSecret: (input: {
+							subOrgId: string
+						}) => Promise<unknown>
+					}
+				}
+			).admin.revealAdobeSignSubOrgSecret(input),
+	})
+}
+
 type AdminDoconchainTransferCreditsInput = {
 	subOrganizationUuid: string
 	credits: number
