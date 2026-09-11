@@ -3,7 +3,11 @@ import { and, eq, isNull, sql } from "drizzle-orm"
 
 import { adobeSignSubOrgCredentials, enpProfiles, users } from "@repo/db/schema"
 
-import { decryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
+import {
+	decryptEnvelopeString,
+	encryptEnvelopeString,
+	isEnvelopeEncrypted,
+} from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
 
 const log = new Logger("AdobeSignApiCredentials")
@@ -165,4 +169,16 @@ export async function resolveAdobeSignCredentialsForSubOrg(
 		)
 		return null
 	}
+}
+
+export async function persistAdobeSignSubOrgRefreshToken(
+	subOrgId: string,
+	refreshToken: string
+): Promise<void> {
+	const { db } = await import("@/common/database/database.client")
+	const encrypted = encryptEnvelopeString(refreshToken, env.DATA_ENCRYPTION_KEY)
+	await db
+		.update(adobeSignSubOrgCredentials)
+		.set({ oauthRefreshTokenEncrypted: encrypted, updatedAt: new Date() })
+		.where(eq(adobeSignSubOrgCredentials.subOrgId, subOrgId))
 }
