@@ -66,6 +66,7 @@ import {
 } from "@repo/contracts"
 import {
 	accounts,
+	adobeSignSubOrgCredentials,
 	appointments,
 	auditEvents,
 	chatbotConversations,
@@ -3286,6 +3287,114 @@ export class AdminService {
 			id: row.subOrganizationUuid,
 			clientId: row.clientKey || null,
 			clientSecret,
+		}
+	}
+
+	private maskAdobeSignSecret(last4: string | null | undefined): string | null {
+		const suffix = last4?.trim()
+		return suffix ? `...${suffix.slice(-4)}` : null
+	}
+
+	private async findAdobeSignCredentialRow(subOrgId: string) {
+		const [row] = await db
+			.select()
+			.from(adobeSignSubOrgCredentials)
+			.where(eq(adobeSignSubOrgCredentials.subOrgId, subOrgId))
+			.limit(1)
+		return row ?? null
+	}
+
+	async getAdobeSignSubOrgCredentials(subOrgId: string) {
+		const row = await this.findAdobeSignCredentialRow(subOrgId)
+		if (!row) {
+			return {
+				subOrgId,
+				oauthClientId: null,
+				oauthClientSecretMasked: null,
+				hasOauthClientSecret: false,
+				apiBaseUrl: null,
+				isConnected: false,
+			}
+		}
+		return {
+			subOrgId: row.subOrgId,
+			oauthClientId: row.oauthClientId,
+			oauthClientSecretMasked: this.maskAdobeSignSecret(row.clientSecretLast4),
+			hasOauthClientSecret: Boolean(row.oauthClientSecretEncrypted?.trim()),
+			apiBaseUrl: row.apiBaseUrl,
+			isConnected: Boolean(row.oauthRefreshTokenEncrypted?.trim()),
+		}
+	}
+
+	async saveAdobeSignSubOrgCredentials(
+		input: { subOrgId: string; oauthClientId: string; oauthClientSecret: string; apiBaseUrl: string },
+		actorUserId: string
+	) {
+		const encrypted = encryptEnvelopeString(input.oauthClientSecret, env.DATA_ENCRYPTION_KEY)
+		const last4 = input.oauthClientSecret.slice(-4)
+		const now = new Date()
+
+		// Changing the OAuth client id/secret invalidates any refresh token issued
+		// under the old credentials, so clear it — the firm must reconnect.
+		await db
+			.insert(adobeSignSubOrgCredentials)
+			.values({
+				subOrgId: input.subOrgId,
+				oauthClientId: input.oauthClientId,
+				oauthClientSecretEncrypted: encrypted,
+				oauthRefreshTokenEncrypted: null,
+				apiBaseUrl: input.apiBaseUrl,
+				clientSecretLast4: last4,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: adobeSignSubOrgCredentials.subOrgId,
+				set: {
+					oauthClientId: input.oauthClientId,
+					oauthClientSecretEncrypted: encrypted,
+					oauthRefreshTokenEncrypted: null,
+					apiBaseUrl: input.apiBaseUrl,
+					clientSecretLast4: last4,
+					updatedAt: now,
+				},
+			})
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_adobe_sign_sub_org_credentials_saved",
+			"adobe_sign_sub_org_credentials",
+			input.subOrgId,
+			{ subOrgId: input.subOrgId, oauthClientId: input.oauthClientId, apiBaseUrl: input.apiBaseUrl }
+		)
+
+		return {
+			subOrgId: input.subOrgId,
+			oauthClientId: input.oauthClientId,
+			oauthClientSecretMasked: this.maskAdobeSignSecret(last4),
+			hasOauthClientSecret: true,
+			apiBaseUrl: input.apiBaseUrl,
+			isConnected: false,
+		}
+	}
+
+	async revealAdobeSignSubOrgSecret(input: { subOrgId: string }, actorUserId: string) {
+		const row = await this.findAdobeSignCredentialRow(input.subOrgId)
+		if (!row?.oauthClientSecretEncrypted) {
+			throw new ORPCError("NOT_FOUND", { message: "Adobe Sign credentials not found for this sub-org" })
+		}
+		const oauthClientSecret = decryptEnvelopeString(row.oauthClientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
+		await this.insertAudit(
+			actorUserId,
+			"admin_adobe_sign_sub_org_secret_revealed",
+			"adobe_sign_sub_org_credentials",
+			row.subOrgId,
+			{ subOrgId: row.subOrgId, oauthClientId: row.oauthClientId }
+		)
+		return {
+			subOrgId: row.subOrgId,
+			oauthClientId: row.oauthClientId,
+			oauthClientSecret,
 		}
 	}
 
