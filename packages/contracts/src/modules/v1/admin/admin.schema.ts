@@ -1120,6 +1120,12 @@ export type AdminDoconchainTransferCreditsResult = z.infer<
 >
 export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgInviteSchema>
 export type AdminResendSubOrgAdminInvite = z.infer<typeof AdminResendSubOrgAdminInviteSchema>
+export type AdminAdobeSignSubOrgCredentials = z.infer<
+	typeof AdminAdobeSignSubOrgCredentialsSchema
+>
+export type AdminAdobeSignSubOrgSecretReveal = z.infer<
+	typeof AdminAdobeSignSubOrgSecretRevealSchema
+>
 export type AdminResendSubOrgAdminInviteResult = z.infer<
 	typeof AdminResendSubOrgAdminInviteResultSchema
 >

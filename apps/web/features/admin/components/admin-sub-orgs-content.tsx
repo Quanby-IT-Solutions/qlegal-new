@@ -75,6 +75,8 @@ import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeti
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
+import { AdminSubOrgAdobeSignCredentials } from "./admin-sub-org-adobe-sign-credentials"
+
 function formatIsoDate(value: string | null | undefined): string {
 	if (!value) return "—"
 	const d = new Date(value)
@@ -1262,6 +1264,12 @@ export function AdminSubOrgsContent() {
 									</div>
 								</div>
 							</div>
+						) : null}
+						{canManagePlatformOrgs && credentialsTarget?.qlegalSubOrgId ? (
+							<AdminSubOrgAdobeSignCredentials
+								subOrgId={credentialsTarget.qlegalSubOrgId}
+								subOrgName={credentialsTarget.name}
+							/>
 						) : null}
 					</div>
 					<DialogFooter>

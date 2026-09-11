@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminAdobeSignSubOrgCredentials,
+	AdminAdobeSignSubOrgSecretReveal,
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
 	AdminAuditEvent,
@@ -610,7 +612,7 @@ export function useRevealAdminDoconchainSubOrgSecretMutation() {
 }
 
 export function useAdminAdobeSignSubOrgCredentialsQuery(subOrgId: string | null) {
-	return useQuery({
+	return useQuery<AdminAdobeSignSubOrgCredentials>({
 		...api.admin.getAdobeSignSubOrgCredentials.queryOptions({
 			input: { subOrgId: subOrgId ?? "" },
 			staleTime: 30 * 1000,
@@ -657,7 +659,7 @@ export function useRevealAdminAdobeSignSubOrgSecretMutation() {
 					admin: {
 						revealAdobeSignSubOrgSecret: (input: {
 							subOrgId: string
-						}) => Promise<unknown>
+						}) => Promise<AdminAdobeSignSubOrgSecretReveal>
 					}
 				}
 			).admin.revealAdobeSignSubOrgSecret(input),

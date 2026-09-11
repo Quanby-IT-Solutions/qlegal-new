@@ -367,6 +367,8 @@ export type {
 	AdminCancellationAnalytics,
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
+	AdminAdobeSignSubOrgCredentials,
+	AdminAdobeSignSubOrgSecretReveal,
 	AdminCancellationRecentItem,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
