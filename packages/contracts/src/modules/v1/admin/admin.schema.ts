@@ -395,7 +395,14 @@ export const AdminSaveAdobeSignSubOrgCredentialsInputSchema = z.object({
 	subOrgId: z.string().trim().min(1),
 	oauthClientId: z.string().trim().min(1),
 	oauthClientSecret: z.string().trim().min(1),
-	apiBaseUrl: z.string().trim().url(),
+	apiBaseUrl: z
+		.string()
+		.trim()
+		.url()
+		.regex(
+			/^https:\/\/api\.[a-z0-9-]+\.(adobesign|echosign)\.com\/?$/i,
+			"Must be an Adobe API base URL, e.g. https://api.na1.adobesign.com"
+		),
 })
 
 export const AdminAdobeSignSubOrgSecretRevealSchema = z.object({

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -79,6 +80,10 @@ export function AdminSubOrgAdobeSignCredentials({
 	}
 
 	const isConnected = credentialsQ.data?.isConnected ?? false
+	const hasClientSecret = credentialsQ.data?.hasOauthClientSecret ?? false
+	// Credentials alone are not enough: without the one-time consent flow there is no
+	// refresh token, so every Adobe Sign call for this firm fails.
+	const needsConnect = hasClientSecret && !isConnected
 
 	return (
 		<div className="space-y-3 rounded-md border p-4">
@@ -94,6 +99,15 @@ export function AdminSubOrgAdobeSignCredentials({
 					{isConnected ? "Connected" : "Not connected"}
 				</span>
 			</div>
+
+			{needsConnect ? (
+				<Alert variant="destructive">
+					<AlertTitle>Credentials saved but not connected</AlertTitle>
+					<AlertDescription>
+						This firm&apos;s Adobe Sign will not work until you complete the Connect step below.
+					</AlertDescription>
+				</Alert>
+			) : null}
 
 			<div className="space-y-2">
 				<Label htmlFor={`adobe-client-id-${subOrgId}`}>OAuth Client ID</Label>
