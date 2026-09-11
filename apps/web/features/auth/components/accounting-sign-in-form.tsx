@@ -73,10 +73,7 @@ export function AccountingSignInForm() {
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
-				errorCallbackURL: getOAuthErrorUrl({
-					returnTo: "/accounting/signin",
-					next: "/accounting",
-				}),
+				errorCallbackURL: getOAuthErrorUrl(),
 				disableRedirect: true,
 			})
 			if (result?.error) {
