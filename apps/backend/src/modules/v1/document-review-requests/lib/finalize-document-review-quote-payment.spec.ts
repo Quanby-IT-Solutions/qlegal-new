@@ -241,8 +241,9 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		jest.useRealTimers()
 	})
 
-	it("falls back to now when quoteScheduledAt is missing", async () => {
+	it("uses the signer schedule when quoteScheduledAt is missing", async () => {
 		const now = new Date("2030-09-01T02:00:00.000Z")
+		const signerSchedule = new Date("2030-09-10T02:00:00.000Z")
 		jest.useFakeTimers()
 		jest.setSystemTime(now)
 
@@ -250,8 +251,8 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 			createReview({
 				quoteScheduledAt: null,
 				sessionSignerSlots: [
-					{ role: "enp", scheduledAt: "2030-09-10T02:00:00.000Z" },
-					{ role: "principal", scheduledAt: "2030-09-10T02:00:00.000Z" },
+					{ role: "enp", scheduledAt: signerSchedule.toISOString() },
+					{ role: "principal", scheduledAt: signerSchedule.toISOString() },
 				],
 			}),
 		])
@@ -263,8 +264,8 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
-				scheduledAt: now,
-				canStart: true,
+				scheduledAt: signerSchedule,
+				canStart: false,
 			})
 		)
 		jest.useRealTimers()

@@ -1039,7 +1039,6 @@ function SecretarySendQuoteButton({ reviewId }: { reviewId: string }) {
 			<SendReviewQuoteDialog
 				request={reviewQ.data ?? null}
 				open={open && Boolean(reviewQ.data)}
-				requireAvailabilitySlots
 				onOpenChange={next => setOpen(next)}
 			/>
 		</>
