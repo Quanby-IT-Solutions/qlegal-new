@@ -44,6 +44,7 @@ const footerGroups = [
 		items: [
 			{ title: "How it works", href: "/#how-it-works" },
 			{ title: "Solutions", href: "/#solutions" },
+			{ title: "Security", href: "/#security" },
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
 		],

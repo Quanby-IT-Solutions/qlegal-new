@@ -52,6 +52,10 @@ const Features = dynamic(() => import("@/features/home/features").then(mod => mo
 	ssr: false,
 	loading: () => <SectionFallback id="solutions" className="min-h-[760px]" />,
 })
+const Security = dynamic(() => import("@/features/home/security").then(mod => mod.Security), {
+	ssr: false,
+	loading: () => <SectionFallback id="security" className="min-h-[560px]" />,
+})
 const Availability = dynamic(
 	() => import("@/features/home/availability").then(mod => mod.Availability),
 	{
@@ -99,6 +103,9 @@ export function LandingDeferredSections({
 			</ScrollScene>
 			<ScrollScene depth={0.9}>
 				<Features />
+			</ScrollScene>
+			<ScrollScene depth={0.95}>
+				<Security />
 			</ScrollScene>
 			<ScrollScene depth={0.85}>
 				<Availability />

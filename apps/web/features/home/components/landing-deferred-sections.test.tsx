@@ -22,6 +22,9 @@ vi.mock("@/features/home/components/deferred-demo-video", () => ({
 	DeferredDemoVideo: () => <section data-testid="demo-video" />,
 }))
 vi.mock("@/features/home/features", () => ({ Features: () => <section data-testid="features" /> }))
+vi.mock("@/features/home/security", () => ({
+	Security: () => <section id="security" data-testid="security" />,
+}))
 vi.mock("@/features/home/availability", () => ({
 	Availability: () => <section data-testid="availability" />,
 }))
@@ -42,7 +45,7 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of ["how-it-works", "solutions", "faqs", "demo", "contact"]) {
+		for (const id of ["how-it-works", "solutions", "security", "faqs", "demo", "contact"]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
 	})
@@ -64,6 +67,7 @@ describe("LandingDeferredSections", () => {
 			"how-it-works",
 			"demo-video",
 			"features",
+			"security",
 			"availability",
 			"faq",
 			"final-cta",
