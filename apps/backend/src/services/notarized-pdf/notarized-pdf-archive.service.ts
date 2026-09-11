@@ -323,7 +323,7 @@ export class NotarizedPdfArchiveService {
 		return row.signingMode === "pre_signed"
 	}
 
-	/** Adobe Sign's x-api-user-email — every call for one agreement must act as the notarizing ENP. */
+	/** Adobe Sign's x-api-user header — every call for one agreement must act as the notarizing ENP. */
 	private async resolveEnpEmail(enpUserId: string): Promise<string | null> {
 		const [row] = await db
 			.select({ email: users.email })

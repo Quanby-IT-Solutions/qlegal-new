@@ -76,6 +76,14 @@ export class AdobeSignService {
 	 * + `*:account` scopes) and the acting email to be a licensed user in the
 	 * same Adobe Sign account — falls back to the fixed identity harmlessly
 	 * (Adobe just ignores the header) if that user doesn't exist there yet.
+	 *
+	 * Header name/format per Adobe's docs is `x-api-user: email:<address>`
+	 * (or `userid:<id>`) — NOT `x-api-user-email: <address>`, which Adobe
+	 * silently ignores as an unrecognized header. That wrong name meant every
+	 * call kept acting as the OAuth token's own identity regardless of
+	 * `actingUserEmail`, so the "on behalf of" fix above never actually took
+	 * effect despite testing clean (the agreement was created fine, just
+	 * under the wrong sender).
 	 */
 	private async request(
 		path: string,
@@ -90,7 +98,7 @@ export class AdobeSignService {
 		const actingEmail = init.actingUserEmail.trim()
 		const headers = await this.auth.authHeaders({
 			...init.headers,
-			...(actingEmail ? { "x-api-user-email": actingEmail } : {}),
+			...(actingEmail ? { "x-api-user": `email:${actingEmail}` } : {}),
 		})
 		const res = await fetch(url, {
 			method: init.method,
@@ -147,7 +155,7 @@ export class AdobeSignService {
 		 */
 		signReturnUrl?: string
 		/** The ENP notarizing this document — every call for this agreement must
-		 * act as the same identity (see request()'s x-api-user-email doc). */
+		 * act as the same identity (see request()'s x-api-user doc). */
 		actingUserEmail: string
 	}): Promise<{ agreementId: string }> {
 		const filename = args.documentName.toLowerCase().endsWith(".pdf")
