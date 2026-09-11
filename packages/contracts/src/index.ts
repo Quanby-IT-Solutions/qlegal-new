@@ -361,14 +361,14 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type {
+	AdminAdobeSignSubOrgCredentials,
+	AdminAdobeSignSubOrgSecretReveal,
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
 	AdminAuditEvent,
 	AdminCancellationAnalytics,
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
-	AdminAdobeSignSubOrgCredentials,
-	AdminAdobeSignSubOrgSecretReveal,
 	AdminCancellationRecentItem,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
