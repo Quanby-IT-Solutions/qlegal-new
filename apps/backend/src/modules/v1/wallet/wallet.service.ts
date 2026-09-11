@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { forwardRef, Inject, Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 
@@ -38,6 +38,7 @@ import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/me
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import {
 	atomicAdjustClientWalletPhp,
 	atomicAdjustEnpWalletPhp,
@@ -49,6 +50,10 @@ import {
 	CLIENT_NO_SHOW_FEE_TRIGGER,
 } from "./lib/client-no-show-fee"
 import { enpLedgerEntryTypeForDebtReason } from "./lib/deferred-cancellation-fee"
+
+const getDocumentReviewRequestsService = () =>
+	require("../document-review-requests/document-review-requests.service")
+		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -93,8 +98,20 @@ function shapeEnpLedger(row: EnpLedgerRow): EnpWalletLedgerEntry {
 export class WalletService {
 	constructor(
 		private readonly events: EventsService,
-		private readonly refunds: PaymentRefundService
+		private readonly refunds: PaymentRefundService,
+		@Inject(forwardRef(() => getDocumentReviewRequestsService()))
+		private readonly documentReviewRequests: InstanceType<
+			ReturnType<typeof getDocumentReviewRequestsService>
+		>,
+		private readonly googleCalendar: GoogleCalendarService
 	) {}
+
+	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
+		// Calendar synchronization is intentionally best-effort; reconciliation will retry it.
+		void this.googleCalendar
+			.enqueueIndependentEnpAppointmentSync(appointmentId)
+			.catch(() => undefined)
+	}
 
 	private async appointmentTitlesById(
 		appointmentIds: Array<string | null | undefined>
@@ -840,23 +857,34 @@ export class WalletService {
 
 		if (remainingDuePhp <= 0) {
 			fullyCovered = true
-			await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
-				const payload = { appointmentId: row.id, status: "confirmed" as const }
-				this.events.emitToUser(clientId, "appointments:updated", payload)
-				if (enpId !== clientId) {
-					this.events.emitToUser(enpId, "appointments:updated", payload)
-				}
-			})
+			await tryConfirmAppointmentAfterOnlineBookingPayment(
+				row.id,
+				(clientId, enpId) => {
+					const payload = { appointmentId: row.id, status: "confirmed" as const }
+					this.events.emitToUser(clientId, "appointments:updated", payload)
+					if (enpId !== clientId) {
+						this.events.emitToUser(enpId, "appointments:updated", payload)
+					}
+				},
+				confirmedAppointmentId => this.enqueueIndependentEnpCalendarSync(confirmedAppointmentId)
+			)
 			await this.collectPendingCancellationFeeDebts({
 				clientUserId: row.clientUserId,
 				collectedOnAppointmentId: row.id,
 			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-				this.events.emitToUser(clientId, "document-review:updated", payload)
-				if (enpId && enpId !== clientId) {
-					this.events.emitToUser(enpId, "document-review:updated", payload)
+			await tryFinalizeDocumentReviewAfterQuotePayment(
+				row.id,
+				(clientId, enpId, payload) => {
+					this.events.emitToUser(clientId, "document-review:updated", payload)
+					if (enpId && enpId !== clientId) {
+						this.events.emitToUser(enpId, "document-review:updated", payload)
+					}
+				},
+				{
+					bootstrapQuicksignMeetings: args =>
+						this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 				}
-			})
+			)
 			const [updated] = await db
 				.select({ status: appointments.status })
 				.from(appointments)

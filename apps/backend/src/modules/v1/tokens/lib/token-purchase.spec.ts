@@ -99,6 +99,8 @@ describe("session token charge formula (ENP-only payer)", () => {
 			witnessUserIds: ["wit-1", "wit-2"],
 			documentCount: 3,
 			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
 			livenessTokens: 6,
@@ -147,6 +149,8 @@ describe("session token charge formula (ENP-only payer)", () => {
 			witnessUserIds: ["same", "wit-1"],
 			documentCount: 0,
 			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 		})
 		expect(summarizeSessionTokenDebits(debits)).toEqual({
 			livenessTokens: 3,
@@ -188,6 +192,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
 
@@ -216,6 +222,21 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
 			sessionMode: "in_person",
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(5)
+		expect(estimate.livekitTokens).toBe(0)
+		expect(estimate.breakdown.some(line => line.label.includes("Recorded Live"))).toBe(false)
+	})
+
+	it("omits Recorded Live Session when recording is not requested", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
 			enpUserId: "enp-1",
 		})
 
@@ -258,6 +279,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 4,
 			documentCount: 2,
 			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
 
@@ -271,6 +294,8 @@ describe("estimateSessionTokenCharge", () => {
 			expectedSessionSignerCount: 0,
 			documentCount: 1,
 			sessionMode: "hybrid",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 			enpUserId: "enp-1",
 		})
 
@@ -286,6 +311,8 @@ describe("buildSessionTokenDebitsFromParticipantCount", () => {
 			participantCount: 4,
 			documentCount: 3,
 			sessionMode: "remote",
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
 		})
 
 		expect(summarizeSessionTokenDebits(debits)).toEqual({

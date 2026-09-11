@@ -348,9 +348,7 @@ export function DocumentReviewQuoteDialog({
 											<div className="flex items-start justify-between gap-3">
 												<div className="min-w-0 space-y-2">
 													<div>
-														<p className="truncate font-medium">
-															{line.displayName ?? "Document"}
-														</p>
+														<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
 														<p className="text-muted-foreground text-xs">
 															{line.notarizationType
 																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
@@ -363,6 +361,7 @@ export function DocumentReviewQuoteDialog({
 														signingMode={line.signingMode ?? request?.signingMode}
 														expectedSessionSignerCount={line.expectedSessionSignerCount}
 														sessionSignerRoles={line.sessionSignerRoles}
+														sessionSignerSlots={line.sessionSignerSlots}
 														showSigningDetails={showSigningDetails}
 													/>
 												</div>

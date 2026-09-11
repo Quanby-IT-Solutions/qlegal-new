@@ -17,7 +17,6 @@ import {
 	appointments,
 	auditEvents,
 	livenessValidations,
-	meetingSignatureRequests,
 	sessionPresenceAnchors,
 	sessionPresenceCaptures,
 } from "@repo/db/schema"
@@ -27,6 +26,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 
 import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
+import { isIenQuicksignWitnessOnAppointment } from "./lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
@@ -78,21 +78,6 @@ function resolveRole(userId: string, apt: AppointmentParties): PresenceRole {
 	return apt.enpUserId === userId ? "enp" : "client"
 }
 
-async function isIenQuicksignWitness(appointmentId: string, userId: string): Promise<boolean> {
-	const [row] = await db
-		.select({ id: meetingSignatureRequests.id })
-		.from(meetingSignatureRequests)
-		.where(
-			and(
-				eq(meetingSignatureRequests.appointmentId, appointmentId),
-				eq(meetingSignatureRequests.signerUserId, userId),
-				eq(meetingSignatureRequests.signerRole, "witness")
-			)
-		)
-		.limit(1)
-	return !!row
-}
-
 /** ENP, principal (client), or IEN QuickSign witness may use the presence gate. */
 async function assertPresenceAccess(
 	userId: string,
@@ -103,7 +88,9 @@ async function assertPresenceAccess(
 
 	if (isSequentialIenQuicksign(apt)) {
 		if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
-		if (await isIenQuicksignWitness(appointmentId, userId)) return
+		if (await isIenQuicksignWitnessOnAppointment({ id: appointmentId, ...apt }, userId)) {
+			return
+		}
 	}
 
 	throw new ORPCError("FORBIDDEN", { message: "Not a party to this appointment" })

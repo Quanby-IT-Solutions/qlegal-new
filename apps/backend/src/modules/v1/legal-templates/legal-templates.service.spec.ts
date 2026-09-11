@@ -25,6 +25,10 @@ jest.mock("drizzle-orm", () => {
 	}
 })
 
+jest.mock("@repo/contracts", () => ({
+	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
+}))
+
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
 		{},

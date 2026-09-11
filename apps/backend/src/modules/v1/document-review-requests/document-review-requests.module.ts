@@ -5,6 +5,7 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { TokensModule } from "../tokens/tokens.module"
@@ -14,6 +15,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 @Module({
 	imports: [
 		EventsModule,
+		GoogleCalendarModule,
 		EnpDocumentTypesModule,
 		FilesModule,
 		forwardRef(() => IenAttestationModule),

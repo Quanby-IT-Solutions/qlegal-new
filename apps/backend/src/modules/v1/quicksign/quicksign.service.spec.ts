@@ -30,10 +30,13 @@ jest.mock("@repo/contracts", () => {
 	const schemas = jest.requireActual(
 		"../../../../../../packages/contracts/src/modules/v1/shared/schemas.ts"
 	)
+	const sessionMode = jest.requireActual(
+		"../../../../../../packages/contracts/src/modules/v1/appointments/session-mode.ts"
+	)
 	return {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
-		sessionUsesVideoMeeting: (mode: string) => mode === "remote" || mode === "hybrid",
+		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
 	}
 })
 
@@ -416,6 +419,7 @@ function createService() {
 			firstName: "Priya",
 			lastName: "Client",
 			email: "client@example.com",
+			role: "principal",
 			sequenceOrder: 1,
 			signedAt: null,
 			createdAt: new Date("2026-06-15T00:00:00.000Z"),
@@ -813,6 +817,9 @@ describe("QuicksignService", () => {
 			jest.spyOn(service as any, "resolveAppointmentDocumentOrdinal").mockResolvedValue(null)
 			jest.spyOn(service as any, "resolveReviewQueueSharedAppointmentId").mockResolvedValue(null)
 			jest.spyOn(service as any, "sendIenSigningLinkDm").mockResolvedValue(undefined)
+			jest.spyOn(service as any, "loadAppointmentSignerScheduleContext").mockResolvedValue(null)
+			jest.spyOn(service as any, "sendIenWitnessSigningInvites").mockResolvedValue(undefined)
+			jest.spyOn(service as any, "claimInviteSentFlag").mockResolvedValue(new Date())
 			mockSelectLimitRows([{ clientUserId: "client-1" }])
 			mockSelectLimitRows([
 				{
@@ -823,7 +830,14 @@ describe("QuicksignService", () => {
 					title: "Document",
 				},
 			])
-			mockUpdateReturning(quicksignProjects, [{ id: "qs-1" }])
+			mockSelectLimitRows([
+				{
+					id: "qs-1",
+					documentFileObjectId: "file-1",
+					principalSigningInviteSentAt: null,
+					witnessSigningInvitesSentAt: new Date("2026-06-15T01:00:00.000Z"),
+				},
+			])
 
 			const result = await service.finalize(ctx, {
 				id: "qs-1",
@@ -846,7 +860,11 @@ describe("QuicksignService", () => {
 	describe("setSigningMode", () => {
 		it("updates signing mode for the authenticated ENP project", async () => {
 			const { service } = createService()
-			const loadProjectForEnp = jest.spyOn(service as any, "loadProjectForEnp")
+			mockDb.update.mockReset()
+			mockDb.select.mockReset()
+			const loadProjectForEnp = jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockResolvedValue(baseProject)
 			const update = mockUpdateReturning(quicksignProjects, [
 				{ ...baseProject, signingMode: "pre_signed" },
 			])

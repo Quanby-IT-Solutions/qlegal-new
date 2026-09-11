@@ -252,20 +252,11 @@ export function AppointmentLobbyContent({
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
 	)
-	const templateReadinessSelected = React.useMemo(() => {
-		if (!aptHint) return undefined
-		return (["enp", "principal", "witness"] satisfies IenAttestationRole[]).map(role => ({
-			notarizationType: aptHint.notarizationType,
-			role,
-			sessionMode: aptHint.sessionMode,
-			signingMode: documentSigningMode,
-		}))
-	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
-			selected: templateReadinessSelected,
+			appointmentId,
 		},
-		{ enabled: isEnpLobbyHint && Boolean(templateReadinessSelected?.length) }
+		{ enabled: isEnpLobbyHint }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: isEnpLobbyHint })
@@ -563,7 +554,7 @@ export function AppointmentLobbyContent({
 			: !attestationOk
 				? "Confirm the notarial acknowledgment before entering this session."
 				: enpTemplateMissing
-					? "Set attestation text before starting this session."
+					? "Set attestation template before starting this session."
 					: hearingOutsideStartWindow
 						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
 						: isGuestInvite && !guestPrejoinReady
@@ -611,7 +602,7 @@ export function AppointmentLobbyContent({
 			return
 		}
 		if (enpTemplateMissing) {
-			setMeetErr("Set attestation text before starting this session.")
+			setMeetErr("Set attestation template before starting this session.")
 			return
 		}
 		try {

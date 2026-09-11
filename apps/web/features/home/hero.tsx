@@ -169,13 +169,13 @@ export function Hero({
 						</div>
 					</MotionEffect>
 
-					<div className="flex w-full max-w-full min-w-0 flex-col gap-4 overflow-hidden lg:sticky lg:top-24 lg:self-start xl:gap-5">
+					<div className="relative z-0 flex w-full max-w-full min-w-0 flex-col gap-4 lg:sticky lg:top-28 lg:self-start xl:gap-5">
 						{showDesktopStack ? (
 							<HeroVisualStage variant="desktop" />
 						) : (
 							<HeroVisualStage variant="mobile" className="mx-auto w-full max-w-xl" />
 						)}
-						{!isLoggedIn ? <HeroLoginQr compact className="w-full" /> : null}
+						{!isLoggedIn ? <HeroLoginQr compact className="w-full shrink-0" /> : null}
 					</div>
 				</div>
 

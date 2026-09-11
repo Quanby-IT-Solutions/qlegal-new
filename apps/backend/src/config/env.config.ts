@@ -85,6 +85,11 @@ export const env = createEnv({
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		/** Optional override; defaults to the public app origin plus the Calendar callback path. */
+		GOOGLE_CALENDAR_REDIRECT_URI: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
 
 		// S3-compatible object storage (AWS S3, Supabase Storage, MinIO, etc.).
 		// Credentials alone enable the S3 adapter; S3_ENDPOINT is only needed for non-AWS providers.

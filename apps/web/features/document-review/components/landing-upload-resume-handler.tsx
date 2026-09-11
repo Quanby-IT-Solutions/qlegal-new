@@ -91,6 +91,10 @@ export function LandingUploadResumeHandler() {
 			sessionMode: meta.sessionMode,
 			signingMode: "live",
 			appointmentPurpose: meta.appointmentPurpose,
+			clientRecordingRequested:
+				meta.sessionMode === "remote" || meta.sessionMode === "hybrid"
+					? Boolean(meta.clientRecordingRequested)
+					: false,
 			documentTypeIds: [],
 			documents: uploadedDocs.map(doc => ({
 				fileObjectId: doc.fileObjectId,

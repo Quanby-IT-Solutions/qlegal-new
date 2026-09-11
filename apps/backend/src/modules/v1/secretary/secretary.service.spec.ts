@@ -794,9 +794,15 @@ function extractFilter(condition: unknown): QueryFilter {
 }
 
 function isFixtureStatus(value: string): boolean {
-	return ["confirmed", "in_session", "cancelled", "pending", "accepted", "quote_sent", "sync_failed"].includes(
-		value
-	)
+	return [
+		"confirmed",
+		"in_session",
+		"cancelled",
+		"pending",
+		"accepted",
+		"quote_sent",
+		"sync_failed",
+	].includes(value)
 }
 
 function flattenSqlChunks(value: unknown): unknown[] {

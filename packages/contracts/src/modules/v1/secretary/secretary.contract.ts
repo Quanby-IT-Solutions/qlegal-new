@@ -1,16 +1,18 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { AppointmentSchema } from "../appointments/appointments.schema.js"
 import {
 	CreateSecretaryReassignmentProposalInputSchema,
+	FinalizeSecretaryCancellationInputSchema,
 	SecretaryAssignedEnpSchema,
 	SecretaryOverviewSchema,
 	SecretaryPaginatedAppointmentsSchema,
 	SecretaryPaginatedCancelledAppointmentsSchema,
-	SecretaryPaginatedReassignmentsSchema,
 	SecretaryPaginatedDocumentReviewsSchema,
 	SecretaryPaginatedEnbAccessRequestsSchema,
 	SecretaryPaginatedQuicksignProjectsSchema,
+	SecretaryPaginatedReassignmentsSchema,
 	SecretaryPaginatedRegistryActsSchema,
 	SecretaryReassignmentCandidateSchema,
 	SecretaryReportsSchema,
@@ -62,7 +64,7 @@ export const secretaryContract = {
 		.route({
 			method: "GET",
 			path: "/secretary/appointment-reassignments",
-			summary: "List pending and accepted ENP reassignment proposals",
+			summary: "List ENP reassignment proposals for active and history views",
 			tags: ["Secretary"],
 		})
 		.input(SecretaryScopedListInputSchema)
@@ -87,6 +89,16 @@ export const secretaryContract = {
 		})
 		.input(CreateSecretaryReassignmentProposalInputSchema)
 		.output(SecretaryPaginatedCancelledAppointmentsSchema.shape.items.element),
+
+	finalizeCancellation: oc
+		.route({
+			method: "POST",
+			path: "/secretary/appointments/{appointmentId}/finalize-cancellation",
+			summary: "Close an ENP-cancelled appointment without reassignment",
+			tags: ["Secretary"],
+		})
+		.input(FinalizeSecretaryCancellationInputSchema)
+		.output(AppointmentSchema),
 
 	documentReviews: oc
 		.route({

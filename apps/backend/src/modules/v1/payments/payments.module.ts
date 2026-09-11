@@ -4,6 +4,7 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
+import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
@@ -22,8 +23,14 @@ import { PaymentsService } from "./payments.service"
 		TlpeModule,
 		VisaSrcModule,
 		EventsModule,
+		GoogleCalendarModule,
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
+		forwardRef(
+			() =>
+				require("../document-review-requests/document-review-requests.module")
+					.DocumentReviewRequestsModule
+		),
 	],
 	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
 	providers: [

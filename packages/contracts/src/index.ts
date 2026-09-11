@@ -48,6 +48,7 @@ export type {
 	SuggestContractCopilotInput,
 	SuggestContractCopilotResult,
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export type { GoogleCalendarAvailabilityInput } from "./modules/v1/google-calendar/google-calendar.schema.js"
 export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,
@@ -92,6 +93,8 @@ export type {
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
+	RescheduleIenSignerSlots,
+	RescheduleRenSignerSlots,
 	SendBookingQuote,
 	BookingQuoteLineItem,
 	DirectorySearchInput,
@@ -139,6 +142,12 @@ export type {
 	AppointmentSessionMode,
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
+export {
+	canAccessRenSessionRecording,
+	requireMeetingScreenShareForParticipant,
+	shouldAutoStartRenRoomRecording,
+} from "./modules/v1/appointments/ren-recording-preference.js"
+export type { RenRecordingSessionMode } from "./modules/v1/appointments/ren-recording-preference.js"
 export type {
 	Conversation,
 	DmPeer,
@@ -222,6 +231,7 @@ export type {
 	SecretaryCancelledAppointment,
 	SecretaryReassignment,
 	CreateSecretaryReassignmentProposalInput,
+	FinalizeSecretaryCancellationInput,
 	SecretaryDocumentReview,
 	SecretaryEnbAccessRequest,
 	SecretaryOverview,
@@ -291,23 +301,42 @@ export {
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
 	migrateSessionSignerRolesToSigningMode,
+	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,
 	normalizePreSignedSessionSignerRoles,
 	normalizeSessionSignerRolesForSigningMode,
+	nonEnpSessionSignerSlots,
+	shouldSplitRenIntoChildMeetings,
 	pickSessionSignerRolesForEstimate,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
 	resizeSessionSignerRoles,
+	resizeSessionSignerSlots,
+	rolesFromSessionSignerSlots,
+	areSignerSchedulesShared,
+	earliestSessionSignerScheduledAt,
+	latestSessionSignerScheduledAt,
+	normalizeSignerScheduleMinuteKey,
+	sessionSignerSlotsFromRoles,
+	syncEnpScheduledAtFromNonEnpSigners,
 	sessionParticipantRolesFromSignerRoles,
 	validatePreSignedSessionSignerRoles,
 	validateSessionSignerRoles,
 	validateSessionSignerRolesForSigningMode,
+	validateSessionSignerSlots,
+	validateSessionSignerSlotsForReschedule,
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
+	SessionSignerSlotSchema,
+	SessionSignerSlotsSchema,
 	ExpectedSessionSignerCountSchema,
 	isCalendarYmd,
 	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
-export type { SessionSignerRole, SessionSigningMode } from "./modules/v1/shared/schemas.js"
+export type {
+	SessionSignerRole,
+	SessionSignerSlot,
+	SessionSigningMode,
+} from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -698,7 +727,9 @@ export {
 	buildRenSessionTokenBreakdown,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
 	estimateSessionTokenCharge,
+	recordedLiveParticipantCount,
 	REN_MEETING_TOKEN_PER_BLOCK,
+	renRecordedLiveInclusion,
 	SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT,
 	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
 	sessionParticipantRoles,

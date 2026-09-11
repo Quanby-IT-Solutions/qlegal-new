@@ -10,10 +10,7 @@ export default defineConfig(
 	appConfig,
 	restrictEnvAccess,
 	{
-		files: [
-			"features/appointments/components/ien-presence-gate.test.tsx",
-			"features/profile/components/attestation-template-profile-card.test.tsx",
-		],
+		files: ["**/*.test.ts", "**/*.test.tsx"],
 		languageOptions: {
 			parserOptions: {
 				project: "./tsconfig.test.json",

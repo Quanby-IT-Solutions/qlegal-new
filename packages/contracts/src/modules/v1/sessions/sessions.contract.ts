@@ -137,7 +137,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/guest/join-token",
-			summary: "Mint LiveKit token for guest signer (Google + Hyperverge + invite)",
+			summary: "Mint LiveKit token for guest signer (auth + Hyperverge + invite)",
 			tags: ["Sessions"],
 		})
 		.input(IssueGuestJoinTokenInputSchema)
@@ -157,7 +157,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/invite-guest",
-			summary: "ENP invites principal or witness to session lobby (link + optional email)",
+			summary:
+				"ENP invites principal or witness from appointment details (confirmed or in-session; link + optional email)",
 			tags: ["Sessions"],
 		})
 		.input(InviteSessionGuestInputSchema)

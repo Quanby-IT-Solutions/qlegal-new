@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Csv01Icon, Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { PaymentIntent, PaymentRefundRequest } from "@repo/contracts"
@@ -45,6 +47,10 @@ import {
 	useRefundPaymentMutation,
 	useRejectRefundRequestMutation,
 } from "@/features/admin/api/admin.hooks"
+import {
+	downloadAdminPaymentsCsv,
+	downloadAdminPaymentsPdf,
+} from "@/features/admin/lib/export-admin-payments"
 import { showRefundOutcomeToast } from "@/features/admin/lib/refund-outcome-toast"
 
 const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
@@ -58,9 +64,27 @@ const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
 
 const PAYMENT_RECORDS_PAGE_SIZE = 10
 
-function formatDate(value: string | null | undefined): string {
+function formatDateTime(value: string | null | undefined): string {
 	if (!value) return "—"
-	return new Date(value).toLocaleDateString()
+	return new Date(value).toLocaleString("en-PH", {
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
+}
+
+function formatPhp(amount: number, currency = "PHP"): string {
+	return `${currency} ${amount.toLocaleString("en-PH")}`
+}
+
+function payerLabel(p: PaymentIntent): { primary: string; secondary: string | null } {
+	const name = p.userName?.trim()
+	const email = p.userEmail?.trim()
+	if (name) return { primary: name, secondary: email || null }
+	if (email) return { primary: email, secondary: null }
+	return { primary: p.userId, secondary: null }
 }
 
 export function AdminPaymentsContent() {
@@ -80,13 +104,16 @@ export function AdminPaymentsContent() {
 	const [rejectTarget, setRejectTarget] = React.useState<PaymentRefundRequest | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
 	const [paymentPage, setPaymentPage] = React.useState(0)
+	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 
-	const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0)
 	const collected = payments
-		.filter(p => p.status === "succeeded" || p.status === "refunded")
+		.filter(p => p.status === "succeeded")
 		.reduce((sum, p) => sum + p.amount, 0)
 	const pending = payments
 		.filter(p => p.status === "pending" || p.status === "processing")
+		.reduce((sum, p) => sum + p.amount, 0)
+	const refunded = payments
+		.filter(p => p.status === "refunded")
 		.reduce((sum, p) => sum + p.amount, 0)
 	const paymentPageOffset = paymentPage * PAYMENT_RECORDS_PAGE_SIZE
 	const visiblePayments = payments.slice(
@@ -101,25 +128,65 @@ export function AdminPaymentsContent() {
 		setPaymentPage(Math.max(0, Math.ceil(payments.length / PAYMENT_RECORDS_PAGE_SIZE) - 1))
 	}, [paymentPageOffset, payments.length])
 
+	function handleExportCsv() {
+		if (visiblePayments.length === 0) {
+			toast.error("No loaded payments to export.")
+			return
+		}
+		setExporting("csv")
+		try {
+			downloadAdminPaymentsCsv(visiblePayments, {
+				scopeLabel: `Loaded page ${paymentPage + 1} (${visiblePayments.length} of ${payments.length} payments)`,
+			})
+			toast.success(
+				`Exported ${visiblePayments.length} payment${visiblePayments.length === 1 ? "" : "s"} as CSV.`
+			)
+		} catch {
+			toast.error("Could not generate CSV.")
+		} finally {
+			setExporting(null)
+		}
+	}
+
+	async function handleExportPdf() {
+		if (visiblePayments.length === 0) {
+			toast.error("No loaded payments to export.")
+			return
+		}
+		setExporting("pdf")
+		try {
+			await downloadAdminPaymentsPdf(visiblePayments, {
+				scopeLabel: `Loaded page ${paymentPage + 1} (${visiblePayments.length} of ${payments.length} payments)`,
+			})
+			toast.success(
+				`Exported ${visiblePayments.length} payment${visiblePayments.length === 1 ? "" : "s"} as PDF.`
+			)
+		} catch {
+			toast.error("Could not generate PDF.")
+		} finally {
+			setExporting(null)
+		}
+	}
+
 	return (
 		<div className="space-y-6">
 			<div className="grid gap-4 sm:grid-cols-3">
 				<Card>
 					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Total Revenue</p>
-						<p className="text-2xl font-bold">PHP {totalRevenue.toLocaleString()}</p>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Collected</p>
-						<p className="text-2xl font-bold text-emerald-600">PHP {collected.toLocaleString()}</p>
+						<p className="text-2xl font-bold text-emerald-600">{formatPhp(collected)}</p>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-xs font-medium uppercase">Pending</p>
-						<p className="text-2xl font-bold text-yellow-600">PHP {pending.toLocaleString()}</p>
+						<p className="text-2xl font-bold text-yellow-600">{formatPhp(pending)}</p>
+					</CardContent>
+				</Card>
+				<Card>
+					<CardContent className="pt-6">
+						<p className="text-muted-foreground text-xs font-medium uppercase">Refunded</p>
+						<p className="text-2xl font-bold">{formatPhp(refunded)}</p>
 					</CardContent>
 				</Card>
 			</div>
@@ -149,19 +216,21 @@ export function AdminPaymentsContent() {
 									<TableRow key={request.id}>
 										<TableCell className="max-w-xs text-sm">{request.reason}</TableCell>
 										<TableCell className="text-sm">
-											{request.paymentCurrency}{" "}
-											{(request.amountPhp ?? request.paymentAmount).toLocaleString()}
+											{formatPhp(
+												request.amountPhp ?? request.paymentAmount,
+												request.paymentCurrency
+											)}
 											{request.amountPhp !== null &&
 											request.amountPhp !== undefined &&
 											request.amountPhp < request.paymentAmount ? (
 												<span className="text-muted-foreground ml-1 text-xs">
-													of {request.paymentAmount.toLocaleString()}
+													of {request.paymentAmount.toLocaleString("en-PH")}
 												</span>
 											) : null}
 										</TableCell>
 										<TableCell className="text-sm capitalize">{request.paymentProvider}</TableCell>
 										<TableCell className="text-muted-foreground text-sm">
-											{formatDate(request.createdAt)}
+											{formatDateTime(request.createdAt)}
 										</TableCell>
 										<TableCell className="space-x-2 text-right">
 											<Button
@@ -202,8 +271,48 @@ export function AdminPaymentsContent() {
 			</Card>
 
 			<Card>
-				<CardHeader>
+				<CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<CardTitle>Payment Records</CardTitle>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={exporting !== null || paymentsQ.isLoading || visiblePayments.length === 0}
+							onClick={handleExportCsv}
+							aria-label="Export loaded payments page as CSV"
+						>
+							{exporting === "csv" ? (
+								<HugeiconsIcon
+									icon={Loading03Icon}
+									className="size-3.5 animate-spin"
+									strokeWidth={2}
+								/>
+							) : (
+								<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+							)}
+							Save as CSV
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={exporting !== null || paymentsQ.isLoading || visiblePayments.length === 0}
+							onClick={() => void handleExportPdf()}
+							aria-label="Export loaded payments page as PDF"
+						>
+							{exporting === "pdf" ? (
+								<HugeiconsIcon
+									icon={Loading03Icon}
+									className="size-3.5 animate-spin"
+									strokeWidth={2}
+								/>
+							) : (
+								<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+							)}
+							Save as PDF
+						</Button>
+					</div>
 				</CardHeader>
 				<CardContent>
 					{paymentsQ.isLoading ? (
@@ -223,80 +332,90 @@ export function AdminPaymentsContent() {
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{visiblePayments.map(p => (
-										<TableRow key={p.id}>
-											<TableCell className="max-w-[120px] truncate text-sm font-medium">
-												{p.userId}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm">
-												{p.description}
-											</TableCell>
-											<TableCell className="text-sm">
-												{p.currency} {p.amount.toLocaleString()}
-											</TableCell>
-											<TableCell>
-												<div className="flex flex-wrap items-center gap-1">
-													<Badge variant={STATUS_BADGE[p.status] ?? "secondary"}>{p.status}</Badge>
-													{p.paidViaAdminOverride && (
-														<span className="text-muted-foreground text-[10px]">(admin)</span>
-													)}
-													{p.openRefundRequestStatus === "pending_approval" && (
-														<Badge variant="secondary" className="text-[10px]">
-															refund pending
+									{visiblePayments.map(p => {
+										const payer = payerLabel(p)
+										return (
+											<TableRow key={p.id}>
+												<TableCell className="max-w-[14rem]">
+													<p className="truncate text-sm font-medium">{payer.primary}</p>
+													{payer.secondary ? (
+														<p className="text-muted-foreground truncate text-xs">
+															{payer.secondary}
+														</p>
+													) : null}
+												</TableCell>
+												<TableCell className="text-muted-foreground text-sm">
+													{p.description}
+												</TableCell>
+												<TableCell className="text-sm tabular-nums">
+													{formatPhp(p.amount, p.currency)}
+												</TableCell>
+												<TableCell>
+													<div className="flex flex-wrap items-center gap-1">
+														<Badge variant={STATUS_BADGE[p.status] ?? "secondary"}>
+															{p.status}
 														</Badge>
-													)}
-													{p.openRefundRequestStatus === "processing" && (
-														<Badge variant="secondary" className="text-[10px]">
-															refund processing
-														</Badge>
-													)}
-												</div>
-											</TableCell>
-											<TableCell>
-												{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
-													<Badge
-														variant={p.settlementStatus === "settled" ? "default" : "secondary"}
-														className="text-[10px] capitalize"
-													>
-														{p.settlementStatus}
-													</Badge>
-												) : (
-													<span className="text-muted-foreground text-sm">—</span>
-												)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm">
-												{formatDate(p.paidAt)}
-											</TableCell>
-											<TableCell className="text-right">
-												<div className="flex justify-end gap-2">
-													{(p.status === "pending" || p.status === "failed") && (
-														<Button
-															variant="outline"
-															size="sm"
-															onClick={() => setMarkPaidTarget(p)}
+														{p.paidViaAdminOverride && (
+															<span className="text-muted-foreground text-[10px]">(admin)</span>
+														)}
+														{p.openRefundRequestStatus === "pending_approval" && (
+															<Badge variant="secondary" className="text-[10px]">
+																refund pending
+															</Badge>
+														)}
+														{p.openRefundRequestStatus === "processing" && (
+															<Badge variant="secondary" className="text-[10px]">
+																refund processing
+															</Badge>
+														)}
+													</div>
+												</TableCell>
+												<TableCell>
+													{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
+														<Badge
+															variant={p.settlementStatus === "settled" ? "default" : "secondary"}
+															className="text-[10px] capitalize"
 														>
-															Mark Paid
-														</Button>
+															{p.settlementStatus}
+														</Badge>
+													) : (
+														<span className="text-muted-foreground text-sm">—</span>
 													)}
-													{p.status === "succeeded" &&
-														p.provider === "tlpe" &&
-														!p.paidViaAdminOverride &&
-														!p.openRefundRequestStatus && (
+												</TableCell>
+												<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+													{formatDateTime(p.paidAt)}
+												</TableCell>
+												<TableCell className="text-right">
+													<div className="flex justify-end gap-2">
+														{(p.status === "pending" || p.status === "failed") && (
 															<Button
 																variant="outline"
 																size="sm"
-																onClick={() => {
-																	setRefundTarget(p)
-																	setRefundReason("")
-																}}
+																onClick={() => setMarkPaidTarget(p)}
 															>
-																Refund
+																Mark Paid
 															</Button>
 														)}
-												</div>
-											</TableCell>
-										</TableRow>
-									))}
+														{p.status === "succeeded" &&
+															p.provider === "tlpe" &&
+															!p.paidViaAdminOverride &&
+															!p.openRefundRequestStatus && (
+																<Button
+																	variant="outline"
+																	size="sm"
+																	onClick={() => {
+																		setRefundTarget(p)
+																		setRefundReason("")
+																	}}
+																>
+																	Refund
+																</Button>
+															)}
+													</div>
+												</TableCell>
+											</TableRow>
+										)
+									})}
 								</TableBody>
 							</Table>
 							<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

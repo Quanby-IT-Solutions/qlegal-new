@@ -39,6 +39,10 @@ jest.mock("@/config/api-versions.config", () => ({
 	},
 }))
 
+jest.mock("../appointments/appointments.service", () => ({
+	AppointmentsService: class AppointmentsService {},
+}))
+
 const { SecretaryController } =
 	require("./secretary.controller") as typeof import("./secretary.controller")
 

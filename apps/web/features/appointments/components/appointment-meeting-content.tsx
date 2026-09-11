@@ -19,10 +19,13 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
+	canAccessRenSessionRecording,
 	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
+	requireMeetingScreenShareForParticipant,
 	requiresNotarialAttestation,
+	shouldAutoStartRenRoomRecording,
 	type Appointment,
 	type AppointmentAttachment,
 	type IenAttestationRole,
@@ -82,7 +85,6 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
-	useMeetingSignerParticipantsQuery,
 	usePauseMeetingMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
@@ -122,7 +124,6 @@ import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watche
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import {
 	DynamicEnbSigningModal,
-	DynamicInviteGuestDialog,
 	DynamicMeetingPaymentPanel,
 	DynamicNotarialAttestationDialog,
 	DynamicPlotConfirmDialog,
@@ -266,7 +267,6 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
-	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
@@ -282,12 +282,6 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
-	const participantsQ = useMeetingSignerParticipantsQuery(
-		apt?.status === "in_session" && isEnp ? appointmentId : undefined
-	)
-	const sessionSignerCap = Math.max(2, apt?.expectedSessionSignerCount ?? 2)
-	const atSessionSignerCap =
-		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
@@ -305,10 +299,15 @@ export function AppointmentMeetingContent({
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
-		apt.kind !== "commission_hearing" &&
-		apt.sessionMode !== "in_person" &&
-		(apt.appointmentPurpose ?? "notarization") !== "consultation" &&
-		canShareScreen
+		requireMeetingScreenShareForParticipant({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			participantRole: payload?.participantRole ?? null,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+			canShareScreen,
+		})
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
@@ -512,7 +511,7 @@ export function AppointmentMeetingContent({
 			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
-			if (!canShareScreen) {
+			if (!canShareScreen || !requireMeetingScreenShare) {
 				void afterReady()
 				return
 			}
@@ -523,7 +522,7 @@ export function AppointmentMeetingContent({
 			}
 			gate.requireScreenShareBeforeSigning(input, afterReady)
 		},
-		[canShareScreen]
+		[canShareScreen, requireMeetingScreenShare]
 	)
 
 	function handleDeleteRecording(fileObjectId: string) {
@@ -987,12 +986,20 @@ export function AppointmentMeetingContent({
 
 	function startRecordingAfterConnect() {
 		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!apt) return
 		recordingStartRequestedRef.current = true
 		const roomId = payload.sessionRoomId
+		const shouldRecord = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
 		void joinSessionRoom(roomId)
 			.catch(() => undefined)
 			.then(async () => {
-				if (isConsultation) {
+				if (!shouldRecord) {
 					setServerRecordingActive(false)
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
@@ -1023,6 +1030,12 @@ export function AppointmentMeetingContent({
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
 			})
 	}
+
+	React.useEffect(() => {
+		if (!apt || !payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		startRecordingAfterConnect()
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
+	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
 
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
@@ -1368,8 +1381,27 @@ export function AppointmentMeetingContent({
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
-	const showRecordingsTab = !isConsultation
-	const showInviteGuestAction = isEnp && !atSessionSignerCap && !isConsultation
+	const meetingWillRecord =
+		Boolean(apt) &&
+		shouldAutoStartRenRoomRecording({
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			kind: apt!.kind,
+			clientRecordingRequested: apt!.clientRecordingRequested,
+			enpRecordingRequested: apt!.enpRecordingRequested,
+		})
+	const showRecordingsTab =
+		!isConsultation &&
+		meetingWillRecord &&
+		canAccessRenSessionRecording({
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			kind: apt!.kind,
+			viewerRole: isEnp ? "enp" : isClient ? "client" : "guest",
+			clientRecordingRequested: apt!.clientRecordingRequested,
+			enpRecordingRequested: apt!.enpRecordingRequested,
+		})
+	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
 	const showEnbSignAction =
 		!isConsultation &&
 		myEnbPending.length > 0 &&
@@ -1383,7 +1415,6 @@ export function AppointmentMeetingContent({
 		!ienLiveUsesDoconchainPrincipalSignature
 	const showEndSessionAction = isEnp
 	const hasMobileMeetingActions =
-		showInviteGuestAction ||
 		showEnbSignAction ||
 		showCompleteNotarization ||
 		showEnbHandoffAction ||
@@ -1413,9 +1444,9 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{isConsultation ? <Badge variant="outline">Consultation</Badge> : null}
-						{payload.sessionRoomId && showRecordingsTab ? (
+						{showRecordingStatusBanner ? (
 							<MeetingRecordingStatusBanner
-								sessionRoomId={payload.sessionRoomId}
+								sessionRoomId={payload.sessionRoomId!}
 								recordingActive={serverRecordingActive}
 								recordingStartedAt={recordingStartedAt}
 								recordingFailed={recordingStartFailed}
@@ -1443,11 +1474,6 @@ export function AppointmentMeetingContent({
 									Actions
 								</DropdownMenuTrigger>
 								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-									{showInviteGuestAction ? (
-										<DropdownMenuItem onClick={() => setInviteOpen(true)}>
-											Invite Witness / Principal
-										</DropdownMenuItem>
-									) : null}
 									{showEnbSignAction ? (
 										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
 											{enbSignLabel}
@@ -1474,10 +1500,7 @@ export function AppointmentMeetingContent({
 										</DropdownMenuItem>
 									) : null}
 									{(showEndSessionAction || showNoShowCancelButton) &&
-									(showInviteGuestAction ||
-										showEnbSignAction ||
-										showCompleteNotarization ||
-										showEnbHandoffAction) ? (
+									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
 										<DropdownMenuSeparator />
 									) : null}
 									{showEndSessionAction ? (
@@ -1516,16 +1539,6 @@ export function AppointmentMeetingContent({
 						</Button>
 					</div>
 					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
-						{showInviteGuestAction ? (
-							<Button
-								variant="secondary"
-								size="sm"
-								onClick={() => setInviteOpen(true)}
-								title="Invite a Witness or Principal so they can join, then add them as signers"
-							>
-								Invite Witness / Principal
-							</Button>
-						) : null}
 						{showEnbSignAction ? (
 							<Button
 								variant="default"
@@ -1662,6 +1675,7 @@ export function AppointmentMeetingContent({
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
+						video={apt?.sessionMode === "in_person"}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => {
@@ -1708,15 +1722,7 @@ export function AppointmentMeetingContent({
 									/>
 								) : null}
 								<MeetingVideoStage
-									requireCamera={
-										!(
-											env.NODE_ENV === "development" &&
-											env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA === "true"
-										) &&
-										apt !== undefined &&
-										apt.kind !== "commission_hearing" &&
-										apt.sessionMode !== "in_person"
-									}
+									requireCamera={false}
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
@@ -1977,15 +1983,6 @@ export function AppointmentMeetingContent({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
-			) : null}
-
-			{isEnp ? (
-				<DynamicInviteGuestDialog
-					appointmentId={appointmentId}
-					open={inviteOpen}
-					onOpenChange={setInviteOpen}
-					sessionMode={apt?.sessionMode}
-				/>
 			) : null}
 
 			{isEnp ? (

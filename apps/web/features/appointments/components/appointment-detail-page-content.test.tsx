@@ -45,6 +45,9 @@ const appointmentFixture: Appointment = {
 	activeReassignmentProposal: null,
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
+	sessionSignerSlots: [],
+	parentAppointmentId: null,
+	childAppointmentIds: [],
 	createdAt: new Date("2026-08-10T09:00:00.000Z"),
 	updatedAt: new Date("2026-08-10T09:00:00.000Z"),
 }
@@ -63,6 +66,10 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		refetch: vi.fn(),
 	}),
 	useCancelAppointmentMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useRescheduleRenSignerSlotsMutation: () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
@@ -95,6 +102,38 @@ vi.mock("./appointment-enp-change-request-panel", () => ({
 vi.mock("./booking-quote-review-dialog", () => ({
 	BookingQuoteReviewDialog: ({ open }: { open: boolean }) =>
 		open ? <div aria-label="Review notary quote" role="dialog" /> : null,
+}))
+
+vi.mock("@/features/document-review/components/split-ren-child-meeting-actions", () => ({
+	SplitRenChildMeetingActions: ({ childAppointmentIds }: { childAppointmentIds: string[] }) => (
+		<div data-testid="split-ren-actions">
+			{childAppointmentIds.map((id, index) => (
+				<a key={id} href={`/appointments/${id}/lobby`}>
+					{index === 0 ? "Start Client meeting" : `Start Witness ${index} meeting`}
+				</a>
+			))}
+		</div>
+	),
+}))
+
+vi.mock("./appointment-guest-invite-actions", () => ({
+	AppointmentGuestInviteActions: ({
+		childAppointmentIds = [],
+	}: {
+		childAppointmentIds?: string[]
+	}) => (
+		<div data-testid="guest-invite-actions">
+			{childAppointmentIds.length > 0 ? (
+				childAppointmentIds.map(id => (
+					<button key={id} type="button">
+						Invite for {id}
+					</button>
+				))
+			) : (
+				<button type="button">Invite Witness / Principal</button>
+			)}
+		</div>
+	),
 }))
 
 describe("AppointmentDetailPageContent", () => {
@@ -148,6 +187,9 @@ describe("AppointmentDetailPageContent", () => {
 			confirmedAt: "2026-08-10T10:00:00.000Z",
 			bookingPaymentMethod: "online",
 			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
 		}
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
@@ -156,6 +198,8 @@ describe("AppointmentDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+		expect(screen.getByTestId("guest-invite-actions")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Invite Witness / Principal" })).toBeVisible()
 		expect(screen.getByRole("link", { name: "Back to appointments" })).toBeVisible()
 		const cancelButton = screen.getByRole("button", { name: "Cancel" })
 		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
@@ -168,6 +212,138 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
+	})
+
+	it("disables start meeting before the schedule window", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: false,
+			scheduledAt: "2099-01-01T10:00:00.000Z",
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("button", { name: "Start meeting" })).toBeDisabled()
+		expect(screen.getByRole("link", { name: "Prepare lobby" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+	})
+
+	it("shows split signer schedules and start actions on the details page", () => {
+		const clientAt = "2026-09-10T08:00:00.000Z"
+		const witnessAt = "2026-09-12T08:00:00.000Z"
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-09-08T08:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canStart: false,
+			canRejoin: false,
+			scheduledAt: clientAt,
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: clientAt },
+				{ role: "principal", scheduledAt: clientAt },
+				{ role: "witness", scheduledAt: witnessAt },
+			],
+			childAppointmentIds: ["apt_child_1", "apt_child_2"],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
+		expect(screen.getByText("Signer schedules")).toBeVisible()
+		expect(screen.getByText(/Separate signer meetings/i)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Update schedules" })).toBeDisabled()
+		expect(screen.getByTestId("split-ren-actions")).toBeVisible()
+		expect(screen.getByTestId("guest-invite-actions")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Invite for apt_child_1" })).toBeVisible()
+		expect(screen.getByRole("link", { name: "Start Client meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_child_1/lobby"
+		)
+	})
+
+	it("shows one Start meeting when split children share the same schedule, keeps schedule editors", () => {
+		const sharedAt = "2026-09-10T08:00:00.000Z"
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-09-08T08:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canStart: true,
+			canRejoin: false,
+			scheduledAt: sharedAt,
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: sharedAt },
+				{ role: "principal", scheduledAt: sharedAt },
+				{ role: "witness", scheduledAt: sharedAt },
+			],
+			childAppointmentIds: ["apt_child_1", "apt_child_2"],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText(/Separate signer meetings/i)).not.toBeInTheDocument()
+		expect(screen.queryByTestId("split-ren-actions")).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+	})
+
+	it("hides schedule editing for the client on split REN appointments", () => {
+		const clientAt = "2026-09-10T08:00:00.000Z"
+		const witnessAt = "2026-09-12T08:00:00.000Z"
+		profileData = {
+			id: "client_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-09-08T08:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canStart: false,
+			canRejoin: false,
+			scheduledAt: clientAt,
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: clientAt },
+				{ role: "principal", scheduledAt: clientAt },
+				{ role: "witness", scheduledAt: witnessAt },
+			],
+			childAppointmentIds: ["apt_child_1", "apt_child_2"],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByTestId("ren-signer-schedule-editor")).not.toBeInTheDocument()
+		expect(screen.getByText("Signer schedules")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Update schedules" })).not.toBeInTheDocument()
 	})
 
 	it("shows join meeting only after the session starts", () => {
