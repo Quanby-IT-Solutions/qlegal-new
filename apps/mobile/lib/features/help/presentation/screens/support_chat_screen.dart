@@ -63,75 +63,81 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
           // is what NFR-LOC-01 asks for at every scale.
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.supChatTitle,
-                    style: theme.textTheme.headlineMedium,
+            // DES-22 (`WN-242`).
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                if (widget.messages.isEmpty)
-                  // Never an unexplained blank (FR-GEN-09): an empty thread invites the
-                  // first message rather than looking broken.
-                  Text(l10n.supChatEmpty, style: theme.textTheme.bodyLarge)
-                else
-                  for (final DirectMessage message in widget.messages)
-                    _Bubble(
-                      message: message,
-                      isMine:
-                          widget.selfId.isNotEmpty &&
-                          message.senderId == widget.selfId,
-                    ),
-
-                const SizedBox(height: AppSpacing.md),
-                if (widget.hasFailed) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
                   Semantics(
-                    liveRegion: true,
-                    child: QCard(
-                      tone: QCardTone.tinted,
-                      child: Text(
-                        l10n.supChatFailed,
-                        style: theme.textTheme.bodyMedium,
+                    header: true,
+                    child: Text(
+                      l10n.supChatTitle,
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  if (widget.messages.isEmpty)
+                    // Never an unexplained blank (FR-GEN-09): an empty thread invites the
+                    // first message rather than looking broken.
+                    Text(l10n.supChatEmpty, style: theme.textTheme.bodyLarge)
+                  else
+                    for (final DirectMessage message in widget.messages)
+                      _Bubble(
+                        message: message,
+                        isMine:
+                            widget.selfId.isNotEmpty &&
+                            message.senderId == widget.selfId,
+                      ),
+
+                  const SizedBox(height: AppSpacing.md),
+                  if (widget.hasFailed) ...<Widget>[
+                    Semantics(
+                      liveRegion: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Text(
+                          l10n.supChatFailed,
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  QTextField(
+                    label: l10n.supChatField,
+                    controller: _controller,
+                    maxLines: 3,
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the
+                  // label by hand and left the button *disabled with no reason given*, which
+                  // is the one thing `QButton` asserts against (SF-08) — so sending a support
+                  // message threw on the very next build and put a red screen in front of
+                  // someone who was already asking for help.
+                  //
+                  // The busy state exists for this: `_enabled` is false while it is set, so
+                  // the double-submit this guarded against is still guarded, and the spinner
+                  // and `loadingLabel` say so in words rather than by going grey.
+                  QButton.primary(
+                    label: l10n.supChatSend,
+                    isLoading: widget.isSending,
+                    loadingLabel: l10n.supChatSending,
+                    onPressed: () {
+                      final String body = _controller.text.trim();
+                      if (body.isEmpty) return;
+                      widget.onSend(body);
+                      _controller.clear();
+                    },
+                    analyticsAction: 'support_message_sent',
+                  ),
                 ],
-                QTextField(
-                  label: l10n.supChatField,
-                  controller: _controller,
-                  maxLines: 3,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                // **`isLoading`, not a null `onPressed`.** Nulling the callback swapped the
-                // label by hand and left the button *disabled with no reason given*, which
-                // is the one thing `QButton` asserts against (SF-08) — so sending a support
-                // message threw on the very next build and put a red screen in front of
-                // someone who was already asking for help.
-                //
-                // The busy state exists for this: `_enabled` is false while it is set, so
-                // the double-submit this guarded against is still guarded, and the spinner
-                // and `loadingLabel` say so in words rather than by going grey.
-                QButton.primary(
-                  label: l10n.supChatSend,
-                  isLoading: widget.isSending,
-                  loadingLabel: l10n.supChatSending,
-                  onPressed: () {
-                    final String body = _controller.text.trim();
-                    if (body.isEmpty) return;
-                    widget.onSend(body);
-                    _controller.clear();
-                  },
-                  analyticsAction: 'support_message_sent',
-                ),
-              ],
+              ),
             ),
           ),
         ),

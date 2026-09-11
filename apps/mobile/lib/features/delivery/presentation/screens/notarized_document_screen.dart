@@ -62,141 +62,143 @@ class NotarizedDocumentScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.delDocumentTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(document.title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.md),
-
-                // NFR-OFF-04 — what still works offline, and what does not. Stated as two
-                // halves rather than one blanket "no connection": the document *is*
-                // readable, and a message implying otherwise would send a user looking for
-                // signal they do not need.
-                if (isOffline) ...<Widget>[
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
                   Semantics(
-                    liveRegion: true,
-                    child: QCard(
-                      tone: QCardTone.tinted,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Icon(
-                            Icons.cloud_off_outlined,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              l10n.delOfflineNotice,
-                              style: theme.textTheme.bodyMedium,
+                    header: true,
+                    child: Text(
+                      l10n.delDocumentTitle,
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(document.title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // NFR-OFF-04 — what still works offline, and what does not. Stated as two
+                  // halves rather than one blanket "no connection": the document *is*
+                  // readable, and a message implying otherwise would send a user looking for
+                  // signal they do not need.
+                  if (isOffline) ...<Widget>[
+                    Semantics(
+                      liveRegion: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                l10n.delOfflineNotice,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
+                    const SizedBox(height: AppSpacing.md),
+                  ],
 
-                if (document.isDownloaded &&
-                    document.downloadedAt != null) ...<Widget>[
-                  Text(
-                    l10n.delDownloadedAt(
-                      PhFormats.dateTime(document.downloadedAt!),
-                    ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                _DetailsSection(document: document),
-                if (!document.register.isEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  _RegisterSection(entry: document.register),
-                ],
-
-                if (document.isVerifiable) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  _VerificationSection(
-                    code: document.verificationCode!,
-                    result: verification,
-                    isChecking: isChecking,
-                    isOffline: isOffline,
-                    justCopied: justCopied,
-                    onCopy: onCopyCode,
-                    onCheck: onCheckNow,
-                  ),
-                ],
-
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: QButton.secondary(
-                        label: l10n.delDownload,
-                        icon: Icons.download_outlined,
-                        onPressed: isDownloadAvailable ? onDownload : null,
-                        disabledReason: isDownloadAvailable
-                            ? null
-                            : l10n.delDownloadUnavailableTitle,
-                        analyticsAction: 'delivery_download',
+                  if (document.isDownloaded &&
+                      document.downloadedAt != null) ...<Widget>[
+                    Text(
+                      l10n.delDownloadedAt(
+                        PhFormats.dateTime(document.downloadedAt!),
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QButton.secondary(
-                        label: l10n.delShare,
-                        icon: Icons.share_outlined,
-                        onPressed: isShareAvailable ? onShare : null,
-                        disabledReason: isShareAvailable
-                            ? null
-                            : l10n.delShareUnavailableTitle,
-                        analyticsAction: 'delivery_share',
-                      ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  _DetailsSection(document: document),
+                  if (!document.register.isEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    _RegisterSection(entry: document.register),
+                  ],
+
+                  if (document.isVerifiable) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    _VerificationSection(
+                      code: document.verificationCode!,
+                      result: verification,
+                      isChecking: isChecking,
+                      isOffline: isOffline,
+                      justCopied: justCopied,
+                      onCopy: onCopyCode,
+                      onCheck: onCheckNow,
                     ),
                   ],
-                ),
 
-                if (!isDownloadAvailable) ...<Widget>[
                   const SizedBox(height: AppSpacing.md),
-                  QGuidanceSlot(
-                    title: l10n.delDownloadUnavailableTitle,
-                    message: l10n.delDownloadUnavailableBody,
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: QButton.secondary(
+                          label: l10n.delDownload,
+                          icon: Icons.download_outlined,
+                          onPressed: isDownloadAvailable ? onDownload : null,
+                          disabledReason: isDownloadAvailable
+                              ? null
+                              : l10n.delDownloadUnavailableTitle,
+                          analyticsAction: 'delivery_download',
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: QButton.secondary(
+                          label: l10n.delShare,
+                          icon: Icons.share_outlined,
+                          onPressed: isShareAvailable ? onShare : null,
+                          disabledReason: isShareAvailable
+                              ? null
+                              : l10n.delShareUnavailableTitle,
+                          analyticsAction: 'delivery_share',
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-                if (isDownloadAvailable && !isShareAvailable) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  QGuidanceSlot(
-                    title: l10n.delShareUnavailableTitle,
-                    message: l10n.delShareUnavailableBody,
-                  ),
-                ],
 
-                // SGN-1's branch of this shared surface. Named rather than drawn: what a
-                // signed-document view shows depends on the service Annex E open item #24
-                // has not yet chosen, and inventing one would be exactly what FR-SGN-01
-                // forbids. See `WN-055`.
-                if (showSigningNotice) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
-                  QGuidanceSlot(
-                    title: l10n.delSignedPending,
-                    message: l10n.delSignedPendingBody,
-                  ),
+                  if (!isDownloadAvailable) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    QGuidanceSlot(
+                      title: l10n.delDownloadUnavailableTitle,
+                      message: l10n.delDownloadUnavailableBody,
+                    ),
+                  ],
+                  if (isDownloadAvailable && !isShareAvailable) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    QGuidanceSlot(
+                      title: l10n.delShareUnavailableTitle,
+                      message: l10n.delShareUnavailableBody,
+                    ),
+                  ],
+
+                  // SGN-1's branch of this shared surface. Named rather than drawn: what a
+                  // signed-document view shows depends on the service Annex E open item #24
+                  // has not yet chosen, and inventing one would be exactly what FR-SGN-01
+                  // forbids. See `WN-055`.
+                  if (showSigningNotice) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    QGuidanceSlot(
+                      title: l10n.delSignedPending,
+                      message: l10n.delSignedPendingBody,
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-              ],
+              ),
             ),
           ),
         ),

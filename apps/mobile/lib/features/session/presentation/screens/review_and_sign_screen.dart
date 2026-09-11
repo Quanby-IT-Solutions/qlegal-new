@@ -72,73 +72,78 @@ class ReviewAndSignScreen extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: SafeArea(
-            child: Column(
-              children: <Widget>[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.sm),
-                    child: QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: onBack,
+            child: QReadableWidth(
+              child: Column(
+                children: <Widget>[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: AppSpacing.sm),
+                      child: QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: onBack,
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: AppLayout.pagePadding,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.vidSignTitle,
-                            style: theme.textTheme.headlineMedium,
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: AppLayout.pagePadding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.vidSignTitle,
+                              style: theme.textTheme.headlineMedium,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(documentTitle, style: theme.textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          l10n.docPreviewPageOf(pageNumber, pageCount),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            documentTitle,
+                            style: theme.textTheme.titleMedium,
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l10n.docPreviewPageOf(pageNumber, pageCount),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
 
-                        if (preview != null) ...<Widget>[
-                          QCard(child: preview!),
+                          if (preview != null) ...<Widget>[
+                            QCard(child: preview!),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+
+                          // FND-1's component. Large, clearable, retryable without penalty,
+                          // and confirming before submission — all properties of the pad
+                          // rather than of this screen.
+                          QSignaturePad(
+                            controller: controller,
+                            instruction: l10n.vidSignInstruction,
+                            clearLabel: l10n.vidSignClear,
+                            confirmLabel: l10n.vidSignConfirm,
+                            emptyConfirmReason: l10n.vidSignEmptyReason,
+                            semanticLabel: l10n.vidSignSemantics,
+                            // SF-14/SF-35 — offered from the start, not after a failure.
+                            tapAlternative: tapAlternative,
+                            onConfirmed: onSigned,
+                          ),
+
                           const SizedBox(height: AppSpacing.lg),
+                          QButton.secondary(
+                            label: l10n.vidSignLater,
+                            onPressed: onSignLater,
+                            analyticsAction: 'sign_later',
+                          ),
                         ],
-
-                        // FND-1's component. Large, clearable, retryable without penalty,
-                        // and confirming before submission — all properties of the pad
-                        // rather than of this screen.
-                        QSignaturePad(
-                          controller: controller,
-                          instruction: l10n.vidSignInstruction,
-                          clearLabel: l10n.vidSignClear,
-                          confirmLabel: l10n.vidSignConfirm,
-                          emptyConfirmReason: l10n.vidSignEmptyReason,
-                          semanticLabel: l10n.vidSignSemantics,
-                          // SF-14/SF-35 — offered from the start, not after a failure.
-                          tapAlternative: tapAlternative,
-                          onConfirmed: onSigned,
-                        ),
-
-                        const SizedBox(height: AppSpacing.lg),
-                        QButton.secondary(
-                          label: l10n.vidSignLater,
-                          onPressed: onSignLater,
-                          analyticsAction: 'sign_later',
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

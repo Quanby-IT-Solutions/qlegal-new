@@ -84,7 +84,9 @@ class IdentityIntroRoute extends ConsumerWidget {
         return;
       }
       context.go(
-        ref.read(hasValidSessionProvider) ? AppRoutes.home : AppRoutes.verifyEmail,
+        ref.read(hasValidSessionProvider)
+            ? AppRoutes.home
+            : AppRoutes.verifyEmail,
       );
     },
     onLearnMoreAboutSecurity: () {},

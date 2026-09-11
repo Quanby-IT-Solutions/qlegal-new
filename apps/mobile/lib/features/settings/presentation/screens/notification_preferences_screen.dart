@@ -45,102 +45,107 @@ class NotificationPreferencesScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setNotifications,
-                    style: theme.textTheme.headlineMedium,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setNotifications,
+                      style: theme.textTheme.headlineMedium,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(l10n.notPrePromptBody, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.notPrePromptBody,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
 
-                for (final NotificationCategory category
-                    in NotificationCategory.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: QCard(
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile.adaptive(
-                          value: preferences.allows(category),
-                          onChanged: (bool on) =>
-                              onCategoryChanged(category, on),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            category.labelOf(l10n),
-                            style: theme.textTheme.titleMedium,
+                  for (final NotificationCategory category
+                      in NotificationCategory.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: QCard(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: SwitchListTile.adaptive(
+                            value: preferences.allows(category),
+                            onChanged: (bool on) =>
+                                onCategoryChanged(category, on),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              category.labelOf(l10n),
+                              style: theme.textTheme.titleMedium,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
 
-                const SizedBox(height: AppSpacing.md),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.notQuietHours,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QCard(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        SwitchListTile.adaptive(
-                          value: quiet != null,
-                          // The app proposes 9pm–7am rather than opening a time picker
-                          // first: a senior user who wants quiet nights should not have to
-                          // set two times to find out what the feature does. Editing the
-                          // window is a later refinement; switching it on is the decision.
-                          onChanged: (bool on) => onQuietHoursChanged(
-                            on ? QuietHours.nightly : null,
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            l10n.notQuietHours,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          subtitle: quiet == null
-                              ? null
-                              : Text(
-                                  l10n.notQuietHoursRange(
-                                    quiet.describeFrom(),
-                                    quiet.describeTo(),
-                                  ),
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                        ),
-                        if (quiet != null) ...<Widget>[
-                          const Divider(),
-                          // FR-NOT-05's single permitted override, stated where the user
-                          // sets quiet hours rather than discovered at ten at night.
-                          SwitchListTile.adaptive(
-                            value: preferences.allowTimeCriticalOverride,
-                            onChanged: onOverrideChanged,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              l10n.notQuietHoursOverride,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ],
+                  const SizedBox(height: AppSpacing.md),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.notQuietHours,
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  const SizedBox(height: AppSpacing.xs),
+                  QCard(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          SwitchListTile.adaptive(
+                            value: quiet != null,
+                            // The app proposes 9pm–7am rather than opening a time picker
+                            // first: a senior user who wants quiet nights should not have to
+                            // set two times to find out what the feature does. Editing the
+                            // window is a later refinement; switching it on is the decision.
+                            onChanged: (bool on) => onQuietHoursChanged(
+                              on ? QuietHours.nightly : null,
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              l10n.notQuietHours,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            subtitle: quiet == null
+                                ? null
+                                : Text(
+                                    l10n.notQuietHoursRange(
+                                      quiet.describeFrom(),
+                                      quiet.describeTo(),
+                                    ),
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                          ),
+                          if (quiet != null) ...<Widget>[
+                            const Divider(),
+                            // FR-NOT-05's single permitted override, stated where the user
+                            // sets quiet hours rather than discovered at ten at night.
+                            SwitchListTile.adaptive(
+                              value: preferences.allowTimeCriticalOverride,
+                              onChanged: onOverrideChanged,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                l10n.notQuietHoursOverride,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

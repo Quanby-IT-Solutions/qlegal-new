@@ -86,153 +86,158 @@ class SettingsScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                // **The way out** (`WN-132`). SET-1 is `isFullScreen`, so Annex A-2's
-                // four-tab bar is not underneath it, and the router reaches it with `go`,
-                // which replaces the stack rather than pushing — so there was no system
-                // back either. Its own three child screens have carried this control since
-                // SET-1; the root, which is the only one a user arrives at from elsewhere,
-                // did not. SF-26 prohibits dead-end screens and this was one.
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                _ProfileCard(
-                  name: accountName ?? l10n.setProfileNameUnavailable,
-                  email: accountEmail,
-                  isVerified: isVerified,
-                  onVerify: onVerifyIdentity,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                _SectionHeading(l10n.setSectionDisplay),
-                // FND-2's own control, embedded, with the copy FND-2 said would arrive
-                // "from the Copy Deck, via SET-1" — the catalogue already carries it.
-                // Reimplementing a slider here would give the app two text-size settings
-                // that could disagree.
-                QCard(
-                  child: QTextSizeControl(
-                    title: l10n.textSizeTitle,
-                    description: l10n.textSizeDescription,
-                    previewText: l10n.textSizePreview,
-                    stepLabel: (AppTextScale scale) => _stepLabel(l10n, scale),
-                    stepSemanticLabel:
-                        (AppTextScale scale, int index, int total) =>
-                            l10n.textSizeStepSemantics(
-                              _stepLabel(l10n, scale),
-                              scale.percent,
-                              index,
-                              total,
-                            ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                // **The control for a setting that now exists** (`WN-140`). Open item #11
-                // gated the appearance itself, so no switch was drawn — a control that
-                // cannot do its job is worse than none (SF-26). #11 was answered, so this
-                // is here, in Display, beside the other thing that changes how the app
-                // looks.
-                _NavigationRow(
-                  icon: Icons.brightness_6_outlined,
-                  title: l10n.setAppearance,
-                  subtitle: l10n.setAppearanceSubtitle,
-                  onTap: onAppearance,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _NavigationRow(
-                  icon: Icons.translate_outlined,
-                  title: l10n.setLanguage,
-                  onTap: onLanguage,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                _SectionHeading(l10n.setSectionFeedback),
-                _SwitchRow(
-                  title: l10n.setHaptics,
-                  subtitle: l10n.setHapticsSubtitle,
-                  value: hapticEnabled,
-                  onChanged: onHapticChanged,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _SwitchRow(
-                  title: l10n.setSounds,
-                  subtitle: l10n.setSoundsSubtitle,
-                  value: soundEnabled,
-                  onChanged: onSoundChanged,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _NavigationRow(
-                  icon: Icons.notifications_outlined,
-                  title: l10n.setNotifications,
-                  subtitle: l10n.setNotificationsSubtitle,
-                  onTap: onNotifications,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                _SectionHeading(l10n.setSectionPrivacy),
-                _NavigationRow(
-                  icon: Icons.privacy_tip_outlined,
-                  title: l10n.setSectionPrivacy,
-                  subtitle: l10n.setPrivacySubtitle,
-                  onTap: onPrivacy,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                _SectionHeading(l10n.setSectionAbout),
-                _NavigationRow(
-                  icon: Icons.gavel_outlined,
-                  title: l10n.setLegal,
-                  onTap: onLegal,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _NavigationRow(
-                  icon: Icons.support_agent_outlined,
-                  title: l10n.setContact,
-                  onTap: onContact,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                // Version and build, plainly. It is the first thing support asks for, and
-                // a user who cannot find it reads it off a settings screen they were told
-                // to "scroll to the bottom of".
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                  ),
-                  child: Text(
-                    l10n.setVersion(releaseVersion, releaseBuild),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+            // DES-22 on a tablet (`WN-242`): a settings row spanning the glass separates
+            // its label from its control by the width of the screen.
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  // **The way out** (`WN-132`). SET-1 is `isFullScreen`, so Annex A-2's
+                  // four-tab bar is not underneath it, and the router reaches it with `go`,
+                  // which replaces the stack rather than pushing — so there was no system
+                  // back either. Its own three child screens have carried this control since
+                  // SET-1; the root, which is the only one a user arrives at from elsewhere,
+                  // did not. SF-26 prohibits dead-end screens and this was one.
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setTitle,
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.md),
 
-                // **A centred text action, as `mock_settings.png` draws it.** Sign-out was a
-                // filled destructive block, which gave the heaviest control on the screen to
-                // the one action a user is least often here to take — and destructive
-                // styling belongs to things that cannot be undone, which this can: signing
-                // back in restores everything the confirmation dialog warned about.
-                //
-                // The confirmation itself is unchanged, so the safeguard is where it always
-                // was: in the dialog, not in the colour.
-                Center(
-                  child: QButton.tertiary(
-                    label: l10n.setSignOut,
-                    onPressed: onSignOut,
-                    analyticsAction: 'settings_sign_out',
+                  _ProfileCard(
+                    name: accountName ?? l10n.setProfileNameUnavailable,
+                    email: accountEmail,
+                    isVerified: isVerified,
+                    onVerify: onVerifyIdentity,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  const SizedBox(height: AppSpacing.md),
+
+                  _SectionHeading(l10n.setSectionDisplay),
+                  // FND-2's own control, embedded, with the copy FND-2 said would arrive
+                  // "from the Copy Deck, via SET-1" — the catalogue already carries it.
+                  // Reimplementing a slider here would give the app two text-size settings
+                  // that could disagree.
+                  QCard(
+                    child: QTextSizeControl(
+                      title: l10n.textSizeTitle,
+                      description: l10n.textSizeDescription,
+                      previewText: l10n.textSizePreview,
+                      stepLabel: (AppTextScale scale) =>
+                          _stepLabel(l10n, scale),
+                      stepSemanticLabel:
+                          (AppTextScale scale, int index, int total) =>
+                              l10n.textSizeStepSemantics(
+                                _stepLabel(l10n, scale),
+                                scale.percent,
+                                index,
+                                total,
+                              ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  // **The control for a setting that now exists** (`WN-140`). Open item #11
+                  // gated the appearance itself, so no switch was drawn — a control that
+                  // cannot do its job is worse than none (SF-26). #11 was answered, so this
+                  // is here, in Display, beside the other thing that changes how the app
+                  // looks.
+                  _NavigationRow(
+                    icon: Icons.brightness_6_outlined,
+                    title: l10n.setAppearance,
+                    subtitle: l10n.setAppearanceSubtitle,
+                    onTap: onAppearance,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _NavigationRow(
+                    icon: Icons.translate_outlined,
+                    title: l10n.setLanguage,
+                    onTap: onLanguage,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  _SectionHeading(l10n.setSectionFeedback),
+                  _SwitchRow(
+                    title: l10n.setHaptics,
+                    subtitle: l10n.setHapticsSubtitle,
+                    value: hapticEnabled,
+                    onChanged: onHapticChanged,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _SwitchRow(
+                    title: l10n.setSounds,
+                    subtitle: l10n.setSoundsSubtitle,
+                    value: soundEnabled,
+                    onChanged: onSoundChanged,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _NavigationRow(
+                    icon: Icons.notifications_outlined,
+                    title: l10n.setNotifications,
+                    subtitle: l10n.setNotificationsSubtitle,
+                    onTap: onNotifications,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  _SectionHeading(l10n.setSectionPrivacy),
+                  _NavigationRow(
+                    icon: Icons.privacy_tip_outlined,
+                    title: l10n.setSectionPrivacy,
+                    subtitle: l10n.setPrivacySubtitle,
+                    onTap: onPrivacy,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  _SectionHeading(l10n.setSectionAbout),
+                  _NavigationRow(
+                    icon: Icons.gavel_outlined,
+                    title: l10n.setLegal,
+                    onTap: onLegal,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _NavigationRow(
+                    icon: Icons.support_agent_outlined,
+                    title: l10n.setContact,
+                    onTap: onContact,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  // Version and build, plainly. It is the first thing support asks for, and
+                  // a user who cannot find it reads it off a settings screen they were told
+                  // to "scroll to the bottom of".
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                    ),
+                    child: Text(
+                      l10n.setVersion(releaseVersion, releaseBuild),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // **A centred text action, as `mock_settings.png` draws it.** Sign-out was a
+                  // filled destructive block, which gave the heaviest control on the screen to
+                  // the one action a user is least often here to take — and destructive
+                  // styling belongs to things that cannot be undone, which this can: signing
+                  // back in restores everything the confirmation dialog warned about.
+                  //
+                  // The confirmation itself is unchanged, so the safeguard is where it always
+                  // was: in the dialog, not in the colour.
+                  Center(
+                    child: QButton.tertiary(
+                      label: l10n.setSignOut,
+                      onPressed: onSignOut,
+                      analyticsAction: 'settings_sign_out',
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

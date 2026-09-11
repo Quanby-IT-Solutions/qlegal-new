@@ -108,108 +108,112 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
               // the gesture silently does nothing.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.docListTitle,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
-                  // is read before the rows it qualifies rather than after them.
-                  if (widget.list.isStale) ...<Widget>[
-                    _StaleNotice(
-                      retrievedAt: widget.list.retrievedAt,
-                      now: widget.now ?? DateTime.now(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-
-                  if (!widget.list.isEmpty) ...<Widget>[
-                    QTextField(
-                      label: l10n.docListSearchHint,
-                      controller: _search,
-                      keyboardType: TextInputType.text,
-                      autocorrect: false,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-
-                  // **The status filter, above the rows it narrows** (`WN-227`). The list
-                  // was one scroll through everything, so "which of mine is waiting on a
-                  // quote?" was answered by reading every row. Only statuses the user
-                  // actually has get a chip, and each carries its count, so the row doubles
-                  // as the summary the screen never had.
-                  //
-                  // Drawn only when there is more than one pile: a single chip beside
-                  // "All" is two controls that do the same thing.
-                  if (counts.length > 1) ...<Widget>[
-                    _StatusFilterRow(
-                      counts: counts,
-                      selected: filter,
-                      total: searched.documents.length,
-                      onSelect: (PlainStatus? status) =>
-                          setState(() => _filter = status),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-
-                  if (widget.list.isEmpty)
-                    QGuidanceSlot(
-                      title: l10n.docListEmptyTitle,
-                      message: l10n.docListEmptyBody,
-                      tone: QCardTone.tinted,
-                      // Decorative: the title and body already say there is nothing here
-                      // and what will fill it. The picture repeats that, it does not add
-                      // to it — so announcing it would be noise (DES-11, SF-30).
-                      mascot: const QIllustration(
-                        QIllustrations.addDocument,
-                        height: AppSizing.illustrationSm,
-                        semantics: QImageSemantics.decorative(),
-                      ),
-                    )
-                  else if (shown.isEmpty)
-                    // Not the same state as having no documents, and saying so matters: one
-                    // is "you have nothing", the other is "your search found nothing".
-                    QCard(
-                      tone: QCardTone.tinted,
+              // DES-22 on a tablet (`WN-242`): a list of documents 1366 points wide puts
+              // the title at one edge and the status at the other.
+              child: QReadableWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Semantics(
+                      header: true,
                       child: Text(
-                        l10n.docListNoMatches(query),
-                        style: theme.textTheme.bodyMedium,
+                        l10n.docListTitle,
+                        style: theme.textTheme.headlineMedium,
                       ),
-                    )
-                  else if (filter != null)
-                    // **No section headings under a filter.** The chip already names the
-                    // one status on screen, and "In Progress" over a list of cancelled
-                    // documents — which is where `isFinished` would put them — would
-                    // contradict it.
-                    _Section(
-                      documents: shown.documents,
-                      onOpen: widget.onOpen,
-                      onGetHelp: widget.onGetHelp,
-                    )
-                  else ...<Widget>[
-                    if (shown.inProgress.isNotEmpty)
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
+                    // is read before the rows it qualifies rather than after them.
+                    if (widget.list.isStale) ...<Widget>[
+                      _StaleNotice(
+                        retrievedAt: widget.list.retrievedAt,
+                        now: widget.now ?? DateTime.now(),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    if (!widget.list.isEmpty) ...<Widget>[
+                      QTextField(
+                        label: l10n.docListSearchHint,
+                        controller: _search,
+                        keyboardType: TextInputType.text,
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+
+                    // **The status filter, above the rows it narrows** (`WN-227`). The list
+                    // was one scroll through everything, so "which of mine is waiting on a
+                    // quote?" was answered by reading every row. Only statuses the user
+                    // actually has get a chip, and each carries its count, so the row doubles
+                    // as the summary the screen never had.
+                    //
+                    // Drawn only when there is more than one pile: a single chip beside
+                    // "All" is two controls that do the same thing.
+                    if (counts.length > 1) ...<Widget>[
+                      _StatusFilterRow(
+                        counts: counts,
+                        selected: filter,
+                        total: searched.documents.length,
+                        onSelect: (PlainStatus? status) =>
+                            setState(() => _filter = status),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    if (widget.list.isEmpty)
+                      QGuidanceSlot(
+                        title: l10n.docListEmptyTitle,
+                        message: l10n.docListEmptyBody,
+                        tone: QCardTone.tinted,
+                        // Decorative: the title and body already say there is nothing here
+                        // and what will fill it. The picture repeats that, it does not add
+                        // to it — so announcing it would be noise (DES-11, SF-30).
+                        mascot: const QIllustration(
+                          QIllustrations.addDocument,
+                          height: AppSizing.illustrationSm,
+                          semantics: QImageSemantics.decorative(),
+                        ),
+                      )
+                    else if (shown.isEmpty)
+                      // Not the same state as having no documents, and saying so matters: one
+                      // is "you have nothing", the other is "your search found nothing".
+                      QCard(
+                        tone: QCardTone.tinted,
+                        child: Text(
+                          l10n.docListNoMatches(query),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      )
+                    else if (filter != null)
+                      // **No section headings under a filter.** The chip already names the
+                      // one status on screen, and "In Progress" over a list of cancelled
+                      // documents — which is where `isFinished` would put them — would
+                      // contradict it.
                       _Section(
-                        title: l10n.docListSectionInProgress,
-                        documents: shown.inProgress,
+                        documents: shown.documents,
                         onOpen: widget.onOpen,
                         onGetHelp: widget.onGetHelp,
-                      ),
-                    if (shown.completed.isNotEmpty)
-                      _Section(
-                        title: l10n.docListSectionCompleted,
-                        documents: shown.completed,
-                        onOpen: widget.onOpen,
-                        onGetHelp: widget.onGetHelp,
-                      ),
+                      )
+                    else ...<Widget>[
+                      if (shown.inProgress.isNotEmpty)
+                        _Section(
+                          title: l10n.docListSectionInProgress,
+                          documents: shown.inProgress,
+                          onOpen: widget.onOpen,
+                          onGetHelp: widget.onGetHelp,
+                        ),
+                      if (shown.completed.isNotEmpty)
+                        _Section(
+                          title: l10n.docListSectionCompleted,
+                          documents: shown.completed,
+                          onOpen: widget.onOpen,
+                          onGetHelp: widget.onGetHelp,
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

@@ -45,40 +45,42 @@ class LanguageScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setLanguageChoose,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.setLanguageApplies,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                for (final Locale locale in locales)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: QOptionTile(
-                      title: nameOf(locale),
-                      onTap: () => onSelect(locale),
-                      // Selection is announced in words as well as drawn as a tick — a
-                      // check mark alone tells a screen-reader user nothing about which
-                      // of five languages is currently in use (SF-07, SF-30).
-                      semanticLabel: locale == selected
-                          ? '${nameOf(locale)}. ${l10n.commonSelected}'
-                          : nameOf(locale),
-                      icon: locale == selected ? Icons.check : null,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setLanguageChoose,
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-              ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.setLanguageApplies,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  for (final Locale locale in locales)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: QOptionTile(
+                        title: nameOf(locale),
+                        onTap: () => onSelect(locale),
+                        // Selection is announced in words as well as drawn as a tick — a
+                        // check mark alone tells a screen-reader user nothing about which
+                        // of five languages is currently in use (SF-07, SF-30).
+                        semanticLabel: locale == selected
+                            ? '${nameOf(locale)}. ${l10n.commonSelected}'
+                            : nameOf(locale),
+                        icon: locale == selected ? Icons.check : null,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

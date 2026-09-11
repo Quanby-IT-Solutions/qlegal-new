@@ -1,5 +1,26 @@
 import 'package:mobile/features/documents/domain/document_status.dart';
 
+/// Where a row came from, and so what its [DocumentSummary.id] identifies.
+///
+/// **The list is three lists.** Appointments, document review requests and quicksign
+/// projects all arrive as rows, and their ids are not interchangeable — an appointment id
+/// asked of the quicksign endpoint is a 404, not a document. Nothing needed to tell them
+/// apart until something wanted the file behind the row (`WN-241`).
+enum DocumentRowKind {
+  /// A booked notarisation. Its file is reachable through the appointment's attachments.
+  appointment,
+
+  /// A request put to a firm, before any appointment exists.
+  reviewRequest,
+
+  /// An ENP's own quicksign project.
+  quicksign,
+
+  /// Built by a caller that did not say — every row a test makes, and any row from a
+  /// mapper written before this existed. Offers nothing, which is the safe answer.
+  unknown,
+}
+
 /// One row of the list (DOC-2, FR-DOC-06).
 class DocumentSummary {
   const DocumentSummary({
@@ -8,6 +29,7 @@ class DocumentSummary {
     required this.status,
     this.reference,
     this.updatedAt,
+    this.kind = DocumentRowKind.unknown,
   });
 
   final String id;
@@ -24,6 +46,9 @@ class DocumentSummary {
   final String? reference;
 
   final DateTime? updatedAt;
+
+  /// What [id] identifies. See [DocumentRowKind].
+  final DocumentRowKind kind;
 
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({
@@ -152,7 +177,9 @@ class DocumentList {
     if (group == null) return this;
     return DocumentList(
       documents: documents
-          .where((DocumentSummary d) => d.status.filterGroup == group.filterGroup)
+          .where(
+            (DocumentSummary d) => d.status.filterGroup == group.filterGroup,
+          )
           .toList(),
       retrievedAt: retrievedAt,
       isStale: isStale,

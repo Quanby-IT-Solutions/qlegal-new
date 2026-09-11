@@ -210,8 +210,7 @@ class SigningJourney {
     // division `awaitingPlot` and `unknown` draw further down. Only a roster that
     // positively names someone still to sign holds the book shut.
     final bool othersStillToSign = roster.signers.any(
-      (DocumentSigner s) =>
-          s.email != me?.email && s.turn != SignerTurn.signed,
+      (DocumentSigner s) => s.email != me?.email && s.turn != SignerTurn.signed,
     );
     if (enb.hasWork && !othersStillToSign) {
       return base._as(SigningStage.signBookEntry);

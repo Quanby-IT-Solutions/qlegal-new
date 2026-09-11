@@ -1,3 +1,10 @@
+import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:mobile/features/documents/data/document_file_reader.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,7 +14,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
 import 'package:mobile/core/shell/shell.dart';
-import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
@@ -216,6 +222,48 @@ class DocumentListRoute extends ConsumerWidget {
     );
   }
 
+  /// Fetches the stored file and hands it to the phone (`WN-241`).
+  ///
+  /// **The same shape the session uses**, and for the same reasons: the file route is
+  /// bearer-guarded, so an address given to the operating system arrives without the token
+  /// and is refused — the bytes have to come through the app. And the system sheet is
+  /// already where reading, saving and sharing live, so there is nothing to build beside
+  /// it.
+  ///
+  /// Throws on failure rather than reporting it. The preview screen owns the control that
+  /// started this and is where the sentence belongs; swallowing it here would leave a
+  /// button that had plainly done nothing.
+  static Future<void> _openDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document,
+  ) async {
+    final AppointmentSigning read = await ref
+        .read(ienSigningReaderProvider)
+        .read(document.id);
+    final String? fileId = read.documentFileId;
+    if (fileId == null || fileId.isEmpty) {
+      // Nothing stored against the appointment yet. Refusing here means the screen says
+      // "not available" rather than showing a failed request the user cannot act on.
+      throw FailureMapper.of(FailureKind.notFound);
+    }
+
+    final List<int> bytes = await DocumentFileReader(
+      ref.read(dioProvider),
+    ).bytes(fileId);
+
+    // App-private, never the shared Documents folder: a notarised instrument readable by
+    // every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
+    final Directory root = await getApplicationDocumentsDirectory();
+    final Directory folder = Directory('${root.path}/documents');
+    if (!folder.existsSync()) folder.createSync(recursive: true);
+    final File file = File('${folder.path}/$fileId.pdf');
+    await file.writeAsBytes(bytes, flush: true);
+
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(file.path, title: document.title);
+  }
+
   static void _ignore(DocumentSummary _) {}
 
   /// DOC-3's preview, over the list rather than as a tab.
@@ -234,10 +282,18 @@ class DocumentListRoute extends ConsumerWidget {
           document: PreviewDocument(
             id: document.id,
             title: document.title,
-            // DEL-1 fetches the rendered pages; until it does, the preview shows its
-            // honest unavailable state rather than an empty page frame.
+            // Still none: rendering a PDF's pages in-app is a separate job. The screen no
+            // longer stops there, though — see `onOpen`.
             pageCount: 1,
           ),
+          // **Only where the file can be found.** The list is three lists — appointments,
+          // review requests and quicksign projects — and their ids are not
+          // interchangeable. An appointment's document is reachable through its
+          // attachments; the others are not, and are left with the honest panel rather
+          // than a control that would fail (`WN-241`).
+          onOpen: document.kind == DocumentRowKind.appointment
+              ? () => _openDocumentFile(ref, document)
+              : null,
           onBack: () => Navigator.of(context).pop(),
           onRename: (String title) => ref
               .read(documentListControllerProvider.notifier)

@@ -64,136 +64,138 @@ class HelpScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.helpTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // FR-SUP-07 — help ships with the app, so offline it still reads. The
-                // notice says what still works rather than what does not; only chat needs
-                // a connection, and FND-4 already handles that on its own control.
-                if (isOffline) ...<Widget>[
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
                   Semantics(
-                    liveRegion: true,
-                    child: QCard(
-                      tone: QCardTone.tinted,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Icon(
-                            Icons.cloud_off_outlined,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
+                    header: true,
+                    child: Text(
+                      l10n.helpTitle,
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // FR-SUP-07 — help ships with the app, so offline it still reads. The
+                  // notice says what still works rather than what does not; only chat needs
+                  // a connection, and FND-4 already handles that on its own control.
+                  if (isOffline) ...<Widget>[
+                    Semantics(
+                      liveRegion: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                l10n.helpOfflineNotice,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  // Chat and call, the proposed design's pair. `Expanded` on both halves:
+                  // at 200% the two labels together exceed the smallest supported screen.
+                  // `IntrinsicHeight` so the two cards match: `stretch` alone asks for
+                  // infinite height inside a scroll view, and letting them size themselves
+                  // leaves the hero card visibly shorter than the one beside it.
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (isChatAvailable) ...<Widget>[
                           Expanded(
-                            child: Text(
-                              l10n.helpOfflineNotice,
-                              style: theme.textTheme.bodyMedium,
+                            child: _ContactCard(
+                              icon: Icons.chat_bubble_outline,
+                              title: l10n.helpChat,
+                              subtitle: l10n.helpChatSubtitle,
+                              onTap: onChat,
                             ),
                           ),
+                          const SizedBox(width: AppSpacing.xs),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                // Chat and call, the proposed design's pair. `Expanded` on both halves:
-                // at 200% the two labels together exceed the smallest supported screen.
-                // `IntrinsicHeight` so the two cards match: `stretch` alone asks for
-                // infinite height inside a scroll view, and letting them size themselves
-                // leaves the hero card visibly shorter than the one beside it.
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (isChatAvailable) ...<Widget>[
                         Expanded(
                           child: _ContactCard(
-                            icon: Icons.chat_bubble_outline,
-                            title: l10n.helpChat,
-                            subtitle: l10n.helpChatSubtitle,
-                            onTap: onChat,
+                            icon: Icons.call_outlined,
+                            title: l10n.helpCall,
+                            subtitle: contact.hotline,
+                            onTap: onCall,
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.xs),
                       ],
-                      Expanded(
-                        child: _ContactCard(
-                          icon: Icons.call_outlined,
-                          title: l10n.helpCall,
-                          subtitle: contact.hotline,
-                          onTap: onCall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // FR-SUP-04 — the help for the screen the user just left, above the
-                // general questions. Someone who tapped help from the liveness step wants
-                // that step's answer, not a manual to search.
-                if (contextual != null) ...<Widget>[
-                  _TopicRow(
-                    entry: contextual,
-                    heading: l10n.helpAboutThisScreen,
-                    onTap: () => onOpenTopic(contextual),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.helpCommonQuestions,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                for (final FaqItem item in FaqItem.all(l10n))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: QOptionTile(
-                      title: item.question,
-                      semanticLabel: item.question,
-                      onTap: () => onOpenFaq(item),
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.md),
 
-                // **A group break, not a gap.** The questions above carry no icon and the
-                // two actions below carry a tinted one, so at `xs` they read as one list
-                // where colour arrives partway down for no reason. The larger space says
-                // what is true: these are a different kind of thing — a way to reach
-                // someone, rather than an answer to read (`WN-105`).
-                const SizedBox(height: AppSpacing.md),
-                // FR-SUP-05's refresher. Opens ONB-2's screen rather than a second copy
-                // of it — two "how it works" explanations would drift apart, and the
-                // approved one is ONB-2's.
-                QOptionTile(
-                  title: l10n.supTicketTitle,
-                  description: l10n.supTicketBody,
-                  semanticLabel:
-                      '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
-                  icon: Icons.mail_outline,
-                  onTap: onLeaveMessage,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QOptionTile(
-                  title: l10n.helpRefresher,
-                  semanticLabel: l10n.helpRefresher,
-                  icon: Icons.menu_book_outlined,
-                  onTap: onRefresher,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  // FR-SUP-04 — the help for the screen the user just left, above the
+                  // general questions. Someone who tapped help from the liveness step wants
+                  // that step's answer, not a manual to search.
+                  if (contextual != null) ...<Widget>[
+                    _TopicRow(
+                      entry: contextual,
+                      heading: l10n.helpAboutThisScreen,
+                      onTap: () => onOpenTopic(contextual),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.helpCommonQuestions,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  for (final FaqItem item in FaqItem.all(l10n))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: QOptionTile(
+                        title: item.question,
+                        semanticLabel: item.question,
+                        onTap: () => onOpenFaq(item),
+                      ),
+                    ),
+
+                  // **A group break, not a gap.** The questions above carry no icon and the
+                  // two actions below carry a tinted one, so at `xs` they read as one list
+                  // where colour arrives partway down for no reason. The larger space says
+                  // what is true: these are a different kind of thing — a way to reach
+                  // someone, rather than an answer to read (`WN-105`).
+                  const SizedBox(height: AppSpacing.md),
+                  // FR-SUP-05's refresher. Opens ONB-2's screen rather than a second copy
+                  // of it — two "how it works" explanations would drift apart, and the
+                  // approved one is ONB-2's.
+                  QOptionTile(
+                    title: l10n.supTicketTitle,
+                    description: l10n.supTicketBody,
+                    semanticLabel:
+                        '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
+                    icon: Icons.mail_outline,
+                    onTap: onLeaveMessage,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  QOptionTile(
+                    title: l10n.helpRefresher,
+                    semanticLabel: l10n.helpRefresher,
+                    icon: Icons.menu_book_outlined,
+                    onTap: onRefresher,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

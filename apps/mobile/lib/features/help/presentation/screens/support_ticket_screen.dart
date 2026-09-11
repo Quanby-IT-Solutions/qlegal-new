@@ -91,118 +91,127 @@ class _SupportTicketScreenState extends State<SupportTicketScreen> {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: widget.onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.supTicketTitle,
-                    style: theme.textTheme.headlineMedium,
+            // DES-22 (`WN-242`).
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(
+                    label: l10n.commonBack,
+                    onPressed: widget.onBack,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(l10n.supTicketBody, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.md),
-
-                // The receipt replaces the form once it exists: leaving the form beneath a
-                // confirmation invites a second send, and two tickets for one problem is
-                // work for the person trying to help.
-                if (sent != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
                   Semantics(
-                    liveRegion: true,
-                    child: QCard(
-                      tone: QCardTone.tinted,
-                      semanticLabel:
-                          '${l10n.supTicketSentTitle}. '
-                          '${l10n.supTicketReference(sent.reference)}',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            l10n.supTicketSentTitle,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          // Selectable: a reference someone has to quote back is one they
-                          // need to copy, not retype from a screenshot.
-                          SelectableText(
-                            l10n.supTicketReference(sent.reference),
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
+                    header: true,
+                    child: Text(
+                      l10n.supTicketTitle,
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-                ] else ...<Widget>[
-                  if (hasFailed) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(l10n.supTicketBody, style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // The receipt replaces the form once it exists: leaving the form beneath a
+                  // confirmation invites a second send, and two tickets for one problem is
+                  // work for the person trying to help.
+                  if (sent != null) ...<Widget>[
                     Semantics(
                       liveRegion: true,
-                      child: QGuidanceSlot(
-                        title: l10n.supTicketFailedTitle,
-                        // The load-bearing sentence: the message is still here. That is
-                        // what a person fears when a form fails.
-                        message: l10n.supTicketFailedBody,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        semanticLabel:
+                            '${l10n.supTicketSentTitle}. '
+                            '${l10n.supTicketReference(sent.reference)}',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              l10n.supTicketSentTitle,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xxs),
+                            // Selectable: a reference someone has to quote back is one they
+                            // need to copy, not retype from a screenshot.
+                            SelectableText(
+                              l10n.supTicketReference(sent.reference),
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                  ] else ...<Widget>[
+                    if (hasFailed) ...<Widget>[
+                      Semantics(
+                        liveRegion: true,
+                        child: QGuidanceSlot(
+                          title: l10n.supTicketFailedTitle,
+                          // The load-bearing sentence: the message is still here. That is
+                          // what a person fears when a form fails.
+                          message: l10n.supTicketFailedBody,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    QTextField(
+                      label: l10n.supTicketName,
+                      controller: _name,
+                      onChanged: (String v) =>
+                          onChanged(draft.copyWith(name: v)),
+                      errorText: showValidation && !draft.hasName
+                          ? l10n.supTicketNameRequired
+                          : null,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QTextField(
+                      label: l10n.supTicketEmail,
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      onChanged: (String v) =>
+                          onChanged(draft.copyWith(email: v)),
+                      errorText: showValidation && !draft.hasEmail
+                          ? l10n.supTicketEmailRequired
+                          : null,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QTextField(
+                      label: l10n.supTicketSubject,
+                      controller: _subject,
+                      onChanged: (String v) =>
+                          onChanged(draft.copyWith(subject: v)),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QTextField(
+                      label: l10n.supTicketConcern,
+                      controller: _concern,
+                      maxLines: 5,
+                      onChanged: (String v) =>
+                          onChanged(draft.copyWith(concern: v)),
+                      errorText: showValidation && !draft.hasConcern
+                          ? l10n.supTicketConcernRequired
+                          : null,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    QButton.primary(
+                      label: hasFailed
+                          ? l10n.supTicketRetry
+                          : l10n.supTicketSend,
+                      // Retry is the user's tap, never automatic: `NetworkPolicy` refuses to
+                      // auto-retry a write, and a support message sent twice is two tickets.
+                      onPressed: isSending ? null : widget.onSend,
+                      disabledReason: isSending ? l10n.supTicketSending : null,
+                      isLoading: isSending,
+                      loadingLabel: l10n.supTicketSending,
+                      analyticsAction: 'support_ticket_send',
+                    ),
                   ],
-                  QTextField(
-                    label: l10n.supTicketName,
-                    controller: _name,
-                    onChanged: (String v) => onChanged(draft.copyWith(name: v)),
-                    errorText: showValidation && !draft.hasName
-                        ? l10n.supTicketNameRequired
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  QTextField(
-                    label: l10n.supTicketEmail,
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autocorrect: false,
-                    onChanged: (String v) =>
-                        onChanged(draft.copyWith(email: v)),
-                    errorText: showValidation && !draft.hasEmail
-                        ? l10n.supTicketEmailRequired
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  QTextField(
-                    label: l10n.supTicketSubject,
-                    controller: _subject,
-                    onChanged: (String v) =>
-                        onChanged(draft.copyWith(subject: v)),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  QTextField(
-                    label: l10n.supTicketConcern,
-                    controller: _concern,
-                    maxLines: 5,
-                    onChanged: (String v) =>
-                        onChanged(draft.copyWith(concern: v)),
-                    errorText: showValidation && !draft.hasConcern
-                        ? l10n.supTicketConcernRequired
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  QButton.primary(
-                    label: hasFailed ? l10n.supTicketRetry : l10n.supTicketSend,
-                    // Retry is the user's tap, never automatic: `NetworkPolicy` refuses to
-                    // auto-retry a write, and a support message sent twice is two tickets.
-                    onPressed: isSending ? null : widget.onSend,
-                    disabledReason: isSending ? l10n.supTicketSending : null,
-                    isLoading: isSending,
-                    loadingLabel: l10n.supTicketSending,
-                    analyticsAction: 'support_ticket_send',
-                  ),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-              ],
+              ),
             ),
           ),
         ),

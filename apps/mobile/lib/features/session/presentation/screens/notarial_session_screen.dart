@@ -42,6 +42,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.signingStatusIsError = false,
+    this.onViewDocument,
   });
 
   final NotarialSessionState state;
@@ -120,6 +121,14 @@ class NotarialSessionScreen extends StatelessWidget {
   /// are not the same button. Supplied by the caller from the catalogue rather than chosen
   /// here, because which one is owed is a fact about the server's state, not about layout.
   final String? signActionLabel;
+
+  /// Opens the notarised document, once there is one.
+  ///
+  /// **Null until the sealed PDF exists**, which is not the same moment the act finishes:
+  /// the notary seals, and the file arrives after. A control offered before then opens a
+  /// screen with nothing on it, so the status line carries the wait instead and this
+  /// appears when the wait is over.
+  final VoidCallback? onViewDocument;
 
   /// One line about where signing stands: whose turn it is, that a signature was recorded,
   /// that a party declined (`WN-218`).
@@ -387,6 +396,18 @@ class NotarialSessionScreen extends StatelessWidget {
               onPressed: onSign,
             ),
           ),
+        // **The end of the act is not the end of the errand.** Everything the signer came
+        // to do is done, and the thing they came for — the notarised document — was
+        // reachable only by leaving the session and finding it in the document list. The
+        // delivery screen it opens has existed the whole time with nothing linking to it.
+        if (onViewDocument != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: QButton.primary(
+              label: l10n.delViewDocument,
+              onPressed: onViewDocument,
+            ),
+          ),
         // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
         // so it is read before the disabled camera button raises the question.
         if (!hasCamera || !hasMicrophone)
@@ -638,9 +659,8 @@ class _Controls extends StatelessWidget {
         SessionControl.microphone => isActive ? Icons.mic : Icons.mic_off,
         SessionControl.camera => isActive ? Icons.videocam : Icons.videocam_off,
         SessionControl.speaker => isActive ? Icons.volume_up : Icons.volume_off,
-        SessionControl.screenShare => isActive
-            ? Icons.stop_screen_share
-            : Icons.screen_share,
+        SessionControl.screenShare =>
+          isActive ? Icons.stop_screen_share : Icons.screen_share,
         SessionControl.help => Icons.chat_bubble_outline,
         SessionControl.leave => Icons.call_end,
       };
@@ -677,40 +697,40 @@ class _Controls extends StatelessWidget {
             // is also what keeps the approved five intact on the platform this was drawn
             // for.
             if (control != SessionControl.screenShare || canShareScreen)
-            // `Expanded`, so the five share the width evenly and a long label wraps
-            // rather than pushing its neighbour off the screen — which is what happened
-            // at +40% message length before this.
-            Expanded(
-              child: _ControlButton(
-                control: control,
-                isActive: state.isControlActive(control),
-                // **The camera says "No camera" rather than "Camera off"** (`WN-198`).
-                // Those are different facts: one is a choice the user made and can undo,
-                // the other is the device, and offering the first for the second is a
-                // control that cannot succeed (WN-089).
-                label: switch (control) {
-                  SessionControl.camera when !hasCamera =>
-                    l10n.vidControlCameraUnavailable,
-                  SessionControl.microphone when !hasMicrophone =>
-                    l10n.vidControlMicUnavailable,
-                  _ => control.labelOf(
-                    l10n,
-                    isActive: state.isControlActive(control),
-                  ),
-                },
-                // SF-08 — a disabled control explains itself, and this one's explanation
-                // is its own label plus the notice above the controls.
-                onPressed: switch (control) {
-                  // SF-08 — a disabled control explains itself, and each of these does so
-                  // in its own label plus the notice above the row.
-                  SessionControl.camera when !hasCamera => null,
-                  SessionControl.microphone when !hasMicrophone => null,
-                  SessionControl.help => onHelp,
-                  SessionControl.leave => () => _leave(context),
-                  _ => () => onToggle(control),
-                },
+              // `Expanded`, so the five share the width evenly and a long label wraps
+              // rather than pushing its neighbour off the screen — which is what happened
+              // at +40% message length before this.
+              Expanded(
+                child: _ControlButton(
+                  control: control,
+                  isActive: state.isControlActive(control),
+                  // **The camera says "No camera" rather than "Camera off"** (`WN-198`).
+                  // Those are different facts: one is a choice the user made and can undo,
+                  // the other is the device, and offering the first for the second is a
+                  // control that cannot succeed (WN-089).
+                  label: switch (control) {
+                    SessionControl.camera when !hasCamera =>
+                      l10n.vidControlCameraUnavailable,
+                    SessionControl.microphone when !hasMicrophone =>
+                      l10n.vidControlMicUnavailable,
+                    _ => control.labelOf(
+                      l10n,
+                      isActive: state.isControlActive(control),
+                    ),
+                  },
+                  // SF-08 — a disabled control explains itself, and this one's explanation
+                  // is its own label plus the notice above the controls.
+                  onPressed: switch (control) {
+                    // SF-08 — a disabled control explains itself, and each of these does so
+                    // in its own label plus the notice above the row.
+                    SessionControl.camera when !hasCamera => null,
+                    SessionControl.microphone when !hasMicrophone => null,
+                    SessionControl.help => onHelp,
+                    SessionControl.leave => () => _leave(context),
+                    _ => () => onToggle(control),
+                  },
+                ),
               ),
-            ),
         ],
       ),
     );

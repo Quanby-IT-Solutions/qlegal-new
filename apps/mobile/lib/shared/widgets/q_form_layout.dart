@@ -82,10 +82,25 @@ class QFormLayout extends StatelessWidget {
                   // not change its interaction model between the two.
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: padding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: children,
+                  // **DES-22's cap, applied** (`WN-242`). `AppLayout.maxContentWidth`
+                  // existed and its test asserted only that it was greater than zero,
+                  // which it was while every screen stretched the full width of an iPad. A
+                  // field 1366 points wide is not a readable column, and a primary button
+                  // that wide is a target whose ends are in different hands.
+                  //
+                  // Centred, not flush left: capped-but-left-hugging puts the text where
+                  // the eye starts and the action under the other thumb.
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppLayout.maxContentWidth,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: children,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -131,16 +146,27 @@ class QFormLayout extends StatelessWidget {
                       bottom: padding.bottom,
                       top: AppSpacing.md,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        primaryAction,
-                        if (secondaryAction != null) ...<Widget>[
-                          const SizedBox(height: AppSizing.minNeighbourSpacing),
-                          secondaryAction!,
-                        ],
-                      ],
+                    // The same cap as the content above it, or the action would sit
+                    // wider than the form it completes.
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.maxContentWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            primaryAction,
+                            if (secondaryAction != null) ...<Widget>[
+                              const SizedBox(
+                                height: AppSizing.minNeighbourSpacing,
+                              ),
+                              secondaryAction!,
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

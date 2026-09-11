@@ -1596,6 +1596,19 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get docPreviewNoInline => 'Open it on your phone';
+
+  @override
+  String get docPreviewNoInlineBody =>
+      'We can’t show the pages here, but you can open the document with your usual reader — or save and share it from there.';
+
+  @override
+  String get docPreviewOpen => 'Open document';
+
+  @override
+  String get docPreviewOpening => 'Getting your document…';
+
+  @override
   String get docPreviewUnavailable => 'We can\'t show this document yet';
 
   @override
@@ -2518,6 +2531,13 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidSignWaitingNotary =>
       'Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.';
+
+  @override
+  String get vidDocumentPreparing => 'Getting your notarised document…';
+
+  @override
+  String get vidDocumentReady =>
+      'Your notarised document is ready to save or share.';
 
   @override
   String get vidSignAllDone =>
@@ -5112,6 +5132,19 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
+  String get docPreviewNoInline => '«Ôpéñ îţ ôñ ÿôûř pĥôñé ng ang mga»';
+
+  @override
+  String get docPreviewNoInlineBody =>
+      '«Ŵé çáñ’ţ šĥôŵ ţĥé páğéš ĥéřé, bûţ ÿôû çáñ ôpéñ ţĥé ðôçûméñţ ŵîţĥ ÿôûř ûšûáļ řéáðéř — ôř šávé áñð šĥářé îţ fřôm ţĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get docPreviewOpen => '«Ôpéñ ðôçûméñţ ng ang»';
+
+  @override
+  String get docPreviewOpening => '«Ğéţţîñğ ÿôûř ðôçûméñţ… ng ang mga»';
+
+  @override
   String get docPreviewUnavailable =>
       '«Ŵé çáñ\'ţ šĥôŵ ţĥîš ðôçûméñţ ÿéţ ng ang mga sa»';
 
@@ -6070,6 +6103,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSignWaitingNotary =>
       '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ÿôûř ñôţářÿ îš šîğñîñğ ñôŵ, áñð ţĥé ñôţářîáļ bôôķ ôpéñš šţřáîğĥţ áfţéř. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidDocumentPreparing =>
+      '«Ğéţţîñğ ÿôûř ñôţářîšéð ðôçûméñţ… ng ang mga sa»';
+
+  @override
+  String get vidDocumentReady =>
+      '«Ÿôûř ñôţářîšéð ðôçûméñţ îš řéáðÿ ţô šávé ôř šĥářé. ng ang mga sa ay at»';
 
   @override
   String get vidSignAllDone =>

@@ -49,89 +49,91 @@ class MaintenanceScreen extends StatelessWidget {
         child: SafeArea(
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                // The proposed design places the Qee mascot here. Placeholder and blank,
-                // and decorative either way — a screen reader should reach the reassurance
-                // about documents, not a description of an owl.
-                const SizedBox(height: AppSpacing.xxl),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.opsMaintenanceTitle,
-                    style: theme.textTheme.headlineMedium,
-                    textAlign: TextAlign.center,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // The proposed design places the Qee mascot here. Placeholder and blank,
+                  // and decorative either way — a screen reader should reach the reassurance
+                  // about documents, not a description of an owl.
+                  const SizedBox(height: AppSpacing.xxl),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.opsMaintenanceTitle,
+                      style: theme.textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  l10n.opsMaintenanceBody,
-                  style: theme.textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
-                if (operatorMessage != null &&
-                    operatorMessage!.trim().isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    operatorMessage!,
-                    style: theme.textTheme.bodyMedium,
+                    l10n.opsMaintenanceBody,
+                    style: theme.textTheme.bodyLarge,
                     textAlign: TextAlign.center,
                   ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
+                  if (operatorMessage != null &&
+                      operatorMessage!.trim().isNotEmpty) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      operatorMessage!,
+                      style: theme.textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
 
-                // FR-GEN-10 — "with support contact details". Not a link to a help screen
-                // the maintenance gate has already replaced: the number itself, here.
-                QCard(
-                  semanticLabel:
-                      '${l10n.opsMaintenanceUrgent}. '
-                      '${l10n.opsMaintenanceCall(contact.hotline, contact.hours)}',
-                  onTap: contact.isConfigured ? onCall : null,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Icon(
-                        Icons.call_outlined,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              l10n.opsMaintenanceUrgent,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            Text(
-                              l10n.opsMaintenanceCall(
-                                contact.hotline,
-                                contact.hours,
-                              ),
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ],
+                  // FR-GEN-10 — "with support contact details". Not a link to a help screen
+                  // the maintenance gate has already replaced: the number itself, here.
+                  QCard(
+                    semanticLabel:
+                        '${l10n.opsMaintenanceUrgent}. '
+                        '${l10n.opsMaintenanceCall(contact.hotline, contact.hours)}',
+                    onTap: contact.isConfigured ? onCall : null,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Icon(
+                          Icons.call_outlined,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                l10n.opsMaintenanceUrgent,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                l10n.opsMaintenanceCall(
+                                  contact.hotline,
+                                  contact.hours,
+                                ),
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.md),
 
-                QButton.secondary(
-                  label: l10n.opsTryAgain,
-                  onPressed: isRetrying ? null : onRetry,
-                  disabledReason: isRetrying
-                      ? l10n.opsMaintenanceChecking
-                      : null,
-                  isLoading: isRetrying,
-                  loadingLabel: l10n.opsMaintenanceChecking,
-                  analyticsAction: 'maintenance_retry',
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  QButton.secondary(
+                    label: l10n.opsTryAgain,
+                    onPressed: isRetrying ? null : onRetry,
+                    disabledReason: isRetrying
+                        ? l10n.opsMaintenanceChecking
+                        : null,
+                    isLoading: isRetrying,
+                    loadingLabel: l10n.opsMaintenanceChecking,
+                    analyticsAction: 'maintenance_retry',
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

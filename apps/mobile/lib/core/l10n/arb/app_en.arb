@@ -1993,6 +1993,14 @@
     "placeholders": { "percent": { "type": "num" } }
   },
 
+  "docPreviewNoInline": "Open it on your phone",
+  "@docPreviewNoInline": { "description": "DOC-3 / WN-241 \u2014 title of the panel shown in place of an in-app preview. The screen renders page images and nothing ever produced any, so every document reported itself unshowable; it now offers the file instead of apologising for the preview." },
+  "docPreviewNoInlineBody": "We can\u2019t show the pages here, but you can open the document with your usual reader \u2014 or save and share it from there.",
+  "@docPreviewNoInlineBody": { "description": "DOC-3 / WN-241 \u2014 says plainly what is missing and what works instead, rather than the old copy's promise that the feature is coming." },
+  "docPreviewOpen": "Open document",
+  "@docPreviewOpen": { "description": "DOC-3 / WN-241 \u2014 fetches the stored file and hands it to the system sheet, where saving, opening and sharing already live." },
+  "docPreviewOpening": "Getting your document\u2026",
+  "@docPreviewOpening": { "description": "DOC-3 / SF-08 / SF-30 / WN-241 \u2014 why the open control is briefly unavailable, and what it announces while busy. A network read is not instant and a tap that has not finished must not read as one that did nothing." },
   "docPreviewUnavailable": "We can't show this document yet",
   "@docPreviewUnavailable": { "description": "DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong." },
 
@@ -2829,6 +2837,10 @@
 
   "vidSignWaitingNotary": "Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.",
   "@vidSignWaitingNotary": { "description": "VID-2 / WN-233 \u2014 shown to a party who has signed while the notary has not. The book entry now waits for the whole act to be signed, so without this the control simply is not there and the wait has no stated reason. Names what is happening and what follows it." },
+  "vidDocumentPreparing": "Getting your notarised document\u2026",
+  "@vidDocumentPreparing": { "description": "VID-2 / WN-240 \u2014 shown while the sealed PDF is being fetched for sharing, which is a network read and not instant. Says what is happening so a tap that has not finished does not read as a tap that did nothing." },
+  "vidDocumentReady": "Your notarised document is ready to save or share.",
+  "@vidDocumentReady": { "description": "VID-2 / WN-240 \u2014 confirms the handover once the system sheet has been offered, so the signer knows the document reached their phone." },
   "vidSignAllDone": "Everyone has signed. Your notary is completing the notarisation now.",
   "@vidSignAllDone": { "description": "VID-2 / WN-218 — the document is fully signed. Names what the notary is doing so the wait has a reason." },
 

@@ -260,7 +260,9 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       // Google's own button, used as supplied — see `GoogleSignInButton`.
                       Center(
                         child: GoogleSignInButton(
-                          onPressed: widget.isGoogleBusy ? null : widget.onUseGoogle,
+                          onPressed: widget.isGoogleBusy
+                              ? null
+                              : widget.onUseGoogle,
                           isLoading: widget.isGoogleBusy,
                           semanticLabel: l10n.onbUseGoogleAction,
                           loadingLabel: l10n.shellLoadingLabel,

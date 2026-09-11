@@ -235,6 +235,20 @@ abstract interface class IenSigningClient {
     required String documentId,
     bool awaitProviderSync = false,
   });
+
+  /// The sealed PDF for this meeting's document, as bytes (`WN-240`).
+  ///
+  /// **Not the delivered-documents list.** That list is what the client is handed *after*
+  /// the act is filed, and it is empty for a session that has only just finished — a
+  /// signer who asked for their document there was told there were none. This reads the
+  /// meeting's own copy, which exists the moment `notarizedPdfReady` says it does.
+  ///
+  /// Bytes rather than a URL: the route is session-guarded, so an address handed to the
+  /// operating system would arrive without the bearer token and be refused.
+  Future<List<int>> notarizedPdf({
+    required String meetingId,
+    required String documentId,
+  });
 }
 
 /// The shipped client.
@@ -261,6 +275,29 @@ class HttpIenSigningClient implements IenSigningClient {
   static String signersEndpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/signers';
+
+  /// `GET /sessions/meetings/{id}/documents/{doc}/notarized-pdf` (`WN-240`).
+  static String notarizedPdfEndpoint(String meetingId, String documentId) =>
+      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
+      '/documents/$documentId/notarized-pdf';
+
+  @override
+  Future<List<int>> notarizedPdf({
+    required String meetingId,
+    required String documentId,
+  }) async {
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      notarizedPdfEndpoint(meetingId, documentId),
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? bytes = response.data;
+    // **A zero-byte notarised instrument is worse than none** — it is the one a signer
+    // would take to a bank. The same rule the delivery downloader keeps.
+    if (bytes == null || bytes.isEmpty) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return bytes;
+  }
 
   @override
   Future<String> openSigningLink({
@@ -333,6 +370,12 @@ class HttpIenSigningClient implements IenSigningClient {
 /// Used where signing must not be offered.
 class UnavailableIenSigningClient implements IenSigningClient {
   const UnavailableIenSigningClient();
+
+  @override
+  Future<List<int>> notarizedPdf({
+    required String meetingId,
+    required String documentId,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<String> openSigningLink({

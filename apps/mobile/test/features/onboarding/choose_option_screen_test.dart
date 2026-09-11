@@ -298,6 +298,10 @@ void main() {
         await tester.pumpWidget(screen(onChoose: chosen.add));
         await tester.pump();
 
+        // Scrolled to first: DES-22's column cap (`WN-242`) narrows the content, so on
+        // the default 800x600 test surface the third option sits below the fold.
+        await tester.ensureVisible(find.text('I was invited to sign'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('I was invited to sign'));
         await tester.pump();
 

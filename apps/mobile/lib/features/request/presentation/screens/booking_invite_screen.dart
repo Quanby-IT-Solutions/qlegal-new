@@ -46,53 +46,55 @@ class BookingInviteScreen extends StatelessWidget {
             child: isResolving
                 ? QLoadingView.standard(context)
                 : SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        const SizedBox(height: AppSpacing.xl),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            _title(l10n),
-                            style: theme.textTheme.headlineMedium,
+                    child: QReadableWidth(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          const SizedBox(height: AppSpacing.xl),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              _title(l10n),
+                              style: theme.textTheme.headlineMedium,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            _body(l10n),
+                            style: theme.textTheme.bodyLarge,
                             textAlign: TextAlign.center,
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          _body(l10n),
-                          style: theme.textTheme.bodyLarge,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
+                          const SizedBox(height: AppSpacing.xl),
 
-                        if (invite.isReady)
-                          QButton.primary(
-                            label: l10n.bookInviteContinue,
-                            onPressed: () => onContinue(invite),
-                            analyticsAction: 'booking_invite_continue',
-                          )
-                        else ...<Widget>[
-                          // "We couldn't check" gets a retry; a dead link does not, because
-                          // retrying a link the registry has rejected only produces the
-                          // same answer more slowly.
-                          if (invite.outcome ==
-                              BookingInviteOutcome.couldNotCheck) ...<Widget>[
+                          if (invite.isReady)
                             QButton.primary(
-                              label: l10n.commonContinue,
-                              onPressed: onRetry,
-                              analyticsAction: 'booking_invite_retry',
+                              label: l10n.bookInviteContinue,
+                              onPressed: () => onContinue(invite),
+                              analyticsAction: 'booking_invite_continue',
+                            )
+                          else ...<Widget>[
+                            // "We couldn't check" gets a retry; a dead link does not, because
+                            // retrying a link the registry has rejected only produces the
+                            // same answer more slowly.
+                            if (invite.outcome ==
+                                BookingInviteOutcome.couldNotCheck) ...<Widget>[
+                              QButton.primary(
+                                label: l10n.commonContinue,
+                                onPressed: onRetry,
+                                analyticsAction: 'booking_invite_retry',
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                            ],
+                            QButton.secondary(
+                              label: l10n.bookInviteFindNotary,
+                              onPressed: onFindNotary,
+                              analyticsAction: 'booking_invite_find_notary',
                             ),
-                            const SizedBox(height: AppSpacing.xs),
                           ],
-                          QButton.secondary(
-                            label: l10n.bookInviteFindNotary,
-                            onPressed: onFindNotary,
-                            analyticsAction: 'booking_invite_find_notary',
-                          ),
+                          const SizedBox(height: AppSpacing.xl),
                         ],
-                        const SizedBox(height: AppSpacing.xl),
-                      ],
+                      ),
                     ),
                   ),
           ),

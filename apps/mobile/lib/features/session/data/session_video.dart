@@ -500,7 +500,9 @@ class LiveKitSessionVideo implements SessionVideo {
       if (!initialised) return false;
       return await FlutterBackground.enableBackgroundExecution();
     } on Object catch (error) {
-      QDiagnostics.debugPrint('[session] the capture service did not start: $error');
+      QDiagnostics.debugPrint(
+        '[session] the capture service did not start: $error',
+      );
       return false;
     }
   }
@@ -512,7 +514,9 @@ class LiveKitSessionVideo implements SessionVideo {
         await FlutterBackground.disableBackgroundExecution();
       }
     } on Object catch (error) {
-      QDiagnostics.debugPrint('[session] the capture service did not stop: $error');
+      QDiagnostics.debugPrint(
+        '[session] the capture service did not stop: $error',
+      );
     }
   }
 

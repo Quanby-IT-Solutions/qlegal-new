@@ -63,6 +63,10 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
 
+    // Scrolled to first: DES-22's column cap (`WN-242`) narrows the content, so on the
+    // default 800x600 test surface the tile sits below the fold.
+    await tester.ensureVisible(find.text(l10n.reqInstrumentOther));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.reqInstrumentOther));
     await tester.pumpAndSettle();
 
@@ -88,6 +92,10 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
 
+    // Scrolled to first: DES-22's column cap (`WN-242`) narrows the content, so on the
+    // default 800x600 test surface the tile sits below the fold.
+    await tester.ensureVisible(find.text(l10n.reqInstrumentOther));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.reqInstrumentOther));
     await tester.pumpAndSettle();
 

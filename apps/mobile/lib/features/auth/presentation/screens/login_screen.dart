@@ -231,244 +231,253 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // **The brand, not a rocket** (`WN-133`). This screen shipped as Turbo
-                  // Template scaffolding and still led with `Icons.rocket_launch_rounded`
-                  // — a startup-launch metaphor on the sign-in page of a notarial service.
-                  // `BrandAssets.lockup` was declared, shipped at all three densities and
-                  // asserted by ONB1-T01, and rendered by nothing: the app's own identity
-                  // was in the bundle and on no screen.
-                  // **`QBrandLockup`, not a bare `Image`** (`WN-138`). `WN-133` added the
-                  // asset directly here, which was one screen doing for itself what the
-                  // brand widget does for every screen — and when the dark appearance was
-                  // approved, only the widget learned that the supplied lockup is dark ink
-                  // and needs its own ground. A second copy would have stayed invisible.
-                  //
-                  // Described rather than decorative (DES-11, SF-30): it names which app
-                  // is asking for a password, which is worth announcing on the one screen
-                  // where a credential is about to be typed.
-                  // Centred: this column stretches its children, and the lockup's dark
-                  // backing hugs the artwork rather than filling the row.
-                  Center(
-                    child: QBrandLockup(
-                      height: AppSizing.brandLockupHeight,
-                      semantics: QImageSemantics.informative(l10n.appTitle),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxl),
-                  Text(
-                    l10n.signInTitle,
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    l10n.signInSubtitle,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.huge),
-                  AppTextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.email],
-                    labelText: l10n.onbEmailLabel,
-                    prefixIcon: const Icon(Icons.email_outlined),
-                    // ONB-5's words for the same field, rather than a second vocabulary for
-                    // the same mistake on a different screen.
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return l10n.onbEmailErrorEmpty;
-                      }
-                      if (!value.contains('@')) {
-                        return l10n.onbEmailErrorIncomplete;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  AppTextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.password],
-                    labelText: l10n.signInPasswordLabel,
-                    prefixIcon: const Icon(Icons.lock_outlined),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
+            // DES-22 (`WN-242`). An email field 1366 points wide is a line the eye has to
+            // travel, and the address it holds is thirty characters.
+            child: QReadableWidth(
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // **The brand, not a rocket** (`WN-133`). This screen shipped as Turbo
+                    // Template scaffolding and still led with `Icons.rocket_launch_rounded`
+                    // — a startup-launch metaphor on the sign-in page of a notarial service.
+                    // `BrandAssets.lockup` was declared, shipped at all three densities and
+                    // asserted by ONB1-T01, and rendered by nothing: the app's own identity
+                    // was in the bundle and on no screen.
+                    // **`QBrandLockup`, not a bare `Image`** (`WN-138`). `WN-133` added the
+                    // asset directly here, which was one screen doing for itself what the
+                    // brand widget does for every screen — and when the dark appearance was
+                    // approved, only the widget learned that the supplied lockup is dark ink
+                    // and needs its own ground. A second copy would have stayed invisible.
+                    //
+                    // Described rather than decorative (DES-11, SF-30): it names which app
+                    // is asking for a password, which is worth announcing on the one screen
+                    // where a credential is about to be typed.
+                    // Centred: this column stretches its children, and the lockup's dark
+                    // backing hugs the artwork rather than filling the row.
+                    Center(
+                      child: QBrandLockup(
+                        height: AppSizing.brandLockupHeight,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
+                    ),
+                    const SizedBox(height: AppSpacing.xxl),
+                    Text(
+                      l10n.signInTitle,
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      l10n.signInSubtitle,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.huge),
+                    AppTextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.email],
+                      labelText: l10n.onbEmailLabel,
+                      prefixIcon: const Icon(Icons.email_outlined),
+                      // ONB-5's words for the same field, rather than a second vocabulary for
+                      // the same mistake on a different screen.
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return l10n.onbEmailErrorEmpty;
+                        }
+                        if (!value.contains('@')) {
+                          return l10n.onbEmailErrorIncomplete;
+                        }
+                        return null;
                       },
                     ),
-                    // **Eight, not six** (`WN-133`). Verified against the running backend:
-                    // seven characters answers `PASSWORD_TOO_SHORT`, eight succeeds. The
-                    // screen accepted six, so the field said a password was fine and the
-                    // server then refused it — the client validating to a rule the server
-                    // does not have is worse than not validating, because it teaches the
-                    // user a boundary that is not real.
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return l10n.signInPasswordRequired;
-                      }
-                      if (value.length < 8) {
-                        return l10n.signInPasswordTooShort;
-                      }
-                      return null;
-                    },
-                    onFieldSubmitted: (_) => _handleSignIn(),
-                  ),
-                  const SizedBox(height: 32),
-                  if (_failureTitle != null &&
-                      _failureBody != null) ...<Widget>[
-                    _SignInProblem(title: _failureTitle!, body: _failureBody!),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  // **The design system's button, not the template's** (DES-28). `AppButton`
-                  // came from the Flutter starter: it has one shape, no variants, no
-                  // disabled reason and no loading label, so this screen could not express
-                  // a primary and an alternative — and SF-08 and SF-30 both go unanswered
-                  // by a control that cannot say why it is unavailable or what it is doing.
-                  QButton.primary(
-                    label: l10n.signInAction,
-                    onPressed: isLoading ? null : _handleSignIn,
-                    isLoading: isLoading,
-                    loadingLabel: l10n.shellLoadingLabel,
-                    disabledReason: isLoading ? l10n.shellLoadingBody : null,
-                    analyticsAction: 'sign_in',
-                  ),
-                  // WIR-26 — Google sign-in, **only when this build is configured**.
-                  //
-                  // Not a convenience: the backend refuses a guest without a linked Google
-                  // account before they may join a notarial session (`WN-090`), so for a
-                  // guest this is the way in rather than a shortcut. An unconfigured build
-                  // draws nothing — a control that cannot succeed is the defect `WN-089`
-                  // removed from this same screen.
-                  if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
-                    const SizedBox(height: AppSpacing.md),
-                    // **Separated, because they are two different ways in and not two
-                    // steps.** Stacked flush against each other the second control reads
-                    // as "and then this"; a rule with a word in it is the conventional way
-                    // to say "or instead".
-                    _OrDivider(label: context.l10n.signInOrDivider),
-                    const SizedBox(height: AppSpacing.md),
-                    // **Secondary, not a second primary** (DES-28: "at most one per
-                    // screen"). This was the same `AppButton` as Sign in, in the same
-                    // royal purple at the same weight, so the screen offered two equally
-                    // dominant actions and made the user choose which was the real one.
-                    // Email and password is the path most people are on; Google is the
-                    // alternative beside it.
-                    // Google's own button, used as supplied. See `GoogleSignInButton`
-                    // for why this is not a `QButton` carrying their logo.
-                    Center(
-                      child: GoogleSignInButton(
-                        onPressed: _busyWithGoogle ? null : _handleGoogleSignIn,
-                        isLoading: _busyWithGoogle,
-                        semanticLabel: l10n.signInWithGoogle,
-                        loadingLabel: l10n.shellLoadingLabel,
+                    const SizedBox(height: 12),
+                    AppTextField(
+                      controller: _passwordController,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.password],
+                      labelText: l10n.signInPasswordLabel,
+                      prefixIcon: const Icon(Icons.lock_outlined),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _obscurePassword = !_obscurePassword;
+                          });
+                        },
                       ),
+                      // **Eight, not six** (`WN-133`). Verified against the running backend:
+                      // seven characters answers `PASSWORD_TOO_SHORT`, eight succeeds. The
+                      // screen accepted six, so the field said a password was fine and the
+                      // server then refused it — the client validating to a rule the server
+                      // does not have is worse than not validating, because it teaches the
+                      // user a boundary that is not real.
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return l10n.signInPasswordRequired;
+                        }
+                        if (value.length < 8) {
+                          return l10n.signInPasswordTooShort;
+                        }
+                        return null;
+                      },
+                      onFieldSubmitted: (_) => _handleSignIn(),
                     ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
-                  // above the sign-up line rather than below it: someone who cannot get in
-                  // is not looking for a way to make a second account, and the TOR names
-                  // lost access as a top senior-support driver. The same words as the
-                  // screen it opens, so the user can see they arrived where they meant to.
-                  Center(
-                    child: QTapTarget(
-                      child: TextButton(
-                        onPressed: () => context.push(AppRoutes.recovery),
-                        child: Text(context.l10n.recoveryEntry),
+                    const SizedBox(height: 32),
+                    if (_failureTitle != null &&
+                        _failureBody != null) ...<Widget>[
+                      _SignInProblem(
+                        title: _failureTitle!,
+                        body: _failureBody!,
                       ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    // **The design system's button, not the template's** (DES-28). `AppButton`
+                    // came from the Flutter starter: it has one shape, no variants, no
+                    // disabled reason and no loading label, so this screen could not express
+                    // a primary and an alternative — and SF-08 and SF-30 both go unanswered
+                    // by a control that cannot say why it is unavailable or what it is doing.
+                    QButton.primary(
+                      label: l10n.signInAction,
+                      onPressed: isLoading ? null : _handleSignIn,
+                      isLoading: isLoading,
+                      loadingLabel: l10n.shellLoadingLabel,
+                      disabledReason: isLoading ? l10n.shellLoadingBody : null,
+                      analyticsAction: 'sign_in',
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  // **A `Wrap`, not a `Row`.** As a Row this overflowed by 227pt at the
-                  // smallest supported width — the prompt and the action were laid out at
-                  // their natural sizes with nothing allowed to give, so the content was
-                  // cut off rather than reflowed (`WN-097`). Wrapping also survives the
-                  // 200% text scale SF-13 requires, where a Row would only overflow
-                  // further.
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        l10n.signInNoAccountPrompt,
-                        // `onSurfaceVariant` is the token for supporting copy. The alpha
-                        // this replaces was `onSurface` at 60%, which is the same idea
-                        // expressed as an arithmetic operation on a colour the scheme
-                        // already provides a muted partner for — and it lands differently
-                        // in the dark theme, where the scheme's own pairing is tuned and a
-                        // faded one is not (SF-06).
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                    // WIR-26 — Google sign-in, **only when this build is configured**.
+                    //
+                    // Not a convenience: the backend refuses a guest without a linked Google
+                    // account before they may join a notarial session (`WN-090`), so for a
+                    // guest this is the way in rather than a shortcut. An unconfigured build
+                    // draws nothing — a control that cannot succeed is the defect `WN-089`
+                    // removed from this same screen.
+                    if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      // **Separated, because they are two different ways in and not two
+                      // steps.** Stacked flush against each other the second control reads
+                      // as "and then this"; a rule with a word in it is the conventional way
+                      // to say "or instead".
+                      _OrDivider(label: context.l10n.signInOrDivider),
+                      const SizedBox(height: AppSpacing.md),
+                      // **Secondary, not a second primary** (DES-28: "at most one per
+                      // screen"). This was the same `AppButton` as Sign in, in the same
+                      // royal purple at the same weight, so the screen offered two equally
+                      // dominant actions and made the user choose which was the real one.
+                      // Email and password is the path most people are on; Google is the
+                      // alternative beside it.
+                      // Google's own button, used as supplied. See `GoogleSignInButton`
+                      // for why this is not a `QButton` carrying their logo.
+                      Center(
+                        child: GoogleSignInButton(
+                          onPressed: _busyWithGoogle
+                              ? null
+                              : _handleGoogleSignIn,
+                          isLoading: _busyWithGoogle,
+                          semanticLabel: l10n.signInWithGoogle,
+                          loadingLabel: l10n.shellLoadingLabel,
                         ),
                       ),
-                      QButton.tertiary(
-                        // **Onboarding is how a QLegal account is made** — there is no
-                        // separate registration form. The one that used to be here was the
-                        // Flutter template's, and it created an account outside Annex A
-                        // entirely (`WN-096`).
-                        //
-                        // **Screen 3, not screen 1** (`WN-112`).
-                        //
-                        // Annex A's first two screens are orientation — what the app is,
-                        // and how notarisation works. Somebody who reached the *sign-in*
-                        // screen and asked to make an account has already found the app;
-                        // showing them the introduction again is asking them to sit through
-                        // a tour of a building they are standing in.
-                        //
-                        // Screen 3 is where it starts instead, and it is the earliest screen
-                        // that can be: the intent it collects decides whether identity
-                        // verification happens at all (`explore` defers it) and where screen
-                        // 10 hands the user off. Skipping it would put ONB-8's camera in
-                        // front of somebody who only wanted to look.
-                        //
-                        // **Both pieces of state are cleared first, or this does nothing.**
-                        // `hasCompletedOnboarding` is a *device* flag and is set for anyone
-                        // looking at this screen, so rule 2 would bounce the navigation
-                        // straight back to sign-in (`WN-111`) — and the stored resume point
-                        // would jump a fresh signup to the previous account's furthest step.
-                        onPressed: () async {
-                          await ref
-                              .read(onboardingStateProvider.notifier)
-                              .resetOnboarding();
-                          await ref
-                              .read(onboardingProgressStoreProvider)
-                              .clearAll();
-                          if (context.mounted) {
-                            // **Pushed, so backing out returns here.** `go` replaced the
-                            // stack, which left screen 3 with nothing behind it — and its
-                            // back button then walked to screen 1's "Let's get started", a
-                            // screen for people opening the app for the first time. Somebody
-                            // who tapped "Sign Up" on the sign-in screen is not one of them.
-                            context.push(AppRoutes.chooseOption);
-                          }
-                        },
-                        label: l10n.signInCreateAccountAction,
-                        analyticsAction: 'sign_up_from_sign_in',
-                      ),
                     ],
-                  ),
-                ],
+                    const SizedBox(height: AppSpacing.md),
+                    // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
+                    // above the sign-up line rather than below it: someone who cannot get in
+                    // is not looking for a way to make a second account, and the TOR names
+                    // lost access as a top senior-support driver. The same words as the
+                    // screen it opens, so the user can see they arrived where they meant to.
+                    Center(
+                      child: QTapTarget(
+                        child: TextButton(
+                          onPressed: () => context.push(AppRoutes.recovery),
+                          child: Text(context.l10n.recoveryEntry),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    // **A `Wrap`, not a `Row`.** As a Row this overflowed by 227pt at the
+                    // smallest supported width — the prompt and the action were laid out at
+                    // their natural sizes with nothing allowed to give, so the content was
+                    // cut off rather than reflowed (`WN-097`). Wrapping also survives the
+                    // 200% text scale SF-13 requires, where a Row would only overflow
+                    // further.
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          l10n.signInNoAccountPrompt,
+                          // `onSurfaceVariant` is the token for supporting copy. The alpha
+                          // this replaces was `onSurface` at 60%, which is the same idea
+                          // expressed as an arithmetic operation on a colour the scheme
+                          // already provides a muted partner for — and it lands differently
+                          // in the dark theme, where the scheme's own pairing is tuned and a
+                          // faded one is not (SF-06).
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        QButton.tertiary(
+                          // **Onboarding is how a QLegal account is made** — there is no
+                          // separate registration form. The one that used to be here was the
+                          // Flutter template's, and it created an account outside Annex A
+                          // entirely (`WN-096`).
+                          //
+                          // **Screen 3, not screen 1** (`WN-112`).
+                          //
+                          // Annex A's first two screens are orientation — what the app is,
+                          // and how notarisation works. Somebody who reached the *sign-in*
+                          // screen and asked to make an account has already found the app;
+                          // showing them the introduction again is asking them to sit through
+                          // a tour of a building they are standing in.
+                          //
+                          // Screen 3 is where it starts instead, and it is the earliest screen
+                          // that can be: the intent it collects decides whether identity
+                          // verification happens at all (`explore` defers it) and where screen
+                          // 10 hands the user off. Skipping it would put ONB-8's camera in
+                          // front of somebody who only wanted to look.
+                          //
+                          // **Both pieces of state are cleared first, or this does nothing.**
+                          // `hasCompletedOnboarding` is a *device* flag and is set for anyone
+                          // looking at this screen, so rule 2 would bounce the navigation
+                          // straight back to sign-in (`WN-111`) — and the stored resume point
+                          // would jump a fresh signup to the previous account's furthest step.
+                          onPressed: () async {
+                            await ref
+                                .read(onboardingStateProvider.notifier)
+                                .resetOnboarding();
+                            await ref
+                                .read(onboardingProgressStoreProvider)
+                                .clearAll();
+                            if (context.mounted) {
+                              // **Pushed, so backing out returns here.** `go` replaced the
+                              // stack, which left screen 3 with nothing behind it — and its
+                              // back button then walked to screen 1's "Let's get started", a
+                              // screen for people opening the app for the first time. Somebody
+                              // who tapped "Sign Up" on the sign-in screen is not one of them.
+                              context.push(AppRoutes.chooseOption);
+                            }
+                          },
+                          label: l10n.signInCreateAccountAction,
+                          analyticsAction: 'sign_up_from_sign_in',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

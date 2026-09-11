@@ -57,40 +57,42 @@ class AppearanceScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setAppearanceChoose,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.setAppearanceApplies,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                for (final ThemeMode mode in options)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: QOptionTile(
-                      title: _labelOf(l10n, mode),
-                      onTap: () => onSelect(mode),
-                      // Spoken as well as ticked, for the reason LanguageScreen states: a
-                      // check mark alone tells a screen-reader user nothing about which of
-                      // three options is in use (SF-07, SF-30).
-                      semanticLabel: mode == selected
-                          ? '${_labelOf(l10n, mode)}. ${l10n.commonSelected}'
-                          : _labelOf(l10n, mode),
-                      icon: mode == selected ? Icons.check : null,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setAppearanceChoose,
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-              ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.setAppearanceApplies,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  for (final ThemeMode mode in options)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: QOptionTile(
+                        title: _labelOf(l10n, mode),
+                        onTap: () => onSelect(mode),
+                        // Spoken as well as ticked, for the reason LanguageScreen states: a
+                        // check mark alone tells a screen-reader user nothing about which of
+                        // three options is in use (SF-07, SF-30).
+                        semanticLabel: mode == selected
+                            ? '${_labelOf(l10n, mode)}. ${l10n.commonSelected}'
+                            : _labelOf(l10n, mode),
+                        icon: mode == selected ? Icons.check : null,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

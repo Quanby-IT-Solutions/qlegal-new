@@ -71,114 +71,116 @@ class ChooseOptionScreen extends StatelessWidget {
       index: 3,
       count: 10,
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: QStepProgressBar(
-                  currentStep: 3,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepChooseOption,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
+        body: QReadableWidth(
+          child: SafeArea(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                    AppSpacing.lg,
+                    0,
+                  ),
+                  child: QStepProgressBar(
+                    currentStep: 3,
+                    totalSteps: 10,
+                    stepLabel: l10n.onbStepChooseOption,
+                    showStepLabel: false,
                   ),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: AppLayout.pagePadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        l10n.onbChooseOptionTitle,
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbChooseOptionIntro,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      const Center(
-                        child: QMascotSlot(
-                          pose: QeePose.thinking,
-                          height: mascotHeight,
-                          closeUpWidth: mascotWidth,
-                          semantics: QImageSemantics.decorative(),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.sm),
+                    child: QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: onBack,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: AppLayout.pagePadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          l10n.onbChooseOptionTitle,
+                          style: theme.textTheme.headlineSmall,
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.onbChooseOptionIntro,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const Center(
+                          child: QMascotSlot(
+                            pose: QeePose.thinking,
+                            height: mascotHeight,
+                            closeUpWidth: mascotWidth,
+                            semantics: QImageSemantics.decorative(),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
 
-                      // Each option is its own focusable node (AC 4). `QOptionTile`
-                      // carries the SF-10 target size and reflows past 1.3× scale, so
-                      // nothing here re-solves either.
-                      Semantics(
-                        container: true,
-                        label: l10n.onbChooseOptionListLabel,
-                        explicitChildNodes: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            for (final (
-                                  OnboardingIntent intent,
-                                  String label,
-                                  IconData icon,
-                                )
-                                in options) ...<Widget>[
-                              QOptionTile(
-                                title: label,
-                                icon: icon,
-                                // Annex A draws a chevron on every row and no selected
-                                // state, so selection is carried in the announcement
-                                // rather than drawn — the binding design decides what is
-                                // on screen, and a screen-reader user still learns which
-                                // choice is current on return (AC 3, AC 4).
-                                semanticLabel: selected == intent
-                                    ? l10n.onbIntentSelected(label)
-                                    : label,
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () {
-                                  // Announced before the screen changes: a
-                                  // screen-reader user who taps and hears nothing does
-                                  // not know whether the tap landed (SF-30).
-                                  QSemantics.announce(
-                                    context,
-                                    l10n.onbIntentSelected(label),
-                                  );
-                                  onChoose(intent);
-                                },
-                              ),
-                              const SizedBox(
-                                height: AppSizing.minNeighbourSpacing,
-                              ),
+                        // Each option is its own focusable node (AC 4). `QOptionTile`
+                        // carries the SF-10 target size and reflows past 1.3× scale, so
+                        // nothing here re-solves either.
+                        Semantics(
+                          container: true,
+                          label: l10n.onbChooseOptionListLabel,
+                          explicitChildNodes: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              for (final (
+                                    OnboardingIntent intent,
+                                    String label,
+                                    IconData icon,
+                                  )
+                                  in options) ...<Widget>[
+                                QOptionTile(
+                                  title: label,
+                                  icon: icon,
+                                  // Annex A draws a chevron on every row and no selected
+                                  // state, so selection is carried in the announcement
+                                  // rather than drawn — the binding design decides what is
+                                  // on screen, and a screen-reader user still learns which
+                                  // choice is current on return (AC 3, AC 4).
+                                  semanticLabel: selected == intent
+                                      ? l10n.onbIntentSelected(label)
+                                      : label,
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    // Announced before the screen changes: a
+                                    // screen-reader user who taps and hears nothing does
+                                    // not know whether the tap landed (SF-30).
+                                    QSemantics.announce(
+                                      context,
+                                      l10n.onbIntentSelected(label),
+                                    );
+                                    onChoose(intent);
+                                  },
+                                ),
+                                const SizedBox(
+                                  height: AppSizing.minNeighbourSpacing,
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

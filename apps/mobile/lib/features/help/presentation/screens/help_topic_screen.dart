@@ -43,48 +43,50 @@ class HelpTopicScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(title, style: theme.textTheme.headlineMedium),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(body, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: AppSpacing.xl),
-
-                // FR-SUP-04 — "escalation to chat/call one tap away". On the answer
-                // screen, not only on the list: the moment a person decides the written
-                // answer is not enough is the moment they are reading it.
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.helpStillStuck,
-                    style: theme.textTheme.titleMedium,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(title, style: theme.textTheme.headlineMedium),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QButton.primary(
-                  label: l10n.helpChat,
-                  icon: Icons.chat_bubble_outline,
-                  // Chat needs a connection; calling does not. Disabling with a reason
-                  // beats a control that opens a chat which can never connect (SF-08).
-                  onPressed: isOffline ? null : onChat,
-                  disabledReason: isOffline ? l10n.helpOfflineNotice : null,
-                  analyticsAction: 'help_escalate_chat',
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QButton.secondary(
-                  label: l10n.helpCall,
-                  icon: Icons.call_outlined,
-                  onPressed: onCall,
-                  analyticsAction: 'help_escalate_call',
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  const SizedBox(height: AppSpacing.md),
+                  Text(body, style: theme.textTheme.bodyLarge),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // FR-SUP-04 — "escalation to chat/call one tap away". On the answer
+                  // screen, not only on the list: the moment a person decides the written
+                  // answer is not enough is the moment they are reading it.
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.helpStillStuck,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  QButton.primary(
+                    label: l10n.helpChat,
+                    icon: Icons.chat_bubble_outline,
+                    // Chat needs a connection; calling does not. Disabling with a reason
+                    // beats a control that opens a chat which can never connect (SF-08).
+                    onPressed: isOffline ? null : onChat,
+                    disabledReason: isOffline ? l10n.helpOfflineNotice : null,
+                    analyticsAction: 'help_escalate_chat',
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  QButton.secondary(
+                    label: l10n.helpCall,
+                    icon: Icons.call_outlined,
+                    onPressed: onCall,
+                    analyticsAction: 'help_escalate_call',
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

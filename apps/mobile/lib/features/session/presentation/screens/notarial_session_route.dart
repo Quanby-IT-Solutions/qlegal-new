@@ -1,3 +1,6 @@
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -697,6 +700,61 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   ///
   /// The email is read from the profile **at this moment and not kept**: `Session` stores
   /// tokens and an expiry and deliberately no address, and `initiate-signing` validates it
+  /// Hands the sealed PDF to the phone, without leaving the session (`WN-240`).
+  ///
+  /// **The first attempt navigated to the delivery screen and was wrong twice.** That
+  /// screen reads `deliveredDocumentsProvider`, which is the list a client is handed after
+  /// the act is filed and is empty for a session that has only just finished — a signer
+  /// who asked for their document was told there were none. And the route change tore the
+  /// live session down: the socket dropped and the signer landed back in the lobby of a
+  /// meeting the notary had not ended.
+  ///
+  /// So nothing is navigated. The bytes are read from the meeting's own copy and passed to
+  /// the system sheet, which is where saving, opening and sharing already live — the same
+  /// place the delivery screen sends them, reached without moving.
+  Future<void> _shareNotarizedDocument() async {
+    final String? id = widget.appointmentId;
+    final String? doc = _documentFileId;
+    if (id == null || doc == null) return;
+    final AppL10n l10n = context.l10n;
+
+    setState(() {
+      _signingNotice = l10n.vidDocumentPreparing;
+      _signingNoticeIsError = false;
+    });
+    try {
+      final List<int> bytes = await ref
+          .read(ienSigningClientProvider)
+          .notarizedPdf(meetingId: id, documentId: doc);
+
+      // App-private, never the shared Documents folder: a notarised instrument sitting
+      // where every app can read it is the rule `HttpNotarizedDocumentDownloader` keeps,
+      // and it holds just as well for this copy.
+      final Directory root = await getApplicationDocumentsDirectory();
+      final Directory folder = Directory('${root.path}/notarized');
+      if (!folder.existsSync()) folder.createSync(recursive: true);
+      final File file = File('${folder.path}/$doc.pdf');
+      await file.writeAsBytes(bytes, flush: true);
+
+      if (!mounted) return;
+      await ref
+          .read(shareSheetProvider)
+          .shareFile(file.path, title: l10n.delViewDocument);
+      if (mounted) {
+        setState(() {
+          _signingNotice = l10n.vidDocumentReady;
+          _signingNoticeIsError = false;
+        });
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _signingNotice = FailureCopy.of(l10n, FailureMapper.map(error)).body;
+        _signingNoticeIsError = true;
+      });
+    }
+  }
+
   /// against the account anyway — it is a check, not a choice.
   Future<void> _openSigning() async {
     final String? id = widget.appointmentId;
@@ -1097,6 +1155,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       signActionLabel: _journey.canSignBookEntry
           ? context.l10n.enbOpen
           : context.l10n.vidSignNow,
+      onViewDocument:
+          _journey.stage == SigningStage.complete && _journey.notarizedPdfReady
+          ? () => unawaited(_shareNotarizedDocument())
+          : null,
       signingStatus: _signingStatusLine(context.l10n).text,
       signingStatusIsError: _signingStatusLine(context.l10n).isError,
       signing: _attestationOpen

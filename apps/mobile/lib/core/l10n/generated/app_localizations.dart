@@ -2784,6 +2784,30 @@ abstract class AppL10n {
   /// **'Zoom {percent}%'**
   String docPreviewZoomLevel(num percent);
 
+  /// DOC-3 / WN-241 — title of the panel shown in place of an in-app preview. The screen renders page images and nothing ever produced any, so every document reported itself unshowable; it now offers the file instead of apologising for the preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open it on your phone'**
+  String get docPreviewNoInline;
+
+  /// DOC-3 / WN-241 — says plainly what is missing and what works instead, rather than the old copy's promise that the feature is coming.
+  ///
+  /// In en, this message translates to:
+  /// **'We can’t show the pages here, but you can open the document with your usual reader — or save and share it from there.'**
+  String get docPreviewNoInlineBody;
+
+  /// DOC-3 / WN-241 — fetches the stored file and hands it to the system sheet, where saving, opening and sharing already live.
+  ///
+  /// In en, this message translates to:
+  /// **'Open document'**
+  String get docPreviewOpen;
+
+  /// DOC-3 / SF-08 / SF-30 / WN-241 — why the open control is briefly unavailable, and what it announces while busy. A network read is not instant and a tap that has not finished must not read as one that did nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your document…'**
+  String get docPreviewOpening;
+
   /// DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong.
   ///
   /// In en, this message translates to:
@@ -4361,6 +4385,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your signature is recorded. Your notary is signing now, and the notarial book opens straight after.'**
   String get vidSignWaitingNotary;
+
+  /// VID-2 / WN-240 — shown while the sealed PDF is being fetched for sharing, which is a network read and not instant. Says what is happening so a tap that has not finished does not read as a tap that did nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your notarised document…'**
+  String get vidDocumentPreparing;
+
+  /// VID-2 / WN-240 — confirms the handover once the system sheet has been offered, so the signer knows the document reached their phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarised document is ready to save or share.'**
+  String get vidDocumentReady;
 
   /// VID-2 / WN-218 — the document is fully signed. Names what the notary is doing so the wait has a reason.
   ///

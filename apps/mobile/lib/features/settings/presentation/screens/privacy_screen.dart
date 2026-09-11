@@ -51,125 +51,127 @@ class PrivacyScreen extends StatelessWidget {
           bottom: false,
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QBackControl(label: l10n.commonBack, onPressed: onBack),
-                const SizedBox(height: AppSpacing.xs),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setSectionPrivacy,
-                    style: theme.textTheme.headlineMedium,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setSectionPrivacy,
+                      style: theme.textTheme.headlineMedium,
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                if (receipt != null) ...<Widget>[
-                  _Receipt(receipt: receipt!),
                   const SizedBox(height: AppSpacing.md),
-                ],
 
-                // The consents ONB-7 recorded (SEC-08).
-                if (areConsentsAvailable && consents != null) ...<Widget>[
-                  for (final ConsentRecordSummary consent in consents!)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      child: QCard(
-                        semanticLabel:
-                            '${consent.purpose}. '
-                            '${l10n.setConsentRecordedOn(PhFormats.date(consent.agreedAt))}',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              consent.purpose,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.xxs),
-                            Text(
-                              l10n.setConsentRecordedOn(
-                                PhFormats.date(consent.agreedAt),
+                  if (receipt != null) ...<Widget>[
+                    _Receipt(receipt: receipt!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  // The consents ONB-7 recorded (SEC-08).
+                  if (areConsentsAvailable && consents != null) ...<Widget>[
+                    for (final ConsentRecordSummary consent in consents!)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                        child: QCard(
+                          semanticLabel:
+                              '${consent.purpose}. '
+                              '${l10n.setConsentRecordedOn(PhFormats.date(consent.agreedAt))}',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                consent.purpose,
+                                style: theme.textTheme.titleMedium,
                               ),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                l10n.setConsentRecordedOn(
+                                  PhFormats.date(consent.agreedAt),
+                                ),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: AppSpacing.md),
-                ] else ...<Widget>[
-                  // **Not an empty list.** An empty consent list renders as "you have
-                  // agreed to nothing", which is false and is exactly the reassuring lie a
-                  // privacy screen must never tell.
-                  QGuidanceSlot(message: l10n.setConsentsUnavailable),
-                  const SizedBox(height: AppSpacing.md),
-                ],
+                    const SizedBox(height: AppSpacing.md),
+                  ] else ...<Widget>[
+                    // **Not an empty list.** An empty consent list renders as "you have
+                    // agreed to nothing", which is false and is exactly the reassuring lie a
+                    // privacy screen must never tell.
+                    QGuidanceSlot(message: l10n.setConsentsUnavailable),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
 
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.setRightsHeading,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-
-                // Every right is listed whether or not the transport exists. The right
-                // exists under RA 10173 regardless of whether our button does, and hiding
-                // it would be the app deciding the user has fewer rights than they have.
-                for (final DataRight right in DataRight.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: _RightCard(
-                      right: right,
-                      isAvailable: areRightsAvailable,
-                      onExercise: () => onExercise(right),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.setRightsHeading,
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
-
-                if (!areRightsAvailable) ...<Widget>[
                   const SizedBox(height: AppSpacing.xs),
-                  QGuidanceSlot(
-                    title: l10n.setRightsUnavailableTitle,
-                    message: l10n.setRightsUnavailableBody,
-                    action: QButton.secondary(
-                      label: l10n.setContact,
-                      onPressed: onContact,
-                      analyticsAction: 'privacy_contact_support',
+
+                  // Every right is listed whether or not the transport exists. The right
+                  // exists under RA 10173 regardless of whether our button does, and hiding
+                  // it would be the app deciding the user has fewer rights than they have.
+                  for (final DataRight right in DataRight.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: _RightCard(
+                        right: right,
+                        isAvailable: areRightsAvailable,
+                        onExercise: () => onExercise(right),
+                      ),
+                    ),
+
+                  if (!areRightsAvailable) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    QGuidanceSlot(
+                      title: l10n.setRightsUnavailableTitle,
+                      message: l10n.setRightsUnavailableBody,
+                      action: QButton.secondary(
+                        label: l10n.setContact,
+                        onPressed: onContact,
+                        analyticsAction: 'privacy_contact_support',
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: AppSpacing.md),
+                  // FR-SET-06 — the legal-name edit, with its warning attached to the
+                  // control rather than discovered after the change.
+                  QCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          l10n.setLegalNameEdit,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          l10n.setLegalNameWarning,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        QButton.secondary(
+                          label: l10n.setLegalNameEdit,
+                          onPressed: onEditLegalName,
+                          analyticsAction: 'privacy_edit_legal_name',
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
-
-                const SizedBox(height: AppSpacing.md),
-                // FR-SET-06 — the legal-name edit, with its warning attached to the
-                // control rather than discovered after the change.
-                QCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        l10n.setLegalNameEdit,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        l10n.setLegalNameWarning,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      QButton.secondary(
-                        label: l10n.setLegalNameEdit,
-                        onPressed: onEditLegalName,
-                        analyticsAction: 'privacy_edit_legal_name',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+              ),
             ),
           ),
         ),

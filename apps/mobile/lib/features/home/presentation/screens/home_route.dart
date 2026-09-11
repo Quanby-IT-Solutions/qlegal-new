@@ -44,7 +44,9 @@ class HomeRoute extends ConsumerWidget {
     final HomeSummary data =
         summary ??
         HomeSummary(
-          documents: recentHomeDocuments(list?.documents ?? const <DocumentSummary>[]),
+          documents: recentHomeDocuments(
+            list?.documents ?? const <DocumentSummary>[],
+          ),
           // Empty *and* stale means the list has never been answered — no cache, no reply.
           // Saying "Nothing here yet" then is the confident lie `DocumentListController`
           // documents; saying nothing is honest and lets "See all" carry the user through.

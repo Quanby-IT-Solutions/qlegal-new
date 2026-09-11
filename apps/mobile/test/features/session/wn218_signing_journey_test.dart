@@ -172,6 +172,16 @@ void main() {
       expect(const MeetingDocumentSigners.empty().declined, isFalse);
     });
 
+    test('the notarised PDF is read from the meeting, not the delivered list', () {
+      // `WN-240` — the delivered list is what a client is handed after the act is filed
+      // and is empty for a session that has only just finished, which is why asking for
+      // the document there answered "no documents yet".
+      expect(
+        HttpIenSigningClient.notarizedPdfEndpoint('apt-1', 'doc-1'),
+        endsWith('/sessions/meetings/apt-1/documents/doc-1/notarized-pdf'),
+      );
+    });
+
     test('the endpoints are the ones the web app calls', () {
       expect(
         HttpIenSigningClient.markSignedEndpoint('apt-1', 'doc-1'),
@@ -202,6 +212,7 @@ void main() {
       String otherStatus = 'signed',
       bool declined = false,
       bool completed = false,
+      bool notarizedPdfReady = false,
       String? plotCompletedAt = '2026-01-01T00:00:00.000Z',
     }) => MeetingDocumentSigners.fromJson(<String, Object?>{
       'signers': <Object?>[
@@ -225,6 +236,7 @@ void main() {
       'signedCount': 1,
       'totalCount': 2,
       'completed': completed,
+      'notarizedPdfReady': notarizedPdfReady,
       'doconchainDeclined': declined,
       'plotCompletedAt': plotCompletedAt,
     });
@@ -464,6 +476,34 @@ void main() {
       expect(journey.stage, SigningStage.documentSigned);
       expect(journey.canSignBookEntry, isFalse);
       expect(journey.nextSigner?.isNotary, isTrue);
+    });
+
+    group('WN239 — the document is reachable when the act is done', () {
+      test('a finished act with a sealed PDF says so', () {
+        final SigningJourney journey = journeyOf(
+          signers: roster(
+            meStatus: 'signed',
+            completed: true,
+            notarizedPdfReady: true,
+          ),
+          book: enb(status: 'completed'),
+        );
+
+        expect(journey.stage, SigningStage.complete);
+        expect(journey.notarizedPdfReady, isTrue);
+      });
+
+      test('a finished act whose PDF has not arrived does not', () {
+        // The notary seals and the file follows. Offering the control in between opens a
+        // screen with nothing on it, so the status line carries the wait instead.
+        final SigningJourney journey = journeyOf(
+          signers: roster(meStatus: 'signed', completed: true),
+          book: enb(status: 'completed'),
+        );
+
+        expect(journey.stage, SigningStage.complete);
+        expect(journey.notarizedPdfReady, isFalse);
+      });
     });
 
     test('signed with the book completed is finished', () {

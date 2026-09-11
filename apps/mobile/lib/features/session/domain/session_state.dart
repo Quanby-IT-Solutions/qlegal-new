@@ -10,6 +10,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 enum SessionControl {
   microphone,
   camera,
+
   /// Publishing this device's screen into the session (`WN-229`).
   ///
   /// **Drawn only where the platform can actually do it** — see `ScreenShareSupport`. It
@@ -29,9 +30,8 @@ enum SessionControl {
       isActive ? l10n.vidControlMute : l10n.vidControlUnmute,
     SessionControl.camera =>
       isActive ? l10n.vidControlCamera : l10n.vidControlCameraOff,
-    SessionControl.screenShare => isActive
-        ? l10n.vidControlStopShare
-        : l10n.vidControlShare,
+    SessionControl.screenShare =>
+      isActive ? l10n.vidControlStopShare : l10n.vidControlShare,
     SessionControl.speaker => l10n.vidControlSpeaker,
     SessionControl.help => l10n.vidControlHelp,
     SessionControl.leave => l10n.vidControlEnd,

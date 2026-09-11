@@ -162,6 +162,7 @@ class HttpDocumentSource implements DocumentSource {
     final Object? title = json['title'];
     if (id is! String || id.isEmpty) return null;
     return DocumentSummary(
+      kind: DocumentRowKind.appointment,
       id: id,
       title: title is String && title.trim().isNotEmpty
           ? title.trim()
@@ -219,6 +220,7 @@ class HttpDocumentSource implements DocumentSource {
 
     final Object? title = json['title'];
     return DocumentSummary(
+      kind: DocumentRowKind.reviewRequest,
       id: id,
       title: title is String && title.trim().isNotEmpty ? title.trim() : id,
       status: plain,
@@ -232,6 +234,7 @@ class HttpDocumentSource implements DocumentSource {
     final Object? title = json['title'];
     if (id is! String || id.isEmpty) return null;
     return DocumentSummary(
+      kind: DocumentRowKind.quicksign,
       id: id,
       title: title is String && title.trim().isNotEmpty ? title.trim() : id,
       status: DocumentStatusMapper.map(

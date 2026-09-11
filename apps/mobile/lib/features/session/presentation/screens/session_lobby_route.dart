@@ -111,9 +111,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   void _restorePendingVerification() {
     final String? id = widget.appointmentId;
     if (id == null) return;
-    final String? outstanding = ref
-        .read(pendingLivenessStoreProvider)
-        .read(id);
+    final String? outstanding = ref.read(pendingLivenessStoreProvider).read(id);
     if (outstanding == null) return;
     _pendingTransactionId = outstanding;
     unawaited(_finishVerification());

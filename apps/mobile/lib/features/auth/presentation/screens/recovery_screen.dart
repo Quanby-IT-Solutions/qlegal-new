@@ -54,61 +54,65 @@ class RecoveryScreen extends StatelessWidget {
       index: 1,
       count: 2,
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
+        body: QReadableWidth(
+          child: SafeArea(
+            child: Column(
+              children: <Widget>[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.sm),
+                    child: QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: onBack,
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: AppLayout.pagePadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        l10n.recoveryTitle,
-                        style: theme.textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.recoveryIntro,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: AppLayout.pagePadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          l10n.recoveryTitle,
+                          style: theme.textTheme.headlineMedium,
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      for (final RecoveryRoute route in RecoveryRoute.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: _RouteCard(
-                            route: route,
-                            options: options,
-                            onChoose: onChoose,
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.recoveryIntro,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
+                        const SizedBox(height: AppSpacing.xl),
 
-                      const SizedBox(height: AppSpacing.xl),
-                      const Center(
-                        child: QMascotSlot(
-                          pose: QeePose.waving,
-                          height: 180,
-                          semantics: QImageSemantics.decorative(),
+                        for (final RecoveryRoute route in RecoveryRoute.values)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
+                            child: _RouteCard(
+                              route: route,
+                              options: options,
+                              onChoose: onChoose,
+                            ),
+                          ),
+
+                        const SizedBox(height: AppSpacing.xl),
+                        const Center(
+                          child: QMascotSlot(
+                            pose: QeePose.waving,
+                            height: 180,
+                            semantics: QImageSemantics.decorative(),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

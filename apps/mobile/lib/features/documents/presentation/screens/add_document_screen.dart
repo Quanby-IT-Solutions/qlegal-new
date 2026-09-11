@@ -114,94 +114,96 @@ class AddDocumentScreen extends StatelessWidget {
             Expanded(
               child: SingleChildScrollView(
                 padding: AppLayout.pagePadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // Leads the screen, above the title (DOC-1). Decorative: `docAddTitle`
-                    // and `docAddIntro` already say what this screen is for, and the three
-                    // routes below name themselves — the picture sets the subject, it does
-                    // not carry information the copy leaves out.
-                    //
-                    // **Not on the three source rows.** Those keep their platform glyphs:
-                    // a camera, a file and a cloud are concepts the whole world shares, and
-                    // `QIcons` exists to say that redrawing them buys unfamiliarity at the
-                    // price of drawing them. One illustrated row beside two Material icons
-                    // would also read as a half-finished migration.
-                    Center(
-                      child: QIllustration(
-                        QIllustrations.scanDocument,
-                        height: AppSizing.illustrationMd,
-                        semantics: const QImageSemantics.decorative(),
+                child: QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // Leads the screen, above the title (DOC-1). Decorative: `docAddTitle`
+                      // and `docAddIntro` already say what this screen is for, and the three
+                      // routes below name themselves — the picture sets the subject, it does
+                      // not carry information the copy leaves out.
+                      //
+                      // **Not on the three source rows.** Those keep their platform glyphs:
+                      // a camera, a file and a cloud are concepts the whole world shares, and
+                      // `QIcons` exists to say that redrawing them buys unfamiliarity at the
+                      // price of drawing them. One illustrated row beside two Material icons
+                      // would also read as a half-finished migration.
+                      Center(
+                        child: QIllustration(
+                          QIllustrations.scanDocument,
+                          height: AppSizing.illustrationMd,
+                          semantics: const QImageSemantics.decorative(),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      l10n.docAddTitle,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      l10n.docAddIntro,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    if (upload case final UploadTask task) ...<Widget>[
-                      UploadProgressCard(task: task, onRetry: onRetryUpload),
                       const SizedBox(height: AppSpacing.md),
-                    ],
+                      Text(
+                        l10n.docAddTitle,
+                        style: theme.textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        l10n.docAddIntro,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
 
-                    if (refusal != null) ...<Widget>[
-                      Semantics(
-                        liveRegion: true,
-                        child: QCard(
-                          tone: QCardTone.tinted,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Icon(
-                                Icons.error_outline,
-                                color: theme.colorScheme.error,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Expanded(
-                                child: Text(
-                                  refusal,
-                                  style: theme.textTheme.bodyMedium,
+                      if (upload case final UploadTask task) ...<Widget>[
+                        UploadProgressCard(task: task, onRetry: onRetryUpload),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (refusal != null) ...<Widget>[
+                        Semantics(
+                          liveRegion: true,
+                          child: QCard(
+                            tone: QCardTone.tinted,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.error_outline,
+                                  color: theme.colorScheme.error,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    refusal,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
+                        const SizedBox(height: AppSpacing.md),
+                      ],
 
-                    for (final DocumentSource source in DocumentSource.values)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: QOptionTile(
-                          title: titleFor(l10n, source),
-                          description: subtitleFor(l10n, source),
-                          icon: iconFor(source),
-                          semanticLabel:
-                              '${titleFor(l10n, source)}. '
-                              '${subtitleFor(l10n, source)}',
-                          onTap: () => onChoose(source),
+                      for (final DocumentSource source in DocumentSource.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: QOptionTile(
+                            title: titleFor(l10n, source),
+                            description: subtitleFor(l10n, source),
+                            icon: iconFor(source),
+                            semanticLabel:
+                                '${titleFor(l10n, source)}. '
+                                '${subtitleFor(l10n, source)}',
+                            onTap: () => onChoose(source),
+                          ),
+                        ),
+
+                      const SizedBox(height: AppSpacing.md),
+                      QCard(
+                        tone: QCardTone.tinted,
+                        child: Text(
+                          limitsFor(l10n, constraints),
+                          style: theme.textTheme.bodyMedium,
                         ),
                       ),
-
-                    const SizedBox(height: AppSpacing.md),
-                    QCard(
-                      tone: QCardTone.tinted,
-                      child: Text(
-                        limitsFor(l10n, constraints),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

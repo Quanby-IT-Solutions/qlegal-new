@@ -43,68 +43,70 @@ class ForcedUpdateScreen extends StatelessWidget {
         child: SafeArea(
           child: SingleChildScrollView(
             padding: AppLayout.pagePadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                const SizedBox(height: AppSpacing.xxl),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.opsUpdateTitle,
-                    style: theme.textTheme.headlineMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  l10n.opsUpdateBody,
-                  style: theme.textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                QButton.primary(
-                  label: l10n.opsUpdateAction,
-                  icon: Icons.system_update_outlined,
-                  onPressed: onOpenStore,
-                  analyticsAction: 'forced_update_open_store',
-                ),
-                if (storeUnavailable) ...<Widget>[
-                  const SizedBox(height: AppSpacing.md),
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const SizedBox(height: AppSpacing.xxl),
                   Semantics(
-                    liveRegion: true,
-                    child: QGuidanceSlot(
-                      message: l10n.opsUpdateStoreUnavailable,
+                    header: true,
+                    child: Text(
+                      l10n.opsUpdateTitle,
+                      style: theme.textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                ],
-
-                const SizedBox(height: AppSpacing.xl),
-                // NFR-REL-02 — help remains reachable below the minimum version. A
-                // heading, so it is not mistaken for small print: a user locked out of an
-                // app with a document mid-notarization needs to know they can still ring.
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.opsUpdateHelpStillHere,
-                    style: theme.textTheme.titleMedium,
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    l10n.opsUpdateBody,
+                    style: theme.textTheme.bodyLarge,
                     textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QButton.secondary(
-                  label: l10n.opsMaintenanceCall(
-                    contact.hotline,
-                    contact.hours,
+                  const SizedBox(height: AppSpacing.xl),
+                  QButton.primary(
+                    label: l10n.opsUpdateAction,
+                    icon: Icons.system_update_outlined,
+                    onPressed: onOpenStore,
+                    analyticsAction: 'forced_update_open_store',
                   ),
-                  icon: Icons.call_outlined,
-                  onPressed: contact.isConfigured ? onCall : null,
-                  disabledReason: contact.isConfigured
-                      ? null
-                      : l10n.opsUpdateStoreUnavailable,
-                  analyticsAction: 'forced_update_call',
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  if (storeUnavailable) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    Semantics(
+                      liveRegion: true,
+                      child: QGuidanceSlot(
+                        message: l10n.opsUpdateStoreUnavailable,
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: AppSpacing.xl),
+                  // NFR-REL-02 — help remains reachable below the minimum version. A
+                  // heading, so it is not mistaken for small print: a user locked out of an
+                  // app with a document mid-notarization needs to know they can still ring.
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.opsUpdateHelpStillHere,
+                      style: theme.textTheme.titleMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  QButton.secondary(
+                    label: l10n.opsMaintenanceCall(
+                      contact.hotline,
+                      contact.hours,
+                    ),
+                    icon: Icons.call_outlined,
+                    onPressed: contact.isConfigured ? onCall : null,
+                    disabledReason: contact.isConfigured
+                        ? null
+                        : l10n.opsUpdateStoreUnavailable,
+                    analyticsAction: 'forced_update_call',
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
             ),
           ),
         ),

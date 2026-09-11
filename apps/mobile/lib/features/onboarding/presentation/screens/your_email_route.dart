@@ -97,7 +97,9 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
     ref.invalidate(currentProfileProvider);
     bool verified = false;
     try {
-      final UserProfile? profile = await ref.read(currentProfileProvider.future);
+      final UserProfile? profile = await ref.read(
+        currentProfileProvider.future,
+      );
       verified = profile?.identityStatus.isVerified ?? false;
     } on Object {
       // A profile we could not read is not a verification. Falls through to the identity

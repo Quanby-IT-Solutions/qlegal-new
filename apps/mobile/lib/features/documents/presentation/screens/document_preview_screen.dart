@@ -1,3 +1,5 @@
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/core/shell/failure_copy.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -25,6 +27,7 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onRename,
     required this.onDelete,
     required this.onGetHelp,
+    this.onOpen,
   });
 
   final PreviewDocument document;
@@ -38,6 +41,14 @@ class DocumentPreviewScreen extends StatefulWidget {
 
   final VoidCallback onGetHelp;
 
+  /// Fetches the stored file and hands it to the system sheet.
+  ///
+  /// Null where the row's file cannot be resolved — the list carries appointments,
+  /// review requests and quicksign projects, and only the first has an attachment this
+  /// screen can ask for (`WN-241`). Null keeps the honest "not yet" panel rather than
+  /// offering a control that would fail.
+  final Future<void> Function()? onOpen;
+
   @override
   State<DocumentPreviewScreen> createState() => _DocumentPreviewScreenState();
 }
@@ -50,6 +61,8 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   PreviewZoom _zoom = const PreviewZoom.fitted();
   final TransformationController _transform = TransformationController();
   bool _renaming = false;
+  bool _opening = false;
+  String? _openFailure;
   late final TextEditingController _title = TextEditingController(
     text: widget.document.title,
   );
@@ -236,31 +249,102 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     );
   }
 
-  Widget _unavailable(ThemeData theme, AppL10n l10n) => Padding(
-    padding: AppLayout.pagePadding,
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: <Widget>[
-        Text(
-          l10n.docPreviewUnavailable,
-          style: theme.textTheme.headlineSmall,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          l10n.docPreviewUnavailableBody,
-          style: theme.textTheme.bodyLarge,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        QButton.secondary(
-          label: l10n.docListGetHelp,
-          onPressed: widget.onGetHelp,
-          analyticsAction: 'preview_unavailable_help',
-        ),
-      ],
-    ),
-  );
+  /// Shown in place of the pages, which nothing has ever produced (`WN-241`).
+  ///
+  /// **This panel was the whole feature, for every document.** `isAvailable` is
+  /// `pagePaths.isNotEmpty`, the screen renders them with `Image.file`, and the one caller
+  /// passes none — so every document a user opened said "we can't show this document yet"
+  /// and offered them a support conversation.
+  ///
+  /// The pages are still not rendered; rendering a PDF in-app is a different job. What
+  /// changed is that the file itself is no longer withheld while we apologise for the
+  /// preview — it goes to the system sheet, where reading, saving and sharing already
+  /// live. Where the row's file cannot be resolved, [DocumentPreviewScreen.onOpen] is null
+  /// and the honest original copy stands.
+  Widget _unavailable(ThemeData theme, AppL10n l10n) {
+    final bool canOpen = widget.onOpen != null;
+
+    // One expression for both, the shape `WN-184` settled on after a disabled control and
+    // its stated reason drifted apart twice.
+    final String? blocked = _opening ? l10n.docPreviewOpening : null;
+
+    // **Scrolls inside its box.** The panel is given a fixed share of the height, and it
+    // grew: a failure sentence and a second control together overflowed it by 42 pixels at
+    // the default text size, which is before anyone turns text up. Scrolling is what keeps
+    // that a longer panel rather than a broken one (SF-19).
+    return SingleChildScrollView(
+      padding: AppLayout.pagePadding,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            canOpen ? l10n.docPreviewNoInline : l10n.docPreviewUnavailable,
+            style: theme.textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            canOpen
+                ? l10n.docPreviewNoInlineBody
+                : l10n.docPreviewUnavailableBody,
+            style: theme.textTheme.bodyLarge,
+            textAlign: TextAlign.center,
+          ),
+          if (_openFailure case final String failure?) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              failure,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          if (canOpen) ...<Widget>[
+            QButton.primary(
+              label: l10n.docPreviewOpen,
+              onPressed: blocked != null ? null : _open,
+              disabledReason: blocked,
+              isLoading: _opening,
+              loadingLabel: l10n.docPreviewOpening,
+              analyticsAction: 'preview_open_document',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          QButton.secondary(
+            label: l10n.docListGetHelp,
+            onPressed: widget.onGetHelp,
+            analyticsAction: 'preview_unavailable_help',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _open() async {
+    final Future<void> Function()? open = widget.onOpen;
+    if (open == null) return;
+    setState(() {
+      _opening = true;
+      // A previous attempt's failure is not this one's, and left on screen it would sit
+      // under a sheet that had just worked.
+      _openFailure = null;
+    });
+    try {
+      await open();
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _openFailure = FailureCopy.of(
+          context.l10n,
+          FailureMapper.map(error),
+        ).body,
+      );
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
 
   /// Page and zoom controls — labelled, never bare arrows (SF-07, SF-14).
   Widget _controls(AppL10n l10n) => Padding(
@@ -378,45 +462,50 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     );
   }
 
-  Widget _renameForm(ThemeData theme, AppL10n l10n) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: <Widget>[
-      Text(l10n.docRenameTitle, style: theme.textTheme.titleMedium),
-      const SizedBox(height: AppSpacing.xs),
-      QTextField(
-        label: l10n.docRenameFieldLabel,
-        controller: _title,
-        keyboardType: TextInputType.text,
-        errorText: _renameError,
-        onChanged: (String _) {
-          if (_renameError != null) setState(() => _renameError = null);
-        },
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: QButton.secondary(
-              label: l10n.commonCancel,
-              onPressed: () => setState(() {
-                _renaming = false;
-                _renameError = null;
-                _title.text = widget.document.title;
-              }),
-              analyticsAction: 'cancel_rename',
+  /// **The form is capped; the page above it is not** (`WN-242`). A document page wants
+  /// every point an iPad has — that is the thing being read — but the field that renames it
+  /// is a line of text, and a line of text 1366 points wide is not one.
+  Widget _renameForm(ThemeData theme, AppL10n l10n) => QReadableWidth(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(l10n.docRenameTitle, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
+        QTextField(
+          label: l10n.docRenameFieldLabel,
+          controller: _title,
+          keyboardType: TextInputType.text,
+          errorText: _renameError,
+          onChanged: (String _) {
+            if (_renameError != null) setState(() => _renameError = null);
+          },
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: QButton.secondary(
+                label: l10n.commonCancel,
+                onPressed: () => setState(() {
+                  _renaming = false;
+                  _renameError = null;
+                  _title.text = widget.document.title;
+                }),
+                analyticsAction: 'cancel_rename',
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: QButton.primary(
-              label: l10n.docRenameSave,
-              onPressed: _saveName,
-              analyticsAction: 'save_rename',
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: QButton.primary(
+                label: l10n.docRenameSave,
+                onPressed: _saveName,
+                analyticsAction: 'save_rename',
+              ),
             ),
-          ),
-        ],
-      ),
-    ],
+          ],
+        ),
+      ],
+    ),
   );
 }
 
