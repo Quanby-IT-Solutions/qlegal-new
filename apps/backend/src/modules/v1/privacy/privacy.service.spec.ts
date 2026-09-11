@@ -9,18 +9,17 @@ import path from "node:path"
  * client, what a receipt must carry — and each is a thing a later edit could quietly undo.
  */
 describe("BEN-3 data-subject rights", () => {
-	const service = readFileSync(path.join(__dirname, "privacy.service.ts"), "utf8")
-	const controller = readFileSync(path.join(__dirname, "privacy.controller.ts"), "utf8")
-	const schema = readFileSync(
+	const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n")
+	const service = read(path.join(__dirname, "privacy.service.ts"))
+	const controller = read(path.join(__dirname, "privacy.controller.ts"))
+	const schema = read(
 		path.join(
 			__dirname,
 			"../../../../../../packages/contracts/src/modules/v1/privacy/privacy.schema.ts"
-		),
-		"utf8"
+		)
 	)
-	const dbSchema = readFileSync(
-		path.join(__dirname, "../../../../../../packages/db/src/schema.ts"),
-		"utf8"
+	const dbSchema = read(
+		path.join(__dirname, "../../../../../../packages/db/src/schema.ts")
 	)
 
 	describe("consent is per purpose, not one flag per user", () => {
