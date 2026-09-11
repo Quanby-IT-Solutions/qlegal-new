@@ -500,6 +500,34 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.getAdobeSignSubOrgCredentials)
+	async getAdobeSignSubOrgCredentials() {
+		return implement(v1.admin.getAdobeSignSubOrgCredentials).handler(async ({ input }) =>
+			runOrpcHandler(() => this.service.getAdobeSignSubOrgCredentials(input.subOrgId))
+		)
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.saveAdobeSignSubOrgCredentials)
+	async saveAdobeSignSubOrgCredentials(@Session() session: UserSession) {
+		return implement(v1.admin.saveAdobeSignSubOrgCredentials).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.saveAdobeSignSubOrgCredentials(input, actorId))
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.revealAdobeSignSubOrgSecret)
+	async revealAdobeSignSubOrgSecret(@Session() session: UserSession) {
+		return implement(v1.admin.revealAdobeSignSubOrgSecret).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revealAdobeSignSubOrgSecret(input, actorId))
+		})
+	}
+
 	@Implement(v1.admin.transferDoconchainCreditsToSubOrg)
 	async transferDoconchainCreditsToSubOrg(@Session() session: UserSession) {
 		return implement(v1.admin.transferDoconchainCreditsToSubOrg).handler(async ({ input }) => {
