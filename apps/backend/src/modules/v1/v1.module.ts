@@ -24,6 +24,7 @@ import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.mo
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
+import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
@@ -54,6 +55,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 @Module({
 	imports: [
 		HealthModule,
+		GoogleCalendarModule,
 		HomeModule,
 		IntegrationModule,
 		TicketsModule,

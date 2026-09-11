@@ -389,7 +389,7 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 								: overviewContent
 									? "min-h-0 min-w-0 flex-1 overflow-auto"
 									: requestsContent
-										? "from-primary/8 via-background min-h-0 flex-1 overflow-auto bg-linear-to-br to-pink-500/8 p-4 md:p-8"
+										? "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
 										: "min-h-0 flex-1 p-4 md:p-6"
 						)}
 					>
