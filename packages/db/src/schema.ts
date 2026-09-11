@@ -543,6 +543,32 @@ export const doconchainSubOrgCredentials = createTable(
 )
 
 /**
+ * Per-firm Adobe Acrobat Sign OAuth credentials. Unlike DocOnChain sub-orgs (provisioned
+ * via an invite flow that creates a NEW external org id), a firm's Adobe account already
+ * exists — we're just storing their OAuth app's creds against our own sub-org id directly,
+ * so no separate invite/join table is needed here.
+ */
+export const adobeSignSubOrgCredentials = createTable(
+	"adobe_sign_sub_org_credentials",
+	t => ({
+		subOrgId: t
+			.text("sub_org_id")
+			.primaryKey()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		oauthClientId: t.text("oauth_client_id").notNull(),
+		oauthClientSecretEncrypted: t.text("oauth_client_secret_encrypted").notNull(),
+		/** Null until the admin completes the one-time consent flow for this sub-org. */
+		oauthRefreshTokenEncrypted: t.text("oauth_refresh_token_encrypted"),
+		/** e.g. https://api.na1.adobesign.com — varies per Adobe account/shard. */
+		apiBaseUrl: t.text("api_base_url").notNull(),
+		clientSecretLast4: t.text("client_secret_last4"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("adobe_sign_sub_org_credentials_updated_at_idx").on(t.updatedAt)]
+)
+
+/**
  * Persisted DocOnChain `POST /api/v2/generate/token` bearers.
  * Reminting for the same api_client+email revokes the prior token (kills open plot/sign tabs).
  * Tokens are valid ~6 months on DocOnChain — reuse across process restarts / workers.
