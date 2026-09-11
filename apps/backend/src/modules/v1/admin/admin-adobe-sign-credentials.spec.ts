@@ -117,6 +117,24 @@ describe("AdminService Adobe Sign sub-org credentials", () => {
 
 	it("saveAdobeSignSubOrgCredentials persists an encrypted secret and never returns it raw", async () => {
 		const { values } = mockInsert()
+		// saveAdobeSignSubOrgCredentials re-reads the persisted row at the end via
+		// getAdobeSignSubOrgCredentials -> findAdobeSignCredentialRow (a second
+		// db.select call). jest.clearAllMocks() in beforeEach only clears call
+		// history, not a previously configured mockReturnValue, so db.select must be
+		// explicitly (re)configured here rather than relying on nothing being set —
+		// otherwise it would silently reuse whatever the previous test's
+		// mockSelectRows call left behind. This row reflects what was just "saved":
+		// no refresh token yet, so isConnected is honestly false from the mocked row.
+		mockSelectRows([
+			{
+				subOrgId: "firm-org-1",
+				oauthClientId: "firm-client-id",
+				oauthClientSecretEncrypted: encryptEnvelopeString("firm-secret-1234", DATA_KEY),
+				oauthRefreshTokenEncrypted: null,
+				apiBaseUrl: "https://api.na1.adobesign.com",
+				clientSecretLast4: "1234",
+			},
+		])
 		const service = createService()
 		const result = await service.saveAdobeSignSubOrgCredentials(
 			{
@@ -144,6 +162,39 @@ describe("AdminService Adobe Sign sub-org credentials", () => {
 			isConnected: false,
 		})
 		expect(result).not.toHaveProperty("oauthClientSecret")
+	})
+
+	it("saveAdobeSignSubOrgCredentials leaves an existing refresh token untouched on save", async () => {
+		const { values } = mockInsert()
+		// saveAdobeSignSubOrgCredentials now re-reads the persisted row via
+		// getAdobeSignSubOrgCredentials -> findAdobeSignCredentialRow, so the mocked
+		// db.select must return a row reflecting what was just "saved" — including
+		// a pre-existing oauthRefreshTokenEncrypted, proving the save path no longer
+		// nulls it out.
+		mockSelectRows([
+			{
+				subOrgId: "firm-org-1",
+				oauthClientId: "firm-client-id",
+				oauthClientSecretEncrypted: encryptEnvelopeString("firm-secret-1234", DATA_KEY),
+				oauthRefreshTokenEncrypted: encryptEnvelopeString("existing-refresh-token", DATA_KEY),
+				apiBaseUrl: "https://api.na1.adobesign.com",
+				clientSecretLast4: "1234",
+			},
+		])
+		const service = createService()
+		const result = await service.saveAdobeSignSubOrgCredentials(
+			{
+				subOrgId: "firm-org-1",
+				oauthClientId: "firm-client-id",
+				oauthClientSecret: "firm-secret-1234",
+				apiBaseUrl: "https://api.na1.adobesign.com",
+			},
+			"admin-user-1"
+		)
+
+		const persisted = values.mock.calls[0]?.[0] as Record<string, unknown>
+		expect(persisted).not.toHaveProperty("oauthRefreshTokenEncrypted")
+		expect(result).toMatchObject({ isConnected: true })
 	})
 
 	it("revealAdobeSignSubOrgSecret returns the decrypted secret and audit-logs without the raw value", async () => {

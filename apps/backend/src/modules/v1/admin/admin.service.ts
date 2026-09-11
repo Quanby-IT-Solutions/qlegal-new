@@ -3334,15 +3334,12 @@ export class AdminService {
 		const last4 = input.oauthClientSecret.slice(-4)
 		const now = new Date()
 
-		// Changing the OAuth client id/secret invalidates any refresh token issued
-		// under the old credentials, so clear it — the firm must reconnect.
 		await db
 			.insert(adobeSignSubOrgCredentials)
 			.values({
 				subOrgId: input.subOrgId,
 				oauthClientId: input.oauthClientId,
 				oauthClientSecretEncrypted: encrypted,
-				oauthRefreshTokenEncrypted: null,
 				apiBaseUrl: input.apiBaseUrl,
 				clientSecretLast4: last4,
 				createdAt: now,
@@ -3353,7 +3350,6 @@ export class AdminService {
 				set: {
 					oauthClientId: input.oauthClientId,
 					oauthClientSecretEncrypted: encrypted,
-					oauthRefreshTokenEncrypted: null,
 					apiBaseUrl: input.apiBaseUrl,
 					clientSecretLast4: last4,
 					updatedAt: now,
@@ -3368,14 +3364,7 @@ export class AdminService {
 			{ subOrgId: input.subOrgId, oauthClientId: input.oauthClientId, apiBaseUrl: input.apiBaseUrl }
 		)
 
-		return {
-			subOrgId: input.subOrgId,
-			oauthClientId: input.oauthClientId,
-			oauthClientSecretMasked: this.maskAdobeSignSecret(last4),
-			hasOauthClientSecret: true,
-			apiBaseUrl: input.apiBaseUrl,
-			isConnected: false,
-		}
+		return this.getAdobeSignSubOrgCredentials(input.subOrgId)
 	}
 
 	async revealAdobeSignSubOrgSecret(input: { subOrgId: string }, actorUserId: string) {
