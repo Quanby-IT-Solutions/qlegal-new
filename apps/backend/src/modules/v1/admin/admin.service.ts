@@ -342,6 +342,22 @@ export class AdminService {
 		]
 	}
 
+	/**
+	 * Tenant guard for qlegal-native `sub_orgs.id` values (as opposed to
+	 * assertDoconchainUuidInTenant, which resolves a DocOnChain org uuid back to a
+	 * qlegal sub-org first). Super admins / parent admins have a null scope and pass.
+	 */
+	private assertSubOrgIdInTenant(
+		subOrgId: string,
+		ctx: QlegalSessionContext | null | undefined
+	): void {
+		const scope = tenantSubOrgIds(ctx)
+		if (!scope) return
+		if (!scope.includes(subOrgId.trim())) {
+			throw new ForbiddenException("Not allowed for this sub-organization")
+		}
+	}
+
 	private async assertDoconchainUuidInTenant(
 		subOrganizationUuid: string,
 		ctx: QlegalSessionContext | null | undefined
@@ -3304,7 +3320,8 @@ export class AdminService {
 		return row ?? null
 	}
 
-	async getAdobeSignSubOrgCredentials(subOrgId: string) {
+	async getAdobeSignSubOrgCredentials(subOrgId: string, ctx?: QlegalSessionContext | null) {
+		this.assertSubOrgIdInTenant(subOrgId, ctx)
 		const row = await this.findAdobeSignCredentialRow(subOrgId)
 		if (!row) {
 			return {

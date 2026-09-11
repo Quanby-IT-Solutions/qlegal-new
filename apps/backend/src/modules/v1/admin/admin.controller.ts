@@ -502,9 +502,11 @@ export class AdminController {
 
 	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.getAdobeSignSubOrgCredentials)
-	async getAdobeSignSubOrgCredentials() {
+	async getAdobeSignSubOrgCredentials(@Req() req: Request) {
 		return implement(v1.admin.getAdobeSignSubOrgCredentials).handler(async ({ input }) =>
-			runOrpcHandler(() => this.service.getAdobeSignSubOrgCredentials(input.subOrgId))
+			runOrpcHandler(() =>
+				this.service.getAdobeSignSubOrgCredentials(input.subOrgId, req.qlegalSessionContext)
+			)
 		)
 	}
 

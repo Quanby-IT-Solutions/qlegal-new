@@ -1,3 +1,5 @@
+import { ForbiddenException } from "@nestjs/common"
+
 import { adobeSignSubOrgCredentials } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -91,6 +93,35 @@ describe("AdminService Adobe Sign sub-org credentials", () => {
 			apiBaseUrl: null,
 			isConnected: false,
 		})
+	})
+
+	it("getAdobeSignSubOrgCredentials rejects a sub_org_admin reading another tenant's sub-org", async () => {
+		mockSelectRows([])
+		const service = createService()
+		await expect(
+			service.getAdobeSignSubOrgCredentials("firm-org-B", {
+				userId: "tenant-a-admin",
+				sessionId: "session-1",
+				role: "sub_org_admin",
+				subOrgIds: ["firm-org-A"],
+				complianceAuditAccess: false,
+			})
+		).rejects.toThrow(ForbiddenException)
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("getAdobeSignSubOrgCredentials allows a sub_org_admin reading their own sub-org", async () => {
+		mockSelectRows([])
+		const service = createService()
+		await expect(
+			service.getAdobeSignSubOrgCredentials("firm-org-A", {
+				userId: "tenant-a-admin",
+				sessionId: "session-1",
+				role: "sub_org_admin",
+				subOrgIds: ["firm-org-A"],
+				complianceAuditAccess: false,
+			})
+		).resolves.toMatchObject({ subOrgId: "firm-org-A", isConnected: false })
 	})
 
 	it("getAdobeSignSubOrgCredentials reports isConnected once a refresh token is stored", async () => {
