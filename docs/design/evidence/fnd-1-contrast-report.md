@@ -30,7 +30,7 @@ The contractual set. Annex A and Annex A-2 are light-only and binding under DES-
 | `error on errorContainer` | 5.62:1 | 4.5:1 | normalText | PASS | Error badge and inline error surface |
 | `white on error` | 6.54:1 | 4.5:1 | normalText | PASS | Destructive confirmation button label |
 | `warning on white` | 5.93:1 | 4.5:1 | normalText | PASS | Attention status text |
-| `warning on warningContainer` | 5.29:1 | 4.5:1 | normalText | PASS | Warning badge |
+| `warning on warningContainer` | 5.29:1 | 4.5:1 | normalText | PASS | Warning badge; the connectivity banner title and body (QConnectivityBanner) |
 | `disabledForeground on disabledSurface` | 4.78:1 | 3.0:1 | nonText | PASS | Disabled control label — SF-08 requires disabled controls to stay legible |
 | `disabledForeground on white` | 5.69:1 | 4.5:1 | normalText | PASS | The explanatory reason shown beneath a disabled control (SF-08) |
 | `borderStrong on white` | 6.24:1 | 3.0:1 | nonText | PASS | Input outline, selected state, focus ring |
@@ -53,6 +53,7 @@ Annex E open item **#11** (dark-mode scope) was confirmed by the product owner o
 | `darkSuccess on darkSurface` | 9.32:1 | 4.5:1 | normalText | PASS | Completed status |
 | `darkError on darkSurface` | 8.45:1 | 4.5:1 | normalText | PASS | Error copy |
 | `darkWarning on darkSurface` | 10.15:1 | 4.5:1 | normalText | PASS | Attention copy |
+| `darkWarning on darkSurfaceElevated` | 8.84:1 | 4.5:1 | normalText | PASS | Connectivity banner title and body — `warningContainer` resolves to `surfaceElevated` in the dark appearance, so this is a distinct pairing from the one above and was the entry missing when QA-FND-1 measured 1.15:1 there |
 | `darkBorderStrong on darkSurface` | 5.73:1 | 3.0:1 | nonText | PASS | Input outline and focus ring |
 
 ## Brand-versus-contrast conflicts (DES-14)

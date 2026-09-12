@@ -78,7 +78,14 @@ class QConnectivityBanner extends StatelessWidget {
                             ? context.l10n.shellServiceOutageTitle
                             : context.l10n.shellOfflineTitle,
                         style: theme.textTheme.labelLarge?.copyWith(
-                          color: semantic.onWarning,
+                          // `warning`, not `onWarning`. This text sits on
+                          // `warningContainer` — the pale wash — while `onWarning` is
+                          // the ink for a *filled* `warning` surface. Painting it here
+                          // measured 1.12:1 in light and 1.15:1 in dark against SF-06's
+                          // 4.5:1, which is the icon's own colour problem inverted: the
+                          // icon beside it was already reading `warning` and was legible
+                          // throughout. (QA-FND-1 AC3.)
+                          color: semantic.warning,
                         ),
                       ),
                       Text(
@@ -86,7 +93,7 @@ class QConnectivityBanner extends StatelessWidget {
                             ? context.l10n.shellServiceOutageBody
                             : context.l10n.shellOfflineBody,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: semantic.onWarning,
+                          color: semantic.warning,
                         ),
                       ),
                     ],

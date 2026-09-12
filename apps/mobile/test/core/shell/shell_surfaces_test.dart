@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/contrast.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -169,6 +172,75 @@ void main() {
       );
       expect(find.byType(QConnectivityBanner), findsNothing);
     });
+  });
+
+  group('QAFND1-T05 — the banner\'s own words are legible (SF-06)', () {
+    // Found by QA-FND-1 AC3. The banner painted `onWarning` — by the Material naming
+    // convention the ink for a *filled* `warning` surface — onto `warningContainer`,
+    // which is a pale wash. That is white on #FBF1DF (1.12:1) in light and deep purple
+    // on #3A1659 (1.15:1) in dark, against SF-06's 4.5:1. Both appearances ship
+    // (`darkAppearanceEnabled`), so both were reaching users.
+    //
+    // The assertion is the *property*, not the token name: a future change that swaps in
+    // another illegible colour fails here, which asserting `== semantic.warning` would
+    // not catch.
+    for (final (String appearance, ThemeData theme) in <(String, ThemeData)>[
+      ('light', AppTheme.light()),
+      ('dark', AppTheme.dark()),
+    ]) {
+      for (final (String condition, bool isServiceOutage) in <(String, bool)>[
+        ('offline', false),
+        ('service outage', true),
+      ]) {
+        testWidgets('$appearance, $condition — both lines clear 4.5:1', (
+          WidgetTester tester,
+        ) async {
+          await pumpComponent(
+            tester,
+            QConnectivityBanner(isServiceOutage: isServiceOutage),
+            theme: theme,
+          );
+
+          // The banner's own Material is the outermost one it builds, so depth-first
+          // order puts it first.
+          final Material surface = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(QConnectivityBanner),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          final Color background = surface.color!;
+
+          final Iterable<Text> lines = tester.widgetList<Text>(
+            find.descendant(
+              of: find.byType(QConnectivityBanner),
+              matching: find.byType(Text),
+            ),
+          );
+          expect(
+            lines,
+            hasLength(2),
+            reason: 'the condition and the reassurance that answers it',
+          );
+
+          for (final Text line in lines) {
+            final Color foreground = line.style!.color!;
+            expect(
+              Contrast.ratio(
+                Contrast.composite(foreground, background),
+                background,
+              ),
+              greaterThanOrEqualTo(ContrastRequirement.normalText.minimumRatio),
+              reason:
+                  '"${line.data}" is normal-size copy on the banner, so SF-06 '
+                  'requires 4.5:1',
+            );
+          }
+        });
+      }
+    }
   });
 
   group(

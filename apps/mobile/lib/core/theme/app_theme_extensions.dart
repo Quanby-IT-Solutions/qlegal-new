@@ -60,7 +60,16 @@ class QSemanticColors extends ThemeExtension<QSemanticColors> {
 
   /// Attention that is not failure — an action needed, a nearing expiry.
   final Color warning;
+
+  /// Ink for a **filled** [warning] surface, and only that.
+  ///
+  /// Text drawn on [warningContainer] takes [warning] itself. The names invite the
+  /// opposite reading, which is exactly the mistake `QConnectivityBanner` made: white on
+  /// the pale container measured 1.12:1 in light and 1.15:1 in dark, against SF-06's
+  /// 4.5:1 (QA-FND-1 AC3). Both pairings are now in the [tokenPairings] register, so the
+  /// contrast test fails on a repeat rather than leaving it to review.
   final Color onWarning;
+
   final Color warningContainer;
 
   /// SF-08: disabled controls stay legible and are accompanied by an explanation.

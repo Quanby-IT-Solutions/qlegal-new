@@ -255,7 +255,8 @@ const List<TokenPairing> tokenPairings = <TokenPairing>[
     foreground: AppSemanticColors.warning,
     background: AppSemanticColors.warningContainer,
     requirement: ContrastRequirement.normalText,
-    usage: 'Warning badge',
+    usage:
+        'Warning badge; the connectivity banner title and body (QConnectivityBanner)',
   ),
 
   // ── Disabled (SF-08) ─────────────────────────────────────────────────────
@@ -374,6 +375,16 @@ const List<TokenPairing> darkTokenPairings = <TokenPairing>[
     background: AppDarkColors.surface,
     requirement: ContrastRequirement.normalText,
     usage: 'Attention copy',
+  ),
+  TokenPairing(
+    name: 'darkWarning on darkSurfaceElevated',
+    foreground: AppDarkColors.warning,
+    background: AppDarkColors.surfaceElevated,
+    requirement: ContrastRequirement.normalText,
+    usage:
+        'Connectivity banner title and body — `warningContainer` resolves to '
+        '`surfaceElevated` in the dark appearance, so this is a distinct pairing from '
+        'the one above and was the entry missing when QA-FND-1 measured 1.15:1 there',
   ),
   TokenPairing(
     name: 'darkBorderStrong on darkSurface',
