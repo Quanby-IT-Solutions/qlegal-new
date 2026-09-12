@@ -37,9 +37,28 @@ class HttpDocumentSource implements DocumentSource {
 
   @override
   Future<DocumentList> fetch() async {
-    final List<DocumentSummary> appointments = await _safely(_appointments);
-    final List<DocumentSummary> projects = await _safely(_quicksign);
-    final List<DocumentSummary> waiting = await _safely(_reviewRequests);
+    final (List<DocumentSummary> appointments, bool appointmentsFailed) =
+        await _safely(_appointments);
+    final (List<DocumentSummary> projects, bool projectsFailed) = await _safely(
+      _quicksign,
+    );
+    final (List<DocumentSummary> waiting, bool waitingFailed) = await _safely(
+      _reviewRequests,
+    );
+
+    // **Every source failing is not "you have no documents"** (`WN-176`).
+    //
+    // It is the same state `UnavailableDocumentSource` returns, and the rule is already
+    // written down and tested for that class: *the unavailable source reports stale, not
+    // empty*. This class broke it in the far more common case — a reachable app and an
+    // unreachable API — so a dead backend was rendered as DOC-2's empty state, which
+    // `DocumentListController` then persisted to the cache as fact.
+    //
+    // A **partial** failure stays fresh on purpose: those rows are current, the list is
+    // merely incomplete, and marking it stale would put a "saved earlier" notice over
+    // documents fetched a second ago.
+    final bool everySourceFailed =
+        appointmentsFailed && projectsFailed && waitingFailed;
 
     return DocumentList(
       documents: <DocumentSummary>[...appointments, ...projects, ...waiting]
@@ -53,23 +72,32 @@ class HttpDocumentSource implements DocumentSource {
           if (right == null) return -1;
           return right.compareTo(left);
         }),
-      retrievedAt: DateTime.now(),
+      // Null rather than "now" when nothing answered: `_StaleNotice` reads this to say how
+      // old the rows are, and stamping a failed fetch with the current time would claim the
+      // server had just confirmed an empty list.
+      retrievedAt: everySourceFailed ? null : DateTime.now(),
+      isStale: everySourceFailed,
     );
   }
 
-  /// Runs one half of the fetch, returning empty rather than failing the whole list.
+  /// Runs one source of the fetch, returning empty rather than failing the whole list.
   ///
-  /// If **both** halves fail the caller sees an empty, freshly-retrieved list — which
-  /// DOC-2 renders as its empty state. That is a real risk, so the caller keeps its cache:
-  /// `DocumentListController` reads the cache first and only replaces it on a fetch that
-  /// produced something.
-  static Future<List<DocumentSummary>> _safely(
+  /// **Reports whether it failed, because empty and failed are different answers.** The
+  /// caller cannot tell them apart from the rows alone, and the difference decides whether
+  /// the user is shown "no documents" or "we could not ask".
+  ///
+  /// The earlier note here claimed the caller was protected because
+  /// `DocumentListController` "only replaces its cache on a fetch that produced something".
+  /// That guard only fires when the existing list already has rows, so on a fresh install —
+  /// no cache, every source failing — it does nothing at all, and the empty result both
+  /// replaced the stale-empty placeholder and was written to the cache.
+  static Future<(List<DocumentSummary>, bool)> _safely(
     Future<List<DocumentSummary>> Function() fetch,
   ) async {
     try {
-      return await fetch();
+      return (await fetch(), false);
     } on Object {
-      return const <DocumentSummary>[];
+      return (const <DocumentSummary>[], true);
     }
   }
 

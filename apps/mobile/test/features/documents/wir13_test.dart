@@ -453,4 +453,38 @@ void main() {
       expect(list.isStale, isTrue);
     });
   });
+
+  group('WIR13-T04 — a dead API is not an empty list', () {
+    test('every source failing reports stale, not empty', () async {
+      // The rule the sibling class is already held to, applied to the class that actually
+      // runs. Observed on 2026-09-12 with the API stopped: the Documents tab stated as fact
+      // that the user had no documents, and `DocumentListController` then wrote that empty
+      // list into the cache.
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(_Router(failPath: 'v1')),
+      ).fetch();
+
+      expect(list.documents, isEmpty);
+      expect(list.isStale, isTrue);
+      // A failed fetch has no retrieval time; stamping one would date an answer nobody gave.
+      expect(list.retrievedAt, isNull);
+    });
+
+    test('one source failing leaves the list fresh, merely incomplete', () async {
+      // The other half of the rule. These rows are current, so a staleness notice over them
+      // would be a lie in the opposite direction.
+      final DocumentList list = await HttpDocumentSource(
+        shellLike(
+          _Router(
+            appointments: '[{"id":"a1","title":"Deed","status":"confirmed"}]',
+            failPath: 'quicksign',
+          ),
+        ),
+      ).fetch();
+
+      expect(list.documents, hasLength(1));
+      expect(list.isStale, isFalse);
+      expect(list.retrievedAt, isNotNull);
+    });
+  });
 }
