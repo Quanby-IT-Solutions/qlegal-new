@@ -385,42 +385,53 @@ void main() {
 ///
 /// @see https://developers.google.com/identity/branding-guidelines
 void _googleSignInButton() {
-	group('the Google button is bundled at every density', () {
-		test('both modes exist at 1x, 2x and 3x', () {
-			for (final String asset in <String>[
-				BrandAssets.googleSignInLight,
-				BrandAssets.googleSignInDark,
-			]) {
-				final int slash = asset.lastIndexOf('/');
-				for (final String density in <String>['', '2.0x/', '3.0x/']) {
-					final String path =
-							'${asset.substring(0, slash + 1)}$density${asset.substring(slash + 1)}';
-					expect(
-						File(path).existsSync(),
-						isTrue,
-						reason: '$path is missing, so that density falls back and looks soft',
-					);
-				}
-			}
-		});
+  group('the Google button is bundled at every density', () {
+    test('both modes exist at 1x, 2x and 3x', () {
+      for (final String asset in <String>[
+        BrandAssets.googleSignInLight,
+        BrandAssets.googleSignInDark,
+      ]) {
+        final int slash = asset.lastIndexOf('/');
+        for (final String density in <String>['', '2.0x/', '3.0x/']) {
+          final String path =
+              '${asset.substring(0, slash + 1)}$density${asset.substring(slash + 1)}';
+          expect(
+            File(path).existsSync(),
+            isTrue,
+            reason:
+                '$path is missing, so that density falls back and looks soft',
+          );
+        }
+      }
+    });
 
-		test('the artwork is unaltered — a 180x40 PNG with alpha', () {
-			// Google permits scaling with the aspect ratio preserved and nothing else. A file
-			// that is no longer 180x40, or that lost its alpha, has been edited.
-			for (final String asset in <String>[
-				BrandAssets.googleSignInLight,
-				BrandAssets.googleSignInDark,
-			]) {
-				final List<int> bytes = File(asset).readAsBytesSync();
-				expect(bytes.sublist(1, 4), <int>[0x50, 0x4E, 0x47], reason: '$asset is not a PNG');
-				final int width =
-						(bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
-				final int height =
-						(bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
-				expect(width, 180, reason: '$asset has been resized');
-				expect(height, 40, reason: '$asset has been resized');
-				expect(bytes[25], 6, reason: '$asset has no alpha channel');
-			}
-		});
-	});
+    test('the artwork is unaltered — a 180x40 PNG with alpha', () {
+      // Google permits scaling with the aspect ratio preserved and nothing else. A file
+      // that is no longer 180x40, or that lost its alpha, has been edited.
+      for (final String asset in <String>[
+        BrandAssets.googleSignInLight,
+        BrandAssets.googleSignInDark,
+      ]) {
+        final List<int> bytes = File(asset).readAsBytesSync();
+        expect(bytes.sublist(1, 4), <int>[
+          0x50,
+          0x4E,
+          0x47,
+        ], reason: '$asset is not a PNG');
+        final int width =
+            (bytes[16] << 24) |
+            (bytes[17] << 16) |
+            (bytes[18] << 8) |
+            bytes[19];
+        final int height =
+            (bytes[20] << 24) |
+            (bytes[21] << 16) |
+            (bytes[22] << 8) |
+            bytes[23];
+        expect(width, 180, reason: '$asset has been resized');
+        expect(height, 40, reason: '$asset has been resized');
+        expect(bytes[25], 6, reason: '$asset has no alpha channel');
+      }
+    });
+  });
 }

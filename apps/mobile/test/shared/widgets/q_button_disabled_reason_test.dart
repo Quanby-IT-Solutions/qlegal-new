@@ -16,11 +16,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// assertion only fires in the state the developer did not exercise.
 void main() {
   test('no QButton is disabled without a reason or a loading state', () {
-    final RegExp call = RegExp(r'QButton\.(primary|secondary|tertiary|destructive)\(');
+    final RegExp call = RegExp(
+      r'QButton\.(primary|secondary|tertiary|destructive)\(',
+    );
     final List<String> offenders = <String>[];
 
-    for (final FileSystemEntity entity
-        in Directory('lib').listSync(recursive: true)) {
+    for (final FileSystemEntity entity in Directory(
+      'lib',
+    ).listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final String source = entity.readAsStringSync();
 
@@ -38,9 +41,12 @@ void main() {
             RegExp(r'onPressed:\s*[^,]*\?\s*null').hasMatch(body) ||
             RegExp(r'onPressed:\s*null').hasMatch(body);
         if (!canBeNull) continue;
-        if (body.contains('disabledReason') || body.contains('isLoading')) continue;
+        if (body.contains('disabledReason') || body.contains('isLoading')) {
+          continue;
+        }
 
-        final int line = '\n'.allMatches(source.substring(0, match.start)).length + 1;
+        final int line =
+            '\n'.allMatches(source.substring(0, match.start)).length + 1;
         offenders.add('${entity.path}:$line');
       }
     }

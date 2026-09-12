@@ -214,7 +214,11 @@ void main() {
 
       final int watch = source.indexOf('ref.watch(hasValidSessionProvider)');
       final int fetch = source.indexOf('profileClientProvider');
-      expect(watch, greaterThan(-1), reason: 'a cached profile outlives its session');
+      expect(
+        watch,
+        greaterThan(-1),
+        reason: 'a cached profile outlives its session',
+      );
       expect(
         watch,
         lessThan(fetch),
@@ -240,7 +244,9 @@ void main() {
     test('the purge names every in-memory cache, not just the stores', () {
       // A `keepAlive` provider added later that reads user data and is not invalidated
       // here reproduces this bug exactly, on whichever screen reads it.
-      final String source = File('lib/core/auth/auth_provider.dart').readAsStringSync();
+      final String source = File(
+        'lib/core/auth/auth_provider.dart',
+      ).readAsStringSync();
       for (final String provider in <String>[
         'currentProfileProvider',
         'documentListControllerProvider',
@@ -250,7 +256,8 @@ void main() {
         expect(
           source,
           contains('ref.invalidate($provider)'),
-          reason: '$provider holds the last session in memory across a sign-out',
+          reason:
+              '$provider holds the last session in memory across a sign-out',
         );
       }
     });

@@ -23,7 +23,9 @@ import 'package:mobile/services/storage/theme_storage_service.dart';
 void main() {
   Future<void> pumpAndBack(WidgetTester tester) async {
     await tester.pumpAndSettle();
-    final AppL10n l10n = AppL10n.of(tester.element(find.byType(IdentityIntroRoute)));
+    final AppL10n l10n = AppL10n.of(
+      tester.element(find.byType(IdentityIntroRoute)),
+    );
     final Finder back = find.text(l10n.commonBack);
     expect(back, findsOneWidget, reason: 'screen 7 must offer a way out');
     await tester.ensureVisible(back);
@@ -32,10 +34,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('pushed from elsewhere, back returns there', (WidgetTester tester) async {
+  testWidgets('pushed from elsewhere, back returns there', (
+    WidgetTester tester,
+  ) async {
     // Settings pushes this screen, so the stack already knows the answer — no guess is
     // needed, and a guess is what walked the user into onboarding.
-    SharedPreferences.setMockInitialValues(<String, Object>{'onboarding_completed': true});
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding_completed': true,
+    });
     final SharedPreferences prefs = await SharedPreferences.getInstance();
 
     final GoRouter router = GoRouter(
@@ -54,7 +60,8 @@ void main() {
         ),
         GoRoute(
           path: AppRoutes.identityIntro,
-          builder: (BuildContext _, GoRouterState _) => const IdentityIntroRoute(),
+          builder: (BuildContext _, GoRouterState _) =>
+              const IdentityIntroRoute(),
         ),
       ],
     );
@@ -101,7 +108,8 @@ void main() {
     expect(
       source,
       isNot(contains('onboardingStateProvider')),
-      reason: 'that flag is never set from inside onboarding, so it cannot tell them apart',
+      reason:
+          'that flag is never set from inside onboarding, so it cannot tell them apart',
     );
   });
 

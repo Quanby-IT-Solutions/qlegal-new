@@ -88,12 +88,15 @@ class GoogleSignInButton extends StatelessWidget {
                         // Reported the same way `QButton` reports its own taps, so this
                         // control appears in the OBS-1 funnel beside the others rather
                         // than as a gap where a sign-in used to be.
-                        final AnalyticsStepContext? step = AnalyticsScope.stepOf(context);
+                        final AnalyticsStepContext? step =
+                            AnalyticsScope.stepOf(context);
                         AnalyticsScope.serviceOf(context).log(
                           AnalyticsEvent.actionTapped,
                           parameters: <AnalyticsParam, AnalyticsValue>{
                             ...?step?.parameters,
-                            AnalyticsParam.role: const AnalyticsValue.token('secondary'),
+                            AnalyticsParam.role: const AnalyticsValue.token(
+                              'secondary',
+                            ),
                             AnalyticsParam.action: const AnalyticsValue.token(
                               'sign_in_google',
                             ),

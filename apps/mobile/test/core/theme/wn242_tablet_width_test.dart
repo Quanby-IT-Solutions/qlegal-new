@@ -97,7 +97,11 @@ void main() {
     final double width = tester
         .getSize(find.byKey(const ValueKey<String>('primary')))
         .width;
-    expect(width, greaterThan(300), reason: 'still full-bleed within the gutters');
+    expect(
+      width,
+      greaterThan(300),
+      reason: 'still full-bleed within the gutters',
+    );
   });
 
   test('no screen escapes the column cap', () {

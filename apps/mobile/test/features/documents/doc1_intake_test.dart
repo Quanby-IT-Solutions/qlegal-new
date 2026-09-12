@@ -248,7 +248,6 @@ void main() {
   });
 }
 
-
 /// WN-231 — an image the pipeline cannot convert is re-encoded, not sent as it is.
 ///
 /// The gap this closes: the app accepts any `image/*` and Gotenberg's LibreOffice route
@@ -279,7 +278,11 @@ void wn231ImageNormalisation() {
         },
       ).choose(DocumentSource.deviceFile);
 
-      expect(asked, heic.path, reason: 'the picked file is what gets re-encoded');
+      expect(
+        asked,
+        heic.path,
+        reason: 'the picked file is what gets re-encoded',
+      );
       final ChosenDocument chosen = choice as ChosenDocument;
       expect(chosen.mimeType, 'image/jpeg');
       expect(chosen.path, jpeg.path);

@@ -704,7 +704,8 @@ void main() {
       expect(
         uploader.calls,
         1,
-        reason: 'the server had already given its answer; the other two sends bought nothing',
+        reason:
+            'the server had already given its answer; the other two sends bought nothing',
       );
     });
 

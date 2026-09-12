@@ -62,7 +62,8 @@ void main() {
       expect(
         total,
         lessThan(oneMb),
-        reason: 'the illustration set is ${(total / oneMb).toStringAsFixed(2)}MB',
+        reason:
+            'the illustration set is ${(total / oneMb).toStringAsFixed(2)}MB',
       );
     });
   });

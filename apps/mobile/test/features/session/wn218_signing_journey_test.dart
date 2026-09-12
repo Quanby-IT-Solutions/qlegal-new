@@ -386,7 +386,8 @@ void main() {
       expect(
         journey.coversMultipleBookEntries,
         isTrue,
-        reason: 'signing once records both, and a signer expecting a second round should '
+        reason:
+            'signing once records both, and a signer expecting a second round should '
             'be told that rather than left to find out',
       );
     });

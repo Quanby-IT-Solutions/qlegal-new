@@ -27,7 +27,9 @@ void main() {
 
     final List<String> homeMade = <String>[];
 
-    for (final FileSystemEntity entity in Directory('lib').listSync(recursive: true)) {
+    for (final FileSystemEntity entity in Directory(
+      'lib',
+    ).listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.contains('/l10n/')) continue;
       final String source = entity.readAsStringSync();
@@ -44,7 +46,8 @@ void main() {
           final int open = source.lastIndexOf('QButton.', at);
           final int correct = source.lastIndexOf('GoogleSignInButton(', at);
           if (open > correct) {
-            final int line = '\n'.allMatches(source.substring(0, at)).length + 1;
+            final int line =
+                '\n'.allMatches(source.substring(0, at)).length + 1;
             homeMade.add('${entity.path}:$line');
           }
         }

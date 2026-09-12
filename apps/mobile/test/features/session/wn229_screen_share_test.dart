@@ -13,7 +13,8 @@ void main() {
           hasIosBroadcastExtension: false,
         ),
         isTrue,
-        reason: 'MediaProjection plus the foreground service declared in the manifest',
+        reason:
+            'MediaProjection plus the foreground service declared in the manifest',
       );
     });
 
@@ -24,7 +25,8 @@ void main() {
           hasIosBroadcastExtension: false,
         ),
         isFalse,
-        reason: 'setScreenShareEnabled has nothing to hand its frames to without the '
+        reason:
+            'setScreenShareEnabled has nothing to hand its frames to without the '
             'extension target, and a button that opens an empty picker is worse than none',
       );
     });

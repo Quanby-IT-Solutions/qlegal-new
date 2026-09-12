@@ -81,7 +81,11 @@ void main() {
       'context.push(AppRoutes.chooseOption)',
       'context.push(AppRoutes.yourName)',
     ]) {
-      expect(router, contains(forward), reason: 'a `go` here strands every back after it');
+      expect(
+        router,
+        contains(forward),
+        reason: 'a `go` here strands every back after it',
+      );
     }
 
     for (final (String file, String forward) in <(String, String)>[
@@ -92,18 +96,25 @@ void main() {
       final String source = File(
         'lib/features/onboarding/presentation/screens/$file',
       ).readAsStringSync();
-      expect(source, contains(forward), reason: '$file strands the backs after it');
+      expect(
+        source,
+        contains(forward),
+        reason: '$file strands the backs after it',
+      );
     }
   });
 
-  test('finishing onboarding replaces the stack, so it cannot be reversed into', () {
-    // The counterweight to the rule above. Screen 10 is an ending: a pushed success screen
-    // would leave ID capture one swipe behind it, on a flow the user has completed.
-    final String identity = File(
-      'lib/features/onboarding/presentation/screens/identity_route.dart',
-    ).readAsStringSync();
-    expect(identity, contains('context.go(AppRoutes.onboardingSuccess)'));
-  });
+  test(
+    'finishing onboarding replaces the stack, so it cannot be reversed into',
+    () {
+      // The counterweight to the rule above. Screen 10 is an ending: a pushed success screen
+      // would leave ID capture one swipe behind it, on a flow the user has completed.
+      final String identity = File(
+        'lib/features/onboarding/presentation/screens/identity_route.dart',
+      ).readAsStringSync();
+      expect(identity, contains('context.go(AppRoutes.onboardingSuccess)'));
+    },
+  );
 
   test('it opens screen 3, the earliest screen it can', () {
     // Screens 1 and 2 are orientation, and this user has already found the app. Screen 3

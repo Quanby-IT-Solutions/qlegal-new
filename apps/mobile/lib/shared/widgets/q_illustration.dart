@@ -18,7 +18,8 @@ abstract final class QIllustrations {
   ///
   /// Informative rather than decorative: it is the answer to "what should I hold up, and
   /// how?", which is a question the surrounding copy cannot fully answer in words.
-  static const String sampleGovernmentId = 'assets/illustrations/sample-government-id.png';
+  static const String sampleGovernmentId =
+      'assets/illustrations/sample-government-id.png';
 
   /// A document with an add badge. The empty document list, and getting a first one in.
   static const String addDocument = 'assets/illustrations/add-document.png';
@@ -84,7 +85,8 @@ class QIllustration extends StatelessWidget {
       fit: BoxFit.contain,
       // A missing asset is a build mistake, and a red X in front of a user is worse than
       // the layout closing up around nothing.
-      errorBuilder: (BuildContext _, Object _, StackTrace? _) => SizedBox(height: height),
+      errorBuilder: (BuildContext _, Object _, StackTrace? _) =>
+          SizedBox(height: height),
     );
 
     return semantics.wrap(image);

@@ -35,7 +35,8 @@ class BrandAssets {
   /// to be set in Google Sans Medium on a white, light, dark or neutral background.
   ///
   /// @see https://developers.google.com/identity/branding-guidelines
-  static const String googleSignInLight = 'assets/brand/google-signin-light.png';
+  static const String googleSignInLight =
+      'assets/brand/google-signin-light.png';
 
   /// The dark-mode button. Google ships both and says to pick by mode.
   static const String googleSignInDark = 'assets/brand/google-signin-dark.png';

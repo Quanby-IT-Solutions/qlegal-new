@@ -322,21 +322,27 @@ void main() {
 /// identity intro — so a holder whose ID the server had already verified was marched back
 /// through verification. The login screen has always gone to Home from the same exchange.
 void _afterGoogleShortcut() {
-  group('a Google shortcut lands on the server verdict, not on the screen it came from', () {
-    test('an already-verified holder goes Home, not back through verification', () {
-      expect(
-        RouteRules.afterGoogleShortcut(isIdentityVerified: true),
-        AppRoutes.home,
+  group(
+    'a Google shortcut lands on the server verdict, not on the screen it came from',
+    () {
+      test(
+        'an already-verified holder goes Home, not back through verification',
+        () {
+          expect(
+            RouteRules.afterGoogleShortcut(isIdentityVerified: true),
+            AppRoutes.home,
+          );
+        },
       );
-    });
 
-    test('a genuinely new user still verifies', () {
-      expect(
-        RouteRules.afterGoogleShortcut(isIdentityVerified: false),
-        AppRoutes.identityIntro,
-      );
-    });
-  });
+      test('a genuinely new user still verifies', () {
+        expect(
+          RouteRules.afterGoogleShortcut(isIdentityVerified: false),
+          AppRoutes.identityIntro,
+        );
+      });
+    },
+  );
 }
 
 /// The previous account's trophy screen, shown to the next person.
@@ -356,15 +362,18 @@ void _finishedResumeIsNotADestination() {
           resumeApplied: false,
         );
 
-    test('success is declined, and the user is left on the screen they chose', () {
-      // They tapped sign-up and arrived at screen 3. There is nothing to continue.
-      final RouteDecision decision = at(
-        AppRoutes.chooseOption,
-        step: OnboardingStep.success,
-      );
-      expect(decision.redirect, isNot(AppRoutes.onboardingSuccess));
-      expect(decision.applyResume, isFalse);
-    });
+    test(
+      'success is declined, and the user is left on the screen they chose',
+      () {
+        // They tapped sign-up and arrived at screen 3. There is nothing to continue.
+        final RouteDecision decision = at(
+          AppRoutes.chooseOption,
+          step: OnboardingStep.success,
+        );
+        expect(decision.redirect, isNot(AppRoutes.onboardingSuccess));
+        expect(decision.applyResume, isFalse);
+      },
+    );
 
     test('a genuinely unfinished step still resumes', () {
       // The fix must not disable resume itself — an interrupted verification is exactly

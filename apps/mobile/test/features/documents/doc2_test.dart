@@ -883,29 +883,32 @@ void main() {
 /// The other two are verbatim from Annex A-2 and are not ours to reword; this one was
 /// authored during `WN-190`, which is why it is the one that moved.
 void _liveSessionReadsAsAnInstruction() {
-  test('the live-session label is an instruction, and the waiting one is not', () {
-    final AppL10n l10n = AppL10nEn();
+  test(
+    'the live-session label is an instruction, and the waiting one is not',
+    () {
+      final AppL10n l10n = AppL10nEn();
 
-    expect(
-      l10n.docStatusSessionLive,
-      'Join now',
-      reason: 'a status that needs the user to act must open with the verb',
-    );
-    expect(
-      l10n.docStatusWaitingForNotary,
-      'Waiting for notary',
-      reason: 'verbatim from Annex A-2 screen 10 — not ours to change',
-    );
+      expect(
+        l10n.docStatusSessionLive,
+        'Join now',
+        reason: 'a status that needs the user to act must open with the verb',
+      );
+      expect(
+        l10n.docStatusWaitingForNotary,
+        'Waiting for notary',
+        reason: 'verbatim from Annex A-2 screen 10 — not ours to change',
+      );
 
-    // The point of the change: the two no longer share their opening words, so a glance
-    // cannot confuse them.
-    expect(
-      l10n.docStatusSessionLive.split(' ').first.toLowerCase(),
-      isNot(l10n.docStatusWaitingForNotary.split(' ').first.toLowerCase()),
-    );
+      // The point of the change: the two no longer share their opening words, so a glance
+      // cannot confuse them.
+      expect(
+        l10n.docStatusSessionLive.split(' ').first.toLowerCase(),
+        isNot(l10n.docStatusWaitingForNotary.split(' ').first.toLowerCase()),
+      );
 
-    // And what the label gave up is still said, one line down.
-    expect(l10n.docStatusSessionLiveDetail, contains('waiting for you'));
-    expect(l10n.docStatusSessionLiveDetail, contains('join'));
-  });
+      // And what the label gave up is still said, one line down.
+      expect(l10n.docStatusSessionLiveDetail, contains('waiting for you'));
+      expect(l10n.docStatusSessionLiveDetail, contains('join'));
+    },
+  );
 }

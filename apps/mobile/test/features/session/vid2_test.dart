@@ -114,40 +114,56 @@ void main() {
       // the same argument made again, in writing.
       expect(SessionControl.values, hasLength(6));
       expect(
-        SessionControl.values
-            .where((SessionControl c) => c != SessionControl.screenShare),
+        SessionControl.values.where(
+          (SessionControl c) => c != SessionControl.screenShare,
+        ),
         hasLength(5),
       );
     });
 
-    testWidgets('a platform that cannot share draws the approved five and no more', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(session());
-      await tester.pump();
+    testWidgets(
+      'a platform that cannot share draws the approved five and no more',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(session());
+        await tester.pump();
 
-      expect(
-        find.text('Share screen'),
-        findsNothing,
-        reason: 'absent, never disabled — a control that can never succeed is the defect '
-            'WN-089 removed from the sign-in screen',
-      );
-      for (final String label in <String>['Mute', 'Camera', 'Speaker', 'Help', 'End']) {
-        expect(find.text(label), findsOneWidget);
-      }
-    });
+        expect(
+          find.text('Share screen'),
+          findsNothing,
+          reason:
+              'absent, never disabled — a control that can never succeed is the defect '
+              'WN-089 removed from the sign-in screen',
+        );
+        for (final String label in <String>[
+          'Mute',
+          'Camera',
+          'Speaker',
+          'Help',
+          'End',
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+      },
+    );
 
-    testWidgets('a platform that can share draws it, with words like the rest', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(session(canShareScreen: true));
-      await tester.pump();
+    testWidgets(
+      'a platform that can share draws it, with words like the rest',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(session(canShareScreen: true));
+        await tester.pump();
 
-      expect(find.text('Share screen'), findsOneWidget);
-      for (final String label in <String>['Mute', 'Camera', 'Speaker', 'Help', 'End']) {
-        expect(find.text(label), findsOneWidget);
-      }
-    });
+        expect(find.text('Share screen'), findsOneWidget);
+        for (final String label in <String>[
+          'Mute',
+          'Camera',
+          'Speaker',
+          'Help',
+          'End',
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+      },
+    );
 
     testWidgets('the label says what the tap will do while sharing', (
       WidgetTester tester,
@@ -165,7 +181,8 @@ void main() {
       expect(
         find.text('You are sharing your screen'),
         findsOneWidget,
-        reason: 'somebody who cannot tell they are still sharing is somebody exposing a '
+        reason:
+            'somebody who cannot tell they are still sharing is somebody exposing a '
             'phone they think is private',
       );
     });

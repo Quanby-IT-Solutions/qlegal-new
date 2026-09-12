@@ -21,36 +21,37 @@ void main() {
   // the socket and returning the signer to the lobby. The control now hands the file to the
   // system sheet and stays put; these check the control itself, which is the part that
   // decides whether anything is offered at all.
-  Widget screen({VoidCallback? onViewDocument, VoidCallback? onSign}) => MaterialApp(
-    theme: AppTheme.light(),
-    locale: AppLocale.english,
-    localizationsDelegates: AppL10n.localizationsDelegates,
-    supportedLocales: AppLocale.supported,
-    home: AnalyticsScope(
-      service: AnalyticsService(
-        sink: RecordingAnalyticsSink(),
-        consent: AnalyticsConsent.unknown,
-        releaseTag: const ReleaseTag(
-          version: '1.0.0',
-          build: '1',
-          environment: 'test',
+  Widget screen({VoidCallback? onViewDocument, VoidCallback? onSign}) =>
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        home: AnalyticsScope(
+          service: AnalyticsService(
+            sink: RecordingAnalyticsSink(),
+            consent: AnalyticsConsent.unknown,
+            releaseTag: const ReleaseTag(
+              version: '1.0.0',
+              build: '1',
+              environment: 'test',
+            ),
+          ),
+          child: Scaffold(
+            body: NotarialSessionScreen(
+              state: const NotarialSessionState(),
+              notaryName: 'Atty. Vega',
+              onToggle: (SessionControl _) {},
+              onHelp: () {},
+              onLeave: () {},
+              onRejoin: () {},
+              onDone: () {},
+              onSign: onSign,
+              onViewDocument: onViewDocument,
+            ),
+          ),
         ),
-      ),
-      child: Scaffold(
-        body: NotarialSessionScreen(
-          state: const NotarialSessionState(),
-          notaryName: 'Atty. Vega',
-          onToggle: (SessionControl _) {},
-          onHelp: () {},
-          onLeave: () {},
-          onRejoin: () {},
-          onDone: () {},
-          onSign: onSign,
-          onViewDocument: onViewDocument,
-        ),
-      ),
-    ),
-  );
+      );
 
   testWidgets('the control opens the document when there is one', (
     WidgetTester tester,

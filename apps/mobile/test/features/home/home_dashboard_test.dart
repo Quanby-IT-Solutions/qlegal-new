@@ -134,7 +134,8 @@ void main() {
         expect(
           action!.computeLuminance(),
           lessThan(0.5),
-          reason: 'the action is painted $action on a white pill in the $name theme',
+          reason:
+              'the action is painted $action on a white pill in the $name theme',
         );
 
         // And the pill really is there — a colour assertion alone would still pass if the

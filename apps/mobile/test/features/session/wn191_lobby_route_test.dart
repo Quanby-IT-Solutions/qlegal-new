@@ -114,7 +114,10 @@ void main() {
   /// Records what the lobby asked to open, and reports that it opened — so the attempt is
   /// held exactly as it would be on a device, without a plugin in the test.
   final List<Uri> opened = <Uri>[];
-  Future<bool> openHostedCheck(Uri uri, {LaunchMode mode = LaunchMode.platformDefault}) async {
+  Future<bool> openHostedCheck(
+    Uri uri, {
+    LaunchMode mode = LaunchMode.platformDefault,
+  }) async {
     opened.add(uri);
     return true;
   }
@@ -228,11 +231,16 @@ void main() {
       await tester.tap(find.text('Verify my identity'));
       await tester.pumpAndSettle();
 
-      expect(opened, hasLength(1), reason: 'the provider must actually be opened');
+      expect(
+        opened,
+        hasLength(1),
+        reason: 'the provider must actually be opened',
+      );
       expect(
         PrefsPendingLivenessStore(prefs).read('appt-1'),
         'tx-1',
-        reason: 'an attempt only the running process knows about is one a killed '
+        reason:
+            'an attempt only the running process knows about is one a killed '
             'process loses',
       );
     });
@@ -269,16 +277,15 @@ void main() {
       expect(
         routes.completed,
         hasLength(1),
-        reason: 'the selfie passed at the provider and the server was never told',
+        reason:
+            'the selfie passed at the provider and the server was never told',
       );
-      expect(
-        routes.completed.single,
-        containsPair('transactionId', 'tx-1'),
-      );
+      expect(routes.completed.single, containsPair('transactionId', 'tx-1'));
       expect(
         PrefsPendingLivenessStore(prefs).read('appt-1'),
         isNull,
-        reason: 'an answered attempt is finished, and must not be completed twice',
+        reason:
+            'an answered attempt is finished, and must not be completed twice',
       );
     });
 

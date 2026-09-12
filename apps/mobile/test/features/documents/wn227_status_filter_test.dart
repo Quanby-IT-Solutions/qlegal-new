@@ -81,35 +81,42 @@ void main() {
           PlainStatus.notarized,
           PlainStatus.cancelled,
         ],
-        reason: 'the order a document travels in, so the row reads left to right',
+        reason:
+            'the order a document travels in, so the row reads left to right',
       );
       expect(
         counts.containsKey(PlainStatus.expired),
         isFalse,
-        reason: 'a chip for a pile you do not have is a control that can only empty '
+        reason:
+            'a chip for a pile you do not have is a control that can only empty '
             'the screen',
       );
     });
 
-    test('an unrecognised status is counted under the label it already shows', () {
-      // `labelOf` renders both as "Being checked". Two chips with one label would split
-      // one pile in a way the user can see and cannot explain.
-      final Map<PlainStatus, int> counts = DocumentList(
-        documents: <DocumentSummary>[
-          doc('1', PlainStatus.beingChecked),
-          doc('2', PlainStatus.unknown),
-        ],
-      ).countsByStatus;
+    test(
+      'an unrecognised status is counted under the label it already shows',
+      () {
+        // `labelOf` renders both as "Being checked". Two chips with one label would split
+        // one pile in a way the user can see and cannot explain.
+        final Map<PlainStatus, int> counts = DocumentList(
+          documents: <DocumentSummary>[
+            doc('1', PlainStatus.beingChecked),
+            doc('2', PlainStatus.unknown),
+          ],
+        ).countsByStatus;
 
-      expect(counts, <PlainStatus, int>{PlainStatus.beingChecked: 2});
-      expect(
-        DocumentList(documents: <DocumentSummary>[
-          doc('1', PlainStatus.beingChecked),
-          doc('2', PlainStatus.unknown),
-        ]).whereStatus(PlainStatus.beingChecked).documents,
-        hasLength(2),
-      );
-    });
+        expect(counts, <PlainStatus, int>{PlainStatus.beingChecked: 2});
+        expect(
+          DocumentList(
+            documents: <DocumentSummary>[
+              doc('1', PlainStatus.beingChecked),
+              doc('2', PlainStatus.unknown),
+            ],
+          ).whereStatus(PlainStatus.beingChecked).documents,
+          hasLength(2),
+        );
+      },
+    );
 
     test('no filter returns the list untouched', () {
       final DocumentList list = DocumentList(documents: mixed);
@@ -131,7 +138,9 @@ void main() {
       expect(find.text('Cancelled  1'), findsOneWidget);
     });
 
-    testWidgets('choosing one shows only that pile', (WidgetTester tester) async {
+    testWidgets('choosing one shows only that pile', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
 
@@ -209,7 +218,8 @@ void main() {
       expect(
         find.text('Document 1'),
         findsOneWidget,
-        reason: 'a filter with nothing left in it falls back to all, rather than '
+        reason:
+            'a filter with nothing left in it falls back to all, rather than '
             'leaving an empty screen under a chip insisting something is selected',
       );
       expect(
@@ -231,7 +241,8 @@ void main() {
       expect(
         find.text('All  6'),
         findsOneWidget,
-        reason: 'counting the filtered list would leave every chip but the selected '
+        reason:
+            'counting the filtered list would leave every chip but the selected '
             'one reading zero — the one number on the row that cannot be useful',
       );
       expect(find.text('Cancelled  1'), findsOneWidget);

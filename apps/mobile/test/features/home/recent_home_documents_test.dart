@@ -37,7 +37,11 @@ void main() {
     // Annex A-2 prints the date under "Completed". A date under "In progress" would be
     // announcing a finish that has not happened.
     final List<HomeDocument> rows = recentHomeDocuments(<DocumentSummary>[
-      doc('a', status: PlainStatus.sessionLive, updatedAt: DateTime(2026, 8, 20)),
+      doc(
+        'a',
+        status: PlainStatus.sessionLive,
+        updatedAt: DateTime(2026, 8, 20),
+      ),
     ]);
 
     expect(rows.single.status, HomeDocumentStatus.inProgress);
@@ -46,9 +50,21 @@ void main() {
 
   test('newest first', () {
     final List<HomeDocument> rows = recentHomeDocuments(<DocumentSummary>[
-      doc('old', status: PlainStatus.notarized, updatedAt: DateTime(2026, 1, 1)),
-      doc('new', status: PlainStatus.notarized, updatedAt: DateTime(2026, 9, 1)),
-      doc('mid', status: PlainStatus.notarized, updatedAt: DateTime(2026, 5, 1)),
+      doc(
+        'old',
+        status: PlainStatus.notarized,
+        updatedAt: DateTime(2026, 1, 1),
+      ),
+      doc(
+        'new',
+        status: PlainStatus.notarized,
+        updatedAt: DateTime(2026, 9, 1),
+      ),
+      doc(
+        'mid',
+        status: PlainStatus.notarized,
+        updatedAt: DateTime(2026, 5, 1),
+      ),
     ]);
 
     expect(rows.map((HomeDocument d) => d.id), <String>['new', 'mid', 'old']);
@@ -59,7 +75,11 @@ void main() {
     // the top would put the least-progressed document above this morning's notarisation.
     final List<HomeDocument> rows = recentHomeDocuments(<DocumentSummary>[
       doc('undated', status: PlainStatus.beingChecked),
-      doc('dated', status: PlainStatus.notarized, updatedAt: DateTime(2026, 5, 1)),
+      doc(
+        'dated',
+        status: PlainStatus.notarized,
+        updatedAt: DateTime(2026, 5, 1),
+      ),
     ]);
 
     expect(rows.map((HomeDocument d) => d.id), <String>['dated', 'undated']);
@@ -68,7 +88,11 @@ void main() {
   test('shows only the most recent few, leaving the rest to See all', () {
     final List<DocumentSummary> many = <DocumentSummary>[
       for (int i = 0; i < 10; i++)
-        doc('$i', status: PlainStatus.notarized, updatedAt: DateTime(2026, 1, i + 1)),
+        doc(
+          '$i',
+          status: PlainStatus.notarized,
+          updatedAt: DateTime(2026, 1, i + 1),
+        ),
     ];
 
     expect(recentHomeDocuments(many), hasLength(homeRecentDocumentLimit));

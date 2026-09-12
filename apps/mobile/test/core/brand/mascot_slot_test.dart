@@ -288,14 +288,16 @@ void main() {
       expect(
         QMascotSlot.availablePoses,
         QeePose.values.toSet(),
-        reason: 'a pose outside the availability set renders nothing on every screen '
+        reason:
+            'a pose outside the availability set renders nothing on every screen '
             'that asks for it',
       );
       for (final QeePose pose in QeePose.values) {
         expect(
           pose.geometry,
           isNotNull,
-          reason: '$pose is available but carries no measured geometry, and the slot '
+          reason:
+              '$pose is available but carries no measured geometry, and the slot '
               'reads `geometry!` — this is a crash, not a blank',
         );
       }
