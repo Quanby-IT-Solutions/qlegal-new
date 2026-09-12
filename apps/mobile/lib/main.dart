@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/app.dart';
@@ -7,6 +8,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/security/certificate_pinning.dart';
+import 'package:mobile/core/shell/health_probe.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
@@ -65,16 +67,18 @@ Future<void> main() async {
 
   final sharedPreferences = results[0] as SharedPreferences;
   final storage = results[1] as SecureStorageService;
-  // FND-6. The monitor is built here rather than resolved from the container because the
-  // Dio client needs it and the container needs the client: one of the two has to exist
-  // first, and the monitor is the one with no dependencies of its own.
-  final connectivity = ConnectivityMonitor(
-    probe: DnsConnectivityProbe(host: Uri.parse(AppConfig.apiBaseUrl).host),
-  );
+  // FND-6 / WIR-2. The monitor is built here rather than resolved from the container
+  // because the Dio client needs it and the container needs the client: one of the two has
+  // to exist first, and the monitor is the one with no dependencies of its own.
+  //
+  // `dio` is assigned on the next statement; the probe only reads it when it runs, which is
+  // always after a request has already failed. See [buildConnectivityMonitor].
+  late final Dio dio;
+  final connectivity = buildConnectivityMonitor(() => dio);
   // HRD-1 / SEC-01. `PinnedCertificates.none()` while open item DEV-01 is unanswered — the
   // pins are Client certificate material and a guessed one fails every request closed on
   // the first release, uncorrectably without a store update.
-  final dio = await createDio(
+  dio = await createDio(
     storage,
     connectivity: connectivity,
     // AUTH-1's session, so every authenticated request carries it (`WN-109`).
@@ -152,3 +156,33 @@ Future<void> main() async {
 
   runApp(UncontrolledProviderScope(container: container, child: const App()));
 }
+
+/// The app's one connectivity monitor (WIR-2).
+///
+/// **Extracted from [main] so the probe choice is testable**, which is the whole reason the
+/// defect below survived: `wir2_test.dart` exercises `HealthConnectivityProbe` directly and
+/// `shell_provider_test.dart` exercises the provider that `main` overrides, so every gate
+/// passed over a runtime wiring nothing asserted.
+///
+/// **It must be the `HealthConnectivityProbe`, not the bare DNS one.** `main` overrides
+/// `connectivityMonitorProvider` with whatever this returns, replacing the monitor
+/// `shell_provider.dart` would otherwise have built — so the probe chosen here is the only
+/// one the app ever runs. A bare `DnsConnectivityProbe` never reports `serviceUnavailable`
+/// (its own doc comment says so), which made WIR-2's "It's us, not you" copy unreachable in
+/// the shipped app: a user whose connection was fine, during an outage that was ours, was
+/// told they had no connection — the exact outcome WIR-2 exists to prevent.
+///
+/// [dio] is a callback rather than an instance because the dependency is circular: the
+/// client needs the monitor, and the health probe needs the client. The probe's contract
+/// already solves it — it resolves [dio] only when a probe runs, and a probe runs only
+/// after a request has already failed, by which point the client certainly exists.
+@visibleForTesting
+ConnectivityMonitor buildConnectivityMonitor(Dio Function() dio) =>
+    ConnectivityMonitor(
+      probe: HealthConnectivityProbe(
+        dio: dio,
+        network: DnsConnectivityProbe(
+          host: Uri.parse(AppConfig.apiBaseUrl).host,
+        ),
+      ),
+    );
