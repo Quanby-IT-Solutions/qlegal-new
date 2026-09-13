@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/server"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import {
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 export type ReviewAccessRow = {
 	clientUserId: string

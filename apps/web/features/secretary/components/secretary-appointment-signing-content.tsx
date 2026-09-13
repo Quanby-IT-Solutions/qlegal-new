@@ -11,7 +11,13 @@ import type { AppointmentAttachment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -119,7 +125,7 @@ function SecretarySigningDocumentCard({
 								: "Set fee on document first"}
 						</Button>
 						{!feePhp ? (
-							<p className="text-amber-600 text-xs dark:text-amber-500">
+							<p className="text-xs text-amber-600 dark:text-amber-500">
 								A notarization fee must already be set on this document (usually from the quote)
 								before a signing project can be created.
 							</p>
@@ -144,9 +150,7 @@ function SecretarySigningDocumentCard({
 						isSigningThisDocument={false}
 						isSigningPending={false}
 						onPlotClick={documentPlotting.handlePlotClick}
-						isPlottingThisDocument={
-							documentPlotting.plottingDocumentId === attachment.fileObjectId
-						}
+						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
 						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
 						isPreSigned={isPreSigned}
 						presignedEnpDoconchain={isPreSigned && hasDcProject}

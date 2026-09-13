@@ -1,10 +1,10 @@
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+
 import { canPrepareMeetingSigning } from "./can-prepare-meeting-signing"
 
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn(),
 }))
-
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 const secretaryCanActForEnpMock = secretaryCanActForEnp as jest.MockedFunction<
 	typeof secretaryCanActForEnp

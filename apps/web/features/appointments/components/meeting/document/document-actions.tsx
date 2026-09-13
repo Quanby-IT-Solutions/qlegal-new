@@ -245,7 +245,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	)
 
 	const showAddSigners =
-		canManageSigning && hasDoconchainProject && !presignedEnpDoconchain && signerUserIds.length === 0
+		canManageSigning &&
+		hasDoconchainProject &&
+		!presignedEnpDoconchain &&
+		signerUserIds.length === 0
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 

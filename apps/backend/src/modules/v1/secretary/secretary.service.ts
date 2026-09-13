@@ -61,10 +61,10 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
-import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db
 type Page<T> = { items: T[]; total: number; limit: number; offset: number }
@@ -203,9 +203,7 @@ export class SecretaryService {
 			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(users.id, clientProfiles.userId))
-			.where(
-				and(inArray(clientProfiles.firmSubOrgId, subOrgIds), isNull(users.deletedAt), search)
-			)
+			.where(and(inArray(clientProfiles.firmSubOrgId, subOrgIds), isNull(users.deletedAt), search))
 			.orderBy(users.name)
 			.limit(input.limit)
 

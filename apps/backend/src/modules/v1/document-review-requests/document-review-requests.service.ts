@@ -75,11 +75,11 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
-import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
+import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
@@ -646,11 +646,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
 
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, enpId))
-			.limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, enpId)).limit(1)
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
@@ -2895,7 +2891,8 @@ export class DocumentReviewRequestsService {
 		const signed = await this.files.getSignedDownloadUrlById(file.id, expiresInSeconds)
 		return {
 			fileObjectId: file.id,
-			contentType: typeof file.mime === "string" && file.mime.trim() ? file.mime.trim() : "image/jpeg",
+			contentType:
+				typeof file.mime === "string" && file.mime.trim() ? file.mime.trim() : "image/jpeg",
 			url: signed.url,
 			expiresInSeconds: signed.expiresInSeconds,
 		}

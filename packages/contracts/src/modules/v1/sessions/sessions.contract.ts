@@ -260,7 +260,8 @@ export const sessionsContract = {
 		.route({
 			method: "PUT",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers",
-			summary: "Assign signers and signing order for a meeting document (ENP or assigned secretary)",
+			summary:
+				"Assign signers and signing order for a meeting document (ENP or assigned secretary)",
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)

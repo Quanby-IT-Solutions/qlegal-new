@@ -138,9 +138,7 @@ export function SecretaryUploadForClientDialog() {
 					handleOpenChange(false)
 				},
 				onError: error => {
-					toast.error(
-						getOrpcMutationErrorMessage(error, "Could not create the document review")
-					)
+					toast.error(getOrpcMutationErrorMessage(error, "Could not create the document review"))
 				},
 			}
 		)
