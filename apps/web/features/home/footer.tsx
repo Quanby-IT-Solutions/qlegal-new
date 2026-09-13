@@ -3,7 +3,13 @@
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { FacebookIcon, LinkedinIcon, YoutubeIcon } from "@hugeicons/core-free-icons"
+import {
+	FacebookIcon,
+	LinkedinIcon,
+	Location01Icon,
+	Mail01Icon,
+	YoutubeIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -24,6 +30,14 @@ const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
 const NPC_SEAL_ALT =
 	"National Privacy Commission DPO/DPS Registration Seal, valid until January 14, 2027"
 const COPYRIGHT_YEAR = 2026
+
+const OFFICE_ADDRESS = {
+	line1: "15/F Strata 2000",
+	line2: "F. Ortigas Jr. Road, Ortigas Center",
+	line3: "1605 Pasig City, Philippines",
+} as const
+
+const CONTACT_EMAIL = "inquiries@quanbyit.com"
 
 const navLinks = [
 	{ title: "Services", href: "/#services" },
@@ -71,9 +85,16 @@ const organizationJsonLd = {
 	"@type": "Organization",
 	"name": LANDING_BRAND.name,
 	"alternateName": ["Quanby Solutions Inc.", "Quanby Legal"],
-	"email": "inquiries@quanbyit.com",
+	"email": CONTACT_EMAIL,
 	"url": env.NEXT_PUBLIC_APP_URL.replace(/\/$/, ""),
 	"logo": `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/notarioph-primary-logo.png`,
+	"address": {
+		"@type": "PostalAddress",
+		"streetAddress": "15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center",
+		"addressLocality": "Pasig City",
+		"postalCode": "1605",
+		"addressCountry": "PH",
+	},
 	"sameAs": socialLinks.map(link => link.href),
 }
 
@@ -88,14 +109,14 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 				)}
 				aria-label="View National Privacy Commission DPO/DPS registration seal"
 			>
-				<span className="inline-flex rounded-lg border border-black/10 bg-white p-2 shadow-sm transition-[transform,box-shadow] group-hover:scale-[1.02] group-hover:shadow-md">
+				<span className="inline-flex rounded-lg border border-[var(--brand-navy)]/10 bg-white p-2 shadow-sm transition-[transform,box-shadow] duration-200 group-hover:scale-[1.02] group-hover:shadow-md dark:border-white/10">
 					<Image
 						src={NPC_SEAL_SRC}
 						alt={NPC_SEAL_ALT}
 						width={435}
 						height={573}
-						sizes="64px"
-						className="h-16 w-auto"
+						sizes="56px"
+						className="h-14 w-auto"
 					/>
 				</span>
 			</DialogTrigger>
@@ -124,41 +145,82 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 
 export function Footer() {
 	return (
-		<footer id="contact" className="bg-background overflow-x-clip border-t px-4 py-12 sm:px-6 lg:px-8">
+		<footer
+			id="contact"
+			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)_0%,#ffffff_42%)] px-4 py-14 sm:px-6 lg:px-8 lg:py-16 dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_16%,var(--brand-midnight))_0%,var(--brand-midnight)_45%)]"
+		>
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
-			<div className="mx-auto max-w-7xl space-y-10">
+
+			<div className="relative z-10 mx-auto max-w-7xl">
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between"
+					className="grid gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,0.75fr)] lg:gap-12"
 				>
-					<div className="max-w-sm space-y-3">
-						<div className="inline-flex rounded-xl border border-[var(--brand-navy)]/10 bg-white px-3 py-2 dark:border-white/10 dark:bg-white/95">
-							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
-						</div>
-						<p className="text-muted-foreground text-sm leading-relaxed">
+					{/* Brand + address */}
+					<div className="space-y-5">
+						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
+						<p className="max-w-sm text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 							Digital. Secure. Trusted. Electronic notarization for the Philippines.
 						</p>
+						<div className="space-y-3 text-sm">
+							<p className="flex gap-2.5">
+								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
+									<HugeiconsIcon icon={Location01Icon} strokeWidth={2} className="size-4" aria-hidden />
+								</span>
+								<span className="text-muted-foreground leading-relaxed">
+									<span className="sr-only">Office address: </span>
+									<span className="text-foreground font-medium">{OFFICE_ADDRESS.line1}</span>
+									<br />
+									{OFFICE_ADDRESS.line2}
+									<br />
+									{OFFICE_ADDRESS.line3}
+								</span>
+							</p>
+							<a
+								href={`mailto:${CONTACT_EMAIL}`}
+								className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2.5 transition-colors"
+							>
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
+									<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-4" aria-hidden />
+								</span>
+								{CONTACT_EMAIL}
+							</a>
+						</div>
 					</div>
 
-					<div className="space-y-5">
-						<nav className="flex flex-wrap gap-x-6 gap-y-2">
+					{/* Explore */}
+					<div>
+						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
+							Explore
+						</p>
+						<nav className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-1">
 							{navLinks.map(link => (
 								<Link
 									key={link.href}
 									href={link.href as Route}
-									className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
+									className="text-muted-foreground hover:text-[var(--brand-navy)] text-sm font-medium transition-colors dark:hover:text-white"
 								>
 									{link.title}
 								</Link>
 							))}
 						</nav>
-						<div className="flex items-center gap-2">
+					</div>
+
+					{/* Connect */}
+					<div>
+						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
+							Connect
+						</p>
+						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
+							Follow NotarioPH for updates on electronic notarization across the Philippines.
+						</p>
+						<div className="mt-5 flex items-center gap-2.5">
 							{socialLinks.map(link => (
 								<a
 									key={link.href}
@@ -166,12 +228,15 @@ export function Footer() {
 									target="_blank"
 									rel="noopener noreferrer"
 									aria-label={link.label}
-									className="border-border/70 text-muted-foreground hover:text-foreground hover:border-[var(--brand-royal)]/40 flex size-9 items-center justify-center rounded-full border transition-[transform,colors,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-sm"
+									className="border-border/70 text-muted-foreground hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] flex size-10 items-center justify-center rounded-full border bg-white/70 transition-[transform,colors,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-sm dark:bg-white/5"
 								>
 									<HugeiconsIcon icon={link.icon} strokeWidth={2} className="size-4" aria-hidden />
 								</a>
 							))}
 						</div>
+						<p className="text-muted-foreground mt-6 text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
+							People · Documents · Opportunities
+						</p>
 					</div>
 				</MotionEffect>
 
@@ -182,18 +247,15 @@ export function Footer() {
 					delay={0.06}
 					transition={{ duration: 0.45, ease: "easeOut" }}
 				>
-					<div className="border-border/70 flex flex-col gap-5 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
+					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
 						<div className="flex items-center gap-3">
 							<NpcRegistrationSeal />
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								&copy; {COPYRIGHT_YEAR} NotarioPH. All rights reserved.
+								&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
 							</p>
 						</div>
 
-						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-							<span className="text-muted-foreground text-[0.65rem] font-semibold tracking-[0.18em] uppercase">
-								People · Documents · Opportunities
-							</span>
+						<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
 							{legalLinks.map(link =>
 								link.external ? (
 									<a
@@ -201,7 +263,7 @@ export function Footer() {
 										href={link.href}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
 									>
 										{link.title}
 									</a>
@@ -209,7 +271,7 @@ export function Footer() {
 									<Link
 										key={link.title}
 										href={link.href as Route}
-										className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+										className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
 									>
 										{link.title}
 									</Link>

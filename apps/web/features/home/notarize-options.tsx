@@ -3,41 +3,43 @@
 import type { Route } from "next"
 import Link from "next/link"
 import {
-	CheckmarkCircle02Icon,
+	ArrowRight01Icon,
+	LaptopIcon,
 	Location01Icon,
-	Video01Icon,
+	Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const options = [
 	{
-		icon: Video01Icon,
-		iconClassName: "bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]",
+		icon: LaptopIcon,
+		tone: "blue" as const,
 		title: "Remote Electronic Notarization (REN)",
-		description:
-			"Complete your notarization online through a secure live video session with a verified ENP, with no travel required.",
+		description: "Notarize from anywhere in the Philippines.",
 		features: [
-			"Available nationwide via secure video",
-			"Identity verification and e-signature included",
-			"Ideal for affidavits, SPAs, and most documents",
+			"Meet your ENP via secure video",
+			"Complete identity verification online",
+			"Convenient, safe and accessible",
 		],
-		cta: { label: "Start Online ENotarization", href: "/book-appointments", variant: "solid" as const },
+		cta: {
+			label: "Start Online Notarization",
+			href: "/book-appointments",
+			variant: "solid" as const,
+		},
 	},
 	{
 		icon: Location01Icon,
-		iconClassName: "bg-[var(--brand-red)]/10 text-[var(--brand-red)]",
+		tone: "red" as const,
 		title: "In-Person Electronic Notarization (IEN)",
-		description:
-			"Meet an ENP in person when your document or parties require a face-to-face electronic notarial act.",
+		description: "Visit an accredited ENP or partner office.",
 		features: [
-			"Book a nearby verified ENP",
-			"Electronic seal and digital registry sync",
-			"Best for deeds and multi-party transactions",
+			"Face-to-face session using secure digital tools",
+			"Identity verification and electronic signing",
+			"Same legal validity, with a modern experience",
 		],
 		cta: {
 			label: "Find an ENP Near You",
@@ -46,6 +48,23 @@ const options = [
 		},
 	},
 ] as const
+
+const toneStyles = {
+	blue: {
+		card: "border-[var(--brand-royal)]/15 bg-[color-mix(in_srgb,var(--brand-royal)_9%,#ffffff)]",
+		icon: "text-[var(--brand-navy)]",
+		pixel:
+			"linear-gradient(to right, color-mix(in srgb, var(--brand-royal) 14%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-royal) 14%, transparent) 1px, transparent 1px)",
+		cta: "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90",
+	},
+	red: {
+		card: "border-[var(--brand-red)]/15 bg-[color-mix(in_srgb,var(--brand-red)_8%,#ffffff)]",
+		icon: "text-[var(--brand-red)]",
+		pixel:
+			"linear-gradient(to right, color-mix(in srgb, var(--brand-red) 12%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-red) 12%, transparent) 1px, transparent 1px)",
+		cta: "border-[var(--brand-navy)]/25 bg-white text-[var(--brand-navy)] hover:bg-white/90",
+	},
+} as const
 
 export function NotarizeOptions() {
 	return (
@@ -74,66 +93,99 @@ export function NotarizeOptions() {
 				</MotionEffect>
 
 				<div className="mt-12 grid gap-6 lg:grid-cols-2">
-					{options.map((option, index) => (
-						<MotionEffect
-							key={option.title}
-							inView
-							fade
-							slide={{ direction: "up", offset: 24 }}
-							delay={index * 0.06}
-							transition={{ duration: 0.5, ease: "easeOut" }}
-							className="h-full min-w-0"
-						>
-							<div
-								className={cn(
-									"group border-border/60 bg-background flex h-full min-w-0 flex-col rounded-2xl border p-5 sm:p-8",
-									landingCardHoverClassName
-								)}
+					{options.map((option, index) => {
+						const tone = toneStyles[option.tone]
+						return (
+							<MotionEffect
+								key={option.title}
+								inView
+								fade
+								slide={{ direction: "up", offset: 24 }}
+								delay={index * 0.06}
+								transition={{ duration: 0.5, ease: "easeOut" }}
+								className="h-full min-w-0"
 							>
-								<span
+								<div
 									className={cn(
-										"mb-5 flex size-12 items-center justify-center rounded-xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]",
-										option.iconClassName
+										"group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border p-5 shadow-sm transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-md sm:p-8",
+										tone.card
 									)}
 								>
-									<HugeiconsIcon icon={option.icon} strokeWidth={2} className="size-6" aria-hidden />
-								</span>
-								<h3 className="text-lg font-semibold tracking-tight text-[var(--brand-navy)] sm:text-xl dark:text-white">
-									{option.title}
-								</h3>
-								<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
-									{option.description}
-								</p>
-								<ul className="mt-6 flex-1 space-y-3">
-									{option.features.map(feature => (
-										<li key={feature} className="flex items-start gap-2.5 text-sm">
+									{/* Soft pixel grid texture */}
+									<div
+										aria-hidden
+										className="pointer-events-none absolute inset-0 opacity-40"
+										style={{
+											backgroundImage: tone.pixel,
+											backgroundSize: "18px 18px",
+											maskImage:
+												"radial-gradient(ellipse 90% 80% at 80% 20%, #000 0%, transparent 70%)",
+											WebkitMaskImage:
+												"radial-gradient(ellipse 90% 80% at 80% 20%, #000 0%, transparent 70%)",
+										}}
+									/>
+
+									<div className="relative z-10 flex h-full flex-col">
+										<span
+											className={cn(
+												"mb-5 inline-flex size-11 items-center justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]",
+												tone.icon
+											)}
+										>
 											<HugeiconsIcon
-												icon={CheckmarkCircle02Icon}
-												strokeWidth={2}
-												className="mt-0.5 size-4 shrink-0 text-[var(--brand-royal)]"
+												icon={option.icon}
+												strokeWidth={1.75}
+												className="size-8"
 												aria-hidden
 											/>
-											<span className="text-foreground/90">{feature}</span>
-										</li>
-									))}
-								</ul>
-								<Link
-									href={option.cta.href as Route}
-									className={cn(
-										buttonVariants({
-											size: "lg",
-											variant: option.cta.variant === "outline" ? "outline" : "default",
-										}),
-										"mt-8 h-12 w-full transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",
-										option.cta.variant === "solid" &&
-											"bg-[var(--brand-royal)] hover:bg-[var(--brand-royal)]/90"
-									)}
-								>
-									{option.cta.label}
-								</Link>
-							</div>
-						</MotionEffect>
-					))}
+										</span>
+										<h3 className="text-lg font-semibold tracking-tight text-[var(--brand-navy)] sm:text-xl dark:text-[var(--brand-navy)]">
+											{option.title}
+										</h3>
+										<p className="mt-2 text-sm leading-relaxed text-[var(--brand-navy)]/70 sm:text-base">
+											{option.description}
+										</p>
+										<ul className="mt-6 flex-1 space-y-3">
+											{option.features.map(feature => (
+												<li key={feature} className="flex items-start gap-2.5 text-sm">
+													<span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white">
+														<HugeiconsIcon
+															icon={Tick02Icon}
+															strokeWidth={2.5}
+															className="size-3"
+															aria-hidden
+														/>
+													</span>
+													<span className="text-[var(--brand-navy)]/85 leading-snug">
+														{feature}
+													</span>
+												</li>
+											))}
+										</ul>
+										<Link
+											href={option.cta.href as Route}
+											className={cn(
+												buttonVariants({
+													size: "lg",
+													variant: option.cta.variant === "outline" ? "outline" : "default",
+												}),
+												"mt-8 inline-flex h-12 w-full items-center justify-center gap-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",
+												tone.cta
+											)}
+										>
+											{option.cta.label}
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												strokeWidth={2}
+												className="size-4"
+												aria-hidden
+											/>
+										</Link>
+									</div>
+								</div>
+							</MotionEffect>
+						)
+					})}
 				</div>
 			</div>
 		</section>
