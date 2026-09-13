@@ -155,6 +155,8 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
@@ -2776,13 +2778,24 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 
 		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may create the signing project",
-			})
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, row.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message:
+						"Only the ENP or an assigned secretary for this appointment may create the signing project",
+				})
+			}
 		}
-		if (row.status !== "in_session") {
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: row.status,
+				actorUserId: ctx.userId,
+				enpUserId: row.enpUserId,
+			}))
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing projects can only be created while the meeting is in session",
+				message:
+					"Signing projects can only be created while the meeting is in session, or by an assigned secretary after the booking is confirmed",
 			})
 		}
 		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
@@ -2858,7 +2871,7 @@ export class AppointmentsService {
 
 		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
 			appointmentId,
-			enpUserId: ctx.userId,
+			enpUserId: row.enpUserId,
 			ctx,
 			sessionMode: row.sessionMode,
 			fileObjectId,
@@ -6813,6 +6826,7 @@ export class AppointmentsService {
 		row: typeof appointments.$inferSelect
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
+		if (await secretaryCanActForEnp(ctx.userId, row.enpUserId)) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
 		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
 		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return
@@ -6860,7 +6874,7 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext,
 		enpUserId: string
 	): Promise<string[]> {
-		if (ctx.subOrgIds?.length) return ctx.subOrgIds
+		if (ctx.userId === enpUserId && ctx.subOrgIds?.length) return ctx.subOrgIds
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
 			.from(enpProfiles)

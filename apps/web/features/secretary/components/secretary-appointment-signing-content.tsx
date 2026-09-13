@@ -1,0 +1,307 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { ArrowLeft01Icon, Loading03Icon, MapsIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import type { AppointmentAttachment } from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useCreateMeetingDocumentProjectMutation,
+	useMeetingSignerParticipantsQuery,
+} from "@/features/appointments/api/meeting.hooks"
+import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { DocumentActions } from "@/features/appointments/components/meeting/document/document-actions"
+import type { SignerParticipant } from "@/features/appointments/components/meeting/document/meeting-signer-types"
+import { DynamicPlotConfirmDialog } from "@/features/appointments/components/meeting/meeting-dynamic-panels"
+import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
+
+function needsSigningProject(att: AppointmentAttachment): boolean {
+	const hasDcProject = Boolean(att.doconchainProjectUuid?.trim())
+	if (att.signingMode === "pre_signed") return !hasDcProject
+	return !(hasDcProject || Boolean(att.quicksignProjectId?.trim()))
+}
+
+function SecretarySigningDocumentCard({
+	appointmentId,
+	attachment,
+	index,
+	participants,
+	participantsLoaded,
+	enpUserId,
+	clientUserId,
+	sessionMode,
+	expectedSessionSignerCount,
+	currentUserId,
+	currentUserEmail,
+	documentPlotting,
+	onCreateProject,
+	creatingProject,
+}: {
+	appointmentId: string
+	attachment: AppointmentAttachment
+	index: number
+	participants: SignerParticipant[]
+	participantsLoaded: boolean
+	enpUserId: string
+	clientUserId: string
+	sessionMode: "remote" | "in_person" | "hybrid"
+	expectedSessionSignerCount?: number
+	currentUserId: string | undefined
+	currentUserEmail: string | undefined
+	documentPlotting: ReturnType<typeof useMeetingPlotting>
+	onCreateProject: (fileObjectId: string, feePhp?: number) => Promise<void>
+	creatingProject: boolean
+}) {
+	const docName = meetingDocumentDisplayName(attachment, index)
+	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const hasSigningProject = hasDcProject || Boolean(attachment.quicksignProjectId?.trim())
+	const isPreSigned = attachment.signingMode === "pre_signed"
+	const showCreateProject = needsSigningProject(attachment)
+	const feePhp =
+		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0
+			? Math.floor(attachment.feePhp)
+			: undefined
+
+	return (
+		<Card>
+			<CardHeader className="pb-3">
+				<div className="flex flex-wrap items-start justify-between gap-2">
+					<div className="min-w-0 space-y-1">
+						<CardTitle className="text-base">{docName}</CardTitle>
+						<CardDescription>
+							{attachment.documentType?.trim() || "Session document"}
+							{attachment.signingMode ? ` · ${attachment.signingMode}` : null}
+						</CardDescription>
+					</div>
+					{hasSigningProject ? (
+						<Badge variant="secondary">Signing project ready</Badge>
+					) : (
+						<Badge variant="outline">Needs signing project</Badge>
+					)}
+				</div>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				{showCreateProject ? (
+					<div className="space-y-2">
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Create the DocOnChain signing project before adding signers and plotting fields. This
+							uses the assigned ENP&apos;s DocOnChain credentials.
+						</p>
+						<Button
+							type="button"
+							size="sm"
+							disabled={creatingProject || !feePhp}
+							onClick={() => void onCreateProject(attachment.fileObjectId, feePhp)}
+						>
+							{creatingProject ? (
+								<HugeiconsIcon icon={Loading03Icon} className="mr-1.5 size-3.5 animate-spin" />
+							) : (
+								<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" />
+							)}
+							{feePhp
+								? creatingProject
+									? "Creating…"
+									: "Create signing project"
+								: "Set fee on document first"}
+						</Button>
+						{!feePhp ? (
+							<p className="text-amber-600 text-xs dark:text-amber-500">
+								A notarization fee must already be set on this document (usually from the quote)
+								before a signing project can be created.
+							</p>
+						) : null}
+					</div>
+				) : (
+					<DocumentActions
+						meetingId={appointmentId}
+						documentId={attachment.fileObjectId}
+						hasDoconchainProject={hasSigningProject}
+						participants={participants}
+						participantsLoaded={participantsLoaded}
+						isEnp={false}
+						canManageSigning
+						enpUserId={enpUserId}
+						currentUserId={currentUserId}
+						currentUserEmail={currentUserEmail}
+						onSignClick={() => {
+							toast.message("The ENP signs the notarial seal in the live meeting.")
+						}}
+						isLocallySigned={() => false}
+						isSigningThisDocument={false}
+						isSigningPending={false}
+						onPlotClick={documentPlotting.handlePlotClick}
+						isPlottingThisDocument={
+							documentPlotting.plottingDocumentId === attachment.fileObjectId
+						}
+						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
+						isPreSigned={isPreSigned}
+						presignedEnpDoconchain={isPreSigned && hasDcProject}
+						sessionMode={sessionMode}
+						clientUserId={clientUserId}
+						expectedSessionSignerCount={expectedSessionSignerCount}
+						documentExpectedSessionSignerCount={attachment.expectedSessionSignerCount}
+					/>
+				)}
+			</CardContent>
+		</Card>
+	)
+}
+
+export function SecretaryAppointmentSigningContent({ appointmentId }: { appointmentId: string }) {
+	const profileQ = useAuthProfileMeQuery()
+	const appointmentQ = useAppointmentQuery(appointmentId)
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
+	const createProject = useCreateMeetingDocumentProjectMutation(appointmentId)
+	const documentPlotting = useMeetingPlotting(appointmentId)
+
+	const apt = appointmentQ.data
+	const attachments = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	const participants = (participantsQ.data as SignerParticipant[] | undefined) ?? []
+	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
+
+	async function handleCreateProject(fileObjectId: string, feePhp?: number) {
+		try {
+			await createProject.mutateAsync({
+				fileObjectId,
+				...(feePhp !== undefined ? { feePhp } : {}),
+			})
+			toast.success("Signing project created. You can add signers and plot fields.")
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not create signing project."))
+		}
+	}
+
+	if (appointmentQ.isPending || attachmentsQ.isPending) {
+		return (
+			<div className="space-y-4 p-4 md:p-6">
+				<Skeleton className="h-8 w-64" />
+				<Skeleton className="h-40 w-full" />
+				<Skeleton className="h-40 w-full" />
+			</div>
+		)
+	}
+
+	if (appointmentQ.isError || !apt) {
+		return (
+			<div className="space-y-4 p-4 md:p-6">
+				<p className="text-destructive text-sm">
+					{getOrpcMutationErrorMessage(appointmentQ.error, "Could not load this appointment.")}
+				</p>
+				<Link
+					href={"/secretary/requests?when=in_session" as Route}
+					className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+				>
+					Back to requests
+				</Link>
+			</div>
+		)
+	}
+
+	const inSession = apt.status === "in_session"
+	const canPrepSigning = inSession || apt.status === "confirmed"
+	const requestsBackHref = (
+		inSession ? "/secretary/requests?when=in_session" : "/secretary/requests?when=upcoming"
+	) as Route
+
+	return (
+		<div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="space-y-2">
+					<Link
+						href={requestsBackHref}
+						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 h-8 px-2")}
+					>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-3.5" />
+						Requests
+					</Link>
+					<div className="space-y-1">
+						<h1 className="text-xl font-semibold tracking-tight">{apt.title}</h1>
+						<p className="text-muted-foreground text-sm">
+							{canPrepSigning && !inSession
+								? "Prepare DocOnChain signers and plot signature fields before the meeting. Once the session starts, parties only need to Sign Document. The ENP still signs the notarial seal."
+								: "Add DocOnChain signers and plot signature fields for this session. The ENP still signs the notarial seal."}
+						</p>
+					</div>
+				</div>
+				<Badge variant={inSession ? "default" : "secondary"}>
+					{appointmentStatusLabel(apt.status)}
+				</Badge>
+			</div>
+
+			{!canPrepSigning ? (
+				<Card>
+					<CardContent className="pt-6">
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							Signer assignment and plotting are available after the booking is{" "}
+							<span className="font-medium">confirmed</span> (pre-meeting prep) or while it is{" "}
+							<span className="font-medium">in session</span>.
+						</p>
+					</CardContent>
+				</Card>
+			) : null}
+
+			{canPrepSigning && attachments.length === 0 ? (
+				<Card>
+					<CardContent className="pt-6">
+						<p className="text-muted-foreground text-sm">
+							No session documents are linked yet. Documents appear here after they are attached to
+							the appointment.
+						</p>
+					</CardContent>
+				</Card>
+			) : null}
+
+			{canPrepSigning
+				? attachments.map((attachment, index) => (
+						<SecretarySigningDocumentCard
+							key={attachment.fileObjectId}
+							appointmentId={appointmentId}
+							attachment={attachment}
+							index={index}
+							participants={participants}
+							participantsLoaded={participantsQ.isSuccess}
+							enpUserId={apt.enpId}
+							clientUserId={apt.clientId}
+							sessionMode={apt.sessionMode}
+							expectedSessionSignerCount={apt.expectedSessionSignerCount}
+							currentUserId={profileQ.data?.id}
+							currentUserEmail={profileQ.data?.email}
+							documentPlotting={documentPlotting}
+							onCreateProject={handleCreateProject}
+							creatingProject={
+								createProject.isPending &&
+								createProject.variables?.fileObjectId === attachment.fileObjectId
+							}
+						/>
+					))
+				: null}
+
+			<DynamicPlotConfirmDialog
+				open={plotDialogOpen}
+				onOpenChange={open => {
+					if (!open && !documentPlotting.isConfirmingPlot) {
+						documentPlotting.setPlotConfirmDocumentId(null)
+					}
+				}}
+				documentName={documentPlotting.plotConfirmDocumentName}
+				isConfirming={documentPlotting.isConfirmingPlot}
+				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+			/>
+		</div>
+	)
+}

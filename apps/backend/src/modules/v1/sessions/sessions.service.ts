@@ -48,6 +48,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
@@ -832,9 +833,12 @@ export class SessionsService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can create a guest invite",
-			})
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can create a guest invite",
+				})
+			}
 		}
 		if (apt.status !== "confirmed" && apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1405,9 +1409,12 @@ export class SessionsService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can create a guest invite",
-			})
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can create a guest invite",
+				})
+			}
 		}
 		if (apt.status !== "in_session" || room.endedAt) {
 			throw new ORPCError("BAD_REQUEST", {

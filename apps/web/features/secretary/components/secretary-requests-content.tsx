@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	ArrowDown01Icon,
@@ -25,7 +27,7 @@ import type {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Command,
@@ -195,10 +197,10 @@ export function SecretaryRequestsContent() {
 	const reassignedQ = useSecretaryAppointmentReassignmentsQuery(scopedInput, {
 		enabled: view === "reassigned",
 	})
-	const appointmentsQ = useSecretaryAppointmentsQuery(
-		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES) },
-		{ enabled: view === "appointments" }
-	)
+	const appointmentsQ = useSecretaryAppointmentsQuery({
+		...scopedInput,
+		status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES),
+	})
 	const quicksignQ = useSecretaryQuicksignProjectsQuery(
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
 		{ enabled: view === "quicksign" }
@@ -217,8 +219,7 @@ export function SecretaryRequestsContent() {
 	const cancelledAppointments = listItems<SecretaryCancelledAppointment>(
 		cancelledQ.data as { items?: SecretaryCancelledAppointment[] } | undefined
 	)
-	const [nowMs] = React.useState(() => Date.now())
-	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments, nowMs)
+	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments)
 	const appointments = appointmentBuckets[appointmentsWhen]
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
@@ -240,6 +241,7 @@ export function SecretaryRequestsContent() {
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
+		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -847,6 +849,14 @@ export function AppointmentsTable({
 				</Badge>,
 				formatDateTime(row.scheduledAt),
 				<RequestActions key="actions">
+					{row.status === "in_session" || row.status === "confirmed" ? (
+						<Link
+							href={`/secretary/appointments/${row.id}/signing` as Route}
+							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+						>
+							Signers & plot
+						</Link>
+					) : null}
 					<SecretaryReviewFilesButton files={row.files} />
 					<SecretaryMessageClientButton
 						clientUserId={row.clientUserId}

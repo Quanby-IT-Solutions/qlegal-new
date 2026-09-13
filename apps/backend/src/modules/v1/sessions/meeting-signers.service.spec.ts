@@ -40,4 +40,13 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/sessionUsesVideoMeeting\(apt\.sessionMode\)/)
 		expect(method).toMatch(/requireLiveParticipants && !participantIds\.has/)
 	})
+
+	it("allows assigned secretaries to manage meeting signing", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		expect(source).toMatch(/assertCanManageMeetingSigning/)
+		expect(source).toMatch(/secretaryCanActForEnp/)
+		expect(source).toMatch(
+			/Only the ENP or an assigned secretary may manage signing for this meeting/
+		)
+	})
 })

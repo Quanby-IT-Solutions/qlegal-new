@@ -260,7 +260,7 @@ export const sessionsContract = {
 		.route({
 			method: "PUT",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers",
-			summary: "Assign signers and signing order for a meeting document (ENP only)",
+			summary: "Assign signers and signing order for a meeting document (ENP or assigned secretary)",
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
@@ -300,7 +300,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
-			summary: "ENP: DocOnChain edit-draft link to plot signature fields",
+			summary: "ENP or assigned secretary: DocOnChain edit-draft link to plot signature fields",
 			tags: ["Sessions"],
 		})
 		.input(MeetingDocumentPlotLinkInputSchema)
@@ -310,7 +310,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-complete",
-			summary: "ENP: confirm signature fields were plotted in DocOnChain",
+			summary: "ENP or assigned secretary: confirm signature fields were plotted in DocOnChain",
 			tags: ["Sessions"],
 		})
 		.input(MarkMeetingDocumentPlotCompleteInputSchema)
