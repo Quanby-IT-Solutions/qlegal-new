@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
+	SecretaryFirmClient,
 	SecretaryOverview,
 	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
@@ -122,6 +124,30 @@ export function useSecretaryDocumentReviewsQuery(
 			staleTime: 20 * 1000,
 		}),
 		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useSecretaryFirmClientsQuery(
+	input: { q?: string; limit?: number } = {},
+	options?: { enabled?: boolean }
+) {
+	return useQuery<SecretaryFirmClient[]>({
+		...api.secretary.firmClients.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export function useCreateSecretaryDocumentReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateSecretaryDocumentReviewInput) =>
+			(orpcClient as any).secretary.createDocumentReview(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.key() })
+		},
 	})
 }
 

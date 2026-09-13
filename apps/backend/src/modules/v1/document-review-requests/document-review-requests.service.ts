@@ -606,6 +606,155 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([inserted]))[0]!
 	}
 
+	/**
+	 * Secretary creates a pending review for a firm client under an assigned ENP.
+	 * Files must already be owned by the client (`appointment_attachment`).
+	 */
+	async createOnBehalfOfClient(
+		ctx: QlegalSessionContext | null,
+		input: CreateDocumentReviewRequest & { clientUserId: string; enpId: string }
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await assertNotarizeModuleEnabled()
+
+		const enpId = input.enpId.trim()
+		const clientUserId = input.clientUserId.trim()
+		if (!enpId || !clientUserId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Client and ENP are required" })
+		}
+		if (!(await secretaryCanActForEnp(ctx.userId, enpId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "You can only upload for clients of ENPs assigned to you",
+			})
+		}
+
+		const [clientProfile] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+		if (!clientProfile) {
+			throw new ORPCError("NOT_FOUND", { message: "Client not found" })
+		}
+
+		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking")
+		if (!kyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
+		}
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId)
+		if (!clientGovId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
+		}
+
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpId))
+			.limit(1)
+		if (!enp || enp.certificateStatus !== "certified") {
+			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+		}
+
+		await assertSameFirmOrIndependent(clientUserId, enpId)
+
+		const documentTypeIds = input.documentTypeIds ?? []
+		const selectedDocTypes = documentTypeIds.length
+			? await this.enpDocTypes.resolveAndValidateSelection({
+					enpId,
+					documentTypeIds,
+				})
+			: []
+
+		const appointmentPurpose = input.appointmentPurpose ?? "notarization"
+		if (appointmentPurpose === "notarization" && input.documents.length < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Attach at least one document for notarization.",
+			})
+		}
+
+		await this.assertClientUploadFiles(
+			clientUserId,
+			input.documents.map(d => d.fileObjectId),
+			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
+		)
+
+		const seenFileIds = new Set<string>()
+		const uniqueDocuments = input.documents.filter(doc => {
+			if (seenFileIds.has(doc.fileObjectId)) return false
+			seenFileIds.add(doc.fileObjectId)
+			return true
+		})
+
+		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
+			const d = new Date(iso)
+			if (Number.isNaN(d.getTime())) {
+				throw new ORPCError("BAD_REQUEST", { message: `Invalid proposed slot timestamp: ${iso}` })
+			}
+			return d.toISOString()
+		})
+
+		const now = new Date()
+		const [inserted] = await db
+			.insert(documentReviewRequests)
+			.values({
+				clientUserId,
+				enpUserId: enpId,
+				title: input.title.trim(),
+				note: input.note?.trim() || null,
+				notarizationType: input.notarizationType ?? null,
+				sessionMode: input.sessionMode,
+				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+				appointmentPurpose,
+				clientRecordingRequested:
+					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				enpRecordingRequested: false,
+				status: "pending",
+				proposedSlots,
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!inserted) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+		}
+
+		const fileRows = uniqueDocuments.map((doc, index) => ({
+			reviewRequestId: inserted.id,
+			fileObjectId: doc.fileObjectId,
+			displayName: doc.displayName?.trim() || null,
+			documentType: doc.documentType?.trim() || null,
+			sortOrder: index,
+			createdAt: now,
+		}))
+		if (fileRows.length > 0) {
+			await db.insert(documentReviewRequestFiles).values(fileRows)
+		}
+
+		if (selectedDocTypes.length) {
+			await db.insert(documentReviewRequestDocumentTypes).values(
+				selectedDocTypes.map(t => ({
+					reviewRequestId: inserted.id,
+					enpDocumentTypeId: t.id,
+					pricePhpSnapshot: Math.floor(t.pricePhp),
+					createdAt: now,
+				}))
+			)
+		}
+
+		this.events.emitToUser(enpId, "document-review:pending", {
+			reviewRequestId: inserted.id,
+			clientId: clientUserId,
+		})
+		this.notifySecretaryUsersForEnp(enpId, "document-review:pending", {
+			reviewRequestId: inserted.id,
+			clientId: clientUserId,
+		})
+
+		return (await this.shapeMany([inserted]))[0]!
+	}
+
 	async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 

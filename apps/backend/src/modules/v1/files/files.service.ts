@@ -258,6 +258,36 @@ export class FilesService {
 	}
 
 	/**
+	 * Secretary uploads a document-review attachment owned by the client under the
+	 * assigned ENP's sub-org (so create-on-behalf can assert client file ownership).
+	 */
+	async uploadAppointmentAttachmentForNotaryOnBehalf(args: {
+		secretaryUserId: string
+		clientUserId: string
+		notaryUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await secretaryCanActForEnp(args.secretaryUserId, args.notaryUserId))) {
+			throw new BadRequestException("You can only upload for ENPs assigned to you")
+		}
+		const [client] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.innerJoin(users, eq(users.id, clientProfiles.userId))
+			.where(and(eq(clientProfiles.userId, args.clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!client) {
+			throw new BadRequestException("Client not found")
+		}
+		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
+		})
+	}
+
+	/**
 	 * Principal open-pool upload: stores under the client's personal sub-org so any
 	 * certified ENP can view after the request is posted (via document-review access).
 	 */

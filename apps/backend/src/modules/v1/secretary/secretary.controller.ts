@@ -85,10 +85,28 @@ export class SecretaryController {
 		})
 	}
 
+	@Implement(v1.secretary.firmClients)
+	async firmClients(@Req() req: Request) {
+		return implement(v1.secretary.firmClients).handler(async ({ input }) => {
+			return this.service.listFirmClients(secretaryUserId(req), input)
+		})
+	}
+
 	@Implement(v1.secretary.documentReviews)
 	async documentReviews(@Req() req: Request) {
 		return implement(v1.secretary.documentReviews).handler(async ({ input }) => {
 			return this.service.listDocumentReviews(secretaryUserId(req), input)
+		})
+	}
+
+	@Implement(v1.secretary.createDocumentReview)
+	async createDocumentReview(@Req() req: Request) {
+		return implement(v1.secretary.createDocumentReview).handler(async ({ input }) => {
+			return this.service.createDocumentReview(
+				req.qlegalSessionContext ?? null,
+				secretaryUserId(req),
+				input
+			)
 		})
 	}
 
