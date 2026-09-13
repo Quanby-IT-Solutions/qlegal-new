@@ -8,9 +8,15 @@ describe("Hero", () => {
 		render(<Hero />)
 
 		expect(
-			screen.getByRole("heading", { name: /making notarization simple, secure, and trusted/i })
+			screen.getByRole("heading", { name: /get your document notarized online/i })
 		).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /get started/i })).toHaveAttribute("href", "/register")
-		expect(screen.getByText(/notarioph by qlegal/i)).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
+			"href",
+			"/book-appointments"
+		)
+		expect(screen.getByRole("link", { name: /find an enp/i })).toHaveAttribute(
+			"href",
+			"/book-appointments"
+		)
 	})
 })

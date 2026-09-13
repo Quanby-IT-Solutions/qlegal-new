@@ -6,7 +6,7 @@ export const LANDING_BRAND = {
 	logoSrc: "/notarioph-logo.png?v=18",
 	/** Same lockup for light surfaces */
 	logoSrcDark: "/notarioph-logo-light.png?v=18",
-	logoAlt: "NotarioPH — Digital. Secure. Trusted.",
+	logoAlt: "NotarioPH. Digital. Secure. Trusted.",
 	portalLabel: {
 		enp: "ENP Portal",
 		client: "Client Portal",

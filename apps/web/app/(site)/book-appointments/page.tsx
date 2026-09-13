@@ -16,7 +16,16 @@ import { BookNotarizationContent } from "@/features/notary-directory/components/
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
 export const metadata: Metadata = {
-	title: "Notarize",
+	title: "Book Electronic Notarization",
+	description:
+		"Book online (REN) or in-person (IEN) electronic notarization with a Supreme Court–accredited Electronic Notary Public on NotarioPH.",
+	alternates: { canonical: "/book-appointments" },
+	openGraph: {
+		title: "Book Electronic Notarization | NotarioPH",
+		description:
+			"Start remote or in-person e-notarization. Upload documents, choose an ENP session type, and track your appointment.",
+		url: "/book-appointments",
+	},
 }
 
 export default async function BookAppointmentsPage() {

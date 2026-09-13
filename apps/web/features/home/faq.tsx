@@ -12,6 +12,7 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
+import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import {
 	faqBlocksToPlainText,
@@ -58,7 +59,7 @@ function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 						)
 					case "p":
 						return (
-							<p key={key} className="text-justify">
+							<p key={key} className="leading-relaxed">
 								{block.text}
 							</p>
 						)
@@ -73,7 +74,7 @@ function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 						)
 					case "ul":
 						return (
-							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
+							<ul key={key} className="list-disc space-y-1.5 pl-5 leading-relaxed">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
@@ -81,7 +82,7 @@ function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 						)
 					case "ol":
 						return (
-							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
+							<ol key={key} className="list-decimal space-y-1.5 pl-5 leading-relaxed">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
@@ -127,88 +128,75 @@ function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
 }
 
 export function FAQ() {
-	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
-	const [query, setQuery] = React.useState("")
-
-	const normalizedQuery = query.trim().toLowerCase()
-	const isSearching = normalizedQuery.length > 0
-
-	const matchedFaqs = React.useMemo(() => {
-		if (!isSearching) return faqsWithPlainText
-		return faqsWithPlainText.filter(
-			faq =>
-				faq.question.toLowerCase().includes(normalizedQuery) ||
-				faq.answer.toLowerCase().includes(normalizedQuery) ||
-				faq.category.toLowerCase().includes(normalizedQuery)
-		)
-	}, [isSearching, normalizedQuery])
+	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General Information")
+	const [searchQuery, setSearchQuery] = React.useState("")
+	const deferredQuery = React.useDeferredValue(searchQuery)
+	const normalizedQuery = deferredQuery.trim().toLowerCase()
 
 	const visibleFaqs = React.useMemo(() => {
-		if (isSearching) return matchedFaqs
+		if (normalizedQuery) {
+			return faqsWithPlainText.filter(
+				faq =>
+					faq.question.toLowerCase().includes(normalizedQuery) ||
+					faq.answer.toLowerCase().includes(normalizedQuery)
+			)
+		}
 		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
-	}, [activeCategory, isSearching, matchedFaqs])
-
-	const firstQuestion = visibleFaqs[0]?.question ?? ""
-	const visibleQuestions = React.useMemo(
-		() => new Set(visibleFaqs.map(faq => faq.question)),
-		[visibleFaqs]
-	)
+	}, [activeCategory, normalizedQuery])
 
 	return (
-		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
+		<section
+			id="faqs"
+			aria-labelledby="faqs-heading"
+			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
+		>
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
 			/>
 
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-
-			<div className="relative z-10 mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5 }}
-					className="mx-auto mb-8 max-w-2xl text-center"
+					transition={{ duration: 0.5, ease: "easeOut" }}
+					className="mx-auto max-w-2xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
-					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						Applicant-ENP enrollment questions
+					<h2
+						id="faqs-heading"
+						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
+					>
+						Frequently Asked Questions
 					</h2>
-					<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, and NotarioPH policies for lawyers
-						applying as Electronic Notaries Public.
-					</p>
+					<label className="relative mx-auto mt-4 block max-w-xl sm:mt-5">
+						<span className="sr-only">Search FAQs</span>
+						<HugeiconsIcon
+							icon={Search01Icon}
+							strokeWidth={2}
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+							aria-hidden
+						/>
+						<Input
+							type="search"
+							value={searchQuery}
+							onChange={event => setSearchQuery(event.target.value)}
+							placeholder="Search questions…"
+							autoComplete="off"
+							className="h-11 border-[var(--brand-navy)]/15 bg-white pl-10 shadow-none dark:bg-[var(--brand-midnight-elevated)]"
+						/>
+					</label>
 				</MotionEffect>
 
 				<MotionEffect
 					inView
 					fade
-					slide={{ direction: "up", offset: 18 }}
-					delay={0.04}
-					transition={{ duration: 0.45 }}
+					slide={{ direction: "up", offset: 22 }}
+					delay={0.08}
+					transition={{ duration: 0.5, ease: "easeOut" }}
 				>
-					<label className="relative block">
-						<span className="sr-only">Search FAQs</span>
-						<HugeiconsIcon
-							icon={Search01Icon}
-							strokeWidth={1.75}
-							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-							aria-hidden
-						/>
-						<input
-							type="search"
-							value={query}
-							onChange={event => setQuery(event.target.value)}
-							placeholder="Search questions…"
-							className="border-border/80 bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:ring-primary/20 h-11 w-full rounded-xl border pr-4 pl-10 text-sm outline-none focus-visible:ring-2"
-						/>
-					</label>
-				</MotionEffect>
-
-				{!isSearching ? (
 					<div
-						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						className="border-border/60 mt-8 flex gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 						role="tablist"
 						aria-label="FAQ categories"
 					>
@@ -229,70 +217,75 @@ export function FAQ() {
 											: "text-muted-foreground hover:text-foreground border-transparent"
 									)}
 								>
-									{category}
+									{category === "For Electronic Notaries Public (ENPs)"
+										? "For ENPs"
+										: category === "Electronic Notarization"
+											? "eNotarization"
+											: category === "General Information"
+												? "General"
+												: category === "Legal Compliance"
+													? "Compliance"
+													: category}
 								</button>
 							)
 						})}
 					</div>
-				) : (
-					<p className="text-muted-foreground mt-8 text-center text-sm">
-						{matchedFaqs.length === 0
-							? "No matching questions."
-							: `${matchedFaqs.length} ${matchedFaqs.length === 1 ? "result" : "results"}`}
-					</p>
-				)}
+				</MotionEffect>
 
-				<div
-					id="faq-panel"
-					role="tabpanel"
-					aria-label={isSearching ? "Search results" : `${activeCategory} questions`}
-					className="mt-2"
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 22 }}
+					delay={0.12}
+					transition={{ duration: 0.5, ease: "easeOut" }}
 				>
-					<Accordion
-						key={isSearching ? `search:${normalizedQuery}` : activeCategory}
-						defaultValue={firstQuestion ? [firstQuestion] : []}
-						hiddenUntilFound
-						className="divide-border/60 divide-y"
+					<div
+						id="faq-panel"
+						role="tabpanel"
+						aria-label={
+							normalizedQuery ? "Search results" : `${activeCategory} questions`
+						}
+						className="mt-6"
 					>
-						{faqsWithPlainText.map(faq => {
-							const isVisible = visibleQuestions.has(faq.question)
-							return (
-								<AccordionItem
-									key={faq.question}
-									value={faq.question}
-									className={cn("border-0", !isVisible && "hidden")}
-								>
-									<AccordionTrigger className="hover:text-primary gap-4 py-5 text-left text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
-										{faq.question}
-									</AccordionTrigger>
-									<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed sm:pr-10">
-										{isSearching ? (
-											<p className="text-primary/80 mb-2 text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
-												{faq.category}
-											</p>
-										) : null}
-										<FaqBlocks blocks={faq.blocks} />
-									</AccordionContent>
-								</AccordionItem>
-							)
-						})}
-					</Accordion>
-				</div>
+						{visibleFaqs.length > 0 ? (
+							<Accordion
+								key={normalizedQuery || activeCategory}
+								className="divide-border/60 divide-y"
+							>
+								{visibleFaqs.map(faq => (
+									<AccordionItem key={faq.question} value={faq.question} className="border-0">
+										<AccordionTrigger className="hover:text-primary gap-3 py-4 text-left text-sm font-semibold tracking-tight hover:no-underline sm:gap-4 sm:text-[0.95rem]">
+											{faq.question}
+										</AccordionTrigger>
+										<AccordionContent className="text-muted-foreground pb-4 text-sm leading-relaxed">
+											<FaqBlocks blocks={faq.blocks} />
+										</AccordionContent>
+									</AccordionItem>
+								))}
+							</Accordion>
+						) : (
+							<p className="text-muted-foreground py-8 text-sm">
+								No questions match “{deferredQuery.trim()}”. Try another search term.
+							</p>
+						)}
+					</div>
+				</MotionEffect>
 
-				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
-					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-						<div>
-							<p className="text-foreground text-sm font-semibold tracking-tight">
-								Still have questions?
-							</p>
-							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-								Request the enrollment agreement, fee schedule, or talk with our team.
-							</p>
-						</div>
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 20 }}
+					delay={0.14}
+					transition={{ duration: 0.45, ease: "easeOut" }}
+				>
+					<div className="border-border/60 mt-10 flex flex-col items-start justify-between gap-4 border-t pt-8 sm:flex-row sm:items-center">
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							Still have questions? Our team can walk you through enrollment and fees.
+						</p>
 						<div className="flex flex-wrap items-center gap-4">
 							<a
 								href="mailto:inquiries@quanbyit.com"
-								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold hover:opacity-90"
+								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold transition-opacity hover:opacity-90"
 							>
 								inquiries@quanbyit.com
 								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
@@ -305,27 +298,7 @@ export function FAQ() {
 							</Link>
 						</div>
 					</div>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Source:{" "}
-						<a
-							href="https://sc.judiciary.gov.ph/enotary-services/faqs/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-primary underline underline-offset-2"
-						>
-							Supreme Court PH — eNotary FAQs
-						</a>{" "}
-						·{" "}
-						<a
-							href="https://sc.judiciary.gov.ph/10869/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="text-primary underline underline-offset-2"
-						>
-							A.M. No. 24-10-14-SC
-						</a>
-					</p>
-				</div>
+				</MotionEffect>
 			</div>
 		</section>
 	)

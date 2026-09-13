@@ -1,4 +1,11 @@
-export const faqCategories = ["Enrollment", "Fees", "Account", "Commission", "Policies"] as const
+export const faqCategories = [
+	"General Information",
+	"Electronic Notarization",
+	"Legal Compliance",
+	"Pricing",
+	"For Electronic Notaries Public (ENPs)",
+	"For Enterprises",
+] as const
 
 export type FaqCategory = (typeof faqCategories)[number]
 
@@ -38,859 +45,897 @@ export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
 }
 
 export const faqs: FaqEntry[] = [
+	// General Information
 	{
-		category: "Enrollment",
-		question: "How do I enroll with NotarioPH as an applicant-ENP?",
+		category: "General Information",
+		question: "What is NotarioPH by QLegal?",
 		blocks: [
 			{
-				type: "h",
-				text: "Who may enroll?",
-			},
-			{
 				type: "p",
-				text: "A lawyer who intends to apply for an Electronic Notarial Commission may enroll with NotarioPH as an applicant-ENP, subject to NotarioPH's verification and onboarding requirements.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court's current requirements for an ENP include:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Membership in the Philippine Bar in good standing;",
-					"Compliance with MCLE requirements;",
-					"Compliance with Unified Legal Aid Service (ULAS);",
-					"Philippine residency of at least one year;",
-					"A regular place of work or business anywhere in the Philippines; and",
-					"No final conviction for a crime involving moral turpitude.",
-				],
-			},
-			{
-				type: "h",
-				text: "What is the NotarioPH enrollment process?",
-			},
-			{
-				type: "h",
-				text: "Step 1 — Create a NotarioPH account",
-			},
-			{
-				type: "p",
-				text: "Complete the NotarioPH ENP registration form and provide the required professional information.",
-			},
-			{
-				type: "h",
-				text: "Step 2 — Complete identity and professional verification",
-			},
-			{
-				type: "p",
-				text: "NotarioPH will verify the information submitted and may request supporting documents.",
-			},
-			{
-				type: "h",
-				text: "Step 3 — Complete ENP orientation/onboarding",
-			},
-			{
-				type: "p",
-				text: "The applicant receives an orientation on the NotarioPH platform, its electronic notarization workflow, security features, compliance requirements, and applicable policies.",
-			},
-			{
-				type: "h",
-				text: "Step 4 — Obtain the NotarioPH Electronic Facility Provider Certification",
-			},
-			{
-				type: "p",
-				text: "Upon satisfying the applicable NotarioPH requirements, NotarioPH issues the Electronic Facility Provider Certification required for the applicant's ENP application, subject to NotarioPH's current procedures.",
-			},
-			{
-				type: "h",
-				text: "Step 5 — Apply for an Electronic Notarial Commission",
-			},
-			{
-				type: "p",
-				text: "The lawyer submits the required application through the Philippine Judiciary Platform/eNotary Portal and completes the Supreme Court's commissioning process. The Supreme Court currently lists the Electronic Facility Provider Certification among the documentary requirements for an ENP application.",
-			},
-			{
-				type: "h",
-				text: "Step 6 — Submit proof of commission to NotarioPH",
-			},
-			{
-				type: "p",
-				text: "Once the Electronic Notarial Commission has been issued, the lawyer submits the applicable commission information to NotarioPH for verification.",
-			},
-			{
-				type: "h",
-				text: "Step 7 — Activate the ENP account",
-			},
-			{
-				type: "p",
-				text: "Upon successful verification, the applicant's NotarioPH account may be upgraded to an Active ENP Account, allowing the lawyer to use the applicable NotarioPH electronic notarization functions.",
+				text: "NotarioPH by QLegal is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notary Publics through QLegal’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.",
 			},
 		],
 	},
 	{
-		category: "Enrollment",
-		question: "How long does it take to obtain the Electronic Facility Provider Certification?",
+		category: "General Information",
+		question: "Who can use NotarioPH by QLegal?",
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH's Electronic Facility Provider Certification is intended to confirm that the applicant has completed the applicable NotarioPH enrollment/orientation requirements and is enrolled with NotarioPH as an ENP user.",
+				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.",
+			},
+		],
+	},
+	{
+		category: "General Information",
+		question: "Do I need an account to use NotarioPH by QLegal?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Creating an account is required to submit notarization requests, securely upload documents, manage appointments, complete identity verification, and access your notarized documents anytime.",
+			},
+		],
+	},
+	{
+		category: "General Information",
+		question: "Is creating a NotarioPH by QLegal account free?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Creating and activating your NotarioPH by QLegal account is free. You only pay when you use paid notarial services, with fees clearly quoted by the Electronic Notaries Public (ENP) before you proceed.",
+			},
+		],
+	},
+	{
+		category: "General Information",
+		question: "How do I create and verify my account?",
+		blocks: [
+			{
+				type: "p",
+				text: "Create your NotarioPH by QLegal account using your basic information. Verify your email or contact details, then complete the required identity verification (KYC) to securely access electronic notarization services.",
+			},
+		],
+	},
+	{
+		category: "General Information",
+		question: "What devices can I use to access NotarioPH by QLegal?",
+		blocks: [
+			{
+				type: "p",
+				text: "Access NotarioPH by QLegal anytime, anywhere from your desktop, laptop, tablet, or smartphone. Enjoy a seamless and secure notarization experience across all your devices.",
+			},
+		],
+	},
+	{
+		category: "General Information",
+		question: "Is NotarioPH by QLegal available 24/7?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal is available anytime, anywhere, so you can start your notarization request whenever it’s convenient for you. Your notarization session will then be scheduled with an available participating ENP.",
+			},
+		],
+	},
+
+	// Electronic Notarization
+	{
+		category: "Electronic Notarization",
+		question: "What is Electronic Notarization or ENotarization?",
+		blocks: [
+			{
+				type: "p",
+				text: "Electronic notarization is the performance of a notarial act such as an acknowledgment, affirmation or oath, jurat, or signature witnessing by a commissioned Electronic Notaries Public (ENP) using an accredited Electronic Notarization Facility (ENF) and electronic documents.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "What types of electronic notarial acts are covered by the Rules on eNotarization?",
+		blocks: [
+			{
+				type: "p",
+				text: "The Rules on eNotarization cover four types of electronic notarial acts:",
 			},
 			{
-				type: "h",
-				text: "Expected NotarioPH processing time",
+				type: "ol",
+				items: [
+					"Acknowledgment by Electronic Means",
+					"Affirmation or Oath by Electronic Means",
+					"Jurat by Electronic Means",
+					"Signature Witnessing by Electronic Means",
+				],
 			},
 			{
 				type: "note",
-				text: "[INSERT NOTARIOPH APPROVED PROCESSING TIME]",
-			},
-			{
-				type: "p",
-				text: "For example:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Standard processing: Within [X] business days after NotarioPH receives the applicant's complete requirements.",
-					"Applications with incomplete, inconsistent, or unverifiable information may require additional processing time.",
-				],
-			},
-			{
-				type: "h",
-				text: "Important distinction",
-			},
-			{
-				type: "p",
-				text: "The NotarioPH certification timeline is separate from the Supreme Court's ENP commissioning timeline.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH cannot guarantee the time required by the Supreme Court to review, hear, approve, or issue an Electronic Notarial Commission.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court's published ENP process includes account registration, submission of the eNotary application and documents, processing, posting of notice, virtual summary hearing/opposition, action on the application, and issuance of the commission if approved.",
+				text: "Notarial wills and deposition-taking are excluded from the scope of eNotarization.",
 			},
 		],
 	},
 	{
-		category: "Fees",
+		category: "Electronic Notarization",
+		question: "What is the difference between IEN and REN?",
+		blocks: [
+			{
+				type: "p",
+				text: "IEN (In-Person Electronic Notarization) is performed when all required participants are physically present before the Electronic Notary Public (ENP), while the documents, signatures, and notarial act are completed electronically through the Electronic Notarization Facility (ENF).",
+			},
+			{
+				type: "p",
+				text: "REN (Remote Electronic Notarization) allows eligible notarization sessions to be conducted remotely through a secure ENF, enabling participants to connect with an ENP from anywhere within the Philippines, subject to the requirements of the Rules on eNotarization. International use may be supported where permitted by applicable laws and regulations.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "How do I get a document notarized through NotarioPH by QLegal?",
+		blocks: [
+			{
+				type: "p",
+				text: "Create or log in to your NotarioPH by QLegal account, upload your document, and choose In-Person Electronic Notarization (IEN) or Remote Electronic Notarization (REN). Submit your request, complete the required identity verification and payment, and your selected or assigned Electronic Notary Public (ENP) will review your documents and guide you through the notarization process.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "What documents can be electronically notarized?",
+		blocks: [
+			{
+				type: "p",
+				text: "The Rules on eNotarization recognize electronic documents in Portable Document Format (PDF) or Portable Document Format for Archival (PDF/A). These may include documents created electronically or scanned copies of paper documents, provided they meet the applicable requirements for electronic notarization.",
+			},
+			{
+				type: "p",
+				text: "However, notarial wills and depositions are expressly excluded from eNotarization. Even if they are submitted in PDF or PDF/A format, they cannot be the subject of electronic notarial acts under the Rules on eNotarization.",
+			},
+			{
+				type: "p",
+				text: "Notarial wills, depositions, and paper documents or instruments continue to be governed by A.M. No. 02-8-13, or the 2004 Rules on Notarial Practice.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "Do I need to be physically present for Enotarization?",
+		blocks: [
+			{
+				type: "p",
+				text: "Not necessarily. eNotarization may be completed through either In-Person Electronic Notarization (IEN), Remote Electronic Notarization (REN), or a combination of both, depending on the applicable requirements.",
+			},
+			{
+				type: "p",
+				text: "IEN is performed when the principal and any required witnesses are physically present before the Electronic Notary Public (ENP), while the electronic documents, signatures, and notarial act are processed through the Electronic Notarization Facility (ENF).",
+			},
+			{
+				type: "p",
+				text: "REN allows the principal and any required witnesses to appear before the ENP through secure videoconferencing using the ENF, subject to the requirements of the Rules on eNotarization.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "When is IEN, REN, or a combination of both appropriate?",
+		blocks: [
+			{
+				type: "p",
+				text: "REN (Remote Electronic Notarization) is appropriate when the principal and any required witnesses cannot physically appear before the ENP. They appear remotely through the ENF’s secure videoconferencing facility and may participate in the same notarial transaction, subject to the requirements of the Rules on eNotarization.",
+			},
+			{
+				type: "p",
+				text: "IEN (In-Person Electronic Notarization) is appropriate when the principal and any required witnesses can physically appear before the ENP. The participants appear in person, while the electronic document, signatures, and notarial act are completed through the ENF.",
+			},
+			{
+				type: "p",
+				text: "A combination of REN and IEN may be used when some participants can appear physically before the ENP while others participate remotely, subject to the applicable requirements.",
+			},
+			{
+				type: "h",
+				text: "In simple terms",
+			},
+			{
+				type: "ul",
+				items: [
+					"REN = appear remotely",
+					"IEN = appear in person",
+					"REN + IEN = participants may appear through a combination of remote and in-person participation",
+				],
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "Can witnesses join the notarization session remotely?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Witnesses may participate remotely in an REN session, complete the required identity verification, and electronically sign the document, subject to the Rules on eNotarization and the ENP’s requirements.",
+			},
+			{
+				type: "p",
+				text: "Each witness must have their own NotarioPH by QLegal account. Witnesses cannot use the principal’s account or share the principal’s device for the same videoconference session. This is because the ENF must independently verify the identity and credentials of every participant before the notarial act is performed.",
+			},
+			{
+				type: "p",
+				text: "This separate-account requirement helps protect the identity of each participant and maintain the integrity, security, and auditability of the electronic notarial transaction.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "Can a witness use the principal’s NotarioPH account or device?",
+		blocks: [
+			{
+				type: "p",
+				text: "No. Witnesses must also create and use their own accounts because the identity and credential of each participant is verified by the ENF prior to the performance of the notarial act. This procedure ensures the integrity of the notarial transaction.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "How long does Enotarization take?",
+		blocks: [
+			{
+				type: "p",
+				text: "Processing time depends on the type of document, completeness of your submission, required verification, and ENP availability. Once all requirements are complete, many straightforward notarization transactions can be completed in as little as five (5) minutes.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "Can I reschedule my notarization session?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. You may request to reschedule your notarization session through NotarioPH by QLegal, subject to the availability of your selected ENP and applicable scheduling or rescheduling policies.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
+		question: "Can I notarize documents from outside the Philippines?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Electronic Notary Publics (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
+			},
+			{
+				type: "ul",
+				items: [
+					"The principal must be physically present within a Philippine embassy, consular office, or the office of a Philippine Honorary Consul; and",
+					"A designated officer of the Philippine foreign service post must confirm the principal’s presence.",
+				],
+			},
+			{
+				type: "note",
+				text: "Important: This limited cross-border REN arrangement is subject to the laws, regulations, and practical restrictions of the country where the principal is located and may not be available in all jurisdictions.",
+			},
+		],
+	},
+	{
+		category: "Electronic Notarization",
 		question:
-			"What are the NotarioPH enrollment, onboarding, subscription, certification, and other fees?",
+			"Do I have to be in the same locality as the ENP to have my documents electronically notarized?",
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH's fees depend on the applicable ENP subscription and service package.",
-			},
-			{
-				type: "h",
-				text: "Current NotarioPH ENP Fees",
-			},
-			{
-				type: "table",
-				headers: ["Fee", "Current Charge"],
-				rows: [
-					["NotarioPH ENP Enrollment", "[₱____]"],
-					["ENP Onboarding/Orientation", "[₱____]"],
-					["Electronic Facility Provider Certification", "[₱____]"],
-					["Monthly Subscription", "[₱____]"],
-					["Annual Subscription", "[₱____]"],
-					["ENP Account Activation", "[₱____]"],
-					["Training/Certification", "[₱____]"],
-					["Other applicable fees", "See current Schedule of Fees"],
-				],
-			},
-			{
-				type: "note",
-				text: "NotarioPH should publish one authoritative Schedule of Fees and indicate whether each amount is VAT-inclusive or VAT-exclusive.",
+				text: "No. You do not need to be in the same locality as the ENP. Under the Rules on eNotarization, an ENP may perform Remote Electronic Notarization (REN) for eligible principals located anywhere in the Philippines, subject to the applicable requirements of the Rules.",
 			},
 		],
 	},
 	{
-		category: "Fees",
-		question: "Is NotarioPH's advertised FREE onboarding offer still available?",
-		blocks: [
-			{
-				type: "p",
-				text: "Yes, subject to the current promotional terms.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH currently offers FREE ENP onboarding for qualified applicant-ENPs during the applicable promotional period.",
-			},
-			{
-				type: "p",
-				text: "The free onboarding offer covers:",
-			},
-			{
-				type: "ul",
-				items: [
-					"NotarioPH account registration;",
-					"Initial ENP profile setup;",
-					"Platform orientation;",
-					"Basic system demonstration;",
-					"Initial onboarding assistance; and",
-					"Electronic Facility Provider Certification, subject to completion of NotarioPH's applicable requirements.",
-				],
-			},
-			{
-				type: "p",
-				text: "The free offer does not automatically include third-party services, Supreme Court fees, digital certificates, transaction fees, payment-processing charges, or other services specifically identified as chargeable under NotarioPH's Schedule of Fees.",
-			},
-			{
-				type: "ul",
-				items: ["Promotion period: [INSERT DATE]", "Eligibility: [INSERT ELIGIBILITY CONDITIONS]"],
-			},
-			{
-				type: "note",
-				text: 'NotarioPH should not leave "FREE onboarding" on the website unless the offer is actually still valid. If the free offer has expired, use: The previously advertised free onboarding offer has concluded. Current enrollment and onboarding fees are provided in NotarioPH\'s current Schedule of Fees.',
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question: "How much does NotarioPH charge per electronic notarial transaction?",
-		blocks: [
-			{
-				type: "p",
-				text: "NotarioPH may apply a transaction fee depending on the ENP's subscription package and the services used.",
-			},
-			{
-				type: "h",
-				text: "Current Transaction Fee Schedule",
-			},
-			{
-				type: "table",
-				headers: ["Service", "NotarioPH Fee"],
-				rows: [
-					["Electronic notarization transaction", "[₱____]"],
-					["Electronic identity verification / e-KYC", "[₱____]"],
-					["Digital signature", "[₱____]"],
-					["Electronic notarial seal", "[₱____]"],
-					["Videoconferencing", "[₱____]"],
-					["Audiovisual recording", "[₱____]"],
-					["Payment processing", "[₱____ / %]"],
-					["Document storage", "[₱____]"],
-					["Additional storage", "[₱____]"],
-					["Additional participants/witnesses", "[₱____]"],
-					["Document retrieval/export", "[₱____]"],
-					["Other platform services", "See Schedule of Fees"],
-				],
-			},
-			{
-				type: "h",
-				text: "Recommended NotarioPH pricing principle",
-			},
-			{
-				type: "p",
-				text: "For transparency, the user should see the complete transaction cost before proceeding with notarization.",
-			},
-			{
-				type: "p",
-				text: "For example:",
-			},
-			{
-				type: "note",
-				text: "Estimated Total: ₱XXX.XX — Includes electronic identity verification, secure videoconference, electronic notarization, electronic signature/seal and applicable platform services.",
-			},
-			{
-				type: "p",
-				text: "This will significantly reduce disputes between ENPs, principals and NotarioPH.",
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question: "Who pays the NotarioPH fees—the ENP or the client?",
-		blocks: [
-			{
-				type: "p",
-				text: "NotarioPH can support either an ENP-paid or client-paid model, depending on the applicable subscription and transaction configuration.",
-			},
-			{
-				type: "h",
-				text: "ENP-paid model",
-			},
-			{
-				type: "p",
-				text: "The ENP maintains a NotarioPH subscription or account balance and the applicable platform fees are charged to the ENP.",
-			},
-			{
-				type: "h",
-				text: "Client-paid model",
-			},
-			{
-				type: "p",
-				text: "The principal/client pays the applicable NotarioPH platform and transaction charges directly through NotarioPH.",
-			},
-			{
-				type: "h",
-				text: "Recommended NotarioPH approach",
-			},
-			{
-				type: "p",
-				text: "NotarioPH should clearly distinguish:",
-			},
-			{
-				type: "ol",
-				items: [
-					"NotarioPH Platform Fees — Fees charged for use of the electronic notarization platform and related technology services.",
-					"ENP Professional/Notarial Fees — Fees determined by the ENP for the professional notarial service.",
-					"Third-Party Fees — Any fees associated with external payment gateways, identity verification services, digital certificates, or other third-party services.",
-				],
-			},
-			{
-				type: "p",
-				text: "The checkout page should clearly identify which party receives each fee.",
-			},
-		],
-	},
-	{
-		category: "Fees",
+		category: "Electronic Notarization",
 		question:
-			"Does NotarioPH require a minimum subscription period or minimum number of transactions?",
+			"Can I scan a paper document with wet signatures and upload it to the ENF in PDF format for electronic notarization?",
 		blocks: [
 			{
-				type: "h",
-				text: "Recommended NotarioPH policy",
+				type: "p",
+				text: "Yes. Scanned copies of paper documents bearing wet-ink signatures may be treated as electronic documents for purposes of the Rules on eNotarization.",
 			},
 			{
 				type: "p",
-				text: "No minimum transaction commitment.",
-			},
-			{
-				type: "p",
-				text: "Applicant-ENPs and commissioned ENPs may use NotarioPH based on the subscription plan they select, subject to the applicable terms and conditions.",
-			},
-			{
-				type: "ul",
-				items: [
-					"Minimum subscription period: [None / INSERT PERIOD]",
-					"Minimum transactions: [None / INSERT NUMBER]",
-					"Early cancellation fee: [None / INSERT AMOUNT]",
-				],
-			},
-			{
-				type: "p",
-				text: "If NotarioPH offers monthly and annual plans, the terms should clearly state whether annual subscriptions are refundable or cancellable.",
+				text: "However, pre-signed electronic documents are permitted only for certain notarial acts, such as acknowledgment, affirmation, or oath, and remain subject to the applicable requirements of the Rules and the ENP.",
 			},
 		],
 	},
 	{
-		category: "Account",
-		question: "What is included in the NotarioPH ENP account?",
+		category: "Electronic Notarization",
+		question: "Can I upload multiple documents or use batch eNotarization with NotarioPH by QLegal?",
 		blocks: [
 			{
 				type: "p",
-				text: "A NotarioPH ENP account is designed to provide the technology and administrative tools necessary to conduct electronic notarization through an accredited ENF.",
+				text: "Yes. You can upload multiple eligible documents and process them in a single Remote (REN) or In-Person Electronic Notarization (IEN) session, with a combined upload limit of 25 MB.",
 			},
 			{
 				type: "p",
-				text: "Depending on the selected plan, features may include:",
+				text: "Need more capacity? You can add another 25 MB for an additional fee, allowing you to process larger document sets efficiently in one notarization session.",
 			},
+		],
+	},
+
+	// Legal Compliance
+	{
+		category: "Legal Compliance",
+		question: "Are electronically notarized documents legally acceptable and recognized?",
+		blocks: [
 			{
-				type: "h",
-				text: "ENP Dashboard",
-			},
-			{
-				type: "ul",
-				items: [
-					"Active and completed transactions",
-					"Pending notarizations",
-					"Scheduled appointments",
-					"Client/principal management",
-					"Notifications",
-					"Transaction history",
-				],
-			},
-			{
-				type: "h",
-				text: "Electronic Notarial Book",
+				type: "p",
+				text: "Yes. Under the Supreme Court Rules on eNotarization, a notarial act performed in accordance with the Rules has the same validity, force, and effect as a notarial act performed under the 2004 Rules on Notarial Practice.",
 			},
 			{
 				type: "p",
-				text: "NotarioPH provides functionality for maintaining the ENP's Electronic Notarial Book, subject to the applicable Supreme Court requirements.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court requires ENPs to maintain a duplicate copy of the Electronic Notarial Book until expiration of the commission.",
-			},
-			{
-				type: "h",
-				text: "Scheduling",
-			},
-			{
-				type: "p",
-				text: "ENPs can manage:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Appointment schedules",
-					"Client invitations",
-					"Notarization sessions",
-					"IEN appointments",
-					"REN appointments",
-				],
-			},
-			{
-				type: "h",
-				text: "Secure Videoconferencing",
-			},
-			{
-				type: "p",
-				text: "NotarioPH supports the applicable electronic notarization workflow, including remote electronic notarization where permitted.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court recognizes both In-Person Electronic Notarization (IEN) and Remote Electronic Notarization (REN).",
-			},
-			{
-				type: "h",
-				text: "Electronic Identity Verification",
-			},
-			{
-				type: "p",
-				text: "NotarioPH may provide:",
-			},
-			{
-				type: "ul",
-				items: [
-					"e-KYC",
-					"Identity document verification",
-					"Multi-factor authentication",
-					"Facial verification",
-					"Liveness detection",
-					"Other required security controls",
-				],
-			},
-			{
-				type: "p",
-				text: "These are particularly important because the Supreme Court's ENF requirements include e-KYC, MFA, and liveness/anti-spoofing capabilities.",
-			},
-			{
-				type: "h",
-				text: "Electronic Signatures and Notarial Seal",
-			},
-			{
-				type: "p",
-				text: "The platform supports the applicable electronic signature and electronic notarial seal processes required for electronic notarization.",
-			},
-			{
-				type: "h",
-				text: "Audit Trail",
-			},
-			{
-				type: "p",
-				text: "NotarioPH maintains transaction-related records necessary to establish the sequence and integrity of the electronic notarization process.",
-			},
-			{
-				type: "h",
-				text: "Document Storage",
-			},
-			{
-				type: "p",
-				text: "NotarioPH provides secure storage of electronic notarization records according to the applicable service plan and retention requirements.",
-			},
-			{
-				type: "h",
-				text: "Reporting and Compliance",
-			},
-			{
-				type: "p",
-				text: "NotarioPH is designed to support ENP compliance and applicable reporting requirements.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court's current FAQ states that, before the Supreme Court Central Notarial Database becomes operational, ENPs have monthly reporting obligations involving certified electronic copies of the Electronic Notarial Book and corresponding notarized documents. Once the Central Notarial Database becomes operational, transmission from the ENF is expected to become automatic.",
+				text: "Accordingly, an electronically notarized document may be relied upon to the same extent as a traditionally notarized document, provided that all applicable legal requirements are satisfied and the notarial act is properly performed by a duly commissioned Electronic Notaries Public (ENP).",
 			},
 		],
 	},
 	{
-		category: "Account",
-		question: "What happens if I want to leave NotarioPH and transfer my records to another ENF?",
+		category: "Legal Compliance",
+		question: "How does NotarioPH by QLegal verify my identity?",
 		blocks: [
 			{
 				type: "p",
-				text: "An ENP may discontinue use of NotarioPH subject to the applicable NotarioPH Terms and Conditions.",
+				text: "NotarioPH by QLegal uses KYC, document verification, liveness detection, and other security controls to support the identity-verification process. However, technology is not the final authority. The ENP is.",
 			},
 			{
 				type: "p",
-				text: "NotarioPH's record-transfer process should provide for the secure export or transfer of records that the ENP is legally entitled or required to retain.",
+				text: "At the heart of every IEN and REN transaction is a duly commissioned Electronic Notaries Public (ENP) who remains responsible for the proper performance of the notarial act. AI and automated verification tools assist the ENP by helping validate identity, documents, and transaction integrity, while professional human judgment remains essential.",
+			},
+			{
+				type: "p",
+				text: "NotarioPH by QLegal combines trusted professionals with secure technology to create a scalable model of decentralized digital trust enabling people and organizations to verify, transact, and notarize securely and confidently in the digital economy.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "What is KYC and liveness verification?",
+		blocks: [
+			{
+				type: "p",
+				text: "KYC (Know Your Customer) verifies your identity by collecting required personal information and valid identification documents.",
+			},
+			{
+				type: "p",
+				text: "Liveness verification helps confirm that you are a real, live person and that you match the identity being verified, helping protect against impersonation, fraud, and spoofing attempts.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "How are my documents and personal information protected?",
+		blocks: [
+			{
+				type: "p",
+				text: "NotarioPH by QLegal uses encryption, secure access controls, identity verification, audit trails, and other security safeguards designed to protect your documents and personal information throughout the notarization process.",
+			},
+			{
+				type: "p",
+				text: "Our security measures are designed to support compliance with applicable data privacy, information security, and electronic notarization requirements, helping keep your information secure, confidential, and traceable.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "Are notarized documents tamper-evident?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal uses digital notarial seals and tamper-evident records, including blockchain-based security controls, to help protect the integrity, authenticity, and traceability of electronically notarized documents.",
+			},
+			{
+				type: "p",
+				text: "These technologies provide an additional layer of trust and help make unauthorized alteration or tampering detectable and auditable throughout the document lifecycle.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "Can I verify the authenticity of a notarized document?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal provides secure mechanisms to verify electronically notarized documents and their associated notarial records, subject to the applicable verification process.",
+			},
+			{
+				type: "p",
+				text: "To verify a NotarioPH by QLegal–notarized document, simply scan its QR code to access the available verification information and confirm its authenticity and integrity.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "How long are documents and session recordings stored?",
+		blocks: [
+			{
+				type: "p",
+				text: "Completed notarized documents and live session recordings are securely stored and accessible through your NotarioPH by QLegal account for up to 90 days under the standard retention period.",
+			},
+			{
+				type: "p",
+				text: "Extended storage may be available for an additional fee, subject to QLegal’s applicable policies, legal requirements, and retention rules.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "Is the performance of an electronic notarial act required to be recorded?",
+		blocks: [
+			{
+				type: "p",
+				text: "No. AV recording is not automatic. The creation and retention of an audiovisual (AV) recording is at the discretion and for the benefit of the principal. If you want your REN session recorded, you must request the recording before the electronic notarial act begins.",
+			},
+			{
+				type: "p",
+				text: "If requested, the AV recording may be created and made available for download, subject to applicable retention policies, fees, and legal requirements. The process is similar to recording and downloading a session using a standard videoconferencing platform.",
+			},
+		],
+	},
+	{
+		category: "Legal Compliance",
+		question: "How will the ENP know the location of the parties to REN?",
+		blocks: [
+			{
+				type: "p",
+				text: "NotarioPH by QLegal uses geolocation and other security controls to verify a participant’s location during an electronic notarization session. The platform is designed to detect and restrict the use of VPNs or similar technologies intended to mask or alter the user’s actual location, in accordance with the Rules on eNotarization.",
+			},
+			{
+				type: "p",
+				text: "The ENP may also require participants to pan or move their camera during the session to help visually confirm their physical surroundings and location.",
+			},
+			{
+				type: "p",
+				text: "These measures work together to strengthen location verification, transaction integrity, and compliance with the applicable eNotarization requirements.",
+			},
+		],
+	},
+
+	// Pricing
+	{
+		category: "Pricing",
+		question: "How much does Electronic Notarization cost?",
+		blocks: [
+			{
+				type: "p",
+				text: "Fees vary depending on the type of notarization, the document, and the applicable Electronic Notary Public (ENP) fees. As a general guide, fees may start at approximately ₱400–₱600 or more, depending on the transaction.",
+			},
+			{
+				type: "p",
+				text: "The total applicable cost will be clearly displayed for your review before you confirm the notarization request, so you know the fees in advance.",
+			},
+		],
+	},
+	{
+		category: "Pricing",
+		question: "Are there additional fees for IEN or REN?",
+		blocks: [
+			{
+				type: "p",
+				text: "IEN and REN sessions are priced at the same standard notarization rate, although fees may vary depending on the applicable ENP and type of notarial act.",
+			},
+			{
+				type: "p",
+				text: "Additional services may incur separate fees, such as:",
+			},
+			{
+				type: "ul",
+				items: [
+					"REN session recording – secure audiovisual recording upon request",
+					"Additional document upload capacity – an additional 25 MB beyond the standard limit",
+					"Extended document access – extend online access to a completed notarized document for up to one year per document",
+				],
+			},
+			{
+				type: "p",
+				text: "All applicable fees will be clearly disclosed before you confirm the transaction, so you can review the total cost in advance.",
+			},
+		],
+	},
+	{
+		category: "Pricing",
+		question: "How do I pay for a notarization session?",
+		blocks: [
+			{
+				type: "p",
+				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
+			},
+			{
+				type: "p",
+				text: "All applicable fees and charges will be clearly presented before the transaction is confirmed.",
+			},
+		],
+	},
+	{
+		category: "Pricing",
+		question: "What is the cancellation, rescheduling, and refund policy?",
+		blocks: [
+			{
+				type: "p",
+				text: "Refund eligibility depends on the reason for cancellation, transaction status, applicable ENP policies, and NotarioPH by QLegal’s prevailing terms and conditions. Any approved refund will be processed in accordance with the applicable refund policy.",
 			},
 			{
 				type: "h",
-				text: "Recommended NotarioPH exit process",
-			},
-			{
-				type: "ol",
-				items: [
-					"ENP submits a record-transfer request.",
-					"NotarioPH verifies the ENP's identity and authority.",
-					"NotarioPH identifies the records covered by the request.",
-					"Records are exported in an appropriate electronic format.",
-					"NotarioPH provides the records securely to the ENP or authorized recipient.",
-				],
-			},
-			{
-				type: "p",
-				text: "NotarioPH maintains records only for the period required by law, regulation, contractual obligations, or its applicable retention policy.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH should not represent that all records can simply be deleted upon cancellation, because ENPs have continuing record-retention obligations.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court states that ENPs must retain copies of electronically notarized documents for the duration of their commission unless a court orders a longer retention period, and must retain a duplicate copy of the Electronic Notarial Book until expiration of the commission.",
-			},
-		],
-	},
-	{
-		category: "Policies",
-		question: "What are NotarioPH's Terms and Conditions and Privacy Policy?",
-		blocks: [
-			{
-				type: "p",
-				text: "Before completing enrollment, applicant-ENPs should be provided with access to:",
+				text: "Cancellation during an ongoing notarization session",
 			},
 			{
 				type: "ul",
 				items: [
-					"NotarioPH Terms and Conditions;",
-					"ENP Enrollment Agreement;",
-					"Privacy Policy;",
-					"Data Processing/Privacy Notice;",
-					"Subscription Agreement, if applicable;",
-					"Schedule of Fees;",
-					"Record Retention Policy;",
-					"Cancellation and Refund Policy;",
-					"Service-Level Agreement, if applicable;",
-					"Business Continuity/Disaster Recovery Policy, where applicable; and",
-					"Record Export/Transfer Procedure.",
-				],
-			},
-			{
-				type: "p",
-				text: "NotarioPH should ensure that these documents are readily accessible from the ENP dashboard and website.",
-			},
-		],
-	},
-	{
-		category: "Account",
-		question: "What is NotarioPH's service-level commitment?",
-		blocks: [
-			{
-				type: "p",
-				text: "NotarioPH's applicable service-level commitments are stated in its Service-Level Agreement (SLA) or Terms and Conditions.",
-			},
-			{
-				type: "p",
-				text: "The SLA should specify:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Platform availability;",
-					"Scheduled maintenance;",
-					"System maintenance notifications;",
-					"Incident response;",
-					"Technical support;",
-					"Security incident procedures;",
-					"Service interruptions;",
-					"Disaster recovery;",
-					"Business continuity; and",
-					"Escalation procedures.",
+					"First cancellation: The cancellation fee is waived.",
+					"Second and subsequent cancellations: A ₱75 cancellation fee will apply when the cancellation is initiated by the client/signatory during an ongoing session.",
 				],
 			},
 			{
 				type: "h",
-				text: "Current NotarioPH SLA",
+				text: "Rescheduling",
 			},
 			{
 				type: "ul",
 				items: [
-					"Platform Availability Target: [99.X%]",
-					"Support Hours: [INSERT]",
-					"Critical Incident Response: [INSERT]",
-					"Standard Support: [INSERT]",
-				],
-			},
-		],
-	},
-	{
-		category: "Enrollment",
-		question: "Does NotarioPH provide an orientation or demonstration for applicant-ENPs?",
-		blocks: [
-			{
-				type: "p",
-				text: "Yes.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH should offer applicant-ENPs an orientation covering:",
-			},
-			{
-				type: "h",
-				text: "1. NotarioPH Platform",
-			},
-			{
-				type: "ul",
-				items: ["ENP dashboard", "Account management", "Scheduling", "Transactions"],
-			},
-			{
-				type: "h",
-				text: "2. Electronic Notarization Workflow",
-			},
-			{
-				type: "ul",
-				items: [
-					"IEN",
-					"REN",
-					"Principal onboarding",
-					"Witness onboarding",
-					"Identity verification",
-					"Electronic signing",
-					"Electronic notarial seal",
+					"You may reschedule your session free of charge up to 24 hours before the scheduled appointment, subject to ENP availability.",
+					"If rescheduling is requested during an ongoing notarization session, a ₱50 rescheduling fee will apply.",
 				],
 			},
 			{
 				type: "h",
-				text: "3. Compliance",
+				text: "No-show",
+			},
+			{
+				type: "p",
+				text: "A ₱50 no-show fee applies if the client/signatory fails to appear or participate during the scheduled notarization session.",
+			},
+			{
+				type: "p",
+				text: "All applicable fees and refund conditions will be disclosed in accordance with NotarioPH by QLegal’s prevailing policies and terms.",
+			},
+		],
+	},
+
+	// For Electronic Notaries Public (ENPs)
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "How do I become a NotarioPH QLegal Partner ENP?",
+		blocks: [
+			{
+				type: "p",
+				text: "Getting started is simple. Create your NotarioPH by QLegal account, complete the required business information, and upload the legal and supporting documents required for ENP registration.",
+			},
+			{
+				type: "p",
+				text: "Once your application is submitted, our team will review your requirements and send you an email with the application status and confirmation. The review and confirmation process typically takes up to three (3) business days, subject to the completeness and verification of your submitted documents.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "How does an ENP receive notarization requests?",
+		blocks: [
+			{
+				type: "p",
+				text: "Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
+			},
+			{
+				type: "p",
+				text: "ENPs can manage their availability and accept eligible requests through the platform, helping clients connect with the right notarial professional efficiently and securely.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "Can I set my own schedule and availability?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. ENPs can manage their availability and schedules through NotarioPH by QLegal, allowing them to accept notarization requests based on their preferred working hours, availability, and capacity.",
+			},
+			{
+				type: "p",
+				text: "This gives ENPs greater flexibility and control while helping clients connect with an available ENP at a convenient time.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "Can I reschedule a notarization session?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. ENPs may coordinate with clients and reschedule notarization sessions through NotarioPH by QLegal, subject to client communication, ENP availability, and applicable scheduling policies.",
+			},
+			{
+				type: "p",
+				text: "If an ENP initiates or requests rescheduling during an ongoing electronic notarization session, a 1 Qredit rescheduling fee will apply.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "How do ENPs receive payments?",
+		blocks: [
+			{
+				type: "p",
+				text: "ENPs can receive applicable payments through their preferred designated payment facility. NotarioPH by QLegal provides participating ENPs with available payment options and facilitates the application and account-linking process.",
+			},
+			{
+				type: "p",
+				text: "ENPs may select a payment facility, complete the required partner application, and link their bank or eligible payment account, subject to the payment provider’s terms, fees, verification procedures, and account requirements.",
+			},
+			{
+				type: "p",
+				text: "Payments will be processed and credited in accordance with the applicable payment facility’s policies.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "What are QRedits and how are they consumed?",
+		blocks: [
+			{
+				type: "p",
+				text: "QRedits are NotarioPH by QLegal’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.",
+			},
+			{
+				type: "p",
+				text: "For participating Partner ENPs, the applicable partnership package may include a minimum monthly or annual QRedits commitment, with credits consumed based on the services used.",
+			},
+			{
+				type: "p",
+				text: "QRedits are transferable and do not expire, giving ENPs greater flexibility in using or transferring their available credits, subject to the applicable partnership terms and policies.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "What happens when my ENP commission expires, is suspended, or revoked?",
+		blocks: [
+			{
+				type: "p",
+				text: "NotarioPH by QLegal ENP Partner status and access to perform electronic notarization are subject to maintaining a valid and active Electronic Notary Public (ENP) commission.",
+			},
+			{
+				type: "p",
+				text: "If an ENP’s commission expires, is suspended, cancelled, or revoked, NotarioPH by QLegal may temporarily suspend the ENP’s electronic notarization access until the commission is renewed or reinstated and all applicable requirements are satisfied.",
+			},
+			{
+				type: "p",
+				text: "This helps ensure that electronic notarization services are performed only by duly commissioned and authorized ENPs.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "What is the jurisdiction of ENPs?",
+		blocks: [
+			{
+				type: "p",
+				text: "A duly commissioned Electronic Notary Public (ENP) may perform eligible electronic notarial acts:",
 			},
 			{
 				type: "ul",
 				items: [
-					"Electronic Notarial Book",
-					"Audit trails",
-					"Document retention",
-					"Reporting",
-					"Data privacy",
+					"For principals located anywhere in the Philippines, subject to the requirements of the Rules on eNotarization; and",
+					"For principals located outside the Philippines, provided that, at the time of the electronic notarial act: the ENP is physically located in the Philippines; and the principal is physically present within the premises of a Philippine Embassy, Consular Office, or Office of a Philippine Honorary Consul, as applicable.",
 				],
+			},
+			{
+				type: "p",
+				text: "This limited cross-border REN arrangement is subject to the Rules on eNotarization and applicable laws and regulations of the jurisdiction where the principal is located.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question:
+			"Do I have to possess an existing notarial commission under the 2004 Notarial Rules before I can apply for and be issued an Electronic Notarial Commission?",
+		blocks: [
+			{
+				type: "p",
+				text: "No. Holding an existing notarial commission under the 2004 Rules on Notarial Practice is not a prerequisite for obtaining an Electronic Notarial Commission (ENP Commission).",
+			},
+			{
+				type: "p",
+				text: "Applicants must, however, meet the qualifications and requirements prescribed under the Supreme Court Rules on eNotarization for the issuance of an Electronic Notarial Commission.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "What steps should I take if a principal is located abroad?",
+		blocks: [
+			{
+				type: "p",
+				text: "The ENP must verify that all applicable conditions under Section 5, Rule IV of the Rules on eNotarization are satisfied before proceeding. This includes:",
+			},
+			{
+				type: "ul",
+				items: [
+					"Confirming the principal’s declared location;",
+					"Requesting the principal to pan or move the camera to help verify the declared location; and",
+					"For principals located abroad, obtaining confirmation from a designated officer of the Philippine foreign service post that the principal is physically present within the required premises.",
+				],
+			},
+			{
+				type: "p",
+				text: "If all applicable requirements are satisfied, the electronic notarial transaction may proceed. If any required condition is not met, the ENP may refuse to perform or complete the electronic notarial act.",
+			},
+			{
+				type: "p",
+				text: "Any refusal to proceed must be properly recorded in the Electronic Notarial Book, in accordance with Section 2(b), Rule VIII of the Rules on eNotarization.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "Do ENPs have the same reportorial obligation as those under the 2004 Notarial Rules?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. During the Transitional Period from the effectivity of the Rules on eNotarization until the Supreme Court Central Notarial Database (SC-CND) is established and operational, the ENP must submit the required electronic records to the Supreme Court through the designated reporting channel.",
+			},
+			{
+				type: "p",
+				text: "The ENP must submit, within the first ten (10) days of the following month:",
+			},
+			{
+				type: "ul",
+				items: [
+					"A certified electronic copy of the Electronic Notarial Book containing the month’s entries; and",
+					"Copies of the corresponding electronically notarized documents.",
+				],
+			},
+			{
+				type: "note",
+				text: "Example: Records for January must be submitted on or before February 10.",
+			},
+			{
+				type: "p",
+				text: "If there are no entries for the month, the ENP must instead submit a statement confirming that there were no notarial entries to report.",
+			},
+			{
+				type: "p",
+				text: "Once the SC-CND is established and operational, this manual reporting requirement will cease, as the ENF will automatically transmit the required records to the SC-CND in accordance with the Rules.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question:
+			"Is the creation and retention of AV recordings of the electronic notarial act mandatory?",
+		blocks: [
+			{
+				type: "p",
+				text: "No. The creation and retention of an audiovisual (AV) recording of an electronic notarial act is at the discretion and for the benefit of the principal. An ENP is not required to create or retain an AV recording unless the principal requests one, subject to the applicable rules and requirements.",
+			},
+			{
+				type: "p",
+				text: "If an AV recording is requested, the request should be made before the electronic notarial act begins.",
+			},
+		],
+	},
+	{
+		category: "For Electronic Notaries Public (ENPs)",
+		question:
+			"Are the ENPs required to retain copies of the notarized documents, and copies of the Electronic Notarial Book?",
+		blocks: [
+			{
+				type: "p",
+				text: "ENPs are required to retain copies of electronically notarized documents for the duration of their Electronic Notarial Commission, unless a court of competent jurisdiction orders a longer retention period.",
+			},
+			{
+				type: "p",
+				text: "ENPs must also maintain a duplicate copy of their Electronic Notarial Book for the duration of their commission.",
+			},
+			{
+				type: "p",
+				text: "These retention requirements help preserve the integrity, accessibility, and auditability of electronic notarial records in accordance with the Rules on eNotarization.",
+			},
+		],
+	},
+
+	// For Enterprises
+	{
+		category: "For Enterprises",
+		question: "Can enterprises integrate NotarioPH by QLegal with their existing systems?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal is designed to integrate with eligible ERP, case management, document management, and other enterprise systems through secure APIs.",
+			},
+			{
+				type: "p",
+				text: "This enables organizations to initiate notarization requests, exchange documents and data, track transaction status, and retrieve notarized records directly within their existing workflows, reducing manual processes and creating a seamless digital notarization experience.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "Does NotarioPH by QLegal offer API integration?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal provides secure API capabilities that allow organizations to integrate electronic notarization directly into their existing systems, applications, and business workflows.",
+			},
+			{
+				type: "p",
+				text: "This enables organizations to incorporate notarization seamlessly into their digital processes while maintaining security, traceability, and compliance with applicable requirements.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "Can we automate our ENotarization workflows?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Organizations can integrate NotarioPH by QLegal into their existing systems, applications, and workflows through secure APIs. This can help automate key processes such as document submission, notarization requests, electronic signing, transaction tracking, and record management, subject to the applicable integration scope and requirements.",
+			},
+			{
+				type: "p",
+				text: "This allows organizations to embed electronic notarization directly into their digital processes without disrupting their existing workflows.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "Can multiple users manage ENotarization requests?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. Business and organizational accounts can support multiple authorized users with role-based access, depending on the organization’s NotarioPH by QLegal account configuration.",
+			},
+			{
+				type: "p",
+				text: "This allows organizations to assign appropriate access and responsibilities to team members while maintaining security, accountability, and control over notarization transactions and records.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "Can NotarioPH by QLegal support high-volume notarization?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal is designed to support scalable, high-volume electronic notarization workflows for businesses and organizations.",
+			},
+			{
+				type: "p",
+				text: "Organizations can streamline large-volume transactions through features such as batch eNotarization, multiple document uploads, and scheduling of multiple REN sessions, helping teams process notarizations more efficiently while maintaining secure verification, tracking, and record management.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "Can we track and audit ENotarization transactions?",
+		blocks: [
+			{
+				type: "p",
+				text: "Yes. NotarioPH by QLegal maintains verifiable notarization records, audit trails, transaction histories, and electronic notarial records to support monitoring, traceability, and audit requirements.",
+			},
+			{
+				type: "p",
+				text: "These records help provide a clear and traceable history of each transaction, subject to applicable retention, privacy, security, and regulatory requirements.",
+			},
+		],
+	},
+	{
+		category: "For Enterprises",
+		question: "How can our organization become a NotarioPH by QLegal Enterprise Partner?",
+		blocks: [
+			{
+				type: "p",
+				text: "Organizations can partner with NotarioPH by QLegal to integrate electronic notarization into their business workflows, serving clients at scale. We offer flexible partnership opportunities based on your organization’s transaction volume, integration requirements, and business objectives.",
 			},
 			{
 				type: "h",
-				text: "4. Security",
-			},
-			{
-				type: "ul",
-				items: ["Authentication", "e-KYC", "MFA", "Liveness detection", "Transaction security"],
-			},
-			{
-				type: "h",
-				text: "5. Fees",
+				text: "Explore our partnership programs",
 			},
 			{
 				type: "ul",
 				items: [
-					"Subscription",
-					"Transaction charges",
-					"Client payment",
-					"ENP payment",
-					"Third-party fees",
-				],
-			},
-		],
-	},
-	{
-		category: "Enrollment",
-		question: "Can I request a NotarioPH trial account?",
-		blocks: [
-			{
-				type: "h",
-				text: "Recommended policy",
-			},
-			{
-				type: "p",
-				text: "Yes. NotarioPH may provide applicant-ENPs with a demo, sandbox, or limited trial account, subject to availability and the applicable terms.",
-			},
-			{
-				type: "p",
-				text: "A trial account may allow the applicant to experience:",
-			},
-			{
-				type: "ul",
-				items: [
-					"ENP dashboard;",
-					"Client onboarding;",
-					"Document upload;",
-					"Scheduling;",
-					"Videoconferencing;",
-					"Identity verification;",
-					"Electronic signing;",
-					"Transaction workflow; and",
-					"Reporting features.",
+					"NotarioPH by QLegal for Business – Enterprise solutions for businesses and organizations.",
+					"NotarioPH by QLegal Affiliate Partner – Grow your business by referring clients to QLegal.",
+					"NotarioPH by QLegal Referral Partner – Earn through qualified client referrals and introductions.",
 				],
 			},
 			{
 				type: "p",
-				text: "Trial accounts are for demonstration/testing purposes and should not be represented as authorization to perform actual electronic notarial acts unless the lawyer has been duly commissioned and the applicable NotarioPH account has been activated for production use.",
-			},
-		],
-	},
-	{
-		category: "Commission",
-		question: "Do I need an existing traditional Notarial Commission before applying as an ENP?",
-		blocks: [
-			{
-				type: "p",
-				text: "No.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court expressly states that an existing commission under the 2004 Rules on Notarial Practice is not a prerequisite for applying for an Electronic Notarial Commission. However, a traditional notarial commission does not automatically authorize electronic notarization.",
-			},
-		],
-	},
-	{
-		category: "Commission",
-		question: "Can I use NotarioPH if I am already commissioned as a traditional Notary Public?",
-		blocks: [
-			{
-				type: "p",
-				text: "Yes, provided that you separately obtain an Electronic Notarial Commission from the Supreme Court.",
-			},
-			{
-				type: "p",
-				text: "A traditional notarial commission and an Electronic Notarial Commission are separate authorities.",
-			},
-		],
-	},
-	{
-		category: "Policies",
-		question: "Can I use another ENF while I am enrolled with NotarioPH?",
-		blocks: [
-			{
-				type: "p",
-				text: "The Supreme Court's FAQ states that ENPs can use different ENFs.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH's applicable Terms and Conditions should govern any NotarioPH-specific subscription, exclusivity, pricing, or account restrictions.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH does not claim to restrict an ENP's use of other Supreme Court-accredited ENFs except where an applicable contractual arrangement expressly provides otherwise.",
-			},
-		],
-	},
-	{
-		category: "Commission",
-		question: "Can NotarioPH guarantee that my ENP application will be approved?",
-		blocks: [
-			{
-				type: "p",
-				text: "No.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH can assist an applicant in completing the applicable NotarioPH onboarding and obtaining the Electronic Facility Provider Certification required for the ENP application.",
-			},
-			{
-				type: "p",
-				text: "However, the Supreme Court—not NotarioPH—determines whether an applicant is granted an Electronic Notarial Commission.",
-			},
-			{
-				type: "p",
-				text: "NotarioPH therefore cannot guarantee:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Approval of an ENP application;",
-					"The date of approval;",
-					"The duration of Supreme Court processing; or",
-					"The issuance of an Electronic Notarial Commission.",
-				],
-			},
-		],
-	},
-	{
-		category: "Commission",
-		question: "What documents do I need to submit to the Supreme Court?",
-		blocks: [
-			{
-				type: "p",
-				text: "The Supreme Court currently identifies the following ENP documentary requirements:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Passport-sized photograph taken within 30 days before filing;",
-					"JePS payment receipt;",
-					"Certificate of Good Standing issued by the Office of the Bar Confidant;",
-					"Certificate of No Pending Case issued by the IBP;",
-					"Affidavit of Undertaking to execute notarial acts according to the eNotarization Rules;",
-					"Affidavit of Undertaking to comply with the eNotarization Data Sharing Guidelines;",
-					"Digital copy of the Electronic Notarial Seal; and",
-					"Electronic Facility Provider Certification.",
-				],
-			},
-			{
-				type: "p",
-				text: "NotarioPH may assist the applicant with the NotarioPH-related portion of this checklist but does not replace the Supreme Court's application process.",
-			},
-		],
-	},
-	{
-		category: "Enrollment",
-		question: "What documents will NotarioPH provide to me?",
-		blocks: [
-			{
-				type: "p",
-				text: "Upon successful enrollment, NotarioPH should provide or make available, as applicable:",
-			},
-			{
-				type: "h",
-				text: "ENP Enrollment Documents",
-			},
-			{
-				type: "ul",
-				items: [
-					"NotarioPH ENP Enrollment Agreement",
-					"Electronic Facility Provider Certification",
-					"NotarioPH Terms and Conditions",
-					"Privacy Policy",
-					"Schedule of Fees",
-					"ENP User Guide",
-					"ENP Training/Orientation Materials",
-					"Platform instructional materials",
-					"Support/contact information",
-					"Record export/transfer procedures",
-					"Cancellation procedures",
-				],
-			},
-			{
-				type: "p",
-				text: "Where applicable, NotarioPH may also provide certificates confirming completion of required platform orientation or training.",
-			},
-		],
-	},
-	{
-		category: "Policies",
-		question: "Where can I get the current NotarioPH enrollment agreement and fee schedule?",
-		blocks: [
-			{
-				type: "p",
-				text: "Applicant-ENPs may request the latest versions of the following:",
-			},
-			{
-				type: "ol",
-				items: [
-					"NotarioPH ENP Enrollment Agreement",
-					"NotarioPH Schedule of Fees",
-					"NotarioPH Terms and Conditions",
-					"NotarioPH Privacy Policy",
-					"ENP User Guide",
-					"ENP Orientation/Training Materials",
-					"Electronic Facility Provider Certification template/process",
-					"Record Retention and Transfer Policy",
-					"Cancellation and Refund Policy",
-					"Service-Level Agreement, where applicable",
-				],
-			},
-			{
-				type: "p",
-				text: "Request these documents from: inquiries@quanbyit.com",
+				text: "Contact us to discuss partnership opportunities, API integration, high-volume notarization, and customized solutions.",
 			},
 		],
 	},

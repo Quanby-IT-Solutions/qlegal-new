@@ -18,7 +18,7 @@ const solutions = [
 		icon: Video01Icon,
 		title: "Remote Notarization",
 		description:
-			"Complete a REN session online — no travel and no office queue, anywhere in the Philippines.",
+			"Complete a REN session online with no travel and no office visit, anywhere in the Philippines.",
 	},
 	{
 		icon: UserGroupIcon,
@@ -29,7 +29,7 @@ const solutions = [
 		icon: UserCheck01Icon,
 		title: "Identity Verification",
 		description:
-			"Liveness checks, 13+ government IDs, and PSA validation — aligned with BSP Circulars 1213–1215.",
+			"Liveness checks, 13+ government IDs, and PSA validation aligned with BSP Circulars 1213–1215.",
 	},
 	{
 		icon: SignatureIcon,
@@ -41,7 +41,7 @@ const solutions = [
 		icon: Notebook01Icon,
 		title: "Notarial Book",
 		description:
-			"Acts, audit details, and registry entries update as you work — no separate logbook to reconcile.",
+			"Acts, audit details, and registry entries update as you work, with no separate logbook to reconcile.",
 	},
 	{
 		icon: File02Icon,

@@ -3,37 +3,25 @@ import { describe, expect, it, vi } from "vitest"
 
 import { LandingDeferredSections } from "./landing-deferred-sections"
 
-vi.mock("@/features/home/ens-commission-announcement", () => ({
-	EnsCommissionAnnouncement: ({ isLoggedIn }: { isLoggedIn?: boolean }) => (
-		<section data-testid="ens">ENS {String(Boolean(isLoggedIn))}</section>
-	),
+vi.mock("@/features/home/services-grid", () => ({
+	ServicesGrid: () => <section data-testid="services" id="services" />,
 }))
-vi.mock("@/features/home/online-enotarization-highlights", () => ({
-	OnlineEnotarizationHighlights: () => <section data-testid="online-enotarization" />,
+vi.mock("@/features/home/how-it-works", () => ({
+	HowItWorks: () => <section data-testid="how-it-works" id="how-it-works" />,
+}))
+vi.mock("@/features/home/notarize-options", () => ({
+	NotarizeOptions: () => <section data-testid="notarize-options" id="notarize-options" />,
+}))
+vi.mock("@/features/home/network-section", () => ({
+	NetworkSection: () => <section data-testid="network" id="network" />,
 }))
 vi.mock("@/features/home/trusted-by", () => ({
-	TrustedBy: () => <section data-testid="trusted" />,
+	TrustedBy: () => <section data-testid="partners" id="partners" />,
 }))
-vi.mock("@/features/home/problem", () => ({ Problem: () => <section data-testid="problem" /> }))
-vi.mock("@/features/home/how-it-works", () => ({
-	HowItWorks: () => <section data-testid="how-it-works" />,
-}))
-vi.mock("@/features/home/components/deferred-demo-video", () => ({
-	DeferredDemoVideo: () => <section data-testid="demo-video" />,
-}))
-vi.mock("@/features/home/features", () => ({ Features: () => <section data-testid="features" /> }))
-vi.mock("@/features/home/availability", () => ({
-	Availability: () => <section data-testid="availability" />,
-}))
-vi.mock("@/features/home/final-cta", () => ({
-	FinalCTA: ({ homeHref }: { homeHref: string }) => (
-		<section data-testid="final-cta">Final {homeHref}</section>
-	),
-}))
-vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" /> }))
+vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" id="contact" /> }))
 
 describe("LandingDeferredSections", () => {
-	it("renders landing hash targets before deferred section modules load", () => {
+	it("renders landing hash targets", () => {
 		render(
 			<LandingDeferredSections
 				isLoggedIn={false}
@@ -42,12 +30,12 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of ["how-it-works", "solutions", "faqs", "demo", "contact"]) {
+		for (const id of ["services", "how-it-works", "network", "partners", "faqs", "contact"]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
 	})
 
-	it("renders below-hero sections in the landing order and passes through props", async () => {
+	it("renders below-hero sections in the landing wireframe order", () => {
 		render(
 			<LandingDeferredSections
 				isLoggedIn
@@ -57,24 +45,19 @@ describe("LandingDeferredSections", () => {
 		)
 
 		const ids = [
-			"trusted",
-			"ens",
-			"online-enotarization",
-			"problem",
+			"services",
 			"how-it-works",
-			"demo-video",
-			"features",
-			"availability",
+			"notarize-options",
+			"network",
+			"partners",
 			"faq",
-			"final-cta",
 			"footer",
 		]
-
-		for (const id of ids) {
-			expect(await screen.findByTestId(id)).toBeInTheDocument()
+		const nodes = ids.map(id => screen.getByTestId(id))
+		for (let i = 0; i < nodes.length - 1; i++) {
+			expect(
+				nodes[i].compareDocumentPosition(nodes[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy()
 		}
-
-		expect(screen.getByTestId("ens")).toHaveTextContent("true")
-		expect(screen.getByTestId("final-cta")).toHaveTextContent("/dashboard")
 	})
 })

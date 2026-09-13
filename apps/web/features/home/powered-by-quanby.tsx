@@ -35,7 +35,7 @@ export function PoweredByQuanby({
 				className="size-8 shrink-0 object-contain sm:size-9"
 			/>
 			<span className="text-sm leading-snug font-medium tracking-wide sm:text-base">
-				Powered by QLegal — Supreme Court–accredited ENF (A.M. No. 24-10-14-SC)
+				Powered by QLegal, Supreme Court–accredited ENF (A.M. No. 24-10-14-SC)
 			</span>
 		</a>
 	)

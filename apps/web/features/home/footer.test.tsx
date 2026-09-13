@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest"
 import { Footer } from "./footer"
 
 describe("Footer", () => {
-	it("labels both Legazpi offices as Legazpi City", () => {
+	it("renders the simplified footer nav and legal links", () => {
 		render(<Footer />)
 
-		expect(screen.getAllByRole("heading", { name: "Legazpi City" })).toHaveLength(2)
-		expect(screen.queryByRole("heading", { name: "Legazpi, Albay" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("heading", { name: "Legazpi, Cabangan" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
+		expect(screen.getByRole("link", { name: "FAQs" })).toHaveAttribute("href", "/#faqs")
+		expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Terms of Use" })).toBeInTheDocument()
+		expect(screen.getByText(/people · documents · opportunities/i)).toBeInTheDocument()
 	})
 })

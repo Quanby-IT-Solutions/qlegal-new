@@ -8,10 +8,12 @@ vi.mock("@/features/dashboard/server/load-session-bootstrap", () => ({
 }))
 
 describe("homepage metadata", () => {
-	it("uses the digital-economy title for browser tabs and social sharing", () => {
-		const title = "Electronic Notarial Facility Built for the Digital Economy"
+	it("uses a descriptive title for browser tabs and social sharing", () => {
+		const title = "Online Electronic Notarization in the Philippines | NotarioPH"
 
-		expect(metadata.title).toBe(title)
+		expect(metadata.title).toEqual({ absolute: title })
 		expect(metadata.openGraph).toMatchObject({ title })
+		expect(metadata.alternates).toMatchObject({ canonical: "/" })
+		expect(metadata.robots).toMatchObject({ index: true, follow: true })
 	})
 })

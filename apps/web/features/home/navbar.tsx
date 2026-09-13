@@ -27,11 +27,14 @@ export type NavbarItem = {
 	href: string
 }
 
+/** In-page anchors matching the landing wireframe section order. */
 export const defaultNavItems: NavbarItem[] = [
-	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Solutions", href: "#solutions" },
+	{ label: "Services", href: "#services" },
+	{ label: "How It Works", href: "#how-it-works" },
+	{ label: "Notarize Options", href: "#notarize-options" },
+	{ label: "Network", href: "#network" },
+	{ label: "Partners", href: "#partners" },
 	{ label: "FAQs", href: "#faqs" },
-	{ label: "Contact", href: "#contact" },
 ]
 
 export function Navbar({
@@ -55,7 +58,7 @@ export function Navbar({
 
 	return (
 		<motion.header
-			initial={shouldReduceMotion ? false : { opacity: 0, y: -28 }}
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -16 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
@@ -63,70 +66,78 @@ export function Navbar({
 					: { type: "spring", stiffness: 160, damping: 22, delay: 0.05 }
 			}
 			className={cn(
-				"fixed inset-x-0 top-0 z-50 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
-				isScrolled ? "px-0 pt-0" : "px-3 pt-3 sm:px-4 sm:pt-4"
+				"fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+				isScrolled
+					? "border-border/60 bg-background/85 shadow-sm backdrop-blur-xl"
+					: "border-transparent bg-transparent"
 			)}
 		>
-			<motion.nav
-				initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
-				animate={{ opacity: 1, scale: 1 }}
-				transition={
-					shouldReduceMotion
-						? { duration: 0 }
-						: { type: "spring", stiffness: 180, damping: 24, delay: 0.12 }
-				}
+			<nav
 				className={cn(
-					"mx-auto flex h-14 items-center gap-3 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4",
-					isScrolled
-						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl sm:px-6"
-						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
+					"mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 transition-[height] duration-300 sm:h-16 sm:gap-3 sm:px-6 lg:px-8",
+					isScrolled && "h-12 sm:h-14"
 				)}
 			>
-				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
-				<div className="ml-auto hidden items-center gap-1 lg:flex">
-					<Link
-						href={"/enp-commission-application" as Route}
-						className={cn(buttonVariants({ size: "sm" }), "font-medium")}
-					>
-						Apply as ENP
-					</Link>
+				<NotarioPhLogo
+					href={"/" as Route}
+					size="sm"
+					variant="header"
+					priority
+					className="origin-left sm:scale-105"
+				/>
+
+				<div className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 xl:flex">
 					{items.map(item =>
 						item.href.startsWith("#") ? (
 							<a
-								key={item.href}
+								key={`${item.label}-${item.href}`}
 								href={item.href}
-								className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "font-medium")}
+								className={cn(
+									buttonVariants({ variant: "ghost", size: "sm" }),
+									"text-foreground/80 font-medium"
+								)}
 							>
 								{item.label}
 							</a>
 						) : (
 							<Link
-								key={item.href}
+								key={`${item.label}-${item.href}`}
 								href={item.href as Route}
-								className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "font-medium")}
+								className={cn(
+									buttonVariants({ variant: "ghost", size: "sm" }),
+									"text-foreground/80 font-medium"
+								)}
 							>
 								{item.label}
 							</Link>
 						)
 					)}
 				</div>
-				<div className="ml-auto flex items-center gap-2 lg:ml-2">
+
+				<div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
 					<ThemeSwitcher />
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />
 					) : (
 						<>
+							{/* Auth CTAs only when center nav is visible — otherwise they live in the sheet */}
 							<Link
 								href={"/login" as Route}
 								className={cn(
-									buttonVariants({ variant: "ghost", size: "sm" }),
-									"hidden font-medium sm:inline-flex"
+									buttonVariants({ variant: "outline", size: "sm" }),
+									"hidden border-[var(--brand-navy)]/25 font-medium xl:inline-flex"
 								)}
 							>
-								Sign in
+								Sign In
 							</Link>
-							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-								Get Started
+							<Link
+								href={"/enp-commission-application" as Route}
+								className={cn(
+									buttonVariants({ size: "sm" }),
+									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 xl:inline-flex"
+								)}
+							>
+								Apply as ENP
 							</Link>
 						</>
 					)}
@@ -138,35 +149,22 @@ export function Navbar({
 								<Button
 									variant="ghost"
 									size="icon-sm"
-									className="lg:hidden"
+									className="xl:hidden"
 									aria-label="Open menu"
 								/>
 							}
 						>
 							<HugeiconsIcon icon={Menu01Icon} strokeWidth={2} />
 						</SheetTrigger>
-						<SheetContent side="right" className="w-72">
+						<SheetContent side="right" className="w-[min(20rem,100vw)]">
 							<SheetHeader>
 								<SheetTitle>Menu</SheetTitle>
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
-								<SheetClose
-									render={
-										<Link
-											href={"/enp-commission-application" as Route}
-											className={cn(
-												buttonVariants({ size: "lg" }),
-												"h-12 justify-start text-base font-medium"
-											)}
-										/>
-									}
-								>
-									Apply as ENP
-								</SheetClose>
 								{items.map(item =>
 									item.href.startsWith("#") ? (
 										<SheetClose
-											key={item.href}
+											key={`${item.label}-${item.href}`}
 											render={
 												<a
 													href={item.href}
@@ -181,7 +179,7 @@ export function Navbar({
 										</SheetClose>
 									) : (
 										<SheetClose
-											key={item.href}
+											key={`${item.label}-${item.href}`}
 											render={
 												<Link
 													href={item.href as Route}
@@ -204,13 +202,26 @@ export function Navbar({
 												<Link
 													href={"/login" as Route}
 													className={cn(
-														buttonVariants({ variant: "ghost", size: "lg" }),
+														buttonVariants({ variant: "outline", size: "lg" }),
 														"h-12 justify-start text-base font-medium"
 													)}
 												/>
 											}
 										>
-											Sign in
+											Sign In
+										</SheetClose>
+										<SheetClose
+											render={
+												<Link
+													href={"/enp-commission-application" as Route}
+													className={cn(
+														buttonVariants({ size: "lg" }),
+														"h-12 justify-start bg-[var(--brand-royal)] text-base font-medium hover:bg-[var(--brand-royal)]/90"
+													)}
+												/>
+											}
+										>
+											Apply as ENP
 										</SheetClose>
 									</>
 								) : null}
@@ -218,7 +229,7 @@ export function Navbar({
 						</SheetContent>
 					</Sheet>
 				</div>
-			</motion.nav>
+			</nav>
 		</motion.header>
 	)
 }

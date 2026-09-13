@@ -6,8 +6,10 @@ import Link from "next/link"
 import {
 	Certificate01Icon,
 	File01Icon,
+	Fingerprint,
 	Shield01Icon,
 	SignatureIcon,
+	UserCheck01Icon,
 	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -17,41 +19,51 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
-import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
+import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-import { ParallaxLayer } from "@/features/home/ui/scroll-parallax"
+
+const trustItems = [
+	{ icon: Certificate01Icon, label: "Supreme Court-accredited ENP" },
+	{ icon: UserCheck01Icon, label: "Verified ENPs" },
+	{ icon: Fingerprint, label: "Secure identity verification" },
+	{ icon: Shield01Icon, label: "Digital records & audit trail" },
+] as const
 
 const orbitItems = [
 	{
 		icon: Shield01Icon,
 		label: "Compliant",
+		shortLabel: "Compliant",
 		angle: 0,
 		className: "text-[var(--brand-royal-soft)]",
 	},
 	{
 		icon: SignatureIcon,
 		label: "E-sign",
+		shortLabel: "E-sign",
 		angle: 72,
 		className: "text-[var(--brand-royal)]",
 	},
 	{
 		icon: Certificate01Icon,
 		label: "Official workflows",
+		shortLabel: "Workflows",
 		angle: 144,
 		className: "text-[#3A3F4B] dark:text-white",
 	},
 	{
 		icon: File01Icon,
 		label: "Registry",
+		shortLabel: "Registry",
 		angle: 216,
 		className: "text-[var(--brand-royal-soft)]",
 	},
 	{
 		icon: UserGroupIcon,
 		label: "Sessions",
+		shortLabel: "Sessions",
 		angle: 288,
 		className: "text-[var(--brand-red)]",
 	},
@@ -59,6 +71,102 @@ const orbitItems = [
 
 function orbitTransform(angle: number) {
 	return `translate(-50%, -50%) rotate(${angle}deg) translateX(var(--orbit-r)) rotate(${-angle}deg)`
+}
+
+function HeroOrbit({
+	className,
+	orbitY,
+	orbitScale,
+	shouldReduceMotion,
+}: {
+	className?: string
+	orbitY: ReturnType<typeof useSpring>
+	orbitScale: ReturnType<typeof useSpring>
+	shouldReduceMotion: boolean | null
+}) {
+	return (
+		<motion.div
+			initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
+			animate={{ opacity: 1, scale: 1 }}
+			transition={{ duration: 0.55, delay: 0.08 }}
+			style={{
+				y: orbitY,
+				scale: orbitScale,
+			}}
+			className={cn(
+				// Larger orbit so chips and stacked logo have room without clipping.
+				"relative mx-auto w-[21rem] max-w-full sm:w-[24rem] lg:w-[30rem] xl:w-[34rem]",
+				"[--orbit-r:6.1rem] sm:[--orbit-r:7rem] lg:[--orbit-r:8.6rem] xl:[--orbit-r:9.75rem]",
+				className
+			)}
+			aria-hidden
+		>
+			<div className="relative aspect-square w-full">
+				{/* Orbit paths — sized to match chip travel radius (--orbit-r) */}
+				<div
+					className="border-primary/30 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/50"
+					style={{
+						width: "calc(var(--orbit-r) * 2)",
+						height: "calc(var(--orbit-r) * 2)",
+						transform: "translate(-50%, -50%)",
+					}}
+				/>
+				<div
+					className="border-primary/20 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/35"
+					style={{
+						width: "calc(var(--orbit-r) * 1.55)",
+						height: "calc(var(--orbit-r) * 1.55)",
+						transform: "translate(-50%, -50%)",
+					}}
+				/>
+
+				{/* Center logo — no circular plate; sits on the page atmosphere */}
+				<div className="pointer-events-none absolute inset-[28%] z-10 sm:inset-[26%] lg:inset-[24%]">
+					<NotarioPhLogo
+						href={null}
+						size="hero"
+						variant="orbit"
+						priority
+						className="size-full"
+					/>
+				</div>
+
+				<div className="pointer-events-none absolute inset-0 z-20">
+					{orbitItems.map(item => (
+						<motion.div
+							key={item.label}
+							className={cn(
+								"bg-background/95 absolute top-1/2 left-1/2 flex max-w-[6.25rem] items-center gap-1 rounded-full border px-2 py-1 text-[0.65rem] font-medium shadow-md backdrop-blur transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
+								item.className
+							)}
+							initial={{ transform: orbitTransform(item.angle) }}
+							animate={
+								shouldReduceMotion
+									? { transform: orbitTransform(item.angle) }
+									: { transform: orbitTransform(item.angle + 360) }
+							}
+							transition={
+								shouldReduceMotion
+									? { duration: 0 }
+									: {
+											duration: 28,
+											repeat: Number.POSITIVE_INFINITY,
+											ease: "linear",
+										}
+							}
+						>
+							<HugeiconsIcon
+								icon={item.icon}
+								strokeWidth={2}
+								className="size-3.5 shrink-0 sm:size-4"
+							/>
+							<span className="truncate">{item.shortLabel}</span>
+						</motion.div>
+					))}
+				</div>
+			</div>
+		</motion.div>
+	)
 }
 
 export function Hero({
@@ -77,37 +185,26 @@ export function Hero({
 		offset: ["start start", "end start"],
 	})
 	const orbitY = useSpring(
-		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 90]),
+		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 48]),
 		{ stiffness: 80, damping: 28 }
 	)
 	const orbitScale = useSpring(
-		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1, 0.92]),
-		{ stiffness: 80, damping: 28 }
-	)
-	const orbitRotate = useSpring(
-		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, -6]),
+		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1, 0.96]),
 		{ stiffness: 80, damping: 28 }
 	)
 
 	return (
-		<section
-			ref={sectionRef}
-			className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-20 sm:pb-24"
-		>
-			<ParallaxLayer speed={0.35} className="pointer-events-none absolute inset-0">
-				<HeroAtmosphere />
-			</ParallaxLayer>
-
-			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-8 lg:px-8 xl:gap-12">
+		<section ref={sectionRef} className="relative isolate overflow-x-clip pt-20 pb-12 sm:pt-28 sm:pb-20 lg:pb-24">
+			<HeroAtmosphere />
+			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 overflow-x-clip px-4 sm:gap-10 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 lg:px-8 xl:gap-8">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
-					zoom={{ initialScale: 0.98, scale: 1 }}
-					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="mx-auto w-full max-w-2xl text-center lg:mx-0 lg:max-w-xl lg:justify-self-start lg:text-left xl:max-w-2xl"
+					transition={{ duration: 0.5, ease: "easeOut", type: "spring", stiffness: 160, damping: 22 }}
+					className="w-full min-w-0"
 				>
 					{isLoggedIn && user ? (
-						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
+						<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
 							<Avatar className="size-11 shrink-0">
 								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
 								<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
@@ -123,23 +220,29 @@ export function Hero({
 						</div>
 					) : null}
 
-					<h1 className="text-4xl leading-[1.2] font-bold tracking-tight text-[var(--brand-navy)] sm:text-5xl sm:leading-[1.18] lg:text-5xl xl:text-6xl xl:leading-[1.15] dark:text-white">
-						Making Notarization Simple, Secure, and Trusted.
-					</h1>
-
-					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
-						NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone
-						who needs a document notarized, online or in person. Supreme Court–accredited, secure,
-						and available anywhere in the Philippines.
+					<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
+						Trusted. Secure. Accessible.
 					</p>
 
-					<PoweredByQuanby className="mt-8 justify-center lg:justify-start" />
+					<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight sm:mt-4 sm:text-5xl lg:text-[3.25rem] xl:text-6xl">
+						<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
+							Get Your Document Notarized Online.
+						</span>
+					</h1>
 
-					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+					<p className="text-muted-foreground mt-4 max-w-xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-lg">
+						Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure
+						online or in-person electronic notarization, anywhere in the Philippines.
+					</p>
+
+					<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}
-								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+								className={cn(
+									buttonVariants({ size: "lg" }),
+									"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
+								)}
 							>
 								{homeHref === "/admin"
 									? "Go to admin"
@@ -150,84 +253,61 @@ export function Hero({
 						) : (
 							<>
 								<Link
-									href={"/register" as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+									href={"/book-appointments" as Route}
+									className={cn(
+										buttonVariants({ size: "lg" }),
+										"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
+									)}
 								>
-									Get started
+									Start ENotarization
 								</Link>
 								<Link
-									href={"/login" as Route}
-									className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
+									href={"/book-appointments" as Route}
+									className={cn(
+										buttonVariants({ variant: "outline", size: "lg" }),
+										"h-12 w-full border-[var(--brand-navy)]/20 px-6 sm:w-auto"
+									)}
 								>
-									Sign in
+									Find an ENP
 								</Link>
 							</>
 						)}
 					</div>
+
+					{/* Mobile orbit */}
+					<div className="mt-8 flex w-full max-w-full justify-center overflow-x-clip px-2 lg:hidden">
+						<HeroOrbit
+							orbitY={orbitY}
+							orbitScale={orbitScale}
+							shouldReduceMotion={shouldReduceMotion}
+						/>
+					</div>
+
+					<ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-x-4 sm:gap-y-4 lg:grid-cols-4">
+						{trustItems.map(item => (
+							<li key={item.label} className="flex min-w-0 items-start gap-2.5">
+								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
+									<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-4" aria-hidden />
+								</span>
+								<span className="text-muted-foreground text-xs leading-snug font-medium sm:text-[0.8rem]">
+									{item.label}
+								</span>
+							</li>
+						))}
+					</ul>
 				</MotionEffect>
 
-				<motion.div
-					initial={{ opacity: 0, scale: 0.94, rotateY: shouldReduceMotion ? 0 : 12 }}
-					animate={{ opacity: 1, scale: 1, rotateY: 0 }}
-					transition={{ duration: 0.7, delay: 0.1 }}
-					style={{
-						y: orbitY,
-						scale: orbitScale,
-						rotateZ: orbitRotate,
-						transformPerspective: 1200,
-					}}
-					className={cn(
-						"relative mx-auto aspect-square w-full max-w-[360px]",
-						"hidden md:block",
-						"[--orbit-r:10rem]",
-						"lg:max-w-[440px] lg:justify-self-end lg:[--orbit-r:11.5rem]",
-						"xl:max-w-[500px] xl:[--orbit-r:12.5rem]",
-						"will-change-transform"
-					)}
-				>
-					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
-					<div className="border-primary/35 absolute inset-16 rounded-full border lg:inset-20 dark:border-[var(--brand-gold)]/60" />
-					<div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
-						<div className="grid size-[56%] place-items-center">
-							<NotarioPhLogo
-								href={null}
-								size="hero"
-								variant="orbit"
-								priority
-								className="size-full"
-							/>
-						</div>
-					</div>
-					<div className="absolute inset-0 z-20" aria-hidden>
-						{orbitItems.map(item => (
-							<motion.div
-								key={item.label}
-								className={cn(
-									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium shadow-lg backdrop-blur sm:gap-2 sm:px-3 sm:text-sm lg:px-3.5 lg:py-2",
-									item.className
-								)}
-								initial={{ transform: orbitTransform(item.angle) }}
-								animate={
-									shouldReduceMotion
-										? { transform: orbitTransform(item.angle) }
-										: { transform: orbitTransform(item.angle + 360) }
-								}
-								transition={
-									shouldReduceMotion
-										? { duration: 0 }
-										: {
-												duration: 28,
-												repeat: Number.POSITIVE_INFINITY,
-												ease: "linear",
-											}
-								}
-							>
-								<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-4 lg:size-5" />
-								{item.label}
-							</motion.div>
-						))}
-					</div>
-				</motion.div>
+				{/*
+				  Stretch the column (do not justify-self-end): end-aligned grid items
+				  shrink to max-content, and the orbit's w-full then collapses to ~0.
+				*/}
+				<div className="hidden w-full min-w-0 items-center justify-center overflow-x-clip lg:flex">
+					<HeroOrbit
+						orbitY={orbitY}
+						orbitScale={orbitScale}
+						shouldReduceMotion={shouldReduceMotion}
+					/>
+				</div>
 			</div>
 		</section>
 	)

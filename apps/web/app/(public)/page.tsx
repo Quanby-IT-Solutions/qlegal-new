@@ -9,24 +9,46 @@ import "@/features/home/landing-brand.css"
 
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
+import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
 import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
 
+const TITLE = "Online Electronic Notarization in the Philippines | NotarioPH"
+const DESCRIPTION =
+	"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified ENPs, secure identity checks, and sealed digital records."
+
 export const metadata: Metadata = {
-	title: { absolute: "NotarioPH" },
-	description:
-		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+	title: { absolute: TITLE },
+	description: DESCRIPTION,
 	alternates: { canonical: "/" },
+	keywords: [
+		"electronic notarization Philippines",
+		"online notarization",
+		"ENP",
+		"Electronic Notary Public",
+		"e-notarization",
+		"NotarioPH",
+		"remote notarization",
+		"in-person electronic notarization",
+	],
 	openGraph: {
 		type: "website",
 		siteName: LANDING_BRAND.name,
 		locale: "en_PH",
-		title: "24/7 Electronic Notarization in the Philippines | NotarioPH",
-		description:
-			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+		title: TITLE,
+		description: DESCRIPTION,
 		url: "/",
+	},
+	twitter: {
+		card: "summary_large_image",
+		title: TITLE,
+		description: DESCRIPTION,
+	},
+	robots: {
+		index: true,
+		follow: true,
 	},
 }
 
@@ -39,6 +61,7 @@ export default async function Page() {
 	return (
 		<LandingSmoothScroll>
 			<div className="landing-brand relative min-h-dvh">
+				<LandingStructuredData />
 				<a
 					href="#main"
 					className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"
@@ -50,8 +73,8 @@ export default async function Page() {
 					homeHref={homeHref}
 				/>
 				<main id="main">
-					{/* Proof-style information order: hero → trust → outcomes → product →
-				    platform → credibility → FAQ → close → contact */}
+					{/* Wireframe order: hero → services → how it works → notarize options →
+				    network → partners → FAQ → footer */}
 					<Hero
 						isLoggedIn={Boolean(user)}
 						user={user ? { name: user.name, email: user.email, image: user.image } : null}

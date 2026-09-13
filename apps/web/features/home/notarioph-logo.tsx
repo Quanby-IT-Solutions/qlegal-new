@@ -133,35 +133,58 @@ export function NotarioPhLogo({
 	const lightSrc = variant === "orbit" ? PRIMARY_LOGO : LIGHT_LOGO
 	const darkSrc = variant === "orbit" ? PRIMARY_LOGO_DARK : LOGO
 
-	const image = (
-		<span
-			className={cn(
-				"relative inline-flex shrink-0 items-center justify-center",
-				variant === "orbit" && "size-full"
-			)}
-			style={variant === "orbit" ? undefined : { width: dims.width, height: dims.height }}
-		>
-			<Image
-				src={lightSrc}
-				alt={showWordmark ? "" : "NotarioPH"}
-				width={dims.width}
-				height={dims.height}
-				priority={priority}
-				unoptimized
-				className="size-full object-contain object-center dark:hidden"
-			/>
-			<Image
-				src={darkSrc}
-				alt=""
-				aria-hidden
-				width={dims.width}
-				height={dims.height}
-				priority={priority}
-				unoptimized
-				className="absolute inset-0 hidden size-full object-contain object-center dark:block"
-			/>
-		</span>
-	)
+	const image =
+		variant === "orbit" ? (
+			<span className="relative block size-full min-h-0 min-w-0">
+				{/* Intrinsic width/height keeps layout even if the parent % box mis-resolves. */}
+				<Image
+					src={lightSrc}
+					alt={showWordmark ? "" : "NotarioPH"}
+					width={dims.width}
+					height={dims.height}
+					sizes="(max-width: 1024px) 180px, 260px"
+					priority={priority}
+					unoptimized
+					className="size-full object-contain object-center dark:hidden"
+				/>
+				<Image
+					src={darkSrc}
+					alt=""
+					aria-hidden
+					width={dims.width}
+					height={dims.height}
+					sizes="(max-width: 1024px) 180px, 260px"
+					priority={priority}
+					unoptimized
+					className="absolute inset-0 hidden size-full object-contain object-center dark:block"
+				/>
+			</span>
+		) : (
+			<span
+				className="relative inline-flex shrink-0 items-center justify-center"
+				style={{ width: dims.width, height: dims.height }}
+			>
+				<Image
+					src={lightSrc}
+					alt={showWordmark ? "" : "NotarioPH"}
+					width={dims.width}
+					height={dims.height}
+					priority={priority}
+					unoptimized
+					className="size-full object-contain object-center dark:hidden"
+				/>
+				<Image
+					src={darkSrc}
+					alt=""
+					aria-hidden
+					width={dims.width}
+					height={dims.height}
+					priority={priority}
+					unoptimized
+					className="absolute inset-0 hidden size-full object-contain object-center dark:block"
+				/>
+			</span>
+		)
 
 	const content = showWordmark ? (
 		<span className="inline-flex items-center gap-2.5">
@@ -177,7 +200,15 @@ export function NotarioPhLogo({
 
 	if (!href) {
 		return (
-			<span className={cn("inline-flex items-center justify-center", className)}>{content}</span>
+			<span
+				className={cn(
+					"inline-flex items-center justify-center",
+					variant === "orbit" && "relative block size-full",
+					className
+				)}
+			>
+				{content}
+			</span>
 		)
 	}
 
@@ -186,6 +217,7 @@ export function NotarioPhLogo({
 			href={href}
 			className={cn(
 				"inline-flex items-center justify-center rounded-md transition-opacity hover:opacity-90",
+				variant === "orbit" && "relative block size-full",
 				className
 			)}
 			aria-label="NotarioPH home"

@@ -28,7 +28,7 @@ const BRAND_PILLARS = [
 		icon: SmartPhone01Icon,
 		label: "Digital",
 		title: "Modern notarization without boundaries.",
-		body: "NotarioPH transforms traditional notarization into a seamless digital experience — making it easy to send, review, pay and notarize documents online, anytime, anywhere in the Philippines.",
+		body: "NotarioPH transforms traditional notarization into a seamless digital experience, making it easy to send, review, pay and notarize documents online, anytime, anywhere in the Philippines.",
 	},
 	{
 		icon: Shield01Icon,
@@ -40,7 +40,7 @@ const BRAND_PILLARS = [
 		icon: Certificate01Icon,
 		label: "Trusted",
 		title: "Built on legal integrity.",
-		body: "NotarioPH combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology — delivering notarizations that are valid, binding, and trusted.",
+		body: "NotarioPH combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology, delivering notarizations that are valid, binding, and trusted.",
 	},
 ] as const
 

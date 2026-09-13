@@ -6,7 +6,7 @@ import type { FaqEntry } from "./faq-content"
 
 export const feeFaqs: FaqEntry[] = [
 	{
-		category: "Fees",
+		category: "Pricing",
 		question: "Does QLegal require a subscription fee?",
 		blocks: [
 			{
@@ -40,7 +40,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Fees",
+		category: "Pricing",
 		question: "Does QLegal offer free onboarding for ENPs and Business Accounts?",
 		blocks: [
 			{
@@ -54,7 +54,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Fees",
+		category: "Pricing",
 		question:
 			"Does QLegal provide orientation and platform demonstrations for ENPs and businesses?",
 		blocks: [
@@ -67,7 +67,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Fees",
+		category: "Pricing",
 		question:
 			"How much does QLegal charge per notarial transaction to the client needing notarization?",
 		blocks: [
@@ -86,7 +86,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Fees",
+		category: "Pricing",
 		question:
 			"Does QLegal require a minimum subscription period or a minimum number of transactions?",
 		blocks: [
@@ -128,7 +128,7 @@ export const feeFaqs: FaqEntry[] = [
 
 export const policyFaqs: FaqEntry[] = [
 	{
-		category: "Policies",
+		category: "Legal Compliance",
 		question: "What is QLegal's cancellation and refund policy for notarization transactions?",
 		blocks: [
 			{
@@ -162,7 +162,7 @@ export const policyFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Policies",
+		category: "Legal Compliance",
 		question: "QLegal ENP Cancellation, Rescheduling & No-Show Fee Policy",
 		blocks: [
 			{
@@ -369,12 +369,12 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "QLegal — Secure. Compliant. Connected.",
+				text: "QLegal. Secure. Compliant. Connected.",
 			},
 		],
 	},
 	{
-		category: "Policies",
+		category: "Legal Compliance",
 		question: BUSINESS_TOKEN_POLICY_TITLE,
 		sectionNav: true,
 		blocks: businessTokenPolicyBlocks,

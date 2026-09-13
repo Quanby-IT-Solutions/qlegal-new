@@ -67,7 +67,7 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={`${montserrat.variable} scroll-smooth`} suppressHydrationWarning>
+		<html lang="en-PH" className={`${montserrat.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning

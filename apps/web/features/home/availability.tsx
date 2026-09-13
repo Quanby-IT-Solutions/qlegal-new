@@ -13,7 +13,7 @@ const points = [
 		icon: Clock01Icon,
 		title: "Available 24/7",
 		description:
-			"Start a notarization anytime, day or night, including weekends and holidays — whenever you need it.",
+			"Start a notarization anytime, day or night, including weekends and holidays, whenever you need it.",
 	},
 	{
 		icon: Calendar03Icon,
@@ -31,7 +31,7 @@ const points = [
 		icon: GlobeIcon,
 		title: "Accessible Nationwide",
 		description:
-			"Connect with a commissioned Notary Public from anywhere in the Philippines — no travel required.",
+			"Connect with a commissioned Notary Public from anywhere in the Philippines, with no travel required.",
 	},
 ]
 
