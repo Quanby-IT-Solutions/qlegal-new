@@ -144,6 +144,39 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the final item clears the footer at exactly 390 by 844', (
+      WidgetTester tester,
+    ) async {
+      const Size referenceViewport = Size(390, 844);
+      await tester.binding.setSurfaceSize(referenceViewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await pumpComponentRaw(
+        tester,
+        MediaQuery(
+          data: const MediaQueryData(size: referenceViewport),
+          child: QFormLayout(
+            primaryAction: QButton.primary(label: 'Continue', onPressed: _noop),
+            children: const <Widget>[
+              SizedBox(height: 1000),
+              Text('Final reference item', key: Key('reference-final-item')),
+            ],
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('reference-final-item')));
+      await tester.pump();
+
+      expect(
+        tester.getRect(find.byKey(const Key('reference-final-item'))).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('q-form-action-region'))).top,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the final item scrolls fully above a measured action region', (
       WidgetTester tester,
     ) async {

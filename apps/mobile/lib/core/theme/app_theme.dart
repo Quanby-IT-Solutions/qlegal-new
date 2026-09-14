@@ -5,6 +5,8 @@ import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 
+part 'app_control_themes.dart';
+
 /// The application theme, assembled entirely from tokens.
 ///
 /// Nothing here introduces a value: every colour comes from [AppPalette],
@@ -171,140 +173,14 @@ class AppTheme {
         thickness: 1,
       ),
 
-      filledButtonTheme: FilledButtonThemeData(
-        style:
-            FilledButton.styleFrom(
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
-              disabledBackgroundColor: semantic.disabledSurface,
-              disabledForegroundColor: semantic.disabledForeground,
-              minimumSize: const Size(
-                AppSizing.minTouchTarget,
-                AppSizing.actionHeight,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-              elevation: AppElevation.none,
-              textStyle: text.labelLarge,
-              shape: const RoundedRectangleBorder(
-                borderRadius: AppRadius.controlAll,
-              ),
-            ).copyWith(
-              backgroundColor: WidgetStateProperty.resolveWith<Color?>((
-                Set<WidgetState> states,
-              ) {
-                if (states.contains(WidgetState.disabled)) {
-                  return semantic.disabledSurface;
-                }
-                if (states.contains(WidgetState.pressed)) {
-                  return AppPalette.navy;
-                }
-                return scheme.primary;
-              }),
-            ),
-      ),
-
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style:
-            OutlinedButton.styleFrom(
-              foregroundColor: scheme.primary,
-              disabledForegroundColor: semantic.disabledForeground,
-              minimumSize: const Size(
-                AppSizing.minTouchTarget,
-                AppSizing.actionHeight,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-              textStyle: text.labelLarge,
-              shape: const RoundedRectangleBorder(
-                borderRadius: AppRadius.controlAll,
-              ),
-            ).copyWith(
-              side: WidgetStateProperty.resolveWith<BorderSide?>((
-                Set<WidgetState> states,
-              ) {
-                if (states.contains(WidgetState.disabled)) {
-                  return BorderSide(color: semantic.disabledForeground);
-                }
-                return BorderSide(
-                  color: semantic.focusRing,
-                  width: states.contains(WidgetState.focused)
-                      ? AppSizing.borderWidthSelected
-                      : AppSizing.borderWidth,
-                );
-              }),
-            ),
-      ),
-
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: scheme.primary,
-          disabledForegroundColor: semantic.disabledForeground,
-          minimumSize: const Size(
-            AppSizing.minTouchTarget,
-            AppSizing.minTouchTarget,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          textStyle: text.labelLarge,
-          shape: const RoundedRectangleBorder(
-            borderRadius: AppRadius.controlAll,
-          ),
-        ),
-      ),
-
-      // The below-field error slot (FND-1 acceptance criteria) is the `errorStyle`
-      // beneath the field, never a colour change alone — SF-07 forbids conveying state
-      // by colour on its own.
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: scheme.surfaceContainerLowest,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.md,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(color: semantic.borderStrong),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(color: scheme.outline),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(
-            color: semantic.focusRing,
-            width: AppSizing.borderWidthSelected,
-          ),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(
-            color: scheme.error,
-            width: AppSizing.borderWidthSelected,
-          ),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(
-            color: scheme.error,
-            width: AppSizing.borderWidthSelected,
-          ),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.controlAll,
-          borderSide: BorderSide(color: semantic.disabledForeground),
-        ),
-        labelStyle: text.labelMedium?.copyWith(color: inkMuted),
-        floatingLabelStyle: text.labelMedium?.copyWith(color: scheme.primary),
-        hintStyle: text.bodyMedium?.copyWith(color: inkMuted),
-        helperStyle: text.bodySmall?.copyWith(color: inkMuted),
-        errorStyle: text.bodySmall?.copyWith(color: scheme.error),
-        // DES-20 / SF-03: at 200% scale an error, a helper line or even a placeholder
-        // runs to several lines, and the field must grow rather than clip. Material
-        // defaults every one of these to a single line, which truncates silently —
-        // caught by the three-scale evidence test, not by review.
-        errorMaxLines: 4,
-        helperMaxLines: 4,
-        hintMaxLines: 4,
+      filledButtonTheme: _filledButtonTheme(scheme, text, semantic),
+      outlinedButtonTheme: _outlinedButtonTheme(scheme, text, semantic),
+      textButtonTheme: _textButtonTheme(scheme, text, semantic),
+      inputDecorationTheme: _inputDecorationTheme(
+        scheme,
+        text,
+        inkMuted,
+        semantic,
       ),
 
       dialogTheme: DialogThemeData(

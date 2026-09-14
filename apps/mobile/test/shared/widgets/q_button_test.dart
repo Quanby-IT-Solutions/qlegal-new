@@ -119,27 +119,23 @@ void main() {
     expect(find.text('Continue'), findsOneWidget);
   });
 
-  testWidgets(
-    'a caller can expose pressed and focus presentation in the gallery',
-    (WidgetTester tester) async {
-      final WidgetStatesController states = WidgetStatesController(
-        <WidgetState>{WidgetState.pressed},
-      );
-      addTearDown(states.dispose);
+  testWidgets('a held primary action activates once, only after release', (
+    WidgetTester tester,
+  ) async {
+    int taps = 0;
+    await pumpComponent(
+      tester,
+      QButton.primary(label: 'Continue', onPressed: () => taps++),
+    );
 
-      await pumpComponent(
-        tester,
-        QButton.primary(
-          label: 'Continue',
-          onPressed: () {},
-          statesController: states,
-        ),
-      );
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(find.byType(FilledButton)),
+    );
+    await tester.pump();
+    expect(taps, 0);
 
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).statesController,
-        same(states),
-      );
-    },
-  );
+    await gesture.up();
+    await tester.pump();
+    expect(taps, 1);
+  });
 }

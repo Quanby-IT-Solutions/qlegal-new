@@ -4,6 +4,8 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
+part 'q_button_rendering.dart';
+
 /// The button variants the approved design uses (DES-28).
 enum QButtonVariant {
   /// Royal blue, white label, full width. **At most one per screen** (DES-28) —
@@ -51,7 +53,6 @@ class QButton extends StatelessWidget {
     this.fullWidth = true,
     this.loadingLabel,
     this.analyticsAction,
-    this.statesController,
   }) : assert(
          onPressed != null || disabledReason != null,
          'SF-08: a disabled control must explain why it is unavailable and what to do. '
@@ -73,7 +74,6 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
-    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -85,7 +85,6 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
-         statesController: statesController,
        );
 
   /// The alternative action beside a primary.
@@ -100,7 +99,6 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
-    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -113,7 +111,6 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
-         statesController: statesController,
        );
 
   /// The lowest-weight action.
@@ -125,7 +122,6 @@ class QButton extends StatelessWidget {
     String? disabledReason,
     bool fullWidth = false,
     String? analyticsAction,
-    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -135,7 +131,6 @@ class QButton extends StatelessWidget {
          disabledReason: disabledReason,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
-         statesController: statesController,
        );
 
   /// Confirms an irreversible action.
@@ -153,7 +148,6 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
-    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -165,7 +159,6 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
-         statesController: statesController,
        );
 
   /// The visible label. Sentence case (DES-18); supplied from the LOC-1 catalogue.
@@ -217,10 +210,6 @@ class QButton extends StatelessWidget {
   /// SEC-09 forbids transmitting. `AnalyticsValue.token` would refuse it, and this
   /// comment exists so nobody tries.
   final String? analyticsAction;
-
-  /// Allows state harnesses to expose pressed and focused presentation without changing
-  /// activation behavior. Product callers normally leave this null.
-  final WidgetStatesController? statesController;
 
   static const Set<String> _genericLabels = <String>{
     'ok',
@@ -277,130 +266,5 @@ class QButton extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _buildButton(BuildContext context, ThemeData theme) {
-    final Widget content = _content(theme);
-    // NFR-REL-06: the event fires from the shared component, so a screen inherits
-    // tracking by using the library rather than by remembering to instrument. With no
-    // `AnalyticsScope` above it — the component gallery, an isolated widget test — this
-    // resolves to a service that emits nothing and the button behaves exactly as before.
-    final VoidCallback? handler = _enabled
-        ? () {
-            _report(context);
-            onPressed!();
-          }
-        : null;
-
-    switch (variant) {
-      case QButtonVariant.primary:
-        return FilledButton(
-          onPressed: handler,
-          style: _focusStyle(context),
-          statesController: statesController,
-          child: content,
-        );
-      case QButtonVariant.secondary:
-        return OutlinedButton(
-          onPressed: handler,
-          statesController: statesController,
-          child: content,
-        );
-      case QButtonVariant.tertiary:
-        return TextButton(
-          onPressed: handler,
-          style: _focusStyle(context),
-          statesController: statesController,
-          child: content,
-        );
-      case QButtonVariant.destructive:
-        return FilledButton(
-          onPressed: handler,
-          style: FilledButton.styleFrom(
-            backgroundColor: theme.colorScheme.error,
-            foregroundColor: theme.colorScheme.onError,
-          ).merge(_focusStyle(context)),
-          statesController: statesController,
-          child: content,
-        );
-    }
-  }
-
-  ButtonStyle _focusStyle(BuildContext context) {
-    return ButtonStyle(
-      side: WidgetStateProperty.resolveWith<BorderSide>((
-        Set<WidgetState> states,
-      ) {
-        if (!states.contains(WidgetState.focused)) return BorderSide.none;
-        return BorderSide(
-          color: context.semanticColors.focusRing,
-          width: AppSizing.borderWidthSelected,
-        );
-      }),
-    );
-  }
-
-  Widget _content(ThemeData theme) {
-    if (isLoading) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          SizedBox(
-            // Sized from the icon token so the spinner tracks the label at 200% scale
-            // instead of shrinking away from it (SF-03).
-            width: AppSizing.iconSm,
-            height: AppSizing.iconSm,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: _foreground(theme),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(child: Text(loadingLabel!)),
-        ],
-      );
-    }
-
-    if (icon == null && leading == null) {
-      return Text(label, textAlign: TextAlign.center);
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (leading != null)
-          ExcludeSemantics(child: leading!)
-        else
-          Icon(icon, size: AppSizing.iconMd),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(child: Text(label)),
-      ],
-    );
-  }
-
-  /// Emits `action_tapped` for this activation (NFR-REL-06).
-  void _report(BuildContext context) {
-    final AnalyticsStepContext? step = AnalyticsScope.stepOf(context);
-    AnalyticsScope.serviceOf(context).log(
-      AnalyticsEvent.actionTapped,
-      parameters: <AnalyticsParam, AnalyticsValue>{
-        ...?step?.parameters,
-        AnalyticsParam.role: AnalyticsValue.token(variant.analyticsRole),
-        if (analyticsAction != null)
-          AnalyticsParam.action: AnalyticsValue.token(analyticsAction!),
-      },
-    );
-  }
-
-  Color _foreground(ThemeData theme) {
-    switch (variant) {
-      case QButtonVariant.primary:
-        return theme.colorScheme.onPrimary;
-      case QButtonVariant.destructive:
-        return theme.colorScheme.onError;
-      case QButtonVariant.secondary:
-      case QButtonVariant.tertiary:
-        return theme.colorScheme.primary;
-    }
   }
 }

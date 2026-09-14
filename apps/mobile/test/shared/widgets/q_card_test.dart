@@ -7,15 +7,24 @@ import 'package:mobile/shared/widgets/widgets.dart';
 import '../../support/harness.dart';
 
 void main() {
-  testWidgets('a surface card uses the reference-board card radius', (
+  testWidgets('a surface card applies the reference-board content inset', (
     WidgetTester tester,
   ) async {
-    await pumpComponent(tester, const QCard(child: Text('Document')));
-
-    final DecoratedBox surface = tester.widget<DecoratedBox>(
-      find.byType(DecoratedBox).last,
+    await pumpComponent(
+      tester,
+      const SizedBox(
+        width: 160,
+        child: QCard(
+          child: SizedBox(key: Key('card-content'), width: 120, height: 40),
+        ),
+      ),
     );
-    final BoxDecoration decoration = surface.decoration as BoxDecoration;
-    expect(decoration.borderRadius, AppRadius.cardAll);
+
+    final Rect card = tester.getRect(find.byType(QCard));
+    final Rect content = tester.getRect(find.byKey(const Key('card-content')));
+    expect(content.left - card.left, AppSpacing.lg);
+    expect(content.top - card.top, AppSpacing.lg);
+    expect(card.right - content.right, AppSpacing.lg);
+    expect(card.bottom - content.bottom, AppSpacing.lg);
   });
 }
