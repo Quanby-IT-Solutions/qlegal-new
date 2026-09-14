@@ -51,13 +51,15 @@ function resolveQuoteTotalPhp(
 	request: DocumentReviewRequest | null,
 	quotedLines: { feePhp?: number | null }[]
 ): number {
-	const fromRequest = Number(request?.quoteTotalPhp)
-	if (Number.isFinite(fromRequest) && fromRequest > 0) {
-		return Math.floor(fromRequest)
+	if (request?.quoteTotalPhp !== null && request?.quoteTotalPhp !== undefined) {
+		const fromRequest = Number(request.quoteTotalPhp)
+		if (Number.isFinite(fromRequest) && fromRequest >= 0) {
+			return Math.floor(fromRequest)
+		}
 	}
 	return quotedLines.reduce((sum, line) => {
 		const fee = Number(line.feePhp)
-		return sum + (Number.isFinite(fee) && fee > 0 ? Math.floor(fee) : 0)
+		return sum + (Number.isFinite(fee) && fee >= 0 ? Math.floor(fee) : 0)
 	}, 0)
 }
 
@@ -81,11 +83,7 @@ export function DocumentReviewQuoteDialog({
 
 	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
 
-	const quotedLines =
-		request?.files.filter(f => {
-			const fee = Number(f.feePhp)
-			return Number.isFinite(fee) && fee > 0
-		}) ?? []
+	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const offeredSlots = request?.quoteProposedSlots ?? []
@@ -94,6 +92,28 @@ export function DocumentReviewQuoteDialog({
 	const showSigningDetails = request?.appointmentPurpose !== "consultation"
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
+	const reviewDescription = requiresSlot
+		? feeRequired
+			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
+			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
+		: isVideoMeeting
+			? feeRequired
+				? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
+				: "Your notary reviewed your document at no charge. Accept to start the meeting immediately."
+			: feeRequired
+				? "Your notary reviewed your document and proposed fees. Pay to confirm your visit."
+				: "Your notary reviewed your document at no charge. Accept to confirm your visit."
+	const meetingCardBody = requiresSlot
+		? feeRequired
+			? "Pick one of the times below. Your session is scheduled for that slot after payment."
+			: "Pick one of the times below. Your session is scheduled for that slot when you accept."
+		: isVideoMeeting
+			? feeRequired
+				? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
+				: "Your encrypted meeting is created as soon as you accept — no scheduling step."
+			: feeRequired
+				? "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."
+				: "Your notary visit is confirmed as soon as you accept — no scheduling step."
 
 	React.useEffect(() => {
 		if (!open) {
@@ -135,14 +155,7 @@ export function DocumentReviewQuoteDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [
-		open,
-		openPaymentInitially,
-		request?.id,
-		request?.quoteAppointmentId,
-		feeRequired,
-		ensureQuoteAppointment,
-	])
+	}, [open, openPaymentInitially, request, feeRequired, ensureQuoteAppointment])
 
 	React.useEffect(() => {
 		if (request?.quoteAppointmentId) {
@@ -295,11 +308,7 @@ export function DocumentReviewQuoteDialog({
 							<DialogDescription>
 								{mode === "decline"
 									? "Tell your notary why you are declining this quote."
-									: requiresSlot
-										? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
-										: isVideoMeeting
-											? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
-											: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
+									: reviewDescription}
 							</DialogDescription>
 						</DialogHeader>
 					</div>
@@ -307,17 +316,11 @@ export function DocumentReviewQuoteDialog({
 					{mode === "review" ? (
 						<>
 							<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
-								<div className="bg-muted/50 rounded-lg p-3 text-sm">
-									<p className="text-muted-foreground mb-1 text-xs font-medium">
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">
 										{isVideoMeeting ? "Meeting" : "Visit"}
 									</p>
-									<p>
-										{requiresSlot
-											? "Pick one of the times below. Your session is scheduled for that slot after payment."
-											: isVideoMeeting
-												? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
-												: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
-									</p>
+									<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 								</div>
 
 								{requiresSlot ? (
@@ -342,49 +345,59 @@ export function DocumentReviewQuoteDialog({
 									</div>
 								) : null}
 
-								<ul className="space-y-2">
-									{quotedLines.map(line => (
-										<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
-											<div className="flex items-start justify-between gap-3">
-												<div className="min-w-0 space-y-2">
-													<div>
-														<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
-														<p className="text-muted-foreground text-xs">
-															{line.notarizationType
-																? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-																	line.notarizationType)
-																: "Notarial act"}
-														</p>
+								{quotedLines.length > 0 ? (
+									<ul className="space-y-2">
+										{quotedLines.map(line => (
+											<li
+												key={line.fileObjectId}
+												className="space-y-3 rounded-lg border p-3 text-sm"
+											>
+												<div className="flex items-start justify-between gap-3">
+													<div className="min-w-0 flex-1 space-y-2 text-left">
+														<div>
+															<p className="truncate font-medium">
+																{line.displayName ?? "Document"}
+															</p>
+															<p className="text-muted-foreground text-xs">
+																{line.notarizationType
+																	? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
+																		line.notarizationType)
+																	: "Notarial act"}
+															</p>
+														</div>
+														<QuoteLineSessionDetails
+															documentType={line.documentType}
+															signingMode={line.signingMode ?? request?.signingMode}
+															expectedSessionSignerCount={line.expectedSessionSignerCount}
+															sessionSignerRoles={line.sessionSignerRoles}
+															sessionSignerSlots={line.sessionSignerSlots}
+															showSigningDetails={showSigningDetails}
+														/>
 													</div>
-													<QuoteLineSessionDetails
-														documentType={line.documentType}
-														signingMode={line.signingMode ?? request?.signingMode}
-														expectedSessionSignerCount={line.expectedSessionSignerCount}
-														sessionSignerRoles={line.sessionSignerRoles}
-														sessionSignerSlots={line.sessionSignerSlots}
-														showSigningDetails={showSigningDetails}
-													/>
+													<p className="shrink-0 text-right font-medium tabular-nums">
+														{formatPhp(line.feePhp ?? 0)}
+													</p>
 												</div>
-												<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
-											</div>
-											<EdstQuoteAttach
-												count={line.edstCount ?? 0}
-												documentType={line.documentType ?? line.displayName}
-											/>
-										</li>
-									))}
-								</ul>
+												<EdstQuoteAttach
+													count={line.edstCount ?? 0}
+													documentType={line.documentType ?? line.displayName}
+													feeWaived={(line.feePhp ?? 0) <= 0}
+												/>
+											</li>
+										))}
+									</ul>
+								) : null}
 
 								{request?.quoteNotes ? (
-									<div className="bg-muted/50 rounded-lg p-3 text-sm">
-										<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
-										<p>{request.quoteNotes}</p>
+									<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+										<p className="text-muted-foreground text-xs font-medium">Notary notes</p>
+										<p className="leading-relaxed">{request.quoteNotes}</p>
 									</div>
 								) : null}
 
-								{quoteTotalPhp > 0 ? (
-									<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
-								) : null}
+								<p className="text-left text-sm font-semibold tabular-nums">
+									Total: {formatPhp(quoteTotalPhp)}
+								</p>
 							</div>
 
 							<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-between">

@@ -10,6 +10,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	nonEnpSessionSignerSlots,
+	syncEnpScheduledAtFromNonEnpSigners,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
 	type QuicksignProject,
@@ -907,10 +909,14 @@ export function IenReviewDocumentCard({
 
 	async function handleUpdateSchedules() {
 		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
-		const sessionSignerSlots = draftSignerSlots.map(slot => ({
+		const clamped = draftSignerSlots.map(slot => ({
 			...slot,
 			scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
 		}))
+		const sessionSignerSlots =
+			nonEnpSessionSignerSlots(clamped).length > 0
+				? syncEnpScheduledAtFromNonEnpSigners(clamped)
+				: clamped
 		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
 			toast.error("Each signer needs a valid schedule before updating.")
 			return

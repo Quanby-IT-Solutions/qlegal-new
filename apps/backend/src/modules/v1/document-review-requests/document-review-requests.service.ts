@@ -7,7 +7,7 @@ import {
 	defaultSessionSignerRoles,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
-	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
 	type AcceptDocumentReviewQuote,
@@ -855,7 +855,9 @@ export class DocumentReviewRequestsService {
 		input: ApproveDocumentReviewRequest
 	): Promise<ApproveDocumentReviewRequestResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			allowedStatuses: ["pending"],
+		})
 
 		if (input.approvalPath === "meeting") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -879,7 +881,11 @@ export class DocumentReviewRequestsService {
 		input: SendDocumentReviewQuote
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
+		// updated status before a later step failed (e.g. zero-fee payment shell).
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			allowedStatuses: ["pending", "quote_sent"],
+		})
 
 		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
@@ -1032,18 +1038,19 @@ export class DocumentReviewRequestsService {
 			if (roleError) {
 				throw new ORPCError("BAD_REQUEST", { message: roleError })
 			}
+			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
+					feePhp,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					signingMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
-					edstCount: normalizeEdstCount(item.edstCount),
+					edstCount,
 				})
 				.where(
 					and(
@@ -1112,7 +1119,14 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		await this.ensureQuoteAppointmentForRow(updated)
+		// Payment appointment shells are only needed when the client owes a fee.
+		// ₱0 quotes (including eDST attached but not charged) skip this — acceptQuote
+		// creates the meeting/QuickSign path without checkout.
+		const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
+		const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
+		if (quoteFeeTotal > 0) {
+			await this.ensureQuoteAppointmentForRow(updated)
+		}
 
 		const [refreshed] = await db
 			.select()
@@ -2319,8 +2333,10 @@ export class DocumentReviewRequestsService {
 
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
-		reviewId: string
+		reviewId: string,
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -2341,8 +2357,13 @@ export class DocumentReviewRequestsService {
 				message: "Only the assigned ENP can approve this request",
 			})
 		}
-		if (row.status !== "pending") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be approved" })
+		if (!allowedStatuses.includes(row.status as "pending" | "quote_sent")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					allowedStatuses.includes("quote_sent") && allowedStatuses.includes("pending")
+						? "Only pending or quote-sent requests can receive a quote"
+						: "Only pending requests can be approved",
+			})
 		}
 
 		const enpUserId = row.enpUserId

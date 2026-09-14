@@ -23,7 +23,7 @@ const contentSecurityPolicyReportOnly = [
 	"frame-src 'self' https:",
 	"worker-src 'self' blob:",
 	"manifest-src 'self'",
-	"upgrade-insecure-requests",
+	// upgrade-insecure-requests is ignored (and console-errors) in Report-Only CSP.
 ].join("; ")
 
 const securityHeaders = [

@@ -107,8 +107,8 @@ export function shouldSplitRenIntoChildMeetings(slots: SessionSignerSlot[]): boo
 }
 
 /**
- * REN: ENP signs last and does not pick their own time — mirror the latest non-ENP
- * signer schedule onto every ENP slot (ENP time is ignored when meetings are split).
+ * ENP signs last and does not pick their own time — mirror the latest non-ENP
+ * signer schedule onto every ENP slot (REN split meetings and IEN).
  */
 export function syncEnpScheduledAtFromNonEnpSigners(
 	slots: SessionSignerSlot[]

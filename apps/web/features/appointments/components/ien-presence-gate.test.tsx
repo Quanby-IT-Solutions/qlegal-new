@@ -98,7 +98,7 @@ describe("IenPresenceGate", () => {
 				onGateOpen={vi.fn()}
 			/>
 		)
-		expect(screen.getByText(/Today's liveness/i)).toBeTruthy()
+		expect(screen.getByText("Today's liveness")).toBeTruthy()
 		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location locked")
 	})
 
