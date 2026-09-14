@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
@@ -20,6 +21,7 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
 
 import 'notario_screen_entry.dart';
+import 'notario_shell_fixture.dart';
 
 const SupportContact _support = SupportContact(
   hotline: '(02) 8888 1234',
@@ -42,17 +44,25 @@ final List<DocumentSummary> _documents = <DocumentSummary>[
 ];
 
 final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
-  _entry('home', '18-main-home-dashboard-final.png', (_) => _home(true)),
-  _entry('home', '19-main-home-empty-final.png', (_) => _home(false)),
+  _entry(
+    'home',
+    '18-main-home-dashboard-final.png',
+    (_) => _tabRoot(AppRoutes.home, _home(true)),
+  ),
+  _entry(
+    'home',
+    '19-main-home-empty-final.png',
+    (_) => _tabRoot(AppRoutes.home, _home(false)),
+  ),
   _entry(
     'documents',
     '20-documents-list-final.png',
-    (_) => _documentList(isStale: false),
+    (_) => _tabRoot(AppRoutes.documents, _documentList(isStale: false)),
   ),
   _entry(
     'documents',
     '21-documents-list-offline-final.png',
-    (_) => _documentList(isStale: true),
+    (_) => _tabRoot(AppRoutes.documents, _documentList(isStale: true)),
   ),
   _entry(
     'documents',
@@ -73,9 +83,13 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
   _entry(
     'notifications',
     '23-notifications-centre-final.png',
-    (_) => _notifications(),
+    (_) => _tabRoot(AppRoutes.notifications, _notifications()),
   ),
-  _entry('help', '24-help-centre-final.png', (_) => _help()),
+  _entry(
+    'help',
+    '24-help-centre-final.png',
+    (_) => _tabRoot(AppRoutes.help, _help()),
+  ),
   _entry(
     'help',
     '25-help-topic-final.png',
@@ -126,6 +140,9 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
     ),
   ),
 ];
+
+Widget _tabRoot(String location, Widget child) =>
+    notarioShell(location: location, child: child);
 
 NotarioScreenEntry _entry(
   String routeName,

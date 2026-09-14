@@ -11,6 +11,7 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_scree
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import 'notario_screen_entry.dart';
+import 'notario_session_visual_fixtures.dart';
 
 final DateTime _now = DateTime.utc(2026, 9, 14, 10);
 final SessionReadiness _readiness = SessionReadiness(
@@ -44,7 +45,10 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
       _entry(
         'session_live',
         '45-session-live-final.png',
-        (_) => _session(const NotarialSessionState()),
+        (_) => _session(
+          const NotarialSessionState(),
+          video: const NotaryVideoFixture(),
+        ),
       ),
       _entry(
         'signing',
@@ -101,15 +105,17 @@ NotarioScreenEntry _entry(
   builder: builder,
 );
 
-Widget _session(NotarialSessionState state) => NotarialSessionScreen(
-  state: state,
-  notaryName: 'Atty. Maria Reyes',
-  onToggle: _ignoreSessionControl,
-  onHelp: _noop,
-  onLeave: _noop,
-  onRejoin: _noop,
-  onDone: _noop,
-);
+Widget _session(NotarialSessionState state, {Widget? video}) =>
+    NotarialSessionScreen(
+      state: state,
+      notaryName: 'Atty. Maria Reyes',
+      onToggle: _ignoreSessionControl,
+      onHelp: _noop,
+      onLeave: _noop,
+      onRejoin: _noop,
+      onDone: _noop,
+      video: video,
+    );
 
 class _ReviewAndSignFixture extends StatefulWidget {
   const _ReviewAndSignFixture();
@@ -132,6 +138,7 @@ class _ReviewAndSignFixtureState extends State<_ReviewAndSignFixture> {
     documentTitle: 'Affidavit of Loss',
     pageNumber: 1,
     pageCount: 4,
+    preview: const DocumentPagePreviewFixture(),
     tapAlternative: const QTapEquivalent(
       label: 'Ask the notary for help',
       onTap: _noop,

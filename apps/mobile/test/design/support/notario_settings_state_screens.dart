@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/security_notice/security_notice_barrel.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
@@ -22,8 +24,10 @@ import 'package:mobile/features/settings/presentation/screens/notification_prefe
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import 'notario_screen_entry.dart';
+import 'notario_shell_fixture.dart';
 
 const SupportContact _support = SupportContact(
   hotline: '(02) 8888 1234',
@@ -64,7 +68,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     'settingsAppearance',
     '51-settings-appearance-final.png',
     (_) => AppearanceScreen(
-      selected: ThemeMode.system,
+      selected: ThemeMode.light,
       onSelect: _ignoreTheme,
       onBack: _noop,
     ),
@@ -121,33 +125,30 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   _entry(
     'home',
     '57-state-loading-final.png',
-    (context) => Scaffold(body: QLoadingView.standard(context)),
+    (context) => _homeState(QLoadingView.standard(context)),
   ),
   _entry(
     'home',
     '58-state-error-final.png',
-    (_) => Scaffold(
-      body: QErrorView(
-        failure: FailureMapper.of(FailureKind.server),
-        onRetry: _noop,
-      ),
+    (_) => _homeState(
+      QErrorView(failure: FailureMapper.of(FailureKind.server), onRetry: _noop),
     ),
   ),
   _entry(
     'home',
     '59-state-connection-required-final.png',
-    (_) => Scaffold(body: QConnectionRequiredView(onRetry: _retryConnection)),
+    (_) => _homeState(QConnectionRequiredView(onRetry: _retryConnection)),
   ),
   _entry(
     'home',
     '60-state-timeout-warning-final.png',
-    (_) => Scaffold(body: QTimeoutWarning(onExtend: _noop)),
+    (_) => _homeState(QTimeoutWarning(onExtend: _noop)),
   ),
   _entry(
     'home',
     '61-state-timeout-expired-final.png',
-    (_) => Scaffold(
-      body: QTimeoutExpiredView(
+    (_) => _homeState(
+      QTimeoutExpiredView(
         resumeLabel: 'Continue where I left off',
         onResume: _noop,
       ),
@@ -193,6 +194,25 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     ),
   ),
 ];
+
+Widget _homeState(Widget state) => notarioShell(
+  location: AppRoutes.home,
+  child: Material(
+    type: MaterialType.transparency,
+    child: SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: AppLayout.pagePadding,
+        child: QReadableWidth(
+          child: SizedBox.expand(
+            key: const Key('home-shell-state-frame'),
+            child: Center(child: state),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
 
 NotarioScreenEntry _entry(
   String routeName,

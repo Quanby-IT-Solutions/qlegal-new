@@ -2,7 +2,7 @@
 
 Status: **candidate ready — pending independent controller visual approval**
 
-This record covers the Task 7 reference screen-pack candidate generated on 2026-09-14. It is implementer evidence only; independent visual approval has not been claimed.
+This record covers the Task 7 reference screen-pack candidate regenerated on 2026-09-15. It is implementer evidence only; independent visual approval has not been claimed.
 
 ## Capture contract
 
@@ -13,8 +13,8 @@ This record covers the Task 7 reference screen-pack candidate generated on 2026-
 - Text scale: 100%.
 - Manifest: 65 full route/meaningful-state frames covering all 35 published `RouteRegistry` names.
 - Naming: descriptive, unique, continuous `01`–`65`, each ending in `-final.png`.
-- Candidate render directory: `/tmp/notarioph-task7-fix3-approved.lpFWWY/current-run`.
-- Source HEAD: `58eef34c`, with the integrated Task 2–6 working tree and Task 7 exporter fix.
+- Candidate render directory: `/tmp/notarioph-task7-fix4-final.bxhs6X/current-run`.
+- Source baseline HEAD: `887ef656`, plus the Task 7 fixture/evidence changes in this attempt.
 - Freshness: the configured directory must not exist before the run. Every run also uses
   a unique build-evidence namespace; pre-existing source or destination files fail closed.
 - Intended delivery directory: `/Users/sean/PROJECTS/qlegal-new/notario screen/`.
@@ -24,12 +24,13 @@ This record covers the Task 7 reference screen-pack candidate generated on 2026-
 
 | Invocation (from `apps/mobile`) | Result | Evidence |
 |---|---|---|
-| `dart format --output=none --set-exit-if-changed lib test` | PASS: 615 files, 0 changed | `.omo/evidence/notarioph-task-7/fix-3-format-final.log` |
-| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7/fix-3-analyze-final.log` |
-| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-fix3-approved.lpFWWY/current-run flutter test test/design/notario_reference_screen_pack_test.dart` | PASS: 6 tests, 65 PNGs; fresh-output, route, filename, scroll isolation, decoded frame-53 Back anchor, dimensions/format/hash, and restored negative-mutation contracts pass | `.omo/evidence/notarioph-task-7/fix-3-focused-final.log` |
-| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7 tests; representative extracted content is measured through public help, capture, booking-quote, delivery, operational, and session roots at tablet size | `.omo/evidence/notarioph-task-7/fix-3-wn242-green-integrated.log` |
-| `flutter test` | PASS: 2,428 tests, 0 failures, including the 375 × 667 ChooseOption/help affordance regression | `.omo/evidence/notarioph-task-7/fix-3-full-test-final.log` |
-| In-process and shell PNG contract | PASS: exact 65-name set; every file codec-decodes at 780 × 1688; every IHDR is 8-bit RGBA; continuous numbering; 65 unique SHA-256 hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7/fix-3-focused-final.log`, `fix-3-final-audit-summary.txt`, `fix-3-final-sha256.txt` |
+| `dart format --output=none --set-exit-if-changed lib test` | PASS: 628 files, 0 changed | `.omo/evidence/notarioph-task-7-fix-4/dart-format.log` |
+| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7-fix-4/flutter-analyze.log` |
+| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-fix4-final.bxhs6X/current-run flutter test test/design/notario_reference_screen_pack_test.dart test/design/notario_screen_fixture_contract_test.dart` | PASS: 11 tests; 65 PNGs and real-shell/state/video/preview behavior contracts pass | `.omo/evidence/notarioph-task-7-fix-4/final-focused-export.log` |
+| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7 tests | `.omo/evidence/notarioph-task-7-fix-4/wn242.log` |
+| `flutter test` | PASS: 2,448 tests, 0 failures | `.omo/evidence/notarioph-task-7-fix-4/flutter-test-full.log` |
+| `git diff --check` | PASS: exit 0, no whitespace diagnostics | `.omo/evidence/notarioph-task-7-fix-4/git-diff-check.log` |
+| In-process and shell PNG contract | PASS: exact 65-name set; every file codec-decodes at 780 × 1688; every IHDR is 8-bit RGBA; continuous numbering; 65 unique SHA-256 hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7-fix-4/final-focused-export.log`, `final-audit-summary.txt`, `final-sha256.txt` |
 
 ## Final manifest
 
@@ -112,9 +113,9 @@ Settings and operational states:
 
 ## Implementer visual inspection
 
-The reference board and all 65 candidate PNGs were viewed at original detail. The final candidate's 65 hashes match the inspected candidate exactly. No frame is pseudo-localised, duplicated, blank, shifted, malformed, overlapped, or a component crop; visible actions and card boundaries are fully framed. Prior concern frames 04, 06, 08–09, 11–12, 14–15, 24, 28, 30–32, 34, 46, 49–50, 53–54, 59, and 64 were rechecked. Frames 28, 31, and 64 contain only permitted nonaction scroll continuation. In frame 30, “Take a photo” is wholly inside the viewport—its rounded lower boundary and the background beneath it are visible. Frame 53 has Back at the zero-position top and passes the decoded PNG anchor guard. The 375 × 667 ChooseOption/help overlap test passes.
+The reference board and all 65 candidate PNGs were viewed at original detail. The final candidate's 65 hashes identify the inspected candidate exactly. No frame is pseudo-localised, duplicated, blank, shifted, malformed, overlapped, or a component crop; visible actions and card boundaries are fully framed. Frames 18–21, 23–24 use the real production shell and four-tab navigation with the correct selected destination. Frame 45 presents a meaningful notary-camera state, and frame 46 contains a readable affidavit preview; its visible continuation cue is natural scroll continuation, not a clipped action. Frame 51 remains light-only, frame 54 uses generic `Continue`, frame 58 shows `Support reference: QL20`, frame 09 remains balanced, and frames 07/64 retain action reservation. Frames 57–61 are fully rounded home-shell states with top breathing room and navigation.
 
-Exact per-frame disposition is recorded in `.omo/evidence/notarioph-task-7/visual-inspection.md`. Independent controller review remains pending and is not claimed here.
+Exact per-frame disposition is recorded in `.omo/evidence/notarioph-task-7-fix-4/visual-inspection.md`. Independent controller review remains pending and is not claimed here.
 
 ## Delivery disposition
 
