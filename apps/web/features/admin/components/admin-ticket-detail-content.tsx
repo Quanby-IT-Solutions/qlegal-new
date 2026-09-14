@@ -255,9 +255,11 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 			const params = new URLSearchParams({
 				conversation: conversation.id,
 				draft: buildTicketMessage(ticket),
-				ticketId: String(ticket.id),
-				ticketStatus: ticket.status,
 			})
+			if (ticket.authorId) {
+				params.set("ticketId", String(ticket.id))
+				params.set("ticketStatus", ticket.status)
+			}
 			router.push(`/admin/messages?${params.toString()}` as Route)
 		} catch (error) {
 			const message =
