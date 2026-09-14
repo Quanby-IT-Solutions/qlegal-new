@@ -5856,6 +5856,12 @@ abstract class AppL10n {
   /// **'You can still reach us'**
   String get opsUpdateHelpStillHere;
 
+  /// OPS-1 / SF-08 — why the call control is unavailable while no hotline is configured (access item A-13). This slot held opsUpdateStoreUnavailable, which ends 'or call us and we'll walk you through it', so the stated reason a user could not call was to call us. Points at the support affordance, which SupportScope keeps painted over this screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Our phone line isn\'t set up in this version yet. Use Get help and we\'ll come back to you.'**
+  String get opsUpdateCallUnavailable;
+
   /// OPS-1 / NFR-REL-05 — a risk-bearing feature switched off remotely. Says the feature is unavailable, never that the user did something wrong.
   ///
   /// In en, this message translates to:

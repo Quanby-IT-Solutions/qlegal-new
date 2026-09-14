@@ -3371,6 +3371,10 @@ class AppL10nEn extends AppL10n {
   String get opsUpdateHelpStillHere => 'You can still reach us';
 
   @override
+  String get opsUpdateCallUnavailable =>
+      'Our phone line isn\'t set up in this version yet. Use Get help and we\'ll come back to you.';
+
+  @override
   String get opsFeatureOffTitle => 'This isn\'t available right now';
 
   @override
@@ -6963,6 +6967,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get opsUpdateHelpStillHere => '«Ÿôû çáñ šţîļļ řéáçĥ ûš ng ang mga»';
+
+  @override
+  String get opsUpdateCallUnavailable =>
+      '«Ôûř pĥôñé ļîñé îšñ\'ţ šéţ ûp îñ ţĥîš véřšîôñ ÿéţ. Ûšé Ğéţ ĥéļp áñð ŵé\'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get opsFeatureOffTitle =>

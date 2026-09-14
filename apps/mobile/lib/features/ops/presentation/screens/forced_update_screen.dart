@@ -99,9 +99,14 @@ class ForcedUpdateScreen extends StatelessWidget {
                     ),
                     icon: Icons.call_outlined,
                     onPressed: contact.isConfigured ? onCall : null,
+                    // **Why the phone is unavailable, not why the store was** (`QA-FND-2`).
+                    // This slot held `opsUpdateStoreUnavailable`, whose own text ends "or
+                    // call us and we'll walk you through it" — so a user who could not call
+                    // was told that the reason was to call us. Worse after a failed store
+                    // tap, where the identical sentence then rendered twice on one screen.
                     disabledReason: contact.isConfigured
                         ? null
-                        : l10n.opsUpdateStoreUnavailable,
+                        : l10n.opsUpdateCallUnavailable,
                     analyticsAction: 'forced_update_call',
                   ),
                   const SizedBox(height: AppSpacing.xl),

@@ -256,6 +256,64 @@ void main() {
       expect(l10n.opsUpdateStoreUnavailable.toLowerCase(), contains('search'));
       expect(l10n.opsUpdateStoreUnavailable.toLowerCase(), contains('call us'));
     });
+
+    // `QA-FND-2`. Every test above uses the configured `contact`, so the branch that runs
+    // when no hotline exists — which is every shipped build today, access item A-13 — had
+    // no coverage at all.
+    testWidgets('an unconfigured hotline says why the phone is unavailable', (
+      WidgetTester tester,
+    ) async {
+      const SupportContact unconfigured = SupportContact(
+        hotline: '',
+        hours: '',
+      );
+      await tester.pumpWidget(
+        wrap(
+          ForcedUpdateScreen(
+            contact: unconfigured,
+            onOpenStore: () {},
+            onCall: () {},
+          ),
+        ),
+      );
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(ForcedUpdateScreen)),
+      );
+
+      // The disabled control explains its own unavailability (SF-08), rather than
+      // borrowing the store's sentence — which ends "or call us and we'll walk you
+      // through it", so the stated reason a user could not call was to call us.
+      expect(find.text(l10n.opsUpdateCallUnavailable), findsOneWidget);
+      expect(find.text(l10n.opsUpdateStoreUnavailable), findsNothing);
+    });
+
+    testWidgets('the store sentence never renders twice on one screen', (
+      WidgetTester tester,
+    ) async {
+      // The worse half of the same defect: after a failed store tap the store notice
+      // appears in its own panel *and* under the call button, so one sentence was drawn
+      // twice — once correctly, once explaining the wrong control.
+      const SupportContact unconfigured = SupportContact(
+        hotline: '',
+        hours: '',
+      );
+      await tester.pumpWidget(
+        wrap(
+          ForcedUpdateScreen(
+            contact: unconfigured,
+            storeUnavailable: true,
+            onOpenStore: () {},
+            onCall: () {},
+          ),
+        ),
+      );
+      final AppL10n l10n = AppL10n.of(
+        tester.element(find.byType(ForcedUpdateScreen)),
+      );
+
+      expect(find.text(l10n.opsUpdateStoreUnavailable), findsOneWidget);
+      expect(find.text(l10n.opsUpdateCallUnavailable), findsOneWidget);
+    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────
