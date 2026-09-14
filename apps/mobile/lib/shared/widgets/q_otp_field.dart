@@ -172,7 +172,23 @@ class _QOtpFieldState extends State<QOtpField> {
               // Invisible, not absent: the text is rendered by the boxes.
               style: const TextStyle(color: Colors.transparent, height: 0.01),
               cursorColor: Colors.transparent,
+              // **Not filled, though the theme fills every other field** (`QA-AUTH-2`).
+              //
+              // `AppTheme` sets `filled: true` with `fillColor: surfaceContainerLowest`,
+              // which is white, while the boxes beneath are painted `colorScheme.surface`,
+              // which is lavender. Overriding the borders, the padding and the counter but
+              // not the fill left this field painting a white slab the width of the row
+              // across the top of the boxes — hiding the digits the user had just typed,
+              // on the one screen where they are copying six characters out of an email.
+              //
+              // `filled: false` rather than a matching `fillColor`: the boxes already draw
+              // the surface, and a second widget painting the same colour over them is one
+              // more thing to keep in step the next time either token moves.
+              //
+              // Invisible in dark mode, where the two tokens resolve to the same colour,
+              // and invisible to the evidence gate, which performs no image comparison.
               decoration: const InputDecoration(
+                filled: false,
                 counterText: '',
                 border: InputBorder.none,
                 focusedBorder: InputBorder.none,
