@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -117,11 +120,18 @@ void main() {
     WidgetTester tester,
   ) async {
     await _pumpEntry(tester, screens, '45-session-live-final.png');
+    await tester.pumpAndSettle();
 
     final Finder remote = find.byKey(const Key('notary-video-fixture'));
     final Finder self = find.byKey(const Key('self-video-fixture'));
+    final Finder remoteImage = find.byKey(const Key('notary-video-image'));
+    final Finder selfImage = find.byKey(const Key('self-video-image'));
     expect(remote, findsOneWidget);
     expect(self, findsOneWidget);
+    expect(remoteImage, findsOneWidget);
+    expect(selfImage, findsOneWidget);
+    expect(tester.widget(remoteImage), isA<Image>());
+    expect(tester.widget(selfImage), isA<Image>());
     expect(find.text('Notary video'), findsOneWidget);
     expect(find.text('Connected'), findsOneWidget);
     expect(find.text('You'), findsOneWidget);
@@ -145,6 +155,18 @@ void main() {
     expect(
       selfBounds.width * selfBounds.height,
       lessThan(stage.width * stage.height),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('session portrait fixture files exist and decode', () async {
+    await _expectDecodedPortrait(
+      'test/design/assets/session/notary-video-sample.webp',
+      const Size(900, 1200),
+    );
+    await _expectDecodedPortrait(
+      'test/design/assets/session/self-video-sample.webp',
+      const Size(360, 480),
     );
   });
 
@@ -172,6 +194,22 @@ void main() {
     await _pumpEntry(tester, screens, '58-state-error-final.png');
     expect(find.text('Support reference: QL20'), findsOneWidget);
   });
+}
+
+Future<void> _expectDecodedPortrait(String path, Size expectedSize) async {
+  final File file = File(path);
+  expect(file.existsSync(), isTrue, reason: path);
+  final ui.Codec codec = await ui.instantiateImageCodec(
+    await file.readAsBytes(),
+  );
+  final ui.FrameInfo frame = await codec.getNextFrame();
+  expect(
+    Size(frame.image.width.toDouble(), frame.image.height.toDouble()),
+    expectedSize,
+    reason: path,
+  );
+  frame.image.dispose();
+  codec.dispose();
 }
 
 Future<void> _pumpEntry(

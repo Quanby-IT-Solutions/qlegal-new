@@ -13,8 +13,8 @@ This record covers the Task 7 reference screen-pack candidate regenerated on 202
 - Text scale: 100%.
 - Manifest: 65 full route/meaningful-state frames covering all 35 published `RouteRegistry` names.
 - Naming: descriptive, unique, continuous `01`–`65`, each ending in `-final.png`.
-- Candidate render directory: `/tmp/notarioph-task7-fix6-final.r1OKFa/current-run`.
-- Source baseline HEAD: `4a5491dd`, plus the Task 7 fixture/evidence changes in this attempt.
+- Candidate render directory: `/tmp/notarioph-task7-fix7-final.0karvT/current-run`.
+- Source baseline HEAD: `57c234fc`, plus the Task 7 fixture/evidence changes in this attempt.
 - Freshness: the configured directory must not exist before the run. Every run also uses
   a unique build-evidence namespace; pre-existing source or destination files fail closed.
 - Intended delivery directory: `/Users/sean/PROJECTS/qlegal-new/notario screen/`.
@@ -24,13 +24,13 @@ This record covers the Task 7 reference screen-pack candidate regenerated on 202
 
 | Invocation (from `apps/mobile`) | Result | Evidence |
 |---|---|---|
-| `dart format --output=none --set-exit-if-changed lib test` | PASS: 636 files, 0 changed | `.omo/evidence/notarioph-task-7-fix-6/final-dart-format.log` |
-| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7-fix-6/final-flutter-analyze.log` |
-| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-fix6-final.r1OKFa/current-run flutter test test/design/notario_reference_screen_pack_test.dart test/design/notario_screen_fixture_contract_test.dart` | PASS: 13 tests; 65 PNGs plus real-shell navigation/state/video/preview behavioral contracts pass | `.omo/evidence/notarioph-task-7-fix-6/final-focused-export.log` |
-| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7 tests | `.omo/evidence/notarioph-task-7-fix-6/wn242.log` |
-| `flutter test` | PASS: 2,454 tests, 0 failures | `.omo/evidence/notarioph-task-7-fix-6/full-flutter-test.log` |
-| `git diff --check` | PASS: exit 0, no whitespace diagnostics | `.omo/evidence/notarioph-task-7-fix-6/git-diff-check.log` |
-| In-process and shell PNG contract | PASS: exact 65-name set; every file codec-decodes at 780 × 1688; every IHDR is 8-bit RGBA; continuous numbering; 65 unique SHA-256 hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7-fix-6/final-focused-export.log`, `final-audit-summary.txt`, `final-sha256.txt` |
+| `dart format --output=none --set-exit-if-changed lib test` | PASS: 636 files, 0 changed | `.omo/evidence/notarioph-task-7-fix-7/dart-format.log` |
+| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7-fix-7/flutter-analyze.log` |
+| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-fix7-final.0karvT/current-run flutter test test/design/notario_reference_screen_pack_test.dart test/design/notario_screen_fixture_contract_test.dart` | PASS: 14 tests; 65 PNGs plus real-shell navigation, raster decode, and visual/semantic behavioral contracts pass | `.omo/evidence/notarioph-task-7-fix-7/final-focused-export.log` |
+| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7 tests | `.omo/evidence/notarioph-task-7-fix-7/wn242.log` |
+| `flutter test` | PASS: 2,455 tests, 0 failures | `.omo/evidence/notarioph-task-7-fix-7/full-flutter-test.log` |
+| `git diff --check` | PASS: exit 0, no whitespace diagnostics | `.omo/evidence/notarioph-task-7-fix-7/git-diff-check.log` |
+| In-process and shell PNG contract | PASS: exact 65-name set; every file codec-decodes at 780 × 1688; every IHDR is 8-bit RGBA; continuous numbering; 65 unique SHA-256 hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7-fix-7/final-focused-export.log`, `final-audit-summary.txt`, `final-sha256.txt` |
 
 ## Final manifest
 
@@ -115,7 +115,7 @@ Settings and operational states:
 
 The reference board and all 65 candidate PNGs were viewed at original detail. The final candidate's 65 hashes identify the inspected candidate exactly. No frame is pseudo-localised, duplicated, blank, shifted, malformed, overlapped, or a component crop; visible actions and card boundaries are fully framed. Frames 18–21, 23–24 use the real production shell and four-tab navigation with the correct selected destination. Frame 45 presents a meaningful notary-camera state, and frame 46 contains a readable affidavit preview; its visible continuation cue is natural scroll continuation, not a clipped action. Frame 51 remains light-only, frame 54 uses generic `Continue`, frame 58 shows `Support reference: QL20`, frame 09 remains balanced, and frames 07/64 retain action reservation. Frames 57–61 are fully rounded home-shell states with top breathing room and navigation.
 
-Frame 09 now contains a readable, explicitly sample government-ID capture with fictional name and masked number. Frame 45 uses the real remote/self video slots: the human-notary composition dominates, the self-view is smaller and distinct, Connected remains visible, and the secure header and five controls do not overlap. The in-field password eye, visible consent and complete security notice, and centered deep-link states are also present. Exact per-frame disposition is recorded in `.omo/evidence/notarioph-task-7-fix-6/visual-inspection.md`. Independent publication approval remains pending and is not claimed here.
+Frame 45 uses two generated fictional, portrait-only demo WebPs inside the real remote/self video slots. The attorney portrait fills the dominant stage with `BoxFit.cover`; the user portrait fills the smaller self-view. Connected, Notary video, You, the secure header, and five controls are visible without overlap. Provenance is stored beside the test assets, which are not declared in pubspec and do not ship in the app binary. The other 64 frame hashes are unchanged from the fully inspected fix-6 pack, preserving frame 09 and all current production polish. Exact disposition is recorded in `.omo/evidence/notarioph-task-7-fix-7/visual-inspection.md`. Independent publication approval remains pending and is not claimed here.
 
 ## Delivery disposition
 
