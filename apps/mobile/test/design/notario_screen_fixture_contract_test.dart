@@ -49,6 +49,20 @@ void main() {
     },
   );
 
+  testWidgets('tab-root fixture follows a real navigation tap', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEntry(tester, screens, '18-main-home-dashboard-final.png');
+
+    await tester.tap(find.text('Documents').last);
+    await tester.pump();
+    await tester.pump(AppMotion.slow);
+
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<QNavBar>(find.byType(QNavBar)).selectedIndex, 1);
+    expect(find.text('Documents destination'), findsOneWidget);
+  });
+
   testWidgets(
     'home operational states are framed inside the production shell',
     (WidgetTester tester) async {
