@@ -3,7 +3,14 @@ import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
-import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	dmConversations,
+	dmMessages,
+	enpProfiles,
+	tickets,
+	users,
+} from "@repo/db/schema"
 
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
@@ -299,6 +306,8 @@ export class MessagesService {
 			type: inserted.type,
 			content: inserted.content,
 			fileUrl: null,
+			ticketId: null,
+			ticketCode: null,
 			isRead: false,
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
@@ -541,6 +550,19 @@ export class MessagesService {
 		const hasMore = rows.length > limit
 		const pageRows = hasMore ? rows.slice(0, limit) : rows
 		const chronological = [...pageRows].reverse()
+		const ticketIds = [
+			...new Set(
+				chronological.flatMap(message => (message.ticketId === null ? [] : [message.ticketId]))
+			),
+		]
+		const linkedTickets =
+			ticketIds.length === 0
+				? []
+				: await db
+						.select({ id: tickets.id, ticketCode: tickets.ticketCode })
+						.from(tickets)
+						.where(inArray(tickets.id, ticketIds))
+		const ticketCodeById = new Map(linkedTickets.map(ticket => [ticket.id, ticket.ticketCode]))
 
 		const senderIds = [...new Set(chronological.map(m => m.senderUserId))]
 		const senders =
@@ -574,6 +596,8 @@ export class MessagesService {
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
+			ticketId: m.ticketId ?? null,
+			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
 			isRead:
 				m.type === "system" || m.type === "notification"
 					? m.createdAt <= myReadThrough
@@ -901,7 +925,13 @@ export class MessagesService {
 
 	async sendMessage(
 		senderUserId: string,
-		data: { conversationId: string; content: string; type?: string; fileUrl?: string }
+		data: {
+			conversationId: string
+			content: string
+			type?: string
+			fileUrl?: string
+			ticketId?: number
+		}
 	) {
 		const [conv] = await db
 			.select()
@@ -919,6 +949,7 @@ export class MessagesService {
 				message: "You cannot reply to Quanby Legal system messages",
 			})
 		}
+		const ticketLink = await this.resolveTicketLink(senderUserId, peerUserId, data.ticketId)
 
 		const verdict = this.contentFilter.scan(data.content)
 		if (verdict.blocked.length > 0) {
@@ -956,6 +987,7 @@ export class MessagesService {
 				type: msgType,
 				content: safeContent,
 				fileUrl: data.fileUrl ?? null,
+				ticketId: ticketLink?.id ?? null,
 				createdAt: now,
 			})
 			.returning()
@@ -984,6 +1016,8 @@ export class MessagesService {
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
+			ticketId: m.ticketId ?? ticketLink?.id ?? null,
+			ticketCode: ticketLink?.ticketCode ?? null,
 			isRead: false,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
@@ -1003,6 +1037,37 @@ export class MessagesService {
 		})
 
 		return dto
+	}
+
+	private async resolveTicketLink(senderUserId: string, peerUserId: string, ticketId?: number) {
+		if (ticketId === undefined) return null
+
+		const [sender] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, senderUserId))
+			.limit(1)
+		if (sender?.platformRole !== "super_admin") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only superadmins can associate messages with support tickets",
+			})
+		}
+
+		const [ticket] = await db
+			.select({ id: tickets.id, authorId: tickets.authorId, ticketCode: tickets.ticketCode })
+			.from(tickets)
+			.where(eq(tickets.id, ticketId))
+			.limit(1)
+		if (!ticket) {
+			throw new ORPCError("BAD_REQUEST", { message: "Ticket not found" })
+		}
+		if (ticket.authorId !== peerUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "The ticket author must be the other participant in this conversation",
+			})
+		}
+
+		return ticket
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {

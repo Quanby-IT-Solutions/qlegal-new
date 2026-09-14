@@ -34,6 +34,7 @@ jest.mock("@repo/db/schema", () => {
 		dmConversations: table,
 		dmMessages: table,
 		enpProfiles: table,
+		tickets: table,
 		users: table,
 	}
 })
@@ -84,6 +85,15 @@ function mockSelectWhereOnce(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })
 	return { from, where }
+}
+
+function mockSelectOrderLimitOnce(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, orderBy, limit }
 }
 
 function mockInsertReturningOnce(rows: unknown[]) {
@@ -220,5 +230,174 @@ describe("MessagesService content filtering", () => {
 		)
 		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "client-allowed")
 		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "enp-denied")
+	})
+})
+
+describe("MessagesService ticket-linked messages", () => {
+	const events = {
+		emitToDm: jest.fn(),
+		emitToUser: jest.fn(),
+	}
+	const contentFilter = {
+		scan: jest.fn(),
+		getActiveTerms: jest.fn(),
+	} as unknown as jest.Mocked<ContentFilterService>
+
+	let service: MessagesService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new MessagesService(events as never, contentFilter)
+		contentFilter.scan.mockReturnValue({ blocked: [], masked: false, maskedText: "Support reply" })
+	})
+
+	it("persists an authorized ticket link and returns the server-loaded ticket code", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectLimitOnce([{ platformRole: "super_admin" }])
+		mockSelectLimitOnce([{ id: 41, authorId: "client-1", ticketCode: "TECH-41-TICKET" }])
+		const insert = mockInsertReturningOnce([
+			{
+				id: "msg-1",
+				type: "text",
+				content: "Support reply",
+				fileUrl: null,
+				ticketId: 41,
+				createdAt: new Date("2026-09-14T10:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+		mockSelectLimitOnce([{ name: "Support" }])
+
+		const result = await service.sendMessage("admin-1", {
+			conversationId: "conv-1",
+			content: "Support reply",
+			type: "text",
+			ticketId: 41,
+		} as never)
+
+		expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({ ticketId: 41 }))
+		expect(result).toMatchObject({ ticketId: 41, ticketCode: "TECH-41-TICKET" })
+	})
+
+	it("rejects a ticket link from a sender who is not a superadmin", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectLimitOnce([{ platformRole: "admin" }])
+
+		await expect(
+			service.sendMessage("admin-1", {
+				conversationId: "conv-1",
+				content: "Support reply",
+				ticketId: 41,
+			} as never)
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("rejects a ticket whose author is not the conversation peer", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectLimitOnce([{ platformRole: "super_admin" }])
+		mockSelectLimitOnce([{ id: 41, authorId: "other-client", ticketCode: "TECH-41-TICKET" }])
+
+		await expect(
+			service.sendMessage("admin-1", {
+				conversationId: "conv-1",
+				content: "Support reply",
+				ticketId: 41,
+			} as never)
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("returns ticket codes for linked messages and nulls for deleted or ordinary messages", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectOrderLimitOnce([
+			{
+				id: "msg-2",
+				conversationId: "conv-1",
+				senderUserId: "admin-1",
+				type: "text",
+				content: "Ordinary reply",
+				fileUrl: null,
+				ticketId: null,
+				createdAt: new Date("2026-09-14T11:00:00.000Z"),
+			},
+			{
+				id: "msg-1",
+				conversationId: "conv-1",
+				senderUserId: "admin-1",
+				type: "text",
+				content: "Linked reply",
+				fileUrl: null,
+				ticketId: 41,
+				createdAt: new Date("2026-09-14T10:00:00.000Z"),
+			},
+		])
+		mockSelectWhereOnce([{ id: 41, ticketCode: "TECH-41-TICKET" }])
+		mockSelectWhereOnce([{ id: "admin-1", name: "Support", platformRole: "super_admin" }])
+
+		const result = await service.getMessages("client-1", "conv-1")
+
+		expect(result.items).toEqual([
+			expect.objectContaining({ id: "msg-1", ticketId: 41, ticketCode: "TECH-41-TICKET" }),
+			expect.objectContaining({ id: "msg-2", ticketId: null, ticketCode: null }),
+		])
+	})
+
+	it("keeps file messages unlinked while preserving their file payload", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		const insert = mockInsertReturningOnce([
+			{
+				id: "msg-file-1",
+				type: "file",
+				content: "evidence.pdf",
+				fileUrl: "https://files.example.test/evidence.pdf",
+				ticketId: null,
+				createdAt: new Date("2026-09-14T12:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+		mockSelectLimitOnce([{ name: "Support" }])
+
+		const result = await service.sendMessage("admin-1", {
+			conversationId: "conv-1",
+			content: "evidence.pdf",
+			type: "file",
+			fileUrl: "https://files.example.test/evidence.pdf",
+		})
+
+		expect(insert.values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				fileUrl: "https://files.example.test/evidence.pdf",
+				ticketId: null,
+			})
+		)
+		expect(result).toMatchObject({
+			fileUrl: "https://files.example.test/evidence.pdf",
+			ticketId: null,
+			ticketCode: null,
+		})
+	})
+
+	it("returns null ticket metadata after a linked ticket is deleted", async () => {
+		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
+		mockSelectOrderLimitOnce([
+			{
+				id: "msg-1",
+				conversationId: "conv-1",
+				senderUserId: "admin-1",
+				type: "text",
+				content: "Previously linked reply",
+				fileUrl: null,
+				ticketId: null,
+				createdAt: new Date("2026-09-14T10:00:00.000Z"),
+			},
+		])
+		mockSelectWhereOnce([{ id: "admin-1", name: "Support", platformRole: "super_admin" }])
+
+		const result = await service.getMessages("client-1", "conv-1")
+
+		expect(result.items).toEqual([
+			expect.objectContaining({ id: "msg-1", ticketId: null, ticketCode: null }),
+		])
 	})
 })

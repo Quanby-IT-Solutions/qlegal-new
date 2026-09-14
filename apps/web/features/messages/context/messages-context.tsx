@@ -238,12 +238,24 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
 	const consumedTicketStatusUpdateRef = React.useRef("")
+	const consumedTicketHandoffRef = React.useRef("")
+	const [pendingTicketId, setPendingTicketId] = React.useState<number | null>(null)
+
+	React.useEffect(() => {
+		const ticketId = Number(ticketIdParam)
+		if (!selectedId || !Number.isInteger(ticketId) || ticketId <= 0) return
+		const handoffKey = `${ticketId}:${selectedId}`
+		if (consumedTicketHandoffRef.current === handoffKey) return
+		consumedTicketHandoffRef.current = handoffKey
+		setPendingTicketId(ticketId)
+	}, [selectedId, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
 			const text = draft.trim()
 			const file = opts?.file ?? null
 			const sharedFiles = pendingSharedFiles
+			const ticketId = pendingTicketId
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
 			if (text && draftFilter.blocked.length > 0) return
@@ -279,7 +291,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 							conversationId: selectedId,
 							content: text,
 							type: "text",
+							...(ticketId ? { ticketId } : {}),
 						})
+						if (ticketId) setPendingTicketId(null)
 					}
 
 					setDraft("")
@@ -287,12 +301,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
 
-					const ticketId = Number(ticketIdParam)
+					const ticketStatusId = Number(ticketIdParam)
 					if (
-						Number.isInteger(ticketId) &&
-						ticketId > 0 &&
+						Number.isInteger(ticketStatusId) &&
+						ticketStatusId > 0 &&
 						ticketStatusParam === "received" &&
-						consumedTicketStatusUpdateRef.current !== `${ticketId}:${selectedId}`
+						consumedTicketStatusUpdateRef.current !== `${ticketStatusId}:${selectedId}`
 					) {
 						try {
 							await (
@@ -304,8 +318,8 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 										}) => Promise<unknown>
 									}
 								}
-							).admin.updateTicketStatus({ id: ticketId, status: "in_progress" })
-							consumedTicketStatusUpdateRef.current = `${ticketId}:${selectedId}`
+							).admin.updateTicketStatus({ id: ticketStatusId, status: "in_progress" })
+							consumedTicketStatusUpdateRef.current = `${ticketStatusId}:${selectedId}`
 							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
 							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
@@ -334,6 +348,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draft,
 			draftFilter.blocked.length,
 			pendingSharedFiles,
+			pendingTicketId,
 			queryClient,
 			selectedId,
 			send,

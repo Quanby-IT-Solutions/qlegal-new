@@ -3809,6 +3809,7 @@ export const dmMessages = createTable(
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
+		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
@@ -4517,6 +4518,7 @@ export const relations = defineRelations(
 				from: r.tickets.authorId,
 				to: r.users.id,
 			}),
+			messages: r.many.dmMessages(),
 		},
 		subOrgs: {
 			owner: r.one.users({
@@ -5380,6 +5382,10 @@ export const relations = defineRelations(
 			sender: r.one.users({
 				from: r.dmMessages.senderUserId,
 				to: r.users.id,
+			}),
+			ticket: r.one.tickets({
+				from: r.dmMessages.ticketId,
+				to: r.tickets.id,
 			}),
 		},
 		legalTemplateForms: {
