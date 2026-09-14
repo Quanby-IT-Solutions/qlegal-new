@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/session_live_controls.dart';
+import 'package:mobile/features/session/presentation/widgets/session_live_stage.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+/// Pure presentation for an active or interrupted notarial session.
+class SessionLiveView extends StatelessWidget {
+  const SessionLiveView({
+    super.key,
+    required this.state,
+    required this.notaryName,
+    required this.onToggle,
+    required this.onHelp,
+    required this.onLeave,
+    required this.onRejoin,
+    required this.hasCamera,
+    required this.hasMicrophone,
+    required this.canShareScreen,
+    required this.isShowingScreenShare,
+    required this.unreadMessages,
+    required this.signingStatusIsError,
+    this.video,
+    this.selfView,
+    this.secondaryView,
+    this.onSwapView,
+    this.swapLabel,
+    this.chat,
+    this.onOpenChat,
+    this.onSign,
+    this.signActionLabel,
+    this.signingStatus,
+    this.onViewDocument,
+  });
+
+  final NotarialSessionState state;
+  final String notaryName;
+  final void Function(SessionControl) onToggle;
+  final VoidCallback onHelp;
+  final VoidCallback onLeave;
+  final VoidCallback onRejoin;
+  final bool hasCamera;
+  final bool hasMicrophone;
+  final bool canShareScreen;
+  final bool isShowingScreenShare;
+  final int unreadMessages;
+  final bool signingStatusIsError;
+  final Widget? video;
+  final Widget? selfView;
+  final Widget? secondaryView;
+  final VoidCallback? onSwapView;
+  final String? swapLabel;
+  final Widget? chat;
+  final VoidCallback? onOpenChat;
+  final VoidCallback? onSign;
+  final String? signActionLabel;
+  final String? signingStatus;
+  final VoidCallback? onViewDocument;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return ColoredBox(
+      key: const Key('session-live-root'),
+      color: theme.colorScheme.inverseSurface,
+      child: Column(
+        children: <Widget>[
+          SessionLiveHeader(
+            state: state,
+            onOpenChat: onOpenChat,
+            unreadMessages: unreadMessages,
+          ),
+          Expanded(child: _stage(l10n)),
+          if (state.isBatteryLow)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QCard(
+                tone: QCardTone.tinted,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.vidBatteryLowTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.vidBatteryLowBody,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (signingStatus != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Align(
+                  alignment: Alignment.center,
+                  child: QStatusBadge(
+                    label: signingStatus!,
+                    tone: signingStatusIsError
+                        ? QStatusTone.error
+                        : QStatusTone.inProgress,
+                  ),
+                ),
+              ),
+            ),
+          if (onSign != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.primary(
+                label: signActionLabel ?? l10n.vidSignNow,
+                onPressed: onSign,
+              ),
+            ),
+          if (onViewDocument != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.primary(
+                label: l10n.delViewDocument,
+                onPressed: onViewDocument,
+              ),
+            ),
+          if (!hasCamera || !hasMicrophone)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Text(
+                !hasMicrophone
+                    ? l10n.vidNoMediaNotice
+                    : l10n.vidAudioOnlyNotice,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
+                ),
+              ),
+            ),
+          SessionLiveControls(
+            state: state,
+            onToggle: onToggle,
+            onHelp: onHelp,
+            onLeave: onLeave,
+            hasCamera: hasCamera,
+            hasMicrophone: hasMicrophone,
+            canShareScreen: canShareScreen,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stage(AppL10n l10n) => Stack(
+    children: <Widget>[
+      Positioned.fill(
+        child: KeyedSubtree(
+          key: const Key('session-video-region'),
+          child: video ?? SessionVideoPlaceholder(notaryName: notaryName),
+        ),
+      ),
+      if (secondaryView != null && onSwapView != null)
+        Positioned(
+          right: AppSpacing.md,
+          bottom: AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
+          child: Semantics(
+            label: swapLabel,
+            button: true,
+            excludeSemantics: true,
+            child: QTapTarget(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onSwapView,
+                child: SizedBox(
+                  width: AppSizing.iconLg * 3,
+                  height: AppSizing.iconLg * 4,
+                  child: secondaryView,
+                ),
+              ),
+            ),
+          ),
+        ),
+      if (selfView != null)
+        Positioned(
+          right: AppSpacing.md,
+          bottom: AppSpacing.md,
+          child: SizedBox(
+            width: AppSizing.iconLg * 3,
+            height: AppSizing.iconLg * 4,
+            child: selfView,
+          ),
+        ),
+      if (isShowingScreenShare)
+        Positioned(
+          top: AppSpacing.md,
+          left: AppSpacing.md,
+          right: AppSpacing.md,
+          child: SessionScreenShareNotice(label: l10n.vidScreenShareNotice),
+        ),
+      if (state.isSharingScreen)
+        Positioned(
+          top: isShowingScreenShare
+              ? AppSpacing.md + AppSizing.minTouchTarget
+              : AppSpacing.md,
+          left: AppSpacing.md,
+          right: AppSpacing.md,
+          child: SessionScreenShareNotice(label: l10n.vidOwnScreenShareNotice),
+        ),
+      if (state.showsStatusOverlay)
+        Positioned.fill(
+          child: SessionConnectionOverlay(state: state, onRejoin: onRejoin),
+        ),
+      if (chat != null) Positioned.fill(child: chat!),
+    ],
+  );
+}

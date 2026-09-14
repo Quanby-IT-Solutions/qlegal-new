@@ -15,6 +15,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 import '../../support/evidence.dart';
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import 'task5_evidence_contract.dart';
 
 /// VID-2 — FR-VID-04..10, SEC-06, SEC-08, SF-07, SF-18, TS-04, INT-04, INT-05.
 void main() {
@@ -675,6 +676,10 @@ void main() {
           onDone: () {},
         ),
       );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('vid-2/connected'),
+      );
     });
 
     testWidgets('the session functions in landscape (TS-04)', (
@@ -764,6 +769,7 @@ void main() {
           onDone: () {},
         ),
       );
+      await expectTask5EvidenceFrames(tester, task5ScaleFrames('vid-2/ended'));
     });
 
     testWidgets(
@@ -819,6 +825,10 @@ void main() {
           onDone: () {},
         ),
       );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('vid-2/reconnecting-pseudo-pseudo'),
+      );
     });
 
     testWidgets(
@@ -868,6 +878,10 @@ void main() {
               onDone: () {},
             ),
           );
+          await expectTask5EvidenceFrames(
+            tester,
+            task5ScaleFrames('vid-2/${entry.key}'),
+          );
         }
       },
     );
@@ -902,6 +916,7 @@ void main() {
         chrome: PumpChrome.page,
         textScale: 2,
         locale: AppLocale.pseudo,
+        surfaceSize: task5SurfaceSize,
         theme: AppTheme.light(fontFamily: fontFamily),
       );
 
@@ -927,6 +942,9 @@ void main() {
         captureKey,
         'vid-2/reconnecting-pseudo-pseudo@200-scrolled',
       );
+      await expectTask5EvidenceFrames(tester, const <String>[
+        'vid-2/reconnecting-pseudo-pseudo@200-scrolled',
+      ]);
     });
 
     // Annex A-2 screen 8. Its evidence was missing until QA-1's conformance pack paired
@@ -957,6 +975,10 @@ void main() {
           onSignLater: () {},
           onBack: () {},
         ),
+      );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('vid-2/review-and-sign'),
       );
     });
 
@@ -1021,6 +1043,9 @@ void main() {
           captureKey,
           'vid-2/review-and-sign@100-scrolled',
         );
+        await expectTask5EvidenceFrames(tester, const <String>[
+          'vid-2/review-and-sign@100-scrolled',
+        ]);
       },
     );
   });

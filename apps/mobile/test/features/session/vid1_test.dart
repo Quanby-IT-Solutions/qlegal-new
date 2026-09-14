@@ -14,6 +14,7 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_scree
 import '../../support/harness.dart';
 import '../../support/evidence.dart';
 import '../../support/snapshot_harness.dart';
+import 'task5_evidence_contract.dart';
 
 /// VID-1 — FR-VID-01..03, NFR-OFF-05, SEC-10, INT-04.
 void main() {
@@ -732,6 +733,9 @@ void main() {
         captureKey,
         'vid-1/lobby-last-readiness@100-scrolled',
       );
+      await expectTask5EvidenceFrames(tester, const <String>[
+        'vid-1/lobby-last-readiness@100-scrolled',
+      ]);
     });
 
     testWidgets('the lobby reports itself', (WidgetTester tester) async {
@@ -762,6 +766,7 @@ void main() {
           onBack: () {},
         ),
       );
+      await expectTask5EvidenceFrames(tester, task5ScaleFrames('vid-1/lobby'));
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {
@@ -769,6 +774,7 @@ void main() {
         tester,
         name: 'vid-1/lobby-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: task5SurfaceSize,
         builder: (BuildContext context) => SessionLobbyScreen(
           readiness: readyToJoin(selfView: false, audio: false),
           scheduledAt: scheduled,
@@ -779,6 +785,10 @@ void main() {
           onConfirmAudio: () {},
           onBack: () {},
         ),
+      );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('vid-1/lobby-pseudo-pseudo'),
       );
     });
 
@@ -841,6 +851,10 @@ void main() {
               onOpenSettings: () {},
               onGetHelp: () {},
             ),
+          );
+          await expectTask5EvidenceFrames(
+            tester,
+            task5ScaleFrames('vid-1/lobby-${entry.key}'),
           );
         }
       },

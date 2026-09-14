@@ -20,6 +20,7 @@ import '../../core/shell/in_memory_secure_store.dart';
 import '../../support/evidence.dart';
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../session/task5_evidence_contract.dart';
 
 /// DEL-1 — FR-DEL-01..05, SEC-05, NFR-OFF-04, INT-07.
 void main() {
@@ -886,6 +887,10 @@ void main() {
             isShareAvailable: false,
           ),
         );
+        await expectTask5EvidenceFrames(
+          tester,
+          task5ScaleFrames('del-1/completed'),
+        );
       },
     );
 
@@ -913,6 +918,10 @@ void main() {
           onBack: () {},
         ),
       );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('del-1/notarized-document'),
+      );
     });
 
     testWidgets('the document view survives pseudo-localisation', (
@@ -935,6 +944,10 @@ void main() {
           onShare: () {},
           onBack: () {},
         ),
+      );
+      await expectTask5EvidenceFrames(
+        tester,
+        task5ScaleFrames('del-1/notarized-document-pseudo'),
       );
     });
 
@@ -990,6 +1003,10 @@ void main() {
             onShare: () {},
             onBack: () {},
           ),
+        );
+        await expectTask5EvidenceFrames(
+          tester,
+          task5ScaleFrames('del-1/notarized-document-${entry.key}'),
         );
       }
     });
@@ -1065,6 +1082,9 @@ void main() {
           captureKey,
           'del-1/notarized-document-${state.name}@100-scrolled',
         );
+        await expectTask5EvidenceFrames(tester, <String>[
+          'del-1/notarized-document-${state.name}@100-scrolled',
+        ]);
       }
     });
   });
