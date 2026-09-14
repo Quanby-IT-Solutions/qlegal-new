@@ -81,10 +81,12 @@ class SettingsScreen extends StatelessWidget {
       index: 1,
       count: 1,
       child: Material(
+        key: const Key('settings-screen-viewport'),
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
+            key: const Key('settings-screen-scroll'),
             padding: AppLayout.pagePadding,
             // DES-22 on a tablet (`WN-242`): a settings row spanning the glass separates
             // its label from its control by the width of the screen.
@@ -110,6 +112,7 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
 
                   _ProfileCard(
+                    key: const Key('settings-profile-summary'),
                     name: accountName ?? l10n.setProfileNameUnavailable,
                     email: accountEmail,
                     isVerified: isVerified,
@@ -118,90 +121,109 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
 
                   _SectionHeading(l10n.setSectionDisplay),
-                  // FND-2's own control, embedded, with the copy FND-2 said would arrive
-                  // "from the Copy Deck, via SET-1" — the catalogue already carries it.
-                  // Reimplementing a slider here would give the app two text-size settings
-                  // that could disagree.
-                  QCard(
-                    child: QTextSizeControl(
-                      title: l10n.textSizeTitle,
-                      description: l10n.textSizeDescription,
-                      previewText: l10n.textSizePreview,
-                      stepLabel: (AppTextScale scale) =>
-                          _stepLabel(l10n, scale),
-                      stepSemanticLabel:
-                          (AppTextScale scale, int index, int total) =>
-                              l10n.textSizeStepSemantics(
-                                _stepLabel(l10n, scale),
-                                scale.percent,
-                                index,
-                                total,
-                              ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  // **The control for a setting that now exists** (`WN-140`). Open item #11
-                  // gated the appearance itself, so no switch was drawn — a control that
-                  // cannot do its job is worse than none (SF-26). #11 was answered, so this
-                  // is here, in Display, beside the other thing that changes how the app
-                  // looks.
-                  _NavigationRow(
-                    icon: Icons.brightness_6_outlined,
-                    title: l10n.setAppearance,
-                    subtitle: l10n.setAppearanceSubtitle,
-                    onTap: onAppearance,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _NavigationRow(
-                    icon: Icons.translate_outlined,
-                    title: l10n.setLanguage,
-                    onTap: onLanguage,
+                  _SettingsGroup(
+                    key: const Key('settings-group-display'),
+                    children: <Widget>[
+                      // FND-2 owns the preference engine. The settings surface only
+                      // groups its existing control with the other display choices.
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: QTextSizeControl(
+                          title: l10n.textSizeTitle,
+                          description: l10n.textSizeDescription,
+                          previewText: l10n.textSizePreview,
+                          stepLabel: (AppTextScale scale) =>
+                              _stepLabel(l10n, scale),
+                          stepSemanticLabel:
+                              (AppTextScale scale, int index, int total) =>
+                                  l10n.textSizeStepSemantics(
+                                    _stepLabel(l10n, scale),
+                                    scale.percent,
+                                    index,
+                                    total,
+                                  ),
+                        ),
+                      ),
+                      _NavigationRow(
+                        key: const Key('settings-row-appearance'),
+                        icon: QIcons.settings,
+                        title: l10n.setAppearance,
+                        subtitle: l10n.setAppearanceSubtitle,
+                        onTap: onAppearance,
+                      ),
+                      _NavigationRow(
+                        key: const Key('settings-row-language'),
+                        icon: QIcons.chat,
+                        title: l10n.setLanguage,
+                        onTap: onLanguage,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.md),
 
                   _SectionHeading(l10n.setSectionFeedback),
-                  _SwitchRow(
-                    title: l10n.setHaptics,
-                    subtitle: l10n.setHapticsSubtitle,
-                    value: hapticEnabled,
-                    onChanged: onHapticChanged,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _SwitchRow(
-                    title: l10n.setSounds,
-                    subtitle: l10n.setSoundsSubtitle,
-                    value: soundEnabled,
-                    onChanged: onSoundChanged,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _NavigationRow(
-                    icon: Icons.notifications_outlined,
-                    title: l10n.setNotifications,
-                    subtitle: l10n.setNotificationsSubtitle,
-                    onTap: onNotifications,
+                  _SettingsGroup(
+                    key: const Key('settings-group-feedback'),
+                    children: <Widget>[
+                      _SwitchRow(
+                        key: const Key('settings-row-haptics'),
+                        icon: QIcons.phone,
+                        title: l10n.setHaptics,
+                        subtitle: l10n.setHapticsSubtitle,
+                        value: hapticEnabled,
+                        onChanged: onHapticChanged,
+                      ),
+                      _SwitchRow(
+                        key: const Key('settings-row-sounds'),
+                        icon: QIcons.speaker,
+                        title: l10n.setSounds,
+                        subtitle: l10n.setSoundsSubtitle,
+                        value: soundEnabled,
+                        onChanged: onSoundChanged,
+                      ),
+                      _NavigationRow(
+                        key: const Key('settings-row-notifications'),
+                        icon: QIcons.notifications,
+                        title: l10n.setNotifications,
+                        subtitle: l10n.setNotificationsSubtitle,
+                        onTap: onNotifications,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.md),
 
                   _SectionHeading(l10n.setSectionPrivacy),
-                  _NavigationRow(
-                    icon: Icons.privacy_tip_outlined,
-                    title: l10n.setSectionPrivacy,
-                    subtitle: l10n.setPrivacySubtitle,
-                    onTap: onPrivacy,
+                  _SettingsGroup(
+                    key: const Key('settings-group-privacy'),
+                    children: <Widget>[
+                      _NavigationRow(
+                        key: const Key('settings-row-privacy'),
+                        icon: QIcons.privacy,
+                        title: l10n.setSectionPrivacy,
+                        subtitle: l10n.setPrivacySubtitle,
+                        onTap: onPrivacy,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.md),
 
                   _SectionHeading(l10n.setSectionAbout),
-                  _NavigationRow(
-                    icon: Icons.gavel_outlined,
-                    title: l10n.setLegal,
-                    onTap: onLegal,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _NavigationRow(
-                    icon: Icons.support_agent_outlined,
-                    title: l10n.setContact,
-                    onTap: onContact,
+                  _SettingsGroup(
+                    key: const Key('settings-group-about'),
+                    children: <Widget>[
+                      _NavigationRow(
+                        key: const Key('settings-row-legal'),
+                        icon: QIcons.notary,
+                        title: l10n.setLegal,
+                        onTap: onLegal,
+                      ),
+                      _NavigationRow(
+                        key: const Key('settings-row-contact'),
+                        icon: QIcons.support,
+                        title: l10n.setContact,
+                        onTap: onContact,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   // Version and build, plainly. It is the first thing support asks for, and
@@ -275,6 +297,7 @@ class _SectionHeading extends StatelessWidget {
 
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({
+    super.key,
     required this.name,
     required this.email,
     required this.isVerified,
@@ -332,10 +355,7 @@ class _ProfileCard extends StatelessWidget {
                   radius: AppSizing.iconLg,
                   backgroundColor: theme.colorScheme.primaryContainer,
                   child: initials.isEmpty
-                      ? Icon(
-                          Icons.person_outline,
-                          color: theme.colorScheme.primary,
-                        )
+                      ? QIcon(QIcons.profile, color: theme.colorScheme.primary)
                       : Text(
                           initials,
                           style: theme.textTheme.titleMedium?.copyWith(
@@ -377,10 +397,10 @@ class _ProfileCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            Icon(
+                            QIcon(
                               isVerified
-                                  ? Icons.verified_outlined
-                                  : Icons.info_outline,
+                                  ? QIcons.shieldCheck
+                                  : QIcons.information,
                               size: AppSizing.iconSm,
                               color: isVerified
                                   ? context.semanticColors.success
@@ -428,15 +448,39 @@ class _ProfileCard extends StatelessWidget {
   }
 }
 
+/// One board-style settings section: a single quiet surface whose rows are separated by
+/// dividers. Grouping related choices this way preserves the board's compact density
+/// without turning each preference into another elevated card.
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => QCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int index = 0; index < children.length; index++) ...<Widget>[
+          if (index > 0) const Divider(height: AppSpacing.xs),
+          children[index],
+        ],
+      ],
+    ),
+  );
+}
+
 class _NavigationRow extends StatelessWidget {
   const _NavigationRow({
+    super.key,
     required this.icon,
     required this.title,
     required this.onTap,
     this.subtitle,
   });
 
-  final IconData icon;
+  final String icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
@@ -444,45 +488,67 @@ class _NavigationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return QCard(
-      onTap: onTap,
-      semanticLabel: subtitle == null ? title : '$title. $subtitle',
-      child: Row(
-        children: <Widget>[
-          // The tinted plate `mock_settings.png` draws, and the same treatment
-          // `QOptionTile` already uses — reached for rather than reinvented, so a row here
-          // and a tile elsewhere cannot drift apart. A bare glyph on a white card reads as
-          // decoration; a plate reads as the row's subject.
-          _RowIcon(icon),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  // Bolder than the subtitle beneath it. The mock leans on weight rather
-                  // than size for the hierarchy, which survives 200% text scale where a
-                  // size step would collapse.
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (subtitle != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    subtitle!,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
+    final bool stacked =
+        MediaQuery.textScalerOf(context).scale(AppSpacing.md) >= AppSpacing.xl;
+    final Widget text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (subtitle != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
-          Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
         ],
+      ],
+    );
+    final Widget end = QIcon(
+      QIcons.next,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+
+    return Semantics(
+      button: true,
+      label: subtitle == null ? title : '$title. $subtitle',
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _RowIcon(icon),
+                        const SizedBox(height: AppSpacing.sm),
+                        text,
+                        const SizedBox(height: AppSpacing.sm),
+                        end,
+                      ],
+                    )
+                  : Row(
+                      children: <Widget>[
+                        _RowIcon(icon),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: text),
+                        const SizedBox(width: AppSpacing.xs),
+                        end,
+                      ],
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -495,7 +561,7 @@ class _NavigationRow extends StatelessWidget {
 class _RowIcon extends StatelessWidget {
   const _RowIcon(this.icon);
 
-  final IconData icon;
+  final String icon;
 
   @override
   Widget build(BuildContext context) {
@@ -503,11 +569,11 @@ class _RowIcon extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colorScheme.primaryContainer,
-        borderRadius: AppRadius.mdAll,
+        borderRadius: AppRadius.controlAll,
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xs),
-        child: Icon(
+        child: QIcon(
           icon,
           size: AppSizing.iconMd,
           color: theme.colorScheme.primary,
@@ -519,12 +585,15 @@ class _RowIcon extends StatelessWidget {
 
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
+    super.key,
+    required this.icon,
     required this.title,
     required this.subtitle,
     required this.value,
     required this.onChanged,
   });
 
+  final String icon;
   final String title;
   final String subtitle;
   final bool value;
@@ -533,24 +602,74 @@ class _SwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    return QCard(
-      // Transparent Material so the switch's ink splash is visible inside the card — a
-      // toggle with no tap feedback is one a senior user taps twice.
-      child: Material(
-        type: MaterialType.transparency,
-        child: SwitchListTile.adaptive(
-          value: value,
-          onChanged: onChanged,
-          contentPadding: EdgeInsets.zero,
-          title: Text(title, style: theme.textTheme.titleMedium),
-          subtitle: Text(
+    final bool stacked =
+        MediaQuery.textScalerOf(context).scale(AppSpacing.md) >= AppSpacing.xl;
+    final Widget control = Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        value: value,
+        onChanged: onChanged,
+        contentPadding: EdgeInsets.zero,
+        title: Text(title, style: theme.textTheme.titleMedium),
+        subtitle: Text(
+          subtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+    final Widget stackedControl = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        ExcludeSemantics(
+          child: Text(title, style: theme.textTheme.titleMedium),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        ExcludeSemantics(
+          child: Text(
             subtitle,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),
-      ),
+        Semantics(
+          label: '$title. $subtitle',
+          child: Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              value: value,
+              onChanged: onChanged,
+              contentPadding: EdgeInsets.zero,
+              title: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SizedBox(height: AppSpacing.md),
+                _RowIcon(icon),
+                const SizedBox(height: AppSpacing.xs),
+                stackedControl,
+                const SizedBox(height: AppSpacing.xs),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                _RowIcon(icon),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(child: control),
+              ],
+            ),
     );
   }
 }

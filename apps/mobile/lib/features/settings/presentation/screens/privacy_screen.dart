@@ -46,10 +46,12 @@ class PrivacyScreen extends StatelessWidget {
       index: 1,
       count: 1,
       child: Material(
+        key: const Key('settings-detail-viewport'),
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
+            key: const Key('settings-detail-scroll'),
             padding: AppLayout.pagePadding,
             child: QReadableWidth(
               child: Column(
@@ -58,6 +60,7 @@ class PrivacyScreen extends StatelessWidget {
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(
+                    key: const Key('settings-detail-header'),
                     header: true,
                     child: Text(
                       l10n.setSectionPrivacy,

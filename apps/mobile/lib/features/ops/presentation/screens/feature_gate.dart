@@ -32,38 +32,126 @@ class FeatureGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(isFeatureEnabledProvider(flag))) return child;
 
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
+    return OperationalStateViewport(
+      icon: QIcons.warning,
+      title: l10n.opsFeatureOffTitle,
+      body: flag.degradedMessageOf(l10n),
+      primaryAction: QButton.primary(
+        key: const Key('ops-primary-action'),
+        label: l10n.docListGetHelp,
+        onPressed: onGetHelp,
+        analyticsAction: 'feature_gate_help_${flag.moduleKey}',
+      ),
+    );
+  }
+}
+
+/// Full-screen composition shared by Task 6's operational stop states.
+///
+/// A minimum viewport-height child centers short states while the outer scroll view lets
+/// localized and accessibility-sized copy grow naturally. This keeps exports as complete
+/// phone screens rather than card-sized component crops.
+class OperationalStateViewport extends StatelessWidget {
+  const OperationalStateViewport({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.primaryAction,
+    this.bodyDetails = const <Widget>[],
+    this.beforePrimary = const <Widget>[],
+    this.afterPrimary = const <Widget>[],
+    this.tone = QCardTone.neutral,
+  });
+
+  final String icon;
+  final String title;
+  final String body;
+  final Widget primaryAction;
+  final List<Widget> bodyDetails;
+  final List<Widget> beforePrimary;
+  final List<Widget> afterPrimary;
+  final QCardTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
     return Material(
+      key: const Key('ops-state-viewport'),
       type: MaterialType.transparency,
       child: SafeArea(
-        child: Padding(
-          padding: AppLayout.pagePadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              Semantics(
-                header: true,
-                child: Text(
-                  l10n.opsFeatureOffTitle,
-                  style: theme.textTheme.headlineSmall,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return SingleChildScrollView(
+              key: const Key('ops-state-scroll'),
+              padding: AppLayout.pagePadding,
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.hasBoundedHeight
+                      ? constraints.maxHeight - (AppSpacing.xl * 2)
+                      : 0,
+                ),
+                child: Center(
+                  child: QReadableWidth(
+                    child: Column(
+                      key: const Key('ops-state-composition'),
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Semantics(
+                          liveRegion: true,
+                          label: '$title. $body',
+                          excludeSemantics: true,
+                          child: QCard(
+                            tone: tone,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                QIcon(icon, size: AppSizing.iconLg),
+                                const SizedBox(height: AppSpacing.md),
+                                Semantics(
+                                  key: const Key('ops-state-title'),
+                                  header: true,
+                                  child: Text(
+                                    title,
+                                    style: theme.textTheme.headlineMedium,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  body,
+                                  key: const Key('ops-state-body'),
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                                if (bodyDetails.isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  ...bodyDetails,
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (beforePrimary.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: AppSpacing.md),
+                          ...beforePrimary,
+                        ],
+                        const SizedBox(height: AppSpacing.xl),
+                        primaryAction,
+                        if (afterPrimary.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: AppSpacing.md),
+                          ...afterPrimary,
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              QGuidanceSlot(
-                // Each flag says what is paused **and what still works** — the difference
-                // between a pause and an app the user concludes is broken.
-                message: flag.degradedMessageOf(l10n),
-                action: QButton.secondary(
-                  label: l10n.docListGetHelp,
-                  onPressed: onGetHelp,
-                  analyticsAction: 'feature_gate_help_${flag.moduleKey}',
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

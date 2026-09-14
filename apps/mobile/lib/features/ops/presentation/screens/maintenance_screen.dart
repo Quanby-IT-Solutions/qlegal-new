@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The maintenance screen (OPS-1, FR-GEN-10), from the proposed design.
@@ -44,97 +45,99 @@ class MaintenanceScreen extends StatelessWidget {
       step: 'maintenance',
       index: 1,
       count: 1,
-      child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: AppLayout.pagePadding,
-            child: QReadableWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  // The proposed design places the Qee mascot here. Placeholder and blank,
-                  // and decorative either way — a screen reader should reach the reassurance
-                  // about documents, not a description of an owl.
-                  const SizedBox(height: AppSpacing.xxl),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.opsMaintenanceTitle,
-                      style: theme.textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
+      child: OperationalStateViewport(
+        icon: QIcons.trackStatus,
+        title: l10n.opsMaintenanceTitle,
+        body: l10n.opsMaintenanceBody,
+        tone: QCardTone.tinted,
+        bodyDetails: <Widget>[
+          if (operatorMessage != null && operatorMessage!.trim().isNotEmpty)
+            Text(operatorMessage!, style: theme.textTheme.bodyMedium),
+        ],
+        beforePrimary: <Widget>[
+          // FR-GEN-10 requires the support details on the stop screen itself.
+          QCard(
+            semanticLabel:
+                '${l10n.opsMaintenanceUrgent}. '
+                '${l10n.opsMaintenanceCall(contact.hotline, contact.hours)}',
+            onTap: contact.isConfigured ? onCall : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                QIcon(QIcons.phone, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.opsMaintenanceUrgent,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.opsMaintenanceCall(contact.hotline, contact.hours),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    l10n.opsMaintenanceBody,
-                    style: theme.textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (operatorMessage != null &&
-                      operatorMessage!.trim().isNotEmpty) ...<Widget>[
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      operatorMessage!,
-                      style: theme.textTheme.bodyMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.xl),
-
-                  // FR-GEN-10 — "with support contact details". Not a link to a help screen
-                  // the maintenance gate has already replaced: the number itself, here.
-                  QCard(
-                    semanticLabel:
-                        '${l10n.opsMaintenanceUrgent}. '
-                        '${l10n.opsMaintenanceCall(contact.hotline, contact.hours)}',
-                    onTap: contact.isConfigured ? onCall : null,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Icon(
-                          Icons.call_outlined,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                l10n.opsMaintenanceUrgent,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                l10n.opsMaintenanceCall(
-                                  contact.hotline,
-                                  contact.hours,
-                                ),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  QButton.secondary(
-                    label: l10n.opsTryAgain,
-                    onPressed: isRetrying ? null : onRetry,
-                    disabledReason: isRetrying
-                        ? l10n.opsMaintenanceChecking
-                        : null,
-                    isLoading: isRetrying,
-                    loadingLabel: l10n.opsMaintenanceChecking,
-                    analyticsAction: 'maintenance_retry',
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
-              ),
+                ),
+              ],
             ),
+          ),
+        ],
+        primaryAction: isRetrying
+            ? _RetryInProgress(label: l10n.opsMaintenanceChecking)
+            : QButton.primary(
+                key: const Key('ops-primary-action'),
+                label: l10n.opsTryAgain,
+                onPressed: onRetry,
+                analyticsAction: 'maintenance_retry',
+              ),
+      ),
+    );
+  }
+}
+
+class _RetryInProgress extends StatelessWidget {
+  const _RetryInProgress({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Semantics(
+      key: const Key('ops-primary-action'),
+      button: true,
+      enabled: false,
+      liveRegion: true,
+      label: label,
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizing.actionHeight),
+        child: QCard(
+          tone: QCardTone.neutral,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              SizedBox.square(
+                dimension: AppSizing.iconSm,
+                child: CircularProgressIndicator(
+                  strokeWidth: AppSizing.borderWidthSelected,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The forced-update screen (OPS-1, NFR-REL-02).
@@ -38,78 +39,54 @@ class ForcedUpdateScreen extends StatelessWidget {
       step: 'forced_update',
       index: 1,
       count: 1,
-      child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: AppLayout.pagePadding,
-            child: QReadableWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  const SizedBox(height: AppSpacing.xxl),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.opsUpdateTitle,
-                      style: theme.textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    l10n.opsUpdateBody,
-                    style: theme.textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  QButton.primary(
-                    label: l10n.opsUpdateAction,
-                    icon: Icons.system_update_outlined,
-                    onPressed: onOpenStore,
-                    analyticsAction: 'forced_update_open_store',
-                  ),
-                  if (storeUnavailable) ...<Widget>[
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      liveRegion: true,
-                      child: QGuidanceSlot(
-                        message: l10n.opsUpdateStoreUnavailable,
+      child: OperationalStateViewport(
+        icon: QIcons.warning,
+        title: l10n.opsUpdateTitle,
+        body: l10n.opsUpdateBody,
+        primaryAction: QButton.primary(
+          key: const Key('ops-primary-action'),
+          label: l10n.opsUpdateAction,
+          onPressed: onOpenStore,
+          analyticsAction: 'forced_update_open_store',
+        ),
+        afterPrimary: <Widget>[
+          if (storeUnavailable)
+            Semantics(
+              liveRegion: true,
+              child: QCard(
+                tone: QCardTone.neutral,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const QIcon(QIcons.error),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l10n.opsUpdateStoreUnavailable,
+                        style: theme.textTheme.bodyMedium,
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: AppSpacing.xl),
-                  // NFR-REL-02 — help remains reachable below the minimum version. A
-                  // heading, so it is not mistaken for small print: a user locked out of an
-                  // app with a document mid-notarization needs to know they can still ring.
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.opsUpdateHelpStillHere,
-                      style: theme.textTheme.titleMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QButton.secondary(
-                    label: l10n.opsMaintenanceCall(
-                      contact.hotline,
-                      contact.hours,
-                    ),
-                    icon: Icons.call_outlined,
-                    onPressed: contact.isConfigured ? onCall : null,
-                    disabledReason: contact.isConfigured
-                        ? null
-                        : l10n.opsUpdateStoreUnavailable,
-                    analyticsAction: 'forced_update_call',
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+                ),
               ),
             ),
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.opsUpdateHelpStillHere,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
           ),
-        ),
+          QButton.secondary(
+            label: l10n.opsMaintenanceCall(contact.hotline, contact.hours),
+            onPressed: contact.isConfigured ? onCall : null,
+            disabledReason: contact.isConfigured
+                ? null
+                : l10n.opsUpdateStoreUnavailable,
+            analyticsAction: 'forced_update_call',
+          ),
+        ],
       ),
     );
   }

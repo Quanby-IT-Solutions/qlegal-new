@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
@@ -6,10 +7,14 @@ import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/ops/data/remote_config_client.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/ops/presentation/screens/forced_update_screen.dart';
 import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart';
+import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// OPS-1 — FR-GEN-10; NFR-REL-02, NFR-REL-05; INT-05; AC-F-03.
@@ -325,6 +330,58 @@ void main() {
         expect(withJunk!.disabledFlags, <FeatureFlag>{FeatureFlag.payments});
       },
     );
+
+    testWidgets('a disabled feature has one clear action and status icon', (
+      WidgetTester tester,
+    ) async {
+      int helpRequests = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            isFeatureEnabledProvider(
+              FeatureFlag.payments,
+            ).overrideWithValue(false),
+          ],
+          child: wrap(
+            FeatureGate(
+              flag: FeatureFlag.payments,
+              onGetHelp: () => helpRequests++,
+              child: const Text('payment flow'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('payment flow'), findsNothing);
+      expect(find.byType(QIcon), findsOneWidget);
+      expect(find.byType(QButton), findsOneWidget);
+      await tester.tap(find.byType(QButton));
+      await tester.pump();
+      expect(helpRequests, 1);
+    });
+
+    testWidgets('the feature gate reflows at 100/150/200%', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'ops-1/feature-gate',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => ProviderScope(
+          overrides: [
+            isFeatureEnabledProvider(
+              FeatureFlag.payments,
+            ).overrideWithValue(false),
+          ],
+          child: FeatureGate(
+            flag: FeatureFlag.payments,
+            onGetHelp: () {},
+            child: const Text('payment flow'),
+          ),
+        ),
+      );
+    });
   });
 
   // ───────────────────────────────────────────────────────────────────────────────────

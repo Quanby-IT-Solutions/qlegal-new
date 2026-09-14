@@ -52,10 +52,12 @@ class AppearanceScreen extends StatelessWidget {
       index: 1,
       count: 1,
       child: Material(
+        key: const Key('settings-detail-viewport'),
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
           child: SingleChildScrollView(
+            key: const Key('settings-detail-scroll'),
             padding: AppLayout.pagePadding,
             child: QReadableWidth(
               child: Column(
@@ -64,6 +66,7 @@ class AppearanceScreen extends StatelessWidget {
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
                   Semantics(
+                    key: const Key('settings-detail-header'),
                     header: true,
                     child: Text(
                       l10n.setAppearanceChoose,
@@ -76,21 +79,24 @@ class AppearanceScreen extends StatelessWidget {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  for (final ThemeMode mode in options)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      child: QOptionTile(
-                        title: _labelOf(l10n, mode),
-                        onTap: () => onSelect(mode),
-                        // Spoken as well as ticked, for the reason LanguageScreen states: a
-                        // check mark alone tells a screen-reader user nothing about which of
-                        // three options is in use (SF-07, SF-30).
-                        semanticLabel: mode == selected
-                            ? '${_labelOf(l10n, mode)}. ${l10n.commonSelected}'
-                            : _labelOf(l10n, mode),
-                        icon: mode == selected ? Icons.check : null,
-                      ),
-                    ),
+                  Column(
+                    key: const Key('appearance-options-group'),
+                    children: <Widget>[
+                      for (final ThemeMode mode in options)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                          child: QOptionTile(
+                            title: _labelOf(l10n, mode),
+                            onTap: () => onSelect(mode),
+                            semanticLabel: mode == selected
+                                ? '${_labelOf(l10n, mode)}. ${l10n.commonSelected}'
+                                : _labelOf(l10n, mode),
+                            icon: mode == selected ? Icons.check : null,
+                            compact: true,
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
