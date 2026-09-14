@@ -19,6 +19,12 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => new URLSearchParams(mocks.searchParams),
 }))
 
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: {
+		useSession: () => ({ data: { user: { id: "user-1" } } }),
+	},
+}))
+
 vi.mock("@/features/tickets/api/tickets.hooks", () => ({
 	useMyTicketsQuery: () => ({
 		data: {
