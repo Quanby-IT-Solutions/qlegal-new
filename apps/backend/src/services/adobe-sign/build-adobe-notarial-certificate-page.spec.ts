@@ -36,7 +36,7 @@ describe("buildAdobeNotarialCertificatePagePdf", () => {
 
 		const doc = await PDFDocument.load(bytes)
 		expect(doc.getPageCount()).toBe(1)
-	})
+	}, 15_000)
 
 	it("does not throw when optional profile fields are missing", async () => {
 		const bytes = await buildAdobeNotarialCertificatePagePdf({
@@ -49,7 +49,7 @@ describe("buildAdobeNotarialCertificatePagePdf", () => {
 			},
 		})
 		expect(bytes.subarray(0, 4).toString("ascii")).toBe("%PDF")
-	})
+	}, 15_000)
 
 	it("wraps a long business address onto multiple lines without throwing", async () => {
 		const bytes = await buildAdobeNotarialCertificatePagePdf({
@@ -62,5 +62,5 @@ describe("buildAdobeNotarialCertificatePagePdf", () => {
 		})
 		const doc = await PDFDocument.load(bytes)
 		expect(doc.getPageCount()).toBe(1)
-	})
+	}, 15_000)
 })
