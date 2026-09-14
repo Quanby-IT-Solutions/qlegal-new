@@ -32,10 +32,22 @@ function analyticsJson<T>(value: unknown, fallback: T): T {
 }
 
 function ticketAnalyticsBounds(input: { from: string; to: string }) {
+	const to = new Date(`${input.to}T00:00:00.000Z`)
+	to.setUTCDate(to.getUTCDate() + 1)
+
 	return {
 		from: new Date(`${input.from}T00:00:00.000Z`),
-		to: new Date(`${input.to}T23:59:59.999Z`),
+		to,
 	}
+}
+
+function ticketAnalyticsCategoryFilter(
+	category: NonNullable<V1Inputs["ticket"]["analyticsMine"]["category"]>
+): SQL {
+	if (category === "other") {
+		return sql`(t.category = ${category} OR t.category IS NULL)`
+	}
+	return sql`t.category = ${category}`
 }
 
 function prettyLabel(value: string): string {
@@ -299,10 +311,10 @@ export class TicketsService {
 		const filters: SQL[] = [
 			sql`t.author_id = ${authorId}`,
 			sql`t.created_at >= ${from}`,
-			sql`t.created_at <= ${to}`,
+			sql`t.created_at < ${to}`,
 		]
 		if (input.status) filters.push(sql`t.status = ${input.status}`)
-		if (input.category) filters.push(sql`t.category = ${input.category}`)
+		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
 
 		const result = await db.execute(sql`
 			WITH filtered_tickets AS (
@@ -310,7 +322,7 @@ export class TicketsService {
 				FROM tickets AS t
 				WHERE ${sql.join(filters, sql` AND `)}
 			), days AS (
-				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+				SELECT generate_series(${from}::date, (${to} - interval '1 day')::date, interval '1 day')::date AS day
 			)
 			SELECT
 				(SELECT json_build_object(

@@ -2116,7 +2116,53 @@ describe("AdminService ticketAnalytics", () => {
 		})
 		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
 		expect(query.sql).toContain("t.author_id is not null")
-		expect(query.sql).toContain("dm_messages")
-		expect(query.sql).toContain("audit_events")
+		expect(query.sql).toContain(
+			"INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id"
+		)
+		expect(query.sql).toContain("MIN(message.created_at) AS responded_at")
+		expect(query.sql).toContain("GROUP BY message.ticket_id")
+		expect(query.sql).toContain("MIN(audit.occurred_at) AS resolved_at")
+		expect(query.sql).toContain("AND audit.payload->>'to' IN ('resolved', 'closed')")
+	})
+
+	it("uses half-open UTC bounds and includes legacy null categories for Other analytics", async () => {
+		const service = createService()
+		dbMock.execute.mockResolvedValue({ rows: [] } as never)
+
+		const result = await service.ticketAnalytics({
+			from: "2026-09-14",
+			to: "2026-09-14",
+			category: "other",
+		})
+
+		expect(result).toEqual({
+			range: { from: "2026-09-14", to: "2026-09-14" },
+			totals: { submitted: 0, unread: 0, open: 0, inProgress: 0, resolved: 0, closed: 0 },
+			timing: {
+				responseRate: 0,
+				averageFirstResponseMinutes: null,
+				averageResolutionMinutes: null,
+			},
+			categoryBreakdown: [],
+			statusBreakdown: [],
+			trend: [],
+		})
+
+		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
+		expect(query.sql).toContain("t.created_at < $2")
+		expect(query.sql).toContain("t.category = $3 OR t.category IS NULL")
+		expect(query.sql).toContain(
+			"generate_series($4::date, ($5 - interval '1 day')::date, interval '1 day')"
+		)
+		expect(query.sql).toContain("WHERE resolved_at >= $6 AND resolved_at < $7")
+		expect(query.params).toEqual([
+			new Date("2026-09-14T00:00:00.000Z"),
+			new Date("2026-09-15T00:00:00.000Z"),
+			"other",
+			new Date("2026-09-14T00:00:00.000Z"),
+			new Date("2026-09-15T00:00:00.000Z"),
+			new Date("2026-09-14T00:00:00.000Z"),
+			new Date("2026-09-15T00:00:00.000Z"),
+		])
 	})
 })

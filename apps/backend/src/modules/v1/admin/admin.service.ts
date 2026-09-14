@@ -205,10 +205,20 @@ function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
 }
 
 function ticketAnalyticsBounds(input: { from: string; to: string }) {
+	const to = new Date(`${input.to}T00:00:00.000Z`)
+	to.setUTCDate(to.getUTCDate() + 1)
+
 	return {
 		from: new Date(`${input.from}T00:00:00.000Z`),
-		to: new Date(`${input.to}T23:59:59.999Z`),
+		to,
 	}
+}
+
+function ticketAnalyticsCategoryFilter(category: TicketCategory): SQL {
+	if (category === "other") {
+		return sql`(t.category = ${category} OR t.category IS NULL)`
+	}
+	return sql`t.category = ${category}`
 }
 
 function slugify(name: string, id: string): string {
@@ -2398,10 +2408,10 @@ export class AdminService {
 		const filters: SQL[] = [
 			sql`t.author_id is not null`,
 			sql`t.created_at >= ${from}`,
-			sql`t.created_at <= ${to}`,
+			sql`t.created_at < ${to}`,
 		]
 		if (input.status) filters.push(sql`t.status = ${input.status}`)
-		if (input.category) filters.push(sql`t.category = ${input.category}`)
+		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
 
 		const result = await db.execute(sql`
 			WITH filtered_tickets AS (
@@ -2425,7 +2435,7 @@ export class AdminService {
 					AND audit.payload->>'to' IN ('resolved', 'closed')
 				GROUP BY ticket.id
 			), days AS (
-				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+				SELECT generate_series(${from}::date, (${to} - interval '1 day')::date, interval '1 day')::date AS day
 			)
 			SELECT
 				(SELECT json_build_object(
@@ -2466,7 +2476,7 @@ export class AdminService {
 					LEFT JOIN (
 						SELECT resolved_at::date AS day, count(*)::int AS count
 						FROM first_resolutions
-						WHERE resolved_at >= ${from} AND resolved_at <= ${to}
+						WHERE resolved_at >= ${from} AND resolved_at < ${to}
 						GROUP BY resolved_at::date
 					) AS resolutions ON resolutions.day = days.day
 				) AS trend

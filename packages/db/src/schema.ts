@@ -1302,6 +1302,11 @@ export const auditEvents = createTable(
 		index("audit_events_actor_user_id_idx").on(t.actorUserId),
 		index("audit_events_sub_org_id_idx").on(t.subOrgId),
 		index("audit_events_event_type_idx").on(t.eventType),
+		index("audit_events_target_table_target_id_occurred_at_idx").on(
+			t.targetTable,
+			t.targetId,
+			t.occurredAt
+		),
 	]
 )
 
@@ -3812,7 +3817,10 @@ export const dmMessages = createTable(
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt)]
+	t => [
+		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
+		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+	]
 )
 
 export const messageFilterTerms = createTable(
