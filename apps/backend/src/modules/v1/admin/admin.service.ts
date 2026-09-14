@@ -170,6 +170,13 @@ function parseTicketCode(value: string): { category: TicketCategory; id: number 
 	return { category, id }
 }
 
+function ticketCategoryFilter(category: TicketCategory): SQL {
+	if (category === "other") {
+		return or(eq(tickets.category, category), isNull(tickets.category))!
+	}
+	return eq(tickets.category, category)
+}
+
 function slugify(name: string, id: string): string {
 	const base = name
 		.toLowerCase()
@@ -2306,7 +2313,7 @@ export class AdminService {
 		}
 
 		if (input.category) {
-			filters.push(eq(tickets.category, input.category))
+			filters.push(ticketCategoryFilter(input.category))
 		}
 
 		if (input.readStatus === "unread") {
@@ -2329,7 +2336,7 @@ export class AdminService {
 			]
 			if (ticketCode) {
 				searchFilters.push(
-					and(eq(tickets.category, ticketCode.category), eq(tickets.id, ticketCode.id))!
+					and(ticketCategoryFilter(ticketCode.category), eq(tickets.id, ticketCode.id))!
 				)
 			}
 			filters.push(or(...searchFilters)!)

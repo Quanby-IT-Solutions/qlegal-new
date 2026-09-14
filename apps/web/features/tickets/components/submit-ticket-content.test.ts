@@ -6,6 +6,13 @@ import { SubmitTicketContent } from "@/features/tickets/components/submit-ticket
 
 const mocks = vi.hoisted(() => ({
 	searchParams: "",
+	requestedTicketQuery: {
+		data: undefined,
+		error: { status: 404 },
+		isPending: false,
+		isError: true,
+		isSuccess: false,
+	},
 }))
 
 vi.mock("next/navigation", () => ({
@@ -58,6 +65,7 @@ vi.mock("@/features/tickets/api/tickets.hooks", () => ({
 		isSuccess: true,
 		isFetching: false,
 	}),
+	useMyTicketQuery: () => mocks.requestedTicketQuery,
 }))
 
 vi.mock("@/features/tickets/components/submit-ticket-dialog", () => ({
@@ -73,13 +81,41 @@ vi.mock("@/features/tickets/components/user-ticket-detail", () => ({
 describe("SubmitTicketContent", () => {
 	it("selects an owned ticket requested by a ticketId deep link", () => {
 		mocks.searchParams = "ticketId=7"
+		mocks.requestedTicketQuery = {
+			data: { id: 7 },
+			error: null,
+			isPending: false,
+			isError: false,
+			isSuccess: true,
+		}
 		render(createElement(SubmitTicketContent))
 
 		expect(screen.getByText("Ticket detail 7")).toBeInTheDocument()
 	})
 
+	it("selects an owned deep-linked ticket outside the loaded list page", () => {
+		mocks.searchParams = "ticketId=99"
+		mocks.requestedTicketQuery = {
+			data: { id: 99 },
+			error: null,
+			isPending: false,
+			isError: false,
+			isSuccess: true,
+		}
+		render(createElement(SubmitTicketContent))
+
+		expect(screen.getByText("Ticket detail 99")).toBeInTheDocument()
+	})
+
 	it("falls back to the first owned ticket for invalid or foreign deep-link ids", () => {
 		mocks.searchParams = "ticketId=999"
+		mocks.requestedTicketQuery = {
+			data: undefined,
+			error: { status: 404 },
+			isPending: false,
+			isError: true,
+			isSuccess: false,
+		}
 		const { rerender } = render(createElement(SubmitTicketContent))
 
 		expect(screen.getByText("Ticket detail 42")).toBeInTheDocument()

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common"
+import { PgDialect } from "drizzle-orm/pg-core"
 
 import type { AdminUser } from "@repo/contracts"
 import {
@@ -76,6 +77,8 @@ const dbMock = db as unknown as {
 	delete: jest.Mock
 	transaction: jest.Mock
 }
+
+const dialect = new PgDialect()
 
 const { hashPassword } = jest.requireMock("better-auth/crypto") as {
 	hashPassword: jest.Mock
@@ -1916,5 +1919,41 @@ describe("AdminService markTicketViewed", () => {
 		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
 		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
 		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
+	})
+
+	it("includes legacy missing categories for other filters and ticket-code searches", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		dbMock.select
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+			.mockReturnValueOnce({ from: countFrom })
+			.mockReturnValueOnce({ from: listFrom })
+
+		await service.listTickets({
+			limit: 20,
+			offset: 0,
+			readStatus: "all",
+			category: "other",
+		} as never)
+		await service.listTickets({
+			limit: 20,
+			offset: 0,
+			readStatus: "all",
+			q: "OTHER-42-TICKET",
+		})
+
+		expect(dialect.sqlToQuery(countWhere.mock.calls[0]?.[0]).sql).toContain(
+			'"tickets"."category" is null'
+		)
+		expect(dialect.sqlToQuery(countWhere.mock.calls[1]?.[0]).sql).toContain(
+			'"tickets"."category" is null'
+		)
 	})
 })

@@ -13,12 +13,21 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { useMyTicketsQuery } from "@/features/tickets/api/tickets.hooks"
+import { useMyTicketQuery, useMyTicketsQuery } from "@/features/tickets/api/tickets.hooks"
 import { SubmitTicketDialog } from "@/features/tickets/components/submit-ticket-dialog"
 import { UserTicketDetail } from "@/features/tickets/components/user-ticket-detail"
 import { UserTicketTable } from "@/features/tickets/components/user-ticket-table"
 
 const PAGE_SIZE = 20
+
+function isNotFoundError(error: unknown): boolean {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		"status" in error &&
+		(error as { status?: unknown }).status === 404
+	)
+}
 
 function TicketTableSkeleton() {
 	return (
@@ -74,19 +83,41 @@ export function SubmitTicketContent() {
 	const canNext = (page + 1) * PAGE_SIZE < total
 	const ticketIdParam = searchParams.get("ticketId")
 	const requestedTicketId =
-		ticketIdParam && /^\d+$/.test(ticketIdParam) ? Number(ticketIdParam) : null
+		ticketIdParam && /^\d+$/.test(ticketIdParam) && Number(ticketIdParam) > 0
+			? Number(ticketIdParam)
+			: null
+	const requestedTicketQ = useMyTicketQuery(requestedTicketId)
 
 	React.useEffect(() => {
 		if (didAutoSelectRef.current || !ticketsQ.isSuccess || selectedTicketId !== null) return
-		const selectedTicket =
-			(requestedTicketId === null
-				? undefined
-				: ticketsQ.data.items.find(ticket => ticket.id === requestedTicketId)) ??
-			ticketsQ.data.items[0]
+
+		if (requestedTicketId !== null) {
+			if (requestedTicketQ.isPending) return
+			if (requestedTicketQ.data) {
+				didAutoSelectRef.current = true
+				setSelectedTicketId(requestedTicketQ.data.id)
+				return
+			}
+			if (!isNotFoundError(requestedTicketQ.error)) {
+				didAutoSelectRef.current = true
+				setSelectedTicketId(requestedTicketId)
+				return
+			}
+		}
+
+		const selectedTicket = ticketsQ.data.items[0]
 		if (!selectedTicket) return
 		didAutoSelectRef.current = true
 		setSelectedTicketId(selectedTicket.id)
-	}, [requestedTicketId, selectedTicketId, ticketsQ.data, ticketsQ.isSuccess])
+	}, [
+		requestedTicketId,
+		requestedTicketQ.data,
+		requestedTicketQ.error,
+		requestedTicketQ.isPending,
+		selectedTicketId,
+		ticketsQ.data,
+		ticketsQ.isSuccess,
+	])
 
 	return (
 		<section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
