@@ -14,7 +14,7 @@ import {
 	migrateSessionSignerSlotsToSigningMode,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
-	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
@@ -66,7 +66,11 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import { downloadReviewFile } from "../lib/review-file-actions"
+import {
+	EnpReviewDocumentDialog,
+	type EnpReviewDocumentTarget,
+} from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -116,6 +120,8 @@ export function SendReviewQuoteDialog({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
+	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -149,15 +155,9 @@ export function SendReviewQuoteDialog({
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
 	}
 
-	async function handleView(fileObjectId: string) {
-		setFileBusy({ id: fileObjectId, action: "view" })
-		try {
-			await openReviewFile(fileObjectId)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open document")
-		} finally {
-			setFileBusy(null)
-		}
+	function handleView(fileObjectId: string, displayName: string | null) {
+		setReviewTarget({ fileObjectId, displayName })
+		setReviewDialogOpen(true)
 	}
 
 	async function handleDownload(fileObjectId: string, name: string) {
@@ -234,10 +234,6 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			const feePhp = parseQuotedFeePhp(consultationFeePhp)
-			if (feePhp <= 0) {
-				toast.error("Enter a valid consultation fee")
-				return
-			}
 
 			sendReviewQuote({
 				id: request.id,
@@ -263,15 +259,14 @@ export function SendReviewQuoteDialog({
 				return
 			}
 
-			const feePhp = isConsultation
-				? parseQuotedFeePhp(line.feePhp)
-				: quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
-			if (feePhp <= 0) {
-				toast.error(`Enter a valid PHP fee for ${line.label}`)
-				return
-			}
+			const resolved = isConsultation
+				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0 }
+				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
+			const feePhp = resolved.feePhp
+			const edstCount = resolved.edstCount
 			const slotsForQuote =
-				!isConsultation && sessionUsesVideoMeeting(request.sessionMode)
+				!isConsultation &&
+				(sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
 					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
 					: line.sessionSignerSlots
 			if (!isConsultation) {
@@ -285,7 +280,7 @@ export function SendReviewQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				edstCount: isConsultation ? 0 : line.edstCount,
+				edstCount,
 				...(isConsultation
 					? {}
 					: {
@@ -375,6 +370,7 @@ export function SendReviewQuoteDialog({
 			: undefined
 
 	return (
+		<>
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
@@ -414,7 +410,7 @@ export function SendReviewQuoteDialog({
 										<Input
 											id="rq-consultation-fee"
 											type="number"
-											min={1}
+											min={0}
 											step={1}
 											className="w-full"
 											placeholder="e.g. 500"
@@ -449,7 +445,7 @@ export function SendReviewQuoteDialog({
 																variant="outline"
 																size="sm"
 																disabled={fileBusy !== null}
-																onClick={() => void handleView(line.fileObjectId)}
+																onClick={() => handleView(line.fileObjectId, line.label)}
 															>
 																<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
 																<span className="ml-1.5">{isViewBusy ? "…" : "View"}</span>
@@ -548,11 +544,7 @@ export function SendReviewQuoteDialog({
 															<Input
 																id={`rq-fee-${line.fileObjectId}`}
 																type="number"
-																min={
-																	isConsultationQuote
-																		? 1
-																		: Math.max(1, edstInclusiveFeePhp(line.edstCount))
-																}
+																min={0}
 																step={1}
 																className="w-full"
 																placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
@@ -565,8 +557,8 @@ export function SendReviewQuoteDialog({
 																{isConsultationQuote
 																	? "Set the consultation fee for reviewing this document."
 																	: edstInclusiveFeePhp(line.edstCount) > 0
-																		? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
-																		: "Set the notarial fee for this document."}
+																		? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
+																		: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
 															</p>
 														</div>
 													</div>
@@ -604,6 +596,7 @@ export function SendReviewQuoteDialog({
 														<EdstQuoteAttach
 															editable
 															count={line.edstCount}
+															feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 															documentType={
 																catalogTypes.find(t => t.id === line.enpDocumentTypeId)?.name ||
 																resolveDocumentInstrumentTitle(
@@ -707,5 +700,19 @@ export function SendReviewQuoteDialog({
 				</div>
 			</DialogContent>
 		</Dialog>
+		{request ? (
+			<EnpReviewDocumentDialog
+				open={reviewDialogOpen}
+				onOpenChange={next => {
+					setReviewDialogOpen(next)
+					if (!next) setReviewTarget(null)
+				}}
+				reviewRequestId={request.id}
+				clientName={request.clientName}
+				target={reviewTarget}
+				showClientKyc
+			/>
+		) : null}
+		</>
 	)
 }

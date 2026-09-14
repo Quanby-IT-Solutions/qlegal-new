@@ -5,13 +5,15 @@ import { sessionRoomGuests, sessionRooms, type appointments } from "@repo/db/sch
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
-/** ENP, client, or joined session-room guest (witness/principal invite). */
+/** ENP, assigned secretary, client, or joined session-room guest (witness/principal invite). */
 export async function assertMeetingParticipantAccess(
 	ctx: QlegalSessionContext,
 	apt: typeof appointments.$inferSelect
 ): Promise<void> {
 	if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
+	if (await secretaryCanActForEnp(ctx.userId, apt.enpUserId)) return
 
 	const [room] = await db
 		.select({ id: sessionRooms.id })

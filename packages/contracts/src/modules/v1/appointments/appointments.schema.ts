@@ -538,7 +538,7 @@ export const BookingQuoteLineItemSchema = z
 	.object({
 		fileObjectId: z.string().min(1),
 		notarizationType: AppointmentNotarizationTypeEnum,
-		feePhp: z.number().int().positive(),
+		feePhp: z.number().int().nonnegative(),
 		enpDocumentTypeId: z.string().min(1).optional(),
 		/** ENP sets per document: live = unsigned, pre_signed = signed. */
 		signingMode: SigningModeEnum.optional(),

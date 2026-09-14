@@ -107,7 +107,8 @@
 		"moduleFileExtensions": [
 			"js",
 			"json",
-			"ts"
+			"ts",
+			"mjs"
 		],
 		"rootDir": "src",
 		"testRegex": ".*\\.spec\\.ts$",
@@ -117,8 +118,24 @@
 				{
 					"tsconfig": "tsconfig.spec.json"
 				}
+			],
+			"^.+\\.mjs$": [
+				"@swc/jest",
+				{
+					"jsc": {
+						"parser": {
+							"syntax": "ecmascript"
+						}
+					},
+					"module": {
+						"type": "commonjs"
+					}
+				}
 			]
 		},
+		"transformIgnorePatterns": [
+			"node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/))"
+		],
 		"collectCoverageFrom": [
 			"**/*.(t|j)s"
 		],
@@ -138,6 +155,7 @@
 			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
 			"^@repo/auth/auth-secret$": "<rootDir>/../../../packages/auth/src/auth-secret.ts",
 			"^(\\.{1,2}/.*)\\.js$": "$1",
+			"^@/(.*)\\.js$": "<rootDir>/$1",
 			"^@/(.*)$": "<rootDir>/$1"
 		}
 	}

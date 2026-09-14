@@ -2458,6 +2458,38 @@ export const livenessValidations = createTable(
 )
 
 /**
+ * Once-per-calendar-day HyperVerge liveness for ENP / client profiles (Asia/Manila date).
+ * Guests continue to use appointment-scoped `liveness_validations`.
+ */
+export const dailyLivenessValidations = createTable(
+	"daily_liveness_validations",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Calendar day in Asia/Manila (`YYYY-MM-DD`) this pass covers. */
+		validForDate: t.text("valid_for_date").notNull(),
+		transactionId: t.text("transaction_id").notNull().unique(),
+		attemptNumber: t.integer("attempt_number").notNull().default(1),
+		status: t.text("status").notNull().$type<"pending" | "pass" | "fail">(),
+		errorMessage: t.text("error_message"),
+		decisionJson: t.jsonb("decision_json"),
+		rawResultJson: t.jsonb("raw_result_json"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("daily_liveness_validations_user_id_idx").on(t.userId),
+		index("daily_liveness_validations_user_date_idx").on(t.userId, t.validForDate),
+	]
+)
+
+/**
  * Per-party point-in-time verified presence for the in-person QuickSign presence gate.
  * One current row per (appointmentId, userId) — a fresh capture upserts the row. The
  * haversine distance between the two parties' fresh captures drives the hard mutual gate
@@ -4274,6 +4306,7 @@ export const relations = defineRelations(
 		appointments,
 		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,
@@ -5493,6 +5526,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		appointments,
 		appointmentReassignmentProposals,
 		livenessValidations,
+		dailyLivenessValidations,
 		sessionPresenceCaptures,
 		sessionPresenceAnchors,
 		appointmentDocuments,

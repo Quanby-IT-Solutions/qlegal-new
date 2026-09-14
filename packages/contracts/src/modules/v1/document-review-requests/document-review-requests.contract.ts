@@ -9,6 +9,7 @@ import {
 	ApproveDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	DeclineDocumentReviewQuoteSchema,
+	DocumentReviewClientKycIdSchema,
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
@@ -150,4 +151,15 @@ export const documentReviewRequestsContract = {
 		})
 		.input(DocumentReviewRequestIdSchema)
 		.output(DocumentReviewRequestSchema),
+
+	getClientKycId: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/client-kyc-id",
+			summary:
+				"ENP (or secretary) loads the client's stored KYC ID image(s) for in-app document review",
+			tags: ["Document Review Requests"],
+		})
+		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewClientKycIdSchema),
 }

@@ -1,13 +1,23 @@
 import { z } from "zod"
 
-import { AppointmentReassignmentProposalSchema } from "../appointments/appointments.schema.js"
+import {
+	AppointmentNotarizationTypeEnum,
+	AppointmentPurposeEnum,
+	AppointmentReassignmentProposalSchema,
+	AppointmentSessionModeEnum,
+} from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import {
 	ActTypeEnum,
 	AppointmentStatusEnum,
 	QuicksignStatusEnum,
 	ScStatusEnum,
 } from "../shared/enums.js"
-import { CalendarYmdStringSchema } from "../shared/schemas.js"
+import {
+	CalendarYmdStringSchema,
+	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	ExpectedSessionSignerCountSchema,
+} from "../shared/schemas.js"
 
 const SecretaryListStatusSchema = z.string().trim().min(1).max(64)
 const BooleanQueryParamSchema = z.preprocess(value => {
@@ -134,6 +144,56 @@ export const CreateSecretaryReassignmentProposalInputSchema = z.object({
 	proposedEnpUserId: z.string().min(1),
 	secretaryNote: z.string().trim().max(1000).optional(),
 })
+
+export const SecretaryFirmClientSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+})
+
+export const SecretaryFirmClientsInputSchema = z.object({
+	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/** Secretary creates a pending review for a firm client under an assigned ENP. */
+export const CreateSecretaryDocumentReviewInputSchema = z
+	.object({
+		clientUserId: z.string().min(1),
+		enpId: z.string().min(1),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		notarizationType: AppointmentNotarizationTypeEnum.optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		signingMode: SigningModeEnum.default("live").optional(),
+		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+		clientRecordingRequested: z.boolean().default(false).optional(),
+		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+					documentType: z.string().min(1).max(255).optional(),
+				})
+			)
+			.max(100)
+			.default([]),
+		proposedSlots: z.array(z.string()).max(3).optional().default([]),
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		).optional(),
+	})
+	.superRefine((value, ctx) => {
+		const purpose = value.appointmentPurpose ?? "notarization"
+		if (purpose === "notarization" && value.documents.length < 1) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["documents"],
+				message: "Attach at least one document for notarization.",
+			})
+		}
+	})
 
 export const SecretaryDocumentReviewSchema = z.object({
 	id: z.string(),
@@ -270,6 +330,11 @@ export type SecretaryReassignment = z.infer<typeof SecretaryReassignmentSchema>
 export type SecretaryReassignmentCandidate = z.infer<typeof SecretaryReassignmentCandidateSchema>
 export type CreateSecretaryReassignmentProposalInput = z.infer<
 	typeof CreateSecretaryReassignmentProposalInputSchema
+>
+export type SecretaryFirmClient = z.infer<typeof SecretaryFirmClientSchema>
+export type SecretaryFirmClientsInput = z.infer<typeof SecretaryFirmClientsInputSchema>
+export type CreateSecretaryDocumentReviewInput = z.infer<
+	typeof CreateSecretaryDocumentReviewInputSchema
 >
 export type SecretaryDocumentReview = z.infer<typeof SecretaryDocumentReviewSchema>
 export type SecretaryQuicksignProject = z.infer<typeof SecretaryQuicksignProjectSchema>

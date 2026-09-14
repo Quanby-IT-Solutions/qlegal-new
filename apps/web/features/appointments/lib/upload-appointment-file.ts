@@ -179,6 +179,40 @@ export async function uploadDocumentReviewFile(args: {
 	return { fileObjectId: data.fileObjectId }
 }
 
+/**
+ * Secretary uploads a review attachment owned by the client under the assigned ENP.
+ */
+export async function uploadDocumentReviewFileOnBehalf(args: {
+	file: File
+	notaryId: string
+	clientUserId: string
+}): Promise<{ fileObjectId: string }> {
+	const file = await prepareMeetingDocumentPdf(args.file)
+
+	const form = new FormData()
+	form.append("file", file)
+	form.append("notary_id", args.notaryId)
+	form.append("client_user_id", args.clientUserId)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/files/for-notary-on-behalf`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	const data = (await res.json()) as { fileObjectId?: string }
+	if (!data.fileObjectId) {
+		throw new Error("Upload succeeded but no file id was returned")
+	}
+	return { fileObjectId: data.fileObjectId }
+}
+
 /** Open-pool principal upload — no notary selected yet. */
 export async function uploadOpenDocumentFile(args: {
 	file: File

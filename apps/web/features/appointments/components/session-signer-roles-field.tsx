@@ -171,7 +171,7 @@ export function SessionSignerRolesField({
 	onChange: (next: SessionSignerSlot[]) => void
 	disabled?: boolean
 	signingMode?: SessionSigningMode
-	/** When remote/hybrid (REN), ENP schedule is derived from other signers. */
+	/** When remote/hybrid (REN) or in-person (IEN), ENP schedule is derived — they sign last. */
 	sessionMode?: AppointmentSessionMode
 }) {
 	const isPreSigned = signingMode === "pre_signed"
@@ -189,14 +189,17 @@ export function SessionSignerRolesField({
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
 	const isRenMeeting = sessionMode !== undefined && sessionUsesVideoMeeting(sessionMode)
-	const hideEnpSchedule = isRenMeeting && nonEnpSessionSignerSlots(slots).length > 0
+	const isIenMeeting = sessionMode === "in_person"
+	const hasNonEnpSigners = nonEnpSessionSignerSlots(slots).length > 0
+	/** ENP always signs last — hide their schedule picker when other signers exist (REN + IEN). */
+	const hideEnpSchedule = (isRenMeeting || isIenMeeting) && hasNonEnpSigners
 	const scheduleCompareSlots = hideEnpSchedule ? nonEnpSessionSignerSlots(slots) : slots
 	const schedulesShared = areSignerSchedulesShared(scheduleCompareSlots)
 	const scheduleMin = minDatetimeLocalValue()
 
 	const emitSlots = (next: SessionSignerSlot[]) => {
 		onChange(
-			isRenMeeting && nonEnpSessionSignerSlots(next).length > 0
+			(isRenMeeting || isIenMeeting) && nonEnpSessionSignerSlots(next).length > 0
 				? syncEnpScheduledAtFromNonEnpSigners(next)
 				: next
 		)
@@ -242,7 +245,9 @@ export function SessionSignerRolesField({
 				<p className="text-sm font-medium">Signer roles & schedules</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{hideEnpSchedule
-						? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
+						? isRenMeeting
+							? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
+							: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
 						: "Same time = one session. Different times = separate signing windows (IEN) or separate REN meetings (ENP + each signer)."}
 					{schedulesShared ? null : " Different schedules detected."}
 				</p>

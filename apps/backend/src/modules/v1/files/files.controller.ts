@@ -128,6 +128,47 @@ export class FilesController {
 		})
 	}
 
+	/**
+	 * Secretary uploads on behalf of a firm client. File ownership is attributed to
+	 * the client so the review create path can reuse client attachment checks.
+	 */
+	@Post("for-notary-on-behalf")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("secretary")
+	async uploadForNotaryOnBehalf(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawNotaryId = body["notary_id"] ?? req.query["notary_id"]
+		const rawClientId = body["client_user_id"] ?? req.query["client_user_id"]
+		if (typeof rawNotaryId !== "string" || rawNotaryId.trim().length === 0) {
+			throw new BadRequestException("Form field `notary_id` is required")
+		}
+		if (typeof rawClientId !== "string" || rawClientId.trim().length === 0) {
+			throw new BadRequestException("Form field `client_user_id` is required")
+		}
+		return this.filesService.uploadAppointmentAttachmentForNotaryOnBehalf({
+			secretaryUserId: q.userId,
+			clientUserId: rawClientId.trim(),
+			notaryUserId: rawNotaryId.trim(),
+			file,
+		})
+	}
+
 	@Post("for-open-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	async uploadForOpenPool(

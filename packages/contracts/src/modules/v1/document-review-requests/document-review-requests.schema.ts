@@ -229,9 +229,9 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
-	consultationFeePhp: z.number().int().positive().optional(),
+	consultationFeePhp: z.number().int().nonnegative().optional(),
 }).superRefine((value, ctx) => {
-	if (value.lineItems.length === 0 && !(value.consultationFeePhp && value.consultationFeePhp > 0)) {
+	if (value.lineItems.length === 0 && typeof value.consultationFeePhp !== "number") {
 		ctx.addIssue({
 			code: z.ZodIssueCode.custom,
 			path: ["consultationFeePhp"],
@@ -329,3 +329,21 @@ export type PrepareDocumentReviewQuicksignSigning = z.infer<
 export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
 	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >
+
+/** Short-lived signed download for a client KYC ID scan (ENP review dialog). */
+export const DocumentReviewClientKycImageSchema = z.object({
+	fileObjectId: z.string(),
+	contentType: z.string(),
+	url: z.string().min(1),
+	expiresInSeconds: z.number().int().positive(),
+})
+
+export const DocumentReviewClientKycIdSchema = z.object({
+	clientName: z.string(),
+	governmentIdType: z.string().nullable(),
+	front: DocumentReviewClientKycImageSchema.nullable(),
+	back: DocumentReviewClientKycImageSchema.nullable(),
+})
+
+export type DocumentReviewClientKycImage = z.infer<typeof DocumentReviewClientKycImageSchema>
+export type DocumentReviewClientKycId = z.infer<typeof DocumentReviewClientKycIdSchema>

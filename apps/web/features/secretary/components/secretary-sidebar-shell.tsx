@@ -85,6 +85,12 @@ const secretaryPageHeaders = [
 		description: "Completed appointments, denied ENP changes, and final cancellations.",
 	},
 	{
+		path: "/secretary/appointments",
+		title: "Session signing",
+		description:
+			"Add DocOnChain signers and plot signature fields before or during the meeting (confirmed or in-session).",
+	},
+	{
 		path: "/secretary/requests",
 		title: "Document requests",
 		description: "Needs quote, quote sent, appointments, and IEN sessions.",

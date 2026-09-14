@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	ArrowDown01Icon,
@@ -25,7 +27,7 @@ import type {
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Command,
@@ -75,6 +77,7 @@ import {
 import { SecretaryFinalizeCancellationButton } from "@/features/secretary/components/secretary-finalize-cancellation-button"
 import { SecretaryMessageClientButton } from "@/features/secretary/components/secretary-message-client-button"
 import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secretary-reassign-enp-dialog"
+import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import {
 	appointmentStatusLabel,
@@ -195,10 +198,10 @@ export function SecretaryRequestsContent() {
 	const reassignedQ = useSecretaryAppointmentReassignmentsQuery(scopedInput, {
 		enabled: view === "reassigned",
 	})
-	const appointmentsQ = useSecretaryAppointmentsQuery(
-		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES) },
-		{ enabled: view === "appointments" }
-	)
+	const appointmentsQ = useSecretaryAppointmentsQuery({
+		...scopedInput,
+		status: secretaryStatusListParam(SECRETARY_BOOKED_APPOINTMENT_STATUSES),
+	})
 	const quicksignQ = useSecretaryQuicksignProjectsQuery(
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
 		{ enabled: view === "quicksign" }
@@ -217,8 +220,7 @@ export function SecretaryRequestsContent() {
 	const cancelledAppointments = listItems<SecretaryCancelledAppointment>(
 		cancelledQ.data as { items?: SecretaryCancelledAppointment[] } | undefined
 	)
-	const [nowMs] = React.useState(() => Date.now())
-	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments, nowMs)
+	const appointmentBuckets = partitionSecretaryAppointments(bookedAppointments)
 	const appointments = appointmentBuckets[appointmentsWhen]
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
@@ -240,6 +242,7 @@ export function SecretaryRequestsContent() {
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
+		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -279,9 +282,9 @@ export function SecretaryRequestsContent() {
 				/>
 			</div>
 
-			<div className="flex flex-col gap-3 2xl:flex-row 2xl:items-end">
-				<div className="min-w-0 2xl:w-72 2xl:shrink-0">
-					<div className="relative">
+			<div className="flex flex-col gap-3">
+				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+					<div className="relative min-w-0 flex-1 sm:min-w-[16rem]">
 						<label htmlFor="secretary-requests-search" className="sr-only">
 							Search
 						</label>
@@ -298,9 +301,35 @@ export function SecretaryRequestsContent() {
 							className="border-border/80 bg-card h-10 rounded-xl pl-9"
 						/>
 					</div>
+
+					<div className="w-full sm:w-56 sm:shrink-0">
+						<EnpFilter
+							enps={enpsQ.data ?? []}
+							value={enpUserId}
+							loading={enpsQ.isPending}
+							onValueChange={setEnpUserId}
+						/>
+					</div>
+
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="lg"
+							className="bg-background/70 h-10 shrink-0 rounded-xl"
+							onClick={() => {
+								setEnpUserId("all")
+								setSearchQuery("")
+							}}
+						>
+							Reset
+						</Button>
+						{view === "needs_quote" ? <SecretaryUploadForClientDialog /> : null}
+					</div>
 				</div>
+
 				<nav
-					className="border-border/80 bg-card hidden min-w-0 flex-1 gap-0.5 overflow-hidden rounded-xl border p-1 backdrop-blur-sm 2xl:flex"
+					className="border-border/80 bg-card hidden gap-0.5 overflow-x-auto rounded-xl border p-1 backdrop-blur-sm md:flex"
 					aria-label="Request views"
 				>
 					{SECRETARY_REQUEST_VIEWS.map(item => {
@@ -312,9 +341,9 @@ export function SecretaryRequestsContent() {
 								type="button"
 								aria-current={selected ? "page" : undefined}
 								className={cn(
-									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors",
+									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors",
 									selected
-										? "bg-card text-foreground font-medium"
+										? "bg-card text-foreground font-medium shadow-sm"
 										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
 								)}
 								onClick={() =>
@@ -340,7 +369,7 @@ export function SecretaryRequestsContent() {
 					})}
 				</nav>
 
-				<div className="2xl:hidden">
+				<div className="md:hidden">
 					<label htmlFor="secretary-request-view" className="sr-only">
 						Request view
 					</label>
@@ -368,28 +397,6 @@ export function SecretaryRequestsContent() {
 						</SelectContent>
 					</Select>
 				</div>
-
-				<div className="2xl:w-56 2xl:shrink-0">
-					<EnpFilter
-						enps={enpsQ.data ?? []}
-						value={enpUserId}
-						loading={enpsQ.isPending}
-						onValueChange={setEnpUserId}
-					/>
-				</div>
-
-				<Button
-					type="button"
-					variant="outline"
-					size="lg"
-					className="bg-background/70 h-10 shrink-0 rounded-xl"
-					onClick={() => {
-						setEnpUserId("all")
-						setSearchQuery("")
-					}}
-				>
-					Reset
-				</Button>
 			</div>
 
 			{view === "appointments" ? (
@@ -574,14 +581,14 @@ export function EnpFilter({
 	}, [open, updateDropdownRect])
 
 	return (
-		<div ref={rootRef} className="space-y-1.5">
-			<label className="text-muted-foreground text-xs font-medium">ENP</label>
+		<div ref={rootRef}>
+			<label className="sr-only">ENP</label>
 			<div ref={triggerRef}>
 				<Button
 					type="button"
 					variant="outline"
 					size="lg"
-					className="h-9 w-full justify-between gap-3 px-3 active:translate-y-0"
+					className="border-border/80 bg-card h-10 w-full justify-between gap-3 rounded-xl px-3 active:translate-y-0"
 					aria-controls={listboxId}
 					aria-expanded={open}
 					aria-haspopup="listbox"
@@ -847,6 +854,14 @@ export function AppointmentsTable({
 				</Badge>,
 				formatDateTime(row.scheduledAt),
 				<RequestActions key="actions">
+					{row.status === "in_session" || row.status === "confirmed" ? (
+						<Link
+							href={`/secretary/appointments/${row.id}/signing` as Route}
+							className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+						>
+							Signers & plot
+						</Link>
+					) : null}
 					<SecretaryReviewFilesButton files={row.files} />
 					<SecretaryMessageClientButton
 						clientUserId={row.clientUserId}
@@ -1084,27 +1099,33 @@ function RequestCardList({
 				return (
 					<article
 						key={index}
-						className="border-border/70 bg-card hover:border-primary/30 group rounded-2xl border transition-colors"
+						className="border-border/70 bg-card hover:border-primary/30 rounded-2xl border transition-colors"
 					>
-						<div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+						<div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
 							<div className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums sm:size-8">
 								{String(index + 1).padStart(2, "0")}
 							</div>
-							<div className="min-w-0 flex-1">
-								<div className="grid gap-3 lg:grid-cols-[minmax(13rem,1.4fr)_repeat(3,minmax(8rem,1fr))_auto] lg:items-center">
-									<div className="min-w-0 text-sm">{primary}</div>
-									{details.map((cell, detailIndex) => (
-										<div
-											key={detailIndex}
-											className="border-border/60 min-w-0 border-t pt-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
-										>
-											<p className="text-muted-foreground mb-1 text-[10px] font-medium tracking-wide uppercase">
-												{headers[detailIndex + 1]}
-											</p>
-											<div className="text-sm">{cell}</div>
-										</div>
-									))}
-									<div className="flex flex-wrap items-center gap-2 lg:justify-end">{actions}</div>
+							<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+								<div className="min-w-0 space-y-2">
+									<div className="text-sm font-medium wrap-break-word">{primary}</div>
+									{details.length > 0 ? (
+										<dl className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+											{details.map((cell, detailIndex) => (
+												<div
+													key={detailIndex}
+													className="flex min-w-0 items-center gap-1.5 text-sm"
+												>
+													<dt className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+														{headers[detailIndex + 1]}
+													</dt>
+													<dd className="text-foreground/90 min-w-0">{cell}</dd>
+												</div>
+											))}
+										</dl>
+									) : null}
+								</div>
+								<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+									{actions}
 								</div>
 							</div>
 						</div>
@@ -1118,24 +1139,21 @@ function RequestCardList({
 function RequestCardSkeleton() {
 	return (
 		<article className="border-border/70 bg-card rounded-2xl border" aria-hidden="true">
-			<div className="flex items-start gap-3 p-3 sm:gap-4 sm:p-4">
+			<div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
 				<Skeleton className="size-7 shrink-0 rounded-full sm:size-8" />
-				<div className="min-w-0 flex-1">
-					<div className="grid gap-3 lg:grid-cols-[minmax(13rem,1.4fr)_repeat(3,minmax(8rem,1fr))_auto] lg:items-center">
-						<Skeleton className="h-5 w-3/4 max-w-56" />
-						{Array.from({ length: 3 }, (_, index) => (
-							<div
-								key={index}
-								className="border-border/60 min-w-0 border-t pt-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
-							>
-								<Skeleton className="mb-1 h-3 w-20" />
-								<Skeleton className="h-4 w-28 max-w-full" />
-							</div>
-						))}
-						<div className="flex flex-wrap items-center gap-2 lg:justify-end">
-							<Skeleton className="h-8 w-16" />
-							<Skeleton className="h-8 w-16" />
+				<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<div className="min-w-0 flex-1 space-y-2">
+						<Skeleton className="h-5 w-48 max-w-full" />
+						<div className="flex flex-wrap gap-3">
+							<Skeleton className="h-4 w-36" />
+							<Skeleton className="h-4 w-24" />
+							<Skeleton className="h-4 w-32" />
 						</div>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Skeleton className="h-8 w-16" />
+						<Skeleton className="h-8 w-16" />
+						<Skeleton className="h-8 w-24" />
 					</div>
 				</div>
 			</div>

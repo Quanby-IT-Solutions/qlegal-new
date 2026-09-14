@@ -7,7 +7,7 @@ import {
 	defaultSessionSignerRoles,
 	normalizeEdstCount,
 	pickSessionSignerRolesForEstimate,
-	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
 	type AcceptDocumentReviewQuote,
@@ -18,6 +18,8 @@ import {
 	type ApproveDocumentReviewRequestResponse,
 	type CreateDocumentReviewRequest,
 	type DeclineDocumentReviewQuote,
+	type DocumentReviewClientKycId,
+	type DocumentReviewClientKycImage,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
 	type SendDocumentReviewQuote,
@@ -34,6 +36,7 @@ import {
 	documentReviewRequests,
 	enpProfiles,
 	fileObjects,
+	hypervergeTransactions,
 	paymentIntents,
 	quicksignProjects,
 	secretarySubOrgMemberships,
@@ -72,6 +75,10 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
+import {
+	assertEnpCanViewClientKycForReview,
+	emptyClientKycIdPayload,
+} from "./lib/client-kyc-id-for-review.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import {
 	normalizeQuoteProposedSlots,
@@ -314,6 +321,68 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([current]))[0]!
 	}
 
+	/**
+	 * Signed KYC ID images for the review dialog. Authorized for assigned ENP / secretary
+	 * or certified open-pool ENPs — not a general KYC browse API.
+	 */
+	async getClientKycId(
+		ctx: QlegalSessionContext | null,
+		id: string
+	): Promise<DocumentReviewClientKycId> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+
+		await assertEnpCanViewClientKycForReview(ctx, row, userId => this.userIsCertifiedEnp(userId))
+
+		const clientName = await this.loadDisplayName(row.clientUserId)
+		const [profile] = await db
+			.select({
+				governmentIdType: clientProfiles.governmentIdType,
+				latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, row.clientUserId))
+			.limit(1)
+
+		const governmentIdType = profile?.governmentIdType?.trim() || null
+		const empty = emptyClientKycIdPayload(clientName, governmentIdType)
+
+		const txnId = profile?.latestHypervergeTxnId
+		if (!txnId) return empty
+
+		const [txn] = await db
+			.select({
+				userId: hypervergeTransactions.userId,
+				idImageFileId: hypervergeTransactions.idImageFileId,
+				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
+			})
+			.from(hypervergeTransactions)
+			.where(
+				and(
+					eq(hypervergeTransactions.id, txnId),
+					eq(hypervergeTransactions.status, "success"),
+					isNull(hypervergeTransactions.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!txn || txn.userId !== row.clientUserId) return empty
+
+		const expiresInSeconds = 900
+		const [front, back] = await Promise.all([
+			this.signKycIdImage(txn.idImageFileId, row.clientUserId, expiresInSeconds),
+			this.signKycIdImage(txn.idImageBackFileId, row.clientUserId, expiresInSeconds),
+		])
+
+		return { clientName, governmentIdType, front, back }
+	}
+
 	/** Repair approved uploads created before reassignment also updated their active appointment link. */
 	private async relinkAcceptedReassignment(
 		row: DocumentReviewRequestRow
@@ -537,6 +606,151 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([inserted]))[0]!
 	}
 
+	/**
+	 * Secretary creates a pending review for a firm client under an assigned ENP.
+	 * Files must already be owned by the client (`appointment_attachment`).
+	 */
+	async createOnBehalfOfClient(
+		ctx: QlegalSessionContext | null,
+		input: CreateDocumentReviewRequest & { clientUserId: string; enpId: string }
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await assertNotarizeModuleEnabled()
+
+		const enpId = input.enpId.trim()
+		const clientUserId = input.clientUserId.trim()
+		if (!enpId || !clientUserId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Client and ENP are required" })
+		}
+		if (!(await secretaryCanActForEnp(ctx.userId, enpId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "You can only upload for clients of ENPs assigned to you",
+			})
+		}
+
+		const [clientProfile] = await db
+			.select({ userId: clientProfiles.userId })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+		if (!clientProfile) {
+			throw new ORPCError("NOT_FOUND", { message: "Client not found" })
+		}
+
+		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking")
+		if (!kyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
+		}
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId)
+		if (!clientGovId.ok) {
+			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
+		}
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, enpId)).limit(1)
+		if (!enp || enp.certificateStatus !== "certified") {
+			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
+		}
+
+		await assertSameFirmOrIndependent(clientUserId, enpId)
+
+		const documentTypeIds = input.documentTypeIds ?? []
+		const selectedDocTypes = documentTypeIds.length
+			? await this.enpDocTypes.resolveAndValidateSelection({
+					enpId,
+					documentTypeIds,
+				})
+			: []
+
+		const appointmentPurpose = input.appointmentPurpose ?? "notarization"
+		if (appointmentPurpose === "notarization" && input.documents.length < 1) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Attach at least one document for notarization.",
+			})
+		}
+
+		await this.assertClientUploadFiles(
+			clientUserId,
+			input.documents.map(d => d.fileObjectId),
+			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
+		)
+
+		const seenFileIds = new Set<string>()
+		const uniqueDocuments = input.documents.filter(doc => {
+			if (seenFileIds.has(doc.fileObjectId)) return false
+			seenFileIds.add(doc.fileObjectId)
+			return true
+		})
+
+		const proposedSlots = (input.proposedSlots ?? []).map(iso => {
+			const d = new Date(iso)
+			if (Number.isNaN(d.getTime())) {
+				throw new ORPCError("BAD_REQUEST", { message: `Invalid proposed slot timestamp: ${iso}` })
+			}
+			return d.toISOString()
+		})
+
+		const now = new Date()
+		const [inserted] = await db
+			.insert(documentReviewRequests)
+			.values({
+				clientUserId,
+				enpUserId: enpId,
+				title: input.title.trim(),
+				note: input.note?.trim() || null,
+				notarizationType: input.notarizationType ?? null,
+				sessionMode: input.sessionMode,
+				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+				appointmentPurpose,
+				clientRecordingRequested:
+					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				enpRecordingRequested: false,
+				status: "pending",
+				proposedSlots,
+				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+
+		if (!inserted) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+		}
+
+		const fileRows = uniqueDocuments.map((doc, index) => ({
+			reviewRequestId: inserted.id,
+			fileObjectId: doc.fileObjectId,
+			displayName: doc.displayName?.trim() || null,
+			documentType: doc.documentType?.trim() || null,
+			sortOrder: index,
+			createdAt: now,
+		}))
+		if (fileRows.length > 0) {
+			await db.insert(documentReviewRequestFiles).values(fileRows)
+		}
+
+		if (selectedDocTypes.length) {
+			await db.insert(documentReviewRequestDocumentTypes).values(
+				selectedDocTypes.map(t => ({
+					reviewRequestId: inserted.id,
+					enpDocumentTypeId: t.id,
+					pricePhpSnapshot: Math.floor(t.pricePhp),
+					createdAt: now,
+				}))
+			)
+		}
+
+		this.events.emitToUser(enpId, "document-review:pending", {
+			reviewRequestId: inserted.id,
+			clientId: clientUserId,
+		})
+		this.notifySecretaryUsersForEnp(enpId, "document-review:pending", {
+			reviewRequestId: inserted.id,
+			clientId: clientUserId,
+		})
+
+		return (await this.shapeMany([inserted]))[0]!
+	}
+
 	async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -641,7 +855,9 @@ export class DocumentReviewRequestsService {
 		input: ApproveDocumentReviewRequest
 	): Promise<ApproveDocumentReviewRequestResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			allowedStatuses: ["pending"],
+		})
 
 		if (input.approvalPath === "meeting") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -665,7 +881,11 @@ export class DocumentReviewRequestsService {
 		input: SendDocumentReviewQuote
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
+		// updated status before a later step failed (e.g. zero-fee payment shell).
+		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			allowedStatuses: ["pending", "quote_sent"],
+		})
 
 		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
@@ -818,18 +1038,19 @@ export class DocumentReviewRequestsService {
 			if (roleError) {
 				throw new ORPCError("BAD_REQUEST", { message: roleError })
 			}
+			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(item.feePhp, item.edstCount)
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
+					feePhp,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					signingMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
-					edstCount: normalizeEdstCount(item.edstCount),
+					edstCount,
 				})
 				.where(
 					and(
@@ -898,7 +1119,14 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		await this.ensureQuoteAppointmentForRow(updated)
+		// Payment appointment shells are only needed when the client owes a fee.
+		// ₱0 quotes (including eDST attached but not charged) skip this — acceptQuote
+		// creates the meeting/QuickSign path without checkout.
+		const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
+		const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
+		if (quoteFeeTotal > 0) {
+			await this.ensureQuoteAppointmentForRow(updated)
+		}
 
 		const [refreshed] = await db
 			.select()
@@ -2105,8 +2333,10 @@ export class DocumentReviewRequestsService {
 
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
-		reviewId: string
+		reviewId: string,
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -2127,8 +2357,13 @@ export class DocumentReviewRequestsService {
 				message: "Only the assigned ENP can approve this request",
 			})
 		}
-		if (row.status !== "pending") {
-			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be approved" })
+		if (!allowedStatuses.includes(row.status as "pending" | "quote_sent")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					allowedStatuses.includes("quote_sent") && allowedStatuses.includes("pending")
+						? "Only pending or quote-sent requests can receive a quote"
+						: "Only pending requests can be approved",
+			})
 		}
 
 		const enpUserId = row.enpUserId
@@ -2650,6 +2885,38 @@ export class DocumentReviewRequestsService {
 			return
 		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+	}
+
+	private async signKycIdImage(
+		fileId: string | null | undefined,
+		clientUserId: string,
+		expiresInSeconds: number
+	): Promise<DocumentReviewClientKycImage | null> {
+		if (!fileId) return null
+
+		const [file] = await db
+			.select({
+				id: fileObjects.id,
+				mime: fileObjects.mime,
+				purpose: fileObjects.purpose,
+				ownerUserId: fileObjects.ownerUserId,
+			})
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+
+		if (!file || file.purpose !== "kyc_id" || file.ownerUserId !== clientUserId) {
+			return null
+		}
+
+		const signed = await this.files.getSignedDownloadUrlById(file.id, expiresInSeconds)
+		return {
+			fileObjectId: file.id,
+			contentType:
+				typeof file.mime === "string" && file.mime.trim() ? file.mime.trim() : "image/jpeg",
+			url: signed.url,
+			expiresInSeconds: signed.expiresInSeconds,
+		}
 	}
 
 	private async assertClientUploadFiles(

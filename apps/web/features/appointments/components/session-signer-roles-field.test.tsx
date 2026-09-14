@@ -65,6 +65,39 @@ describe("SessionSignerRolesField", () => {
 		expect(lastCall[0]?.scheduledAt).toBe(lastCall[1]?.scheduledAt)
 	})
 
+	it("hides ENP schedule for IEN meetings and syncs ENP to signer time", () => {
+		const onChange = vi.fn()
+		const laterIso = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				onChange={onChange}
+				sessionMode="in_person"
+			/>
+		)
+
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/You always sign last — set schedules for clients and witnesses only/i)
+		).toBeInTheDocument()
+
+		fireEvent.change(screen.getByLabelText("Schedule"), {
+			target: { value: toDatetimeLocalValue(laterIso) },
+		})
+
+		expect(onChange).toHaveBeenCalled()
+		const lastCall = onChange.mock.calls.at(-1)?.[0] as Array<{
+			role: string
+			scheduledAt: string
+		}>
+		expect(lastCall).toHaveLength(2)
+		expect(lastCall[0]?.role).toBe("enp")
+		expect(lastCall[1]?.role).toBe("principal")
+		expect(lastCall[0]?.scheduledAt).toBe(lastCall[1]?.scheduledAt)
+	})
+
 	it("shows an error when a schedule is in the past", () => {
 		render(
 			<SessionSignerRolesField

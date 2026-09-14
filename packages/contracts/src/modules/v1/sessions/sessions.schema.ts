@@ -140,6 +140,15 @@ export const CompleteSessionLivenessResponseSchema = z.object({
 	decision: LivenessDecisionSchema,
 })
 
+/** Once-per-calendar-day (Asia/Manila) liveness for ENP / client profiles. */
+export const StartDailyLivenessInputSchema = z.object({
+	returnPath: z.string().startsWith("/").optional(),
+})
+
+export const CompleteDailyLivenessInputSchema = z.object({
+	transactionId: z.string().min(1),
+})
+
 export const JoinTokenPayloadSchema = z.object({
 	token: z.string(),
 	livekitUrl: z.string(),
