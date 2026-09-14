@@ -44,30 +44,47 @@ class AppSpacing {
   static const double huge = 48;
 }
 
-/// Corner radii (DES-21 — "friendly, rounded and card-based").
+/// NotarioPH corner radii, named by component intent.
 class AppRadius {
   const AppRadius._();
 
-  /// 8 — chips, badges, small tiles.
-  static const double sm = 8;
+  static const double control = 12;
+  static const double card = 16;
+  static const double dialog = 24;
+  static const double pill = 999;
 
-  /// 12 — inputs and inner tiles.
-  static const double md = 12;
-
-  /// 16 — cards.
-  static const double lg = 16;
-
-  /// 20 — hero surfaces and sheets.
-  static const double xl = 20;
-
-  /// 28 — buttons, which read as fully rounded at their token height.
-  static const double pill = 28;
-
-  static const BorderRadius smAll = BorderRadius.all(Radius.circular(sm));
-  static const BorderRadius mdAll = BorderRadius.all(Radius.circular(md));
-  static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
-  static const BorderRadius xlAll = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius controlAll = BorderRadius.all(
+    Radius.circular(control),
+  );
+  static const BorderRadius cardAll = BorderRadius.all(Radius.circular(card));
+  static const BorderRadius dialogAll = BorderRadius.all(
+    Radius.circular(dialog),
+  );
   static const BorderRadius pillAll = BorderRadius.all(Radius.circular(pill));
+
+  @Deprecated('Use AppRadius.control.')
+  static const double sm = control;
+
+  @Deprecated('Use AppRadius.control.')
+  static const double md = control;
+
+  @Deprecated('Use AppRadius.card.')
+  static const double lg = card;
+
+  @Deprecated('Use AppRadius.dialog.')
+  static const double xl = dialog;
+
+  @Deprecated('Use AppRadius.controlAll.')
+  static const BorderRadius smAll = controlAll;
+
+  @Deprecated('Use AppRadius.controlAll.')
+  static const BorderRadius mdAll = controlAll;
+
+  @Deprecated('Use AppRadius.cardAll.')
+  static const BorderRadius lgAll = cardAll;
+
+  @Deprecated('Use AppRadius.dialogAll.')
+  static const BorderRadius xlAll = dialogAll;
 }
 
 /// Sizing rules the component library enforces centrally (FR-GEN-11).
@@ -96,7 +113,11 @@ class AppSizing {
   /// Standard control height. Above [minTouchTarget] because the annex buttons are
   /// visibly generous and because the height must still hold two lines of label at
   /// 200% font scale without the control itself capping the text.
-  static const double controlHeight = 56;
+  static const double actionHeight = 56;
+
+  /// Compatibility alias for callers that still describe an action as a control.
+  @Deprecated('Use AppSizing.actionHeight.')
+  static const double controlHeight = actionHeight;
 
   /// Icon paired with body text.
   static const double iconSm = 20;
@@ -125,7 +146,10 @@ class AppSizing {
   /// framing guide on the ID capture step, where the picture is the instruction.
   static const double illustrationLg = 180;
 
-  /// Height of the gradient progress bar (DES-24).
+  /// Compact dashboard campaign media from reference-board screen 4.
+  static const double campaignStripHeight = 136;
+
+  /// Height of the progress bar.
   static const double progressBarHeight = 6;
 
   /// Minimum height of the signature-capture area (FR-VID-06 / FR-SGN-04: "large").
@@ -149,7 +173,7 @@ class AppSizing {
   static const double unreadDot = 10;
 }
 
-/// Elevation and shadow (DES-21 — "soft shadows … elevation treatment").
+/// Restrained Material elevation levels.
 class AppElevation {
   const AppElevation._();
 
@@ -162,11 +186,7 @@ class AppElevation {
   static const double none = 0;
 }
 
-/// The approved shadow treatment (DES-21 — "soft shadows").
-///
-/// Shadows are functions of the shadow colour rather than constants because the shadow
-/// tint comes from the colour scheme, and a hard-coded black shadow over a lavender page
-/// reads as grey dirt rather than depth.
+/// The navy-tinted NotarioPH shadow treatment from DESIGN.md section 7.
 class AppShadow {
   const AppShadow._();
 
@@ -224,6 +244,9 @@ class AppLayout {
 
   /// Horizontal page gutter.
   static const double pageGutter = AppSpacing.xl;
+
+  /// Horizontal gutter below 360 dp when the standard gutter leaves too little room.
+  static const double compactPageGutter = AppSpacing.md;
 
   /// The single column never grows past this, so the app stays one readable column on a
   /// tablet instead of becoming a wide, hard-to-scan line (DES-22, SF-05).

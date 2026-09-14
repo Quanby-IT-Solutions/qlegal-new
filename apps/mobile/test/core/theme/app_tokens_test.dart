@@ -44,6 +44,15 @@ void main() {
   });
 
   group('SF-10 / SF-11 — the sizing rules', () {
+    test('reference-board mobile tokens stay authoritative', () {
+      expect(AppLayout.pageGutter, 24);
+      expect(AppLayout.compactPageGutter, 16);
+      expect(AppLayout.maxContentWidth, 560);
+      expect(AppSizing.actionHeight, 56);
+      expect(AppRadius.control, 12);
+      expect(AppRadius.card, 16);
+    });
+
     test('the target floor satisfies both platforms', () {
       // 44 pt on iOS, 48 dp on Android. One number, set to the larger.
       expect(AppSizing.minTouchTarget, greaterThanOrEqualTo(48));
@@ -52,7 +61,7 @@ void main() {
 
     test('the standard control is taller than the floor', () {
       expect(
-        AppSizing.controlHeight,
+        AppSizing.actionHeight,
         greaterThan(AppSizing.minTouchTarget),
         reason:
             'a control sized exactly at the floor caps its own label at 200%',
@@ -82,46 +91,52 @@ void main() {
     });
   });
 
-  group('DES-21 — shadow and radius', () {
-    test('radii ascend from chips through to buttons', () {
-      expect(AppRadius.sm, lessThan(AppRadius.md));
-      expect(AppRadius.md, lessThan(AppRadius.lg));
-      expect(AppRadius.lg, lessThan(AppRadius.xl));
-      expect(AppRadius.xl, lessThan(AppRadius.pill));
+  group('NotarioPH depth and radius', () {
+    test('intent radii match the DESIGN.md contract exactly', () {
+      expect(AppRadius.control, 12);
+      expect(AppRadius.card, 16);
+      expect(AppRadius.dialog, 24);
+      expect(AppRadius.pill, 999);
+      expect(AppRadius.controlAll, BorderRadius.circular(12));
+      expect(AppRadius.cardAll, BorderRadius.circular(16));
+      expect(AppRadius.dialogAll, BorderRadius.circular(24));
+      expect(AppRadius.pillAll, BorderRadius.circular(999));
     });
 
-    test('shadows are soft, tinted by the scheme, and never opaque', () {
-      for (final List<BoxShadow> shadow in <List<BoxShadow>>[
-        AppShadow.card(AppPalette.deepPurple),
-        AppShadow.raised(AppPalette.deepPurple),
-      ]) {
-        expect(shadow, hasLength(1));
-        expect(shadow.single.blurRadius, greaterThan(0));
-        expect(shadow.single.color.a, lessThan(0.5));
-      }
+    test('legacy radius names remain presentation-only intent aliases', () {
+      expect(AppRadius.sm, AppRadius.control);
+      expect(AppRadius.md, AppRadius.control);
+      expect(AppRadius.lg, AppRadius.card);
+      expect(AppRadius.xl, AppRadius.dialog);
     });
 
-    test('a raised surface casts more shadow than a resting card', () {
-      expect(
-        AppShadow.raised(AppPalette.deepPurple).single.blurRadius,
-        greaterThan(AppShadow.card(AppPalette.deepPurple).single.blurRadius),
-      );
+    test('card depth is navy-tinted 0 2 16 at 6 percent', () {
+      final BoxShadow shadow = AppShadow.card(AppPalette.navy).single;
+      expect(shadow.offset, const Offset(0, 2));
+      expect(shadow.blurRadius, 16);
+      expect(shadow.color, AppPalette.navy.withValues(alpha: 0.06));
+    });
+
+    test('raised depth is navy-tinted 0 4 24 at 12 percent', () {
+      final BoxShadow shadow = AppShadow.raised(AppPalette.navy).single;
+      expect(shadow.offset, const Offset(0, 4));
+      expect(shadow.blurRadius, 24);
+      expect(shadow.color, AppPalette.navy.withValues(alpha: 0.12));
+      expect(AppElevation.card, 1);
+      expect(AppElevation.raised, 3);
     });
   });
 
   group('DES-22 — layout is single column', () {
     test('content is capped so a tablet stays one readable column', () {
-      expect(AppLayout.maxContentWidth, greaterThan(0));
-      expect(AppLayout.pageGutter, AppSpacing.xl);
+      expect(AppLayout.maxContentWidth, 560);
+      expect(AppLayout.pageGutter, 24);
     });
   });
 
-  group('open item #11 — the appearance switch', () {
-    test('the appearance switch is live, because #11 was answered', () {
-      // `WN-138`: confirmed by the product owner on 2026-08-31. While this was false,
-      // `setThemeMode` asserted rather than no-opping quietly — a control that silently
-      // does nothing is worse than no control (SF-26). It now does what it says.
-      expect(darkAppearanceEnabled, isTrue);
+  group('NotarioPH shipped appearance', () {
+    test('dark appearance remains unreachable', () {
+      expect(darkAppearanceEnabled, isFalse);
     });
   });
 }

@@ -7,19 +7,26 @@ import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
 
-/// The theme is assembled from tokens, and the appearance question stays open.
+/// The Material theme is assembled from the authoritative NotarioPH tokens.
 void main() {
-  group('the light theme is the brand', () {
+  group('the light theme is NotarioPH', () {
     final ThemeData theme = AppTheme.light();
 
-    test('primary action is royal purple with a white label (DES-28)', () {
-      expect(theme.colorScheme.primary, AppPalette.royalPurple);
+    test('maps authority, action, information and operational surfaces', () {
+      expect(theme.colorScheme.primary, AppPalette.royalBlue);
       expect(theme.colorScheme.onPrimary, AppPalette.white);
-    });
-
-    test('the page background is lavender and cards are white', () {
-      expect(theme.colorScheme.surface, AppPalette.lavender);
+      expect(theme.colorScheme.primaryContainer, AppPalette.lightBlue);
+      expect(theme.colorScheme.onPrimaryContainer, AppPalette.navy);
+      expect(theme.colorScheme.surface, AppPalette.warmGray);
+      expect(theme.scaffoldBackgroundColor, AppPalette.warmGray);
       expect(theme.colorScheme.surfaceContainerLowest, AppPalette.white);
+      expect(theme.colorScheme.onSurface, AppPalette.darkGray);
+      expect(
+        theme.colorScheme.onSurfaceVariant,
+        AppSemanticColors.textSecondary,
+      );
+      expect(theme.colorScheme.error, AppSemanticColors.error);
+      expect(theme.colorScheme.scrim, AppSemanticColors.scrim);
     });
 
     test('Material controls inherit the SF-10 target floor', () {
@@ -27,18 +34,66 @@ void main() {
     });
 
     test('the semantic extension is attached', () {
-      expect(theme.extension<QSemanticColors>(), isNotNull);
-      expect(
-        theme.extension<QSemanticColors>()!.success,
-        AppSemanticColors.success,
-      );
+      final QSemanticColors semantic = theme.extension<QSemanticColors>()!;
+      expect(semantic.success, AppSemanticColors.success);
+      expect(semantic.info, AppSemanticColors.info);
+      expect(semantic.infoContainer, AppSemanticColors.infoContainer);
+      expect(semantic.focusRing, AppSemanticColors.focusRing);
+      expect(semantic.scrim, AppSemanticColors.scrim);
     });
 
-    test('buttons never fall below the SF-10 floor', () {
+    test('buttons use 56dp actions, 12dp controls and navy pressed state', () {
       final ButtonStyle? style = theme.filledButtonTheme.style;
       final Size? minimum = style?.minimumSize?.resolve(<WidgetState>{});
       expect(minimum, isNotNull);
-      expect(minimum!.height, greaterThanOrEqualTo(AppSizing.minTouchTarget));
+      expect(minimum!.height, AppSizing.actionHeight);
+      expect(
+        style?.backgroundColor?.resolve(<WidgetState>{WidgetState.pressed}),
+        AppPalette.navy,
+      );
+      final OutlinedBorder? shape = style?.shape?.resolve(<WidgetState>{});
+      expect(shape, isA<RoundedRectangleBorder>());
+      expect(
+        (shape! as RoundedRectangleBorder).borderRadius,
+        AppRadius.controlAll,
+      );
+    });
+
+    test(
+      'cards and dialogs use their intent radii and restrained elevation',
+      () {
+        final RoundedRectangleBorder cardShape =
+            theme.cardTheme.shape! as RoundedRectangleBorder;
+        final RoundedRectangleBorder dialogShape =
+            theme.dialogTheme.shape! as RoundedRectangleBorder;
+        expect(theme.cardTheme.color, AppPalette.white);
+        expect(theme.cardTheme.elevation, AppElevation.card);
+        expect(cardShape.borderRadius, AppRadius.cardAll);
+        expect(theme.dialogTheme.backgroundColor, AppPalette.white);
+        expect(theme.dialogTheme.elevation, AppElevation.raised);
+        expect(dialogShape.borderRadius, AppRadius.dialogAll);
+      },
+    );
+
+    test('fields are white with strong, focused and error boundaries', () {
+      final InputDecorationThemeData input = theme.inputDecorationTheme;
+      expect(input.fillColor, AppPalette.white);
+      expect(
+        (input.enabledBorder! as OutlineInputBorder).borderSide,
+        const BorderSide(color: AppSemanticColors.borderStrong),
+      );
+      expect(
+        (input.focusedBorder! as OutlineInputBorder).borderSide,
+        const BorderSide(color: AppPalette.royalBlue, width: 2),
+      );
+      expect(
+        (input.errorBorder! as OutlineInputBorder).borderSide,
+        const BorderSide(color: AppSemanticColors.error, width: 2),
+      );
+      expect(
+        (input.border! as OutlineInputBorder).borderRadius,
+        AppRadius.controlAll,
+      );
     });
 
     test('the error slot can wrap rather than clip at 200% scale (DES-20)', () {
@@ -51,18 +106,29 @@ void main() {
         theme.navigationBarTheme.labelBehavior,
         NavigationDestinationLabelBehavior.alwaysShow,
       );
+      expect(theme.navigationBarTheme.backgroundColor, AppPalette.white);
+      expect(theme.navigationBarTheme.indicatorColor, AppPalette.lightBlue);
+    });
+
+    test('type uses navy hierarchy and dark-gray reading copy', () {
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'Plus Jakarta Sans');
+      expect(theme.textTheme.headlineLarge?.color, AppPalette.navy);
+      expect(theme.textTheme.headlineMedium?.color, AppPalette.navy);
+      expect(theme.textTheme.titleMedium?.color, AppPalette.navy);
+      expect(theme.textTheme.bodyLarge?.color, AppPalette.darkGray);
+      expect(theme.textTheme.bodyMedium?.color, AppPalette.darkGray);
+      expect(theme.appBarTheme.foregroundColor, AppPalette.navy);
+      expect(theme.iconTheme.color, AppPalette.navy);
     });
   });
 
-  group('the dark theme is built but not reachable (open item #11)', () {
-    test('dark surfaces use the brand deep purple', () {
-      expect(AppTheme.dark().colorScheme.surface, AppPalette.deepPurple);
+  group('the dark contrast-check theme is built but not reachable', () {
+    test('dark surfaces are coherent with authority navy', () {
+      expect(AppTheme.dark().colorScheme.surface, AppPalette.navy);
     });
 
-    test('the appearance switch is on, #11 having been confirmed', () {
-      // WN-008, answered on 2026-08-31 (`WN-138`). Flipping the constant was the whole of
-      // the change, exactly as this test's predecessor predicted it would be.
-      expect(darkAppearanceEnabled, isTrue);
+    test('the shipped appearance switch stays off', () {
+      expect(darkAppearanceEnabled, isFalse);
     });
   });
 }

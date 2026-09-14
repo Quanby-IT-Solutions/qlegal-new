@@ -16,8 +16,9 @@ import 'package:mobile/core/theme/app_tokens.dart';
 ///
 /// The arrangement, and why:
 ///
-/// * **Content scrolls; the action does not.** The action is pinned below the scroll view
-///   rather than placed at the end of it, so it is on screen at every scroll position.
+/// * **Content scrolls; the action does not.** The action is pinned over the full-height
+///   scroll view, and its measured height is reserved as bottom scroll padding, so it is
+///   on screen at every scroll position without covering the final content item.
 ///   Putting it inside the scroll view is the common shape and the one that fails at
 ///   200% — the user has to know to scroll to reach a button they cannot see.
 /// * **The pin sits above the keyboard inset.** `viewInsets.bottom` is added as padding,
@@ -25,7 +26,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 /// * **Scrolling always works.** The content area keeps its scroll physics even when it
 ///   fits, so a screen that fits at 100% and does not at 200% behaves the same way at
 ///   both — SF-03's "reflow and scroll rather than shrink text".
-class QFormLayout extends StatelessWidget {
+class QFormLayout extends StatefulWidget {
   const QFormLayout({
     super.key,
     required this.children,
@@ -53,8 +54,29 @@ class QFormLayout extends StatelessWidget {
   static const double maxPinnedFraction = 0.6;
 
   @override
+  State<QFormLayout> createState() => _QFormLayoutState();
+}
+
+class _QFormLayoutState extends State<QFormLayout> {
+  final GlobalKey _actionRegionKey = GlobalKey();
+  double _actionRegionHeight = 0;
+
+  void _measureActionRegion() {
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted) return;
+      final RenderBox? box =
+          _actionRegionKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final double height = box.size.height;
+      if (height == _actionRegionHeight) return;
+      setState(() => _actionRegionHeight = height);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    _measureActionRegion();
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -74,14 +96,17 @@ class QFormLayout extends StatelessWidget {
         // one contributes nothing rather than doubling it.
         return SafeArea(
           bottom: false,
-          child: Column(
+          child: Stack(
             children: <Widget>[
-              Expanded(
+              Positioned.fill(
                 child: SingleChildScrollView(
+                  key: const Key('q-form-content-scroll'),
                   // Always scrollable: a screen that fits at 100% and not at 200% should
                   // not change its interaction model between the two.
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: padding,
+                  padding: widget.padding.copyWith(
+                    bottom: widget.padding.bottom + _actionRegionHeight,
+                  ),
                   // **DES-22's cap, applied** (`WN-242`). `AppLayout.maxContentWidth`
                   // existed and its test asserted only that it was greater than zero,
                   // which it was while every screen stretched the full width of an iPad. A
@@ -98,7 +123,7 @@ class QFormLayout extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
-                        children: children,
+                        children: widget.children,
                       ),
                     ),
                   ),
@@ -123,48 +148,57 @@ class QFormLayout extends StatelessWidget {
               // makes the keyboard eat the room the button needs — the region stays within
               // its budget and the action sits just below the fold, which is the defect
               // this whole layout exists to prevent.
-              Padding(
-                padding: EdgeInsets.only(bottom: keyboardInset),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight:
-                        (constraints.maxHeight - keyboardInset) *
-                        maxPinnedFraction,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.only(
-                      left: padding.left,
-                      right: padding.right,
-                      // FND-4's persistent affordance floats bottom-right over every route.
-                      // Without this reservation it lands on top of the pinned action —
-                      // covering the one control the screen exists to offer. FND-4 owns the
-                      // number; this consumes it, so no screen has to know.
-                      // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
-                      // adds it to the bottom inset for every screen it wraps (`WN-097`).
-                      // Adding it a second time here reserved it twice and left a visible
-                      // gap under the pinned action.
-                      bottom: padding.bottom,
-                      top: AppSpacing.md,
-                    ),
-                    // The same cap as the content above it, or the action would sit
-                    // wider than the form it completes.
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: AppLayout.maxContentWidth,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Padding(
+                  key: _actionRegionKey,
+                  padding: EdgeInsets.only(bottom: keyboardInset),
+                  child: KeyedSubtree(
+                    key: const Key('q-form-action-region'),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight:
+                            (constraints.maxHeight - keyboardInset) *
+                            QFormLayout.maxPinnedFraction,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.only(
+                          left: widget.padding.left,
+                          right: widget.padding.right,
+                          // FND-4's persistent affordance floats bottom-right over every route.
+                          // Without this reservation it lands on top of the pinned action —
+                          // covering the one control the screen exists to offer. FND-4 owns the
+                          // number; this consumes it, so no screen has to know.
+                          // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
+                          // adds it to the bottom inset for every screen it wraps (`WN-097`).
+                          // Adding it a second time here reserved it twice and left a visible
+                          // gap under the pinned action.
+                          bottom: widget.padding.bottom,
+                          top: AppSpacing.md,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            primaryAction,
-                            if (secondaryAction != null) ...<Widget>[
-                              const SizedBox(
-                                height: AppSizing.minNeighbourSpacing,
-                              ),
-                              secondaryAction!,
-                            ],
-                          ],
+                        // The same cap as the content above it, or the action would sit
+                        // wider than the form it completes.
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: AppLayout.maxContentWidth,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                widget.primaryAction,
+                                if (widget.secondaryAction != null) ...<Widget>[
+                                  const SizedBox(
+                                    height: AppSizing.minNeighbourSpacing,
+                                  ),
+                                  widget.secondaryAction!,
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),

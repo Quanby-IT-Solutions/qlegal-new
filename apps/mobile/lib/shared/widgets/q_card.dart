@@ -6,14 +6,16 @@ import 'package:mobile/shared/widgets/q_tap_target.dart';
 
 /// Card surface treatments drawn from Annex A and Annex A-2.
 enum QCardTone {
-  /// White card on the lavender page background — the default throughout both annexes.
+  /// White card on the warm-gray page background.
   surface,
 
-  /// Lavender-tinted card, used for secondary groupings and icon wells.
+  /// Light-blue information or selected-soft surface.
   tinted,
 
-  /// The dark gradient hero — Annex A-2 screen 1's "Need a document notarized?" card
-  /// and Annex A's data-security banner.
+  /// Warm-gray neutral grouping with a restrained boundary.
+  neutral,
+
+  /// Authority-navy trust surface retained for constructor compatibility.
   hero,
 }
 
@@ -54,7 +56,7 @@ class QCard extends StatelessWidget {
   /// `DefaultTextStyle` below covers text that takes its colour from above, but a `Text`
   /// given `theme.textTheme.titleLarge` carries that style's *own* colour, and a non-null
   /// colour in the widget's style beats the default. The home screen's dominant action did
-  /// exactly that and was painted near-black on this gradient in the dark theme.
+  /// exactly that and was painted near-black on this authority surface in the dark theme.
   ///
   /// So a caller that must set a text style on a hero card sets this colour with it,
   /// rather than `onPrimary` — which tracks the theme, and this surface does not.
@@ -63,13 +65,9 @@ class QCard extends StatelessWidget {
   /// What an **inverted** element on the hero surface paints its content in — copy or an
   /// icon sitting on a [heroForeground] fill rather than on the gradient.
   ///
-  /// **Fixed for the same reason [heroForeground] is.** The hero surface does not track
-  /// the theme, so neither can anything drawn on top of it: `colorScheme.primary` is
-  /// royal purple in the light scheme and a pale lilac in the dark one, and the second
-  /// would leave a near-invisible label on a white pill. `royalPurple on white` is a
-  /// registered SF-06 pairing at `normalText`, which this is the only correct way to
-  /// reach from a hero card.
-  static const Color heroAccent = AppPalette.royalPurple;
+  /// **Fixed for the same reason [heroForeground] is.** Royal blue on white is the
+  /// registered SF-06 pairing for an inverted element on this authority surface.
+  static const Color heroAccent = AppPalette.royalBlue;
 
   @override
   Widget build(BuildContext context) {
@@ -77,28 +75,35 @@ class QCard extends StatelessWidget {
 
     final Widget content = Padding(padding: padding, child: child);
 
+    final BoxDecoration decoration = BoxDecoration(
+      color: switch (tone) {
+        QCardTone.surface => theme.colorScheme.surfaceContainerLowest,
+        QCardTone.tinted => theme.colorScheme.primaryContainer,
+        QCardTone.neutral => theme.colorScheme.surface,
+        QCardTone.hero => theme.colorScheme.secondary,
+      },
+      border: tone == QCardTone.neutral
+          ? Border.all(color: theme.colorScheme.outlineVariant)
+          : null,
+      borderRadius: AppRadius.cardAll,
+      boxShadow: tone == QCardTone.surface
+          ? AppShadow.card(theme.colorScheme.shadow)
+          : null,
+    );
+
+    final Widget themedContent = tone == QCardTone.hero
+        ? DefaultTextStyle.merge(
+            style: const TextStyle(color: heroForeground),
+            child: IconTheme.merge(
+              data: const IconThemeData(color: heroForeground),
+              child: content,
+            ),
+          )
+        : content;
+
     final Widget surface = DecoratedBox(
-      decoration: BoxDecoration(
-        color: switch (tone) {
-          QCardTone.surface => theme.colorScheme.surfaceContainerLowest,
-          QCardTone.tinted => theme.colorScheme.surfaceContainer,
-          QCardTone.hero => null,
-        },
-        gradient: tone == QCardTone.hero ? AppGradients.heroSurface : null,
-        borderRadius: AppRadius.lgAll,
-        boxShadow: AppShadow.card(theme.colorScheme.shadow),
-      ),
-      child: tone == QCardTone.hero
-          // The hero surface carries white copy regardless of the ambient text colour,
-          // because its background is fixed by the gradient rather than by the theme.
-          ? DefaultTextStyle.merge(
-              style: const TextStyle(color: heroForeground),
-              child: IconTheme.merge(
-                data: const IconThemeData(color: heroForeground),
-                child: content,
-              ),
-            )
-          : content,
+      decoration: decoration,
+      child: themedContent,
     );
 
     if (onTap == null) return surface;
@@ -110,11 +115,11 @@ class QCard extends StatelessWidget {
       child: QTapTarget(
         child: Material(
           type: MaterialType.transparency,
-          borderRadius: AppRadius.lgAll,
+          borderRadius: AppRadius.cardAll,
           child: InkWell(
             onTap: onTap,
-            borderRadius: AppRadius.lgAll,
-            child: surface,
+            borderRadius: AppRadius.cardAll,
+            child: Ink(decoration: decoration, child: themedContent),
           ),
         ),
       ),

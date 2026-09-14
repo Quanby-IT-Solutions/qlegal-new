@@ -6,7 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 
 /// The button variants the approved design uses (DES-28).
 enum QButtonVariant {
-  /// Royal purple, white label, full width. **At most one per screen** (DES-28) —
+  /// Royal blue, white label, full width. **At most one per screen** (DES-28) —
   /// asserted by the measurement check, not by review.
   primary,
 
@@ -51,6 +51,7 @@ class QButton extends StatelessWidget {
     this.fullWidth = true,
     this.loadingLabel,
     this.analyticsAction,
+    this.statesController,
   }) : assert(
          onPressed != null || disabledReason != null,
          'SF-08: a disabled control must explain why it is unavailable and what to do. '
@@ -61,7 +62,7 @@ class QButton extends StatelessWidget {
          'SF-30: a busy control must announce what it is doing. Pass loadingLabel.',
        );
 
-  /// The primary action. Full width, royal purple, white label (DES-28).
+  /// The primary action. Full width, royal blue, white label (DES-28).
   const QButton.primary({
     Key? key,
     required String label,
@@ -72,6 +73,7 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
+    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -83,6 +85,7 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
+         statesController: statesController,
        );
 
   /// The alternative action beside a primary.
@@ -97,6 +100,7 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
+    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -109,6 +113,7 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
+         statesController: statesController,
        );
 
   /// The lowest-weight action.
@@ -120,6 +125,7 @@ class QButton extends StatelessWidget {
     String? disabledReason,
     bool fullWidth = false,
     String? analyticsAction,
+    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -129,6 +135,7 @@ class QButton extends StatelessWidget {
          disabledReason: disabledReason,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
+         statesController: statesController,
        );
 
   /// Confirms an irreversible action.
@@ -146,6 +153,7 @@ class QButton extends StatelessWidget {
     String? loadingLabel,
     bool fullWidth = true,
     String? analyticsAction,
+    WidgetStatesController? statesController,
   }) : this._(
          key: key,
          label: label,
@@ -157,6 +165,7 @@ class QButton extends StatelessWidget {
          loadingLabel: loadingLabel,
          fullWidth: fullWidth,
          analyticsAction: analyticsAction,
+         statesController: statesController,
        );
 
   /// The visible label. Sentence case (DES-18); supplied from the LOC-1 catalogue.
@@ -208,6 +217,10 @@ class QButton extends StatelessWidget {
   /// SEC-09 forbids transmitting. `AnalyticsValue.token` would refuse it, and this
   /// comment exists so nobody tries.
   final String? analyticsAction;
+
+  /// Allows state harnesses to expose pressed and focused presentation without changing
+  /// activation behavior. Product callers normally leave this null.
+  final WidgetStatesController? statesController;
 
   static const Set<String> _genericLabels = <String>{
     'ok',
@@ -281,21 +294,50 @@ class QButton extends StatelessWidget {
 
     switch (variant) {
       case QButtonVariant.primary:
-        return FilledButton(onPressed: handler, child: content);
+        return FilledButton(
+          onPressed: handler,
+          style: _focusStyle(context),
+          statesController: statesController,
+          child: content,
+        );
       case QButtonVariant.secondary:
-        return OutlinedButton(onPressed: handler, child: content);
+        return OutlinedButton(
+          onPressed: handler,
+          statesController: statesController,
+          child: content,
+        );
       case QButtonVariant.tertiary:
-        return TextButton(onPressed: handler, child: content);
+        return TextButton(
+          onPressed: handler,
+          style: _focusStyle(context),
+          statesController: statesController,
+          child: content,
+        );
       case QButtonVariant.destructive:
         return FilledButton(
           onPressed: handler,
           style: FilledButton.styleFrom(
             backgroundColor: theme.colorScheme.error,
             foregroundColor: theme.colorScheme.onError,
-          ),
+          ).merge(_focusStyle(context)),
+          statesController: statesController,
           child: content,
         );
     }
+  }
+
+  ButtonStyle _focusStyle(BuildContext context) {
+    return ButtonStyle(
+      side: WidgetStateProperty.resolveWith<BorderSide>((
+        Set<WidgetState> states,
+      ) {
+        if (!states.contains(WidgetState.focused)) return BorderSide.none;
+        return BorderSide(
+          color: context.semanticColors.focusRing,
+          width: AppSizing.borderWidthSelected,
+        );
+      }),
+    );
   }
 
   Widget _content(ThemeData theme) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -88,6 +89,20 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('a primary action uses the reference-board height', (
+    WidgetTester tester,
+  ) async {
+    await pumpComponent(
+      tester,
+      QButton.primary(label: 'Continue', onPressed: () {}),
+    );
+
+    expect(
+      tester.getSize(find.byType(FilledButton)).height,
+      AppSizing.actionHeight,
+    );
+  });
+
   testWidgets('an icon is always paired with its label (DES-27)', (
     WidgetTester tester,
   ) async {
@@ -103,4 +118,28 @@ void main() {
     expect(find.byIcon(Icons.arrow_forward), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
   });
+
+  testWidgets(
+    'a caller can expose pressed and focus presentation in the gallery',
+    (WidgetTester tester) async {
+      final WidgetStatesController states = WidgetStatesController(
+        <WidgetState>{WidgetState.pressed},
+      );
+      addTearDown(states.dispose);
+
+      await pumpComponent(
+        tester,
+        QButton.primary(
+          label: 'Continue',
+          onPressed: () {},
+          statesController: states,
+        ),
+      );
+
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).statesController,
+        same(states),
+      );
+    },
+  );
 }

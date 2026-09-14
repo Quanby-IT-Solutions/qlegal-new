@@ -143,6 +143,76 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the final item scrolls fully above a measured action region', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await pumpComponentRaw(
+        tester,
+        QFormLayout(
+          primaryAction: const SizedBox(
+            height: 112,
+            child: ColoredBox(color: Colors.blue),
+          ),
+          children: const <Widget>[
+            SizedBox(height: 900),
+            Text('Final legal instruction', key: Key('final-item')),
+          ],
+        ),
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('final-item')));
+      await tester.pump();
+
+      final Rect finalItem = tester.getRect(
+        find.byKey(const Key('final-item')),
+      );
+      final Rect actionRegion = tester.getRect(
+        find.byKey(const Key('q-form-action-region')),
+      );
+      final SingleChildScrollView contentScroll = tester
+          .widget<SingleChildScrollView>(
+            find.byKey(const Key('q-form-content-scroll')),
+          );
+      final EdgeInsets contentPadding = contentScroll.padding! as EdgeInsets;
+      expect(
+        contentPadding.bottom,
+        AppLayout.pagePadding.bottom + actionRegion.height,
+      );
+      expect(finalItem.bottom, lessThanOrEqualTo(actionRegion.top));
+    });
+  });
+
+  testWidgets('OTP decoration never covers its six visual boxes', (
+    WidgetTester tester,
+  ) async {
+    final TextEditingController controller = TextEditingController();
+    addTearDown(controller.dispose);
+
+    await pumpComponent(
+      tester,
+      QOtpField(controller: controller, label: 'Verification code'),
+    );
+
+    for (int index = 0; index < 6; index++) {
+      expect(find.byKey(Key('otp-box-$index')), findsOneWidget);
+    }
+    expect(
+      tester.getSize(find.byKey(const Key('otp-box-0'))).height,
+      QOtpField.boxHeight,
+    );
+
+    final TextField hiddenField = tester.widget<TextField>(
+      find.byType(TextField),
+    );
+    expect(hiddenField.decoration?.filled, isFalse);
+    expect(hiddenField.decoration?.fillColor, Colors.transparent);
+    expect(hiddenField.autofillHints, const <String>[
+      AutofillHints.oneTimeCode,
+    ]);
   });
 }
 

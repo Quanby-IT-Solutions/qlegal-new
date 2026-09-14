@@ -173,6 +173,8 @@ class _QOtpFieldState extends State<QOtpField> {
               style: const TextStyle(color: Colors.transparent, height: 0.01),
               cursorColor: Colors.transparent,
               decoration: const InputDecoration(
+                filled: false,
+                fillColor: Colors.transparent,
                 counterText: '',
                 border: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -220,6 +222,7 @@ class _QOtpFieldState extends State<QOtpField> {
         : colors.outlineVariant;
 
     return Container(
+      key: Key('otp-box-$index'),
       width: width,
       height: QOtpField.boxHeight,
       alignment: Alignment.center,
