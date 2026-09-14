@@ -66,6 +66,20 @@ vi.mock("@/features/tickets/api/tickets.hooks", () => ({
 		isFetching: false,
 	}),
 	useMyTicketQuery: () => mocks.requestedTicketQuery,
+	useMyTicketAnalyticsQuery: () => ({
+		data: {
+			range: { from: "2026-08-16", to: "2026-09-14" },
+			totals: { submitted: 2, open: 1, inProgress: 0, resolved: 1, closed: 0 },
+			categoryBreakdown: [{ key: "account", count: 2 }],
+			statusBreakdown: [
+				{ key: "received", count: 1 },
+				{ key: "resolved", count: 1 },
+			],
+			submissionTrend: [{ date: "2026-09-14", submitted: 1 }],
+		},
+		isPending: false,
+		isError: false,
+	}),
 }))
 
 vi.mock("@/features/tickets/components/submit-ticket-dialog", () => ({
@@ -137,5 +151,14 @@ describe("SubmitTicketContent", () => {
 		expect(within(tableRegion).getByRole("table")).toBeInTheDocument()
 		expect(within(tableRegion).getByText("ACCT-42-TICKET")).toBeInTheDocument()
 		expect(within(tableRegion).getByText("Account")).toBeInTheDocument()
+	})
+
+	it("keeps the ticket workflow visible alongside the support activity summary", () => {
+		mocks.searchParams = ""
+		render(createElement(SubmitTicketContent))
+
+		expect(screen.getByRole("region", { name: "Your support activity" })).toBeInTheDocument()
+		expect(screen.getByText("Awaiting support")).toBeInTheDocument()
+		expect(screen.getByRole("region", { name: "Submitted tickets" })).toBeInTheDocument()
 	})
 })

@@ -15,6 +15,7 @@ import {
 } from "@/core/components/ui/table"
 import { useMyTicketQuery, useMyTicketsQuery } from "@/features/tickets/api/tickets.hooks"
 import { SubmitTicketDialog } from "@/features/tickets/components/submit-ticket-dialog"
+import { TicketAnalyticsSummary } from "@/features/tickets/components/ticket-analytics-summary"
 import { UserTicketDetail } from "@/features/tickets/components/user-ticket-detail"
 import { UserTicketTable } from "@/features/tickets/components/user-ticket-table"
 
@@ -129,6 +130,8 @@ export function SubmitTicketContent() {
 					</p>
 				</div>
 			</header>
+
+			<TicketAnalyticsSummary />
 
 			{ticketsQ.isPending ? (
 				<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">

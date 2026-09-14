@@ -458,6 +458,7 @@ export type {
 export {
 	CreateMyTicketSchema,
 	MyTicketDetailSchema,
+	TICKET_ANALYTICS_MAX_RANGE_DAYS,
 	TicketAnalyticsInputSchema,
 	TicketAnalyticsMineResultSchema,
 	TicketCategoryMetadata,

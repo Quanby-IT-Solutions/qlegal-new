@@ -8,6 +8,8 @@ import type {
 	ListMyTicketsResult,
 	MyTicketDetail,
 	Ticket,
+	TicketAnalyticsInput,
+	TicketAnalyticsMineResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -34,6 +36,16 @@ export function useMyTicketQuery(id: number | null) {
 	})
 }
 
+export function useMyTicketAnalyticsQuery(input: TicketAnalyticsInput, enabled = true) {
+	return useQuery<TicketAnalyticsMineResult>({
+		...api.ticket.analyticsMine.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+	})
+}
+
 export function useSubmitMyTicketMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -45,6 +57,7 @@ export function useSubmitMyTicketMutation() {
 			).ticket.submitMine(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.ticket.listMine.key() })
+			await queryClient.invalidateQueries({ queryKey: api.ticket.analyticsMine.key() })
 		},
 	})
 }
