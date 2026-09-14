@@ -16,6 +16,7 @@ import type {
 import {
 	appointments,
 	auditEvents,
+	dailyLivenessValidations,
 	livenessValidations,
 	sessionPresenceAnchors,
 	sessionPresenceCaptures,
@@ -29,6 +30,7 @@ import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass
 import { isIenQuicksignWitnessOnAppointment } from "./lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
+import { manilaCalendarDate } from "./lib/manila-calendar-date"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
 
 const SESSION_PRESENCE_AUDIT_EVENT = "session_presence_verify"
@@ -97,14 +99,26 @@ async function assertPresenceAccess(
 }
 
 /**
- * Whether this user has a liveness pass for this appointment. Mirrors
- * `getSessionLivenessStatus` (status = pass, no recency window) so the gate's
- * precondition matches the "Complete" badge the UI shows. Liveness has its own
- * per-appointment lifecycle; signer GPS captures are fresh, while ENP anchors are
- * stable for the appointment once captured.
+ * Authenticated parties use once-per-day (Asia/Manila) liveness; guests keep
+ * appointment-scoped passes. Accept either so lobby + IEN presence gates stay
+ * consistent with the badge the UI shows.
  */
 async function hasLivenessPass(userId: string, appointmentId: string): Promise<boolean> {
 	if (await isDevSessionLivenessBypass(userId)) return true
+
+	const today = manilaCalendarDate()
+	const [daily] = await db
+		.select({ id: dailyLivenessValidations.id })
+		.from(dailyLivenessValidations)
+		.where(
+			and(
+				eq(dailyLivenessValidations.userId, userId),
+				eq(dailyLivenessValidations.validForDate, today),
+				eq(dailyLivenessValidations.status, "pass")
+			)
+		)
+		.limit(1)
+	if (daily) return true
 
 	const [row] = await db
 		.select({ id: livenessValidations.id })
@@ -357,7 +371,7 @@ export class SessionPresenceService {
 
 		if (!(await hasLivenessPass(ctx.userId, input.appointmentId))) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete the liveness check before capturing the ENP location anchor.",
+				message: "Complete today's liveness check before capturing the ENP location anchor.",
 			})
 		}
 
@@ -457,7 +471,7 @@ export class SessionPresenceService {
 		const livenessOk = await hasLivenessPass(ctx.userId, input.appointmentId)
 		if (!livenessOk) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Complete the liveness check before capturing your presence.",
+				message: "Complete today's liveness check before capturing your presence.",
 			})
 		}
 

@@ -37,6 +37,7 @@ jest.mock("@repo/db/schema", () => {
 		fileObjects: table,
 		hypervergeTransactions: table,
 		livenessValidations: table,
+		dailyLivenessValidations: table,
 		sessionMessages: table,
 		sessionRoomGuests: table,
 		sessionRoomGuestInvites: table,

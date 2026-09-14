@@ -83,6 +83,8 @@ import {
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import {
 	isPendingInviteSignerUserId,
 	pendingInviteSignerParticipants,
@@ -329,13 +331,18 @@ export class MeetingSignersService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may assign signers" })
-		}
+		await this.assertCanManageMeetingSigning(ctx, apt)
 		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
-		if (apt.status !== "in_session") {
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: apt.status,
+				actorUserId: ctx.userId,
+				enpUserId: apt.enpUserId,
+			}))
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Signer assignment is only allowed during an active session",
+				message:
+					"Signer assignment is only allowed during an active session, or by an assigned secretary after the booking is confirmed",
 			})
 		}
 
@@ -2029,13 +2036,18 @@ export class MeetingSignersService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may plot signature fields" })
-		}
+		await this.assertCanManageMeetingSigning(ctx, apt)
 		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
-		if (apt.status !== "in_session") {
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: apt.status,
+				actorUserId: ctx.userId,
+				enpUserId: apt.enpUserId,
+			}))
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Plotting is only allowed during an active session",
+				message:
+					"Plotting is only allowed during an active session, or by an assigned secretary after the booking is confirmed",
 			})
 		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -2280,12 +2292,17 @@ export class MeetingSignersService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
-		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the ENP may confirm plotting" })
-		}
-		if (apt.status !== "in_session") {
+		await this.assertCanManageMeetingSigning(ctx, apt)
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: apt.status,
+				actorUserId: ctx.userId,
+				enpUserId: apt.enpUserId,
+			}))
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Plot confirmation is only allowed during an active session",
+				message:
+					"Plot confirmation is only allowed during an active session, or by an assigned secretary after the booking is confirmed",
 			})
 		}
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -3040,11 +3057,23 @@ export class MeetingSignersService {
 		return row
 	}
 
+	private async assertCanManageMeetingSigning(
+		ctx: QlegalSessionContext,
+		apt: typeof appointments.$inferSelect
+	) {
+		if (ctx.userId === apt.enpUserId) return
+		if (await secretaryCanActForEnp(ctx.userId, apt.enpUserId)) return
+		throw new ORPCError("FORBIDDEN", {
+			message: "Only the ENP or an assigned secretary may manage signing for this meeting",
+		})
+	}
+
 	private async assertCanParticipateInMeeting(
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
 		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
+		if (await secretaryCanActForEnp(ctx.userId, apt.enpUserId)) return
 
 		const [room] = await db
 			.select({ id: sessionRooms.id })

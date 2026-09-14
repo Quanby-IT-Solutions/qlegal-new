@@ -12,7 +12,7 @@ export default function AdminSubOrgsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="ENP Onboarding"
-				description="Manage firm sub-organizations, DocOnChain provisioning, invite links, and ENP onboarding volume."
+				description="Manage firm sub-organizations, Document Vault provisioning, invite links, and ENP onboarding volume."
 			/>
 			<AdminSubOrgsContent />
 		</div>

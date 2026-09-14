@@ -23,6 +23,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	dailyLivenessValidations,
 	livenessValidations,
 	sessionMessages,
 	sessionRoomGuestInvites,
@@ -41,6 +42,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -48,6 +50,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
@@ -285,7 +288,9 @@ export class SessionsService {
 				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			}
-			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+				mode: "daily",
+			})
 			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
@@ -320,7 +325,9 @@ export class SessionsService {
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
 		const guestLivenessComplete = (
-			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+				mode: "appointment",
+			})
 		).ok
 		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
@@ -832,9 +839,12 @@ export class SessionsService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can create a guest invite",
-			})
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can create a guest invite",
+				})
+			}
 		}
 		if (apt.status !== "confirmed" && apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1405,9 +1415,12 @@ export class SessionsService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (ctx.userId !== apt.enpUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can create a guest invite",
-			})
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can create a guest invite",
+				})
+			}
 		}
 		if (apt.status !== "in_session" || room.endedAt) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1457,11 +1470,36 @@ export class SessionsService {
 
 	private async assertAppointmentLivenessOk(
 		userId: string,
-		appointmentId: string
+		appointmentId: string,
+		options: { mode: "daily" | "appointment" } = { mode: "daily" }
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
 		if (await isDevSessionLivenessBypass(userId)) {
 			return { ok: true }
 		}
+
+		if (options.mode === "daily") {
+			const today = manilaCalendarDate()
+			const [passed] = await db
+				.select({ id: dailyLivenessValidations.id })
+				.from(dailyLivenessValidations)
+				.where(
+					and(
+						eq(dailyLivenessValidations.userId, userId),
+						eq(dailyLivenessValidations.validForDate, today),
+						eq(dailyLivenessValidations.status, "pass")
+					)
+				)
+				.limit(1)
+
+			if (!passed) {
+				return {
+					ok: false,
+					detail: "Complete today's liveness check on your Profile before joining.",
+				}
+			}
+			return { ok: true }
+		}
+
 		const [passed] = await db
 			.select({ id: livenessValidations.id })
 			.from(livenessValidations)

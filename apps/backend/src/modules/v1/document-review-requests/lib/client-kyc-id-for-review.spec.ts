@@ -1,3 +1,14 @@
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import {
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
+
+import {
+	assertEnpCanViewClientKycForReview,
+	emptyClientKycIdPayload,
+} from "./client-kyc-id-for-review"
+
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		constructor(
@@ -17,17 +28,6 @@ jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn(async () => false),
 }))
-
-import {
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-
-import {
-	assertEnpCanViewClientKycForReview,
-	emptyClientKycIdPayload,
-} from "./client-kyc-id-for-review"
 
 describe("assertEnpCanViewClientKycForReview", () => {
 	beforeEach(() => {
