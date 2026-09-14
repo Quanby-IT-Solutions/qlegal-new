@@ -1,13 +1,34 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 
 /// `WN-179` — the ENP sent a quote and the client could not see it.
 void main() {
   String read(String path) => File(path).readAsStringSync();
+
+  Widget quoteScreen(BookingQuote quote, {bool isAccepted = false}) =>
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        home: Scaffold(
+          body: BookingQuoteScreen(
+            quote: quote,
+            isAccepted: isAccepted,
+            onAccept: (_) {},
+            onCancel: () {},
+            onBack: () {},
+          ),
+        ),
+      );
 
   group('REQ2-T10 — a quoted request says so, and opens', () {
     test('quote_sent is not "waiting for a notary"', () {
@@ -125,16 +146,49 @@ void main() {
       );
     });
 
-    test('what happens next depends on how the session meets', () {
-      // "Your online meeting will be ready" and "visit your notary in person" are genuinely
-      // different outcomes; one sentence cannot cover both, and the web client draws the
-      // same distinction.
-      final String content = read(
-        'lib/features/request/presentation/widgets/booking_quote_content.dart',
+    testWidgets('accepted video quote explains the online next step', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        quoteScreen(
+          const BookingQuote(
+            appointmentId: 'video-appointment',
+            isPaymentRequired: false,
+            totalFeePhp: 0,
+            isPaid: true,
+            isVideoMeeting: true,
+          ),
+          isAccepted: true,
+        ),
       );
-      expect(content, contains('value.isVideoMeeting'));
-      expect(content, contains('reqQuoteAcceptedVideo'));
-      expect(content, contains('reqQuoteAcceptedInPerson'));
+      await tester.pump();
+
+      expect(find.text(l10n.reqQuoteAcceptedVideo), findsOneWidget);
+      expect(find.text(l10n.reqQuoteAcceptedInPerson), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('accepted in-person quote explains the visit next step', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        quoteScreen(
+          const BookingQuote(
+            appointmentId: 'office-appointment',
+            isPaymentRequired: false,
+            totalFeePhp: 0,
+            isPaid: true,
+          ),
+          isAccepted: true,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.reqQuoteAcceptedInPerson), findsOneWidget);
+      expect(find.text(l10n.reqQuoteAcceptedVideo), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -188,12 +242,28 @@ void main() {
       );
     });
 
-    test('the lines are shown, not folded into a platform breakdown', () {
-      final String content = read(
-        'lib/features/request/presentation/widgets/booking_quote_content.dart',
+    testWidgets('matching document lines render their localized itemisation', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      final BookingQuote value = quoted(
+        total: 1250,
+        lines: const <QuotedDocument>[
+          QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+          QuotedDocument(label: 'Special Power of Attorney', feePhp: 750),
+        ],
       );
-      expect(content, contains('value.documentLines.isNotEmpty'));
-      expect(content, contains('reqQuotePerDocumentTitle'));
+      expect(value.isItemisable, isTrue);
+
+      await tester.pumpWidget(quoteScreen(value));
+      await tester.pump();
+
+      expect(find.text(l10n.reqQuotePerDocumentTitle), findsOneWidget);
+      expect(find.text('Affidavit of Loss'), findsOneWidget);
+      expect(find.text('Special Power of Attorney'), findsOneWidget);
+      expect(find.text(PhFormats.currency(500)), findsOneWidget);
+      expect(find.text(PhFormats.currency(750)), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
