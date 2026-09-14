@@ -6,6 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
+import 'package:mobile/features/onboarding/presentation/widgets/your_name_form.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 4 — Enter name (FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19).
@@ -202,7 +203,6 @@ class _YourNameScreenState extends State<YourNameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
@@ -244,130 +244,24 @@ class _YourNameScreenState extends State<YourNameScreen> {
                 ),
               ),
               Expanded(
-                child: QFormLayout(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.xl,
-                    AppSpacing.xs,
-                    AppSpacing.xl,
-                    AppSpacing.xl,
+                child: YourNameForm(
+                  fields: (
+                    first: _first,
+                    middle: _middle,
+                    last: _last,
+                    suffix: _suffix,
+                    firstFocus: _firstFocus,
+                    lastFocus: _lastFocus,
                   ),
-                  primaryAction: QButton.primary(
-                    key: const Key('your-name-primary'),
-                    label: l10n.onbContinueAction,
-                    onPressed: _submit,
-                    icon: Icons.arrow_forward,
-                    analyticsAction: 'continue_from_your_name',
+                  errors: (
+                    first: _messageFor(_firstProblem, isFirst: true),
+                    middle: _optionalMessage(_middleProblem),
+                    last: _messageFor(_lastProblem, isFirst: false),
+                    suffix: _optionalMessage(_suffixProblem),
                   ),
-                  children: <Widget>[
-                    Text(
-                      key: const Key('your-name-title'),
-                      l10n.onbYourNameTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.onbYourNameIntro,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // **The shortcut, offered before the work.** A user whose account is
-                    // on Google has already told Google their name and proved their
-                    // address, so taking it here skips this screen, ONB-5 and ONB-6 rather
-                    // than asking them to type what the app is about to be handed.
-                    //
-                    // Above the fields, not below: an offer to avoid a form is only useful
-                    // before the form has been filled in.
-                    if (widget.onUseGoogle != null) ...<Widget>[
-                      // Google's own button, used as supplied — see `GoogleSignInButton`.
-                      Center(
-                        child: GoogleSignInButton(
-                          onPressed: widget.isGoogleBusy
-                              ? null
-                              : widget.onUseGoogle,
-                          isLoading: widget.isGoogleBusy,
-                          semanticLabel: l10n.onbUseGoogleAction,
-                          loadingLabel: l10n.shellLoadingLabel,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.onbUseGoogleHint,
-                        style: theme.textTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-
-                    // Single column (DES-22, SF-12). Names are not a two-column form.
-                    QTextField(
-                      label: l10n.onbFirstNameLabel,
-                      hintText: l10n.onbFirstNameHint,
-                      controller: _first,
-                      focusNode: _firstFocus,
-                      errorText: _messageFor(_firstProblem, isFirst: true),
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      // Autocorrect rewrites surnames it does not recognise, and this one
-                      // goes on a notarial record (AC 2).
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const <String>[AutofillHints.givenName],
-                      onSubmitted: (_) => _lastFocus.requestFocus(),
-                    ),
-                    const SizedBox.shrink(),
-                    // **Optional, and the web app asks for it** (`WN-100`). A middle name
-                    // is part of a Philippine legal name and appears on the ID this flow
-                    // goes on to check, so collecting it on one client and not the other
-                    // produced two different records for the same person.
-                    QTextField(
-                      label: l10n.onbMiddleNameLabel,
-                      hintText: l10n.onbMiddleNameHint,
-                      controller: _middle,
-                      errorText: _optionalMessage(_middleProblem),
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const <String>[AutofillHints.middleName],
-                    ),
-                    const SizedBox.shrink(),
-                    QTextField(
-                      label: l10n.onbLastNameLabel,
-                      hintText: l10n.onbLastNameHint,
-                      controller: _last,
-                      focusNode: _lastFocus,
-                      errorText: _messageFor(_lastProblem, isFirst: false),
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.familyName],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox.shrink(),
-                    QTextField(
-                      label: l10n.onbSuffixLabel,
-                      hintText: l10n.onbSuffixHint,
-                      controller: _suffix,
-                      errorText: _optionalMessage(_suffixProblem),
-                      keyboardType: TextInputType.name,
-                      textCapitalization: TextCapitalization.words,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.nameSuffix],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox.shrink(),
-
-                    // AC 5 — said before the user is asked to prove it, not after.
-                    QGuidanceSlot(
-                      key: const Key('your-name-last-content'),
-                      message: l10n.onbNameLegalNote,
-                      tone: QCardTone.tinted,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
+                  onSubmit: _submit,
+                  onUseGoogle: widget.onUseGoogle,
+                  isGoogleBusy: widget.isGoogleBusy,
                 ),
               ),
             ],

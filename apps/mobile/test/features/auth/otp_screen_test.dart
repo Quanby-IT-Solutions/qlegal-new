@@ -128,6 +128,11 @@ void main() {
       final TextField field = tester.widget<TextField>(find.byType(TextField));
       expect(field.autofillHints, contains(AutofillHints.oneTimeCode));
       expect(
+        field.autofocus,
+        isFalse,
+        reason: 'initial focus must not displace or clip the integrated footer',
+      );
+      expect(
         field.keyboardType,
         TextInputType.number,
         reason:

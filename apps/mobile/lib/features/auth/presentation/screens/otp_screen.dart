@@ -7,6 +7,7 @@ import 'package:mobile/core/auth/otp.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/auth/presentation/widgets/otp_challenge_content.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex-adjacent screen — the OTP challenge (AUTH-2, FR-AU-02, FR-AU-03).
@@ -206,7 +207,6 @@ class OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
@@ -235,8 +235,8 @@ class OtpScreenState extends State<OtpScreen> {
               ),
               Expanded(
                 child: widget.isAvailable
-                    ? _challengeBody(theme, l10n)
-                    : _unavailableBody(l10n),
+                    ? _challengeBody(l10n)
+                    : OtpUnavailableContent(onBack: widget.onBack),
               ),
             ],
           ),
@@ -245,173 +245,21 @@ class OtpScreenState extends State<OtpScreen> {
     );
   }
 
-  Widget _challengeBody(ThemeData theme, AppL10n l10n) {
+  Widget _challengeBody(AppL10n l10n) {
     final String? error = _errorText(l10n);
     final Duration wait = _resendWait;
     final bool canResend = wait == Duration.zero && !_resending && !_busy;
 
-    return QFormLayout(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        AppSpacing.xl,
-        AppSpacing.xl,
-        AppSpacing.xxl,
-      ),
-      primaryAction: QButton.primary(
-        key: const Key('otp-primary'),
-        label: l10n.commonContinue,
-        onPressed: _busy ? null : _submit,
-        isLoading: _busy,
-        loadingLabel: l10n.mfaSubmitting,
-        disabledReason: _busy ? l10n.mfaSubmitting : null,
-        analyticsAction: 'submit_mfa_code',
-      ),
-      children: <Widget>[
-        Text(
-          l10n.mfaTitle,
-          key: const Key('otp-title'),
-          style: theme.textTheme.headlineMedium,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          widget.email == null
-              ? l10n.mfaSentToUnknown
-              : l10n.mfaSentTo(widget.email!),
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-
-        // The whole code is one control. See QOtpField for why six fields is the wrong
-        // shape for every one of this ticket's criteria.
-        Center(
-          child: QOtpField(
-            key: const Key('otp-code-field'),
-            controller: _code,
-            label: l10n.mfaCodeFieldLabel,
-            hasError: error != null,
-            enabled: !_busy,
-            autofocus: false,
-          ),
-        ),
-
-        if (error != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.sm),
-          _ErrorNotice(message: error),
-        ],
-
-        const SizedBox(height: AppSpacing.md),
-        _ResendControl(
-          label: canResend
-              ? l10n.mfaResendNow
-              : l10n.mfaResendIn(formatCountdown(wait)),
-          onPressed: canResend ? _resend : null,
-        ),
-
-        const SizedBox(height: AppSpacing.xl),
-        // SF-23's five-minute floor, said on the screen where a senior user is most
-        // likely to feel hurried rather than only enforced in code.
-        QGuidanceSlot(
-          key: const Key('otp-last-content'),
-          message: l10n.mfaReassurance,
-          tone: QCardTone.tinted,
-        ),
-      ],
-    );
-  }
-
-  Widget _unavailableBody(AppL10n l10n) => QFormLayout(
-    // No primary action: there is nothing that could succeed. FND-4's support affordance
-    // is inherited by every route and is the only useful thing to offer here.
-    primaryAction: QButton.primary(
-      label: l10n.commonBack,
-      onPressed: widget.onBack,
-      analyticsAction: 'leave_mfa_unavailable',
-    ),
-    children: <Widget>[
-      Text(
-        l10n.mfaUnavailableTitle,
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Text(
-        l10n.mfaUnavailableBody,
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-    ],
-  );
-}
-
-/// The error, with an icon as well as colour (SF-06, DES-27).
-class _ErrorNotice extends StatelessWidget {
-  const _ErrorNotice({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(Icons.error_outline, color: theme.colorScheme.error, size: 20),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The resend line. A button once it is live, plain text while it is counting.
-///
-/// Not a disabled button: a disabled control is still a focus stop that announces itself
-/// as unavailable every time a screen-reader user passes it, and "Resend in 0:42" read as
-/// a dimmed button is a worse experience than the same words read as a sentence.
-class _ResendControl extends StatelessWidget {
-  const _ResendControl({required this.label, this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    if (onPressed == null) {
-      return Semantics(
-        liveRegion: true,
-        child: Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: QTapTarget(
-        child: TextButton(
-          onPressed: onPressed,
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
+    return OtpChallengeContent(
+      email: widget.email,
+      controller: _code,
+      error: error,
+      isBusy: _busy,
+      resendLabel: canResend
+          ? l10n.mfaResendNow
+          : l10n.mfaResendIn(formatCountdown(wait)),
+      onSubmit: _submit,
+      onResend: canResend ? _resend : null,
     );
   }
 }

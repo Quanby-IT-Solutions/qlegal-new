@@ -1,15 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'package:mobile/core/auth/otp.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/onboarding/presentation/widgets/verify_email_content.dart';
 
 /// Annex A screen 6 — Verify email (FR-ON-06, SF-22, SF-23, SF-26).
 ///
@@ -179,8 +177,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
     final Duration wait = _resendWait;
     final bool canResend = wait == Duration.zero && !_busy;
 
@@ -192,215 +188,26 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       count: 10,
       child: Scaffold(
         body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                  0,
-                ),
-                child: RepaintBoundary(
-                  child: Row(
-                    key: const Key('verify-email-header'),
-                    children: <Widget>[
-                      QBackControl(
-                        label: l10n.commonBack,
-                        onPressed: widget.onBack,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: QStepProgressBar(
-                          currentStep: 6,
-                          totalSteps: 10,
-                          stepLabel: l10n.onbStepVerifyEmail,
-                          showStepLabel: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Flexible(
-                      child: QButton.tertiary(
-                        label: canResend
-                            ? l10n.onbVerifyResend
-                            : l10n.onbVerifyResendIn(wait.inSeconds),
-                        onPressed: canResend ? _resend : null,
-                        disabledReason: canResend
-                            ? null
-                            : l10n.onbVerifyResendIn(wait.inSeconds),
-                        analyticsAction: 'resend_verification_code',
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Flexible(
-                      child: QButton.tertiary(
-                        label: l10n.onbVerifyChangeEmail,
-                        onPressed: widget.onChangeEmail,
-                        analyticsAction: 'change_email_from_verify',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    key: const Key('verify-email-primary'),
-                    label: l10n.onbVerifySubmitCode,
-                    onPressed: _busy ? null : _submit,
-                    isLoading: _busy,
-                    loadingLabel: l10n.shellLoadingLabel,
-                    disabledReason: _busy ? l10n.shellLoadingBody : null,
-                    analyticsAction: 'submit_verification_code',
-                  ),
-                  secondaryAction: ColoredBox(
-                    color: theme.colorScheme.surface,
-                    child: QButton.secondary(
-                      key: const Key('verify-email-open-action'),
-                      label: l10n.onbVerifyOpenEmail,
-                      onPressed: widget.onOpenEmailApp == null
-                          ? null
-                          : () => widget.onOpenEmailApp!(),
-                      icon: Icons.open_in_new,
-                      disabledReason: widget.onOpenEmailApp == null
-                          ? l10n.onbVerifyInstruction
-                          : null,
-                      analyticsAction: 'open_email_app',
-                    ),
-                  ),
-                  children: <Widget>[
-                    Text(
-                      key: const Key('verify-email-title'),
-                      l10n.onbVerifyEmailTitle,
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    Text(
-                      l10n.onbVerifyNotReceived,
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    // AC 1 — the exact address, announced with its sentence so a screen
-                    // reader says "We sent a verification code to juan@example.ph"
-                    // rather than reading a bare address after a pause.
-                    Semantics(
-                      container: true,
-                      label: '${l10n.onbVerifySentTo} ${widget.email}',
-                      excludeSemantics: true,
-                      child: Column(
-                        children: <Widget>[
-                          Text(
-                            l10n.onbVerifySentTo,
-                            style: theme.textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                          Text(
-                            widget.email,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    QTextField(
-                      label: l10n.onbVerifyCodeLabel,
-                      hintText: l10n.onbVerifyCodeHint,
-                      controller: _code,
-                      focusNode: _codeFocus,
-                      errorText: _codeError,
-                      keyboardType: TextInputType.number,
-                      textCapitalization: TextCapitalization.none,
-                      autocorrect: false,
-                      autofillHints: const <String>[AutofillHints.oneTimeCode],
-                      textInputAction: TextInputAction.done,
-                      // Digits only, and the length the server generates. A leading zero
-                      // is part of the code — `004821` is not `4821` — so it is never
-                      // parsed as a number.
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(
-                          VerificationCode.length,
-                        ),
-                      ],
-                      onSubmitted: (_) => _submit(),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-                    if (_expired)
-                      _ExpiredCode(onSendNew: canResend ? _resend : null)
-                    else
-                      QCard(
-                        key: const Key('verify-email-last-content'),
-                        tone: QCardTone.tinted,
-                        child: Text(
-                          '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                ),
-              ),
-            ],
+          child: VerifyEmailContent(
+            data: VerifyEmailContentData(
+              email: widget.email,
+              codeError: _codeError,
+              isExpired: _expired,
+              isBusy: _busy,
+              resendWait: wait,
+            ),
+            actions: VerifyEmailActions(
+              onBack: widget.onBack,
+              onChangeEmail: widget.onChangeEmail,
+              onOpenEmailApp: widget.onOpenEmailApp == null
+                  ? null
+                  : () => widget.onOpenEmailApp!(),
+              onResend: canResend ? _resend : null,
+              onSubmit: _submit,
+            ),
+            controller: _code,
+            focusNode: _codeFocus,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// AC 5 — an expired code offers a new one in one tap, and never dead-ends.
-class _ExpiredCode extends StatelessWidget {
-  const _ExpiredCode({required this.onSendNew});
-
-  final VoidCallback? onSendNew;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      explicitChildNodes: true,
-      child: QCard(
-        tone: QCardTone.tinted,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              l10n.onbVerifyExpiredTitle,
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(l10n.onbVerifyExpiredBody, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.md),
-            QButton.primary(
-              label: l10n.onbVerifySendNewCode,
-              onPressed: onSendNew,
-              disabledReason: onSendNew == null ? l10n.shellLoadingBody : null,
-              analyticsAction: 'send_new_code_after_expiry',
-            ),
-          ],
         ),
       ),
     );
