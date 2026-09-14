@@ -41,10 +41,10 @@ function formatDateTime(value: Date | string) {
 function DetailItem({ label, value }: { label: string; value: string }) {
 	return (
 		<div>
-			<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+			<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
 				{label}
 			</p>
-			<p className="mt-1 break-words text-sm font-medium">{value}</p>
+			<p className="mt-1 text-sm font-medium break-words">{value}</p>
 		</div>
 	)
 }
@@ -147,7 +147,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 							{ticket.isUnread ? "Unread" : "Viewed"}
 						</Badge>
 					</div>
-					<p className="text-muted-foreground break-words text-sm">{ticket.subject}</p>
+					<p className="text-muted-foreground text-sm break-words">{ticket.subject}</p>
 					{supportConversationId ? (
 						<Button
 							type="button"
@@ -178,7 +178,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 
 				<section className="space-y-2">
 					<h3 className="text-sm font-semibold">Full concern text</h3>
-					<p className="text-muted-foreground whitespace-pre-wrap break-words text-sm leading-6">
+					<p className="text-muted-foreground text-sm leading-6 break-words whitespace-pre-wrap">
 						{ticket.concern}
 					</p>
 				</section>
@@ -198,7 +198,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 											className={cn(
 												"bg-foreground mt-1 size-2 rounded-full",
 												index < timeline.length - 1 &&
-													"after:bg-border relative after:absolute after:left-1/2 after:top-2 after:h-10 after:w-px after:-translate-x-1/2"
+													"after:bg-border relative after:absolute after:top-2 after:left-1/2 after:h-10 after:w-px after:-translate-x-1/2"
 											)}
 										/>
 									</div>

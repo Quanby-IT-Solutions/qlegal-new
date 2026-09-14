@@ -53,7 +53,7 @@ describe("MessagesController", () => {
 		const handler = (await controller.send(
 			{} as never,
 			{ user: { id: "super-admin-1" } } as never
-		)) as (args: { input: typeof input }) => Promise<unknown>
+		)) as unknown as (args: { input: typeof input }) => Promise<unknown>
 		await handler({ input })
 
 		expect(service.sendMessage).toHaveBeenCalledWith("super-admin-1", input)

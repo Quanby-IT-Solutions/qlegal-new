@@ -276,7 +276,7 @@ export function AdminTicketsContent() {
 												{TicketCategoryMetadata[ticket.category].label}
 											</p>
 										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm">
+										<TableCell className="text-sm whitespace-nowrap">
 											{new Date(ticket.createdAt).toLocaleString()}
 										</TableCell>
 										<TableCell className="max-w-[18rem]">

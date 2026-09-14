@@ -335,7 +335,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 						</div>
 						<div className="grid grid-cols-2 gap-6">
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
 									Priority
 								</p>
 								<Badge
@@ -345,7 +345,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								</Badge>
 							</div>
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
 									Category
 								</p>
 								<p className="mt-2 text-sm font-medium">
@@ -353,7 +353,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								</p>
 							</div>
 							<div>
-								<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+								<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
 									Submitted
 								</p>
 								<p className="mt-2 text-sm font-medium">{submitted.date}</p>
@@ -372,7 +372,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								<IconBadge icon={BubbleChatIcon} />
 								<h2 className="font-semibold">Concern</h2>
 							</div>
-							<p className="text-muted-foreground whitespace-pre-wrap text-sm leading-7">
+							<p className="text-muted-foreground text-sm leading-7 whitespace-pre-wrap">
 								{ticket.concern}
 							</p>
 						</section>
@@ -385,12 +385,12 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 								<h2 className="font-semibold">Activity Timeline</h2>
 							</div>
 							<div className="relative ml-4 space-y-6 pl-8">
-								<span className="bg-border absolute bottom-3 left-0 top-3 w-px" />
+								<span className="bg-border absolute top-3 bottom-3 left-0 w-px" />
 								{timeline.map(item => {
 									const occurred = formatDateTime(item.occurredAt)
 									return (
 										<div key={`${item.type}-${item.occurredAt}`} className="relative">
-											<span className="absolute -left-[2.375rem] top-1.5 size-3 rounded-full bg-violet-700 ring-4 ring-violet-100 dark:ring-violet-950" />
+											<span className="absolute top-1.5 -left-[2.375rem] size-3 rounded-full bg-violet-700 ring-4 ring-violet-100 dark:ring-violet-950" />
 											<p className="text-sm font-medium">{item.label}</p>
 											{item.type === "status" && item.from ? (
 												<p className="text-muted-foreground mt-1 text-xs">
@@ -434,7 +434,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 										<SelectItem
 											key={option}
 											value={option}
-											className="focus:bg-violet-700! focus:text-white! data-highlighted:bg-violet-700! data-highlighted:text-white! hover:bg-violet-700 hover:text-white"
+											className="hover:bg-violet-700 hover:text-white focus:bg-violet-700! focus:text-white! data-highlighted:bg-violet-700! data-highlighted:text-white!"
 										>
 											{prettyLabel(option)}
 										</SelectItem>

@@ -359,7 +359,7 @@ describe("TicketsService", () => {
 			statusBreakdown: [{ key: "received", count: 1 }],
 			submissionTrend: [{ date: "2026-09-14", submitted: 3 }],
 		})
-		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0])
+		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0] as never)
 		expect(query.params).toContain("client-a")
 	})
 
@@ -379,7 +379,7 @@ describe("TicketsService", () => {
 			submissionTrend: [],
 		})
 
-		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0])
+		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0] as never)
 		expect(query.sql).toContain("t.created_at >= $2::date")
 		expect(query.sql).toContain("t.created_at < ($3::date + interval '1 day')")
 		expect(query.sql).toContain("t.category = $4 OR t.category IS NULL")

@@ -298,7 +298,7 @@ export function MessagesChatArea() {
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
+									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -412,7 +412,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -528,7 +528,7 @@ function MessageBubble({
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 shadow-xs rounded-xl border px-3 py-2.5">
+				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
@@ -536,15 +536,15 @@ function MessageBubble({
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
+								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
+								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
 									{passwordNotice.password}
 								</p>
 							</div>
@@ -560,7 +560,7 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
+							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
@@ -587,7 +587,7 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
+							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
 							linkClassName="text-primary"
 						/>
 					)}

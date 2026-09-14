@@ -20,6 +20,8 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	DM_MESSAGES_DEFAULT_PAGE_SIZE: 50,
+	formatTicketCode: (category: string, id: number) =>
+		`${category === "technical" ? "TECH" : category.toUpperCase()}-${id}-TICKET`,
 }))
 
 jest.mock("@repo/db/schema", () => {
@@ -254,7 +256,7 @@ describe("MessagesService ticket-linked messages", () => {
 	it("persists an authorized ticket link and returns the server-loaded ticket code", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
 		mockSelectLimitOnce([{ platformRole: "super_admin" }])
-		mockSelectLimitOnce([{ id: 41, authorId: "client-1", ticketCode: "TECH-41-TICKET" }])
+		mockSelectLimitOnce([{ id: 41, authorId: "client-1", category: "technical" }])
 		const insert = mockInsertReturningOnce([
 			{
 				id: "msg-1",
@@ -296,7 +298,7 @@ describe("MessagesService ticket-linked messages", () => {
 	it("rejects a ticket whose author is not the conversation peer", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
 		mockSelectLimitOnce([{ platformRole: "super_admin" }])
-		mockSelectLimitOnce([{ id: 41, authorId: "other-client", ticketCode: "TECH-41-TICKET" }])
+		mockSelectLimitOnce([{ id: 41, authorId: "other-client", category: "technical" }])
 
 		await expect(
 			service.sendMessage("admin-1", {
@@ -332,7 +334,7 @@ describe("MessagesService ticket-linked messages", () => {
 				createdAt: new Date("2026-09-14T10:00:00.000Z"),
 			},
 		])
-		mockSelectWhereOnce([{ id: 41, ticketCode: "TECH-41-TICKET" }])
+		mockSelectWhereOnce([{ id: 41, category: "technical" }])
 		mockSelectWhereOnce([{ id: "admin-1", name: "Support", platformRole: "super_admin" }])
 
 		const result = await service.getMessages("client-1", "conv-1")

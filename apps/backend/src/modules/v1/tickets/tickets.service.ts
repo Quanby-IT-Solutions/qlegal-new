@@ -1,7 +1,11 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
 import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 
-import { formatTicketCode, type TicketTimelineItem } from "@repo/contracts"
+import {
+	formatTicketCode,
+	type TicketAnalyticsMineResult,
+	type TicketTimelineItem,
+} from "@repo/contracts"
 import { auditEvents, dmConversations, dmMessages, tickets, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -31,10 +35,14 @@ function analyticsJson<T>(value: unknown, fallback: T): T {
 	return (value as T | null | undefined) ?? fallback
 }
 
-function ticketAnalyticsBounds(input: { from: string; to: string }) {
+function ticketAnalyticsBounds(input: { from?: string; to?: string }) {
+	const today = new Date()
+	const to = input.to ?? today.toISOString().slice(0, 10)
+	const from = input.from ?? new Date(today.getTime() - 29 * 86_400_000).toISOString().slice(0, 10)
+
 	return {
-		from: input.from,
-		to: input.to,
+		from,
+		to,
 	}
 }
 
@@ -303,7 +311,7 @@ export class TicketsService {
 	}: {
 		authorId: string
 		input: V1Inputs["ticket"]["analyticsMine"]
-	}) {
+	}): Promise<TicketAnalyticsMineResult> {
 		const { from, to } = ticketAnalyticsBounds(input)
 		const filters: SQL[] = [
 			sql`t.author_id = ${authorId}`,
@@ -346,7 +354,7 @@ export class TicketsService {
 		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
 
 		return {
-			range: { from: input.from, to: input.to },
+			range: { from, to },
 			totals: analyticsJson(row?.summary, {
 				submitted: 0,
 				open: 0,
@@ -354,9 +362,18 @@ export class TicketsService {
 				resolved: 0,
 				closed: 0,
 			}),
-			categoryBreakdown: analyticsJson(row?.categoryBreakdown, []),
-			statusBreakdown: analyticsJson(row?.statusBreakdown, []),
-			submissionTrend: analyticsJson(row?.submissionTrend, []),
+			categoryBreakdown: analyticsJson<TicketAnalyticsMineResult["categoryBreakdown"]>(
+				row?.categoryBreakdown,
+				[]
+			),
+			statusBreakdown: analyticsJson<TicketAnalyticsMineResult["statusBreakdown"]>(
+				row?.statusBreakdown,
+				[]
+			),
+			submissionTrend: analyticsJson<TicketAnalyticsMineResult["submissionTrend"]>(
+				row?.submissionTrend,
+				[]
+			),
 		}
 	}
 }

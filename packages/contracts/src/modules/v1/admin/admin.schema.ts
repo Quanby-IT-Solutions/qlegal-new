@@ -28,7 +28,7 @@ import {
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
 import {
-	TicketAnalyticsInputSchema,
+	type TicketAnalyticsInputSchema,
 	TicketAnalyticsRangeSchema,
 	TicketCategoryBreakdownSchema,
 	TicketCategorySchema,

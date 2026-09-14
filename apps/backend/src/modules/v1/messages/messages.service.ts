@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/commo
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
-import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
+import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
 	clientProfiles,
 	dmConversations,
@@ -559,10 +559,12 @@ export class MessagesService {
 			ticketIds.length === 0
 				? []
 				: await db
-						.select({ id: tickets.id, ticketCode: tickets.ticketCode })
+						.select({ id: tickets.id, category: tickets.category })
 						.from(tickets)
 						.where(inArray(tickets.id, ticketIds))
-		const ticketCodeById = new Map(linkedTickets.map(ticket => [ticket.id, ticket.ticketCode]))
+		const ticketCodeById = new Map(
+			linkedTickets.map(ticket => [ticket.id, formatTicketCode(ticket.category, ticket.id)])
+		)
 
 		const senderIds = [...new Set(chronological.map(m => m.senderUserId))]
 		const senders =
@@ -1054,7 +1056,7 @@ export class MessagesService {
 		}
 
 		const [ticket] = await db
-			.select({ id: tickets.id, authorId: tickets.authorId, ticketCode: tickets.ticketCode })
+			.select({ id: tickets.id, authorId: tickets.authorId, category: tickets.category })
 			.from(tickets)
 			.where(eq(tickets.id, ticketId))
 			.limit(1)
@@ -1067,7 +1069,7 @@ export class MessagesService {
 			})
 		}
 
-		return ticket
+		return { ...ticket, ticketCode: formatTicketCode(ticket.category, ticket.id) }
 	}
 
 	async markRead(viewerUserId: string, conversationId: string) {
