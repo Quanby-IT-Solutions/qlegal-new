@@ -22,6 +22,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { BrandWave } from "@/features/home/brand-wave"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
@@ -147,14 +148,14 @@ export function Footer() {
 	return (
 		<footer
 			id="contact"
-			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)_0%,#ffffff_42%)] px-4 py-14 sm:px-6 lg:px-8 lg:py-16 dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_16%,var(--brand-midnight))_0%,var(--brand-midnight)_45%)]"
+			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)_0%,#ffffff_55%)] dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_16%,var(--brand-midnight))_0%,var(--brand-midnight)_55%)]"
 		>
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
 			/>
 
-			<div className="relative z-10 mx-auto max-w-7xl">
+			<div className="relative z-10 mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8 lg:pt-16">
 				<MotionEffect
 					inView
 					fade
@@ -247,7 +248,7 @@ export function Footer() {
 					delay={0.06}
 					transition={{ duration: 0.45, ease: "easeOut" }}
 				>
-					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
+					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 sm:pb-12">
 						<div className="flex items-center gap-3">
 							<NpcRegistrationSeal />
 							<p className="text-muted-foreground text-xs leading-relaxed">
@@ -280,6 +281,20 @@ export function Footer() {
 						</div>
 					</div>
 				</MotionEffect>
+			</div>
+
+			{/* Brand wave + pixel scatter anchored below footer content */}
+			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
+				<BrandWave
+					tone="light"
+					idPrefix="footer-wave-light"
+					className="h-full dark:hidden"
+				/>
+				<BrandWave
+					tone="onDark"
+					idPrefix="footer-wave-dark"
+					className="hidden h-full dark:block"
+				/>
 			</div>
 		</footer>
 	)

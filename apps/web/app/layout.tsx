@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono, Montserrat } from "next/font/google"
+import { Dancing_Script, Geist, Geist_Mono, Montserrat } from "next/font/google"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
@@ -27,6 +27,12 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
 	variable: "--font-geist-mono",
 	subsets: ["latin"],
+})
+
+const dancingScript = Dancing_Script({
+	variable: "--font-script",
+	subsets: ["latin"],
+	weight: ["500", "600", "700"],
 })
 
 export const metadata: Metadata = {
@@ -57,7 +63,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#010d28" },
+		{ media: "(prefers-color-scheme: dark)", color: "#061530" },
 	],
 }
 
@@ -67,7 +73,11 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en-PH" className={`${montserrat.variable} scroll-smooth`} suppressHydrationWarning>
+		<html
+			lang="en-PH"
+			className={`${montserrat.variable} ${dancingScript.variable} scroll-smooth`}
+			suppressHydrationWarning
+		>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning

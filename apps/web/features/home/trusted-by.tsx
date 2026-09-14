@@ -107,12 +107,9 @@ export function TrustedBy() {
 					transition={{ duration: 0.5, ease: "easeOut" }}
 					className="mx-auto max-w-2xl text-center"
 				>
-					<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
-						Partners &amp; ecosystem
-					</p>
 					<h2
 						id="partners-title"
-						className="mt-2 text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl dark:text-white"
+						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl dark:text-white"
 					>
 						Built with trusted institutions
 					</h2>

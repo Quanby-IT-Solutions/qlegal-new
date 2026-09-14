@@ -196,7 +196,7 @@ export function FAQ() {
 					transition={{ duration: 0.5, ease: "easeOut" }}
 				>
 					<div
-						className="border-border/60 mt-8 flex gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 						role="tablist"
 						aria-label="FAQ categories"
 					>

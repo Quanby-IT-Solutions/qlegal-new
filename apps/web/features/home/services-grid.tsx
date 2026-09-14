@@ -13,6 +13,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
+import { BrandWave } from "@/features/home/brand-wave"
 import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -88,8 +89,25 @@ export function ServicesGrid() {
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(servicesJsonLd) }}
 			/>
 
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-				<header className="max-w-2xl min-w-0">
+			{/* Soft pixel wave — behind cards, low opacity, static */}
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[min(42%,280px)] overflow-hidden opacity-[0.28] sm:h-[min(48%,320px)] dark:opacity-[0.18]"
+			>
+				<BrandWave
+					tone="light"
+					idPrefix="services-wave-light"
+					className="h-full opacity-100 dark:hidden"
+				/>
+				<BrandWave
+					tone="onDark"
+					idPrefix="services-wave-dark"
+					className="hidden h-full opacity-100 dark:block"
+				/>
+			</div>
+
+			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+				<header className="mx-auto max-w-2xl min-w-0 text-center">
 					<MotionEffect
 						inView
 						fade
@@ -100,7 +118,7 @@ export function ServicesGrid() {
 							id="services-title"
 							className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 						>
-							What do you need notarized?
+							What do you need ENotarized?
 						</h2>
 						<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
 							Choose a common document type to start electronic notarization with a verified ENP,
@@ -132,7 +150,7 @@ export function ServicesGrid() {
 											href={href}
 											aria-label={`Start notarization for ${service.title}: ${service.description}`}
 											className={cn(
-												"group border-border/60 bg-background flex h-full flex-col rounded-xl border p-5 text-left sm:p-6",
+												"group border-border/60 bg-background/95 flex h-full flex-col rounded-xl border p-5 text-left backdrop-blur-[2px] sm:p-6",
 												landingCardHoverClassName,
 												"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 											)}

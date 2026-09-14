@@ -76,7 +76,7 @@ export function BrandWave({
 					<linearGradient id={g("navy")} x1="0" y1="0" x2="0" y2="1">
 						<stop
 							offset="0%"
-							stopColor={onDark ? (quanby ? "#2a0142" : "#021a4a") : deep}
+							stopColor={onDark ? (quanby ? "#2a0142" : "#0B2A68") : deep}
 							stopOpacity={onDark ? 0.95 : 1}
 						/>
 						<stop

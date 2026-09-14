@@ -26,7 +26,7 @@ function toneDot(tone: StatTone) {
 	if (tone === "warning") {
 		return (
 			<span
-				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#ba1318)]"
+				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#d71920)]"
 				aria-hidden
 			/>
 		)

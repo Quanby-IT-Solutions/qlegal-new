@@ -1,9 +1,9 @@
 "use client"
 
 import {
-	Calendar03Icon,
-	File02Icon,
+	IdentityCardIcon,
 	SignatureIcon,
+	Upload04Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -14,22 +14,22 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 /** Three-step client flow matching the landing wireframe. */
 const steps = [
 	{
-		icon: File02Icon,
-		title: "Upload and Request",
+		icon: Upload04Icon,
+		title: "Upload your document",
 		description:
-			"Choose REN or IEN, pick your document type, and submit. A verified ENP reviews your request.",
+			"Create an account, provide the required information, and upload your document.",
 	},
 	{
-		icon: Calendar03Icon,
-		title: "Verify and Schedule",
+		icon: IdentityCardIcon,
+		title: "Verify your identity & meet your ENP",
 		description:
-			"Complete identity checks, review the quotation, and book your online or in-person session.",
+			"Complete identity verification and meet with a commissioned ENP via secure video or in person.",
 	},
 	{
 		icon: SignatureIcon,
-		title: "Sign and Receive",
+		title: "Sign, notarize & get your secure document",
 		description:
-			"Join the session, sign electronically, and download your sealed notarized document.",
+			"Electronically sign, have your document notarized, and receive a copy with a digital seal and verification.",
 	},
 ]
 
@@ -37,16 +37,21 @@ export function HowItWorks() {
 	return (
 		<section
 			id="how-it-works"
-			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
+			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="how-it-works-title"
 		>
+			{/* Soft blue → red wash behind the steps */}
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 bg-[linear-gradient(105deg,color-mix(in_srgb,var(--brand-royal)_14%,#ffffff)_0%,color-mix(in_srgb,var(--brand-royal)_6%,#ffffff)_38%,color-mix(in_srgb,var(--brand-red)_7%,#ffffff)_72%,color-mix(in_srgb,var(--brand-red)_12%,#ffffff)_100%)] dark:bg-[linear-gradient(105deg,color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight))_0%,var(--brand-midnight-muted)_42%,color-mix(in_srgb,var(--brand-red)_18%,var(--brand-midnight))_100%)]"
+			/>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="max-w-2xl"
+					className="mx-auto max-w-2xl text-center"
 				>
 					<h2
 						id="how-it-works-title"
@@ -54,9 +59,6 @@ export function HowItWorks() {
 					>
 						How it works
 					</h2>
-					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-						From upload to sealed document: a clear path for electronic notarization.
-					</p>
 				</MotionEffect>
 
 				<ol className="mt-12 grid gap-6 md:grid-cols-3 md:gap-6 lg:gap-8">
@@ -81,7 +83,7 @@ export function HowItWorks() {
 							>
 								<div
 									className={cn(
-										"group border-border/60 bg-background flex h-full flex-col items-center rounded-2xl border px-4 py-6 text-center sm:px-5",
+										"group border-border/60 flex h-full flex-col items-center rounded-2xl border bg-white/90 px-4 py-6 text-center backdrop-blur-sm sm:px-5 dark:bg-[var(--brand-midnight-elevated)]/90",
 										landingCardHoverClassName
 									)}
 								>

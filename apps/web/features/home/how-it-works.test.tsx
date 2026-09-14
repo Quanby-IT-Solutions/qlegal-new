@@ -8,9 +8,13 @@ describe("HowItWorks", () => {
 		render(<HowItWorks />)
 
 		expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Upload and Request" })).toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Verify and Schedule" })).toBeInTheDocument()
-		expect(screen.getByRole("heading", { name: "Sign and Receive" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Upload your document" })).toBeInTheDocument()
+		expect(
+			screen.getByRole("heading", { name: "Verify your identity & meet your ENP" })
+		).toBeInTheDocument()
+		expect(
+			screen.getByRole("heading", { name: "Sign, notarize & get your secure document" })
+		).toBeInTheDocument()
 
 		for (const number of ["1", "2", "3"]) {
 			expect(screen.getByText(number)).toBeInTheDocument()

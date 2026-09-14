@@ -15,7 +15,7 @@ import { env } from "@/env"
  * built-in default). Optional YouTube override: set `YOUTUBE_DEMO_ID`.
  */
 const YOUTUBE_DEMO_ID = ""
-const MUX_ACCENT = "#0346b4"
+const MUX_ACCENT = "#2F6BFF"
 /** Public Mux Playback ID for the landing demo (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
 const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"
 

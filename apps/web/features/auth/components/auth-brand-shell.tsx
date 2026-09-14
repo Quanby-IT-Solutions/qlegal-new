@@ -132,7 +132,7 @@ function BrandBackdrop({ brand }: { brand: "notarioph" | "quanby" }) {
 				style={{
 					background: quanby
 						? "linear-gradient(135deg, #2a0142 0%, #4a0173 42%, #8b30ec 72%, #d91f8c 100%)"
-						: "linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
+						: "linear-gradient(135deg, #0B2A68 0%, #163f8f 42%, #2F6BFF 72%, #6B93FF 100%)",
 				}}
 			/>
 			<div
@@ -162,7 +162,7 @@ function BrandBackdrop({ brand }: { brand: "notarioph" | "quanby" }) {
 					"pointer-events-none absolute inset-x-0 bottom-0 h-[min(20vh,150px)] bg-linear-to-t to-transparent sm:h-[min(28vh,220px)] lg:h-[min(36vh,280px)]",
 					quanby
 						? "from-[#13091f]/45 sm:from-[#13091f]/50 lg:from-[#13091f]/55"
-						: "from-[#010d28]/45 sm:from-[#010d28]/50 lg:from-[#010d28]/55"
+						: "from-[#061530]/45 sm:from-[#061530]/50 lg:from-[#061530]/55"
 				)}
 			/>
 			<BrandWave

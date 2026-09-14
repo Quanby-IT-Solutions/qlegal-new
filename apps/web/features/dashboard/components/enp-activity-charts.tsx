@@ -33,7 +33,7 @@ import { cn } from "@/core/lib/utils"
 const C = {
 	gold: "#f3b11c",
 	goldSoft: "#f7c84a",
-	red: "#ba1318",
+	red: "#d71920",
 	redSoft: "#d43a3e",
 	royal: "#8b30ec",
 	royalSoft: "#b57cff",

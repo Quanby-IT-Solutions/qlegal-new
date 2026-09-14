@@ -5,11 +5,11 @@ import type { Route } from "next"
 import Link from "next/link"
 import {
 	Certificate01Icon,
+	CourtHouseIcon,
 	File01Icon,
-	Fingerprint,
+	SecurityCheckIcon,
 	Shield01Icon,
 	SignatureIcon,
-	UserCheck01Icon,
 	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -25,10 +25,26 @@ import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const trustItems = [
-	{ icon: Certificate01Icon, label: "Supreme Court-accredited ENP" },
-	{ icon: UserCheck01Icon, label: "Verified ENPs" },
-	{ icon: Fingerprint, label: "Secure identity verification" },
-	{ icon: Shield01Icon, label: "Digital records & audit trail" },
+	{
+		icon: CourtHouseIcon,
+		title: "Supreme Court-accredited ENP",
+		subtitle: null,
+	},
+	{
+		icon: UserGroupIcon,
+		title: "Verified ENPs",
+		subtitle: "Licensed and commissioned",
+	},
+	{
+		icon: SecurityCheckIcon,
+		title: "Secure identity verification",
+		subtitle: "Your identity, our priority",
+	},
+	{
+		icon: File01Icon,
+		title: "Digital records & verification",
+		subtitle: "Tamper-evident and secure",
+	},
 ] as const
 
 const orbitItems = [
@@ -94,15 +110,15 @@ function HeroOrbit({
 				scale: orbitScale,
 			}}
 			className={cn(
-				// Larger orbit so chips and stacked logo have room without clipping.
-				"relative mx-auto w-[21rem] max-w-full sm:w-[24rem] lg:w-[30rem] xl:w-[34rem]",
-				"[--orbit-r:6.1rem] sm:[--orbit-r:7rem] lg:[--orbit-r:8.6rem] xl:[--orbit-r:9.75rem]",
+				// Larger orbit radius for ring clearance; logo stays full-size via lower inset.
+				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[36rem] xl:w-[40rem]",
+				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:11.5rem] xl:[--orbit-r:13rem]",
 				className
 			)}
 			aria-hidden
 		>
 			<div className="relative aspect-square w-full">
-				{/* Orbit paths — sized to match chip travel radius (--orbit-r) */}
+				{/* Outer path — chips travel on this ring */}
 				<div
 					className="border-primary/30 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/50"
 					style={{
@@ -111,17 +127,30 @@ function HeroOrbit({
 						transform: "translate(-50%, -50%)",
 					}}
 				/>
+				{/* Inner path — pushed out so it clears the logo */}
 				<div
 					className="border-primary/20 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/35"
 					style={{
-						width: "calc(var(--orbit-r) * 1.55)",
-						height: "calc(var(--orbit-r) * 1.55)",
+						width: "calc(var(--orbit-r) * 1.58)",
+						height: "calc(var(--orbit-r) * 1.58)",
 						transform: "translate(-50%, -50%)",
 					}}
 				/>
 
-				{/* Center logo — no circular plate; sits on the page atmosphere */}
-				<div className="pointer-events-none absolute inset-[28%] z-10 sm:inset-[26%] lg:inset-[24%]">
+				{/* Center logo — gentle float; rings stay fixed */}
+				<motion.div
+					className="pointer-events-none absolute inset-[24%] z-10 sm:inset-[22%] lg:inset-[20%]"
+					animate={shouldReduceMotion ? undefined : { y: [0, -10, 0] }}
+					transition={
+						shouldReduceMotion
+							? undefined
+							: {
+									duration: 3.6,
+									repeat: Number.POSITIVE_INFINITY,
+									ease: "easeInOut",
+								}
+					}
+				>
 					<NotarioPhLogo
 						href={null}
 						size="hero"
@@ -129,7 +158,7 @@ function HeroOrbit({
 						priority
 						className="size-full"
 					/>
-				</div>
+				</motion.div>
 
 				<div className="pointer-events-none absolute inset-0 z-20">
 					{orbitItems.map(item => (
@@ -194,120 +223,147 @@ export function Hero({
 	)
 
 	return (
-		<section ref={sectionRef} className="relative isolate overflow-x-clip pt-20 pb-12 sm:pt-28 sm:pb-20 lg:pb-24">
+		<section
+			ref={sectionRef}
+			className="relative isolate flex min-h-dvh flex-col overflow-x-clip pt-20 sm:pt-24"
+		>
 			<HeroAtmosphere />
-			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 overflow-x-clip px-4 sm:gap-10 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 lg:px-8 xl:gap-8">
-				<MotionEffect
-					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5, ease: "easeOut", type: "spring", stiffness: 160, damping: 22 }}
-					className="w-full min-w-0"
-				>
-					{isLoggedIn && user ? (
-						<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
-							<Avatar className="size-11 shrink-0">
-								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-								<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
-									{getInitials(user.name)}
-								</AvatarFallback>
-							</Avatar>
-							<div className="min-w-0">
-								<p className="text-sm font-semibold">You&apos;re signed in</p>
-								<p className="text-muted-foreground text-xs sm:text-sm">
-									Continue your notarization work from the dashboard.
-								</p>
+			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 overflow-x-clip px-4 py-8 sm:gap-10 sm:px-6 lg:px-8 lg:py-10">
+				<div className="grid w-full items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 xl:gap-8">
+					<MotionEffect
+						fade
+						slide={{ direction: "up", offset: 24 }}
+						transition={{
+							duration: 0.5,
+							ease: "easeOut",
+							type: "spring",
+							stiffness: 160,
+							damping: 22,
+						}}
+						className="w-full min-w-0"
+					>
+						{isLoggedIn && user ? (
+							<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
+								<Avatar className="size-11 shrink-0">
+									{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
+									<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
+										{getInitials(user.name)}
+									</AvatarFallback>
+								</Avatar>
+								<div className="min-w-0">
+									<p className="text-sm font-semibold">You&apos;re signed in</p>
+									<p className="text-muted-foreground text-xs sm:text-sm">
+										Continue your notarization work from the dashboard.
+									</p>
+								</div>
 							</div>
-						</div>
-					) : null}
+						) : null}
 
-					<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
-						Trusted. Secure. Accessible.
-					</p>
+						<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
+							Trusted. Secure. Accessible.
+						</p>
 
-					<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight sm:mt-4 sm:text-5xl lg:text-[3.25rem] xl:text-6xl">
-						<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
-							Get Your Document Notarized Online.
-						</span>
-					</h1>
+						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl">
+							<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
+								24/7 Accessible. Done in{" "}
+							</span>
+							<span className="bg-gradient-to-br from-[var(--brand-red)] via-[#f04a4f] to-[#ff7a7e] bg-clip-text text-transparent">
+								Minutes
+							</span>
+							<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
+								.
+							</span>
+						</h1>
 
-					<p className="text-muted-foreground mt-4 max-w-xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-lg">
-						Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure
-						online or in-person electronic notarization, anywhere in the Philippines.
-					</p>
+						<p className="text-muted-foreground mt-4 max-w-xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-lg">
+							Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure
+							online or in-person electronic notarization, anywhere in the Philippines.
+						</p>
 
-					<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
-						{isLoggedIn ? (
-							<Link
-								href={homeHref as Route}
-								className={cn(
-									buttonVariants({ size: "lg" }),
-									"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
-								)}
-							>
-								{homeHref === "/admin"
-									? "Go to admin"
-									: homeHref === "/secretary"
-										? "Go to secretary"
-										: "Go to dashboard"}
-							</Link>
-						) : (
-							<>
+						<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+							{isLoggedIn ? (
 								<Link
-									href={"/book-appointments" as Route}
+									href={homeHref as Route}
 									className={cn(
 										buttonVariants({ size: "lg" }),
 										"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
 									)}
 								>
-									Start ENotarization
+									{homeHref === "/admin"
+										? "Go to admin"
+										: homeHref === "/secretary"
+											? "Go to secretary"
+											: "Go to dashboard"}
 								</Link>
-								<Link
-									href={"/book-appointments" as Route}
-									className={cn(
-										buttonVariants({ variant: "outline", size: "lg" }),
-										"h-12 w-full border-[var(--brand-navy)]/20 px-6 sm:w-auto"
-									)}
-								>
-									Find an ENP
-								</Link>
-							</>
-						)}
-					</div>
+							) : (
+								<>
+									<Link
+										href={"/book-appointments" as Route}
+										className={cn(
+											buttonVariants({ size: "lg" }),
+											"h-12 w-full bg-[var(--brand-red)] px-6 hover:bg-[var(--brand-red)]/90 sm:w-auto"
+										)}
+									>
+										Start ENotarization
+									</Link>
+									<Link
+										href={"/book-appointments" as Route}
+										className={cn(
+											buttonVariants({ variant: "outline", size: "lg" }),
+											"h-12 w-full border-[var(--brand-navy)]/20 px-6 sm:w-auto"
+										)}
+									>
+										Find an ENP
+									</Link>
+								</>
+							)}
+						</div>
 
-					{/* Mobile orbit */}
-					<div className="mt-8 flex w-full max-w-full justify-center overflow-x-clip px-2 lg:hidden">
+						{/* Mobile orbit */}
+						<div className="mt-8 flex w-full max-w-full justify-center overflow-x-clip px-2 lg:hidden">
+							<HeroOrbit
+								orbitY={orbitY}
+								orbitScale={orbitScale}
+								shouldReduceMotion={shouldReduceMotion}
+							/>
+						</div>
+					</MotionEffect>
+
+					{/*
+					  Stretch the column (do not justify-self-end): end-aligned grid items
+					  shrink to max-content, and the orbit's w-full then collapses to ~0.
+					*/}
+					<div className="hidden w-full min-w-0 items-center justify-center overflow-x-clip lg:flex">
 						<HeroOrbit
 							orbitY={orbitY}
 							orbitScale={orbitScale}
 							shouldReduceMotion={shouldReduceMotion}
 						/>
 					</div>
-
-					<ul className="mt-8 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-x-4 sm:gap-y-4 lg:grid-cols-4">
-						{trustItems.map(item => (
-							<li key={item.label} className="flex min-w-0 items-start gap-2.5">
-								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
-									<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-4" aria-hidden />
-								</span>
-								<span className="text-muted-foreground text-xs leading-snug font-medium sm:text-[0.8rem]">
-									{item.label}
-								</span>
-							</li>
-						))}
-					</ul>
-				</MotionEffect>
-
-				{/*
-				  Stretch the column (do not justify-self-end): end-aligned grid items
-				  shrink to max-content, and the orbit's w-full then collapses to ~0.
-				*/}
-				<div className="hidden w-full min-w-0 items-center justify-center overflow-x-clip lg:flex">
-					<HeroOrbit
-						orbitY={orbitY}
-						orbitScale={orbitScale}
-						shouldReduceMotion={shouldReduceMotion}
-					/>
 				</div>
+
+				<ul className="grid w-full grid-cols-2 gap-5 pb-8 sm:gap-6 sm:pb-10 lg:grid-cols-4 lg:gap-8 lg:pb-12">
+					{trustItems.map(item => (
+						<li key={item.title} className="flex min-w-0 flex-col items-center text-center">
+							<span className="flex items-center justify-center text-[var(--brand-royal)] dark:text-[var(--brand-royal-soft)]">
+								<HugeiconsIcon
+									icon={item.icon}
+									strokeWidth={1.75}
+									className="size-9 sm:size-10"
+									aria-hidden
+								/>
+							</span>
+							<span className="mt-3 text-sm font-bold tracking-tight text-[var(--brand-navy)] sm:text-[0.95rem] dark:text-white">
+								{item.title}
+							</span>
+							{item.subtitle ? (
+								<span className="text-muted-foreground mt-1 text-xs leading-snug sm:text-[0.8rem]">
+									{item.subtitle}
+								</span>
+							) : null}
+						</li>
+					))}
+				</ul>
 			</div>
 		</section>
 	)

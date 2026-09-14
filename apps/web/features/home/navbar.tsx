@@ -131,13 +131,13 @@ export function Navbar({
 								Sign In
 							</Link>
 							<Link
-								href={"/enp-commission-application" as Route}
+								href={"/register" as Route}
 								className={cn(
 									buttonVariants({ size: "sm" }),
 									"hidden bg-[var(--brand-royal)] font-medium hover:bg-[var(--brand-royal)]/90 xl:inline-flex"
 								)}
 							>
-								Apply as ENP
+								Create Free Account
 							</Link>
 						</>
 					)}
@@ -213,7 +213,7 @@ export function Navbar({
 										<SheetClose
 											render={
 												<Link
-													href={"/enp-commission-application" as Route}
+													href={"/register" as Route}
 													className={cn(
 														buttonVariants({ size: "lg" }),
 														"h-12 justify-start bg-[var(--brand-royal)] text-base font-medium hover:bg-[var(--brand-royal)]/90"
@@ -221,7 +221,7 @@ export function Navbar({
 												/>
 											}
 										>
-											Apply as ENP
+											Create Free Account
 										</SheetClose>
 									</>
 								) : null}

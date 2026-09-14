@@ -1,24 +1,22 @@
 /**
  * Landing-only brand palette.
  *
- * Light: white canvas, navy type, royal CTAs.
- * Dark: deep midnight blue canvas (darker than brand navy), royal for CTAs/glow.
- *
- * Navy #021A4A · Royal #0346B4 · Red #BA1318 · Light Gray #EEF1F6 · White #FFFFFF · Dark Gray #2E2E2E
+ * Brand kit: Navy #0B2A68 · Red #D71920 · Light Blue #2F6BFF ·
+ * Light Gray #EEF1F6 · Dark Gray #3A3F4B · White #FFFFFF
  */
 
 .landing-brand {
-	--brand-navy: #021a4a;
-	--brand-royal: #0346b4;
-	--brand-royal-soft: #5b8dff;
-	--brand-red: #ba1318;
+	--brand-navy: #0b2a68;
+	--brand-royal: #2f6bff;
+	--brand-royal-soft: #6b93ff;
+	--brand-red: #d71920;
 	--brand-gold: #eef1f6;
 	--brand-white: #ffffff;
-	--brand-dark-gray: #2e2e2e;
-	/* Dark surfaces — midnight blue, deeper than brand navy #021A4A */
-	--brand-midnight: #010d28;
-	--brand-midnight-elevated: #061433;
-	--brand-midnight-muted: #0a1a3d;
+	--brand-dark-gray: #3a3f4b;
+	/* Dark surfaces — midnight blue, deeper than brand navy */
+	--brand-midnight: #061530;
+	--brand-midnight-elevated: #0a1c3d;
+	--brand-midnight-muted: #0e2550;
 	/* Hero grid: white lines on midnight (mirrors light navy-on-white) */
 	--grid-line: #ffffff;
 

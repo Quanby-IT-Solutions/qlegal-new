@@ -73,8 +73,8 @@ export default async function Page() {
 					homeHref={homeHref}
 				/>
 				<main id="main">
-					{/* Wireframe order: hero → services → how it works → notarize options →
-				    network → partners → FAQ → footer */}
+					{/* Wireframe order: hero → help paths → services → how it works →
+				    notarize options → network → partners → FAQ → footer */}
 					<Hero
 						isLoggedIn={Boolean(user)}
 						user={user ? { name: user.name, email: user.email, image: user.image } : null}

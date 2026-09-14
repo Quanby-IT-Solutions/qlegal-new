@@ -51,18 +51,46 @@ const options = [
 
 const toneStyles = {
 	blue: {
-		card: "border-[var(--brand-royal)]/15 bg-[color-mix(in_srgb,var(--brand-royal)_9%,#ffffff)]",
-		icon: "text-[var(--brand-navy)]",
-		pixel:
+		card: [
+			"border-[var(--brand-royal)]/15",
+			"bg-[color-mix(in_srgb,var(--brand-royal)_9%,#ffffff)]",
+			"dark:border-[var(--brand-royal)]/35",
+			"dark:bg-[color-mix(in_srgb,var(--brand-royal)_22%,var(--brand-midnight-elevated))]",
+		].join(" "),
+		icon: "text-[var(--brand-navy)] dark:text-[var(--brand-royal-soft)]",
+		title: "text-[var(--brand-navy)] dark:text-white",
+		body: "text-[var(--brand-navy)]/70 dark:text-white/70",
+		feature: "text-[var(--brand-navy)]/85 dark:text-white/85",
+		check: "bg-[var(--brand-navy)] text-white dark:bg-[var(--brand-royal)]",
+		pixelLight:
 			"linear-gradient(to right, color-mix(in srgb, var(--brand-royal) 14%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-royal) 14%, transparent) 1px, transparent 1px)",
-		cta: "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90",
+		pixelDark:
+			"linear-gradient(to right, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-royal-soft) 22%, transparent) 1px, transparent 1px)",
+		cta: [
+			"border-transparent bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90",
+			"dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90",
+		].join(" "),
 	},
 	red: {
-		card: "border-[var(--brand-red)]/15 bg-[color-mix(in_srgb,var(--brand-red)_8%,#ffffff)]",
-		icon: "text-[var(--brand-red)]",
-		pixel:
+		card: [
+			"border-[var(--brand-red)]/15",
+			"bg-[color-mix(in_srgb,var(--brand-red)_8%,#ffffff)]",
+			"dark:border-[var(--brand-red)]/35",
+			"dark:bg-[color-mix(in_srgb,var(--brand-red)_20%,var(--brand-midnight-elevated))]",
+		].join(" "),
+		icon: "text-[var(--brand-red)] dark:text-[#ff8a8e]",
+		title: "text-[var(--brand-navy)] dark:text-white",
+		body: "text-[var(--brand-navy)]/70 dark:text-white/70",
+		feature: "text-[var(--brand-navy)]/85 dark:text-white/85",
+		check: "bg-[var(--brand-navy)] text-white dark:bg-[var(--brand-red)]",
+		pixelLight:
 			"linear-gradient(to right, color-mix(in srgb, var(--brand-red) 12%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--brand-red) 12%, transparent) 1px, transparent 1px)",
-		cta: "border-[var(--brand-navy)]/25 bg-white text-[var(--brand-navy)] hover:bg-white/90",
+		pixelDark:
+			"linear-gradient(to right, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, #ff8a8e 20%, transparent) 1px, transparent 1px)",
+		cta: [
+			"border-[var(--brand-navy)]/25 bg-white text-[var(--brand-navy)] hover:bg-white/90",
+			"dark:border-white/30 dark:bg-transparent dark:text-white dark:hover:bg-white/10",
+		].join(" "),
 	},
 } as const
 
@@ -107,16 +135,29 @@ export function NotarizeOptions() {
 							>
 								<div
 									className={cn(
-										"group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border p-5 shadow-sm transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-md sm:p-8",
+										"group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border p-5 shadow-sm transition-[transform,box-shadow,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-md sm:p-8",
 										tone.card
 									)}
 								>
-									{/* Soft pixel grid texture */}
+									{/* Soft pixel grid — light */}
 									<div
 										aria-hidden
-										className="pointer-events-none absolute inset-0 opacity-40"
+										className="pointer-events-none absolute inset-0 opacity-40 dark:hidden"
 										style={{
-											backgroundImage: tone.pixel,
+											backgroundImage: tone.pixelLight,
+											backgroundSize: "18px 18px",
+											maskImage:
+												"radial-gradient(ellipse 90% 80% at 80% 20%, #000 0%, transparent 70%)",
+											WebkitMaskImage:
+												"radial-gradient(ellipse 90% 80% at 80% 20%, #000 0%, transparent 70%)",
+										}}
+									/>
+									{/* Soft pixel grid — dark */}
+									<div
+										aria-hidden
+										className="pointer-events-none absolute inset-0 hidden opacity-30 dark:block"
+										style={{
+											backgroundImage: tone.pixelDark,
 											backgroundSize: "18px 18px",
 											maskImage:
 												"radial-gradient(ellipse 90% 80% at 80% 20%, #000 0%, transparent 70%)",
@@ -139,16 +180,26 @@ export function NotarizeOptions() {
 												aria-hidden
 											/>
 										</span>
-										<h3 className="text-lg font-semibold tracking-tight text-[var(--brand-navy)] sm:text-xl dark:text-[var(--brand-navy)]">
+										<h3
+											className={cn(
+												"text-lg font-semibold tracking-tight sm:text-xl",
+												tone.title
+											)}
+										>
 											{option.title}
 										</h3>
-										<p className="mt-2 text-sm leading-relaxed text-[var(--brand-navy)]/70 sm:text-base">
+										<p className={cn("mt-2 text-sm leading-relaxed sm:text-base", tone.body)}>
 											{option.description}
 										</p>
 										<ul className="mt-6 flex-1 space-y-3">
 											{option.features.map(feature => (
 												<li key={feature} className="flex items-start gap-2.5 text-sm">
-													<span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white">
+													<span
+														className={cn(
+															"mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
+															tone.check
+														)}
+													>
 														<HugeiconsIcon
 															icon={Tick02Icon}
 															strokeWidth={2.5}
@@ -156,20 +207,15 @@ export function NotarizeOptions() {
 															aria-hidden
 														/>
 													</span>
-													<span className="text-[var(--brand-navy)]/85 leading-snug">
-														{feature}
-													</span>
+													<span className={cn("leading-snug", tone.feature)}>{feature}</span>
 												</li>
 											))}
 										</ul>
 										<Link
 											href={option.cta.href as Route}
 											className={cn(
-												buttonVariants({
-													size: "lg",
-													variant: option.cta.variant === "outline" ? "outline" : "default",
-												}),
-												"mt-8 inline-flex h-12 w-full items-center justify-center gap-2 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",
+												buttonVariants({ size: "lg" }),
+												"mt-8 inline-flex h-12 w-full items-center justify-center gap-2 border transition-[transform,opacity,background-color,border-color,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-95 active:scale-[0.99]",
 												tone.cta
 											)}
 										>

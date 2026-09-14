@@ -8,7 +8,7 @@ describe("Hero", () => {
 		render(<Hero />)
 
 		expect(
-			screen.getByRole("heading", { name: /get your document notarized online/i })
+			screen.getByRole("heading", { name: /24\/7 accessible\. done in minutes/i })
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /start enotarization/i })).toHaveAttribute(
 			"href",

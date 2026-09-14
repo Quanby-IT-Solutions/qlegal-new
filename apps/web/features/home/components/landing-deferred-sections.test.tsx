@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from "vitest"
 
 import { LandingDeferredSections } from "./landing-deferred-sections"
 
+vi.mock("@/features/home/help-paths", () => ({
+	HelpPaths: () => <section data-testid="help-paths" id="help-paths" />,
+}))
 vi.mock("@/features/home/services-grid", () => ({
 	ServicesGrid: () => <section data-testid="services" id="services" />,
 }))
@@ -45,6 +48,7 @@ describe("LandingDeferredSections", () => {
 		)
 
 		const ids = [
+			"help-paths",
 			"services",
 			"how-it-works",
 			"notarize-options",

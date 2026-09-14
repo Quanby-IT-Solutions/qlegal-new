@@ -3,23 +3,24 @@
  * Loaded as a dedicated CSS entry from `app/layout.tsx` (not via `@import` in
  * `globals.css`) so Turbopack always emits a stylesheet link.
  *
- * Brand: White · Light Gray #EEF1F6 · Red #BA1318 · Navy #021A4A (structure only)
+ * Brand kit: Navy #0B2A68 · Red #D71920 · Light Blue #2F6BFF ·
+ * Light Gray #EEF1F6 · Dark Gray #3A3F4B · White #FFFFFF
  */
 
 .landing-brand,
 .enp-notarioph,
 .client-notarioph {
-	--brand-navy: #021a4a;
-	--brand-royal: #0346b4;
-	--brand-royal-soft: #5b8dff;
-	--brand-red: #ba1318;
+	--brand-navy: #0b2a68;
+	--brand-royal: #2f6bff;
+	--brand-royal-soft: #6b93ff;
+	--brand-red: #d71920;
 	--brand-gold: #eef1f6;
 	--brand-gold-soft: #f5f7fb;
 	--brand-white: #ffffff;
-	--brand-dark-gray: #2e2e2e;
-	--brand-midnight: #010d28;
-	--brand-midnight-elevated: #061433;
-	--brand-midnight-muted: #0a1a3d;
+	--brand-dark-gray: #3a3f4b;
+	--brand-midnight: #061530;
+	--brand-midnight-elevated: #0a1c3d;
+	--brand-midnight-muted: #0e2550;
 
 	/* Dark: midnight canvas, light-gray primary, red accents, white type */
 	--background: var(--brand-midnight);
@@ -71,15 +72,15 @@
 /* Portal shells — slightly elevated midnight surfaces */
 .enp-notarioph,
 .client-notarioph {
-	--background: #061433;
-	--card: #0a1a3d;
-	--color-card: #0a1a3d;
-	--popover: #0a1a3d;
-	--secondary: #0a1a3d;
-	--color-secondary: #0a1a3d;
-	--muted: #0a1a3d;
-	--color-muted: #0a1a3d;
-	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, #0a1a3d);
+	--background: #0a1c3d;
+	--card: #0e2550;
+	--color-card: #0e2550;
+	--popover: #0e2550;
+	--secondary: #0e2550;
+	--color-secondary: #0e2550;
+	--muted: #0e2550;
+	--color-muted: #0e2550;
+	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, #0e2550);
 }
 
 html.light .landing-brand,
@@ -92,18 +93,18 @@ html.light .client-notarioph {
 	--primary-foreground: var(--brand-white);
 	--color-primary: var(--brand-royal);
 	--color-primary-foreground: var(--brand-white);
-	--secondary: #e8eef8;
+	--secondary: #eef1f6;
 	--secondary-foreground: var(--brand-navy);
-	--color-secondary: #e8eef8;
+	--color-secondary: #eef1f6;
 	--color-secondary-foreground: var(--brand-navy);
 	--accent: #eef1f6;
 	--accent-foreground: var(--brand-navy);
 	--color-accent: #eef1f6;
 	--color-accent-foreground: var(--brand-navy);
 	--muted: #eef1f6;
-	--muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
+	--muted-foreground: var(--brand-dark-gray);
 	--color-muted: #eef1f6;
-	--color-muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
+	--color-muted-foreground: var(--brand-dark-gray);
 	--card: var(--brand-white);
 	--card-foreground: var(--brand-navy);
 	--color-card: var(--brand-white);
