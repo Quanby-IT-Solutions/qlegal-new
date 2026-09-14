@@ -110,22 +110,27 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
               ),
               Expanded(
                 child: QFormLayout(
-                  primaryAction: QButton.primary(
-                    label: l10n.onbContinueAction,
-                    onPressed: _consented && !widget.isRecording
-                        ? () => widget.onConsent(version)
-                        : null,
-                    icon: Icons.arrow_forward,
-                    isLoading: widget.isRecording,
-                    loadingLabel: l10n.shellLoadingLabel,
-                    // SF-08: a disabled control says why and what to do.
-                    disabledReason: widget.isRecording
-                        ? l10n.shellLoadingBody
-                        : (_consented ? null : ''),
-                    analyticsAction: 'consent_and_continue',
+                  primaryAction: ColoredBox(
+                    color: theme.colorScheme.surface,
+                    child: QButton.primary(
+                      key: const Key('identity-intro-primary'),
+                      label: l10n.onbContinueAction,
+                      onPressed: _consented && !widget.isRecording
+                          ? () => widget.onConsent(version)
+                          : null,
+                      icon: Icons.arrow_forward,
+                      isLoading: widget.isRecording,
+                      loadingLabel: l10n.shellLoadingLabel,
+                      // SF-08: a disabled control says why and what to do.
+                      disabledReason: widget.isRecording
+                          ? l10n.shellLoadingBody
+                          : (_consented ? null : l10n.onbConsentRequired),
+                      analyticsAction: 'consent_and_continue',
+                    ),
                   ),
                   children: <Widget>[
                     Text(
+                      key: const Key('identity-intro-title'),
                       l10n.onbIdentityIntroTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -173,19 +178,11 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                     const SizedBox(height: AppSpacing.lg),
 
                     _ConsentControl(
+                      key: const Key('identity-intro-last-content'),
                       value: _consented,
                       onChanged: _toggle,
                       label: l10n.onbConsentLabel,
                     ),
-                    if (!_consented) ...<Widget>[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        l10n.onbConsentRequired,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
@@ -254,6 +251,7 @@ class _AcceptedIds extends StatelessWidget {
 /// "checkbox, checked".
 class _ConsentControl extends StatelessWidget {
   const _ConsentControl({
+    super.key,
     required this.value,
     required this.onChanged,
     required this.label,

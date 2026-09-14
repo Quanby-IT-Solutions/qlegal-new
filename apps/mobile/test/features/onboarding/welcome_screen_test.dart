@@ -14,6 +14,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-1 — FR-ON-01, FR-GEN-07, SF-17, SEC-10, and Annex A screen 1.
 void main() {
@@ -324,6 +325,26 @@ void main() {
   });
 
   group('ONB1-T10 — it survives every scale and the pseudo-locale (AC 5)', () {
+    testWidgets('390x844 keeps title and primary action inside and separated', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(find.byKey(const Key('welcome-title')));
+      final Rect action = tester.getRect(
+        find.byKey(const Key('welcome-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(title, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(title.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
       await SnapshotHarness.verify(
         tester,

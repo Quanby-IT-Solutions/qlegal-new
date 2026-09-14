@@ -15,6 +15,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-5 — FR-ON-05, SF-19, Annex A screen 5.
 void main() {
@@ -447,6 +448,32 @@ void main() {
   });
 
   group('ONB5-T07 — the funnel records step 5, and every scale holds', () {
+    testWidgets('390x844 keeps title, final field, and action separated', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(
+        find.byKey(const Key('your-email-title')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('your-email-primary')),
+      );
+      final Rect last = tester.getRect(
+        find.byKey(const Key('your-email-last-content')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(last);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(last, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(last.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('mounting reports step 5', (WidgetTester tester) async {
       await tester.pumpWidget(screen());
       await tester.pump();

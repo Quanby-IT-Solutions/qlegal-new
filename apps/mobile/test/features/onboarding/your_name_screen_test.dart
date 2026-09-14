@@ -11,6 +11,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-4 — FR-ON-04, FR-ON-RES-02, SF-06, SF-07, SF-13, SF-19, Annex A screen 4.
 void main() {
@@ -404,10 +405,14 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
 
-      final Rect title = tester.getRect(find.text("What's your name?"));
-      final Rect action = tester.getRect(
-        find.widgetWithText(FilledButton, 'Continue'),
+      final Rect title = tester.getRect(
+        find.byKey(const Key('your-name-title')),
       );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('your-name-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(action);
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
@@ -418,7 +423,11 @@ void main() {
         const Offset(0, -96),
       );
       await tester.pumpAndSettle();
-      final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
+      final Rect guidance = tester.getRect(
+        find.byKey(const Key('your-name-last-content')),
+      );
+      expectInsideTask2Surface(guidance);
+      expectVerticallySeparated(guidance, action);
       expect(guidance.bottom, lessThanOrEqualTo(action.top));
       expect(guidance.top, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);

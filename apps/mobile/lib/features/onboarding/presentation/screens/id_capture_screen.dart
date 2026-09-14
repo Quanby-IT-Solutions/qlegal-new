@@ -108,6 +108,7 @@ class IdCaptureScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
+                        key: const Key('id-capture-title'),
                         side == IdCaptureSide.front
                             ? l10n.onbIdCaptureTitle
                             : l10n.onbIdCaptureBackTitle,
@@ -130,6 +131,7 @@ class IdCaptureScreen extends StatelessWidget {
 
                       // AC 1 — the exact approved tips, in the annex's order.
                       QCheckmarkList(
+                        key: const Key('id-capture-last-content'),
                         semanticsLabel: l10n.onbIdTipsLabel,
                         items: <QCheckmarkItem>[
                           QCheckmarkItem(text: l10n.onbIdTipCorners),
@@ -144,6 +146,7 @@ class IdCaptureScreen extends StatelessWidget {
                       else ...<Widget>[
                         Center(
                           child: _CaptureButton(
+                            key: const Key('id-capture-primary'),
                             label: l10n.onbIdTakePhoto,
                             onPressed: isCapturing ? null : onCapture,
                             isBusy: isCapturing,
@@ -247,6 +250,7 @@ class _RejectionNotice extends StatelessWidget {
 /// The shutter. Large, labelled, and generously clear of the screen edges (AC 2).
 class _CaptureButton extends StatelessWidget {
   const _CaptureButton({
+    super.key,
     required this.label,
     required this.onPressed,
     required this.isBusy,

@@ -77,6 +77,7 @@ class HowItWorksScreen extends StatelessWidget {
                     AppSpacing.sm,
                   ),
                   primaryAction: QButton.primary(
+                    key: const Key('how-it-works-primary'),
                     label: l10n.onbHowItWorksAction,
                     onPressed: onContinue,
                     icon: Icons.arrow_forward,
@@ -92,6 +93,7 @@ class HowItWorksScreen extends StatelessWidget {
                         ),
                   children: <Widget>[
                     Text(
+                      key: const Key('how-it-works-title'),
                       l10n.onbHowItWorksTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -102,6 +104,7 @@ class HowItWorksScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     QStepList(
+                      key: const Key('how-it-works-last-content'),
                       semanticsLabel: l10n.onbHowItWorksStepsLabel,
                       items: <QStepListItem>[
                         QStepListItem(

@@ -114,6 +114,7 @@ class WelcomeScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(height: AppSpacing.md),
                                       Text(
+                                        key: const Key('welcome-title'),
                                         l10n.onbWelcomeGreeting,
                                         style: theme.textTheme.headlineSmall,
                                       ),
@@ -150,6 +151,7 @@ class WelcomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: AppSpacing.sm),
                               QButton.primary(
+                                key: const Key('welcome-primary'),
                                 label: l10n.onbWelcomeAction,
                                 onPressed: onGetStarted,
                                 analyticsAction: 'start_onboarding',

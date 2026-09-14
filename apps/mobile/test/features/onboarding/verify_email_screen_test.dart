@@ -12,6 +12,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-6 — FR-ON-06, SF-22, SF-23, SF-26, Annex A screen 6 (see WN-029).
 void main() {
@@ -357,6 +358,19 @@ void main() {
   });
 
   group('ONB6-T07 — the shipped verifier refuses, and every scale holds', () {
+    testWidgets('disabled open-email action retains an explanation', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('verify-email-open-action')),
+      );
+      expect(action.onPressed, isNull);
+      expect(action.disabledReason, isNotNull);
+      expect(action.disabledReason, isNotEmpty);
+    });
+
     test('nothing is faked while the transport is missing', () async {
       const EmailVerifier shipped = UnavailableEmailVerifier();
       await expectLater(shipped.status(), throwsA(anything));
@@ -389,10 +403,14 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
 
-      final Rect title = tester.getRect(find.text("Let's verify your email"));
-      final Rect action = tester.getRect(
-        find.widgetWithText(FilledButton, 'Verify my email'),
+      final Rect title = tester.getRect(
+        find.byKey(const Key('verify-email-title')),
       );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('verify-email-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(action);
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
@@ -403,7 +421,11 @@ void main() {
         const Offset(0, -96),
       );
       await tester.pumpAndSettle();
-      final Rect guidance = tester.getRect(find.byType(QCard).last);
+      final Rect guidance = tester.getRect(
+        find.byKey(const Key('verify-email-last-content')),
+      );
+      expectInsideTask2Surface(guidance);
+      expectVerticallySeparated(guidance, action);
       expect(guidance.bottom, lessThanOrEqualTo(action.top));
       expect(guidance.top, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);

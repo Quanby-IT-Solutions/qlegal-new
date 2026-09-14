@@ -195,6 +195,7 @@ class _LivenessScreenState extends State<LivenessScreen> {
               Expanded(
                 child: QFormLayout(
                   primaryAction: QButton.primary(
+                    key: const Key('liveness-primary'),
                     label: counting
                         ? l10n.onbLivenessCountdown(_secondsLeft)
                         : l10n.onbLivenessStart,
@@ -216,6 +217,7 @@ class _LivenessScreenState extends State<LivenessScreen> {
                   ),
                   children: <Widget>[
                     Text(
+                      key: const Key('liveness-title'),
                       l10n.onbLivenessTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -252,6 +254,7 @@ class _LivenessScreenState extends State<LivenessScreen> {
                     ],
 
                     QGuidanceSlot(
+                      key: const Key('liveness-last-content'),
                       title: l10n.onbLivenessAssistedTitle,
                       message: l10n.onbLivenessAssistedBody,
                       tone: QCardTone.tinted,

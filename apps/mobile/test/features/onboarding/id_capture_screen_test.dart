@@ -11,6 +11,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-8 — FR-ON-08, INT-03, SF-10, SF-22, SF-29, Annex A screen 8.
 void main() {
@@ -409,11 +410,19 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
 
-      final Rect title = tester.getRect(find.text('Take a photo of your ID'));
-      final Rect tips = tester.getRect(find.byType(QCheckmarkList));
-      final Rect action = tester.getRect(
-        find.bySemanticsLabel('Take photo').last,
+      final Rect title = tester.getRect(
+        find.byKey(const Key('id-capture-title')),
       );
+      final Rect tips = tester.getRect(
+        find.byKey(const Key('id-capture-last-content')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('id-capture-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(tips);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(tips, action);
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));

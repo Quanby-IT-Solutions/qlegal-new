@@ -12,6 +12,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// AUTH-2 — FR-AU-02, FR-AU-03, SF-19, SF-23.
 void main() {
@@ -611,12 +612,21 @@ void main() {
         await tester.pumpWidget(screen());
         await tester.pumpAndSettle();
 
-        final Rect title = tester.getRect(find.text('Enter your code'));
-        final Rect field = tester.getRect(find.byType(QOtpField));
-        final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
-        final Rect action = tester.getRect(
-          find.widgetWithText(FilledButton, 'Continue'),
+        final Rect title = tester.getRect(find.byKey(const Key('otp-title')));
+        final Rect field = tester.getRect(
+          find.byKey(const Key('otp-code-field')),
         );
+        final Rect guidance = tester.getRect(
+          find.byKey(const Key('otp-last-content')),
+        );
+        final Rect action = tester.getRect(
+          find.byKey(const Key('otp-primary')),
+        );
+        expectInsideTask2Surface(title);
+        expectInsideTask2Surface(field);
+        expectInsideTask2Surface(guidance);
+        expectInsideTask2Surface(action);
+        expectVerticallySeparated(guidance, action);
 
         expect(title.left, greaterThanOrEqualTo(0));
         expect(title.right, lessThanOrEqualTo(390));

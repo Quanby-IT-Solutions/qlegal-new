@@ -12,6 +12,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// AUTH-3 — FR-AU-07, SF-15, SF-22, SF-26.
 void main() {
@@ -446,6 +447,59 @@ void main() {
   });
 
   group('AUTH3-T06 — the funnel, and every scale', () {
+    testWidgets(
+      '390x844 keeps recovery chooser title and final route visible',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(chooser());
+        await tester.pumpAndSettle();
+        final Rect title = tester.getRect(
+          find.byKey(const Key('recovery-title')),
+        );
+        expectInsideTask2Surface(title);
+        expect(title.left, greaterThanOrEqualTo(0));
+        expect(title.right, lessThanOrEqualTo(390));
+        expect(title.top, greaterThanOrEqualTo(0));
+        await tester.ensureVisible(
+          find.byKey(const Key('recovery-last-content')),
+        );
+        await tester.pumpAndSettle();
+        final Rect last = tester.getRect(
+          find.byKey(const Key('recovery-last-content')),
+        );
+        expectInsideTask2Surface(last);
+        expect(last.bottom, lessThanOrEqualTo(844));
+        expect(last.top, greaterThanOrEqualTo(0));
+      },
+    );
+
+    testWidgets('390x844 keeps recovery email guidance above its action', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(emailStep());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(
+        find.byKey(const Key('recovery-email-title')),
+      );
+      final Rect last = tester.getRect(
+        find.byKey(const Key('recovery-email-last-content')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('recovery-email-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(last);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(last, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(last.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('both steps report themselves', (WidgetTester tester) async {
       await tester.pumpWidget(chooser());
       await tester.pump();

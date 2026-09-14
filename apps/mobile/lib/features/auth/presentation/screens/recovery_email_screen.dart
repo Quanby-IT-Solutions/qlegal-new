@@ -119,7 +119,14 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
     final ThemeData theme = Theme.of(context);
 
     return QFormLayout(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.sm,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
       primaryAction: QButton.primary(
+        key: const Key('recovery-email-primary'),
         label: l10n.recoveryEmailAction,
         onPressed: _busy ? null : _send,
         isLoading: _busy,
@@ -129,8 +136,9 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
       ),
       children: <Widget>[
         Text(
+          key: const Key('recovery-email-title'),
           l10n.recoveryEmailPromptTitle,
-          style: theme.textTheme.headlineMedium,
+          style: theme.textTheme.headlineSmall,
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(l10n.recoveryEmailPromptBody, style: theme.textTheme.bodyLarge),
@@ -154,6 +162,7 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
         // Said before the user commits, not after. Finding a tablet signed out afterwards
         // reads as something having gone wrong.
         QGuidanceSlot(
+          key: const Key('recovery-email-last-content'),
           message: l10n.recoverySignOutWarning,
           tone: QCardTone.tinted,
         ),
@@ -165,6 +174,12 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
     final ThemeData theme = Theme.of(context);
 
     return QFormLayout(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.sm,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
       // The primary action out of the sent state is **not** resend. A user whose link is
       // simply late would tap it repeatedly and hit the throttle; the one who needs help
       // is the one whose address was wrong, and only the other routes help them.
@@ -188,7 +203,7 @@ class _RecoveryEmailScreenState extends State<RecoveryEmailScreen> {
         analyticsAction: 'recovery_resend_link',
       ),
       children: <Widget>[
-        Text(l10n.recoverySentTitle, style: theme.textTheme.headlineMedium),
+        Text(l10n.recoverySentTitle, style: theme.textTheme.headlineSmall),
         const SizedBox(height: AppSpacing.sm),
         Text(l10n.recoverySentBody(_sentTo), style: theme.textTheme.bodyLarge),
         const SizedBox(height: AppSpacing.lg),

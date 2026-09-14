@@ -248,6 +248,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                     AppSpacing.xl,
                   ),
                   primaryAction: QButton.primary(
+                    key: const Key('your-name-primary'),
                     label: l10n.onbContinueAction,
                     onPressed: _submit,
                     icon: Icons.arrow_forward,
@@ -255,6 +256,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                   ),
                   children: <Widget>[
                     Text(
+                      key: const Key('your-name-title'),
                       l10n.onbYourNameTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -356,6 +358,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
 
                     // AC 5 — said before the user is asked to prove it, not after.
                     QGuidanceSlot(
+                      key: const Key('your-name-last-content'),
                       message: l10n.onbNameLegalNote,
                       tone: QCardTone.tinted,
                     ),

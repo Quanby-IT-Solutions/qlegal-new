@@ -73,6 +73,7 @@ class RecoveryScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
+                          key: const Key('recovery-title'),
                           l10n.recoveryTitle,
                           style: theme.textTheme.headlineMedium,
                         ),
@@ -87,6 +88,9 @@ class RecoveryScreen extends StatelessWidget {
 
                         for (final RecoveryRoute route in RecoveryRoute.values)
                           Padding(
+                            key: route == RecoveryRoute.chat
+                                ? const Key('recovery-last-content')
+                                : null,
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.sm,
                             ),

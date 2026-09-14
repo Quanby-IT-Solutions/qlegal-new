@@ -8,9 +8,11 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
 import 'package:mobile/features/onboarding/domain/consent_record.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-7 — FR-ON-07, SEC-07, SEC-08, SEC-10, Annex A screen 7.
 void main() {
@@ -52,21 +54,6 @@ void main() {
   );
 
   group('ONB7-T01 — the screen matches Annex A (AC 1)', () {
-    testWidgets('390x844 keeps the pinned action clear of visible copy', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(screen());
-      await tester.pump();
-
-      final Rect action = tester.getRect(find.text('Continue'));
-      final Rect acceptedIdsCopy = tester.getRect(
-        find.textContaining("We'll show the full list"),
-      );
-      expect(action.overlaps(acceptedIdsCopy), isFalse);
-    });
-
     testWidgets('explanation, three pills, and FND-5\'s notice', (
       WidgetTester tester,
     ) async {
@@ -132,6 +119,19 @@ void main() {
   });
 
   group('ONB7-T02 — consent is affirmative and never pre-ticked (SEC-08, AC 2)', () {
+    testWidgets('disabled Continue retains an explanation', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('identity-intro-primary')),
+      );
+      expect(action.onPressed, isNull);
+      expect(action.disabledReason, isNotNull);
+      expect(action.disabledReason, isNotEmpty);
+    });
+
     testWidgets('it starts unticked, and Continue says why it is unavailable', (
       WidgetTester tester,
     ) async {
@@ -319,6 +319,37 @@ void main() {
   });
 
   group('ONB7-T06 — the funnel records step 7, and every scale holds', () {
+    testWidgets('390x844 scrolls final consent clear of the action', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(
+        find.byKey(const Key('identity-intro-title')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('identity-intro-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      await tester.ensureVisible(
+        find.byKey(const Key('identity-intro-last-content')),
+      );
+      await tester.pumpAndSettle();
+      final Rect last = tester.getRect(
+        find.byKey(const Key('identity-intro-last-content')),
+      );
+      expectInsideTask2Surface(last);
+      expectVerticallySeparated(last, action);
+      expect(last.top, greaterThanOrEqualTo(0));
+      expect(last.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('mounting reports step 7', (WidgetTester tester) async {
       await tester.pumpWidget(screen());
       await tester.pump();

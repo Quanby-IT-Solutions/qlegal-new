@@ -12,6 +12,7 @@ import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 class _Rejecting implements AuthClient {
   _Rejecting(this.kind, {this.retryAfter});
@@ -95,11 +96,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final Rect title = tester.getRect(find.text('Welcome back'));
-        final Rect finalPrompt = tester.getRect(find.text('Sign Up'));
-        final Rect action = tester.getRect(
-          find.widgetWithText(FilledButton, 'Sign in'),
+        final Rect title = tester.getRect(find.byKey(const Key('login-title')));
+        final Rect finalPrompt = tester.getRect(
+          find.byKey(const Key('login-last-content')),
         );
+        final Rect action = tester.getRect(
+          find.byKey(const Key('login-primary')),
+        );
+        expectInsideTask2Surface(title);
+        expectInsideTask2Surface(finalPrompt);
+        expectInsideTask2Surface(action);
+        expectVerticallySeparated(finalPrompt, action);
 
         expect(title.left, greaterThanOrEqualTo(0));
         expect(title.right, lessThanOrEqualTo(390));

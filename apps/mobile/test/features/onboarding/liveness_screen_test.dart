@@ -12,6 +12,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-9 — FR-ON-09, SF-18, SF-23, SF-31, SF-32, SF-35, Annex A screen 9.
 void main() {
@@ -383,10 +384,14 @@ void main() {
       await tester.pumpWidget(screen(step: LivenessStep.turnRight));
       await tester.pumpAndSettle();
 
-      final Rect title = tester.getRect(find.text('One last quick check'));
-      final Rect action = tester.getRect(
-        find.widgetWithText(FilledButton, "I'm ready"),
+      final Rect title = tester.getRect(
+        find.byKey(const Key('liveness-title')),
       );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('liveness-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(action);
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
@@ -397,7 +402,11 @@ void main() {
         const Offset(0, -280),
       );
       await tester.pumpAndSettle();
-      final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
+      final Rect guidance = tester.getRect(
+        find.byKey(const Key('liveness-last-content')),
+      );
+      expectInsideTask2Surface(guidance);
+      expectVerticallySeparated(guidance, action);
       expect(guidance.bottom, lessThanOrEqualTo(action.top));
       expect(guidance.top, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);

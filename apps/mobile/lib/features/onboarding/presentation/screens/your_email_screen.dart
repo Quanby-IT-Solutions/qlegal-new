@@ -228,6 +228,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                     AppSpacing.xs,
                   ),
                   primaryAction: QButton.primary(
+                    key: const Key('your-email-primary'),
                     label: l10n.onbContinueAction,
                     onPressed: _busy ? null : _submit,
                     icon: Icons.arrow_forward,
@@ -238,6 +239,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                   ),
                   children: <Widget>[
                     Text(
+                      key: const Key('your-email-title'),
                       l10n.onbYourEmailTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -308,6 +310,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                     // account with no credential, which the web app — offering only
                     // password and Google sign-in — could not let the user into at all.
                     QTextField(
+                      key: const Key('your-email-last-content'),
                       label: l10n.onbPasswordLabel,
                       hintText: l10n.onbPasswordHint,
                       controller: _password,

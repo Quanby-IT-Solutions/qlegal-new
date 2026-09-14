@@ -97,6 +97,7 @@ class SuccessScreen extends StatelessWidget {
               Expanded(
                 child: QFormLayout(
                   primaryAction: QButton.primary(
+                    key: const Key('success-primary'),
                     label: actionLabelFor(l10n, intent),
                     onPressed: () => onContinue(
                       IntentDestination.forIntent(
@@ -125,6 +126,7 @@ class SuccessScreen extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Text(
+                            key: const Key('success-title'),
                             isPending
                                 ? l10n.onbPendingTitle
                                 : l10n.onbSuccessTitle,
@@ -150,6 +152,7 @@ class SuccessScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.lg),
 
                     Center(
+                      key: isPending ? const Key('success-last-content') : null,
                       child: _Celebration(
                         child: QIllustration(
                           intent == OnboardingIntent.sign
@@ -164,6 +167,7 @@ class SuccessScreen extends StatelessWidget {
 
                     if (!isPending)
                       QGuidanceSlot(
+                        key: const Key('success-last-content'),
                         message: l10n.onbSuccessNextSteps,
                         tone: QCardTone.tinted,
                       ),

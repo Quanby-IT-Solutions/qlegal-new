@@ -6,6 +6,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-8 AC 3 — "equally discoverable" Retake and Use this photo.
 void main() {
@@ -78,6 +79,34 @@ void main() {
   });
 
   group('ONB8-T09 — it survives every scale', () {
+    testWidgets('390x844 keeps title, preview, and both actions separated', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        review(),
+        chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
+      );
+      final Rect title = tester.getRect(
+        find.byKey(const Key('id-review-title')),
+      );
+      final Rect preview = tester.getRect(
+        find.byKey(const Key('id-review-last-content')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('id-review-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(preview);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(preview, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(preview.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
       await SnapshotHarness.verify(
         tester,

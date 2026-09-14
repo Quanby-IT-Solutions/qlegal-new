@@ -97,6 +97,7 @@ class ChooseOptionScreen extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Text(
+                          key: const Key('choose-option-title'),
                           l10n.onbChooseOptionTitle,
                           style: theme.textTheme.headlineSmall,
                         ),
@@ -125,6 +126,9 @@ class ChooseOptionScreen extends StatelessWidget {
                                   )
                                   in options) ...<Widget>[
                                 QOptionTile(
+                                  key: intent == OnboardingIntent.explore
+                                      ? const Key('choose-option-last-content')
+                                      : null,
                                   title: label,
                                   leadingIcon: QIcon(icon),
                                   // Annex A draws a chevron on every row and no selected

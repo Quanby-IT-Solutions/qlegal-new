@@ -16,6 +16,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-3 — FR-ON-03, SF-10, SF-12, AC-F-08, and Annex A screen 3.
 void main() {
@@ -324,6 +325,28 @@ void main() {
   });
 
   group('ONB3-T06 — every scale, and the pseudo-locale', () {
+    testWidgets('390x844 keeps title and final option in the viewport', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(
+        find.byKey(const Key('choose-option-title')),
+      );
+      final Rect last = tester.getRect(
+        find.byKey(const Key('choose-option-last-content')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(last);
+      expectVerticallySeparated(title, last);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(last.bottom, lessThanOrEqualTo(844));
+      expect(title.bottom, lessThanOrEqualTo(last.top));
+    });
+
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
       await SnapshotHarness.verify(
         tester,

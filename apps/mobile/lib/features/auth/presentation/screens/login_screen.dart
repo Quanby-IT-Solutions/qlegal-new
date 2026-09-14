@@ -236,6 +236,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             AppSpacing.xl,
           ),
           primaryAction: QButton.primary(
+            key: const Key('login-primary'),
             label: l10n.signInAction,
             onPressed: isLoading ? null : _handleSignIn,
             isLoading: isLoading,
@@ -252,7 +253,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               semantics: QImageSemantics.informative(l10n.appTitle),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Text(l10n.signInTitle, style: theme.textTheme.headlineLarge),
+            Text(
+              l10n.signInTitle,
+              key: const Key('login-title'),
+              style: theme.textTheme.headlineLarge,
+            ),
             const SizedBox(height: AppSpacing.xxs),
             Text(
               l10n.signInSubtitle,
@@ -378,6 +383,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             // 200% text scale SF-13 requires, where a Row would only overflow
             // further.
             Wrap(
+              key: const Key('login-last-content'),
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[

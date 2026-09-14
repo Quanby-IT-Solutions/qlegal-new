@@ -10,6 +10,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-10 — FR-ON-10, SF-15, AC-F-08, Annex A screen 10.
 void main() {
@@ -361,6 +362,30 @@ void main() {
   });
 
   group('ONB10-T05 — every scale, and the pseudo-locale', () {
+    testWidgets('390x844 keeps verified content above its action', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen(outcome: OnboardingOutcome.verified));
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(find.byKey(const Key('success-title')));
+      final Rect last = tester.getRect(
+        find.byKey(const Key('success-last-content')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('success-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(last);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(last, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(last.bottom, lessThanOrEqualTo(action.top));
+    });
+
     testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
       await SnapshotHarness.verify(
         tester,
@@ -396,11 +421,17 @@ void main() {
       await tester.pumpWidget(screen(outcome: OnboardingOutcome.pendingReview));
       await tester.pumpAndSettle();
 
-      final Rect title = tester.getRect(
-        find.text("We're checking your details"),
+      final Rect title = tester.getRect(find.byKey(const Key('success-title')));
+      final Rect illustration = tester.getRect(
+        find.byKey(const Key('success-last-content')),
       );
-      final Rect illustration = tester.getRect(find.byType(QIllustration));
-      final Rect action = tester.getRect(find.byType(FilledButton));
+      final Rect action = tester.getRect(
+        find.byKey(const Key('success-primary')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(illustration);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(illustration, action);
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));

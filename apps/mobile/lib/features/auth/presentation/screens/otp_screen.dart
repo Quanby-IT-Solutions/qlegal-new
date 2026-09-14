@@ -222,6 +222,7 @@ class OtpScreenState extends State<OtpScreen> {
 
     return QFormLayout(
       primaryAction: QButton.primary(
+        key: const Key('otp-primary'),
         label: l10n.commonContinue,
         onPressed: _busy ? null : _submit,
         isLoading: _busy,
@@ -230,7 +231,11 @@ class OtpScreenState extends State<OtpScreen> {
         analyticsAction: 'submit_mfa_code',
       ),
       children: <Widget>[
-        Text(l10n.mfaTitle, style: theme.textTheme.headlineMedium),
+        Text(
+          l10n.mfaTitle,
+          key: const Key('otp-title'),
+          style: theme.textTheme.headlineMedium,
+        ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           widget.email == null
@@ -246,6 +251,7 @@ class OtpScreenState extends State<OtpScreen> {
         // shape for every one of this ticket's criteria.
         Center(
           child: QOtpField(
+            key: const Key('otp-code-field'),
             controller: _code,
             label: l10n.mfaCodeFieldLabel,
             hasError: error != null,
@@ -269,7 +275,11 @@ class OtpScreenState extends State<OtpScreen> {
         const SizedBox(height: AppSpacing.xl),
         // SF-23's five-minute floor, said on the screen where a senior user is most
         // likely to feel hurried rather than only enforced in code.
-        QGuidanceSlot(message: l10n.mfaReassurance, tone: QCardTone.tinted),
+        QGuidanceSlot(
+          key: const Key('otp-last-content'),
+          message: l10n.mfaReassurance,
+          tone: QCardTone.tinted,
+        ),
       ],
     );
   }

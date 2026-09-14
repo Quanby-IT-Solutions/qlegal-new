@@ -9,6 +9,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
+import '../task2_geometry.dart';
 
 /// ONB-2 — FR-ON-02, SF-15, SF-18, SF-20, SF-21, and Annex A screen 2.
 void main() {
@@ -235,6 +236,32 @@ void main() {
   });
 
   group('ONB2-T06 — it scrolls vertically and never horizontally (AC 2)', () {
+    testWidgets('390x844 keeps title, final step, and action separated', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      final Rect title = tester.getRect(
+        find.byKey(const Key('how-it-works-title')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('how-it-works-primary')),
+      );
+      final Rect last = tester.getRect(
+        find.byKey(const Key('how-it-works-last-content')),
+      );
+      expectInsideTask2Surface(title);
+      expectInsideTask2Surface(last);
+      expectInsideTask2Surface(action);
+      expectVerticallySeparated(last, action);
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(last.bottom, lessThanOrEqualTo(action.top));
+    });
+
     for (final double scale in SnapshotHarness.contractualScales) {
       testWidgets('no horizontal overflow at ${(scale * 100).round()}%', (
         WidgetTester tester,

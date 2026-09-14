@@ -249,6 +249,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
               Expanded(
                 child: QFormLayout(
                   primaryAction: QButton.primary(
+                    key: const Key('verify-email-primary'),
                     label: l10n.onbVerifySubmitCode,
                     onPressed: _busy ? null : _submit,
                     isLoading: _busy,
@@ -256,19 +257,24 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     disabledReason: _busy ? l10n.shellLoadingBody : null,
                     analyticsAction: 'submit_verification_code',
                   ),
-                  secondaryAction: QButton.secondary(
-                    label: l10n.onbVerifyOpenEmail,
-                    onPressed: widget.onOpenEmailApp == null
-                        ? null
-                        : () => widget.onOpenEmailApp!(),
-                    icon: Icons.open_in_new,
-                    // The full reason is already present in the guidance card. Keeping
-                    // this slot empty avoids repeating it beneath the disabled control.
-                    disabledReason: widget.onOpenEmailApp == null ? '' : null,
-                    analyticsAction: 'open_email_app',
+                  secondaryAction: ColoredBox(
+                    color: theme.colorScheme.surface,
+                    child: QButton.secondary(
+                      key: const Key('verify-email-open-action'),
+                      label: l10n.onbVerifyOpenEmail,
+                      onPressed: widget.onOpenEmailApp == null
+                          ? null
+                          : () => widget.onOpenEmailApp!(),
+                      icon: Icons.open_in_new,
+                      disabledReason: widget.onOpenEmailApp == null
+                          ? l10n.onbVerifyInstruction
+                          : null,
+                      analyticsAction: 'open_email_app',
+                    ),
                   ),
                   children: <Widget>[
                     Text(
+                      key: const Key('verify-email-title'),
                       l10n.onbVerifyEmailTitle,
                       style: theme.textTheme.headlineSmall,
                     ),
@@ -335,6 +341,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                       _ExpiredCode(onSendNew: canResend ? _resend : null)
                     else
                       QCard(
+                        key: const Key('verify-email-last-content'),
                         tone: QCardTone.tinted,
                         child: Text(
                           '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
