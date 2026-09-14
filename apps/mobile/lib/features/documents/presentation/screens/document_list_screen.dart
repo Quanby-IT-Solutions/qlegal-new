@@ -314,7 +314,8 @@ class _FilterChip extends StatelessWidget {
   final double maxWidth;
 
   /// Width the chip spends on its tick, its gaps and its padding, before any label.
-  static const double _chipFurniture = 88;
+  static const double _chipFurniture =
+      AppSizing.iconSm + AppSpacing.xxs + AppSpacing.sm * 2 + AppSpacing.xs * 2;
 
   final VoidCallback onSelected;
 
@@ -409,10 +410,7 @@ class _StaleNotice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             // Icon and words together — the notice must not depend on the tint (SF-07).
-            Icon(
-              Icons.cloud_off_outlined,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            QIcon(QIcons.warning, color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(
@@ -519,13 +517,26 @@ class _DocumentRow extends StatelessWidget {
       // decides the app is broken, and the row says why instead.
       onTap: status.isActionable ? onOpen : null,
       semanticLabel: announcement,
+      padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Icon(_iconFor(status), color: theme.colorScheme.onSurfaceVariant),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: AppRadius.controlAll,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  child: QIcon(
+                    _iconFor(status),
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -546,10 +557,7 @@ class _DocumentRow extends StatelessWidget {
               ),
               if (status.isActionable) ...<Widget>[
                 const SizedBox(width: AppSpacing.xs),
-                Icon(
-                  Icons.chevron_right,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                QIcon(QIcons.next, color: theme.colorScheme.onSurfaceVariant),
               ],
             ],
           ),
@@ -590,10 +598,7 @@ class _DocumentRow extends StatelessWidget {
               child: QTapTarget(
                 child: TextButton.icon(
                   onPressed: onGetHelp,
-                  icon: const Icon(
-                    Icons.support_agent_outlined,
-                    size: AppSizing.iconSm,
-                  ),
+                  icon: const QIcon(QIcons.support, size: AppSizing.iconSm),
                   label: Text(l10n.docListGetHelp),
                 ),
               ),
@@ -605,17 +610,16 @@ class _DocumentRow extends StatelessWidget {
   }
 
   /// The icon is a second channel for the status, never the only one (SF-07, DES-27).
-  static IconData _iconFor(PlainStatus status) => switch (status) {
-    PlainStatus.beingChecked || PlainStatus.unknown => Icons.hourglass_empty,
-    PlainStatus.needsAnotherCopy => Icons.refresh,
-    PlainStatus.waitingForNotary => Icons.schedule_outlined,
-    // A price to look at, and the second channel SF-07 requires beside the words.
-    PlainStatus.quoteReady => Icons.receipt_long_outlined,
-    PlainStatus.sessionLive => Icons.videocam_outlined,
-    PlainStatus.readyToSign => Icons.edit_outlined,
-    PlainStatus.invitedToSign => Icons.mail_outline,
-    PlainStatus.notarized => Icons.verified_outlined,
-    PlainStatus.expired => Icons.history_toggle_off,
-    PlainStatus.cancelled => Icons.cancel_outlined,
+  static String _iconFor(PlainStatus status) => switch (status) {
+    PlainStatus.beingChecked || PlainStatus.unknown => QIcons.clock,
+    PlainStatus.needsAnotherCopy => QIcons.retry,
+    PlainStatus.waitingForNotary => QIcons.trackStatus,
+    PlainStatus.quoteReady => QIcons.receipt,
+    PlainStatus.sessionLive => QIcons.videoSession,
+    PlainStatus.readyToSign => QIcons.signature,
+    PlainStatus.invitedToSign => QIcons.inviteSigner,
+    PlainStatus.notarized => QIcons.notarizedDocument,
+    PlainStatus.expired => QIcons.warning,
+    PlainStatus.cancelled => QIcons.close,
   };
 }

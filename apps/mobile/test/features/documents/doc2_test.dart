@@ -274,14 +274,17 @@ void main() {
             'home screen',
       );
       expect(
-        find.byIcon(Icons.schedule_outlined),
+        find.byWidgetPredicate(
+          (Widget widget) =>
+              widget is QIcon && widget.asset == QIcons.trackStatus,
+        ),
         findsOneWidget,
         reason: 'text AND icon — the tint is never the only signal (SF-07)',
       );
     });
 
     testWidgets('every status has its own icon', (WidgetTester tester) async {
-      final Set<IconData> icons = <IconData>{};
+      final Set<String> icons = <String>{};
       for (final PlainStatus status in PlainStatus.values) {
         await tester.pumpWidget(
           wrap(
@@ -291,12 +294,12 @@ void main() {
           ),
         );
         await tester.pump();
-        final Icon icon = tester.widget<Icon>(
+        final QIcon icon = tester.widget<QIcon>(
           find
-              .descendant(of: find.byType(QCard), matching: find.byType(Icon))
+              .descendant(of: find.byType(QCard), matching: find.byType(QIcon))
               .first,
         );
-        icons.add(icon.icon!);
+        icons.add(icon.asset);
       }
       // `unknown` deliberately shares `beingChecked`'s icon — it is shown as that status.
       expect(
@@ -585,7 +588,12 @@ void main() {
             '"may not be current" without a time leaves the user unable to judge how much '
             'to trust it',
       );
-      expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (Widget widget) => widget is QIcon && widget.asset == QIcons.warning,
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('with no timestamp it says so rather than inventing one', (
@@ -804,6 +812,7 @@ void main() {
         tester,
         name: 'doc-2/document-list',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => DocumentListScreen(
           now: now,
           list: listOf(<DocumentSummary>[
@@ -831,6 +840,7 @@ void main() {
         tester,
         name: 'doc-2/document-list-offline',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => DocumentListScreen(
           now: now,
           list: listOf(
@@ -855,6 +865,7 @@ void main() {
         tester,
         name: 'doc-2/document-list-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => DocumentListScreen(
           now: now,
           list: listOf(<DocumentSummary>[

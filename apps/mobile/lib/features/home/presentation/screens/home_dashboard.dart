@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
@@ -80,77 +79,49 @@ class HomeDashboard extends StatelessWidget {
             // Always scrollable, or a short dashboard cannot be pulled.
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppLayout.pageGutter,
               AppSpacing.md,
-              AppSpacing.lg,
+              AppLayout.pageGutter,
               AppSpacing.xl,
             ),
             child: QReadableWidth(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  // SET-1's entry point. **Here, not in a fifth tab.** Annex A-2's four-tab
-                  // bar is binding under DES-01 and has no Profile destination; the proposed
-                  // settings design shows a different bar entirely, which is a change to a
-                  // binding annex and the Client's to make (`WN-059`). A header control is
-                  // the least invasive place that reaches Settings from the app's home.
                   Row(
                     children: <Widget>[
-                      const Expanded(
-                        child: QBrandLockup(
-                          height: 28,
-                          // DES-11: the lockup names the product, so it is not decorative.
-                          semantics: QImageSemantics.informative(
-                            'Quanby Legal',
-                          ),
-                        ),
+                      QBrandLockup(
+                        height: AppSizing.iconLg,
+                        semantics: QImageSemantics.informative(l10n.appTitle),
+                        variant: BrandLockupVariant.markOnly,
                       ),
-                      QTapTarget(
-                        child: IconButton(
-                          onPressed: onOpenSettings,
-                          icon: const Icon(Icons.settings_outlined),
-                          tooltip: l10n.setTitle,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Greeting and its subtitle read as one sentence — two nodes would make a
-                  // screen reader pause between "Good morning, Maria" and being told why.
-                  Semantics(
-                    header: true,
-                    label:
-                        '${greeting(l10n, summary.firstName, now ?? DateTime.now())} '
-                        '${l10n.homeGreetingSubtitle}',
-                    excludeSemantics: true,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
                           greeting(
                             l10n,
                             summary.firstName,
                             now ?? DateTime.now(),
                           ),
-                          style: theme.textTheme.headlineSmall,
+                          style: theme.textTheme.titleMedium,
                         ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          l10n.homeGreetingSubtitle,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                      ),
+                      QTapTarget(
+                        child: IconButton(
+                          onPressed: onOpenSettings,
+                          icon: const QIcon(QIcons.settings),
+                          tooltip: l10n.setTitle,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.md),
 
                   _PrimaryCard(onPressed: onStartNotarization),
                   const SizedBox(height: AppSpacing.xl),
 
                   Row(
+                    key: const Key('home-recent-list'),
                     children: <Widget>[
                       Expanded(
                         child: Text(
@@ -179,25 +150,15 @@ class HomeDashboard extends StatelessWidget {
                   // claiming emptiness then would be the same false sentence from a
                   // different cause.
                   if (summary.documents.isEmpty && !summary.documentsUnknown)
-                    // FR-NAV-06 / FR-GEN-09 — never a blank area. Qee names the first action
-                    // rather than the absence.
+                    // FR-NAV-06 / FR-GEN-09 — never a blank area.
                     QGuidanceSlot(
                       title: l10n.homeEmptyDocumentsTitle,
                       message: l10n.homeEmptyDocumentsBody,
                       tone: QCardTone.tinted,
-                      // **One Qee per screen.** The hero card above already carries him
-                      // waving beside the dominant action, and a second mascot two hundred
-                      // pixels below it reads as decoration rather than guidance — the
-                      // brand moment is diluted by being made twice.
-                      //
                       // The illustration says the thing this card is actually for: a
                       // document with an add badge, for a list with nothing in it. It is
                       // also what the Documents tab shows for the same state, so the two
                       // agree instead of describing one situation two ways.
-                      //
-                      // (`QeePose.neutral` held this slot briefly after it was delivered.
-                      // That was the wrong read — the pose was missing, so anything was an
-                      // improvement; with it present the duplication is the visible problem.)
                       mascot: const QIllustration(
                         QIllustrations.addDocument,
                         height: AppSizing.illustrationSm,
@@ -218,7 +179,7 @@ class HomeDashboard extends StatelessWidget {
                   QOptionTile(
                     title: l10n.homeHelpTitle,
                     description: l10n.homeHelpSubtitle,
-                    icon: Icons.support_agent_outlined,
+                    leadingIcon: const QIcon(QIcons.support),
                     semanticLabel:
                         '${l10n.homeHelpTitle}. ${l10n.homeHelpSubtitle}',
                     onTap: onGetHelp,
@@ -244,96 +205,24 @@ class _PrimaryCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    return QCard(
-      tone: QCardTone.hero,
-      // The whole card is the target, not just the label. Annex A-2 draws it as one
-      // block, and a card whose only live area is a line of text is a card people tap
-      // and nothing happens.
-      onTap: onPressed,
-      semanticLabel: '${l10n.homePrimaryTitle} ${l10n.homePrimaryAction}',
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                // **No colour here** (`WN-135`). `QCard`'s hero tone already wraps its
-                // children in a `DefaultTextStyle` of white, "because its background is
-                // fixed by the gradient rather than by the theme" — and this overrode it
-                // with `onPrimary`, which is *dark* in the dark scheme. The result was
-                // near-black copy on a dark purple gradient: the one dominant action on
-                // the home screen, unreadable, in the theme half the users pick.
-                Text(
-                  l10n.homePrimaryTitle,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: QCard.heroForeground,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                // **The action, drawn as one** (FR-NAV-01, SF-12).
-                //
-                // This was a line of `titleMedium` in the same white as the title beside a
-                // white icon — the one dominant action on the home screen rendered as a
-                // second line of copy. The whole card has always been the tap target, so
-                // it *worked*; nothing about it said so, which is a different failure and
-                // the one a user reported.
-                //
-                // Inverting the hero gradient — solid white behind royal-purple copy — is
-                // the strongest contrast this surface can carry, and `royalPurple on white`
-                // is already an SF-06 registered pairing at `normalText`, so no new
-                // evidence is needed for it.
-                //
-                // **Not a `QButton`.** The card is already one target with one semantic
-                // label; a real button inside it would be a second focus stop announcing
-                // the same thing twice, and SF-30 names "button, button" as the noise to
-                // avoid. This is the affordance without the duplicate control.
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: QCard.heroForeground,
-                    borderRadius: AppRadius.pillAll,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            l10n.homePrimaryAction,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: QCard.heroAccent,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        // Keeps the product's own mark rather than swapping in a generic
-                        // arrow: the pill shape already carries "this is an action", and
-                        // the seal is what says *which* action (`WN-136`).
-                        const QIcon(
-                          QIcons.notarialSeal,
-                          size: AppSizing.iconMd,
-                          color: QCard.heroAccent,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          const QMascotSlot(
-            pose: QeePose.waving,
-            height: 96,
-            semantics: QImageSemantics.decorative(),
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        QCampaignStrip(
+          key: const Key('home-campaign-strip'),
+          label: l10n.campaignFromSiargao,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(l10n.homePrimaryTitle, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
+        QButton.primary(
+          key: const Key('home-primary-action'),
+          label: l10n.homePrimaryAction,
+          onPressed: onPressed,
+          icon: Icons.arrow_forward,
+          analyticsAction: 'start_notarization',
+        ),
+      ],
     );
   }
 }
@@ -360,8 +249,8 @@ class _DocumentRow extends StatelessWidget {
       // One node: name, state, and what is happening. Three fragments read separately is
       // how a screen-reader user loses track of which document they are on.
       semanticLabel: <String>[document.title, status, ?detail].join('. '),
-      trailing: QStatusBadge(label: status, tone: document.status.tone),
       onTap: onTap,
+      compact: true,
     );
   }
 }

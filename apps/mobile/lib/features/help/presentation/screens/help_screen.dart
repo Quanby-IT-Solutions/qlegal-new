@@ -88,8 +88,8 @@ class HelpScreen extends StatelessWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Icon(
-                              Icons.cloud_off_outlined,
+                            QIcon(
+                              QIcons.warning,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: AppSpacing.xs),
@@ -106,36 +106,27 @@ class HelpScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                   ],
 
-                  // Chat and call, the proposed design's pair. `Expanded` on both halves:
-                  // at 200% the two labels together exceed the smallest supported screen.
-                  // `IntrinsicHeight` so the two cards match: `stretch` alone asks for
-                  // infinite height inside a scroll view, and letting them size themselves
-                  // leaves the hero card visibly shorter than the one beside it.
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        if (isChatAvailable) ...<Widget>[
-                          Expanded(
-                            child: _ContactCard(
-                              icon: Icons.chat_bubble_outline,
-                              title: l10n.helpChat,
-                              subtitle: l10n.helpChatSubtitle,
-                              onTap: onChat,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                        ],
-                        Expanded(
-                          child: _ContactCard(
-                            icon: Icons.call_outlined,
-                            title: l10n.helpCall,
-                            subtitle: contact.hotline,
-                            onTap: onCall,
-                          ),
+                  Column(
+                    children: <Widget>[
+                      if (isChatAvailable) ...<Widget>[
+                        QOptionTile(
+                          title: l10n.helpChat,
+                          description: l10n.helpChatSubtitle,
+                          leadingIcon: const QIcon(QIcons.chat),
+                          semanticLabel:
+                              '${l10n.helpChat}. ${l10n.helpChatSubtitle}',
+                          onTap: onChat,
                         ),
+                        const SizedBox(height: AppSpacing.xs),
                       ],
-                    ),
+                      QOptionTile(
+                        title: l10n.helpCall,
+                        description: contact.hotline,
+                        leadingIcon: const QIcon(QIcons.phone),
+                        semanticLabel: '${l10n.helpCall}. ${contact.hotline}',
+                        onTap: onCall,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.md),
 
@@ -164,6 +155,7 @@ class HelpScreen extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                       child: QOptionTile(
                         title: item.question,
+                        leadingIcon: const QIcon(QIcons.help),
                         semanticLabel: item.question,
                         onTap: () => onOpenFaq(item),
                       ),
@@ -183,14 +175,14 @@ class HelpScreen extends StatelessWidget {
                     description: l10n.supTicketBody,
                     semanticLabel:
                         '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
-                    icon: Icons.mail_outline,
+                    leadingIcon: const QIcon(QIcons.email),
                     onTap: onLeaveMessage,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   QOptionTile(
                     title: l10n.helpRefresher,
                     semanticLabel: l10n.helpRefresher,
-                    icon: Icons.menu_book_outlined,
+                    leadingIcon: const QIcon(QIcons.information),
                     onTap: onRefresher,
                   ),
                   const SizedBox(height: AppSpacing.xl),
@@ -199,71 +191,6 @@ class HelpScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// One of the two ways to reach a person (`11-help-support.png`).
-///
-/// **Both cards carry the same weight, deliberately.** Chat used `QCardTone.hero` — the dark
-/// gradient reserved for a page's single large call to action — while Call beside it was white.
-/// Two equal choices drawn at different weights reads as one recommendation and one
-/// afterthought, and the annex screen draws them as a matched pair (`WN-105`).
-class _ContactCard extends StatelessWidget {
-  const _ContactCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return QCard(
-      tone: QCardTone.surface,
-      onTap: onTap,
-      semanticLabel: '$title. $subtitle',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // The tinted plate the annex draws, and the same one SET-1's rows use — the
-          // colour arrives as an accent on the icon rather than as a slab behind the card.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              child: Icon(
-                icon,
-                size: AppSizing.iconMd,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -294,6 +221,7 @@ class _TopicRow extends StatelessWidget {
         QOptionTile(
           title: entry.title,
           description: entry.body,
+          leadingIcon: const QIcon(QIcons.help),
           semanticLabel: '${entry.title}. ${entry.body}',
           onTap: onTap,
         ),

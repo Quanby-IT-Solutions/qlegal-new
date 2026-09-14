@@ -113,7 +113,12 @@ class AddDocumentScreen extends StatelessWidget {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: AppLayout.pagePadding,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  AppSpacing.sm,
+                  AppSpacing.xl,
+                  AppSpacing.sm,
+                ),
                 child: QReadableWidth(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,24 +135,24 @@ class AddDocumentScreen extends StatelessWidget {
                       // would also read as a half-finished migration.
                       Center(
                         child: QIllustration(
-                          QIllustrations.scanDocument,
-                          height: AppSizing.illustrationMd,
+                          QIllustrations.documentUpload,
+                          height: AppSizing.illustrationSm,
                           semantics: const QImageSemantics.decorative(),
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.md),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         l10n.docAddTitle,
-                        style: theme.textTheme.headlineMedium,
+                        style: theme.textTheme.headlineSmall,
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
                         l10n.docAddIntro,
-                        style: theme.textTheme.bodyLarge?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.md),
 
                       if (upload case final UploadTask task) ...<Widget>[
                         UploadProgressCard(task: task, onRetry: onRetryUpload),
@@ -180,26 +185,59 @@ class AddDocumentScreen extends StatelessWidget {
                         const SizedBox(height: AppSpacing.md),
                       ],
 
-                      for (final DocumentSource source in DocumentSource.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: QOptionTile(
-                            title: titleFor(l10n, source),
-                            description: subtitleFor(l10n, source),
-                            icon: iconFor(source),
-                            semanticLabel:
-                                '${titleFor(l10n, source)}. '
-                                '${subtitleFor(l10n, source)}',
-                            onTap: () => onChoose(source),
-                          ),
-                        ),
-
-                      const SizedBox(height: AppSpacing.md),
                       QCard(
                         tone: QCardTone.tinted,
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
+                          children: <Widget>[
+                            const QIcon(
+                              QIcons.upload,
+                              size: AppSizing.illustrationSm,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            QButton.primary(
+                              key: const Key('upload-primary-picker'),
+                              label: titleFor(l10n, DocumentSource.photos),
+                              icon: iconFor(DocumentSource.photos),
+                              onPressed: () => onChoose(DocumentSource.photos),
+                              analyticsAction: 'choose_document_photos',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Column(
+                        key: const Key('upload-alternatives'),
+                        children: <Widget>[
+                          for (final DocumentSource source in <DocumentSource>[
+                            DocumentSource.deviceFile,
+                            DocumentSource.cloud,
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: QOptionTile(
+                                title: titleFor(l10n, source),
+                                description: subtitleFor(l10n, source),
+                                icon: iconFor(source),
+                                semanticLabel:
+                                    '${titleFor(l10n, source)}. '
+                                    '${subtitleFor(l10n, source)}',
+                                onTap: () => onChoose(source),
+                                compact: true,
+                              ),
+                            ),
+                        ],
+                      ),
+
+                      const SizedBox(height: AppSpacing.xs),
+                      QCard(
+                        tone: QCardTone.tinted,
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         child: Text(
                           limitsFor(l10n, constraints),
-                          style: theme.textTheme.bodyMedium,
+                          style: theme.textTheme.bodySmall,
                         ),
                       ),
                     ],

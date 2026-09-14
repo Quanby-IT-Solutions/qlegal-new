@@ -494,6 +494,7 @@ void main() {
         tester,
         name: 'doc-3/document-preview',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},
@@ -509,6 +510,7 @@ void main() {
         tester,
         name: 'doc-3/document-preview-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},

@@ -12,6 +12,7 @@ import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
 
 import '../../support/snapshot_harness.dart';
+import '../../support/harness.dart';
 
 /// Replies with a stated body and status, and records what was sent.
 class _Adapter implements HttpClientAdapter {
@@ -341,6 +342,8 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'wir-4/support-ticket',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => SupportTicketScreen(
           draft: const SupportTicketDraft(),
           hasFailed: true,
@@ -358,6 +361,8 @@ void main() {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'wir-4/support-ticket-sent',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => SupportTicketScreen(
           draft: complete,
           receipt: const SupportTicketReceipt(reference: '1042'),

@@ -10,7 +10,7 @@ import 'package:mobile/features/notifications/presentation/widgets/notification_
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 11 — the notification centre (NOT-1, FR-NOT-04).
-class NotificationCentreScreen extends StatelessWidget {
+class NotificationCentreScreen extends StatefulWidget {
   const NotificationCentreScreen({
     super.key,
     required this.inbox,
@@ -51,11 +51,27 @@ class NotificationCentreScreen extends StatelessWidget {
   final bool isPushUnavailable;
 
   @override
+  State<NotificationCentreScreen> createState() =>
+      _NotificationCentreScreenState();
+}
+
+class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
+  bool _showUnreadOnly = false;
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
-    final List<AppNotification> today = inbox.today(now);
-    final List<AppNotification> earlier = inbox.earlier(now);
+    final NotificationInbox visibleInbox = _showUnreadOnly
+        ? NotificationInbox(
+            widget.inbox.notifications
+                .where((AppNotification notification) => !notification.isRead)
+                .toList(),
+          )
+        : widget.inbox;
+    final List<AppNotification> today = visibleInbox.today(widget.now);
+    final List<AppNotification> earlier = visibleInbox.earlier(widget.now);
+    final bool enlargedText = MediaQuery.textScalerOf(context).scale(1) >= 1.75;
 
     return QAnalyticsStep(
       flow: 'notifications',
@@ -67,7 +83,7 @@ class NotificationCentreScreen extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: QRefreshable(
-            onRefresh: onRefresh ?? () async {},
+            onRefresh: widget.onRefresh ?? () async {},
             child: SingleChildScrollView(
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
@@ -76,31 +92,28 @@ class NotificationCentreScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              l10n.notCentreTitle,
-                              style: theme.textTheme.headlineMedium,
-                            ),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            l10n.notCentreTitle,
+                            style: enlargedText
+                                ? theme.textTheme.titleLarge
+                                : theme.textTheme.headlineMedium,
                           ),
                         ),
                         // "Mark all as read" appears only when something is unread. Annex A-2
                         // draws it always, but a control that provably does nothing is worse
                         // than an absent one: a user taps it, nothing changes, and the app
                         // looks broken. Divergence recorded in WN-052.
-                        if (inbox.unreadCount > 0)
-                          // `Flexible`, not a bare child: at 200% "Mark all as read" is wider
-                          // than the space left beside the heading, and an unconstrained
-                          // button overflows the row by 29px rather than wrapping its label.
-                          // Found by the 200% pass, not by looking at it (SF-03).
-                          Flexible(
+                        if (widget.inbox.unreadCount > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
                             child: QTapTarget(
                               child: TextButton(
-                                onPressed: onMarkAllRead,
+                                onPressed: widget.onMarkAllRead,
                                 child: Text(l10n.notMarkAllRead),
                               ),
                             ),
@@ -109,16 +122,49 @@ class NotificationCentreScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
 
-                    if (prePromptMoment != null) ...<Widget>[
-                      NotificationPrePrompt(
-                        moment: prePromptMoment!,
-                        onAllow: onAllowNotifications!,
-                        onDecline: onDeclineNotifications!,
+                    if (!widget.inbox.isEmpty) ...<Widget>[
+                      Wrap(
+                        key: const Key('notification-filters'),
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: <Widget>[
+                          QTapTarget(
+                            key: const Key('notification-filter-all'),
+                            child: ChoiceChip(
+                              label: Text(l10n.docListFilterAll),
+                              selected: !_showUnreadOnly,
+                              onSelected: (bool selected) {
+                                if (!selected) return;
+                                setState(() => _showUnreadOnly = false);
+                              },
+                            ),
+                          ),
+                          QTapTarget(
+                            key: const Key('notification-filter-unread'),
+                            child: ChoiceChip(
+                              label: Text(l10n.notUnread),
+                              selected: _showUnreadOnly,
+                              onSelected: (bool selected) {
+                                if (!selected) return;
+                                setState(() => _showUnreadOnly = true);
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
 
-                    if (isPushUnavailable) ...<Widget>[
+                    if (widget.prePromptMoment != null) ...<Widget>[
+                      NotificationPrePrompt(
+                        moment: widget.prePromptMoment!,
+                        onAllow: widget.onAllowNotifications!,
+                        onDecline: widget.onDeclineNotifications!,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    if (widget.isPushUnavailable) ...<Widget>[
                       QGuidanceSlot(
                         title: l10n.notUnavailableTitle,
                         message: l10n.notUnavailableBody,
@@ -126,7 +172,7 @@ class NotificationCentreScreen extends StatelessWidget {
                       const SizedBox(height: AppSpacing.md),
                     ],
 
-                    if (inbox.isEmpty)
+                    if (visibleInbox.isEmpty)
                       QGuidanceSlot(
                         title: l10n.notEmptyTitle,
                         message: l10n.notEmptyBody,
@@ -136,15 +182,15 @@ class NotificationCentreScreen extends StatelessWidget {
                         _Section(
                           title: l10n.notSectionToday,
                           notifications: today,
-                          now: now,
-                          onOpen: onOpen,
+                          now: widget.now,
+                          onOpen: widget.onOpen,
                         ),
                       if (earlier.isNotEmpty)
                         _Section(
                           title: l10n.notSectionEarlier,
                           notifications: earlier,
-                          now: now,
-                          onOpen: onOpen,
+                          now: widget.now,
+                          onOpen: widget.onOpen,
                         ),
                     ],
                   ],
@@ -213,6 +259,7 @@ class _NotificationRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool unread = !notification.isRead;
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     // One node per row, read state included **in words**. Annex A-2 shows the state as a
     // dot and a tint; a dot is a shape and therefore a second channel beside the colour
@@ -225,67 +272,93 @@ class _NotificationRow extends StatelessWidget {
       notification.stampFor(now),
     ].join('. ');
 
+    final Widget icon = DecoratedBox(
+      decoration: BoxDecoration(
+        color: unread
+            ? theme.colorScheme.surfaceContainerLowest
+            : theme.colorScheme.primaryContainer,
+        borderRadius: AppRadius.controlAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        child: QIcon(
+          _iconFor(notification.category),
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+    final Widget text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          notification.title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(notification.body, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          notification.stampFor(now),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    final Widget unreadDot = ExcludeSemantics(
+      child: Container(
+        width: AppSizing.unreadDot,
+        height: AppSizing.unreadDot,
+        margin: const EdgeInsets.only(top: AppSpacing.xxs),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.primary,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+
     return QCard(
       tone: unread ? QCardTone.tinted : QCardTone.surface,
       onTap: onOpen,
       semanticLabel: announcement,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(
-            _iconFor(notification.category),
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: stacked
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  notification.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
-                  ),
+                Row(
+                  children: <Widget>[
+                    icon,
+                    if (unread) ...<Widget>[const Spacer(), unreadDot],
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(notification.body, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  notification.stampFor(now),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                const SizedBox(height: AppSpacing.sm),
+                text,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                icon,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: text),
+                if (unread) ...<Widget>[
+                  const SizedBox(width: AppSpacing.xs),
+                  unreadDot,
+                ],
               ],
             ),
-          ),
-          if (unread) ...<Widget>[
-            const SizedBox(width: AppSpacing.xs),
-            // Annex A-2's unread dot. Decorative: the row's semantic label already says
-            // "Unread", and a second announcement would repeat it.
-            ExcludeSemantics(
-              child: Container(
-                width: AppSizing.unreadDot,
-                height: AppSizing.unreadDot,
-                margin: const EdgeInsets.only(top: AppSpacing.xxs),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
   /// A second channel for the category, never the only one (SF-07, DES-27).
-  static IconData _iconFor(NotificationCategory category) => switch (category) {
-    NotificationCategory.session => Icons.videocam_outlined,
-    NotificationCategory.document => Icons.description_outlined,
-    NotificationCategory.invitation => Icons.mail_outline,
-    NotificationCategory.account => Icons.person_outline,
-    NotificationCategory.message => Icons.chat_bubble_outline,
+  static String _iconFor(NotificationCategory category) => switch (category) {
+    NotificationCategory.session => QIcons.videoSession,
+    NotificationCategory.document => QIcons.notarizedDocument,
+    NotificationCategory.invitation => QIcons.inviteSigner,
+    NotificationCategory.account => QIcons.profile,
+    NotificationCategory.message => QIcons.chat,
   };
 }

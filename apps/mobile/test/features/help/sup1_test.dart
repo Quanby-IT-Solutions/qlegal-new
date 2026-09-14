@@ -12,6 +12,7 @@ import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// SUP-1 — FR-SUP-04, FR-SUP-05, FR-SUP-07; SF-15; NFR-OFF-04; DES-32.
@@ -338,6 +339,8 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'sup-1/help',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => HelpScreen(
           contact: contact,
           isOffline: true,
@@ -357,6 +360,8 @@ void main() {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'sup-1/help-topic',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => HelpTopicScreen(
           title: 'Proving who you are',
           body:

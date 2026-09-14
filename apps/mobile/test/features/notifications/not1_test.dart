@@ -15,6 +15,7 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// NOT-1 — FR-NOT-01..06, SEC-10, SF-15, INT-08, AC-F-05.
@@ -984,12 +985,41 @@ void main() {
   // Layout — SF-03, DES-20, NFR-LOC-01.
   // ───────────────────────────────────────────────────────────────────────────────────
   group('NOT1-T08 — layout: SF-03, DES-20, NFR-LOC-01', () {
+    testWidgets('compact all and unread filters narrow the visible entries', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        centre(
+          inbox: NotificationInbox(<AppNotification>[
+            note(id: 'unread', title: 'Unread entry'),
+            note(id: 'read', title: 'Read entry', isRead: true),
+          ]),
+          onOpen: (AppNotification _) {},
+          onMarkAllRead: () {},
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('notification-filters')), findsOneWidget);
+      expect(find.byKey(const Key('notification-filter-all')), findsOneWidget);
+      expect(
+        find.byKey(const Key('notification-filter-unread')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('notification-filter-unread')));
+      await tester.pump();
+      expect(find.text('Unread entry'), findsOneWidget);
+      expect(find.text('Read entry'), findsNothing);
+    });
+
     testWidgets('the centre survives 100/150/200% and the guard rail', (
       WidgetTester tester,
     ) async {
       await SnapshotHarness.verify(
         tester,
         name: 'not-1/notification-centre',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox(<AppNotification>[
             note(id: 'a'),
@@ -1022,6 +1052,8 @@ void main() {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'not-1/pre-prompt',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotificationCentreScreen(
           inbox: NotificationInbox.empty,
           now: now,

@@ -478,6 +478,7 @@ void main() {
         tester,
         name: 'wir-19/support-chat',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => SupportChatScreen(
           messages: thread,
           selfId: 'me',
@@ -494,6 +495,7 @@ void main() {
         tester,
         name: 'wir-19/support-chat-failed',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => SupportChatScreen(
           messages: const <DirectMessage>[],
           selfId: '',

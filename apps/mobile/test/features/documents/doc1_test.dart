@@ -16,6 +16,7 @@ import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -50,6 +51,35 @@ void main() {
   );
 
   group('DOC1-T01 — three routes on one screen (AC 1, FR-DOC-01)', () {
+    testWidgets('the upload entry matches reference-board screen 5', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        wrap(AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {})),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('upload-primary-picker')), findsOneWidget);
+      expect(find.byKey(const Key('upload-alternatives')), findsOneWidget);
+      expect(find.text('Upload your document'), findsOneWidget);
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from files'), findsOneWidget);
+      expect(find.text('Browse cloud files'), findsOneWidget);
+      expect(
+        tester.widget<QIllustration>(find.byType(QIllustration)).asset,
+        QIllustrations.documentUpload,
+      );
+      const String limits =
+          "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.";
+      expect(
+        tester.getRect(find.text(limits)).bottom,
+        lessThanOrEqualTo(844),
+        reason: 'upload guidance must remain visible in the first viewport',
+      );
+    });
+
     testWidgets('all three, plainly labelled, together', (
       WidgetTester tester,
     ) async {
@@ -58,9 +88,9 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Take photos of paper pages'), findsOneWidget);
-      expect(find.text('Choose a file on this phone'), findsOneWidget);
-      expect(find.text('From Google Drive or iCloud'), findsOneWidget);
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from files'), findsOneWidget);
+      expect(find.text('Browse cloud files'), findsOneWidget);
       expect(
         DocumentSource.values,
         hasLength(3),
@@ -78,12 +108,8 @@ void main() {
       );
       await tester.pump();
 
-      final double photos = tester
-          .getTopLeft(find.text('Take photos of paper pages'))
-          .dy;
-      final double file = tester
-          .getTopLeft(find.text('Choose a file on this phone'))
-          .dy;
+      final double photos = tester.getTopLeft(find.text('Take a photo')).dy;
+      final double file = tester.getTopLeft(find.text('Choose from files')).dy;
       expect(
         photos,
         lessThan(file),
@@ -101,9 +127,9 @@ void main() {
       await tester.pump();
 
       for (final String label in <String>[
-        'Take photos of paper pages',
-        'Choose a file on this phone',
-        'From Google Drive or iCloud',
+        'Take a photo',
+        'Choose from files',
+        'Browse cloud files',
       ]) {
         await tester.tap(find.text(label));
         await tester.pump();
@@ -252,7 +278,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Take photos of paper pages'),
+        find.text('Take a photo'),
         findsOneWidget,
         reason: 'the next attempt is made with the reason still visible',
       );
@@ -779,6 +805,7 @@ void main() {
         tester,
         name: 'doc-1/add-document',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) =>
             AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {}),
       );
@@ -789,6 +816,7 @@ void main() {
         tester,
         name: 'doc-1/capture-pages',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => CapturePagesScreen(
           session: CaptureSession(<CapturedPage>[
             const CapturedPage(id: 'a', path: '/tmp/a.jpg'),
@@ -810,6 +838,7 @@ void main() {
         tester,
         name: 'doc-1/add-document-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) =>
             AddDocumentScreen(onChoose: (DocumentSource _) {}, onBack: () {}),
       );

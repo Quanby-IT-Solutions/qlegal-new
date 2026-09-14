@@ -3,11 +3,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
+import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -79,7 +83,7 @@ void main() {
     ),
   );
 
-  group('NAV1-T15 — the hero card is readable in both themes', () {
+  group('NAV1-T15 — the reference-style primary action is readable', () {
     /// The colour a `Text` is actually painted in, after `DefaultTextStyle` and any
     /// inherited theme have been resolved. `Text.style` alone does not answer this: the
     /// hero card supplies its colour from above, which is the whole mechanism at issue.
@@ -90,65 +94,36 @@ void main() {
       ('light', AppTheme.light()),
       ('dark', AppTheme.dark()),
     ]) {
-      testWidgets('$name: the dominant action is light on its gradient', (
-        WidgetTester tester,
-      ) async {
-        // **The defect this pins.** `QCard`'s hero tone wraps its children in a white
-        // `DefaultTextStyle`, "because its background is fixed by the gradient rather
-        // than by the theme". `_PrimaryCard` overrode that with `onPrimary`, which is
-        // *dark* in the dark scheme — so the one dominant action on the home screen was
-        // near-black copy on a dark purple gradient (`WN-135`). Found by rendering the
-        // screen and looking at it, which no assertion here had ever done.
-        await tester.pumpWidget(home(theme: data));
-        await tester.pumpAndSettle();
+      testWidgets(
+        '$name: the dominant action uses the shared primary treatment',
+        (WidgetTester tester) async {
+          await tester.pumpWidget(home(theme: data));
+          await tester.pumpAndSettle();
 
-        final AppL10n l10n = AppL10n.of(
-          tester.element(find.byType(HomeDashboard)),
-        );
-
-        // The title sits directly on the gradient, so it must stay light.
-        final Color? title = paintedColour(tester, l10n.homePrimaryTitle);
-        expect(title, isNotNull, reason: 'the title has no resolved colour');
-        expect(
-          title!.computeLuminance(),
-          greaterThan(0.5),
-          reason:
-              '"${l10n.homePrimaryTitle}" is painted $title on the hero gradient in the '
-              '$name theme — the gradient is fixed, so the copy on it must be too',
-        );
-
-        // **The action no longer sits on the gradient**, so asserting it is light would
-        // now assert the opposite of what is readable: it is drawn on a solid
-        // `heroForeground` pill, and light copy on white is the same failure `WN-135` was,
-        // inverted. The rule the original test encodes — *the surface is fixed, so the
-        // copy on it must be too* — is unchanged; only which surface it sits on is.
-        final Color? action = paintedColour(tester, l10n.homePrimaryAction);
-        expect(action, isNotNull, reason: 'the action has no resolved colour');
-        expect(
-          action,
-          QCard.heroAccent,
-          reason:
-              '"${l10n.homePrimaryAction}" must take the fixed accent, not a theme colour: '
-              'the pill behind it is white in both schemes',
-        );
-        expect(
-          action!.computeLuminance(),
-          lessThan(0.5),
-          reason:
-              'the action is painted $action on a white pill in the $name theme',
-        );
-
-        // And the pill really is there — a colour assertion alone would still pass if the
-        // fill were dropped, leaving dark copy on the dark gradient.
-        expect(
-          tester
-              .widgetList<DecoratedBox>(find.byType(DecoratedBox))
-              .map((DecoratedBox d) => (d.decoration as BoxDecoration).color)
-              .contains(QCard.heroForeground),
-          isTrue,
-          reason: 'the action has no filled pill behind it in the $name theme',
-        );
-      });
+          final AppL10n l10n = AppL10n.of(
+            tester.element(find.byType(HomeDashboard)),
+          );
+          final Color? action = paintedColour(tester, l10n.homePrimaryAction);
+          expect(
+            action,
+            isNotNull,
+            reason: 'the action has no resolved colour',
+          );
+          expect(
+            action,
+            data.colorScheme.onPrimary,
+            reason:
+                'the $name primary action must use the scheme foreground for its fill',
+          );
+          final QButton button = tester.widget<QButton>(
+            find.ancestor(
+              of: find.text(l10n.homePrimaryAction),
+              matching: find.byType(QButton),
+            ),
+          );
+          expect(button.variant, QButtonVariant.primary);
+        },
+      );
     }
   });
 
@@ -159,14 +134,61 @@ void main() {
       await tester.pumpWidget(home());
       await tester.pump();
 
-      expect(find.text('Good morning, Maria! 👋'), findsOneWidget);
-      expect(find.text('Qee is here to help you.'), findsOneWidget);
+      expect(find.text('Good morning, Maria'), findsOneWidget);
+      expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
+      expect(
+        find.text('Guidance is available whenever you need it.'),
+        findsNothing,
+      );
+      expect(find.byType(QBrandLockup), findsOneWidget);
+      expect(find.byType(QMascotSlot), findsNothing);
       expect(find.text('Need a document notarized?'), findsOneWidget);
       expect(find.text('Start notarization'), findsOneWidget);
       expect(find.text('Your notarizations'), findsOneWidget);
       expect(find.text('See all'), findsOneWidget);
       expect(find.text('Need help?'), findsOneWidget);
-      expect(find.text('Talk to QLegal Support'), findsOneWidget);
+      expect(find.text('Talk to NotarioPH support'), findsOneWidget);
+    });
+
+    testWidgets('the campaign story leads into the primary action', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(home());
+      await tester.pump();
+
+      expect(find.byKey(const Key('home-campaign-strip')), findsOneWidget);
+      expect(find.byKey(const Key('home-primary-action')), findsOneWidget);
+      expect(find.byKey(const Key('home-recent-list')), findsOneWidget);
+
+      final Rect campaign = tester.getRect(
+        find.byKey(const Key('home-campaign-strip')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('home-primary-action')),
+      );
+      final Rect recent = tester.getRect(
+        find.byKey(const Key('home-recent-list')),
+      );
+
+      expect(
+        campaign.top,
+        lessThan(action.top),
+        reason:
+            'the reference dashboard shows the story first and its action directly below',
+      );
+      expect(campaign.left, AppLayout.pageGutter);
+      expect(recent.left, AppLayout.pageGutter);
+      expect(action.bottom, lessThan(recent.top));
+      expect(
+        tester
+            .widgetList<QCard>(find.byType(QCard))
+            .where((QCard card) => card.tone == QCardTone.hero),
+        isEmpty,
+        reason:
+            'the dashboard primary action must not be a giant nested hero card',
+      );
     });
 
     testWidgets('documents show a plain-language status, not a state name', (
@@ -176,14 +198,14 @@ void main() {
       await tester.pump();
 
       expect(find.text('Authorization Letter'), findsOneWidget);
-      expect(find.text('In Progress'), findsWidgets);
+      expect(find.textContaining('In Progress'), findsOneWidget);
       expect(
         find.textContaining('Waiting for notary'),
         findsOneWidget,
         reason:
             'Annex A-2 says what is happening, not PENDING_NOTARY_ASSIGNMENT',
       );
-      expect(find.text('Completed'), findsWidgets);
+      expect(find.textContaining('Completed'), findsOneWidget);
       expect(find.textContaining('Aug 20, 2026'), findsOneWidget);
     });
 
@@ -193,11 +215,13 @@ void main() {
       await tester.pumpWidget(home());
       await tester.pump();
 
-      final Iterable<QCard> cards = tester.widgetList<QCard>(
-        find.byType(QCard),
+      final Iterable<QButton> buttons = tester.widgetList<QButton>(
+        find.byType(QButton),
       );
       expect(
-        cards.where((QCard c) => c.tone == QCardTone.hero).length,
+        buttons
+            .where((QButton button) => button.variant == QButtonVariant.primary)
+            .length,
         1,
         reason:
             'a home screen with three equally weighted calls to action is the one where '
@@ -209,9 +233,9 @@ void main() {
       WidgetTester tester,
     ) async {
       for (final (int hour, String expected) in <(int, String)>[
-        (9, 'Good morning, Maria! 👋'),
-        (13, 'Good afternoon, Maria! 👋'),
-        (20, 'Good evening, Maria! 👋'),
+        (9, 'Good morning, Maria'),
+        (13, 'Good afternoon, Maria'),
+        (20, 'Good evening, Maria'),
       ]) {
         await tester.pumpWidget(home(at: DateTime(2026, 8, 28, hour)));
         await tester.pump();
@@ -223,7 +247,7 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('Welcome back! 👋'),
+        find.text('Welcome back'),
         findsOneWidget,
         reason:
             'greeting someone by a blank, or by "user", is worse than greeting them '
@@ -241,7 +265,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Good morning, Maria! 👋'), findsOneWidget);
+      expect(find.text('Good morning, Maria'), findsOneWidget);
     });
 
     testWidgets('the greeting is announced as one sentence', (
@@ -251,12 +275,7 @@ void main() {
       await tester.pumpWidget(home());
       await tester.pump();
       try {
-        expect(
-          find.bySemanticsLabel(
-            'Good morning, Maria! 👋 Qee is here to help you.',
-          ),
-          findsOneWidget,
-        );
+        expect(find.bySemanticsLabel('Good morning, Maria'), findsOneWidget);
       } finally {
         handle.dispose();
       }
@@ -264,7 +283,7 @@ void main() {
   });
 
   group('NAV1-T02 — empty states guide, never blank (AC 6, FR-NAV-06)', () {
-    testWidgets('with no documents, Qee names what will fill the space', (
+    testWidgets('with no documents, guidance names what will fill the space', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -312,7 +331,7 @@ void main() {
   });
 
   group('NAV1-T03 — the actions do what they say', () {
-    testWidgets('hero, see-all and help each fire once', (
+    testWidgets('primary, see-all and help each fire once', (
       WidgetTester tester,
     ) async {
       int started = 0;
@@ -327,8 +346,12 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Need a document notarized?'));
+      await tester.tap(find.text('Start notarization'));
       await tester.pump();
+      // The campaign strip sits between the hero and the documents section,
+      // so on a small screen this is below the fold too.
+      await tester.ensureVisible(find.text('See all'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('See all'));
       await tester.pump();
       // Below the fold on a small screen — scrolled to rather than tapped blind, which is
@@ -341,29 +364,61 @@ void main() {
       expect(<int>[started, seeAll, help], <int>[1, 1, 1]);
     });
 
-    testWidgets('the whole hero card is the target, not just its label', (
+    testWidgets('the whole primary button is the target, not just its label', (
       WidgetTester tester,
     ) async {
       int started = 0;
       await tester.pumpWidget(home(onStart: () => started++));
       await tester.pump();
 
-      final Rect card = tester.getRect(
+      final Rect button = tester.getRect(
         find.ancestor(
-          of: find.text('Need a document notarized?'),
-          matching: find.byType(QCard),
+          of: find.text('Start notarization'),
+          matching: find.byType(QButton),
         ),
       );
-      await tester.tapAt(Offset(card.left + 8, card.bottom - 8));
+      await tester.tapAt(Offset(button.left + 8, button.bottom - 8));
       await tester.pump();
 
       expect(
         started,
         1,
-        reason:
-            'a card whose only live area is a line of text is a card people tap and '
-            'nothing happens',
+        reason: 'the full-width reference action must remain easy to hit',
       );
+    });
+
+    testWidgets('verification keeps both choices without legacy mascot art', (
+      WidgetTester tester,
+    ) async {
+      int verified = 0;
+      int deferred = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: Scaffold(
+            body: VerificationRequiredSheet(
+              onVerify: () => verified++,
+              onLater: () => deferred++,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(QMascotSlot), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (Widget widget) =>
+              widget is QIcon && widget.asset == QIcons.faceVerification,
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Verify my identity'));
+      await tester.tap(find.text('Not right now'));
+      expect((verified, deferred), (1, 1));
     });
   });
 
@@ -482,6 +537,7 @@ void main() {
         tester,
         name: 'nav-1/home',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => HomeDashboard(
           summary: withDocuments,
           now: morning,
@@ -499,6 +555,7 @@ void main() {
         tester,
         name: 'nav-1/home-empty',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => HomeDashboard(
           summary: const HomeSummary(firstName: 'Maria'),
           now: morning,
@@ -516,6 +573,7 @@ void main() {
         tester,
         name: 'nav-1/home-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => HomeDashboard(
           summary: withDocuments,
           now: morning,
