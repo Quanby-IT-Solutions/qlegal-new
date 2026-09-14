@@ -28,6 +28,7 @@ import 'package:mobile/features/onboarding/presentation/screens/your_email_scree
 import 'package:mobile/features/onboarding/presentation/screens/your_name_screen.dart';
 
 import 'notario_screen_entry.dart';
+import 'notario_sample_id_fixture.dart';
 
 const SupportContact _support = SupportContact(
   hotline: '(02) 8888 1234',
@@ -104,7 +105,7 @@ final List<NotarioScreenEntry> notarioOnboardingAuthScreens =
         'onboarding_id_capture',
         '09-onboarding-id-review-final.png',
         (_) => IdReviewScreen(
-          preview: const _IdPreview(),
+          preview: const SampleCapturedIdFixture(),
           onRetake: _noop,
           onUse: _noop,
         ),
@@ -200,18 +201,6 @@ Widget _otp(String email) => OtpScreen(
   onResend: _resendOtp,
   onBack: _noop,
 );
-
-class _IdPreview extends StatelessWidget {
-  const _IdPreview();
-  @override
-  Widget build(BuildContext context) => const AspectRatio(
-    aspectRatio: 1.58,
-    child: ColoredBox(
-      color: Color(0xffe8f1ff),
-      child: Center(child: Icon(Icons.badge_outlined, size: 72)),
-    ),
-  );
-}
 
 class _ScreenPackEmailVerifier implements EmailVerifier {
   @override

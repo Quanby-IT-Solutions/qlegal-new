@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,17 +97,54 @@ void main() {
     },
   );
 
-  testWidgets('live-session evidence shows a meaningful notary video state', (
+  testWidgets('ID review shows a truthful captured sample composition', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEntry(tester, screens, '09-onboarding-id-review-final.png');
+
+    final Finder preview = find.byKey(const Key('sample-captured-id-preview'));
+    expect(preview, findsOneWidget);
+    final SemanticsNode previewSemantics = tester.getSemantics(preview);
+    expect(previewSemantics.label, 'Sample captured government ID preview.');
+    expect(previewSemantics.flagsCollection.isImage, isTrue);
+    expect(find.text('MARIA SANTOS'), findsOneWidget);
+    expect(find.text('ID No. •••• 4821'), findsOneWidget);
+    expect(find.text('Retake'), findsOneWidget);
+    expect(find.text('Use this photo'), findsOneWidget);
+  });
+
+  testWidgets('live-session evidence distinguishes remote and self video', (
     WidgetTester tester,
   ) async {
     await _pumpEntry(tester, screens, '45-session-live-final.png');
 
-    final Finder video = find.byKey(const Key('notary-video-fixture'));
-    expect(video, findsOneWidget);
-    expect(find.text('Camera on'), findsOneWidget);
+    final Finder remote = find.byKey(const Key('notary-video-fixture'));
+    final Finder self = find.byKey(const Key('self-video-fixture'));
+    expect(remote, findsOneWidget);
+    expect(self, findsOneWidget);
+    expect(find.text('Notary video'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    final SemanticsNode remoteSemantics = tester.getSemantics(remote);
+    final SemanticsNode selfSemantics = tester.getSemantics(self);
     expect(
-      tester.getSemantics(video).label,
-      contains('Atty. Maria Reyes is on camera'),
+      remoteSemantics.label,
+      'Remote notary video. Atty. Maria Reyes. Connected.',
+    );
+    expect(remoteSemantics.flagsCollection.isImage, isTrue);
+    expect(selfSemantics.label, 'Self-view video preview. You.');
+    expect(selfSemantics.flagsCollection.isImage, isTrue);
+    final Rect stage = tester.getRect(
+      find.byKey(const Key('session-video-region')),
+    );
+    final Rect remoteBounds = tester.getRect(remote);
+    final Rect selfBounds = tester.getRect(self);
+    expect(remoteBounds, stage);
+    expect(stage.contains(selfBounds.topLeft), isTrue);
+    expect(stage.contains(selfBounds.bottomRight), isTrue);
+    expect(
+      selfBounds.width * selfBounds.height,
+      lessThan(stage.width * stage.height),
     );
   });
 

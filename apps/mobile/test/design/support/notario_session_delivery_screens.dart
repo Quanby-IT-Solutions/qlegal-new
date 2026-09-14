@@ -11,6 +11,7 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_scree
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import 'notario_screen_entry.dart';
+import 'notario_session_video_fixtures.dart';
 import 'notario_session_visual_fixtures.dart';
 
 final DateTime _now = DateTime.utc(2026, 9, 14, 10);
@@ -48,6 +49,7 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
         (_) => _session(
           const NotarialSessionState(),
           video: const NotaryVideoFixture(),
+          selfView: const SelfVideoFixture(),
         ),
       ),
       _entry(
@@ -105,17 +107,21 @@ NotarioScreenEntry _entry(
   builder: builder,
 );
 
-Widget _session(NotarialSessionState state, {Widget? video}) =>
-    NotarialSessionScreen(
-      state: state,
-      notaryName: 'Atty. Maria Reyes',
-      onToggle: _ignoreSessionControl,
-      onHelp: _noop,
-      onLeave: _noop,
-      onRejoin: _noop,
-      onDone: _noop,
-      video: video,
-    );
+Widget _session(
+  NotarialSessionState state, {
+  Widget? video,
+  Widget? selfView,
+}) => NotarialSessionScreen(
+  state: state,
+  notaryName: 'Atty. Maria Reyes',
+  onToggle: _ignoreSessionControl,
+  onHelp: _noop,
+  onLeave: _noop,
+  onRejoin: _noop,
+  onDone: _noop,
+  video: video,
+  selfView: selfView,
+);
 
 class _ReviewAndSignFixture extends StatefulWidget {
   const _ReviewAndSignFixture();
