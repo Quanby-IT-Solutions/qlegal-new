@@ -108,7 +108,7 @@ final class CurrentProfileProvider
   }
 }
 
-String _$currentProfileHash() => r'0ec3b14a0c6391a9068cf08bb502e81b30a726b9';
+String _$currentProfileHash() => r'681f670cb9bd61eb57ca2bfa4bb5ed02b4024648';
 
 /// The data-subject-rights transport (BEN-3). Reachable because of BEN-1.
 
