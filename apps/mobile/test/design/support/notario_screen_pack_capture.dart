@@ -63,6 +63,7 @@ Future<File> captureNotarioScreenPackEntry(
   required String name,
   required Directory outputDirectory,
   required WidgetBuilder builder,
+  ScrollController? ancestorPrimaryScrollController,
 }) async {
   if (_leaf(name) != name || !name.endsWith('.png')) {
     throw ArgumentError.value(name, 'name', 'must be one PNG filename');
@@ -80,10 +81,24 @@ Future<File> captureNotarioScreenPackEntry(
     throw StateError('Current-run output already exists: ${destination.path}');
   }
 
+  Widget inheritedBuilder(BuildContext _) {
+    Widget frame = _FreshPrimaryScrollScope(
+      key: ValueKey<String>(evidenceName),
+      builder: builder,
+    );
+    if (ancestorPrimaryScrollController != null) {
+      frame = PrimaryScrollController(
+        controller: ancestorPrimaryScrollController,
+        child: frame,
+      );
+    }
+    return frame;
+  }
+
   await SnapshotHarness.verify(
     tester,
     name: evidenceName,
-    builder: builder,
+    builder: inheritedBuilder,
     scales: const <double>[1],
     locale: AppLocale.english,
     checkGuardRail: false,
@@ -102,3 +117,29 @@ String _runId(Directory directory) =>
     directory.absolute.path.replaceAll(RegExp('[^A-Za-z0-9_-]'), '_');
 
 String _leaf(String path) => path.split(Platform.pathSeparator).last;
+
+class _FreshPrimaryScrollScope extends StatefulWidget {
+  const _FreshPrimaryScrollScope({super.key, required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_FreshPrimaryScrollScope> createState() =>
+      _FreshPrimaryScrollScopeState();
+}
+
+class _FreshPrimaryScrollScopeState extends State<_FreshPrimaryScrollScope> {
+  final ScrollController controller = ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PrimaryScrollController(
+    controller: controller,
+    child: Builder(builder: widget.builder),
+  );
+}

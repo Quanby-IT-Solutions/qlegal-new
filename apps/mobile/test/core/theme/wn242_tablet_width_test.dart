@@ -11,6 +11,8 @@ import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+import 'support/wn242_public_screen_cases.dart';
+
 /// `WN-242` — DES-22's single column is capped on a tablet, in fact and not only in a token.
 ///
 /// **The number existed and nothing read it.** `AppLayout.maxContentWidth` is 560 and the
@@ -111,32 +113,32 @@ void main() {
   testWidgets('extracted content remains capped by its public tablet roots', (
     WidgetTester tester,
   ) async {
-    final List<({Widget screen, Key action})> cases =
-        <({Widget screen, Key action})>[
-          (
-            screen: ForcedUpdateScreen(
-              contact: const SupportContact(
-                hotline: '(02) 8888 1234',
-                hours: 'Mon-Fri 8AM-5PM',
-              ),
-              onOpenStore: () {},
-              onCall: () {},
-            ),
-            action: const Key('ops-primary-action'),
+    final List<TabletPublicScreenCase> cases = <TabletPublicScreenCase>[
+      (
+        screen: ForcedUpdateScreen(
+          contact: const SupportContact(
+            hotline: '(02) 8888 1234',
+            hours: 'Mon-Fri 8AM-5PM',
           ),
-          (
-            screen: NotarialSessionScreen(
-              state: const NotarialSessionState().ended(),
-              notaryName: 'Atty. Maria Reyes',
-              onToggle: (_) {},
-              onHelp: () {},
-              onLeave: () {},
-              onRejoin: () {},
-              onDone: () {},
-            ),
-            action: const Key('session-processing-action'),
-          ),
-        ];
+          onOpenStore: () {},
+          onCall: () {},
+        ),
+        action: const Key('ops-primary-action'),
+      ),
+      (
+        screen: NotarialSessionScreen(
+          state: const NotarialSessionState().ended(),
+          notaryName: 'Atty. Maria Reyes',
+          onToggle: (_) {},
+          onHelp: () {},
+          onLeave: () {},
+          onRejoin: () {},
+          onDone: () {},
+        ),
+        action: const Key('session-processing-action'),
+      ),
+      ...wn242ExtractedPublicScreenCases(),
+    ];
 
     for (final ({Widget screen, Key action}) item in cases) {
       await tester.binding.setSurfaceSize(landscape);
@@ -204,10 +206,12 @@ void main() {
       //     `AlertDialog` rather than by the page.
       <String>[
         // A camera preview is the content; a column would letterbox the thing being
-        // photographed.
-        'lib/features/onboarding/presentation/screens/id_capture_screen.dart',
+        // photographed. Its extracted content remains under that full-bleed root.
+        'lib/features/onboarding/presentation/widgets/id_capture_content.dart',
         // A route wrapper, not a surface — its child screens carry their own column.
         'lib/features/onboarding/presentation/screens/identity_route.dart',
+        // This stateful route delegates its content to YourNameForm's QFormLayout.
+        'lib/features/onboarding/presentation/screens/your_name_screen.dart',
         // A banner across the top of a screen that is capped itself.
         'lib/features/ops/presentation/screens/maintenance_notice_banner.dart',
         // OperationalStateViewport owns the real screen geometry and wraps both of these
@@ -216,10 +220,17 @@ void main() {
         'lib/features/ops/presentation/screens/maintenance_screen.dart',
         // A dialog's field. `AlertDialog` sizes it, not the page.
         'lib/features/request/presentation/screens/request_wizard_route.dart',
-        // Sheets and cards that render inside a parent already inside the column.
+        // Extracted children render inside public roots that own QFormLayout or
+        // QReadableWidth; the tablet cases above measure representative parents.
+        'lib/features/delivery/presentation/widgets/notarized_document_details.dart',
+        'lib/features/delivery/presentation/widgets/notarized_document_verification.dart',
+        'lib/features/documents/presentation/widgets/capture_page_row.dart',
         'lib/features/documents/presentation/widgets/upload_progress_card.dart',
+        'lib/features/help/presentation/widgets/help_action_group.dart',
         'lib/features/home/presentation/widgets/verification_required_sheet.dart',
         'lib/features/notifications/presentation/widgets/notification_pre_prompt.dart',
+        'lib/features/request/presentation/widgets/booking_quote_content.dart',
+        'lib/features/request/presentation/widgets/request_fee_card.dart',
         'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
         'lib/features/session/presentation/widgets/session_chat_panel.dart',
         // Extracted live-session sections render inside the protected session surface.
@@ -234,6 +245,7 @@ void main() {
         // SettingsScreen owns the scroll viewport and wraps these extracted children in
         // QReadableWidth; capping each child again would only duplicate that constraint.
         'lib/features/settings/presentation/widgets/settings_group.dart',
+        'lib/features/settings/presentation/widgets/privacy_right_widgets.dart',
         'lib/features/settings/presentation/widgets/settings_profile_summary.dart',
       ]..sort(),
       reason:

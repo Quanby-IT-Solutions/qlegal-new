@@ -1,10 +1,15 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
+import '../support/harness.dart';
+import '../support/snapshot_harness.dart';
 import 'support/notario_screen_pack_capture.dart';
 import 'support/notario_screen_pack_validation.dart';
 import 'support/notario_screen_entry.dart';
@@ -76,6 +81,83 @@ void main() {
     },
   );
 
+  testWidgets('frame 53 ignores an inherited 80dp primary scroll offset', (
+    WidgetTester tester,
+  ) async {
+    await _withTargetPlatform(TargetPlatform.android, () async {
+      final ScreenPackRunOutput output = ScreenPackRunOutput.create();
+      addTearDown(output.disposeTemporary);
+      final ScrollController inherited = ScrollController(
+        initialScrollOffset: 80,
+      );
+      addTearDown(inherited.dispose);
+      final List<NotarioScreenEntry> screens = NotarioScreenManifest.screens(
+        preferences,
+      );
+      final NotarioScreenEntry frame53 = screens.singleWhere(
+        (NotarioScreenEntry screen) =>
+            screen.fileName == '53-settings-notifications-final.png',
+      );
+      final File baseline = await captureNotarioScreenPackEntry(
+        tester,
+        runId: output.runId,
+        name: '53-settings-notifications-baseline.png',
+        outputDirectory: output.directory,
+        builder: frame53.builder,
+      );
+      await SnapshotHarness.verify(
+        tester,
+        name: 'notario-screen-pack-scroll-seed',
+        builder: (_) => PrimaryScrollController(
+          controller: inherited,
+          child: Builder(builder: frame53.builder),
+        ),
+        scales: const <double>[1],
+        locale: AppLocale.english,
+        checkGuardRail: false,
+        checkAccessibility: false,
+        capture: false,
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
+        capturePadding: EdgeInsets.zero,
+      );
+      inherited.jumpTo(80);
+      await tester.pump();
+      final ScrollableState seeded = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(const Key('settings-detail-scroll')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(seeded.position.pixels, 80);
+      expect(find.byType(QBackControl).hitTestable(), findsNothing);
+      expect(tester.getTopLeft(find.byType(QBackControl)).dy, -56);
+
+      final File isolated = await captureNotarioScreenPackEntry(
+        tester,
+        runId: output.runId,
+        name: frame53.fileName,
+        outputDirectory: output.directory,
+        builder: frame53.builder,
+        ancestorPrimaryScrollController: inherited,
+      );
+      expect(isolated.readAsBytesSync(), baseline.readAsBytesSync());
+
+      final Finder currentScroll = find.descendant(
+        of: find.byKey(const Key('settings-detail-scroll')),
+        matching: find.byType(Scrollable),
+      );
+      final ScrollableState current = tester.state<ScrollableState>(
+        currentScroll,
+      );
+      expect(inherited.hasClients, isFalse);
+      expect(inherited.positions, isNot(contains(current.position)));
+      expect(current.position.pixels, 0);
+      expect(find.byType(QBackControl).hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(QBackControl)).dy, 24);
+    });
+  });
+
   testWidgets('screen pack exports exact English 2x PNG frames', (
     WidgetTester tester,
   ) async {
@@ -107,6 +189,13 @@ void main() {
       expectedNames: names,
     );
     await validate();
+    await validatePngContainsDarkInk(
+      tester,
+      file: File(
+        '${output.directory.path}/53-settings-notifications-final.png',
+      ),
+      physicalRegion: const Rect.fromLTRB(70, 98, 110, 116),
+    );
 
     final File first = File('${output.directory.path}/${names.first}');
     final File last = File('${output.directory.path}/${names.last}');
@@ -165,5 +254,17 @@ Future<void> _expectRejectedMutationRestored({
   await validate();
   if (rejectionFailure != null) {
     Error.throwWithStackTrace(rejectionFailure, rejectionStack!);
+  }
+}
+
+Future<void> _withTargetPlatform(
+  TargetPlatform platform,
+  Future<void> Function() body,
+) async {
+  debugDefaultTargetPlatformOverride = platform;
+  try {
+    await body();
+  } finally {
+    debugDefaultTargetPlatformOverride = null;
   }
 }

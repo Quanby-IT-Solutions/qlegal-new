@@ -67,6 +67,48 @@ Future<void> validateNotarioScreenPack(
   }
 }
 
+Future<void> validatePngContainsDarkInk(
+  WidgetTester tester, {
+  required File file,
+  required ui.Rect physicalRegion,
+}) async {
+  final Uint8List bytes = file.readAsBytesSync();
+  final ui.Codec? codec = await tester.runAsync(
+    () => ui.instantiateImageCodec(bytes),
+  );
+  if (codec == null) throw StateError('${file.path} did not decode');
+  final ui.FrameInfo? frame = await tester.runAsync(codec.getNextFrame);
+  if (frame == null) {
+    codec.dispose();
+    throw StateError('${file.path} decoded without a frame');
+  }
+  final ByteData? rgba = await tester.runAsync<ByteData?>(
+    () => frame.image.toByteData(format: ui.ImageByteFormat.rawRgba),
+  );
+  frame.image.dispose();
+  codec.dispose();
+  if (rgba == null) throw StateError('${file.path} has no RGBA pixels');
+
+  final int left = physicalRegion.left.floor();
+  final int top = physicalRegion.top.floor();
+  final int right = physicalRegion.right.ceil();
+  final int bottom = physicalRegion.bottom.ceil();
+  int darkPixels = 0;
+  for (int y = top; y < bottom; y++) {
+    for (int x = left; x < right; x++) {
+      final int offset = (y * _width + x) * 4;
+      if (rgba.getUint8(offset) < 100 &&
+          rgba.getUint8(offset + 1) < 100 &&
+          rgba.getUint8(offset + 2) < 100) {
+        darkPixels++;
+      }
+    }
+  }
+  if (darkPixels < 20) {
+    throw StateError('${file.path} is blank in $physicalRegion');
+  }
+}
+
 void _validateHeader(Uint8List bytes, String name) {
   if (bytes.length < 29 || !_hasSignature(bytes)) {
     throw StateError('$name is not a PNG');
