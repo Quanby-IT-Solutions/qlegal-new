@@ -229,9 +229,9 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
 	lineItems: z.array(BookingQuoteLineItemSchema).max(10).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp. */
-	consultationFeePhp: z.number().int().positive().optional(),
+	consultationFeePhp: z.number().int().nonnegative().optional(),
 }).superRefine((value, ctx) => {
-	if (value.lineItems.length === 0 && !(value.consultationFeePhp && value.consultationFeePhp > 0)) {
+	if (value.lineItems.length === 0 && typeof value.consultationFeePhp !== "number") {
 		ctx.addIssue({
 			code: z.ZodIssueCode.custom,
 			path: ["consultationFeePhp"],

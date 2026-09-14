@@ -183,6 +183,7 @@ export function BookingQuoteReviewDialog({
 										<EdstQuoteAttach
 											count={line.edstCount ?? 0}
 											documentType={line.documentName ?? line.documentType}
+											feeWaived={(line.feePhp ?? 0) <= 0}
 										/>
 									</li>
 								))}

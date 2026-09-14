@@ -10,7 +10,7 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	parseQuotedFeePhp,
-	quotedFeePhpWithEdstFloor,
+	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
 	sessionUsesVideoMeeting,
 	type Appointment,
@@ -200,16 +200,15 @@ export function SendBookingQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
-			if (feePhp <= 0) {
-				toast.error(`Enter a valid PHP fee for ${line.label}`)
-				return
-			}
+			const { feePhp, edstCount } = resolveQuotedFeeAndEdst(
+				parseQuotedFeePhp(line.feePhp),
+				line.edstCount
+			)
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				edstCount: line.edstCount,
+				edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -353,7 +352,7 @@ export function SendBookingQuoteDialog({
 													<Label className="text-xs">Fee (PHP)</Label>
 													<Input
 														type="number"
-														min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
+														min={0}
 														step={1}
 														inputMode="numeric"
 														placeholder="e.g. 1500"
@@ -362,8 +361,8 @@ export function SendBookingQuoteDialog({
 													/>
 													<p className="text-muted-foreground text-xs">
 														{edstInclusiveFeePhp(line.edstCount) > 0
-															? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
-															: "Set the notarial fee for this document."}
+															? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
+															: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
 													</p>
 												</div>
 											</div>
@@ -394,6 +393,7 @@ export function SendBookingQuoteDialog({
 											<EdstQuoteAttach
 												editable
 												count={line.edstCount}
+												feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
 												documentType={selectedBookedType?.name ?? line.label}
 												onCountChange={edstCount =>
 													patchLine(line.fileObjectId, {

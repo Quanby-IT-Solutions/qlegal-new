@@ -110,6 +110,11 @@ import {
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
+import {
+	explicitFeePhp,
+	positiveFeePhp,
+	resolveRegistryFeePhp,
+} from "./resolve-registry-fee-php"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -243,33 +248,6 @@ function fileLabelFromS3Key(key: string): string {
 	} catch {
 		return base
 	}
-}
-
-function parseFeesFromDescription(description: string | null): number | null {
-	if (!description) return null
-	const m = description.match(/Fees:\s*PHP\s*(\d+)/i)
-	if (!m?.[1]) return null
-	const n = Number.parseInt(m[1], 10)
-	return Number.isFinite(n) ? n : null
-}
-
-/** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
-function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
-	return value
-}
-
-function resolveRegistryFeePhp(args: {
-	appointmentDocumentFeePhp?: number | null
-	appointmentDocumentEdstCount?: number | null
-	projectDescription?: string | null
-	defaultFeePhp: number
-}): number {
-	const base =
-		positiveFeePhp(args.appointmentDocumentFeePhp) ??
-		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
-		args.defaultFeePhp
-	return notarialBookFeePhp(base, args.appointmentDocumentEdstCount ?? 0)
 }
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
@@ -1139,9 +1117,16 @@ export class RegistryService {
 					project.description,
 					project.title
 				)
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId: args.enpUserId,
+					fileObjectId: link.fileObjectId,
+					appointmentId: args.appointmentId,
+				})
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
 					appointmentDocumentEdstCount: link.edstCount,
+					reviewDocumentFeePhp: reviewQuote?.feePhp,
+					reviewDocumentEdstCount: reviewQuote?.edstCount,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -3147,8 +3132,28 @@ export class RegistryService {
 					)
 				)
 				.limit(1)
-			if (positiveFeePhp(docLink?.feePhp) !== null && docLink?.feePhp != null) {
-				reservedFeePhp = notarialBookFeePhp(docLink.feePhp, docLink.edstCount ?? 0)
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+				appointmentId,
+			})
+			const quotedFee =
+				explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				const edst =
+					explicitFeePhp(docLink?.feePhp) !== null
+						? (docLink?.edstCount ?? 0)
+						: (reviewQuote?.edstCount ?? docLink?.edstCount ?? 0)
+				reservedFeePhp = notarialBookFeePhp(quotedFee, edst)
+			}
+		} else {
+			const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+				enpUserId: args.enpUserId,
+				fileObjectId,
+			})
+			const quotedFee = explicitFeePhp(reviewQuote?.feePhp)
+			if (quotedFee !== null) {
+				reservedFeePhp = notarialBookFeePhp(quotedFee, reviewQuote?.edstCount ?? 0)
 			}
 		}
 
@@ -3482,7 +3487,56 @@ export class RegistryService {
 		return removed
 	}
 
-	/** Repair acts that stored fee as null/0, or omitted attached eDST. */
+	/**
+	 * Document-review quote fee for an IEN/REN meeting document (via QuickSign project link).
+	 * Appointment docs often omit feePhp when the session is prepared without a paid quote shell.
+	 */
+	private async loadReviewQuoteFeeForMeetingDocument(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+	}): Promise<{ feePhp: number | null; edstCount: number } | null> {
+		const fileObjectId = args.fileObjectId.trim()
+		if (!fileObjectId) return null
+
+		const baseWhere = and(
+			eq(quicksignProjects.enpUserId, args.enpUserId),
+			eq(quicksignProjects.documentFileObjectId, fileObjectId)
+		)
+		const appointmentId = args.appointmentId?.trim() || null
+
+		const selectFee = async (where: ReturnType<typeof and>) => {
+			const [row] = await db
+				.select({
+					feePhp: documentReviewRequestFiles.feePhp,
+					edstCount: documentReviewRequestFiles.edstCount,
+				})
+				.from(quicksignProjects)
+				.innerJoin(
+					documentReviewRequestFiles,
+					eq(documentReviewRequestFiles.quicksignProjectId, quicksignProjects.id)
+				)
+				.where(where)
+				.orderBy(desc(quicksignProjects.createdAt))
+				.limit(1)
+			if (!row) return null
+			return {
+				feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
+				edstCount: typeof row.edstCount === "number" ? Math.max(0, Math.floor(row.edstCount)) : 0,
+			}
+		}
+
+		if (appointmentId) {
+			const scoped = await selectFee(
+				and(baseWhere, eq(quicksignProjects.appointmentId, appointmentId))
+			)
+			if (scoped) return scoped
+		}
+
+		return selectFee(baseWhere)
+	}
+
+	/** Repair acts that stored the wrong fee (null → default ₱500, or omitted eDST). */
 	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
 		const [enpProf] = await db
 			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
@@ -3504,6 +3558,8 @@ export class RegistryService {
 
 			let appointmentFee: number | null = null
 			let appointmentEdstCount = 0
+			let reviewFee: number | null = null
+			let reviewEdstCount = 0
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
@@ -3519,15 +3575,61 @@ export class RegistryService {
 						)
 					)
 					.limit(1)
-				appointmentFee = positiveFeePhp(docLink?.feePhp)
+				appointmentFee = explicitFeePhp(docLink?.feePhp)
 				appointmentEdstCount = docLink?.edstCount ?? 0
+
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+					appointmentId: row.appointmentId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
+
+				// Persist waived/quoted fee onto appointment docs that were created without it (IEN).
+				if (
+					appointmentFee === null &&
+					reviewFee !== null &&
+					docLink &&
+					parsed.documentFileObjectId
+				) {
+					await db
+						.update(appointmentDocuments)
+						.set({ feePhp: reviewFee, edstCount: reviewEdstCount })
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, row.appointmentId),
+								eq(appointmentDocuments.fileObjectId, parsed.documentFileObjectId)
+							)
+						)
+					appointmentFee = reviewFee
+					appointmentEdstCount = reviewEdstCount
+				}
+			} else if (parsed.documentFileObjectId) {
+				const reviewQuote = await this.loadReviewQuoteFeeForMeetingDocument({
+					enpUserId,
+					fileObjectId: parsed.documentFileObjectId,
+				})
+				reviewFee = explicitFeePhp(reviewQuote?.feePhp)
+				reviewEdstCount = reviewQuote?.edstCount ?? 0
 			}
 
-			if (positiveFeePhp(row.feePhp) !== null && appointmentEdstCount <= 0) continue
+			const hasExplicitQuote = appointmentFee !== null || reviewFee !== null
+			// Keep existing positive fees unless we have an explicit quote (incl. ₱0) or eDST to fold in.
+			if (
+				!hasExplicitQuote &&
+				positiveFeePhp(row.feePhp) !== null &&
+				appointmentEdstCount <= 0 &&
+				reviewEdstCount <= 0
+			) {
+				continue
+			}
 
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
 				appointmentDocumentEdstCount: appointmentEdstCount,
+				reviewDocumentFeePhp: reviewFee,
+				reviewDocumentEdstCount: reviewEdstCount,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})

@@ -19,7 +19,7 @@ const baseProps = {
 }
 
 describe("IenQuoteSignerFields schedules", () => {
-	it("shows read-only schedules before the session is editable", () => {
+	it("hides ENP schedule and shows follow-others copy when other signers exist", () => {
 		render(
 			<IenQuoteSignerFields
 				{...baseProps}
@@ -33,14 +33,17 @@ describe("IenQuoteSignerFields schedules", () => {
 			/>
 		)
 
-		const scheduleInputs = screen.getAllByLabelText("Schedule")
-		expect(scheduleInputs).toHaveLength(3)
-		for (const input of scheduleInputs) {
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(/You always sign last — set schedules for clients and witnesses only/i)
+		).toBeInTheDocument()
+		for (const input of screen.getAllByLabelText("Schedule")) {
 			expect(input).toBeDisabled()
 		}
 	})
 
-	it("allows editing pending schedules and reports changes", () => {
+	it("allows editing pending non-ENP schedules and syncs ENP to the latest", () => {
 		const onSlotsChange = vi.fn()
 		render(
 			<IenQuoteSignerFields
@@ -58,14 +61,20 @@ describe("IenQuoteSignerFields schedules", () => {
 		)
 
 		const scheduleInputs = screen.getAllByLabelText("Schedule")
-		expect(scheduleInputs[1]).not.toBeDisabled()
-		fireEvent.change(scheduleInputs[1]!, { target: { value: "2099-01-15T10:30" } })
+		expect(scheduleInputs).toHaveLength(2)
+		expect(scheduleInputs[0]).not.toBeDisabled()
+		fireEvent.change(scheduleInputs[0]!, { target: { value: "2099-01-15T10:30" } })
 		expect(onSlotsChange).toHaveBeenCalled()
-		const nextSlots = onSlotsChange.mock.calls[0]?.[0] as Array<{ scheduledAt: string }>
-		expect(nextSlots[1]?.scheduledAt).toBeTruthy()
+		const nextSlots = onSlotsChange.mock.calls[0]?.[0] as Array<{
+			role: string
+			scheduledAt: string
+		}>
+		expect(nextSlots[0]?.role).toBe("enp")
+		expect(nextSlots[1]?.role).toBe("principal")
+		expect(nextSlots[0]?.scheduledAt).toBe(nextSlots[1]?.scheduledAt)
 	})
 
-	it("locks schedules for signed signers", () => {
+	it("locks schedules for signed non-ENP signers", () => {
 		render(
 			<IenQuoteSignerFields
 				{...baseProps}
@@ -82,12 +91,12 @@ describe("IenQuoteSignerFields schedules", () => {
 		)
 
 		const scheduleInputs = screen.getAllByLabelText("Schedule")
-		expect(scheduleInputs[1]).toBeDisabled()
-		expect(scheduleInputs[2]).not.toBeDisabled()
+		expect(scheduleInputs[0]).toBeDisabled()
+		expect(scheduleInputs[1]).not.toBeDisabled()
 		expect(screen.getByText("Signed — locked")).toBeInTheDocument()
 	})
 
-	it("keeps pending schedules editable when identity fields are locked", () => {
+	it("keeps pending non-ENP schedules editable when identity fields are locked", () => {
 		render(
 			<IenQuoteSignerFields
 				{...baseProps}
@@ -105,9 +114,28 @@ describe("IenQuoteSignerFields schedules", () => {
 		)
 
 		const scheduleInputs = screen.getAllByLabelText("Schedule")
-		expect(scheduleInputs[0]).not.toBeDisabled()
-		expect(scheduleInputs[1]).toBeDisabled()
-		expect(scheduleInputs[2]).not.toBeDisabled()
+		expect(scheduleInputs).toHaveLength(2)
+		expect(scheduleInputs[0]).toBeDisabled()
+		expect(scheduleInputs[1]).not.toBeDisabled()
 		expect(screen.getByDisplayValue("witness@example.com")).toBeDisabled()
+	})
+
+	it("shows ENP schedule only when ENP is the sole session signer", () => {
+		render(
+			<IenQuoteSignerFields
+				{...baseProps}
+				sessionSignerRoles={["enp"]}
+				witnesses={[]}
+				sessionSignerSlots={[{ role: "enp", scheduledAt: FIXED_SCHEDULE }]}
+				schedulesEditable
+				slotSignedByIndex={[false]}
+				onSessionSignerSlotsChange={() => {}}
+			/>
+		)
+
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
+		expect(
+			screen.queryByText(/Signs last — schedule follows the other signers/i)
+		).not.toBeInTheDocument()
 	})
 })
