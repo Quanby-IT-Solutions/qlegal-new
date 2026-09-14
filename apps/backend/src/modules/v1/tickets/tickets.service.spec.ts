@@ -282,10 +282,10 @@ describe("TicketsService", () => {
 			hasSupportMessage: true,
 			lastSupportMessageAt: "2026-09-03T02:00:00.000Z",
 		})
-		expect(inArrayMock).toHaveBeenCalledWith("users.platformRole", ["admin", "super_admin"])
+		expect(inArrayMock).toHaveBeenCalledWith("users.platformRole", ["super_admin"])
 	})
 
-	it("does not expose a support conversation when no linked support reply exists", async () => {
+	it("does not expose support metadata for an admin-only linked reply", async () => {
 		const ticketLimit = jest.fn().mockResolvedValue([mockTicketRow])
 		const ticketWhere = jest.fn().mockReturnValue({ limit: ticketLimit })
 		const ticketFrom = jest.fn().mockReturnValue({ where: ticketWhere })
@@ -304,6 +304,7 @@ describe("TicketsService", () => {
 			hasSupportMessage: false,
 			lastSupportMessageAt: null,
 		})
+		expect(inArrayMock).toHaveBeenCalledWith("users.platformRole", ["super_admin"])
 	})
 
 	it("stores authorId when submitting for the authenticated user", async () => {

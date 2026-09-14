@@ -139,7 +139,7 @@ export class TicketsService {
 			.where(
 				and(
 					eq(dmMessages.ticketId, ticketId),
-					inArray(users.platformRole, ["admin", "super_admin"]),
+					inArray(users.platformRole, ["super_admin"]),
 					isNull(users.deletedAt),
 					or(eq(dmConversations.lowUserId, authorId), eq(dmConversations.highUserId, authorId))
 				)
