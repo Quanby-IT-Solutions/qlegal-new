@@ -18,6 +18,7 @@ class _PasswordVisibilityControl extends StatelessWidget {
       container: true,
       button: true,
       label: label,
+      onTap: onPressed,
       excludeSemantics: true,
       child: IconButton(
         tooltip: label,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
@@ -67,7 +68,16 @@ void main() {
     expect(revealRect.bottom, lessThanOrEqualTo(fieldRect.bottom));
     expect(revealRect.width, greaterThanOrEqualTo(48));
     expect(revealRect.height, greaterThanOrEqualTo(48));
-    expect(find.bySemanticsLabel(l10n.onbPasswordShow), findsOneWidget);
+    final Finder revealSemantics = find.bySemanticsLabel(l10n.onbPasswordShow);
+    expect(revealSemantics, findsOneWidget);
+    final SemanticsFinder revealSemanticsNode = find.semantics.byLabel(
+      l10n.onbPasswordShow,
+    );
+    final SemanticsNode revealNode = revealSemanticsNode.evaluate().single;
+    expect(
+      revealNode.getSemanticsData().hasAction(SemanticsAction.tap),
+      isTrue,
+    );
 
     await tester.tap(passwordField);
     tester.testTextInput.enterText('correcthorse');
@@ -77,11 +87,19 @@ void main() {
       isTrue,
     );
 
-    await tester.tap(reveal);
+    tester.semantics.tap(revealSemanticsNode);
     await tester.pump();
     final Finder hide = find.byTooltip(l10n.onbPasswordHide);
     expect(hide, findsOneWidget);
-    expect(find.bySemanticsLabel(l10n.onbPasswordHide), findsOneWidget);
+    final Finder hideSemantics = find.bySemanticsLabel(l10n.onbPasswordHide);
+    expect(hideSemantics, findsOneWidget);
+    expect(
+      tester
+          .getSemantics(hideSemantics)
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
+    );
     expect(
       tester.getSemantics(passwordField).flagsCollection.isObscured,
       isFalse,
