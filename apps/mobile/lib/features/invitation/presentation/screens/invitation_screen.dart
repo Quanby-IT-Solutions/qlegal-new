@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
+import 'package:mobile/shared/widgets/q_centered_scroll_composition.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The invited signer's landing screen (INV-1, FR-INV-01, FR-INV-04..06).
@@ -93,8 +94,7 @@ class InvitationScreen extends StatelessWidget {
     }
     if (isResolving || invitation == null) {
       // FR-GEN-09 — named for what is happening, not "Loading".
-      return SingleChildScrollView(
-        padding: AppLayout.pagePadding,
+      return QCenteredScrollComposition(
         child: QReadableWidth(
           child: Semantics(
             liveRegion: true,
@@ -203,60 +203,69 @@ class _State extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    return QFormLayout(
-      primaryAction: QButton.primary(
-        key: const Key('invitation-primary-action'),
-        label: primary.label,
-        onPressed: primary.onPressed,
-        analyticsAction: 'invitation_primary',
-      ),
-      secondaryAction: secondary == null
-          ? null
-          : QButton.secondary(
-              label: secondary!.label,
-              onPressed: secondary!.onPressed,
-              analyticsAction: 'invitation_secondary',
-            ),
-      children: <Widget>[
-        // One announcement: what happened and what it means. Two nodes would make a
-        // screen reader pause between the heading and the explanation that carries it.
-        Semantics(
-          liveRegion: true,
-          label: '$title. $body',
-          excludeSemantics: true,
-          child: QCard(
-            key: const Key('invitation-state'),
-            tone: QCardTone.neutral,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QIcon(icon, size: AppSizing.iconLg),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          style: theme.textTheme.headlineMedium,
-                        ),
+    return QCenteredScrollComposition(
+      child: QReadableWidth(
+        child: Column(
+          key: const Key('invitation-composition'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // One announcement: what happened and what it means. Two nodes would make a
+            // screen reader pause between the heading and the explanation that carries it.
+            Semantics(
+              liveRegion: true,
+              label: '$title. $body',
+              excludeSemantics: true,
+              child: QCard(
+                key: const Key('invitation-state'),
+                tone: QCardTone.neutral,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    QIcon(icon, size: AppSizing.iconLg),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            body,
+                            key: const Key('invitation-final-content'),
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        body,
-                        key: const Key('invitation-final-content'),
-                        style: theme.textTheme.bodyLarge,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: AppSpacing.xl),
+            QButton.primary(
+              key: const Key('invitation-primary-action'),
+              label: primary.label,
+              onPressed: primary.onPressed,
+              analyticsAction: 'invitation_primary',
+            ),
+            if (secondary != null) ...<Widget>[
+              const SizedBox(height: AppSizing.minNeighbourSpacing),
+              QButton.secondary(
+                label: secondary!.label,
+                onPressed: secondary!.onPressed,
+                analyticsAction: 'invitation_secondary',
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }

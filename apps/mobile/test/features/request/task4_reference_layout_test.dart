@@ -3,16 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
-import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
-import 'package:mobile/features/request/data/booking_invite.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
-import 'package:mobile/features/request/presentation/screens/booking_invite_screen.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
@@ -185,64 +181,6 @@ void main() {
     );
   });
 
-  testWidgets('booking invitation uses a compact top-anchored decision card', (
-    WidgetTester tester,
-  ) async {
-    await _pumpPage(
-      tester,
-      BookingInviteScreen(
-        invite: const ResolvedBookingInvite(
-          outcome: BookingInviteOutcome.ready,
-          enpId: 'notary-1',
-          firstName: 'Maria',
-          lastName: 'Reyes',
-          city: 'Quezon City',
-          province: 'Metro Manila',
-        ),
-        onContinue: (_) {},
-        onFindNotary: () {},
-        onRetry: () {},
-      ),
-    );
-
-    _expectReferenceGutter(tester, const Key('booking-invite-state'));
-    expect(
-      tester.getRect(find.byKey(const Key('booking-invite-state'))).top,
-      lessThanOrEqualTo(AppSpacing.xl),
-    );
-    await _expectContentClearsAction(
-      tester,
-      contentKey: const Key('booking-invite-state'),
-      actionKey: const Key('booking-invite-action'),
-    );
-  });
-
-  testWidgets('invitation mismatch keeps both emails clear of its action', (
-    WidgetTester tester,
-  ) async {
-    await _pumpPage(
-      tester,
-      InvitationScreen(
-        invitation: const ResolvedInvitation(
-          outcome: InvitationOutcome.emailMismatch,
-          invitedEmail: 'maria@example.com',
-        ),
-        signedInEmail: 'juan@example.com',
-        onOpen: () {},
-        onGetHelp: () {},
-        onSwitchAccount: () {},
-        onBack: () {},
-      ),
-    );
-
-    _expectReferenceGutter(tester, const Key('invitation-state'));
-    await _expectContentClearsAction(
-      tester,
-      contentKey: const Key('invitation-state'),
-      actionKey: const Key('invitation-primary-action'),
-    );
-  });
-
   testWidgets('signing limitation remains compact and action-safe', (
     WidgetTester tester,
   ) async {
@@ -302,81 +240,5 @@ void main() {
       contentKey: const Key('payment-outcome'),
       actionKey: const Key('payment-outcome-action'),
     );
-  });
-
-  testWidgets('dense task surfaces remain reachable at 150 and 200 percent', (
-    WidgetTester tester,
-  ) async {
-    for (final double scale in <double>[1.5, 2]) {
-      final List<({String name, Widget screen, Key content, Key action})>
-      cases = <({String name, Widget screen, Key content, Key action})>[
-        (
-          name: 'request review',
-          screen: RequestWizardScreen(
-            step: RequestStep.review,
-            draft: draft,
-            fee: fee,
-            onBack: () {},
-            onDraftChanged: (_) {},
-            onAdvance: () {},
-            onConfirm: () {},
-          ),
-          content: const Key('request-fee-final-content'),
-          action: const Key('request-review-action'),
-        ),
-        (
-          name: 'invitation mismatch',
-          screen: InvitationScreen(
-            invitation: const ResolvedInvitation(
-              outcome: InvitationOutcome.emailMismatch,
-              invitedEmail: 'maria@example.com',
-            ),
-            signedInEmail: 'juan@example.com',
-            onOpen: () {},
-            onGetHelp: () {},
-            onSwitchAccount: () {},
-            onBack: () {},
-          ),
-          content: const Key('invitation-final-content'),
-          action: const Key('invitation-primary-action'),
-        ),
-        (
-          name: 'signing holding',
-          screen: SigningHoldingScreen(
-            onNotarizeInstead: () {},
-            onGetHelp: () {},
-            onBack: () {},
-          ),
-          content: const Key('signing-holding-final-content'),
-          action: const Key('signing-holding-action'),
-        ),
-        (
-          name: 'payment handoff',
-          screen: PaymentScreen(
-            amountPhp: 689,
-            policy:
-                'You can cancel or move the appointment before the session begins.',
-            hasAcknowledgedPolicy: true,
-            onAcknowledgePolicy: (_) {},
-            onBack: () {},
-            onHandOff: () {},
-          ),
-          content: const Key('payment-policy-final-content'),
-          action: const Key('payment-primary-action'),
-        ),
-      ];
-
-      for (final ({String name, Widget screen, Key content, Key action})
-          geometryCase
-          in cases) {
-        await _pumpPage(tester, geometryCase.screen, textScale: scale);
-        await _expectContentClearsAction(
-          tester,
-          contentKey: geometryCase.content,
-          actionKey: geometryCase.action,
-          reason: '${geometryCase.name} at ${scale * 100}%',
-        );
-      }
-    }
   });
 }

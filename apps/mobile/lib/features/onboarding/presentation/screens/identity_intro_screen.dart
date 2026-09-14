@@ -157,6 +157,24 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
 
+                    _ConsentControl(
+                      key: const Key('identity-intro-consent'),
+                      value: _consented,
+                      onChanged: _toggle,
+                      label: l10n.onbConsentLabel,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
+                    // The complete actionable explainer stays with the legal choice,
+                    // before non-actionable supporting detail can continue below fold.
+                    QSecurityNotice(
+                      title: l10n.securityNoticeTitle,
+                      body: l10n.securityNoticeBody,
+                      learnMoreLabel: l10n.securityNoticeAction,
+                      onLearnMore: widget.onLearnMoreAboutSecurity,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
                     const Center(
                       child: QIllustration(
                         QIllustrations.identityCheck,
@@ -168,6 +186,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
 
                     // The three assurance pills, verbatim (AC 1).
                     Semantics(
+                      key: const Key('identity-intro-last-content'),
                       container: true,
                       label: l10n.onbAssuranceListLabel,
                       explicitChildNodes: true,
@@ -179,23 +198,6 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                           QCheckmarkItem(text: l10n.onbAssuranceCompliant),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-
-                    // FND-5's component, mounted beside the consent it informs (AC 1).
-                    QSecurityNotice(
-                      title: l10n.securityNoticeTitle,
-                      body: l10n.securityNoticeBody,
-                      learnMoreLabel: l10n.securityNoticeAction,
-                      onLearnMore: widget.onLearnMoreAboutSecurity,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-
-                    _ConsentControl(
-                      key: const Key('identity-intro-last-content'),
-                      value: _consented,
-                      onChanged: _toggle,
-                      label: l10n.onbConsentLabel,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                   ],

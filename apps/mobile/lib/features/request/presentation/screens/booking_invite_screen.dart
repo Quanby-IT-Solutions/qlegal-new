@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/booking_invite.dart';
+import 'package:mobile/shared/widgets/q_centered_scroll_composition.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A notary's booking link, resolved (WIR-5, FR-REQ-03).
@@ -43,11 +44,12 @@ class BookingInviteScreen extends StatelessWidget {
         child: SafeArea(
           child: isResolving
               ? QLoadingView.standard(context)
-              : SingleChildScrollView(
-                  padding: AppLayout.pagePadding,
+              : QCenteredScrollComposition(
                   child: QReadableWidth(
                     child: Column(
+                      key: const Key('booking-invite-composition'),
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Semantics(
                           liveRegion: true,
@@ -76,6 +78,9 @@ class BookingInviteScreen extends StatelessWidget {
                                       const SizedBox(height: AppSpacing.sm),
                                       Text(
                                         _body(l10n),
+                                        key: const Key(
+                                          'booking-invite-final-content',
+                                        ),
                                         style: theme.textTheme.bodyLarge,
                                       ),
                                     ],

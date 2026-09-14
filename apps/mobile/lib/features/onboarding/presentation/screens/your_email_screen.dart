@@ -10,6 +10,8 @@ import 'package:mobile/features/onboarding/domain/email_validation.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+part 'your_email_screen_support.dart';
+
 /// Annex A screen 5 — Enter email (FR-ON-05, SF-19).
 ///
 /// Email is the account anchor, so this screen has one job beyond collecting it: **a
@@ -194,31 +196,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
         body: SafeArea(
           child: Column(
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  AppSpacing.xs,
-                  AppSpacing.xl,
-                  0,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QStepProgressBar(
-                        currentStep: 5,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepYourEmail,
-                        showStepLabel: false,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _YourEmailHeader(onBack: widget.onBack),
               Expanded(
                 child: QFormLayout(
                   padding: const EdgeInsets.fromLTRB(
@@ -291,20 +269,6 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
 
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: QButton.tertiary(
-                        // Kept immediately beside the password control so it remains
-                        // visible above the pinned action at large text sizes.
-                        label: _obscure
-                            ? l10n.onbPasswordShow
-                            : l10n.onbPasswordHide,
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                        analyticsAction: 'toggle_password_visibility',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
                     // **The account needs a password, because it is the same account
                     // `apps/web` makes** (`WN-100`). Registering without one produced an
                     // account with no credential, which the web app — offering only
@@ -315,6 +279,10 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       hintText: l10n.onbPasswordHint,
                       controller: _password,
                       obscureText: _obscure,
+                      suffixIcon: _PasswordVisibilityControl(
+                        obscure: _obscure,
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
                       errorText: _passwordMessage(l10n),
                       textInputAction: TextInputAction.done,
                       // A password manager should offer to save this, which is the safe
@@ -348,50 +316,6 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The other door (AC 3). Deliberately not an error surface.
-class _AlreadyRegistered extends StatelessWidget {
-  const _AlreadyRegistered({required this.email, required this.onSignIn});
-
-  final String email;
-  final VoidCallback onSignIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      explicitChildNodes: true,
-      child: QCard(
-        tone: QCardTone.tinted,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              l10n.onbEmailAlreadyRegisteredTitle,
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              l10n.onbEmailAlreadyRegisteredBody,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            QButton.primary(
-              label: l10n.onbEmailSignInInstead,
-              onPressed: onSignIn,
-              analyticsAction: 'sign_in_after_duplicate_email',
-            ),
-          ],
         ),
       ),
     );
