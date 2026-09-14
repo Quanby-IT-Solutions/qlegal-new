@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
@@ -11,6 +12,7 @@ import 'package:mobile/features/session/presentation/screens/review_and_sign_scr
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+import '../../support/evidence.dart';
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
@@ -50,11 +52,18 @@ void main() {
     Widget? chat,
     VoidCallback? onOpenChat,
     int unreadMessages = 0,
+    double textScale = 1,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
+    builder: (BuildContext context, Widget? child) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
     home: AnalyticsScope(
       service: analytics,
       child: Scaffold(
@@ -85,6 +94,40 @@ void main() {
   );
 
   group('VID2-T01 — five controls, text-labelled (AC 1, FR-VID-04, SF-07)', () {
+    testWidgets(
+      '390x844 session gives video the dominant non-overlapping region',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(session());
+        await tester.pump();
+
+        final Finder root = find.byKey(const Key('session-live-root'));
+        final Finder video = find.byKey(const Key('session-video-region'));
+        final Finder controls = find.byKey(const Key('session-controls'));
+        final Rect videoRect = tester.getRect(video);
+        final Rect controlsRect = tester.getRect(controls);
+
+        expect(tester.getSize(root), const Size(390, 844));
+        expect(videoRect.height, greaterThan(controlsRect.height * 3));
+        expect(videoRect.bottom, lessThanOrEqualTo(controlsRect.top));
+        for (final String control in <String>[
+          'microphone',
+          'camera',
+          'speaker',
+          'help',
+          'leave',
+        ]) {
+          expect(
+            find.byKey(Key('session-control-$control')),
+            findsOneWidget,
+            reason: control,
+          );
+        }
+      },
+    );
+
     testWidgets('all five, each with words as well as an icon', (
       WidgetTester tester,
     ) async {
@@ -103,6 +146,39 @@ void main() {
           findsOneWidget,
           reason: '$label: FR-VID-04 and SF-07 both prohibit icons alone',
         );
+      }
+    });
+
+    testWidgets('the controls reflow and remain reachable at large text', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final double scale in <double>[1.5, 2]) {
+        int helpRequests = 0;
+        await tester.pumpWidget(
+          session(textScale: scale, onHelp: () => helpRequests++),
+        );
+        await tester.pump();
+
+        final Finder controlScroller = find.ancestor(
+          of: find.text('Mute'),
+          matching: find.byType(SingleChildScrollView),
+        );
+        expect(controlScroller, findsOneWidget);
+
+        await tester.drag(
+          controlScroller,
+          const Offset(-AppSizing.minTouchTarget * 8, 0),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Help').hitTestable(), findsOneWidget);
+        expect(find.text('End').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Help'));
+        await tester.pump();
+        expect(helpRequests, 1);
       }
     });
 
@@ -581,6 +657,26 @@ void main() {
   });
 
   group('VID2-T08 — rotation, the funnel and every scale (AC 8, TS-04)', () {
+    testWidgets('connected session at 100 / 150 / 200 % and 310% guard rail', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'vid-2/connected',
+        chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
+        builder: (BuildContext context) => NotarialSessionScreen(
+          state: const NotarialSessionState(),
+          notaryName: 'Atty. Reyes',
+          onToggle: (SessionControl _) {},
+          onHelp: () {},
+          onLeave: () {},
+          onRejoin: () {},
+          onDone: () {},
+        ),
+      );
+    });
+
     testWidgets('the session functions in landscape (TS-04)', (
       WidgetTester tester,
     ) async {
@@ -657,6 +753,7 @@ void main() {
         tester,
         name: 'vid-2/ended',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => NotarialSessionScreen(
           state: const NotarialSessionState().ended(),
           notaryName: 'Atty. Reyes',
@@ -676,6 +773,7 @@ void main() {
         tester,
         name: 'vid-2/reconnecting-pseudo',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => NotarialSessionScreen(
           state: const NotarialSessionState(
             phase: ConnectionPhase.reconnectFailed,
@@ -687,6 +785,114 @@ void main() {
           onRejoin: () {},
           onDone: () {},
         ),
+      );
+    });
+
+    testWidgets(
+      'loading, error, and unavailable session states remain usable',
+      (WidgetTester tester) async {
+        final Map<String, ({NotarialSessionState state, bool available})>
+        states = <String, ({NotarialSessionState state, bool available})>{
+          'reconnecting': (
+            state: const NotarialSessionState(
+              phase: ConnectionPhase.reconnectingSelf,
+            ),
+            available: true,
+          ),
+          'reconnect-failed': (
+            state: const NotarialSessionState(
+              phase: ConnectionPhase.reconnectFailed,
+            ),
+            available: true,
+          ),
+          'unavailable': (
+            state: const NotarialSessionState(),
+            available: false,
+          ),
+        };
+
+        for (final MapEntry<
+              String,
+              ({NotarialSessionState state, bool available})
+            >
+            entry
+            in states.entries) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await SnapshotHarness.verify(
+            tester,
+            name: 'vid-2/${entry.key}',
+            chrome: PumpChrome.page,
+            surfaceSize: const Size(390, 844),
+            builder: (BuildContext context) => NotarialSessionScreen(
+              state: entry.value.state,
+              isAvailable: entry.value.available,
+              notaryName: 'Atty. Reyes',
+              onToggle: (SessionControl _) {},
+              onHelp: () {},
+              onLeave: () {},
+              onRejoin: () {},
+              onDone: () {},
+            ),
+          );
+        }
+      },
+    );
+
+    testWidgets('the 200% reconnect body scrolls behind its pinned action', (
+      WidgetTester tester,
+    ) async {
+      const Key captureKey = Key('reconnect-scrolled-evidence');
+      final String? fontFamily = await ensureEvidenceFonts(tester);
+      await pumpComponent(
+        tester,
+        RepaintBoundary(
+          key: captureKey,
+          child: ColoredBox(
+            color: AppTheme.light().colorScheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              child: NotarialSessionScreen(
+                state: const NotarialSessionState(
+                  phase: ConnectionPhase.reconnectFailed,
+                ),
+                notaryName: 'Atty. Reyes',
+                onToggle: (SessionControl _) {},
+                onHelp: () {},
+                onLeave: () {},
+                onRejoin: () {},
+                onDone: () {},
+              ),
+            ),
+          ),
+        ),
+        chrome: PumpChrome.page,
+        textScale: 2,
+        locale: AppLocale.pseudo,
+        theme: AppTheme.light(fontFamily: fontFamily),
+      );
+
+      final Finder bodyScroller = find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.vertical,
+      );
+      expect(bodyScroller, findsOneWidget);
+      await tester.drag(
+        bodyScroller,
+        const Offset(0, -AppSizing.minTouchTarget * 3),
+      );
+      await tester.pumpAndSettle();
+
+      final ScrollableState scrollable = tester.state<ScrollableState>(
+        find.descendant(of: bodyScroller, matching: find.byType(Scrollable)),
+      );
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(find.byType(QButton).hitTestable(), findsOneWidget);
+      await captureEvidence(
+        tester,
+        captureKey,
+        'vid-2/reconnecting-pseudo-pseudo@200-scrolled',
       );
     });
 
@@ -704,6 +910,7 @@ void main() {
         tester,
         name: 'vid-2/review-and-sign',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => ReviewAndSignScreen(
           controller: controller,
           documentTitle: 'Affidavit of Loss',
@@ -719,6 +926,70 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'review and sign keeps the signing surface and exit reachable',
+      (WidgetTester tester) async {
+        const Key captureKey = Key('review-sign-scrolled-evidence');
+        final QSignatureController controller = QSignatureController();
+        addTearDown(controller.dispose);
+
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: AnalyticsScope(
+              service: analytics,
+              child: Scaffold(
+                body: RepaintBoundary(
+                  key: captureKey,
+                  child: ReviewAndSignScreen(
+                    controller: controller,
+                    documentTitle: 'Affidavit of Loss',
+                    pageNumber: 1,
+                    pageCount: 4,
+                    tapAlternative: QTapEquivalent(
+                      label: 'Ask the notary for help',
+                      onTap: () {},
+                    ),
+                    onSigned: (QSignature _) {},
+                    onSignLater: () {},
+                    onBack: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          tester.getSize(find.byKey(const Key('review-sign-root'))),
+          const Size(390, 844),
+        );
+        final Finder signingSurface = find.byKey(
+          const Key('review-signing-surface'),
+        );
+        final Finder laterAction = find.byKey(const Key('review-sign-later'));
+        expect(signingSurface, findsOneWidget);
+        await tester.ensureVisible(laterAction);
+        await tester.pumpAndSettle();
+        expect(laterAction.hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(signingSurface).bottom,
+          lessThanOrEqualTo(tester.getRect(laterAction).top),
+        );
+        await captureEvidence(
+          tester,
+          captureKey,
+          'vid-2/review-and-sign@100-scrolled',
+        );
+      },
+    );
   });
 
   group('VID2-T13 — the session carries messages (`WN-205`)', () {
@@ -738,7 +1009,7 @@ void main() {
         find.bySemanticsLabel('Messages, 3 unread messages'),
         findsOneWidget,
       );
-      await tester.tap(find.byIcon(Icons.forum_outlined));
+      await tester.tap(find.bySemanticsLabel('Messages, 3 unread messages'));
       await tester.pump();
       expect(opened, isTrue);
     });

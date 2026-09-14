@@ -70,6 +70,7 @@ class ReviewAndSignScreen extends StatelessWidget {
         // covers the notarial session it happens inside.
         surfaceId: 'notarial_session',
         child: Material(
+          key: const Key('review-sign-root'),
           type: MaterialType.transparency,
           child: SafeArea(
             child: QReadableWidth(
@@ -91,49 +92,69 @@ class ReviewAndSignScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              l10n.vidSignTitle,
-                              style: theme.textTheme.headlineMedium,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            documentTitle,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            l10n.docPreviewPageOf(pageNumber, pageCount),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          QCard(
+                            tone: QCardTone.tinted,
+                            child: Semantics(
+                              header: true,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  const QIcon(
+                                    QIcons.signature,
+                                    size: AppSizing.iconLg,
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text(
+                                    l10n.vidSignTitle,
+                                    style: theme.textTheme.headlineMedium,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    documentTitle,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xxs),
+                                  Text(
+                                    l10n.docPreviewPageOf(
+                                      pageNumber,
+                                      pageCount,
+                                    ),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
 
                           if (preview != null) ...<Widget>[
-                            QCard(child: preview!),
+                            QCard(tone: QCardTone.neutral, child: preview!),
                             const SizedBox(height: AppSpacing.lg),
                           ],
 
                           // FND-1's component. Large, clearable, retryable without penalty,
                           // and confirming before submission — all properties of the pad
                           // rather than of this screen.
-                          QSignaturePad(
-                            controller: controller,
-                            instruction: l10n.vidSignInstruction,
-                            clearLabel: l10n.vidSignClear,
-                            confirmLabel: l10n.vidSignConfirm,
-                            emptyConfirmReason: l10n.vidSignEmptyReason,
-                            semanticLabel: l10n.vidSignSemantics,
-                            // SF-14/SF-35 — offered from the start, not after a failure.
-                            tapAlternative: tapAlternative,
-                            onConfirmed: onSigned,
+                          KeyedSubtree(
+                            key: const Key('review-signing-surface'),
+                            child: QSignaturePad(
+                              controller: controller,
+                              instruction: l10n.vidSignInstruction,
+                              clearLabel: l10n.vidSignClear,
+                              confirmLabel: l10n.vidSignConfirm,
+                              emptyConfirmReason: l10n.vidSignEmptyReason,
+                              semanticLabel: l10n.vidSignSemantics,
+                              // SF-14/SF-35 — offered from the start, not after a failure.
+                              tapAlternative: tapAlternative,
+                              onConfirmed: onSigned,
+                            ),
                           ),
 
                           const SizedBox(height: AppSpacing.lg),
                           QButton.secondary(
+                            key: const Key('review-sign-later'),
                             label: l10n.vidSignLater,
                             onPressed: onSignLater,
                             analyticsAction: 'sign_later',

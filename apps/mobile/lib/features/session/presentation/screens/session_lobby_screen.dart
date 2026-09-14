@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
@@ -95,19 +93,31 @@ class SessionLobbyScreen extends StatelessWidget {
       index: 1,
       count: 1,
       child: Material(
+        key: const Key('lobby-root'),
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
           child: Column(
             children: <Widget>[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: AppSpacing.xxs,
+                  children: <Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    if (isAvailable)
+                      QTapTarget(
+                        child: TextButton.icon(
+                          onPressed: onRecheck,
+                          icon: const Icon(
+                            Icons.refresh,
+                            size: AppSizing.iconSm,
+                          ),
+                          label: Text(l10n.vidCheckAgain),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               Expanded(
@@ -177,102 +187,112 @@ class SessionLobbyScreen extends StatelessWidget {
 
   Widget _lobby(BuildContext context, ThemeData theme, AppL10n l10n) {
     final bool canJoin = readiness.canJoin;
+    final bool stacksCompactRows =
+        MediaQuery.textScalerOf(
+          context,
+        ).scale(theme.textTheme.bodyMedium?.fontSize ?? AppSpacing.md) >=
+        (theme.textTheme.headlineLarge?.fontSize ?? AppSpacing.xxl);
 
     return QFormLayout(
-      primaryAction: QButton.primary(
-        label: l10n.vidLobbyJoin,
-        icon: Icons.videocam_outlined,
-        onPressed: canJoin ? onJoin : null,
-        // SF-08 — a disabled control says why, and here the reason is the criterion:
-        // the confirmations happen **before** joining.
-        disabledReason: canJoin ? null : l10n.vidReadinessPending,
-        analyticsAction: 'join_session',
-      ),
-      secondaryAction: QButton.secondary(
-        label: l10n.vidLobbyReschedule,
-        onPressed: onReschedule,
-        analyticsAction: 'reschedule_session',
-      ),
-      children: <Widget>[
-        const Center(
-          child: QMascotSlot(
-            pose: QeePose.celebration,
-            height: 140,
-            semantics: QImageSemantics.decorative(),
+      primaryAction: ColoredBox(
+        key: const Key('lobby-actions'),
+        // QButton's disabled reason is rendered below its tinted disabled fill. Giving
+        // the complete action/reason pair an opaque surface keeps that small copy at AA
+        // contrast without duplicating the shared control or changing its semantics.
+        color: theme.colorScheme.surfaceContainerLowest,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xxs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              QButton.primary(
+                label: l10n.vidLobbyJoin,
+                icon: Icons.videocam_outlined,
+                onPressed: canJoin ? onJoin : null,
+                // SF-08 — a disabled control says why, and here the reason is the criterion:
+                // the confirmations happen **before** joining.
+                disabledReason: canJoin ? null : l10n.vidReadinessPending,
+                analyticsAction: 'join_session',
+              ),
+              const SizedBox(height: AppSizing.minNeighbourSpacing),
+              QButton.secondary(
+                label: l10n.vidLobbyReschedule,
+                onPressed: onReschedule,
+                analyticsAction: 'reschedule_session',
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+      ),
+      children: <Widget>[
         Semantics(
           header: true,
           label: '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}',
           excludeSemantics: true,
-          child: Column(
-            children: <Widget>[
-              Text(
-                l10n.vidLobbyTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineMedium,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                l10n.vidLobbySubtitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          child: QCard(
+            key: const Key('lobby-session-summary'),
+            tone: QCardTone.tinted,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const QIcon(QIcons.videoSession, size: AppSizing.iconLg),
+                const SizedBox(height: AppSpacing.sm),
+                Text(l10n.vidLobbyTitle, style: theme.textTheme.headlineMedium),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  l10n.vidLobbySubtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                Divider(color: theme.colorScheme.outlineVariant),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.xs,
+                  children: <Widget>[
+                    _IconLine(
+                      icon: QIcons.calendar,
+                      text: PhFormats.date(scheduledAt),
+                    ),
+                    _IconLine(
+                      icon: QIcons.clock,
+                      text: PhFormats.time(scheduledAt),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  l10n.vidLobbyDuration,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
-
-        // The time, as Annex A-2 draws it — Manila, 12-hour (NFR-LOC-02).
-        QCard(
-          tone: QCardTone.tinted,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              _IconLine(
-                icon: Icons.calendar_today_outlined,
-                text: PhFormats.date(scheduledAt),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              _IconLine(
-                icon: Icons.schedule_outlined,
-                text: PhFormats.time(scheduledAt),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(l10n.vidLobbyDuration, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: AppSpacing.md),
 
         // FR-VID-01 — the checks, each with its state in words and a one-line fix.
         Text(l10n.vidLobbyChecksTitle, style: theme.textTheme.titleLarge),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.xxs),
         for (final ReadinessCheck check in ReadinessCheck.values)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            key: check == ReadinessCheck.microphone
+                ? const Key('lobby-microphone-check')
+                : null,
+            padding: EdgeInsets.zero,
             child: _CheckRow(
               result: readiness.resultFor(check) ?? CheckResult.checking(check),
               onOpenSettings: onOpenSettings,
               onVerifyIdentity: onVerifyIdentity,
               isVerifying: isVerifying,
+              stacksContent: stacksCompactRows,
             ),
           ),
-        const SizedBox(height: AppSpacing.xs),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: QTapTarget(
-            child: TextButton.icon(
-              onPressed: onRecheck,
-              icon: const Icon(Icons.refresh, size: AppSizing.iconSm),
-              label: Text(l10n.vidCheckAgain),
-            ),
-          ),
-        ),
-
         // NFR-OFF-05 — the warning and the fallback, together, because a warning without
         // an alternative is just bad news.
         if (readiness.shouldOfferAudioOnly &&
@@ -329,17 +349,16 @@ class SessionLobbyScreen extends StatelessWidget {
 class _IconLine extends StatelessWidget {
   const _IconLine({required this.icon, required this.text});
 
-  final IconData icon;
+  final String icon;
   final String text;
 
   @override
   Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
     children: <Widget>[
-      Icon(icon, size: AppSizing.iconSm),
+      QIcon(icon, size: AppSizing.iconSm),
       const SizedBox(width: AppSpacing.xs),
-      Expanded(
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-      ),
+      Text(text, style: Theme.of(context).textTheme.titleSmall),
     ],
   );
 }
@@ -351,6 +370,7 @@ class _CheckRow extends StatelessWidget {
     required this.onOpenSettings,
     required this.onVerifyIdentity,
     required this.isVerifying,
+    required this.stacksContent,
   });
 
   final CheckResult result;
@@ -359,12 +379,22 @@ class _CheckRow extends StatelessWidget {
   /// Runs the provider's identity check (`WN-191`).
   final VoidCallback? onVerifyIdentity;
   final bool isVerifying;
+  final bool stacksContent;
 
-  static IconData iconFor(CheckState state) => switch (state) {
-    CheckState.checking => Icons.more_horiz,
-    CheckState.passed => Icons.check_circle_outline,
-    CheckState.failed => Icons.error_outline,
-    CheckState.unknown => Icons.help_outline,
+  static String iconFor(ReadinessCheck check) => switch (check) {
+    ReadinessCheck.camera => QIcons.camera,
+    ReadinessCheck.microphone => QIcons.microphone,
+    ReadinessCheck.connection => QIcons.trackStatus,
+    ReadinessCheck.battery => QIcons.warning,
+    ReadinessCheck.location => QIcons.notary,
+    ReadinessCheck.liveness => QIcons.liveness,
+  };
+
+  static QStatusTone toneFor(CheckState state) => switch (state) {
+    CheckState.checking => QStatusTone.inProgress,
+    CheckState.passed => QStatusTone.success,
+    CheckState.failed => QStatusTone.error,
+    CheckState.unknown => QStatusTone.warning,
   };
 
   @override
@@ -375,79 +405,95 @@ class _CheckRow extends StatelessWidget {
     final String state = result.stateLabelOf(l10n);
     final String? fix = result.fixOf(l10n);
 
-    return QCard(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
       // One node: what was checked, how it went, and what to do. Three fragments read
       // separately is how a screen-reader user loses which check they are on.
-      semanticLabel: <String>[name, state, ?fix].join('. '),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+      child: Semantics(
+        label: <String>[name, state, ?fix].join('. '),
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              // Icon **and** words — never a green dot alone (SF-07).
-              Icon(iconFor(result.state)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: Text(name, style: theme.textTheme.titleMedium)),
-              const SizedBox(width: AppSpacing.xs),
-              // Flexible, not a bare Text: the state word is the longest thing on this
-              // row in several languages, and an unbounded one pushes the name off the
-              // right edge rather than wrapping. WIR-16's fifth check — the longest label
-              // paired with the longest state — is what found it.
-              Flexible(
-                child: Text(
-                  state,
-                  style: theme.textTheme.bodyMedium,
-                  textAlign: TextAlign.end,
+              if (stacksContent) ...<Widget>[
+                Row(
+                  children: <Widget>[
+                    QIcon(iconFor(result.check), size: AppSizing.iconMd),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(name, style: theme.textTheme.titleMedium),
+                    ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xs),
+                QStatusBadge(label: state, tone: toneFor(result.state)),
+              ] else
+                Row(
+                  children: <Widget>[
+                    QIcon(iconFor(result.check), size: AppSizing.iconMd),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(name, style: theme.textTheme.titleMedium),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    QStatusBadge(label: state, tone: toneFor(result.state)),
+                  ],
+                ),
+              if (fix != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Text(fix, style: theme.textTheme.bodyMedium),
+              ],
+              // SEC-10 — one tap to the OS settings page, for a permission the user
+              // previously denied. Offered only where that is actually the cause.
+              if (result.needsSettings && onOpenSettings != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: QTapTarget(
+                    child: TextButton.icon(
+                      onPressed: onOpenSettings,
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        size: AppSizing.iconSm,
+                      ),
+                      label: Text(l10n.vidOpenSettings),
+                    ),
+                  ),
+                ),
+              ],
+              // `WN-191` — the identity check, which recovers through the provider rather than
+              // through OS settings. Without this the row states a blocker and offers no way
+              // out of it, which is the shape of a wall.
+              if (result.needsVerification &&
+                  onVerifyIdentity != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: QTapTarget(
+                    child: TextButton.icon(
+                      onPressed: isVerifying ? null : onVerifyIdentity,
+                      icon: const Icon(
+                        Icons.badge_outlined,
+                        size: AppSizing.iconSm,
+                      ),
+                      label: Text(
+                        isVerifying
+                            ? l10n.vidLivenessOpening
+                            : l10n.vidLivenessVerify,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-          if (fix != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            Text(fix, style: theme.textTheme.bodyMedium),
-          ],
-          // SEC-10 — one tap to the OS settings page, for a permission the user
-          // previously denied. Offered only where that is actually the cause.
-          if (result.needsSettings && onOpenSettings != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: QTapTarget(
-                child: TextButton.icon(
-                  onPressed: onOpenSettings,
-                  icon: const Icon(
-                    Icons.settings_outlined,
-                    size: AppSizing.iconSm,
-                  ),
-                  label: Text(l10n.vidOpenSettings),
-                ),
-              ),
-            ),
-          ],
-          // `WN-191` — the identity check, which recovers through the provider rather than
-          // through OS settings. Without this the row states a blocker and offers no way
-          // out of it, which is the shape of a wall.
-          if (result.needsVerification && onVerifyIdentity != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: QTapTarget(
-                child: TextButton.icon(
-                  onPressed: isVerifying ? null : onVerifyIdentity,
-                  icon: const Icon(
-                    Icons.badge_outlined,
-                    size: AppSizing.iconSm,
-                  ),
-                  label: Text(
-                    isVerifying
-                        ? l10n.vidLivenessOpening
-                        : l10n.vidLivenessVerify,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -480,14 +526,12 @@ class _Confirmation extends StatelessWidget {
           Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           if (isConfirmed)
-            Row(
-              children: <Widget>[
-                const Icon(Icons.check_circle_outline),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(confirmLabel, style: theme.textTheme.bodyMedium),
-                ),
-              ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: QStatusBadge(
+                label: confirmLabel,
+                tone: QStatusTone.success,
+              ),
             )
           else
             QButton.secondary(

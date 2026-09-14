@@ -250,187 +250,199 @@ class NotarialSessionScreen extends StatelessWidget {
   Widget _session(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
 
-    return Column(
-      children: <Widget>[
-        _Header(
-          state: state,
-          onOpenChat: onOpenChat,
-          unreadMessages: unreadMessages,
-        ),
-        Expanded(
-          child: Stack(
-            children: <Widget>[
-              Positioned.fill(
-                child: video ?? _VideoPlaceholder(notaryName: notaryName),
-              ),
-              // **The notary's other view, tappable to swap** (`WN-204`). Sits above the
-              // self-view so the two never overlap, and carries its own label rather than
-              // leaving the swap to be discovered — SF-28 forbids hiding an action behind
-              // an unannounced gesture.
-              if (secondaryView != null && onSwapView != null)
-                Positioned(
-                  right: AppSpacing.md,
-                  bottom: AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
-                  child: Semantics(
-                    label: swapLabel,
-                    button: true,
-                    excludeSemantics: true,
-                    child: QTapTarget(
-                      child: GestureDetector(
-                        // **Opaque, so the whole tile is the target.** The default defers
-                        // to the child, which means any part of the tile the video does
-                        // not paint — letterboxing around a shared screen, or the moment
-                        // before the first frame — is dead to touch. On a target this
-                        // small that is most of the mis-taps (SF-10).
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onSwapView,
-                        child: SizedBox(
-                          width: AppSizing.iconLg * 3,
-                          height: AppSizing.iconLg * 4,
-                          child: secondaryView,
+    return ColoredBox(
+      key: const Key('session-live-root'),
+      color: theme.colorScheme.inverseSurface,
+      child: Column(
+        children: <Widget>[
+          _Header(
+            state: state,
+            onOpenChat: onOpenChat,
+            unreadMessages: unreadMessages,
+          ),
+          Expanded(
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: KeyedSubtree(
+                    key: const Key('session-video-region'),
+                    child: video ?? _VideoPlaceholder(notaryName: notaryName),
+                  ),
+                ),
+                // **The notary's other view, tappable to swap** (`WN-204`). Sits above the
+                // self-view so the two never overlap, and carries its own label rather than
+                // leaving the swap to be discovered — SF-28 forbids hiding an action behind
+                // an unannounced gesture.
+                if (secondaryView != null && onSwapView != null)
+                  Positioned(
+                    right: AppSpacing.md,
+                    bottom:
+                        AppSpacing.md + AppSizing.iconLg * 4 + AppSpacing.sm,
+                    child: Semantics(
+                      label: swapLabel,
+                      button: true,
+                      excludeSemantics: true,
+                      child: QTapTarget(
+                        child: GestureDetector(
+                          // **Opaque, so the whole tile is the target.** The default defers
+                          // to the child, which means any part of the tile the video does
+                          // not paint — letterboxing around a shared screen, or the moment
+                          // before the first frame — is dead to touch. On a target this
+                          // small that is most of the mis-taps (SF-10).
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onSwapView,
+                          child: SizedBox(
+                            width: AppSizing.iconLg * 3,
+                            height: AppSizing.iconLg * 4,
+                            child: secondaryView,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              if (selfView != null)
-                Positioned(
-                  right: AppSpacing.md,
-                  bottom: AppSpacing.md,
-                  child: SizedBox(
-                    // The picture-in-picture self-view, sized from the FND-1 scale rather
-                    // than from a number: three icon-widths across and four tall, which is
-                    // roughly a portrait head-and-shoulders.
-                    width: AppSizing.iconLg * 3,
-                    height: AppSizing.iconLg * 4,
-                    child: selfView,
+                if (selfView != null)
+                  Positioned(
+                    right: AppSpacing.md,
+                    bottom: AppSpacing.md,
+                    child: SizedBox(
+                      // The picture-in-picture self-view, sized from the FND-1 scale rather
+                      // than from a number: three icon-widths across and four tall, which is
+                      // roughly a portrait head-and-shoulders.
+                      width: AppSizing.iconLg * 3,
+                      height: AppSizing.iconLg * 4,
+                      child: selfView,
+                    ),
                   ),
-                ),
-              // Says what the main view *is*. A shared document and a camera pointed at a
-              // desk can look alike on a phone, and SF-07 forbids leaving meaning to the
-              // picture alone.
-              if (isShowingScreenShare)
-                Positioned(
-                  top: AppSpacing.md,
-                  left: AppSpacing.md,
-                  right: AppSpacing.md,
-                  child: _ScreenShareNotice(label: l10n.vidScreenShareNotice),
-                ),
-              // **Whose screen is on show is two facts, not one** (`WN-229`). The notice
-              // above is about the notary's screen; this one is about the user's own, and
-              // it is the more important of the two: somebody who cannot tell they are
-              // still sharing is somebody exposing a phone they think is private.
-              if (state.isSharingScreen)
-                Positioned(
-                  top: isShowingScreenShare
-                      ? AppSpacing.md + AppSizing.minTouchTarget
-                      : AppSpacing.md,
-                  left: AppSpacing.md,
-                  right: AppSpacing.md,
-                  child: _ScreenShareNotice(
-                    label: l10n.vidOwnScreenShareNotice,
+                // Says what the main view *is*. A shared document and a camera pointed at a
+                // desk can look alike on a phone, and SF-07 forbids leaving meaning to the
+                // picture alone.
+                if (isShowingScreenShare)
+                  Positioned(
+                    top: AppSpacing.md,
+                    left: AppSpacing.md,
+                    right: AppSpacing.md,
+                    child: _ScreenShareNotice(label: l10n.vidScreenShareNotice),
                   ),
-                ),
-              // FR-VID-07 — the interruption covers the video, because a frozen frame
-              // behind a banner reads as the session still running.
-              if (state.showsStatusOverlay)
-                Positioned.fill(
-                  child: _Interruption(state: state, onRejoin: onRejoin),
-                ),
-              // Above everything, including the interruption: a client who cannot see
-              // their notary is exactly the one who needs to read what they typed.
-              if (chat != null) Positioned.fill(child: chat!),
-            ],
+                // **Whose screen is on show is two facts, not one** (`WN-229`). The notice
+                // above is about the notary's screen; this one is about the user's own, and
+                // it is the more important of the two: somebody who cannot tell they are
+                // still sharing is somebody exposing a phone they think is private.
+                if (state.isSharingScreen)
+                  Positioned(
+                    top: isShowingScreenShare
+                        ? AppSpacing.md + AppSizing.minTouchTarget
+                        : AppSpacing.md,
+                    left: AppSpacing.md,
+                    right: AppSpacing.md,
+                    child: _ScreenShareNotice(
+                      label: l10n.vidOwnScreenShareNotice,
+                    ),
+                  ),
+                // FR-VID-07 — the interruption covers the video, because a frozen frame
+                // behind a banner reads as the session still running.
+                if (state.showsStatusOverlay)
+                  Positioned.fill(
+                    child: _Interruption(state: state, onRejoin: onRejoin),
+                  ),
+                // Above everything, including the interruption: a client who cannot see
+                // their notary is exactly the one who needs to read what they typed.
+                if (chat != null) Positioned.fill(child: chat!),
+              ],
+            ),
           ),
-        ),
-        // FR-VID-08 — the battery warning, paired with the reassurance so it prompts
-        // action rather than panic.
-        if (state.isBatteryLow)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QCard(
-              tone: QCardTone.tinted,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    l10n.vidBatteryLowTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    l10n.vidBatteryLowBody,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ],
+          // FR-VID-08 — the battery warning, paired with the reassurance so it prompts
+          // action rather than panic.
+          if (state.isBatteryLow)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QCard(
+                tone: QCardTone.tinted,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.vidBatteryLowTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.vidBatteryLowBody,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        // **The signature the notary is waiting for** (`WN-209`). A full-width action
-        // above the control row rather than a sixth control: Annex A-2 screen 7 approves
-        // five, and this is not a session control — it is the act itself.
-        if (signingStatus != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xxs,
+          // **The signature the notary is waiting for** (`WN-209`). A full-width action
+          // above the control row rather than a sixth control: Annex A-2 screen 7 approves
+          // five, and this is not a session control — it is the act itself.
+          if (signingStatus != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xxs,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Align(
+                  alignment: Alignment.center,
+                  child: QStatusBadge(
+                    label: signingStatus!,
+                    tone: signingStatusIsError
+                        ? QStatusTone.error
+                        : QStatusTone.inProgress,
+                  ),
+                ),
+              ),
             ),
-            child: Semantics(
-              liveRegion: true,
+          if (onSign != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.primary(
+                label: signActionLabel ?? l10n.vidSignNow,
+                onPressed: onSign,
+              ),
+            ),
+          // **The end of the act is not the end of the errand.** Everything the signer came
+          // to do is done, and the thing they came for — the notarised document — was
+          // reachable only by leaving the session and finding it in the document list. The
+          // delivery screen it opens has existed the whole time with nothing linking to it.
+          if (onViewDocument != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.primary(
+                label: l10n.delViewDocument,
+                onPressed: onViewDocument,
+              ),
+            ),
+          // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
+          // so it is read before the disabled camera button raises the question.
+          if (!hasCamera || !hasMicrophone)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: Text(
-                signingStatus!,
+                // Both gone is a different sentence from video alone: the user can hear
+                // the notary but cannot answer, and that needs a person (SF-26).
+                !hasMicrophone
+                    ? l10n.vidNoMediaNotice
+                    : l10n.vidAudioOnlyNotice,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: signingStatusIsError
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.onSurfaceVariant,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
                 ),
               ),
             ),
+          _Controls(
+            state: state,
+            onToggle: onToggle,
+            onHelp: onHelp,
+            onLeave: onLeave,
+            hasCamera: hasCamera,
+            hasMicrophone: hasMicrophone,
+            canShareScreen: canShareScreen,
           ),
-        if (onSign != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.primary(
-              label: signActionLabel ?? l10n.vidSignNow,
-              onPressed: onSign,
-            ),
-          ),
-        // **The end of the act is not the end of the errand.** Everything the signer came
-        // to do is done, and the thing they came for — the notarised document — was
-        // reachable only by leaving the session and finding it in the document list. The
-        // delivery screen it opens has existed the whole time with nothing linking to it.
-        if (onViewDocument != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: QButton.primary(
-              label: l10n.delViewDocument,
-              onPressed: onViewDocument,
-            ),
-          ),
-        // NFR-OFF-05 — says what the user has and that it is enough. Above the controls
-        // so it is read before the disabled camera button raises the question.
-        if (!hasCamera || !hasMicrophone)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text(
-              // Both gone is a different sentence from video alone: the user can hear
-              // the notary but cannot answer, and that needs a person (SF-26).
-              !hasMicrophone ? l10n.vidNoMediaNotice : l10n.vidAudioOnlyNotice,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        _Controls(
-          state: state,
-          onToggle: onToggle,
-          onHelp: onHelp,
-          onLeave: onLeave,
-          hasCamera: hasCamera,
-          hasMicrophone: hasMicrophone,
-          canShareScreen: canShareScreen,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -458,61 +470,82 @@ class _Header extends StatelessWidget {
         horizontal: AppSpacing.md,
         vertical: AppSpacing.xs,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(l10n.vidSessionTitle, style: theme.textTheme.titleMedium),
-                // The digits are for the eye; the label is for the ear. Eight digits
-                // announced one at a time is noise (SF-30).
-                Semantics(
-                  label: state.spokenElapsedOf(l10n),
-                  excludeSemantics: true,
-                  child: Text(
-                    NotarialSessionState.formatElapsed(state.elapsed),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // **Messages, in the header rather than the control row** (`WN-205`). Annex A-2
-          // screen 7 approves five controls along the bottom; adding a sixth would be a
-          // deviation from the drawn screen, and this needs none — the header has room and
-          // an unread count belongs beside the session's other status.
-          if (onOpenChat != null)
-            Semantics(
-              label: unreadMessages > 0
-                  ? '${l10n.vidChatOpen}, ${l10n.vidChatUnread(unreadMessages)}'
-                  : l10n.vidChatOpen,
-              button: true,
-              excludeSemantics: true,
-              child: QTapTarget(
-                child: IconButton(
-                  onPressed: onOpenChat,
-                  tooltip: l10n.vidChatOpen,
-                  icon: Badge(
-                    // The count is spoken through the Semantics label above; the badge is
-                    // the visual half of the same fact, never the only half (SF-07).
-                    isLabelVisible: unreadMessages > 0,
-                    label: Text('$unreadMessages'),
-                    child: const Icon(Icons.forum_outlined),
-                  ),
-                ),
-              ),
-            ),
-          // Words as well as the dot — a coloured indicator alone says nothing (SF-07).
           Row(
             children: <Widget>[
-              Icon(
-                Icons.lock_outline,
-                size: AppSizing.iconSm,
-                color: theme.colorScheme.primary,
+              Expanded(
+                child: Text(
+                  l10n.vidSessionTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.onInverseSurface,
+                  ),
+                ),
               ),
-              const SizedBox(width: AppSpacing.xxs),
-              Text(l10n.vidSessionSecure, style: theme.textTheme.bodyMedium),
+              // **Messages, in the header rather than the control row** (`WN-205`). Annex A-2
+              // screen 7 approves five controls along the bottom; adding a sixth would be a
+              // deviation from the drawn screen, and this needs none — the header has room and
+              // an unread count belongs beside the session's other status.
+              if (onOpenChat != null)
+                Semantics(
+                  label: unreadMessages > 0
+                      ? '${l10n.vidChatOpen}, ${l10n.vidChatUnread(unreadMessages)}'
+                      : l10n.vidChatOpen,
+                  button: true,
+                  excludeSemantics: true,
+                  child: QTapTarget(
+                    child: IconButton(
+                      onPressed: onOpenChat,
+                      tooltip: l10n.vidChatOpen,
+                      icon: Badge(
+                        // The count is spoken through the Semantics label above; the badge is
+                        // the visual half of the same fact, never the only half (SF-07).
+                        isLabelVisible: unreadMessages > 0,
+                        label: Text('$unreadMessages'),
+                        child: QIcon(
+                          QIcons.chat,
+                          color: theme.colorScheme.onInverseSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xxs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              Semantics(
+                label: state.spokenElapsedOf(l10n),
+                excludeSemantics: true,
+                child: Text(
+                  NotarialSessionState.formatElapsed(state.elapsed),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onInverseSurface,
+                  ),
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  QIcon(
+                    QIcons.lock,
+                    size: AppSizing.iconSm,
+                    color: theme.colorScheme.onInverseSurface,
+                  ),
+                  const SizedBox(width: AppSpacing.xxs),
+                  Text(
+                    l10n.vidSessionSecure,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onInverseSurface,
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ],
@@ -530,8 +563,30 @@ class _VideoPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Center(child: Text(notaryName, style: theme.textTheme.titleLarge)),
+      color: theme.colorScheme.secondary,
+      child: Center(
+        child: Padding(
+          padding: AppLayout.pagePadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              QIcon(
+                QIcons.notary,
+                size: AppSizing.illustrationSm,
+                color: theme.colorScheme.onSecondary,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                notaryName,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: theme.colorScheme.onSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -570,59 +625,70 @@ class _Interruption extends StatelessWidget {
 
     return ColoredBox(
       color: theme.colorScheme.surface,
-      child: SingleChildScrollView(
-        // Scrolls (SF-03). At 150% with a longer translation the message, the counter and
-        // the rejoin action are together taller than the space between the header and
-        // the controls — and the rejoin action is the one thing that must stay reachable.
-        padding: AppLayout.pagePadding,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Semantics(
-              liveRegion: true,
-              label: '$title. $body',
-              excludeSemantics: true,
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: SingleChildScrollView(
+              padding: AppLayout.pagePadding,
               child: Column(
                 children: <Widget>[
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall,
+                  Semantics(
+                    liveRegion: true,
+                    label: '$title. $body',
+                    excludeSemantics: true,
+                    child: Column(
+                      children: <Widget>[
+                        QStatusBadge(
+                          label: title,
+                          tone: switch (state.phase) {
+                            ConnectionPhase.reconnectFailed =>
+                              QStatusTone.error,
+                            ConnectionPhase.waitingForNotary =>
+                              QStatusTone.warning,
+                            _ => QStatusTone.inProgress,
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          body,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    body,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge,
-                  ),
+                  if (state.phase ==
+                      ConnectionPhase.reconnectingSelf) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      l10n.vidReconnectingAttempt(
+                        state.reconnectAttempt,
+                        NotarialSessionState.maxReconnectAttempts,
+                      ),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    const CircularProgressIndicator(),
+                  ],
                 ],
               ),
             ),
-            // The attempt counter appears only while the app is actually retrying —
-            // showing "attempt 1 of 3" when the notary dropped would suggest the app was
-            // doing something it is not.
-            if (state.phase == ConnectionPhase.reconnectingSelf) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                l10n.vidReconnectingAttempt(
-                  state.reconnectAttempt,
-                  NotarialSessionState.maxReconnectAttempts,
-                ),
-                style: theme.textTheme.bodyMedium,
+          ),
+          if (state.phase == ConnectionPhase.reconnectFailed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.md,
+                AppSpacing.xl,
+                AppSpacing.xl,
               ),
-              const SizedBox(height: AppSpacing.md),
-              const CircularProgressIndicator(),
-            ],
-            if (state.phase == ConnectionPhase.reconnectFailed) ...<Widget>[
-              const SizedBox(height: AppSpacing.lg),
-              QButton.primary(
+              child: QButton.primary(
                 label: l10n.vidRejoin,
                 onPressed: onRejoin,
                 analyticsAction: 'session_rejoin',
               ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -654,17 +720,6 @@ class _Controls extends StatelessWidget {
   /// Whether the screen-share control is drawn at all (`WN-229`).
   final bool canShareScreen;
 
-  static IconData iconFor(SessionControl control, {required bool isActive}) =>
-      switch (control) {
-        SessionControl.microphone => isActive ? Icons.mic : Icons.mic_off,
-        SessionControl.camera => isActive ? Icons.videocam : Icons.videocam_off,
-        SessionControl.speaker => isActive ? Icons.volume_up : Icons.volume_off,
-        SessionControl.screenShare =>
-          isActive ? Icons.stop_screen_share : Icons.screen_share,
-        SessionControl.help => Icons.chat_bubble_outline,
-        SessionControl.leave => Icons.call_end,
-      };
-
   Future<void> _leave(BuildContext context) async {
     final AppL10n l10n = context.l10n;
     // SF-24 — leaving mid-act is destructive, so FND-1's component confirms it. Not a
@@ -683,55 +738,71 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.md,
-      ),
-      child: Row(
-        children: <Widget>[
-          for (final SessionControl control in SessionControl.values)
-            // **Not drawn where it cannot work** (`WN-229`). iOS has no Broadcast Upload
-            // Extension yet, so the row is five controls there and six on Android — which
-            // is also what keeps the approved five intact on the platform this was drawn
-            // for.
-            if (control != SessionControl.screenShare || canShareScreen)
-              // `Expanded`, so the five share the width evenly and a long label wraps
-              // rather than pushing its neighbour off the screen — which is what happened
-              // at +40% message length before this.
-              Expanded(
-                child: _ControlButton(
-                  control: control,
-                  isActive: state.isControlActive(control),
-                  // **The camera says "No camera" rather than "Camera off"** (`WN-198`).
-                  // Those are different facts: one is a choice the user made and can undo,
-                  // the other is the device, and offering the first for the second is a
-                  // control that cannot succeed (WN-089).
-                  label: switch (control) {
-                    SessionControl.camera when !hasCamera =>
-                      l10n.vidControlCameraUnavailable,
-                    SessionControl.microphone when !hasMicrophone =>
-                      l10n.vidControlMicUnavailable,
-                    _ => control.labelOf(
-                      l10n,
-                      isActive: state.isControlActive(control),
-                    ),
-                  },
-                  // SF-08 — a disabled control explains itself, and this one's explanation
-                  // is its own label plus the notice above the controls.
-                  onPressed: switch (control) {
-                    // SF-08 — a disabled control explains itself, and each of these does so
-                    // in its own label plus the notice above the row.
-                    SessionControl.camera when !hasCamera => null,
-                    SessionControl.microphone when !hasMicrophone => null,
-                    SessionControl.help => onHelp,
-                    SessionControl.leave => () => _leave(context),
-                    _ => () => onToggle(control),
-                  },
-                ),
+    final bool shouldReflow =
+        MediaQuery.textScalerOf(context).scale(AppSizing.iconMd) >=
+        AppSizing.iconLg + AppSpacing.xxs;
+    final List<Widget> controls = <Widget>[
+      for (final SessionControl control in SessionControl.values)
+        if (control != SessionControl.screenShare || canShareScreen)
+          _ControlButton(
+            key: Key('session-control-${control.name}'),
+            control: control,
+            isActive: state.isControlActive(control),
+            isReflowed: shouldReflow,
+            label: switch (control) {
+              SessionControl.camera when !hasCamera =>
+                l10n.vidControlCameraUnavailable,
+              SessionControl.microphone when !hasMicrophone =>
+                l10n.vidControlMicUnavailable,
+              _ => control.labelOf(
+                l10n,
+                isActive: state.isControlActive(control),
               ),
-        ],
+            },
+            onPressed: switch (control) {
+              SessionControl.camera when !hasCamera => null,
+              SessionControl.microphone when !hasMicrophone => null,
+              SessionControl.help => onHelp,
+              SessionControl.leave => () => _leave(context),
+              _ => () => onToggle(control),
+            },
+          ),
+    ];
+
+    return ColoredBox(
+      key: const Key('session-controls'),
+      color: Theme.of(context).colorScheme.inverseSurface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.md,
+        ),
+        child: shouldReflow
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    for (final Widget control in controls)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          right: AppSizing.destructiveNeighbourSpacing,
+                        ),
+                        child: SizedBox(
+                          width: AppSizing.iconLg * 4,
+                          child: control,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (final Widget control in controls)
+                    Expanded(child: control),
+                ],
+              ),
       ),
     );
   }
@@ -739,18 +810,30 @@ class _Controls extends StatelessWidget {
 
 class _ControlButton extends StatelessWidget {
   const _ControlButton({
+    super.key,
     required this.control,
     required this.isActive,
+    required this.isReflowed,
     required this.label,
     required this.onPressed,
   });
 
   final SessionControl control;
   final bool isActive;
+  final bool isReflowed;
   final String label;
 
   /// Null when the control cannot do anything — the device has no camera.
   final VoidCallback? onPressed;
+
+  String get _asset => switch (control) {
+    SessionControl.microphone => QIcons.microphone,
+    SessionControl.camera => QIcons.camera,
+    SessionControl.speaker => QIcons.speaker,
+    SessionControl.screenShare => QIcons.upload,
+    SessionControl.help => QIcons.help,
+    SessionControl.leave => QIcons.endCall,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -761,6 +844,28 @@ class _ControlButton extends StatelessWidget {
     // user taps and nothing happens — on the screen where a mis-tap ends a legal
     // proceeding.
     final bool enabled = onPressed != null;
+    final bool destructive = control.isDestructive;
+    final Color iconColor = !enabled
+        ? theme.disabledColor
+        : destructive
+        ? theme.colorScheme.error
+        : isActive
+        ? theme.colorScheme.secondary
+        : theme.colorScheme.onInverseSurface;
+    final Widget icon = QIcon(
+      _asset,
+      size: isReflowed ? AppSizing.iconSm : AppSizing.iconMd,
+      color: iconColor,
+    );
+    final Widget text = Text(
+      label,
+      textAlign: isReflowed ? TextAlign.start : TextAlign.center,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: enabled
+            ? theme.colorScheme.onInverseSurface
+            : theme.disabledColor,
+      ),
+    );
     return Semantics(
       label: label,
       button: true,
@@ -774,28 +879,22 @@ class _ControlButton extends StatelessWidget {
           borderRadius: AppRadius.mdAll,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  _Controls.iconFor(control, isActive: isActive),
-                  // Dimmed **as well as** relabelled and untappable — never colour alone
-                  // (SF-07). The words are what carry it.
-                  color: !enabled
-                      ? theme.disabledColor
-                      : control.isDestructive
-                      ? theme.colorScheme.error
-                      : null,
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                // **The label, always.** FR-VID-04 and SF-07 both prohibit icons alone.
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
-            ),
+            child: isReflowed
+                ? Row(
+                    children: <Widget>[
+                      icon,
+                      const SizedBox(width: AppSpacing.xxs),
+                      Expanded(child: text),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      icon,
+                      const SizedBox(height: AppSpacing.xxs),
+                      text,
+                    ],
+                  ),
           ),
         ),
       ),
@@ -817,7 +916,7 @@ class _ScreenShareNotice extends StatelessWidget {
         // Readable over whatever the document happens to be — a white page behind white
         // text is the failure this exists to avoid.
         color: theme.colorScheme.inverseSurface.withValues(alpha: 0.82),
-        borderRadius: AppRadius.smAll,
+        borderRadius: AppRadius.controlAll,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(

@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/security/retention.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/data/delivery_seams.dart';
 import 'package:mobile/features/delivery/data/delivery_store.dart';
 import 'package:mobile/features/delivery/data/document_verifier.dart';
@@ -16,6 +17,8 @@ import 'package:mobile/features/delivery/presentation/screens/completion_screen.
 import 'package:mobile/features/delivery/presentation/screens/notarized_document_screen.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
+import '../../support/evidence.dart';
+import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
 /// DEL-1 — FR-DEL-01..05, SEC-05, NFR-OFF-04, INT-07.
@@ -109,6 +112,11 @@ void main() {
 
       expect(find.text(l10n.delCompletedTitle), findsOneWidget);
       expect(find.text(l10n.delCompletedBody), findsOneWidget);
+      expect(find.text('Your document has been notarized!'), findsOneWidget);
+      expect(
+        find.text('A copy has been saved to your documents.'),
+        findsOneWidget,
+      );
       expect(find.text(l10n.delViewDocument), findsOneWidget);
       expect(find.text(l10n.delDownload), findsOneWidget);
       expect(find.text(l10n.delShare), findsOneWidget);
@@ -117,6 +125,8 @@ void main() {
       await tester.tap(find.text(l10n.delViewDocument));
       await tester.pump();
       expect(viewed, 1);
+      await tester.ensureVisible(find.text(l10n.delBackToHome));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.delBackToHome));
       await tester.pump();
       expect(home, 1);
@@ -786,11 +796,87 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────────────────
   group('DEL1-T07 — layout: SF-03, DES-20, NFR-LOC-01', () {
     testWidgets(
+      '390x844 completion hierarchy keeps delivery controls reachable',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          wrap(
+            CompletionScreen(
+              onViewDocument: () {},
+              onDownload: () {},
+              onShare: () {},
+              onBackToHome: () {},
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final Finder root = find.byKey(const Key('completion-root'));
+        final Finder card = find.byKey(const Key('completion-card'));
+        final Finder primary = find.byKey(
+          const Key('completion-primary-action'),
+        );
+        final Finder controls = find.byKey(
+          const Key('completion-delivery-controls'),
+        );
+        expect(tester.getSize(root), const Size(390, 844));
+        expect(
+          tester.getRect(card).bottom,
+          lessThanOrEqualTo(tester.getRect(primary).top),
+        );
+        expect(controls, findsOneWidget);
+        await tester.ensureVisible(find.text('Download'));
+        await tester.pumpAndSettle();
+        expect(find.text('Download').hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(primary).bottom,
+          lessThanOrEqualTo(tester.getRect(controls).top),
+        );
+        await tester.ensureVisible(find.text('Share'));
+        await tester.pumpAndSettle();
+        expect(find.text('Share').hitTestable(), findsOneWidget);
+      },
+    );
+
+    testWidgets('document delivery controls remain reachable at 310%', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            textScaler: TextScaler.linear(3.1),
+          ),
+          child: documentView(),
+        ),
+      );
+      await tester.pump();
+
+      final Finder controls = find.byKey(
+        const Key('document-delivery-controls'),
+      );
+      expect(controls, findsOneWidget);
+      await tester.ensureVisible(find.text('Download'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Download').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share').hitTestable(), findsOneWidget);
+      expect(tester.getSize(controls).width, 390 - AppLayout.pageGutter * 2);
+    });
+
+    testWidgets(
       'the completion screen survives 100/150/200% and the guard rail',
       (WidgetTester tester) async {
         await SnapshotHarness.verify(
           tester,
           name: 'del-1/completed',
+          surfaceSize: const Size(390, 844),
+          chrome: PumpChrome.page,
           builder: (BuildContext context) => CompletionScreen(
             onViewDocument: () {},
             onDownload: () {},
@@ -809,6 +895,8 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'del-1/notarized-document',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotarizedDocumentScreen(
           document: document(),
           verification: VerificationResult(
@@ -833,6 +921,8 @@ void main() {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'del-1/notarized-document',
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
         builder: (BuildContext context) => NotarizedDocumentScreen(
           document: document(),
           isOffline: true,
@@ -846,6 +936,136 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+
+    testWidgets('delivery loading, error, and empty states remain usable', (
+      WidgetTester tester,
+    ) async {
+      final Map<
+        String,
+        ({NotarizedDocument doc, VerificationResult? result, bool checking})
+      >
+      states =
+          <
+            String,
+            ({NotarizedDocument doc, VerificationResult? result, bool checking})
+          >{
+            'checking': (doc: document(), result: null, checking: true),
+            'not-verified': (
+              doc: document(),
+              result: const VerificationResult(
+                outcome: VerificationOutcome.notVerified,
+              ),
+              checking: false,
+            ),
+            'without-verification-code': (
+              doc: document(code: null),
+              result: null,
+              checking: false,
+            ),
+          };
+
+      for (final MapEntry<
+            String,
+            ({NotarizedDocument doc, VerificationResult? result, bool checking})
+          >
+          entry
+          in states.entries) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await SnapshotHarness.verify(
+          tester,
+          name: 'del-1/notarized-document-${entry.key}',
+          surfaceSize: const Size(390, 844),
+          chrome: PumpChrome.page,
+          builder: (BuildContext context) => NotarizedDocumentScreen(
+            document: entry.value.doc,
+            verification: entry.value.result,
+            isChecking: entry.value.checking,
+            isDownloadAvailable: false,
+            isShareAvailable: false,
+            onCopyCode: () {},
+            onCheckNow: () {},
+            onDownload: () {},
+            onShare: () {},
+            onBack: () {},
+          ),
+        );
+      }
+    });
+
+    testWidgets('delivery state evidence shows its meaningful content', (
+      WidgetTester tester,
+    ) async {
+      final String? fontFamily = await ensureEvidenceFonts(tester);
+      final List<
+        ({
+          String name,
+          VerificationResult? result,
+          bool checking,
+          String target,
+        })
+      >
+      states =
+          <
+            ({
+              String name,
+              VerificationResult? result,
+              bool checking,
+              String target,
+            })
+          >[
+            (
+              name: 'checking',
+              result: null,
+              checking: true,
+              target: 'Checking this code against the registry…',
+            ),
+            (
+              name: 'not-verified',
+              result: const VerificationResult(
+                outcome: VerificationOutcome.notVerified,
+              ),
+              checking: false,
+              target: 'This does not match the registry',
+            ),
+          ];
+
+      for (final state in states) {
+        final Key captureKey = Key('delivery-${state.name}-evidence');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await pumpComponent(
+          tester,
+          RepaintBoundary(
+            key: captureKey,
+            child: NotarizedDocumentScreen(
+              document: document(),
+              verification: state.result,
+              isChecking: state.checking,
+              isDownloadAvailable: false,
+              isShareAvailable: false,
+              onCopyCode: () {},
+              onCheckNow: () {},
+              onDownload: () {},
+              onShare: () {},
+              onBack: () {},
+            ),
+          ),
+          chrome: PumpChrome.page,
+          surfaceSize: const Size(390, 844),
+          theme: AppTheme.light(fontFamily: fontFamily),
+        );
+        final Finder target = find.text(state.target).first;
+        await tester.ensureVisible(target);
+        await tester.pump(AppMotion.slow);
+        expect(target.hitTestable(), findsOneWidget);
+        await captureEvidence(
+          tester,
+          captureKey,
+          'del-1/notarized-document-${state.name}@100-scrolled',
+        );
+      }
     });
   });
 }

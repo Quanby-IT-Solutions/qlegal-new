@@ -68,15 +68,36 @@ class NotarizedDocumentScreen extends StatelessWidget {
                 children: <Widget>[
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.delDocumentTitle,
-                      style: theme.textTheme.headlineMedium,
+                  QCard(
+                    tone: QCardTone.tinted,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const QIcon(
+                          QIcons.notarizedDocument,
+                          size: AppSizing.iconLg,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        QStatusBadge(
+                          label: l10n.docStatusNotarized,
+                          tone: QStatusTone.success,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.delDocumentTitle,
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            document.title,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(document.title, style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppSpacing.md),
 
                   // NFR-OFF-04 — what still works offline, and what does not. Stated as two
@@ -88,21 +109,9 @@ class NotarizedDocumentScreen extends StatelessWidget {
                       liveRegion: true,
                       child: QCard(
                         tone: QCardTone.tinted,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Icon(
-                              Icons.cloud_off_outlined,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: Text(
-                                l10n.delOfflineNotice,
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
+                        child: QStatusBadge(
+                          label: l10n.delOfflineNotice,
+                          tone: QStatusTone.warning,
                         ),
                       ),
                     ),
@@ -111,13 +120,11 @@ class NotarizedDocumentScreen extends StatelessWidget {
 
                   if (document.isDownloaded &&
                       document.downloadedAt != null) ...<Widget>[
-                    Text(
-                      l10n.delDownloadedAt(
+                    QStatusBadge(
+                      label: l10n.delDownloadedAt(
                         PhFormats.dateTime(document.downloadedAt!),
                       ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                      tone: QStatusTone.success,
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
@@ -142,30 +149,28 @@ class NotarizedDocumentScreen extends StatelessWidget {
                   ],
 
                   const SizedBox(height: AppSpacing.md),
-                  Row(
+                  Column(
+                    key: const Key('document-delivery-controls'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Expanded(
-                        child: QButton.secondary(
-                          label: l10n.delDownload,
-                          icon: Icons.download_outlined,
-                          onPressed: isDownloadAvailable ? onDownload : null,
-                          disabledReason: isDownloadAvailable
-                              ? null
-                              : l10n.delDownloadUnavailableTitle,
-                          analyticsAction: 'delivery_download',
-                        ),
+                      QButton.secondary(
+                        label: l10n.delDownload,
+                        icon: Icons.download_outlined,
+                        onPressed: isDownloadAvailable ? onDownload : null,
+                        disabledReason: isDownloadAvailable
+                            ? null
+                            : l10n.delDownloadUnavailableTitle,
+                        analyticsAction: 'delivery_download',
                       ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: QButton.secondary(
-                          label: l10n.delShare,
-                          icon: Icons.share_outlined,
-                          onPressed: isShareAvailable ? onShare : null,
-                          disabledReason: isShareAvailable
-                              ? null
-                              : l10n.delShareUnavailableTitle,
-                          analyticsAction: 'delivery_share',
-                        ),
+                      const SizedBox(height: AppSpacing.xs),
+                      QButton.secondary(
+                        label: l10n.delShare,
+                        icon: Icons.share_outlined,
+                        onPressed: isShareAvailable ? onShare : null,
+                        disabledReason: isShareAvailable
+                            ? null
+                            : l10n.delShareUnavailableTitle,
+                        analyticsAction: 'delivery_share',
                       ),
                     ],
                   ),
@@ -320,12 +325,20 @@ class _VerificationSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.delVerificationHeading,
-              style: theme.textTheme.titleMedium,
-            ),
+          Row(
+            children: <Widget>[
+              const QIcon(QIcons.shieldCheck),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.delVerificationHeading,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
@@ -345,40 +358,32 @@ class _VerificationSection extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: QButton.secondary(
-                  label: l10n.delCopyReference,
-                  icon: Icons.copy_outlined,
-                  onPressed: onCopy,
-                  analyticsAction: 'delivery_copy_code',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: QButton.secondary(
-                  label: l10n.delCheckNow,
-                  icon: Icons.verified_outlined,
-                  // Offline, the check cannot run — and a control that spins and fails is
-                  // worse than one that says why it is unavailable (SF-08).
-                  onPressed: isOffline || isChecking ? null : onCheck,
-                  // **Both reasons, not one** (`WN-235`). The ladder knew about being
-                  // offline and not about the check already running, so tapping it
-                  // online disabled the control with nothing to say and tripped the
-                  // SF-08 assertion. "Check it now" was also the wrong thing to
-                  // announce while busy — it names the action, not what is happening.
-                  disabledReason: isOffline
-                      ? l10n.delOfflineNotice
-                      : isChecking
-                      ? l10n.delChecking
-                      : null,
-                  isLoading: isChecking,
-                  loadingLabel: l10n.delChecking,
-                  analyticsAction: 'delivery_check_code',
-                ),
-              ),
-            ],
+          QButton.secondary(
+            label: l10n.delCopyReference,
+            icon: Icons.copy_outlined,
+            onPressed: onCopy,
+            analyticsAction: 'delivery_copy_code',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          QButton.secondary(
+            label: l10n.delCheckNow,
+            icon: Icons.verified_outlined,
+            // Offline, the check cannot run — and a control that spins and fails is
+            // worse than one that says why it is unavailable (SF-08).
+            onPressed: isOffline || isChecking ? null : onCheck,
+            // **Both reasons, not one** (`WN-235`). The ladder knew about being
+            // offline and not about the check already running, so tapping it
+            // online disabled the control with nothing to say and tripped the
+            // SF-08 assertion. "Check it now" was also the wrong thing to
+            // announce while busy — it names the action, not what is happening.
+            disabledReason: isOffline
+                ? l10n.delOfflineNotice
+                : isChecking
+                ? l10n.delChecking
+                : null,
+            isLoading: isChecking,
+            loadingLabel: l10n.delChecking,
+            analyticsAction: 'delivery_check_code',
           ),
           if (justCopied) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
@@ -425,34 +430,21 @@ class _VerificationVerdict extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: QCard(
-        tone: QCardTone.tinted,
+        tone: QCardTone.neutral,
         semanticLabel: '$title. $body',
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // Icon *and* words. The three outcomes must not be told apart by colour alone
-            // (SF-07), and this is the screen where mistaking one for another matters most.
-            Icon(switch (result.outcome) {
-              VerificationOutcome.verified => Icons.verified_outlined,
-              VerificationOutcome.notVerified => Icons.report_problem_outlined,
-              VerificationOutcome.couldNotCheck => Icons.cloud_off_outlined,
-            }, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(body, style: theme.textTheme.bodyMedium),
-                ],
-              ),
+            QStatusBadge(
+              label: title,
+              tone: switch (result.outcome) {
+                VerificationOutcome.verified => QStatusTone.success,
+                VerificationOutcome.notVerified => QStatusTone.error,
+                VerificationOutcome.couldNotCheck => QStatusTone.warning,
+              },
             ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(body, style: theme.textTheme.bodyMedium),
           ],
         ),
       ),

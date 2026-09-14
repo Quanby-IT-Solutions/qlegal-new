@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -472,7 +473,9 @@ void main() {
           await tester.pump();
 
           expect(
-            find.textContaining('Turn on camera access for QLegal in Settings'),
+            find.textContaining(
+              'Turn on camera access for NotarioPH in Settings',
+            ),
             findsOneWidget,
           );
           await tester.ensureVisible(find.text('Open Settings'));
@@ -588,6 +591,29 @@ void main() {
   });
 
   group('VID1-T07 — the funnel, and every scale', () {
+    testWidgets('390x844 lobby keeps readiness above its pinned actions', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(lobby());
+      await tester.pump();
+
+      final Finder root = find.byKey(const Key('lobby-root'));
+      final Finder summary = find.byKey(const Key('lobby-session-summary'));
+      final Finder microphone = find.byKey(const Key('lobby-microphone-check'));
+      final Finder actions = find.byKey(const Key('lobby-actions'));
+
+      expect(tester.getSize(root), const Size(390, 844));
+      expect(tester.getTopLeft(summary).dx, AppLayout.pageGutter);
+      expect(
+        tester.getRect(microphone).bottom,
+        lessThanOrEqualTo(tester.getRect(actions).top),
+      );
+      expect(actions.hitTestable(), findsOneWidget);
+    });
+
     testWidgets('the lobby reports itself', (WidgetTester tester) async {
       await tester.pumpWidget(lobby());
       await tester.pump();
@@ -604,6 +630,7 @@ void main() {
         tester,
         name: 'vid-1/lobby',
         chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
         builder: (BuildContext context) => SessionLobbyScreen(
           readiness: readyToJoin(),
           scheduledAt: scheduled,
@@ -634,6 +661,70 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'checking, failed, and unavailable states keep the exact frame',
+      (WidgetTester tester) async {
+        final Map<String, ({SessionReadiness readiness, bool available})>
+        states = <String, ({SessionReadiness readiness, bool available})>{
+          'checking': (
+            readiness: SessionReadiness(
+              results: const <CheckResult>[
+                CheckResult.checking(ReadinessCheck.camera),
+                CheckResult.checking(ReadinessCheck.microphone),
+                CheckResult.checking(ReadinessCheck.connection),
+                CheckResult.checking(ReadinessCheck.battery),
+              ],
+              hasConfirmedSelfView: true,
+              hasConfirmedAudio: true,
+            ),
+            available: true,
+          ),
+          'failed': (
+            readiness: readyToJoin(
+              results: const <CheckResult>[
+                CheckResult(
+                  check: ReadinessCheck.microphone,
+                  state: CheckState.failed,
+                  failure: CheckFailure.permissionDenied,
+                ),
+              ],
+            ),
+            available: true,
+          ),
+          'unavailable': (readiness: readyToJoin(), available: false),
+        };
+
+        for (final MapEntry<
+              String,
+              ({SessionReadiness readiness, bool available})
+            >
+            entry
+            in states.entries) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await SnapshotHarness.verify(
+            tester,
+            name: 'vid-1/lobby-${entry.key}',
+            chrome: PumpChrome.page,
+            surfaceSize: const Size(390, 844),
+            builder: (BuildContext context) => SessionLobbyScreen(
+              readiness: entry.value.readiness,
+              scheduledAt: scheduled,
+              isAvailable: entry.value.available,
+              onJoin: () {},
+              onReschedule: () {},
+              onRecheck: () {},
+              onConfirmSelfView: () {},
+              onConfirmAudio: () {},
+              onBack: () {},
+              onOpenSettings: () {},
+              onGetHelp: () {},
+            ),
+          );
+        }
+      },
+    );
   });
 
   group('VID1-T12 — the identity check the server has always required (`WN-191`)', () {
