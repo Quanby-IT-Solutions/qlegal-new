@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/text_scale/app_text_scale.dart';
+import 'package:mobile/core/text_scale/text_scale_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
@@ -101,6 +103,19 @@ void main() {
       checkGuardRail: false,
       checkAccessibility: false,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await SnapshotHarness.verify(
+      tester,
+      name: pseudo ? '$name-pseudo' : name,
+      scales: const <double>[SnapshotHarness.guardRailScale],
+      surfaceSize: _referenceViewport,
+      chrome: PumpChrome.page,
+      builder: builder,
+      locale: pseudo ? AppLocale.pseudo : AppLocale.english,
+      checkGuardRail: false,
+      checkAccessibility: false,
+    );
   }
 
   group('Task 6 settings reference-board structure', () {
@@ -170,6 +185,51 @@ void main() {
         );
       },
     );
+
+    testWidgets('first viewport shows profile, display and feedback choices', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(tester, settings());
+
+      expect(
+        find.byKey(const Key('settings-text-size-control')),
+        findsOneWidget,
+      );
+      final Rect feedback = tester.getRect(
+        find.byKey(const Key('settings-group-feedback')),
+      );
+      final Rect firstFeedbackRow = tester.getRect(
+        find.byKey(const Key('settings-row-haptics')),
+      );
+      expect(feedback.top, lessThan(_referenceViewport.height));
+      expect(
+        firstFeedbackRow.bottom,
+        lessThanOrEqualTo(_referenceViewport.height),
+      );
+    });
+
+    testWidgets('compact text-size control updates the existing controller', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(tester, settings());
+      final ProviderContainer container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('settings-text-size-control'))),
+      );
+      expect(container.read(textScaleControllerProvider), AppTextScale.normal);
+
+      await tester.tap(find.byKey(const Key('settings-text-size-control')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byWidgetPredicate(
+          (Widget widget) =>
+              widget is PopupMenuItem<AppTextScale> &&
+              widget.value == AppTextScale.maximum,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(container.read(textScaleControllerProvider), AppTextScale.maximum);
+    });
 
     testWidgets('appearance and language share an unclipped detail header', (
       WidgetTester tester,

@@ -70,6 +70,19 @@ void main() {
       checkGuardRail: false,
       checkAccessibility: false,
     );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await SnapshotHarness.verify(
+      tester,
+      name: pseudo ? '$name-pseudo' : name,
+      scales: const <double>[SnapshotHarness.guardRailScale],
+      surfaceSize: _referenceViewport,
+      chrome: PumpChrome.page,
+      builder: builder,
+      locale: pseudo ? AppLocale.pseudo : AppLocale.english,
+      checkGuardRail: false,
+      checkAccessibility: false,
+    );
   }
 
   Widget featureGate() => ProviderScope(

@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+
+class SettingsSectionHeading extends StatelessWidget {
+  const SettingsSectionHeading(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs, left: AppSpacing.xs),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+}
+
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => QCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int index = 0; index < children.length; index++) ...<Widget>[
+          if (index > 0) const Divider(height: AppSpacing.xs),
+          children[index],
+        ],
+      ],
+    ),
+  );
+}
+
+class SettingsNavigationRow extends StatelessWidget {
+  const SettingsNavigationRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final Widget text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (subtitle != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            subtitle!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return Semantics(
+      button: true,
+      label: subtitle == null ? title : '$title. $subtitle',
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SettingsRowIcon(icon),
+                        const SizedBox(height: AppSpacing.xs),
+                        text,
+                        const SizedBox(height: AppSpacing.xs),
+                        QIcon(
+                          QIcons.next,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: <Widget>[
+                        SettingsRowIcon(icon),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: text),
+                        const SizedBox(width: AppSpacing.xs),
+                        QIcon(
+                          QIcons.next,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsRowIcon extends StatelessWidget {
+  const SettingsRowIcon(this.icon, {super.key});
+
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: AppRadius.controlAll,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        child: QIcon(
+          icon,
+          size: AppSizing.iconMd,
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsSwitchRow extends StatelessWidget {
+  const SettingsSwitchRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
+    return Material(
+      type: MaterialType.transparency,
+      child: stacked
+          ? Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SettingsRowIcon(icon),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  SwitchListTile.adaptive(
+                    value: value,
+                    onChanged: onChanged,
+                    contentPadding: EdgeInsets.zero,
+                    title: const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            )
+          : SwitchListTile.adaptive(
+              value: value,
+              onChanged: onChanged,
+              secondary: SettingsRowIcon(icon),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+              ),
+              title: Text(title, style: theme.textTheme.titleMedium),
+              subtitle: Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+    );
+  }
+}

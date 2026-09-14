@@ -8,7 +8,6 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/text_scale/app_text_scale.dart';
-import 'package:mobile/core/text_scale/text_scale_control.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -18,6 +17,7 @@ import 'package:mobile/features/settings/presentation/screens/language_screen.da
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/features/settings/presentation/widgets/compact_text_size_control.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -98,8 +98,8 @@ void main() {
         tester.element(find.byType(SettingsScreen)),
       );
 
-      // Text Size — FND-2's own control, embedded rather than reimplemented.
-      expect(find.byType(QTextSizeControl), findsOneWidget);
+      // Text Size — a compact settings row driving FND-2's controller.
+      expect(find.byType(CompactTextSizeControl), findsOneWidget);
       expect(find.text(l10n.textSizeTitle), findsOneWidget);
       // Language — LOC-1.
       expect(find.text(l10n.setLanguage), findsOneWidget);
@@ -116,16 +116,15 @@ void main() {
       expect(find.text(l10n.setSignOut), findsWidgets);
     });
 
-    testWidgets('the text-size control is FND-2\'s, not a second one', (
+    testWidgets('the text-size row delegates labels to FND-2\'s scale values', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(settings());
       await tester.pump();
-      // Reimplementing the slider here would give the app two text-size settings that can
-      // disagree. The engine belongs to FND-2; SET-1 owns only the control that drives it.
-      final QTextSizeControl control = tester.widget<QTextSizeControl>(
-        find.byType(QTextSizeControl),
-      );
+      // The settings-specific row owns presentation only; the scale values and controller
+      // remain FND-2's, so its callbacks accept the shared AppTextScale values.
+      final CompactTextSizeControl control = tester
+          .widget<CompactTextSizeControl>(find.byType(CompactTextSizeControl));
       final AppL10n l10n = AppL10n.of(
         tester.element(find.byType(SettingsScreen)),
       );
