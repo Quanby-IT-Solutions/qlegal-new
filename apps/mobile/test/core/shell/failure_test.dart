@@ -60,93 +60,121 @@ void main() {
     });
   });
 
-  group(
-    'FND6-T02 — the mapper is total, and never leaks a provider message',
-    () {
-      test('statuses map to the kinds the contract implies', () {
-        expect(FailureMapper.fromStatus(401).kind, FailureKind.unauthorized);
-        expect(FailureMapper.fromStatus(403).kind, FailureKind.forbidden);
-        expect(FailureMapper.fromStatus(404).kind, FailureKind.notFound);
-        expect(FailureMapper.fromStatus(409).kind, FailureKind.conflict);
-        expect(FailureMapper.fromStatus(422).kind, FailureKind.validation);
-        expect(FailureMapper.fromStatus(500).kind, FailureKind.server);
-        expect(FailureMapper.fromStatus(503).kind, FailureKind.server);
-        expect(FailureMapper.fromStatus(null).kind, FailureKind.unknown);
-      });
+  group('FND6-T02 — the mapper is total, and never leaks a provider message', () {
+    test('statuses map to the kinds the contract implies', () {
+      expect(FailureMapper.fromStatus(401).kind, FailureKind.unauthorized);
+      expect(FailureMapper.fromStatus(403).kind, FailureKind.forbidden);
+      expect(FailureMapper.fromStatus(404).kind, FailureKind.notFound);
+      expect(FailureMapper.fromStatus(409).kind, FailureKind.conflict);
+      expect(FailureMapper.fromStatus(422).kind, FailureKind.validation);
+      expect(FailureMapper.fromStatus(500).kind, FailureKind.server);
+      expect(FailureMapper.fromStatus(503).kind, FailureKind.server);
+      expect(FailureMapper.fromStatus(null).kind, FailureKind.unknown);
+    });
 
-      test('timeouts and connection errors are distinguished', () {
-        expect(
-          FailureMapper.map(
-            DioException(
-              requestOptions: request(),
-              type: DioExceptionType.receiveTimeout,
-            ),
-          ).kind,
-          FailureKind.timeout,
-        );
-        expect(
-          FailureMapper.map(
-            DioException(
-              requestOptions: request(),
-              type: DioExceptionType.connectionError,
-            ),
-          ).kind,
-          FailureKind.offline,
-        );
-      });
-
-      test(
-        'a rejected certificate is not something to retry past (SEC-01)',
-        () {
-          expect(
-            FailureMapper.map(
-              DioException(
-                requestOptions: request(),
-                type: DioExceptionType.badCertificate,
-              ),
-            ).kind,
-            FailureKind.forbidden,
-          );
-        },
+    test('timeouts and connection errors are distinguished', () {
+      expect(
+        FailureMapper.map(
+          DioException(
+            requestOptions: request(),
+            type: DioExceptionType.receiveTimeout,
+          ),
+        ).kind,
+        FailureKind.timeout,
       );
-
-      test(
-        'an arbitrary object still yields a failure — the mapper never throws',
-        () {
-          expect(FailureMapper.map(Object()).kind, FailureKind.unknown);
-          expect(FailureMapper.map('a string').kind, FailureKind.unknown);
-          expect(FailureMapper.map(42).kind, FailureKind.unknown);
-        },
+      expect(
+        FailureMapper.map(
+          DioException(
+            requestOptions: request(),
+            type: DioExceptionType.connectionError,
+          ),
+        ).kind,
+        FailureKind.offline,
       );
+    });
 
-      test('a failure passed back through the mapper is unchanged', () {
-        final QFailure original = FailureMapper.of(FailureKind.conflict);
-        expect(FailureMapper.map(original), same(original));
-      });
+    test('a rejected certificate is not something to retry past (SEC-01)', () {
+      expect(
+        FailureMapper.map(
+          DioException(
+            requestOptions: request(),
+            type: DioExceptionType.badCertificate,
+          ),
+        ).kind,
+        FailureKind.forbidden,
+      );
+    });
 
-      test('Retry-After is honoured when the server sends one', () {
+    test(
+      'an arbitrary object still yields a failure — the mapper never throws',
+      () {
+        expect(FailureMapper.map(Object()).kind, FailureKind.unknown);
+        expect(FailureMapper.map('a string').kind, FailureKind.unknown);
+        expect(FailureMapper.map(42).kind, FailureKind.unknown);
+      },
+    );
+
+    test('a failure passed back through the mapper is unchanged', () {
+      final QFailure original = FailureMapper.of(FailureKind.conflict);
+      expect(FailureMapper.map(original), same(original));
+    });
+
+    test('Retry-After is honoured when the server sends one', () {
+      final QFailure failure = FailureMapper.fromStatus(
+        503,
+        headers: Headers.fromMap(<String, List<String>>{
+          'retry-after': <String>['30'],
+        }),
+      );
+      expect(failure.retryAfter, const Duration(seconds: 30));
+    });
+
+    test('a nonsense Retry-After is ignored rather than trusted', () {
+      for (final String raw in <String>['soon', '-5', '']) {
         final QFailure failure = FailureMapper.fromStatus(
           503,
           headers: Headers.fromMap(<String, List<String>>{
-            'retry-after': <String>['30'],
+            'retry-after': <String>[raw],
           }),
         );
-        expect(failure.retryAfter, const Duration(seconds: 30));
-      });
+        expect(failure.retryAfter, isNull, reason: raw);
+      }
+    });
 
-      test('a nonsense Retry-After is ignored rather than trusted', () {
-        for (final String raw in <String>['soon', '-5', '']) {
-          final QFailure failure = FailureMapper.fromStatus(
-            503,
-            headers: Headers.fromMap(<String, List<String>>{
-              'retry-after': <String>[raw],
-            }),
-          );
-          expect(failure.retryAfter, isNull, reason: raw);
-        }
-      });
-    },
-  );
+    /// **Better Auth sends `x-retry-after`, and nothing else** (`QA-AUTH-1`).
+    ///
+    /// Verified against the running backend: a 429 from `/sign-in/email` carries
+    /// `x-retry-after: 10` and no `Retry-After` at all. Reading only the un-prefixed
+    /// name left `retryAfter` null on every throttle the app can actually be sent, and
+    /// `retryAfter != null` is the *only* thing separating "we are busy" from "we are
+    /// broken" — so `signInThrottledTitle` and `recoveryErrorThrottled` were both
+    /// unreachable, and `NetworkPolicy` ignored the delay the server had asked for.
+    ///
+    /// The existing tests above could not catch this: they pass a ready-made `Duration`
+    /// to the screen, which proves the branch renders and never exercises the header.
+    test("Better Auth's x-retry-after is honoured too", () {
+      final QFailure failure = FailureMapper.fromStatus(
+        429,
+        headers: Headers.fromMap(<String, List<String>>{
+          'x-retry-after': <String>['10'],
+        }),
+      );
+      expect(failure.retryAfter, const Duration(seconds: 10));
+    });
+
+    /// The RFC name wins, so a server that grows a standard header is believed over the
+    /// vendor one rather than the app silently preferring the older spelling.
+    test('the standard name still wins when a server sends both', () {
+      final QFailure failure = FailureMapper.fromStatus(
+        429,
+        headers: Headers.fromMap(<String, List<String>>{
+          'retry-after': <String>['30'],
+          'x-retry-after': <String>['10'],
+        }),
+      );
+      expect(failure.retryAfter, const Duration(seconds: 30));
+    });
+  });
 
   group('FND6-T03 — field errors are tokens, never server sentences', () {
     test('a known reason survives; an unknown one degrades', () {

@@ -196,8 +196,23 @@ class FailureMapper {
     return result;
   }
 
+  /// How long the server asked us to wait, under **either** spelling.
+  ///
+  /// **Better Auth sends `x-retry-after`, and no `Retry-After` at all** (`QA-AUTH-1`).
+  /// Verified against the running backend: `/sign-in/email` rate-limits on the fourth
+  /// attempt in a window and answers `429` with `x-retry-after: 10`. Reading only the RFC
+  /// name left [QFailure.retryAfter] null on every throttle the app can actually be sent —
+  /// and that field is the *only* thing separating "we are busy" from "we are broken", so
+  /// a rate-limited sign-in rendered FND-6's outage copy and its support code, telling the
+  /// user something had broken on our side and inviting a retry that would fail again.
+  /// `recovery_client.dart` made the same test, and `NetworkPolicy` fell back to its own
+  /// backoff rather than the delay the server had named.
+  ///
+  /// The RFC name is read first, so a server that later grows a standard header is
+  /// believed over the vendor one.
   static Duration? _retryAfter(Headers? headers) {
-    final String? raw = headers?.value('retry-after');
+    final String? raw =
+        headers?.value('retry-after') ?? headers?.value('x-retry-after');
     if (raw == null) return null;
     final int? seconds = int.tryParse(raw.trim());
     if (seconds == null || seconds < 0) return null;

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,47 @@ class _Rejecting implements AuthClient {
     required String email,
     required String password,
   }) async => throw FailureMapper.of(kind, retryAfter: retryAfter);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Throws what the **server** actually sends, rather than a failure built by hand.
+///
+/// [_Rejecting] hands the screen a ready-made [QFailure], which is why every throttle test
+/// above passed while no user could reach the throttle copy (`QA-AUTH-1`): the header was
+/// never parsed, because no response ever existed. This carries a real 429 through
+/// `FailureMapper.map`, exactly as Dio delivers it.
+class _Throttled implements AuthClient {
+  _Throttled({required this.header});
+
+  /// Which spelling the server used. Better Auth sends `x-retry-after`; the RFC name is
+  /// `retry-after`, and both have to arrive at the same copy.
+  final String header;
+
+  @override
+  Future<Session> issue({
+    required String email,
+    required String password,
+  }) async {
+    final RequestOptions request = RequestOptions(
+      path: '/auth/sign-in/email',
+      method: 'POST',
+    );
+    throw DioException(
+      requestOptions: request,
+      response: Response<Object?>(
+        requestOptions: request,
+        statusCode: 429,
+        headers: Headers.fromMap(<String, List<String>>{
+          header: <String>['10'],
+        }),
+        data: <String, Object?>{
+          'message': 'Too many requests. Please try again later.',
+        },
+      ),
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -173,6 +215,56 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
       expect(find.text("That didn't match"), findsNothing);
       expect(find.textContaining('QL20'), findsOneWidget);
+    });
+  });
+
+  /// `QA-AUTH-1` — the throttle copy shipped and no user could reach it.
+  ///
+  /// Reproduced against the running backend: `/sign-in/email` rate-limits on the fourth
+  /// attempt in a window and answers `429` with `x-retry-after: 10` and no `Retry-After`.
+  /// The screen showed "Something went wrong on our side … Reference: QL20" — FND-6's
+  /// outage copy — because `retryAfter` was null, which is the only thing the throttle
+  /// branch tests.
+  group('AUTH1-T29 — a real 429 reads as a throttle, not an outage', () {
+    Future<void> signInAgainst(WidgetTester tester, AuthClient client) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authClientProvider.overrideWithValue(client)],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).last, 'wrongpassword');
+      await tester.tap(find.text('Sign in'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets("Better Auth's x-retry-after reaches the throttle copy", (
+      WidgetTester tester,
+    ) async {
+      await signInAgainst(tester, _Throttled(header: 'x-retry-after'));
+
+      expect(find.text('Too many attempts'), findsOneWidget);
+      // What the user actually saw before this was wired.
+      expect(find.textContaining('QL20'), findsNothing);
+    });
+
+    testWidgets('and so does the standard spelling', (
+      WidgetTester tester,
+    ) async {
+      await signInAgainst(tester, _Throttled(header: 'retry-after'));
+
+      expect(find.text('Too many attempts'), findsOneWidget);
+      expect(find.textContaining('QL20'), findsNothing);
     });
   });
 }
