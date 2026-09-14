@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Logger } from "@nestjs/common"
+import { BadRequestException, ConflictException, ForbiddenException, Logger } from "@nestjs/common"
 import { PgDialect } from "drizzle-orm/pg-core"
 
 import type { AdminUser } from "@repo/contracts"
@@ -2009,6 +2009,24 @@ describe("AdminService updateTicketStatus", () => {
 
 		expect(result.status).toBe("received")
 		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(auditValues).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("rejects a stale status transition without auditing or emailing", async () => {
+		const service = createService()
+		const existing = ticketRow({ status: "received", authorId: "client-1" })
+		mockSelectWhereLimitRows([existing])
+		const { where } = mockUpdateReturningRows([])
+		const { auditValues } = mockAuditInsert()
+
+		await expect(service.updateTicketStatus(42, "resolved", "super-admin-1")).rejects.toThrow(
+			new ConflictException("Ticket 42 status changed before update")
+		)
+
+		expect(dialect.sqlToQuery(where.mock.calls[0]?.[0]).sql).toContain(
+			'"tickets"."status" = $2'
+		)
 		expect(auditValues).not.toHaveBeenCalled()
 		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
 	})

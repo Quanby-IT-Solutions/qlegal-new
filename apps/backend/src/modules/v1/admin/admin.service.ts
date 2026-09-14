@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -2438,15 +2439,15 @@ export class AdminService {
 			return this.toAdminTicket(existing)
 		}
 
-		const [updated] = await db
-			.update(tickets)
-			.set({ status, updatedAt: new Date() })
-			.where(eq(tickets.id, id))
-			.returning()
+	const [updated] = await db
+		.update(tickets)
+		.set({ status, updatedAt: new Date() })
+		.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
+		.returning()
 
-		if (!updated) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
+	if (!updated) {
+		throw new ConflictException(`Ticket ${id} status changed before update`)
+	}
 
 		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
 			from: existing.status,
