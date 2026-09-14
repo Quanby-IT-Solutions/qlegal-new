@@ -9,7 +9,6 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -64,7 +63,7 @@ void main() {
   }
 
   group('AUTH1-T28 — the form does not invent a rule the server lacks', () {
-    testWidgets('sign-in fields use the shared input system', (
+    testWidgets('prefill, password reveal, and validation are user-visible', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -80,20 +79,31 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(QTextField), findsNWidgets(2));
-      expect(
-        tester
-            .widget<QTextField>(find.byKey(const Key('login-email-field')))
-            .controller
-            .text,
-        'juan@example.ph',
+      final BuildContext context = tester.element(
+        find.byKey(const Key('login-title')),
       );
-      expect(
-        tester
-            .widget<QTextField>(find.byKey(const Key('login-password-field')))
-            .obscureText,
-        isTrue,
+      final AppL10n l10n = context.l10n;
+      final Finder email = find.bySemanticsIdentifier('login-email-input');
+      final Finder password = find.bySemanticsIdentifier(
+        'login-password-input',
       );
+      expect(find.text(l10n.onbEmailLabel), findsOneWidget);
+      expect(find.text(l10n.signInPasswordLabel), findsOneWidget);
+      expect(tester.getSemantics(email).value, 'juan@example.ph');
+
+      await tester.tap(password);
+      tester.testTextInput.enterText('abc1234');
+      await tester.pump();
+      expect(tester.getSemantics(password).flagsCollection.isObscured, isTrue);
+      await tester.tap(find.byTooltip(l10n.onbPasswordShow));
+      await tester.pump();
+      expect(find.byTooltip(l10n.onbPasswordHide), findsOneWidget);
+      expect(tester.getSemantics(password).flagsCollection.isObscured, isFalse);
+      expect(tester.getSemantics(password).value, 'abc1234');
+
+      await tester.tap(find.text(l10n.signInAction));
+      await tester.pump();
+      expect(find.text(l10n.signInPasswordTooShort), findsOneWidget);
     });
 
     testWidgets(

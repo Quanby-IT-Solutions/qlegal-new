@@ -29,6 +29,7 @@ class QTextField extends StatelessWidget {
     this.onSubmitted,
     this.onFieldSubmitted,
     this.focusNode,
+    this.semanticsIdentifier,
     this.prefixIcon,
     this.suffixIcon,
     this.validator,
@@ -88,6 +89,7 @@ class QTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onFieldSubmitted;
   final FocusNode? focusNode;
+  final String? semanticsIdentifier;
   final Widget? prefixIcon;
   final Widget? suffixIcon;
   final FormFieldValidator<String>? validator;
@@ -119,30 +121,39 @@ class QTextField extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            TextField(
-              controller: controller,
-              focusNode: focusNode,
-              enabled: enabled,
-              obscureText: obscureText,
-              keyboardType: keyboardType,
-              textCapitalization: textCapitalization,
-              autocorrect: autocorrect,
-              textInputAction: textInputAction,
-              inputFormatters: inputFormatters,
-              autofillHints: autofillHints,
-              onChanged: (String value) {
-                field.didChange(value);
-                onChanged?.call(value);
-              },
-              onSubmitted: onFieldSubmitted ?? onSubmitted,
-              maxLines: obscureText ? 1 : maxLines,
-              style: theme.textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: hintText,
-                prefixIcon: prefixIcon,
-                suffixIcon: suffixIcon,
-                errorText: null,
-                error: effectiveError == null ? null : const SizedBox.shrink(),
+            Semantics(
+              identifier: semanticsIdentifier,
+              label: label,
+              value: controller.text,
+              textField: true,
+              obscured: obscureText,
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                enabled: enabled,
+                obscureText: obscureText,
+                keyboardType: keyboardType,
+                textCapitalization: textCapitalization,
+                autocorrect: autocorrect,
+                textInputAction: textInputAction,
+                inputFormatters: inputFormatters,
+                autofillHints: autofillHints,
+                onChanged: (String value) {
+                  field.didChange(value);
+                  onChanged?.call(value);
+                },
+                onSubmitted: onFieldSubmitted ?? onSubmitted,
+                maxLines: obscureText ? 1 : maxLines,
+                style: theme.textTheme.bodyLarge,
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  prefixIcon: prefixIcon,
+                  suffixIcon: suffixIcon,
+                  errorText: null,
+                  error: effectiveError == null
+                      ? null
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
             if (effectiveError != null && effectiveError != '')

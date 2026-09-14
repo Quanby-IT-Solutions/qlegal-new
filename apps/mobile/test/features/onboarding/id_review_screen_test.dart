@@ -13,7 +13,11 @@ import '../task2_geometry.dart';
 void main() {
   Widget review({VoidCallback? onRetake, VoidCallback? onUse}) =>
       IdReviewScreen(
-        preview: const SizedBox(height: 160, key: Key('preview')),
+        preview: const ColoredBox(
+          key: Key('preview'),
+          color: Color(0xffe8f1ff),
+          child: Center(child: Icon(Icons.badge_outlined)),
+        ),
         onRetake: onRetake ?? () {},
         onUse: onUse ?? () {},
       );
@@ -118,6 +122,23 @@ void main() {
       expectVerticallySeparated(action, secondary);
       expect(progress.top, greaterThanOrEqualTo(AppSpacing.xl));
       expect(progress.bottom, lessThanOrEqualTo(title.top));
+      final List<double> gaps = <double>[
+        title.top - progress.bottom,
+        preview.top - title.bottom,
+        action.top - preview.bottom,
+        secondary.top - action.bottom,
+        844 - secondary.bottom,
+      ];
+      expect(
+        gaps.every((double gap) => gap >= 0 && gap <= 96),
+        isTrue,
+        reason: 'the complete review group must use the viewport: $gaps',
+      );
+      expect(
+        preview.height,
+        greaterThanOrEqualTo(360),
+        reason: 'the captured ID needs a useful review stage',
+      );
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
       expect(action.bottom, lessThanOrEqualTo(844));
@@ -132,6 +153,44 @@ void main() {
         chrome: PumpChrome.page,
         builder: (BuildContext context) => review(),
       );
+    });
+
+    testWidgets('frame 09 records exact 100 / 200 / 310% renders', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'fix-5/id-review-frame09',
+        scales: const <double>[1, 2, 3.1],
+        surfaceSize: const Size(390, 844),
+        chrome: PumpChrome.page,
+        checkGuardRail: false,
+        builder: (BuildContext context) => review(),
+      );
+    });
+
+    testWidgets('310% remains scrollable and both actions work', (
+      WidgetTester tester,
+    ) async {
+      int retakes = 0;
+      int uses = 0;
+      await pumpComponent(
+        tester,
+        review(onRetake: () => retakes++, onUse: () => uses++),
+        chrome: PumpChrome.page,
+        textScale: 3.1,
+        surfaceSize: kSmallestSupportedScreen,
+      );
+      for (final Key key in const <Key>[
+        Key('id-review-primary'),
+        Key('id-review-secondary'),
+      ]) {
+        await tester.ensureVisible(find.byKey(key));
+        await tester.pumpAndSettle();
+        expect(find.byKey(key).hitTestable(), findsOneWidget);
+        await tester.tap(find.byKey(key));
+      }
+      expect((retakes, uses), (1, 1));
     });
   });
 }
