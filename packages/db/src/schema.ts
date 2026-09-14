@@ -249,7 +249,7 @@ export const tickets = createTable(
 	t => [
 		index("tickets_author_created_at_idx").on(t.authorId, t.createdAt),
 		index("tickets_authenticated_created_at_idx")
-			.on(t.authorId, t.createdAt)
+			.on(t.createdAt)
 			.where(sql`${t.authorId} IS NOT NULL`),
 		index("tickets_status_created_at_idx").on(t.status, t.createdAt),
 		index("tickets_first_viewed_at_idx").on(t.firstViewedAt),
