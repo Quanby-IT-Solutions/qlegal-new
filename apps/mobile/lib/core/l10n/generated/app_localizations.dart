@@ -753,7 +753,7 @@ abstract class AppL10n {
   /// FND-6 — FR-GEN-05 permits a small support-referenceable code beneath the message. It is generated from the failure kind, so it is stable across backend changes and carries nothing about the user or the request.
   ///
   /// In en, this message translates to:
-  /// **'Reference: {code}'**
+  /// **'Support reference: {code}'**
   String shellSupportCode(String code);
 
   /// FND-6 — FR-GEN-05 error copy: what happened. Developer-authored pending the Copy Deck.
@@ -5199,7 +5199,7 @@ abstract class AppL10n {
   /// SET-1 — mirrors setLanguageApplies: says the change is immediate and app-wide.
   ///
   /// In en, this message translates to:
-  /// **'This changes how the app looks everywhere, straight away.'**
+  /// **'NotarioPH uses the approved light appearance.'**
   String get setAppearanceApplies;
 
   /// SET-1 — ThemeMode.system. Named for what it does rather than the word 'system', which is jargon.

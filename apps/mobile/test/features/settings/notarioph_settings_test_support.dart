@@ -29,6 +29,7 @@ Widget buildSettings({
   required SharedPreferences preferences,
   ValueChanged<bool>? onHapticChanged,
   ValueChanged<bool>? onSoundChanged,
+  VoidCallback? onAppearance,
   VoidCallback? onNotifications,
   VoidCallback? onPrivacy,
 }) => ProviderScope(
@@ -38,7 +39,7 @@ Widget buildSettings({
     releaseBuild: '42',
     isVerified: true,
     onBack: _ignore,
-    onAppearance: _ignore,
+    onAppearance: onAppearance ?? _ignore,
     onLanguage: _ignore,
     onNotifications: onNotifications ?? _ignore,
     onPrivacy: onPrivacy ?? _ignore,

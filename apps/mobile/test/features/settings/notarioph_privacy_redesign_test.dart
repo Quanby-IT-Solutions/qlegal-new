@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/shared/widgets/widgets.dart';
+
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 import 'notarioph_settings_test_support.dart';
@@ -25,6 +27,19 @@ void main() {
     expect(precedingRight.bottom, lessThanOrEqualTo(cue.top));
     expect(cue.bottom, lessThanOrEqualTo(nextRight.top));
     expect(nextRight.top - cue.bottom, lessThanOrEqualTo(16));
+    final Finder cueFinder = find.byKey(const Key('privacy-continuation'));
+    expect(
+      find.descendant(of: cueFinder, matching: find.text('Continue')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: cueFinder,
+        matching: find.text('Withdraw an agreement'),
+      ),
+      findsNothing,
+      reason: 'the noninteractive cue must not repeat the actionable title',
+    );
   });
 
   testWidgets('privacy unavailable state survives 100/150/200/310%', (
@@ -48,5 +63,30 @@ void main() {
       chrome: PumpChrome.page,
       capture: false,
     );
+  });
+
+  testWidgets('privacy does not restore another detail scroll offset', (
+    WidgetTester tester,
+  ) async {
+    await pumpSettingsSurface(
+      tester,
+      buildPrivacy(),
+      surfaceSize: shortPhoneViewport,
+      textScale: 3.1,
+    );
+    final ScrollableState scroll = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const Key('settings-detail-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await pumpSettingsSurface(tester, buildPrivacy());
+
+    expect(tester.getTopLeft(find.byType(QBackControl)).dy, 24);
   });
 }

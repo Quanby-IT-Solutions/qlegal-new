@@ -54,6 +54,40 @@ class QErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final FailureCopy copy = FailureCopy.of(context.l10n, failure);
+    final Widget card = QCard(
+      tone: QCardTone.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (mascot != null) ...<Widget>[
+            Center(child: mascot),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Text(copy.title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(copy.body, style: theme.textTheme.bodyMedium),
+          if (failure.fieldErrors.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              failure.fieldErrors.keys.join(', '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          ..._recoveryActions(context),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            copy.supportCode,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Semantics(
       container: true,
@@ -61,42 +95,11 @@ class QErrorView extends StatelessWidget {
       // an error they act on late (SF-30).
       liveRegion: true,
       explicitChildNodes: true,
-      child: QCard(
-        tone: QCardTone.surface,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (mascot != null) ...<Widget>[
-              Center(child: mascot),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            Text(copy.title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(copy.body, style: theme.textTheme.bodyMedium),
-            if (failure.fieldErrors.isNotEmpty) ...<Widget>[
-              const SizedBox(height: AppSpacing.sm),
-              // The per-field words sit beside their field (SF-08); what belongs here is
-              // only how many need looking at.
-              Text(
-                failure.fieldErrors.keys.join(', '),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            ..._recoveryActions(context),
-            const SizedBox(height: AppSpacing.sm),
-            // FR-GEN-05 permits this and nothing more machine-shaped than this.
-            Text(
-              copy.supportCode,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) =>
+            constraints.hasBoundedHeight
+            ? SingleChildScrollView(child: card)
+            : card,
       ),
     );
   }

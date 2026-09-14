@@ -72,6 +72,21 @@ void main() {
     );
   });
 
+  testWidgets('settings describes and opens the light appearance state', (
+    WidgetTester tester,
+  ) async {
+    int opened = 0;
+    await pumpSettingsSurface(
+      tester,
+      buildSettings(preferences: preferences, onAppearance: () => opened++),
+    );
+
+    expect(find.text('Light appearance'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-row-appearance')));
+    await tester.pump();
+    expect(opened, 1);
+  });
+
   testWidgets(
     'settings first viewport fully contains feedback and Notifications',
     (WidgetTester tester) async {

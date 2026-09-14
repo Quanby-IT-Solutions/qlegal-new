@@ -53,96 +53,99 @@ class PrivacyScreen extends StatelessWidget {
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
+          child: KeyedSubtree(
             key: const Key('settings-detail-scroll'),
-            padding: AppLayout.pagePadding,
-            child: QReadableWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  QBackControl(label: l10n.commonBack, onPressed: onBack),
-                  const SizedBox(height: AppSpacing.xs),
-                  Semantics(
-                    key: const Key('settings-detail-header'),
-                    header: true,
-                    child: Text(
-                      l10n.setSectionPrivacy,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md + AppSpacing.xxs),
-                  PrivacyDataSummary(
-                    receipt: receipt,
-                    consents: consents,
-                    areConsentsAvailable: areConsentsAvailable,
-                  ),
-                  ..._firstRight(
-                    l10n,
-                    theme,
-                    rights.first,
-                    areRightsAvailable,
-                    onExercise,
-                  ),
-                  if (!areRightsAvailable) ...<Widget>[
-                    QGuidanceSlot(
-                      title: l10n.setRightsUnavailableTitle,
-                      message: l10n.setRightsUnavailableBody,
-                      action: QButton.secondary(
-                        label: l10n.setContact,
-                        onPressed: onContact,
-                        analyticsAction: 'privacy_contact_support',
+            child: SingleChildScrollView(
+              primary: false,
+              padding: AppLayout.pagePadding,
+              child: QReadableWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    const SizedBox(height: AppSpacing.xs),
+                    Semantics(
+                      key: const Key('settings-detail-header'),
+                      header: true,
+                      child: Text(
+                        l10n.setSectionPrivacy,
+                        style: theme.textTheme.headlineMedium,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.huge),
-                  ],
-                  QContinuationCue(
-                    key: const Key('privacy-continuation'),
-                    label: rights[1].labelOf(l10n),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  for (
-                    int index = 1;
-                    index < rights.length;
-                    index++
-                  ) ...<Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      child: PrivacyRightCard(
-                        key: Key('privacy-right-${rights[index].name}'),
-                        right: rights[index],
-                        isAvailable: areRightsAvailable,
-                        onExercise: () => onExercise(rights[index]),
-                      ),
+                    const SizedBox(height: AppSpacing.md + AppSpacing.xxs),
+                    PrivacyDataSummary(
+                      receipt: receipt,
+                      consents: consents,
+                      areConsentsAvailable: areConsentsAvailable,
                     ),
-                  ],
+                    ..._firstRight(
+                      l10n,
+                      theme,
+                      rights.first,
+                      areRightsAvailable,
+                      onExercise,
+                    ),
+                    if (!areRightsAvailable) ...<Widget>[
+                      QGuidanceSlot(
+                        title: l10n.setRightsUnavailableTitle,
+                        message: l10n.setRightsUnavailableBody,
+                        action: QButton.secondary(
+                          label: l10n.setContact,
+                          onPressed: onContact,
+                          analyticsAction: 'privacy_contact_support',
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.huge),
+                    ],
+                    QContinuationCue(
+                      key: const Key('privacy-continuation'),
+                      label: l10n.commonContinue,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    for (
+                      int index = 1;
+                      index < rights.length;
+                      index++
+                    ) ...<Widget>[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                        child: PrivacyRightCard(
+                          key: Key('privacy-right-${rights[index].name}'),
+                          right: rights[index],
+                          isAvailable: areRightsAvailable,
+                          onExercise: () => onExercise(rights[index]),
+                        ),
+                      ),
+                    ],
 
-                  const SizedBox(height: AppSpacing.md),
-                  // FR-SET-06 — the legal-name edit, with its warning attached to the
-                  // control rather than discovered after the change.
-                  QCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          l10n.setLegalNameEdit,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          l10n.setLegalNameWarning,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        QButton.secondary(
-                          label: l10n.setLegalNameEdit,
-                          onPressed: onEditLegalName,
-                          analyticsAction: 'privacy_edit_legal_name',
-                        ),
-                      ],
+                    const SizedBox(height: AppSpacing.md),
+                    // FR-SET-06 — the legal-name edit, with its warning attached to the
+                    // control rather than discovered after the change.
+                    QCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            l10n.setLegalNameEdit,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l10n.setLegalNameWarning,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          QButton.secondary(
+                            label: l10n.setLegalNameEdit,
+                            onPressed: onEditLegalName,
+                            analyticsAction: 'privacy_edit_legal_name',
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
+                ),
               ),
             ),
           ),

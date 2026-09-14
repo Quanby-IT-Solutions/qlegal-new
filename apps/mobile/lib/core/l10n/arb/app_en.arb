@@ -558,7 +558,7 @@
     "description": "FND-6 — the reassuring copy FR-GEN-09 asks for beside the progress state. Developer-authored pending the Copy Deck."
   },
 
-  "shellSupportCode": "Reference: {code}",
+  "shellSupportCode": "Support reference: {code}",
   "@shellSupportCode": {
     "description": "FND-6 — FR-GEN-05 permits a small support-referenceable code beneath the message. It is generated from the failure kind, so it is stable across backend changes and carries nothing about the user or the request.",
     "placeholders": {
@@ -3255,15 +3255,15 @@
   "@setAppearance": {
     "description": "SET-1 — the light/dark appearance row in the Display section."
   },
-  "setAppearanceSubtitle": "Light, dark, or follow your device",
+  "setAppearanceSubtitle": "Light appearance",
   "@setAppearanceSubtitle": {
     "description": "SET-1 — what the appearance row offers, so the choice is clear before opening it."
   },
-  "setAppearanceChoose": "Choose an appearance",
+  "setAppearanceChoose": "Appearance",
   "@setAppearanceChoose": {
     "description": "SET-1 — heading of the appearance screen."
   },
-  "setAppearanceApplies": "This changes how the app looks everywhere, straight away.",
+  "setAppearanceApplies": "NotarioPH uses the approved light appearance.",
   "@setAppearanceApplies": {
     "description": "SET-1 — mirrors setLanguageApplies: says the change is immediate and app-wide."
   },

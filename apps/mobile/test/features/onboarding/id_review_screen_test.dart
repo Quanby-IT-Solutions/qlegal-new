@@ -145,15 +145,34 @@ void main() {
       expect(preview.bottom, lessThanOrEqualTo(action.top));
     });
 
-    testWidgets('100 / 150 / 200 %', (WidgetTester tester) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'onb-8/id-review',
-        surfaceSize: const Size(390, 844),
-        chrome: PumpChrome.page,
-        builder: (BuildContext context) => review(),
-      );
-    });
+    for (final double scale in const <double>[1, 1.5, 2, 3.1]) {
+      testWidgets('375x667 at ${scale * 100}% reaches both actions', (
+        WidgetTester tester,
+      ) async {
+        int retakes = 0;
+        int uses = 0;
+        await pumpComponent(
+          tester,
+          review(onRetake: () => retakes++, onUse: () => uses++),
+          chrome: PumpChrome.page,
+          textScale: scale,
+          surfaceSize: kSmallestSupportedScreen,
+        );
+
+        for (final Key key in const <Key>[
+          Key('id-review-primary'),
+          Key('id-review-secondary'),
+        ]) {
+          await tester.ensureVisible(find.byKey(key));
+          await tester.pumpAndSettle();
+          expect(find.byKey(key).hitTestable(), findsOneWidget);
+          await tester.tap(find.byKey(key));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        }
+        expect((retakes, uses), (1, 1));
+      });
+    }
 
     testWidgets('frame 09 records exact 100 / 200 / 310% renders', (
       WidgetTester tester,
@@ -169,28 +188,26 @@ void main() {
       );
     });
 
-    testWidgets('310% remains scrollable and both actions work', (
+    testWidgets('tablet preview and actions cap and center', (
       WidgetTester tester,
     ) async {
-      int retakes = 0;
-      int uses = 0;
       await pumpComponent(
         tester,
-        review(onRetake: () => retakes++, onUse: () => uses++),
+        review(),
         chrome: PumpChrome.page,
-        textScale: 3.1,
-        surfaceSize: kSmallestSupportedScreen,
+        surfaceSize: const Size(1366, 1024),
       );
+
       for (final Key key in const <Key>[
+        Key('id-review-last-content'),
         Key('id-review-primary'),
         Key('id-review-secondary'),
       ]) {
-        await tester.ensureVisible(find.byKey(key));
-        await tester.pumpAndSettle();
-        expect(find.byKey(key).hitTestable(), findsOneWidget);
-        await tester.tap(find.byKey(key));
+        final Rect rect = tester.getRect(find.byKey(key));
+        expect(rect.width, lessThanOrEqualTo(AppLayout.maxContentWidth));
+        expect((rect.left - (1366 - rect.right)).abs(), lessThan(2));
       }
-      expect((retakes, uses), (1, 1));
+      expect(tester.takeException(), isNull);
     });
   });
 }

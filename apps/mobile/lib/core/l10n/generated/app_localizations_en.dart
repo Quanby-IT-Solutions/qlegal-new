@@ -376,7 +376,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String shellSupportCode(String code) {
-    return 'Reference: $code';
+    return 'Support reference: $code';
   }
 
   @override
@@ -2987,14 +2987,14 @@ class AppL10nEn extends AppL10n {
   String get setAppearance => 'Appearance';
 
   @override
-  String get setAppearanceSubtitle => 'Light, dark, or follow your device';
+  String get setAppearanceSubtitle => 'Light appearance';
 
   @override
-  String get setAppearanceChoose => 'Choose an appearance';
+  String get setAppearanceChoose => 'Appearance';
 
   @override
   String get setAppearanceApplies =>
-      'This changes how the app looks everywhere, straight away.';
+      'NotarioPH uses the approved light appearance.';
 
   @override
   String get setAppearanceSystem => 'Match my device';
@@ -3872,7 +3872,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String shellSupportCode(String code) {
-    return '«Řéféřéñçé: $code ng ang»';
+    return '«Šûppôřţ řéféřéñçé: $code ng ang mga»';
   }
 
   @override
@@ -6571,15 +6571,14 @@ class AppL10nEnXa extends AppL10nEn {
   String get setAppearance => '«Áppéářáñçé ng ang»';
 
   @override
-  String get setAppearanceSubtitle =>
-      '«Ļîğĥţ, ðářķ, ôř fôļļôŵ ÿôûř ðévîçé ng ang mga sa»';
+  String get setAppearanceSubtitle => '«Ļîğĥţ áppéářáñçé ng ang mga»';
 
   @override
-  String get setAppearanceChoose => '«Çĥôôšé áñ áppéářáñçé ng ang mga»';
+  String get setAppearanceChoose => '«Áppéářáñçé ng ang mga»';
 
   @override
   String get setAppearanceApplies =>
-      '«Ţĥîš çĥáñğéš ĥôŵ ţĥé ápp ļôôķš évéřÿŵĥéřé, šţřáîğĥţ áŵáÿ. ng ang mga sa ay at ito»';
+      '«ÑôţářîôPĤ ûšéš ţĥé áppřôvéð ļîğĥţ áppéářáñçé. ng ang mga sa ay»';
 
   @override
   String get setAppearanceSystem => '«Máţçĥ mÿ ðévîçé ng ang»';

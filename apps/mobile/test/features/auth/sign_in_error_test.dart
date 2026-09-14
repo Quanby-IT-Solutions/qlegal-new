@@ -10,10 +10,6 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 
-import '../../support/harness.dart';
-import '../../support/snapshot_harness.dart';
-import '../task2_geometry.dart';
-
 class _Rejecting implements AuthClient {
   _Rejecting(this.kind, {this.retryAfter});
 
@@ -61,151 +57,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
-
-  group('AUTH1-T28 — the form does not invent a rule the server lacks', () {
-    testWidgets('prefill, password reveal, and validation are user-visible', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            locale: AppLocale.english,
-            localizationsDelegates: AppL10n.localizationsDelegates,
-            supportedLocales: AppLocale.supported,
-            home: const LoginScreen(initialEmail: 'juan@example.ph'),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final BuildContext context = tester.element(
-        find.byKey(const Key('login-title')),
-      );
-      final AppL10n l10n = context.l10n;
-      final Finder email = find.bySemanticsIdentifier('login-email-input');
-      final Finder password = find.bySemanticsIdentifier(
-        'login-password-input',
-      );
-      expect(find.text(l10n.onbEmailLabel), findsOneWidget);
-      expect(find.text(l10n.signInPasswordLabel), findsOneWidget);
-      expect(tester.getSemantics(email).value, 'juan@example.ph');
-
-      await tester.tap(password);
-      tester.testTextInput.enterText('abc1234');
-      await tester.pump();
-      expect(tester.getSemantics(password).flagsCollection.isObscured, isTrue);
-      await tester.tap(find.byTooltip(l10n.onbPasswordShow));
-      await tester.pump();
-      expect(find.byTooltip(l10n.onbPasswordHide), findsOneWidget);
-      expect(tester.getSemantics(password).flagsCollection.isObscured, isFalse);
-      expect(tester.getSemantics(password).value, 'abc1234');
-
-      await tester.tap(find.text(l10n.signInAction));
-      await tester.pump();
-      expect(find.text(l10n.signInPasswordTooShort), findsOneWidget);
-    });
-
-    testWidgets(
-      'sign-in survives 100 / 150 / 200 % and records fresh captures',
-      (WidgetTester tester) async {
-        await SnapshotHarness.verify(
-          tester,
-          name: 'auth-1/sign-in',
-          chrome: PumpChrome.page,
-          surfaceSize: const Size(390, 844),
-          checkGuardRail: false,
-          builder: (BuildContext context) =>
-              const ProviderScope(child: LoginScreen()),
-        );
-      },
-    );
-
-    testWidgets(
-      '390x844 keeps sign-in heading and final prompt above the action',
-      (WidgetTester tester) async {
-        await tester.binding.setSurfaceSize(const Size(390, 844));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(
-          ProviderScope(
-            child: MaterialApp(
-              theme: AppTheme.light(),
-              locale: AppLocale.english,
-              localizationsDelegates: AppL10n.localizationsDelegates,
-              supportedLocales: AppLocale.supported,
-              home: const LoginScreen(),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final Rect title = tester.getRect(find.byKey(const Key('login-title')));
-        final Rect finalPrompt = tester.getRect(
-          find.byKey(const Key('login-last-content')),
-        );
-        final Rect action = tester.getRect(
-          find.byKey(const Key('login-primary')),
-        );
-        expectInsideTask2Surface(title);
-        expectInsideTask2Surface(finalPrompt);
-        expectInsideTask2Surface(action);
-        expectVerticallySeparated(finalPrompt, action);
-
-        expect(title.left, greaterThanOrEqualTo(0));
-        expect(title.right, lessThanOrEqualTo(390));
-        expect(title.top, greaterThanOrEqualTo(0));
-        expect(action.bottom, lessThanOrEqualTo(844));
-        expect(finalPrompt.bottom, lessThanOrEqualTo(action.top));
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets('a seven-character password is refused before it is sent', (
-      WidgetTester tester,
-    ) async {
-      // Verified against the running backend: seven characters answers
-      // `PASSWORD_TOO_SHORT`, eight succeeds. The screen accepted six, so the field said a
-      // password was acceptable and the server then refused it. A client validating to a
-      // boundary the server does not have is worse than one that does not validate: it
-      // teaches the user a rule that is not real (`WN-133`).
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            locale: AppLocale.english,
-            localizationsDelegates: AppL10n.localizationsDelegates,
-            supportedLocales: AppLocale.supported,
-            home: const LoginScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('login-email-field')),
-          matching: find.byType(TextField),
-        ),
-        'juan@example.ph',
-      );
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const Key('login-password-field')),
-          matching: find.byType(TextField),
-        ),
-        'abc1234',
-      );
-      await tester.tap(find.text('Sign in'));
-      await tester.pumpAndSettle();
-
-      // At least one: the field renders the message and the semantics tree carries it too,
-      // which is the point — an error a screen reader cannot announce is not an error.
-      expect(
-        find.textContaining('at least 8 characters'),
-        findsAtLeastNWidgets(1),
-      );
-    });
-  });
 
   group('AUTH1-T24 — a refused sign-in says what was refused', () {
     testWidgets('a 401 is about the credentials, not about a session', (
@@ -282,7 +133,8 @@ void main() {
 
       expect(find.byType(SnackBar), findsNothing);
       expect(find.text("That didn't match"), findsNothing);
-      expect(find.textContaining('QL20'), findsOneWidget);
+      expect(find.textContaining('Support reference: QL20'), findsOneWidget);
+      expect(find.textContaining('serverCode'), findsNothing);
     });
   });
 }

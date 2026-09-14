@@ -44,77 +44,79 @@ class IdReviewScreen extends StatelessWidget {
       count: 10,
       child: Scaffold(
         body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                  0,
+          child: QReadableWidth(
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    0,
+                  ),
+                  child: QStepProgressBar(
+                    key: const Key('id-review-progress'),
+                    currentStep: 8,
+                    totalSteps: 10,
+                    stepLabel: l10n.onbStepIdVerification,
+                    showStepLabel: false,
+                  ),
                 ),
-                child: QStepProgressBar(
-                  key: const Key('id-review-progress'),
-                  currentStep: 8,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepIdVerification,
-                  showStepLabel: false,
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.xl,
-                      AppSpacing.sm,
-                      AppSpacing.xl,
-                      0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Text(
-                          l10n.onbIdReviewTitle,
-                          key: const Key('id-review-title'),
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        QCard(
-                          key: const Key('id-review-last-content'),
-                          tone: QCardTone.surface,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minHeight: AppSizing.signaturePadMinHeight,
-                            ),
-                            child: AspectRatio(
-                              aspectRatio: 0.79,
-                              child: preview,
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.xl,
+                        AppSpacing.sm,
+                        AppSpacing.xl,
+                        0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Text(
+                            l10n.onbIdReviewTitle,
+                            key: const Key('id-review-title'),
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          QCard(
+                            key: const Key('id-review-last-content'),
+                            tone: QCardTone.surface,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: AppSizing.signaturePadMinHeight,
+                              ),
+                              child: AspectRatio(
+                                aspectRatio: 0.79,
+                                child: preview,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        QButton.secondary(
-                          key: const Key('id-review-primary'),
-                          label: l10n.onbIdRetake,
-                          onPressed: onRetake,
-                          icon: Icons.refresh,
-                          analyticsAction: 'retake_id_photo',
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        QButton.secondary(
-                          key: const Key('id-review-secondary'),
-                          label: l10n.onbIdUsePhoto,
-                          onPressed: onUse,
-                          icon: Icons.check,
-                          analyticsAction: 'use_id_photo',
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
+                          const SizedBox(height: AppSpacing.md),
+                          QButton.secondary(
+                            key: const Key('id-review-primary'),
+                            label: l10n.onbIdRetake,
+                            onPressed: onRetake,
+                            icon: Icons.refresh,
+                            analyticsAction: 'retake_id_photo',
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          QButton.secondary(
+                            key: const Key('id-review-secondary'),
+                            label: l10n.onbIdUsePhoto,
+                            onPressed: onUse,
+                            icon: Icons.check,
+                            analyticsAction: 'use_id_photo',
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
