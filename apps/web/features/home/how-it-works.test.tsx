@@ -25,5 +25,7 @@ describe("HowItWorks", () => {
 			"/book-appointments"
 		)
 		expect(screen.getByText("Book an ENP now!")).toBeInTheDocument()
+		// Arrow connectors between steps 1→2 and 2→3 only
+		expect(document.querySelectorAll("#how-it-works ol > li .rotate-45")).toHaveLength(2)
 	})
 })

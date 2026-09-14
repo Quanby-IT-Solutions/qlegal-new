@@ -89,63 +89,82 @@ function orbitTransform(angle: number) {
 	return `translate(-50%, -50%) rotate(${angle}deg) translateX(var(--orbit-r)) rotate(${-angle}deg)`
 }
 
-/** Script callout beside the orbit — kept outside the chip path. */
+/** Script callout — upper-right of the orbit. */
 function AccessibleMinutesAccent({ className }: { className?: string }) {
 	const shouldReduceMotion = useReducedMotion()
 
 	return (
-		<div
+		<motion.p
 			aria-hidden
 			className={cn(
-				"pointer-events-none flex select-none flex-col items-start gap-3",
+				"pointer-events-none select-none font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] sm:text-[1.4rem] xl:text-[1.55rem]",
+				"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]",
 				className
 			)}
+			animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+			transition={
+				shouldReduceMotion
+					? undefined
+					: {
+							duration: 4.2,
+							repeat: Number.POSITIVE_INFINITY,
+							ease: "easeInOut",
+						}
+			}
 		>
-			<motion.p
-				className={cn(
-					"font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] sm:text-[1.4rem] xl:text-[1.55rem]",
-					"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]"
-				)}
-				animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
-				transition={
-					shouldReduceMotion
-						? undefined
-						: {
-								duration: 4.2,
-								repeat: Number.POSITIVE_INFINITY,
-								ease: "easeInOut",
-							}
-				}
-			>
-				24/7 Accessible.
+			24/7 Accessible.
+			<br />
+			Done in{" "}
+			<span className="relative inline-block pb-1">
+				Minutes.
+				<svg
+					className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
+					viewBox="0 0 180 12"
+					fill="none"
+					xmlns="http://www.w3.org/2000/svg"
+				>
+					<path
+						d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
+						stroke="currentColor"
+						strokeWidth="3.5"
+						strokeLinecap="round"
+					/>
+				</svg>
+			</span>
+		</motion.p>
+	)
+}
+
+/** Caps line — upper-left of the orbit, with the same gentle float. */
+function NotarizeFromAnywhereAccent({ className }: { className?: string }) {
+	const shouldReduceMotion = useReducedMotion()
+
+	return (
+		<motion.div
+			aria-hidden
+			className={cn(
+				"pointer-events-none select-none text-[var(--brand-navy)] dark:text-white",
+				className
+			)}
+			animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+			transition={
+				shouldReduceMotion
+					? undefined
+					: {
+							duration: 4.2,
+							repeat: Number.POSITIVE_INFINITY,
+							ease: "easeInOut",
+							delay: 0.6,
+						}
+			}
+		>
+			<p className="text-[0.7rem] font-bold tracking-[0.14em] whitespace-nowrap uppercase sm:text-xs">
+				Notarize
 				<br />
-				Done in{" "}
-				<span className="relative inline-block pb-1">
-					Minutes.
-					<svg
-						className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
-						viewBox="0 0 180 12"
-						fill="none"
-						xmlns="http://www.w3.org/2000/svg"
-					>
-						<path
-							d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
-							stroke="currentColor"
-							strokeWidth="3.5"
-							strokeLinecap="round"
-						/>
-					</svg>
-				</span>
-			</motion.p>
-			<div className="ml-1 rotate-[-2deg]">
-				<p className="text-[0.65rem] font-bold tracking-[0.14em] whitespace-nowrap text-[var(--brand-navy)] uppercase sm:text-[0.7rem] dark:text-white">
-					Notarize
-					<br />
-					from anywhere
-				</p>
-				<span className="mt-1.5 block h-0.5 w-10 rounded-full bg-[var(--brand-red)]" />
-			</div>
-		</div>
+				from anywhere
+			</p>
+			<span className="mt-1.5 block h-0.5 w-10 rounded-full bg-[var(--brand-red)]" />
+		</motion.div>
 	)
 }
 
@@ -171,8 +190,8 @@ function HeroOrbit({
 			}}
 			className={cn(
 				// Larger orbit radius for ring clearance; logo stays full-size via lower inset.
-				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[30rem] xl:w-[34rem]",
-				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:10.25rem] xl:[--orbit-r:11.5rem]",
+				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[28rem] xl:w-[32rem]",
+				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:9.75rem] xl:[--orbit-r:11rem]",
 				className
 			)}
 			aria-hidden
@@ -288,8 +307,8 @@ export function Hero({
 			className="relative isolate flex min-h-dvh flex-col overflow-x-clip pt-20 sm:pt-24"
 		>
 			<HeroAtmosphere />
-			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 overflow-x-clip px-4 py-8 sm:gap-10 sm:px-6 lg:px-8 lg:py-10">
-				<div className="grid w-full items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-6 xl:gap-8">
+			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 overflow-x-visible px-4 py-8 sm:gap-10 sm:px-6 lg:px-8 lg:py-10">
+				<div className="grid w-full items-center gap-8 overflow-x-visible sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-4 xl:gap-6">
 					<MotionEffect
 						fade
 						slide={{ direction: "up", offset: 24 }}
@@ -374,29 +393,33 @@ export function Hero({
 						</div>
 
 						{/* Mobile orbit */}
-						<div className="mt-8 flex w-full max-w-full flex-col items-center justify-center gap-5 px-2 lg:hidden">
-							<HeroOrbit
-								orbitY={orbitY}
-								orbitScale={orbitScale}
-								shouldReduceMotion={shouldReduceMotion}
-							/>
-							<AccessibleMinutesAccent className="max-w-[14rem] items-center" />
+						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 px-2 lg:hidden">
+							<AccessibleMinutesAccent />
+							<div className="relative w-full max-w-[24rem] sm:max-w-[28rem]">
+								<HeroOrbit
+									orbitY={orbitY}
+									orbitScale={orbitScale}
+									shouldReduceMotion={shouldReduceMotion}
+								/>
+								<NotarizeFromAnywhereAccent className="absolute top-[4%] left-1 z-40" />
+							</div>
 						</div>
 					</MotionEffect>
 
 					{/*
-					  Sit on the orbit’s upper-right corner (above rings via z-index),
-					  inset from the viewport edge so overflow-x-clip can’t crop it.
+					  Script: upper-right of the orbit.
+					  “Notarize from anywhere”: upper-left outside the ring (~10–11 o’clock).
 					*/}
-					<div className="relative z-10 hidden w-full min-w-0 items-center justify-center overflow-visible lg:flex">
-						<div className="relative shrink-0">
+					<div className="relative z-10 hidden w-full min-w-0 flex-col items-center justify-center overflow-visible lg:flex">
+						<div className="relative shrink-0 overflow-visible">
 							<HeroOrbit
 								orbitY={orbitY}
 								orbitScale={orbitScale}
 								shouldReduceMotion={shouldReduceMotion}
 								className="relative z-10"
 							/>
-							<AccessibleMinutesAccent className="absolute top-0 right-8 z-40 -translate-y-6 xl:right-10 xl:-translate-y-8" />
+							<AccessibleMinutesAccent className="absolute top-2 right-6 z-40 xl:top-3 xl:right-8" />
+							<NotarizeFromAnywhereAccent className="absolute top-[4%] left-2 z-40 xl:top-[5%] xl:left-3" />
 						</div>
 					</div>
 				</div>
