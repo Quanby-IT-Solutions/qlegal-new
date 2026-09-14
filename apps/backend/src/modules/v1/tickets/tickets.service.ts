@@ -32,12 +32,9 @@ function analyticsJson<T>(value: unknown, fallback: T): T {
 }
 
 function ticketAnalyticsBounds(input: { from: string; to: string }) {
-	const to = new Date(`${input.to}T00:00:00.000Z`)
-	to.setUTCDate(to.getUTCDate() + 1)
-
 	return {
-		from: new Date(`${input.from}T00:00:00.000Z`),
-		to,
+		from: input.from,
+		to: input.to,
 	}
 }
 
@@ -310,8 +307,8 @@ export class TicketsService {
 		const { from, to } = ticketAnalyticsBounds(input)
 		const filters: SQL[] = [
 			sql`t.author_id = ${authorId}`,
-			sql`t.created_at >= ${from}`,
-			sql`t.created_at < ${to}`,
+			sql`t.created_at >= ${from}::date`,
+			sql`t.created_at < (${to}::date + interval '1 day')`,
 		]
 		if (input.status) filters.push(sql`t.status = ${input.status}`)
 		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
@@ -322,7 +319,7 @@ export class TicketsService {
 				FROM tickets AS t
 				WHERE ${sql.join(filters, sql` AND `)}
 			), days AS (
-				SELECT generate_series(${from}::date, (${to} - interval '1 day')::date, interval '1 day')::date AS day
+				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
 			)
 			SELECT
 				(SELECT json_build_object(

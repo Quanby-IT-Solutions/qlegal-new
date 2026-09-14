@@ -2125,7 +2125,7 @@ describe("AdminService ticketAnalytics", () => {
 		expect(query.sql).toContain("AND audit.payload->>'to' IN ('resolved', 'closed')")
 	})
 
-	it("uses half-open UTC bounds and includes legacy null categories for Other analytics", async () => {
+	it("binds date strings to SQL-side half-open bounds and includes legacy null categories", async () => {
 		const service = createService()
 		dbMock.execute.mockResolvedValue({ rows: [] } as never)
 
@@ -2149,20 +2149,22 @@ describe("AdminService ticketAnalytics", () => {
 		})
 
 		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
-		expect(query.sql).toContain("t.created_at < $2")
+		expect(query.sql).toContain("t.created_at >= $1::date")
+		expect(query.sql).toContain("t.created_at < ($2::date + interval '1 day')")
 		expect(query.sql).toContain("t.category = $3 OR t.category IS NULL")
-		expect(query.sql).toContain(
-			"generate_series($4::date, ($5 - interval '1 day')::date, interval '1 day')"
+		expect(query.sql).toContain("generate_series($4::date, $5::date, interval '1 day')")
+		expect(query.sql).toMatch(
+			/WHERE resolved_at >= \$6::date\s+AND resolved_at < \(\$7::date \+ interval '1 day'\)/
 		)
-		expect(query.sql).toContain("WHERE resolved_at >= $6 AND resolved_at < $7")
 		expect(query.params).toEqual([
-			new Date("2026-09-14T00:00:00.000Z"),
-			new Date("2026-09-15T00:00:00.000Z"),
+			"2026-09-14",
+			"2026-09-14",
 			"other",
-			new Date("2026-09-14T00:00:00.000Z"),
-			new Date("2026-09-15T00:00:00.000Z"),
-			new Date("2026-09-14T00:00:00.000Z"),
-			new Date("2026-09-15T00:00:00.000Z"),
+			"2026-09-14",
+			"2026-09-14",
+			"2026-09-14",
+			"2026-09-14",
 		])
+		expect(query.params.every(param => typeof param === "string")).toBe(true)
 	})
 })

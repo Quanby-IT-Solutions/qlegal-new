@@ -205,12 +205,9 @@ function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
 }
 
 function ticketAnalyticsBounds(input: { from: string; to: string }) {
-	const to = new Date(`${input.to}T00:00:00.000Z`)
-	to.setUTCDate(to.getUTCDate() + 1)
-
 	return {
-		from: new Date(`${input.from}T00:00:00.000Z`),
-		to,
+		from: input.from,
+		to: input.to,
 	}
 }
 
@@ -2407,8 +2404,8 @@ export class AdminService {
 		const { from, to } = ticketAnalyticsBounds(input)
 		const filters: SQL[] = [
 			sql`t.author_id is not null`,
-			sql`t.created_at >= ${from}`,
-			sql`t.created_at < ${to}`,
+			sql`t.created_at >= ${from}::date`,
+			sql`t.created_at < (${to}::date + interval '1 day')`,
 		]
 		if (input.status) filters.push(sql`t.status = ${input.status}`)
 		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
@@ -2435,7 +2432,7 @@ export class AdminService {
 					AND audit.payload->>'to' IN ('resolved', 'closed')
 				GROUP BY ticket.id
 			), days AS (
-				SELECT generate_series(${from}::date, (${to} - interval '1 day')::date, interval '1 day')::date AS day
+				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
 			)
 			SELECT
 				(SELECT json_build_object(
@@ -2476,7 +2473,8 @@ export class AdminService {
 					LEFT JOIN (
 						SELECT resolved_at::date AS day, count(*)::int AS count
 						FROM first_resolutions
-						WHERE resolved_at >= ${from} AND resolved_at < ${to}
+						WHERE resolved_at >= ${from}::date
+							AND resolved_at < (${to}::date + interval '1 day')
 						GROUP BY resolved_at::date
 					) AS resolutions ON resolutions.day = days.day
 				) AS trend
@@ -2578,15 +2576,15 @@ export class AdminService {
 			return this.toAdminTicket(existing)
 		}
 
-	const [updated] = await db
-		.update(tickets)
-		.set({ status, updatedAt: new Date() })
-		.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-		.returning()
+		const [updated] = await db
+			.update(tickets)
+			.set({ status, updatedAt: new Date() })
+			.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
+			.returning()
 
-	if (!updated) {
-		throw new ConflictException(`Ticket ${id} status changed before update`)
-	}
+		if (!updated) {
+			throw new ConflictException(`Ticket ${id} status changed before update`)
+		}
 
 		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
 			from: existing.status,

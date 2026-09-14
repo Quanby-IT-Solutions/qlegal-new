@@ -363,7 +363,7 @@ describe("TicketsService", () => {
 		expect(query.params).toContain("client-a")
 	})
 
-	it("uses half-open UTC bounds and includes legacy null categories for Other analytics", async () => {
+	it("binds date strings to SQL-side half-open bounds and includes legacy null categories", async () => {
 		mockDb.execute.mockResolvedValue({ rows: [] } as never)
 
 		const result = await service.analyticsMine({
@@ -380,18 +380,18 @@ describe("TicketsService", () => {
 		})
 
 		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0])
-		expect(query.sql).toContain("t.created_at < $3")
+		expect(query.sql).toContain("t.created_at >= $2::date")
+		expect(query.sql).toContain("t.created_at < ($3::date + interval '1 day')")
 		expect(query.sql).toContain("t.category = $4 OR t.category IS NULL")
-		expect(query.sql).toContain(
-			"generate_series($5::date, ($6 - interval '1 day')::date, interval '1 day')"
-		)
+		expect(query.sql).toContain("generate_series($5::date, $6::date, interval '1 day')")
 		expect(query.params).toEqual([
 			"client-a",
-			new Date("2026-09-14T00:00:00.000Z"),
-			new Date("2026-09-15T00:00:00.000Z"),
+			"2026-09-14",
+			"2026-09-14",
 			"other",
-			new Date("2026-09-14T00:00:00.000Z"),
-			new Date("2026-09-15T00:00:00.000Z"),
+			"2026-09-14",
+			"2026-09-14",
 		])
+		expect(query.params.every(param => typeof param === "string")).toBe(true)
 	})
 })
