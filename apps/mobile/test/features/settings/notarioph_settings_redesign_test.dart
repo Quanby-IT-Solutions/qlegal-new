@@ -15,6 +15,7 @@ import 'package:mobile/features/settings/presentation/screens/notification_prefe
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
@@ -187,18 +188,40 @@ void main() {
     );
 
     testWidgets(
-      'settings fold shows complete feedback rows in a natural compact flow',
+      'settings has one continuation cue between complete feedback groups',
       (WidgetTester tester) async {
-        await pumpScreen(tester, settings());
+        await pumpComponent(
+          tester,
+          settings(),
+          chrome: PumpChrome.page,
+          surfaceSize: _referenceViewport,
+          theme: AppTheme.light(),
+        );
 
-        final Rect firstCue = tester.getRect(
-          find.byKey(const Key('settings-feedback-continuation')),
+        expect(find.byType(QContinuationCue), findsOneWidget);
+        final Finder precedingGroupFinder = find.byKey(
+          const Key('settings-group-feedback-more'),
         );
-        final Rect nextGroup = tester.getRect(
-          find.byKey(const Key('settings-group-feedback-more')),
+        final Rect precedingGroup = tester.getRect(precedingGroupFinder);
+        final Rect cue = tester.getRect(
+          find.byKey(const Key('settings-main-continuation')),
         );
-        expect(firstCue.bottom, lessThanOrEqualTo(_referenceViewport.height));
-        expect(nextGroup.top, greaterThanOrEqualTo(_referenceViewport.height));
+        final Finder followingGroupFinder = find.byKey(
+          const Key('settings-group-feedback-notifications'),
+        );
+        final Rect followingGroup = tester.getRect(followingGroupFinder);
+        expect(precedingGroup.bottom, lessThanOrEqualTo(cue.top));
+        expect(cue.bottom, lessThanOrEqualTo(followingGroup.top));
+        expect(cue.top - precedingGroup.bottom, lessThanOrEqualTo(16));
+        expect(followingGroup.top - cue.bottom, lessThanOrEqualTo(68));
+        expect(
+          tester.getSize(precedingGroupFinder).height,
+          greaterThanOrEqualTo(48),
+        );
+        expect(
+          tester.getSize(followingGroupFinder).height,
+          greaterThanOrEqualTo(48),
+        );
       },
     );
 

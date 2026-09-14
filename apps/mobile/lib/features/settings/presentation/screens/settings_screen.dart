@@ -164,11 +164,6 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  QContinuationCue(
-                    key: const Key('settings-feedback-continuation'),
-                    label: l10n.commonContinue,
-                  ),
                   const SizedBox(height: AppSpacing.xl),
                   SettingsGroup(
                     key: const Key('settings-group-feedback-more'),
@@ -188,7 +183,7 @@ class SettingsScreen extends StatelessWidget {
                     key: const Key('settings-main-continuation'),
                     label: l10n.commonContinue,
                   ),
-                  const SizedBox(height: AppSpacing.xxxl),
+                  const SizedBox(height: AppSpacing.huge + AppSpacing.lg),
                   SettingsGroup(
                     key: const Key('settings-group-feedback-notifications'),
                     children: <Widget>[
