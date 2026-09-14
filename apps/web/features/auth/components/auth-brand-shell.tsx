@@ -21,7 +21,7 @@ import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/ware
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
 
 const AUTH_HOME_HREF = "/" as Route
-const NOTARIOPH_DARK = "/notarioph-logo.png?v=18"
+const NOTARIOPH_DARK = "/notarioph-logo.png?v=19"
 
 const BRAND_PILLARS = [
 	{
@@ -305,7 +305,7 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 	return (
 		<Link href={AUTH_HOME_HREF} aria-label="NotarioPH home" className="inline-flex items-center">
 			<Image
-				src="/notarioph-logo-light.png?v=18"
+				src="/notarioph-logo-light.png?v=19"
 				alt="NotarioPH"
 				width={180}
 				height={68}

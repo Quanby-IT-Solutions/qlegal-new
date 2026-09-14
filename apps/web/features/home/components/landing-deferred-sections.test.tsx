@@ -21,6 +21,9 @@ vi.mock("@/features/home/network-section", () => ({
 vi.mock("@/features/home/trusted-by", () => ({
 	TrustedBy: () => <section data-testid="partners" id="partners" />,
 }))
+vi.mock("@/features/home/enp-practice", () => ({
+	EnpPractice: () => <section data-testid="enp-practice" id="enp-practice" />,
+}))
 vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" id="contact" /> }))
 
 describe("LandingDeferredSections", () => {
@@ -33,7 +36,15 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of ["services", "how-it-works", "network", "partners", "faqs", "contact"]) {
+		for (const id of [
+			"services",
+			"how-it-works",
+			"network",
+			"partners",
+			"enp-practice",
+			"faqs",
+			"contact",
+		]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
 	})
@@ -54,6 +65,7 @@ describe("LandingDeferredSections", () => {
 			"notarize-options",
 			"network",
 			"partners",
+			"enp-practice",
 			"faq",
 			"footer",
 		]

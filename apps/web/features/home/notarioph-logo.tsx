@@ -35,18 +35,18 @@ const orbitSizeMap = {
 	hero: { width: 260, height: 260 },
 } as const
 
-const LOGO = "/notarioph-logo.png?v=18"
-const LIGHT_LOGO = "/notarioph-logo-light.png?v=18"
+const LOGO = "/notarioph-logo.png?v=19"
+const LIGHT_LOGO = "/notarioph-logo-light.png?v=19"
 /** Horizontal lockup for landing nav (icon + wordmark). */
-const HEADER_LOGO = "/notarioph-logo-header.png?v=1"
+const HEADER_LOGO = "/notarioph-logo-header.png?v=2"
 /** White + red wordmark for the header on dark surfaces. */
-const HEADER_LOGO_DARK = "/notarioph-logo-header-dark.png?v=1"
+const HEADER_LOGO_DARK = "/notarioph-logo-header-dark.png?v=2"
 /** Trimmed pixel size of `HEADER_LOGO_DARK`. */
 const HEADER_DARK = { w: 603, h: 96 } as const
 /** Primary stacked logo for hero orbit (light). */
-const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=5"
+const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=6"
 /** White outline primary logo for hero orbit (dark). */
-const PRIMARY_LOGO_DARK = "/notarioph-primary-logo-dark.png?v=2"
+const PRIMARY_LOGO_DARK = "/notarioph-primary-logo-dark.png?v=3"
 
 /**
  * NotarioPH mark. Pass `showWordmark` only when the image mark alone is too

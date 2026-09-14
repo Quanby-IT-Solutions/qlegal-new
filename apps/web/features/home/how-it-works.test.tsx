@@ -20,5 +20,10 @@ describe("HowItWorks", () => {
 			expect(screen.getByText(number)).toBeInTheDocument()
 		}
 		expect(document.querySelector("#how-it-works ol")).toHaveClass("md:grid-cols-3")
+		expect(screen.getByRole("link", { name: /book an enp now/i })).toHaveAttribute(
+			"href",
+			"/book-appointments"
+		)
+		expect(screen.getByText("Book an ENP now!")).toBeInTheDocument()
 	})
 })

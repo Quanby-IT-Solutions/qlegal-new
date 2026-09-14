@@ -45,10 +45,10 @@ export const metadata: Metadata = {
 		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 	icons: {
 		icon: [
-			{ url: "/favicon.ico?v=primary-21", sizes: "any" },
-			{ url: "/notarioph-icon.png?v=primary-21", type: "image/png", sizes: "512x512" },
+			{ url: "/favicon.ico?v=primary-22", sizes: "any" },
+			{ url: "/notarioph-icon.png?v=primary-22", type: "image/png", sizes: "512x512" },
 		],
-		apple: [{ url: "/apple-touch-icon.png?v=primary-21", sizes: "180x180" }],
+		apple: [{ url: "/apple-touch-icon.png?v=primary-22", sizes: "180x180" }],
 	},
 	openGraph: {
 		type: "website",

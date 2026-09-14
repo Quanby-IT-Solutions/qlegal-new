@@ -37,6 +37,10 @@ const TrustedBy = dynamic(
 	() => import("@/features/home/trusted-by").then(mod => mod.TrustedBy),
 	{ loading: () => <SectionFallback id="partners" className="min-h-[420px]" /> }
 )
+const EnpPractice = dynamic(
+	() => import("@/features/home/enp-practice").then(mod => mod.EnpPractice),
+	{ loading: () => <SectionFallback id="enp-practice" className="min-h-[560px]" /> }
+)
 const Footer = dynamic(() => import("@/features/home/footer").then(mod => mod.Footer), {
 	loading: () => <SectionFallback id="contact" className="min-h-[360px]" />,
 })
@@ -60,6 +64,7 @@ export function LandingDeferredSections({
 			<NotarizeOptions />
 			<NetworkSection />
 			<TrustedBy />
+			<EnpPractice />
 			{faq}
 			<Footer />
 		</div>

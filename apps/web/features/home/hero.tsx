@@ -89,6 +89,66 @@ function orbitTransform(angle: number) {
 	return `translate(-50%, -50%) rotate(${angle}deg) translateX(var(--orbit-r)) rotate(${-angle}deg)`
 }
 
+/** Script callout beside the orbit — kept outside the chip path. */
+function AccessibleMinutesAccent({ className }: { className?: string }) {
+	const shouldReduceMotion = useReducedMotion()
+
+	return (
+		<div
+			aria-hidden
+			className={cn(
+				"pointer-events-none flex select-none flex-col items-start gap-3",
+				className
+			)}
+		>
+			<motion.p
+				className={cn(
+					"font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] sm:text-[1.4rem] xl:text-[1.55rem]",
+					"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]"
+				)}
+				animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+				transition={
+					shouldReduceMotion
+						? undefined
+						: {
+								duration: 4.2,
+								repeat: Number.POSITIVE_INFINITY,
+								ease: "easeInOut",
+							}
+				}
+			>
+				24/7 Accessible.
+				<br />
+				Done in{" "}
+				<span className="relative inline-block pb-1">
+					Minutes.
+					<svg
+						className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
+						viewBox="0 0 180 12"
+						fill="none"
+						xmlns="http://www.w3.org/2000/svg"
+					>
+						<path
+							d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
+							stroke="currentColor"
+							strokeWidth="3.5"
+							strokeLinecap="round"
+						/>
+					</svg>
+				</span>
+			</motion.p>
+			<div className="ml-1 rotate-[-2deg]">
+				<p className="text-[0.65rem] font-bold tracking-[0.14em] whitespace-nowrap text-[var(--brand-navy)] uppercase sm:text-[0.7rem] dark:text-white">
+					Notarize
+					<br />
+					from anywhere
+				</p>
+				<span className="mt-1.5 block h-0.5 w-10 rounded-full bg-[var(--brand-red)]" />
+			</div>
+		</div>
+	)
+}
+
 function HeroOrbit({
 	className,
 	orbitY,
@@ -111,8 +171,8 @@ function HeroOrbit({
 			}}
 			className={cn(
 				// Larger orbit radius for ring clearance; logo stays full-size via lower inset.
-				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[36rem] xl:w-[40rem]",
-				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:11.5rem] xl:[--orbit-r:13rem]",
+				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[30rem] xl:w-[34rem]",
+				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:10.25rem] xl:[--orbit-r:11.5rem]",
 				className
 			)}
 			aria-hidden
@@ -229,7 +289,7 @@ export function Hero({
 		>
 			<HeroAtmosphere />
 			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 overflow-x-clip px-4 py-8 sm:gap-10 sm:px-6 lg:px-8 lg:py-10">
-				<div className="grid w-full items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-6 xl:gap-8">
+				<div className="grid w-full items-center gap-8 sm:gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-6 xl:gap-8">
 					<MotionEffect
 						fade
 						slide={{ direction: "up", offset: 24 }}
@@ -240,7 +300,7 @@ export function Hero({
 							stiffness: 160,
 							damping: 22,
 						}}
-						className="w-full min-w-0"
+						className="relative z-20 w-full min-w-0"
 					>
 						{isLoggedIn && user ? (
 							<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
@@ -263,16 +323,10 @@ export function Hero({
 							Trusted. Secure. Accessible.
 						</p>
 
-						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl">
-							<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
-								24/7 Accessible. Done in{" "}
-							</span>
-							<span className="bg-gradient-to-br from-[var(--brand-red)] via-[#f04a4f] to-[#ff7a7e] bg-clip-text text-transparent">
-								Minutes
-							</span>
-							<span className="bg-gradient-to-br from-[var(--brand-navy)] via-[var(--brand-royal)] to-[var(--brand-royal-soft)] bg-clip-text text-transparent dark:from-white dark:via-[#c5d6ff] dark:to-[var(--brand-royal-soft)]">
-								.
-							</span>
+						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
+							Get Your Document
+							<br />
+							Notarized <span className="text-[var(--brand-red)]">Online</span>.
 						</h1>
 
 						<p className="text-muted-foreground mt-4 max-w-xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-lg">
@@ -320,25 +374,30 @@ export function Hero({
 						</div>
 
 						{/* Mobile orbit */}
-						<div className="mt-8 flex w-full max-w-full justify-center overflow-x-clip px-2 lg:hidden">
+						<div className="mt-8 flex w-full max-w-full flex-col items-center justify-center gap-5 px-2 lg:hidden">
 							<HeroOrbit
 								orbitY={orbitY}
 								orbitScale={orbitScale}
 								shouldReduceMotion={shouldReduceMotion}
 							/>
+							<AccessibleMinutesAccent className="max-w-[14rem] items-center" />
 						</div>
 					</MotionEffect>
 
 					{/*
-					  Stretch the column (do not justify-self-end): end-aligned grid items
-					  shrink to max-content, and the orbit's w-full then collapses to ~0.
+					  Sit on the orbit’s upper-right corner (above rings via z-index),
+					  inset from the viewport edge so overflow-x-clip can’t crop it.
 					*/}
-					<div className="hidden w-full min-w-0 items-center justify-center overflow-x-clip lg:flex">
-						<HeroOrbit
-							orbitY={orbitY}
-							orbitScale={orbitScale}
-							shouldReduceMotion={shouldReduceMotion}
-						/>
+					<div className="relative z-10 hidden w-full min-w-0 items-center justify-center overflow-visible lg:flex">
+						<div className="relative shrink-0">
+							<HeroOrbit
+								orbitY={orbitY}
+								orbitScale={orbitScale}
+								shouldReduceMotion={shouldReduceMotion}
+								className="relative z-10"
+							/>
+							<AccessibleMinutesAccent className="absolute top-0 right-8 z-40 -translate-y-6 xl:right-10 xl:-translate-y-8" />
+						</div>
 					</div>
 				</div>
 
