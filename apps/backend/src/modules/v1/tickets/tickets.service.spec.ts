@@ -63,6 +63,7 @@ const mockTicketRow = {
 	priority: "medium" as const,
 	concern: "Please review this.",
 	status: "received" as const,
+	category: "document" as const,
 	authorId: "user_1",
 	firstViewedAt: null,
 	firstViewedByUserId: null,
@@ -109,6 +110,7 @@ describe("TicketsService", () => {
 			items: [
 				{
 					...mockTicketRow,
+					ticketCode: "DOC-1-TICKET",
 					firstViewedAt: null,
 					isUnread: true,
 					timeline: [
@@ -214,12 +216,14 @@ describe("TicketsService", () => {
 				subject: "Document question",
 				priority: "medium",
 				concern: "Please review this.",
+				category: "document",
 			},
 		})
 
 		expect(values).toHaveBeenCalledWith(
 			expect.objectContaining({
 				authorId: "user_1",
+				category: "document",
 			})
 		)
 	})

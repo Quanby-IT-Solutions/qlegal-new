@@ -10,6 +10,8 @@ vi.mock("@/features/tickets/api/tickets.hooks", () => ({
 			items: [
 				{
 					id: 42,
+					ticketCode: "ACCT-42-TICKET",
+					category: "account",
 					name: "Ada Lovelace",
 					email: "ada@example.com",
 					subject: "Account access",

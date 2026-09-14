@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
-	CreateTicketInput,
+	CreateMyTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
 	Ticket,
@@ -36,9 +36,11 @@ export function useMyTicketQuery(id: number | null) {
 export function useSubmitMyTicketMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: CreateTicketInput) =>
+		mutationFn: async (input: CreateMyTicketInput) =>
 			(
-				orpcClient as { ticket: { submitMine: (input: CreateTicketInput) => Promise<Ticket> } }
+				orpcClient as {
+					ticket: { submitMine: (input: CreateMyTicketInput) => Promise<Ticket> }
+				}
 			).ticket.submitMine(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.ticket.listMine.key() })

@@ -8,6 +8,8 @@ import { ticketRowClass } from "@/features/tickets/components/user-ticket-table"
 function createTicket(overrides: Partial<Ticket> = {}): Ticket {
 	return {
 		id: 42,
+		ticketCode: "ACCT-42-TICKET",
+		category: "account",
 		name: "Ada Lovelace",
 		email: "ada@example.com",
 		subject: "Account access",

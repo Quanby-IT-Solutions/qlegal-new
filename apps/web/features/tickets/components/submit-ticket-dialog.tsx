@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { CreateTicketInput, Ticket } from "@repo/contracts"
+import type { CreateMyTicketInput, Ticket, TicketCategory } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -91,12 +91,13 @@ export function SubmitTicketDialog({
 						}
 
 						const formData = new FormData(event.currentTarget)
-						const payload: CreateTicketInput = {
+						const payload: CreateMyTicketInput = {
 							name: profileName,
 							email: profileEmail,
 							subject: String(formData.get("subject") ?? "").trim(),
 							priority: String(formData.get("priority") ?? "medium") as TicketPriority,
 							concern: String(formData.get("concern") ?? "").trim(),
+							category: String(formData.get("category") ?? "other") as TicketCategory,
 						}
 
 						try {
@@ -139,6 +140,27 @@ export function SubmitTicketDialog({
 						<Field>
 							<FieldLabel htmlFor="ticket-subject">Subject</FieldLabel>
 							<Input id="ticket-subject" name="subject" required maxLength={255} />
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="ticket-category">Category</FieldLabel>
+							<NativeSelect
+								id="ticket-category"
+								name="category"
+								className="w-full"
+								defaultValue="other"
+								required
+							>
+								<NativeSelectOption value="auth">Authentication</NativeSelectOption>
+								<NativeSelectOption value="appointment">Appointment</NativeSelectOption>
+								<NativeSelectOption value="document">Document</NativeSelectOption>
+								<NativeSelectOption value="payment">Payment</NativeSelectOption>
+								<NativeSelectOption value="kyc">KYC</NativeSelectOption>
+								<NativeSelectOption value="technical">Technical</NativeSelectOption>
+								<NativeSelectOption value="account">Account</NativeSelectOption>
+								<NativeSelectOption value="messaging">Messaging</NativeSelectOption>
+								<NativeSelectOption value="legal">Legal</NativeSelectOption>
+								<NativeSelectOption value="other">Other</NativeSelectOption>
+							</NativeSelect>
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="ticket-priority">Priority</FieldLabel>

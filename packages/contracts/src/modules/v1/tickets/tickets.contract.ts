@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	CreateMyTicketSchema,
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
 	ListMyTicketsResultSchema,
@@ -54,7 +55,7 @@ export const ticketContract = {
 			description: "Submit a support ticket for the authenticated user",
 			tags: ["Tickets"],
 		})
-		.input(CreateTicketSchema)
+		.input(CreateMyTicketSchema)
 		.output(TicketSchema),
 
 	/**

@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
 import { and, count, desc, eq, inArray } from "drizzle-orm"
 
-import { type TicketTimelineItem } from "@repo/contracts"
+import { formatTicketCode, type TicketTimelineItem } from "@repo/contracts"
 import { auditEvents, tickets } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -124,6 +124,8 @@ export class TicketsService {
 	private toTicket(row: TicketRow, auditRows: TicketAuditEventRow[] = []) {
 		return {
 			id: row.id,
+			ticketCode: formatTicketCode(row.category, row.id),
+			category: row.category,
 			name: row.name,
 			email: row.email,
 			subject: row.subject,
@@ -161,6 +163,7 @@ export class TicketsService {
 				subject: payload.subject,
 				priority: payload.priority ?? "medium",
 				concern: payload.concern,
+				category: payload.category,
 			})
 			.returning()
 		if (!ticket) throw new InternalServerErrorException("Ticket not created")
@@ -214,6 +217,7 @@ export class TicketsService {
 				subject: payload.subject,
 				priority: payload.priority ?? "medium",
 				concern: payload.concern,
+				category: payload.category,
 				authorId,
 			})
 			.returning()

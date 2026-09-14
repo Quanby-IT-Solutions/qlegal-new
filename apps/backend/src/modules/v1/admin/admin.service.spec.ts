@@ -35,6 +35,8 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	CHATBOT_FEATURED_QUESTION_LIMIT: 6,
+	formatTicketCode: (category: string, id: number) =>
+		`${category === "payment" ? "PAY" : category.toUpperCase()}-${id}-TICKET`,
 	labelForCancelReasonCode: jest.fn(),
 	resolveCancelReasonCodeFromStored: jest.fn(),
 }))
@@ -310,6 +312,7 @@ function ticketRow(
 		priority: "medium",
 		concern: "I need help with billing.",
 		status: "open",
+		category: "payment",
 		authorId: "client-1",
 		firstViewedAt: null,
 		firstViewedByUserId: null,
@@ -1761,6 +1764,8 @@ describe("AdminService markTicketViewed", () => {
 
 		expect(result).toMatchObject({
 			id: 42,
+			ticketCode: "PAY-42-TICKET",
+			category: "payment",
 			firstViewedAt: "2026-09-03T01:00:00.000Z",
 			firstViewedByUserId: "super-admin-1",
 			isUnread: false,
