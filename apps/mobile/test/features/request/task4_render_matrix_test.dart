@@ -53,6 +53,20 @@ Future<void> _capture(
   checkGuardRail: false,
 );
 
+Future<void> _verifyAccessible(
+  WidgetTester tester, {
+  required String name,
+  required WidgetBuilder builder,
+}) => SnapshotHarness.verify(
+  tester,
+  name: 'task-4/accessibility-$name',
+  builder: builder,
+  scales: const <double>[1.5, 2],
+  surfaceSize: _viewport,
+  chrome: PumpChrome.page,
+  capture: false,
+);
+
 void main() {
   testWidgets('request surfaces render at the reference viewport', (
     WidgetTester tester,
@@ -218,10 +232,22 @@ void main() {
         onGetHelp: () {},
         onBack: () {},
       ),
+      'expired': InvitationScreen(
+        invitation: const ResolvedInvitation.failed(InvitationOutcome.expired),
+        onOpen: () {},
+        onGetHelp: () {},
+        onBack: () {},
+      ),
       'completed': InvitationScreen(
         invitation: const ResolvedInvitation.failed(
           InvitationOutcome.completed,
         ),
+        onOpen: () {},
+        onGetHelp: () {},
+        onBack: () {},
+      ),
+      'revoked': InvitationScreen(
+        invitation: const ResolvedInvitation.failed(InvitationOutcome.revoked),
         onOpen: () {},
         onGetHelp: () {},
         onBack: () {},
@@ -254,14 +280,16 @@ void main() {
   ) async {
     await _capture(
       tester,
-      name: 'payment-handoff',
+      name: 'payment-timeout',
       builder: (_) => PaymentScreen(
         amountPhp: 689,
-        policy: 'You can cancel before the appointment begins.',
-        hasAcknowledgedPolicy: true,
-        onAcknowledgePolicy: (_) {},
+        attempt: const PaymentAttempt(
+          intentId: 'payment-1',
+          outcome: PaymentOutcome.timedOut,
+          amountPhp: 689,
+        ),
         onBack: () {},
-        onHandOff: () {},
+        onCheckAgain: () {},
       ),
     );
     await _capture(
@@ -295,5 +323,61 @@ void main() {
         ),
       );
     }
+  });
+
+  testWidgets('representative dense states survive accessibility scales', (
+    WidgetTester tester,
+  ) async {
+    await _verifyAccessible(
+      tester,
+      name: 'request-review',
+      builder: (_) => RequestWizardScreen(
+        step: RequestStep.review,
+        draft: _draft,
+        fee: _fee,
+        onBack: () {},
+        onDraftChanged: (_) {},
+        onAdvance: () {},
+        onConfirm: () {},
+      ),
+    );
+    await _verifyAccessible(
+      tester,
+      name: 'invitation-mismatch',
+      builder: (_) => InvitationScreen(
+        invitation: const ResolvedInvitation(
+          outcome: InvitationOutcome.emailMismatch,
+          invitedEmail: 'maria@example.com',
+        ),
+        signedInEmail: 'juan@example.com',
+        onOpen: () {},
+        onGetHelp: () {},
+        onSwitchAccount: () {},
+        onBack: () {},
+      ),
+    );
+    await _verifyAccessible(
+      tester,
+      name: 'signing-holding',
+      builder: (_) => SigningHoldingScreen(
+        onNotarizeInstead: () {},
+        onGetHelp: () {},
+        onBack: () {},
+      ),
+    );
+    await _verifyAccessible(
+      tester,
+      name: 'payment-timeout',
+      builder: (_) => PaymentScreen(
+        amountPhp: 689,
+        attempt: const PaymentAttempt(
+          intentId: 'payment-accessibility',
+          outcome: PaymentOutcome.timedOut,
+          amountPhp: 689,
+        ),
+        onBack: () {},
+        onCheckAgain: () {},
+      ),
+    );
   });
 }

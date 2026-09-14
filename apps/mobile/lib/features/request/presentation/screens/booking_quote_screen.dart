@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -333,9 +332,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 }
 
 /// A quote that cannot be accepted is deliberately lower-weight than an available
-/// decision. The local theme keeps both the disabled label and its required explanation
-/// readable against the disabled control surface without changing application-wide
-/// component behavior from this task-focused screen.
+/// decision. It uses the shared outlined-button theme and the normal secondary text role,
+/// without replacing application theme extensions for one localized state.
 class _BlockedQuoteAction extends StatelessWidget {
   const _BlockedQuoteAction({required this.label, required this.reason});
 
@@ -345,26 +343,32 @@ class _BlockedQuoteAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color readableInk = theme.colorScheme.onSurfaceVariant;
-    final QSemanticColors semantic = context.semanticColors;
 
-    return Theme(
-      data: theme.copyWith(
-        extensions: <ThemeExtension<dynamic>>[
-          semantic.copyWith(disabledForeground: readableInk),
-        ],
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: theme.outlinedButtonTheme.style?.copyWith(
-            foregroundColor: WidgetStatePropertyAll<Color>(readableInk),
+    return Semantics(
+      button: true,
+      enabled: false,
+      label: '$label. $reason',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          OutlinedButton(
+            key: const Key('booking-quote-action'),
+            onPressed: null,
+            child: Text(label, textAlign: TextAlign.center),
           ),
-        ),
-      ),
-      child: QButton.secondary(
-        key: const Key('booking-quote-action'),
-        label: label,
-        onPressed: null,
-        disabledReason: reason,
-        analyticsAction: 'request_quote_accepted',
+          const SizedBox(height: AppSpacing.xs),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: Text(
+              reason,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

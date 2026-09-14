@@ -625,6 +625,7 @@ class RequestFeeCard extends StatelessWidget {
             const Divider(),
           ],
           Semantics(
+            key: const Key('request-fee-final-content'),
             label:
                 '${l10n.reqReviewTotal}: ${PhFormats.currency(fee.totalPhp)}. '
                 '${l10n.reqReviewTotalInclusive}',

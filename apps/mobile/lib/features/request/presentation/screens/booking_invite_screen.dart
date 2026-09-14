@@ -43,101 +43,81 @@ class BookingInviteScreen extends StatelessWidget {
         child: SafeArea(
           child: isResolving
               ? QLoadingView.standard(context)
-              : LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints constraints) {
-                    final double minimumHeight = constraints.hasBoundedHeight
-                        ? (constraints.maxHeight -
-                                  AppLayout.pagePadding.vertical)
-                              .clamp(0, double.infinity)
-                              .toDouble()
-                        : 0;
-                    return SingleChildScrollView(
-                      padding: AppLayout.pagePadding,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: minimumHeight),
-                        child: QReadableWidth(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Semantics(
-                                liveRegion: true,
-                                label: '${_title(l10n)}. ${_body(l10n)}',
-                                excludeSemantics: true,
-                                child: QCard(
-                                  key: const Key('booking-invite-state'),
-                                  tone: QCardTone.neutral,
-                                  child: Row(
+              : SingleChildScrollView(
+                  padding: AppLayout.pagePadding,
+                  child: QReadableWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Semantics(
+                          liveRegion: true,
+                          label: '${_title(l10n)}. ${_body(l10n)}',
+                          excludeSemantics: true,
+                          child: QCard(
+                            key: const Key('booking-invite-state'),
+                            tone: QCardTone.neutral,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                QIcon(_icon, size: AppSizing.iconLg),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
-                                      QIcon(_icon, size: AppSizing.iconLg),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: <Widget>[
-                                            Semantics(
-                                              header: true,
-                                              child: Text(
-                                                _title(l10n),
-                                                style: theme
-                                                    .textTheme
-                                                    .headlineMedium,
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              height: AppSpacing.sm,
-                                            ),
-                                            Text(
-                                              _body(l10n),
-                                              style: theme.textTheme.bodyLarge,
-                                            ),
-                                          ],
+                                      Semantics(
+                                        header: true,
+                                        child: Text(
+                                          _title(l10n),
+                                          style: theme.textTheme.headlineMedium,
                                         ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Text(
+                                        _body(l10n),
+                                        style: theme.textTheme.bodyLarge,
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.xl),
-                              if (invite.isReady)
-                                QButton.primary(
-                                  key: const Key('booking-invite-action'),
-                                  label: l10n.bookInviteContinue,
-                                  onPressed: () => onContinue(invite),
-                                  analyticsAction: 'booking_invite_continue',
-                                )
-                              else if (invite.outcome ==
-                                  BookingInviteOutcome
-                                      .couldNotCheck) ...<Widget>[
-                                QButton.primary(
-                                  key: const Key('booking-invite-action'),
-                                  label: l10n.commonContinue,
-                                  onPressed: onRetry,
-                                  analyticsAction: 'booking_invite_retry',
-                                ),
-                                const SizedBox(height: AppSpacing.xs),
-                                QButton.secondary(
-                                  label: l10n.bookInviteFindNotary,
-                                  onPressed: onFindNotary,
-                                  analyticsAction: 'booking_invite_find_notary',
-                                ),
-                              ] else
-                                QButton.primary(
-                                  key: const Key('booking-invite-action'),
-                                  label: l10n.bookInviteFindNotary,
-                                  onPressed: onFindNotary,
-                                  analyticsAction: 'booking_invite_find_notary',
-                                ),
-                              const SizedBox(height: AppSpacing.xl),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                        const SizedBox(height: AppSpacing.xl),
+                        if (invite.isReady)
+                          QButton.primary(
+                            key: const Key('booking-invite-action'),
+                            label: l10n.bookInviteContinue,
+                            onPressed: () => onContinue(invite),
+                            analyticsAction: 'booking_invite_continue',
+                          )
+                        else if (invite.outcome ==
+                            BookingInviteOutcome.couldNotCheck) ...<Widget>[
+                          QButton.primary(
+                            key: const Key('booking-invite-action'),
+                            label: l10n.commonContinue,
+                            onPressed: onRetry,
+                            analyticsAction: 'booking_invite_retry',
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          QButton.secondary(
+                            label: l10n.bookInviteFindNotary,
+                            onPressed: onFindNotary,
+                            analyticsAction: 'booking_invite_find_notary',
+                          ),
+                        ] else
+                          QButton.primary(
+                            key: const Key('booking-invite-action'),
+                            label: l10n.bookInviteFindNotary,
+                            onPressed: onFindNotary,
+                            analyticsAction: 'booking_invite_find_notary',
+                          ),
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
+                    ),
+                  ),
                 ),
         ),
       ),

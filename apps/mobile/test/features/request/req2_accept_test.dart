@@ -95,11 +95,11 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      final QButton button = tester.widget<QButton>(
-        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      final OutlinedButton button = tester.widget<OutlinedButton>(
+        find.byKey(const Key('booking-quote-action')),
       );
       expect(button.onPressed, isNull);
-      expect(button.disabledReason, l10n.reqQuotePaymentNotInApp);
+      expect(find.text(l10n.reqQuotePaymentNotInApp), findsOneWidget);
     });
 
     testWidgets('a quote with nothing to pay can still be accepted', (
@@ -130,11 +130,11 @@ void main() {
       await tester.pumpWidget(screen(isAccepted: true));
       await tester.pump();
 
-      final QButton button = tester.widget<QButton>(
-        find.widgetWithText(QButton, l10n.reqQuoteAccept),
+      final OutlinedButton button = tester.widget<OutlinedButton>(
+        find.byKey(const Key('booking-quote-action')),
       );
       expect(button.onPressed, isNull);
-      expect(button.disabledReason, l10n.reqQuoteAcceptedAlready);
+      expect(find.text(l10n.reqQuoteAcceptedAlready), findsWidgets);
     });
   });
 

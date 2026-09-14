@@ -91,6 +91,7 @@ class SigningHoldingScreen extends StatelessWidget {
                           const SizedBox(height: AppSpacing.sm),
                           Text(
                             l10n.signHoldingBody,
+                            key: const Key('signing-holding-final-content'),
                             style: theme.textTheme.bodyLarge,
                           ),
                         ],

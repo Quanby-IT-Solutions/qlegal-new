@@ -208,6 +208,7 @@ class PaymentScreen extends StatelessWidget {
                 Material(
                   type: MaterialType.transparency,
                   child: CheckboxListTile(
+                    key: const Key('payment-policy-final-content'),
                     value: hasAcknowledgedPolicy,
                     onChanged: (bool? next) =>
                         onAcknowledgePolicy?.call(next ?? false),

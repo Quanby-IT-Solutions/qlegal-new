@@ -244,7 +244,11 @@ class _State extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      Text(body, style: theme.textTheme.bodyLarge),
+                      Text(
+                        body,
+                        key: const Key('invitation-final-content'),
+                        style: theme.textTheme.bodyLarge,
+                      ),
                     ],
                   ),
                 ),

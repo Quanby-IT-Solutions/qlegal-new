@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,23 +35,47 @@ Future<void> _expectContentClearsAction(
   WidgetTester tester, {
   required Key contentKey,
   required Key actionKey,
+  String? reason,
 }) async {
   final Finder content = find.byKey(contentKey);
   await tester.ensureVisible(content);
   await tester.pump();
 
-  final Rect contentRect = tester.getRect(content);
-  final Rect actionRect = tester.getRect(find.byKey(actionKey));
-  expect(contentRect.bottom, lessThanOrEqualTo(actionRect.top));
-  expect(actionRect.bottom, lessThanOrEqualTo(_referenceViewport.height));
+  final Finder action = find.byKey(actionKey);
+  Rect contentRect = tester.getRect(content);
+  Rect actionRect = tester.getRect(action);
+  final Finder contentScroll = find.byKey(const Key('q-form-content-scroll'));
+  for (
+    int attempt = 0;
+    contentRect.bottom > actionRect.top &&
+        attempt < 4 &&
+        contentScroll.evaluate().isNotEmpty;
+    attempt++
+  ) {
+    await tester.drag(contentScroll, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    contentRect = tester.getRect(content);
+    actionRect = tester.getRect(action);
+  }
+  expect(contentRect.bottom, lessThanOrEqualTo(actionRect.top), reason: reason);
+  expect(
+    actionRect.bottom,
+    lessThanOrEqualTo(_referenceViewport.height),
+    reason: reason,
+  );
   expect(tester.takeException(), isNull);
 }
 
-Future<void> _pumpPage(WidgetTester tester, Widget screen) => pumpComponent(
+Future<void> _pumpPage(
+  WidgetTester tester,
+  Widget screen, {
+  double textScale = 1,
+}) => pumpComponent(
   tester,
   screen,
   chrome: PumpChrome.page,
   surfaceSize: _referenceViewport,
+  textScale: textScale,
 );
 
 void main() {
@@ -70,6 +96,14 @@ void main() {
       AdditionalSigner(name: 'Juan Cruz', email: 'juan@example.com'),
     ],
   );
+
+  test('blocked quote action does not replace the application theme', () {
+    final String source = File(
+      'lib/features/request/presentation/screens/booking_quote_screen.dart',
+    ).readAsStringSync();
+    expect(source, isNot(contains('ThemeExtension<dynamic>')));
+    expect(source, isNot(contains('theme.copyWith(')));
+  });
 
   testWidgets('request review keeps its final fee summary above the action', (
     WidgetTester tester,
@@ -122,7 +156,7 @@ void main() {
     );
   });
 
-  testWidgets('booking invitation uses a compact centered decision card', (
+  testWidgets('booking invitation uses a compact top-anchored decision card', (
     WidgetTester tester,
   ) async {
     await _pumpPage(
@@ -143,6 +177,10 @@ void main() {
     );
 
     _expectReferenceGutter(tester, const Key('booking-invite-state'));
+    expect(
+      tester.getRect(find.byKey(const Key('booking-invite-state'))).top,
+      lessThanOrEqualTo(AppSpacing.xl),
+    );
     await _expectContentClearsAction(
       tester,
       contentKey: const Key('booking-invite-state'),
@@ -235,5 +273,81 @@ void main() {
       contentKey: const Key('payment-outcome'),
       actionKey: const Key('payment-outcome-action'),
     );
+  });
+
+  testWidgets('dense task surfaces remain reachable at 150 and 200 percent', (
+    WidgetTester tester,
+  ) async {
+    for (final double scale in <double>[1.5, 2]) {
+      final List<({String name, Widget screen, Key content, Key action})>
+      cases = <({String name, Widget screen, Key content, Key action})>[
+        (
+          name: 'request review',
+          screen: RequestWizardScreen(
+            step: RequestStep.review,
+            draft: draft,
+            fee: fee,
+            onBack: () {},
+            onDraftChanged: (_) {},
+            onAdvance: () {},
+            onConfirm: () {},
+          ),
+          content: const Key('request-fee-final-content'),
+          action: const Key('request-review-action'),
+        ),
+        (
+          name: 'invitation mismatch',
+          screen: InvitationScreen(
+            invitation: const ResolvedInvitation(
+              outcome: InvitationOutcome.emailMismatch,
+              invitedEmail: 'maria@example.com',
+            ),
+            signedInEmail: 'juan@example.com',
+            onOpen: () {},
+            onGetHelp: () {},
+            onSwitchAccount: () {},
+            onBack: () {},
+          ),
+          content: const Key('invitation-final-content'),
+          action: const Key('invitation-primary-action'),
+        ),
+        (
+          name: 'signing holding',
+          screen: SigningHoldingScreen(
+            onNotarizeInstead: () {},
+            onGetHelp: () {},
+            onBack: () {},
+          ),
+          content: const Key('signing-holding-final-content'),
+          action: const Key('signing-holding-action'),
+        ),
+        (
+          name: 'payment handoff',
+          screen: PaymentScreen(
+            amountPhp: 689,
+            policy:
+                'You can cancel or move the appointment before the session begins.',
+            hasAcknowledgedPolicy: true,
+            onAcknowledgePolicy: (_) {},
+            onBack: () {},
+            onHandOff: () {},
+          ),
+          content: const Key('payment-policy-final-content'),
+          action: const Key('payment-primary-action'),
+        ),
+      ];
+
+      for (final ({String name, Widget screen, Key content, Key action})
+          geometryCase
+          in cases) {
+        await _pumpPage(tester, geometryCase.screen, textScale: scale);
+        await _expectContentClearsAction(
+          tester,
+          contentKey: geometryCase.content,
+          actionKey: geometryCase.action,
+          reason: '${geometryCase.name} at ${scale * 100}%',
+        );
+      }
+    }
   });
 }
