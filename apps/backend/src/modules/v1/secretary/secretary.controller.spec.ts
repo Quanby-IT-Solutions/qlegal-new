@@ -11,6 +11,10 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("@/config/env.config", () => ({
+	publicAppUrl: () => "http://localhost:3001",
+}))
+
 jest.mock("@orpc/nest", () => ({
 	Implement: () => () => undefined,
 }))

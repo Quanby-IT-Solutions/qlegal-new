@@ -10,6 +10,7 @@ describe("google calendar event mapping", () => {
 			durationMinutes: 60,
 			location: "Makati office",
 			meetingUrl: "https://meet.example.test/appointment-123",
+			appointmentUrl: "https://qlegal.example.com/appointments/appointment-123",
 			calendarTimeZone: "Asia/Manila",
 			clientEmail: "client@example.com",
 			enpEmail: "lawyer@example.com",
@@ -17,6 +18,7 @@ describe("google calendar event mapping", () => {
 
 		expect(event.summary).toBe("QLegal Appointment")
 		expect(event.description).toContain("appointment-123")
+		expect(event.description).toContain("https://qlegal.example.com/appointments/appointment-123")
 		expect(event.description).not.toContain("Private legal details")
 		expect(event.location).toBe("Makati office")
 		expect(event.start.timeZone).toBe("Asia/Manila")

@@ -548,6 +548,7 @@ export class GoogleCalendarService {
 			appointmentId: appointment.id,
 			title: appointment.title,
 			description: appointment.description,
+			appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(appointment.id)}`,
 			location: appointment.location,
 			meetingUrl: appointment.meetingUrl,
 			scheduledAt: asDate(appointment.scheduledAt),
