@@ -5,7 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
-import 'package:mobile/features/help/presentation/widgets/help_support_continuation.dart';
+import 'package:mobile/features/help/presentation/widgets/help_action_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The Help tab (SUP-1, FR-SUP-04, FR-SUP-05), from the proposed design.
@@ -63,184 +63,139 @@ class HelpScreen extends StatelessWidget {
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
-          child: CustomScrollView(
-            slivers: <Widget>[
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppLayout.pageGutter,
-                  AppLayout.pageGutter,
-                  AppLayout.pageGutter,
-                  0,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: QReadableWidth(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.helpTitle,
-                            style: theme.textTheme.headlineMedium,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
+          child: SingleChildScrollView(
+            padding: AppLayout.pagePadding,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.helpTitle,
+                      style: theme.textTheme.headlineMedium,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
 
-                        // FR-SUP-07 — help ships with the app, so offline it still reads. The
-                        // notice says what still works rather than what does not; only chat needs
-                        // a connection, and FND-4 already handles that on its own control.
-                        if (isOffline) ...<Widget>[
-                          Semantics(
-                            liveRegion: true,
-                            child: QCard(
-                              tone: QCardTone.tinted,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  QIcon(
-                                    QIcons.warning,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  Expanded(
-                                    child: Text(
-                                      l10n.helpOfflineNotice,
-                                      style: theme.textTheme.bodyMedium,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                        ],
-
-                        Column(
+                  // FR-SUP-07 — help ships with the app, so offline it still reads. The
+                  // notice says what still works rather than what does not; only chat needs
+                  // a connection, and FND-4 already handles that on its own control.
+                  if (isOffline) ...<Widget>[
+                    Semantics(
+                      liveRegion: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            if (isChatAvailable) ...<Widget>[
-                              QOptionTile(
-                                title: l10n.helpChat,
-                                description: l10n.helpChatSubtitle,
-                                leadingIcon: const QIcon(QIcons.chat),
-                                semanticLabel:
-                                    '${l10n.helpChat}. ${l10n.helpChatSubtitle}',
-                                onTap: onChat,
-                                compact: true,
+                            QIcon(
+                              QIcons.warning,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                l10n.helpOfflineNotice,
+                                style: theme.textTheme.bodyMedium,
                               ),
-                              const SizedBox(height: AppSpacing.xs),
-                            ],
-                            QOptionTile(
-                              title: l10n.helpCall,
-                              description: contact.hotline,
-                              leadingIcon: const QIcon(QIcons.phone),
-                              semanticLabel:
-                                  '${l10n.helpCall}. ${contact.hotline}',
-                              onTap: onCall,
-                              compact: true,
                             ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.md),
-
-                        // FR-SUP-04 — the help for the screen the user just left, above the
-                        // general questions. Someone who tapped help from the liveness step wants
-                        // that step's answer, not a manual to search.
-                        if (contextual != null) ...<Widget>[
-                          _TopicRow(
-                            entry: contextual,
-                            heading: l10n.helpAboutThisScreen,
-                            onTap: () => onOpenTopic(contextual),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                        ],
-
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.helpCommonQuestions,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        for (final (int index, FaqItem item) in FaqItem.all(
-                          l10n,
-                        ).indexed)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.xs,
-                            ),
-                            child: QOptionTile(
-                              key: ValueKey<String>('help-faq-$index'),
-                              title: item.question,
-                              leadingIcon: const QIcon(QIcons.help),
-                              semanticLabel: item.question,
-                              onTap: () => onOpenFaq(item),
-                              compact: true,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppLayout.pageGutter,
-                    AppSpacing.md,
-                    AppLayout.pageGutter,
-                    AppLayout.pageGutter,
-                  ),
-                  child: QReadableWidth(
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: HelpSupportContinuation(
-                        label: l10n.helpStillStuck,
                       ),
                     ),
-                  ),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppLayout.pageGutter,
-                  AppSpacing.md,
-                  AppLayout.pageGutter,
-                  AppSpacing.xl,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: QReadableWidth(
-                    // FR-SUP-05's refresher opens ONB-2's approved explanation,
-                    // rather than maintaining a second copy that can drift.
-                    child: Column(
-                      key: const Key('help-support-actions'),
-                      children: <Widget>[
-                        QOptionTile(
-                          key: const Key('help-leave-message-action'),
-                          title: l10n.supTicketTitle,
-                          description: l10n.supTicketBody,
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  HelpActionGroup(
+                    items: <HelpActionItem>[
+                      if (isChatAvailable)
+                        HelpActionItem(
+                          key: const Key('help-chat-action'),
+                          title: l10n.helpChat,
+                          description: l10n.helpChatSubtitle,
+                          leadingIcon: const QIcon(QIcons.chat),
                           semanticLabel:
-                              '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
-                          leadingIcon: const QIcon(QIcons.email),
-                          onTap: onLeaveMessage,
-                          compact: true,
+                              '${l10n.helpChat}. ${l10n.helpChatSubtitle}',
+                          onTap: onChat,
                         ),
-                        const SizedBox(height: AppSpacing.xs),
-                        QOptionTile(
-                          key: const Key('help-refresher-action'),
-                          title: l10n.helpRefresher,
-                          semanticLabel: l10n.helpRefresher,
-                          leadingIcon: const QIcon(QIcons.information),
-                          onTap: onRefresher,
-                          compact: true,
-                        ),
-                      ],
+                      HelpActionItem(
+                        key: const Key('help-call-action'),
+                        title: l10n.helpCall,
+                        description: contact.hotline,
+                        leadingIcon: const QIcon(QIcons.phone),
+                        semanticLabel: '${l10n.helpCall}. ${contact.hotline}',
+                        onTap: onCall,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // FR-SUP-04 — the help for the screen the user just left, above the
+                  // general questions. Someone who tapped help from the liveness step wants
+                  // that step's answer, not a manual to search.
+                  if (contextual != null) ...<Widget>[
+                    _TopicRow(
+                      entry: contextual,
+                      heading: l10n.helpAboutThisScreen,
+                      onTap: () => onOpenTopic(contextual),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.helpCommonQuestions,
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  HelpActionGroup(
+                    items: <HelpActionItem>[
+                      for (final (int index, FaqItem item) in FaqItem.all(
+                        l10n,
+                      ).indexed)
+                        HelpActionItem(
+                          key: ValueKey<String>('help-faq-$index'),
+                          title: item.question,
+                          leadingIcon: const QIcon(QIcons.help),
+                          semanticLabel: item.question,
+                          onTap: () => onOpenFaq(item),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  HelpSupportContinuation(
+                    key: const Key('help-more-support'),
+                    label: l10n.helpStillStuck,
+                    description: l10n.supTicketBody,
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  HelpActionGroup(
+                    key: const Key('help-support-actions'),
+                    items: <HelpActionItem>[
+                      HelpActionItem(
+                        key: const Key('help-leave-message-action'),
+                        title: l10n.supTicketTitle,
+                        semanticLabel:
+                            '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
+                        leadingIcon: const QIcon(QIcons.email),
+                        onTap: onLeaveMessage,
+                      ),
+                      HelpActionItem(
+                        key: const Key('help-refresher-action'),
+                        title: l10n.helpRefresher,
+                        semanticLabel: l10n.helpRefresher,
+                        leadingIcon: const QIcon(QIcons.information),
+                        onTap: onRefresher,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

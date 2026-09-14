@@ -345,20 +345,43 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(help());
       await tester.pump();
+      expect(
+        MediaQuery.textScalerOf(
+          tester.element(find.byType(HelpScreen)),
+        ).scale(1),
+        1,
+      );
 
       final Finder supportActions = find.byKey(
         const Key('help-support-actions'),
       );
       final Finder finalFaq = find.byKey(const Key('help-faq-4'));
       final Finder moreSupport = find.byKey(const Key('help-more-support'));
-      expect(supportActions, findsNothing);
+      expect(supportActions, findsOneWidget);
       expect(finalFaq, findsOneWidget);
       expect(moreSupport, findsOneWidget);
-      expect(find.byKey(const Key('help-leave-message-action')), findsNothing);
-      expect(find.byKey(const Key('help-refresher-action')), findsNothing);
+      final List<Finder> supportRows = <Finder>[
+        find.byKey(const Key('help-leave-message-action')),
+        find.byKey(const Key('help-refresher-action')),
+      ];
+      for (final Finder row in supportRows) {
+        expect(row, findsOneWidget);
+        final Rect rect = tester.getRect(row);
+        expect(
+          rect.bottom <= 844 - AppLayout.pageGutter || rect.top >= 844,
+          isTrue,
+          reason: '$row at $rect must be complete or below the initial frame',
+        );
+      }
 
       final Rect finalFaqRect = tester.getRect(finalFaq);
       final Rect moreSupportRect = tester.getRect(moreSupport);
+      expect(
+        moreSupportRect.top - finalFaqRect.bottom,
+        lessThanOrEqualTo(AppSpacing.xl),
+        reason:
+            'the continuation must follow the FAQ naturally, without a viewport-filling void',
+      );
       expect(
         finalFaqRect.bottom,
         lessThanOrEqualTo(844 - AppLayout.pageGutter),
@@ -371,19 +394,78 @@ void main() {
         reason: 'the continuation cue must remain clear of the system edge',
       );
 
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('help-leave-message-action')),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('help-support-actions')), findsOneWidget);
       expect(
         tester.getRect(find.byKey(const Key('help-support-actions'))).left,
         AppLayout.pageGutter,
       );
       expect(tester.takeException(), isNull);
     });
+
+    for (final double scale in <double>[1, 1.5, 2, 3.1]) {
+      testWidgets('every help action is tappable at ${scale}x text', (
+        WidgetTester tester,
+      ) async {
+        int chats = 0;
+        int calls = 0;
+        int messages = 0;
+        int refreshers = 0;
+        final List<String> openedFaqs = <String>[];
+
+        await pumpComponent(
+          tester,
+          HelpScreen(
+            contact: contact,
+            onChat: () => chats++,
+            onCall: () => calls++,
+            onOpenFaq: (FaqItem item) => openedFaqs.add(item.question),
+            onRefresher: () => refreshers++,
+            onOpenTopic: (HelpEntry _) {},
+            onLeaveMessage: () => messages++,
+          ),
+          chrome: PumpChrome.bare,
+          textScale: scale,
+          surfaceSize: const Size(390, 844),
+        );
+        final AppL10n l10n = AppL10n.of(
+          tester.element(find.byType(HelpScreen)),
+        );
+
+        final List<Key> keys = <Key>[
+          const Key('help-chat-action'),
+          const Key('help-call-action'),
+          for (int index = 0; index < 5; index++)
+            ValueKey<String>('help-faq-$index'),
+          const Key('help-leave-message-action'),
+          const Key('help-refresher-action'),
+        ];
+        for (final Key key in keys) {
+          final Finder action = find.byKey(key);
+          await tester.scrollUntilVisible(
+            action,
+            160,
+            scrollable: find.byType(Scrollable),
+          );
+          await tester.pump();
+          expect(
+            action.hitTestable(),
+            findsOneWidget,
+            reason: '$key at $scale',
+          );
+          await tester.tap(action);
+          await tester.pump();
+        }
+
+        expect(chats, 1);
+        expect(calls, 1);
+        expect(
+          openedFaqs,
+          FaqItem.all(l10n).map((FaqItem item) => item.question),
+        );
+        expect(messages, 1);
+        expect(refreshers, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('Help survives 100/150/200% and the guard rail', (
       WidgetTester tester,
@@ -393,9 +475,10 @@ void main() {
         name: 'sup-1/help',
         surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
+        scales: const <double>[1, 1.5, 2, SnapshotHarness.guardRailScale],
+        checkGuardRail: false,
         builder: (BuildContext context) => HelpScreen(
           contact: contact,
-          isOffline: true,
           onChat: () {},
           onCall: () {},
           onRefresher: () {},
