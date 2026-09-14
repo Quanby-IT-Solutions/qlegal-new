@@ -74,26 +74,55 @@ describe("ticket message handoff", () => {
 		})
 	})
 
-	it("clears a handoff when the ticket, intended conversation, or selected conversation is invalid", () => {
+	it("preserves an unsent handoff while switching conversations and consumes it only after its linked send", async () => {
+		const send = vi.fn().mockResolvedValue(undefined)
+		const whileSwitchedAway = pendingTicketHandoffFromRoute({
+			ticketIdParam: "41",
+			handoffConversationId: "conversation-1",
+			selectedConversationId: "conversation-2",
+		})
+
+		const afterOtherConversation = await sendTextWithTicketHandoff({
+			send,
+			pending: whileSwitchedAway,
+			message: {
+				conversationId: "conversation-2",
+				content: "An unrelated reply.",
+				type: "text",
+			},
+		})
+		const afterReturning = await sendTextWithTicketHandoff({
+			send,
+			pending: afterOtherConversation,
+			message: {
+				conversationId: "conversation-1",
+				content: "The ticket reply.",
+				type: "text",
+			},
+		})
+
+		expect(send).toHaveBeenNthCalledWith(1, {
+			conversationId: "conversation-2",
+			content: "An unrelated reply.",
+			type: "text",
+		})
+		expect(whileSwitchedAway).toEqual({ ticketId: 41, conversationId: "conversation-1" })
+		expect(afterOtherConversation).toEqual({ ticketId: 41, conversationId: "conversation-1" })
+		expect(send).toHaveBeenNthCalledWith(2, {
+			conversationId: "conversation-1",
+			content: "The ticket reply.",
+			type: "text",
+			ticketId: 41,
+		})
+		expect(afterReturning).toBeNull()
+	})
+
+	it("clears a handoff when the ticket or intended conversation is invalid", () => {
 		expect(
 			pendingTicketHandoffFromRoute({
 				ticketIdParam: "not-a-ticket",
 				handoffConversationId: "conversation-1",
 				selectedConversationId: "conversation-1",
-			})
-		).toBeNull()
-		expect(
-			pendingTicketHandoffFromRoute({
-				ticketIdParam: "41",
-				handoffConversationId: "conversation-1",
-				selectedConversationId: null,
-			})
-		).toBeNull()
-		expect(
-			pendingTicketHandoffFromRoute({
-				ticketIdParam: "41",
-				handoffConversationId: "conversation-1",
-				selectedConversationId: "conversation-2",
 			})
 		).toBeNull()
 	})

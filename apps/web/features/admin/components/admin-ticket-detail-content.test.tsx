@@ -7,6 +7,7 @@ import { AdminTicketDetailContent } from "./admin-ticket-detail-content"
 const routerPush = vi.hoisted(() => vi.fn())
 const openConversation = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "conversation-1" }))
 const resolvePeerByEmail = vi.hoisted(() => vi.fn())
+const ticketAuthor = vi.hoisted(() => ({ id: "client-1" as string | null }))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: routerPush }),
@@ -26,7 +27,7 @@ vi.mock("@/features/admin/api/admin.hooks", () => ({
 			priority: "medium",
 			concern: "I need help accessing my account.",
 			status: "received",
-			authorId: "client-1",
+			authorId: ticketAuthor.id,
 			firstViewedAt: null,
 			firstViewedByUserId: null,
 			isUnread: false,
@@ -53,6 +54,10 @@ vi.mock("@/features/messages/api/messages.hooks", () => ({
 }))
 
 describe("AdminTicketDetailContent support handoff", () => {
+	afterEach(() => {
+		ticketAuthor.id = "client-1"
+	})
+
 	it("opens the ticket owner's conversation in the admin inbox with the linked ticket draft", async () => {
 		routerPush.mockReset()
 		openConversation.mockClear()
@@ -72,5 +77,23 @@ describe("AdminTicketDetailContent support handoff", () => {
 		expect(url.searchParams.get("ticketId")).toBe("42")
 		expect(url.searchParams.get("ticketStatus")).toBe("received")
 		expect(url.searchParams.get("draft")).toContain("Account access")
+	})
+
+	it("does not link an anonymous ticket when its email resolves to an account", async () => {
+		ticketAuthor.id = null
+		routerPush.mockReset()
+		openConversation.mockClear()
+		resolvePeerByEmail.mockResolvedValue({ id: "client-2" })
+		render(<AdminTicketDetailContent ticketId={42} />)
+
+		const user = userEvent.setup()
+		await user.click(screen.getByRole("button", { name: "Message user" }))
+
+		expect(openConversation).toHaveBeenCalledWith("client-2")
+		const href = routerPush.mock.calls[0]?.[0] as string
+		const url = new URL(href, "https://qlegal.test")
+		expect(url.searchParams.get("conversation")).toBe("conversation-1")
+		expect(url.searchParams.get("ticketId")).toBeNull()
+		expect(url.searchParams.get("ticketStatus")).toBeNull()
 	})
 })

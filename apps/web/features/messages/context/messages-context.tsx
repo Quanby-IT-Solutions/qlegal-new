@@ -252,18 +252,15 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		const handoff = pendingTicketHandoffFromRoute({
 			ticketIdParam,
 			handoffConversationId: conversationParam,
-			selectedConversationId: selectedConversation?.id ?? null,
 		})
 		if (!handoff) {
-			setPendingTicketHandoff(null)
 			return
 		}
 
 		const handoffKey = `${handoff.ticketId}:${handoff.conversationId}`
 		if (consumedTicketHandoffRef.current === handoffKey) return
-		consumedTicketHandoffRef.current = handoffKey
 		setPendingTicketHandoff(handoff)
-	}, [conversationParam, selectedConversation?.id, ticketIdParam])
+	}, [conversationParam, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
@@ -310,6 +307,9 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 								type: "text",
 							},
 						})
+						if (!nextPendingTicketHandoff && pendingTicketHandoff) {
+							consumedTicketHandoffRef.current = `${pendingTicketHandoff.ticketId}:${pendingTicketHandoff.conversationId}`
+						}
 						setPendingTicketHandoff(nextPendingTicketHandoff)
 					}
 

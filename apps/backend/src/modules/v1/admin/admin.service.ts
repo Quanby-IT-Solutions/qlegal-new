@@ -2409,6 +2409,9 @@ export class AdminService {
 		]
 		if (input.status) filters.push(sql`t.status = ${input.status}`)
 		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
+		const resolutionFilters: SQL[] = [sql`t.author_id is not null`]
+		if (input.status) resolutionFilters.push(sql`t.status = ${input.status}`)
+		if (input.category) resolutionFilters.push(ticketAnalyticsCategoryFilter(input.category))
 
 		const result = await db.execute(sql`
 			WITH filtered_tickets AS (
@@ -2422,13 +2425,27 @@ export class AdminService {
 				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
 				WHERE sender.platform_role = 'super_admin'
 				GROUP BY message.ticket_id
-			), first_resolutions AS (
+			), cohort_first_resolutions AS (
 				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
 				FROM filtered_tickets AS ticket
 				INNER JOIN audit_events AS audit
 					ON audit.target_table = 'tickets'
 					AND audit.target_id = ticket.id::text
 					AND audit.event_type = 'admin_ticket_status_updated'
+					AND audit.payload->>'to' IN ('resolved', 'closed')
+				GROUP BY ticket.id
+			), resolution_eligible_tickets AS (
+				SELECT t.id
+				FROM tickets AS t
+				WHERE ${sql.join(resolutionFilters, sql` AND `)}
+			), first_resolutions AS (
+				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
+				FROM resolution_eligible_tickets AS ticket
+				INNER JOIN audit_events AS audit
+					ON audit.target_table = 'tickets'
+					AND audit.target_id = ticket.id::text
+					AND audit.event_type = 'admin_ticket_status_updated'
+					AND audit.actor_user_id IS NOT NULL
 					AND audit.payload->>'to' IN ('resolved', 'closed')
 				GROUP BY ticket.id
 			), days AS (
@@ -2455,7 +2472,7 @@ export class AdminService {
 						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
 				) FROM filtered_tickets AS ticket
 					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
-					LEFT JOIN first_resolutions AS resolution ON resolution.ticket_id = ticket.id
+					LEFT JOIN cohort_first_resolutions AS resolution ON resolution.ticket_id = ticket.id
 				) AS timing,
 				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
 					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
@@ -2543,21 +2560,32 @@ export class AdminService {
 			return this.toAdminTicket(existing)
 		}
 
-		const viewedAt = new Date()
-		const [updated] = await db
-			.update(tickets)
-			.set({
-				firstViewedAt: viewedAt,
-				firstViewedByUserId: actorUserId,
-				updatedAt: new Date(),
-			})
-			.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
-			.returning()
+		const updated = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(tickets)
+				.set({
+					firstViewedAt: new Date(),
+					firstViewedByUserId: actorUserId,
+					updatedAt: new Date(),
+				})
+				.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
+				.returning()
+
+			if (updated) {
+				await tx.insert(auditEvents).values({
+					actorUserId,
+					subOrgId: null,
+					eventType: "admin_ticket_viewed",
+					targetTable: "tickets",
+					targetId: String(id),
+					payload: { firstView: true },
+				})
+			}
+
+			return updated
+		})
 
 		if (updated) {
-			await this.insertAudit(actorUserId, "admin_ticket_viewed", "tickets", String(id), {
-				firstView: true,
-			})
 			return this.toAdminTicket(updated)
 		}
 
@@ -2576,19 +2604,27 @@ export class AdminService {
 			return this.toAdminTicket(existing)
 		}
 
-		const [updated] = await db
-			.update(tickets)
-			.set({ status, updatedAt: new Date() })
-			.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-			.returning()
+		const updated = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(tickets)
+				.set({ status, updatedAt: new Date() })
+				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
+				.returning()
 
-		if (!updated) {
-			throw new ConflictException(`Ticket ${id} status changed before update`)
-		}
+			if (!updated) {
+				throw new ConflictException(`Ticket ${id} status changed before update`)
+			}
 
-		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
-			from: existing.status,
-			to: status,
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_ticket_status_updated",
+				targetTable: "tickets",
+				targetId: String(id),
+				payload: { from: existing.status, to: status },
+			})
+
+			return updated
 		})
 
 		if (updated.authorId) {

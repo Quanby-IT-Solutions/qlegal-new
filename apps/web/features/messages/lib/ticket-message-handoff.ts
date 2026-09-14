@@ -16,16 +16,10 @@ export function pendingTicketHandoffFromRoute({
 }: {
 	ticketIdParam: string | null
 	handoffConversationId: string | null
-	selectedConversationId: string | null
+	selectedConversationId?: string | null
 }): PendingTicketHandoff | null {
 	const ticketId = Number(ticketIdParam)
-	if (
-		!handoffConversationId ||
-		!selectedConversationId ||
-		selectedConversationId !== handoffConversationId ||
-		!Number.isInteger(ticketId) ||
-		ticketId <= 0
-	) {
+	if (!handoffConversationId || !Number.isInteger(ticketId) || ticketId <= 0) {
 		return null
 	}
 
