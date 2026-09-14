@@ -127,8 +127,20 @@ abstract final class RouteRules {
     String? returnTo,
     required ResumePoint? resume,
     required bool resumeApplied,
+    bool mfaPending = false,
   }) {
     const RouteDecision allow = (redirect: null, applyResume: false);
+    // 0. WIR-7 — a pending MFA challenge owns the screen. The interceptor raised it from
+    // wherever the user was; until the code is entered every protected request answers
+    // 403, so any other screen is a spinner or a false "offline" (`QA-AUTH-2` F3). Above
+    // every other rule on purpose: rule 4 would bounce a signed-in user off
+    // `/login/verify`, and rule 1 does not know what a challenge is. A lost session wins
+    // over a pending challenge, because there is nothing left to verify.
+    if (hasSession && mfaPending) {
+      return path(location) == AppRoutes.mfaOtp
+          ? allow
+          : (redirect: AppRoutes.mfaOtp, applyResume: false);
+    }
     final bool onOnboardingScreen = isOnboardingScreen(location);
     final bool onSuccess = isSuccess(location);
     final bool onAuthRoute = isAuthRoute(location);

@@ -217,31 +217,96 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'cd4f25c62173936e770b7b4d9ea42cedfb04e0b9';
+String _$signOutPurgeHash() => r'42dd41527cc78a3ef965fd1b4da91a5e8c589ecf';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
 
-@ProviderFor(mfaClient)
-const mfaClientProvider = MfaClientProvider._();
+@ProviderFor(mfaChallenge)
+const mfaChallengeProvider = MfaChallengeProvider._();
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
 
-final class MfaClientProvider
-    extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
-    with $Provider<MfaClient> {
+final class MfaChallengeProvider
+    extends
+        $FunctionalProvider<
+          MfaChallengeNotifier,
+          MfaChallengeNotifier,
+          MfaChallengeNotifier
+        >
+    with $Provider<MfaChallengeNotifier> {
   /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
   ///
   /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
   /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
   /// wiring this is one class rather than a negotiation.
+  /// The pending MFA challenge (WIR-7).
+  ///
+  /// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+  /// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+  /// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+  /// would be a code prompt that never appears.
+  const MfaChallengeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mfaChallengeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mfaChallengeHash();
+
+  @$internal
+  @override
+  $ProviderElement<MfaChallengeNotifier> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  MfaChallengeNotifier create(Ref ref) {
+    return mfaChallenge(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(MfaChallengeNotifier value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<MfaChallengeNotifier>(value),
+    );
+  }
+}
+
+String _$mfaChallengeHash() => r'89b32669bccd5620d8199500fae0a4b3264794f5';
+
+@ProviderFor(mfaClient)
+const mfaClientProvider = MfaClientProvider._();
+
+final class MfaClientProvider
+    extends $FunctionalProvider<MfaClient, MfaClient, MfaClient>
+    with $Provider<MfaClient> {
   const MfaClientProvider._()
     : super(
         from: null,

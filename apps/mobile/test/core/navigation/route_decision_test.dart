@@ -14,6 +14,7 @@ import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 void main() {
   _finishedResumeIsNotADestination();
   _afterGoogleShortcut();
+  _mfaChallengeOwnsTheScreen();
   String? go(
     String location, {
     bool isOnboardingDone = false,
@@ -384,6 +385,78 @@ void _finishedResumeIsNotADestination() {
       );
       expect(decision.redirect, AppRoutes.identityIntro);
       expect(decision.applyResume, isTrue);
+    });
+  });
+}
+
+/// WIR-7 / `QA-AUTH-2` AC1 — a pending MFA challenge owns the screen.
+void _mfaChallengeOwnsTheScreen() {
+  String? go(
+    String location, {
+    required bool hasSession,
+    required bool mfaPending,
+    bool isOnboardingDone = true,
+  }) => RouteRules.resolve(
+    location: location,
+    isOnboardingDone: isOnboardingDone,
+    hasSession: hasSession,
+    resume: null,
+    resumeApplied: true,
+    mfaPending: mfaPending,
+  ).redirect;
+
+  group('a pending MFA challenge is answered before anything else', () {
+    test(
+      'every signed-in screen goes to the code prompt while it is pending',
+      () {
+        for (final String at in <String>[
+          AppRoutes.home,
+          AppRoutes.documents,
+          '${AppRoutes.documents}?status=pending',
+          AppRoutes.settings,
+          AppRoutes.identityIntro,
+          AppRoutes.login,
+        ]) {
+          expect(
+            go(at, hasSession: true, mfaPending: true),
+            AppRoutes.mfaOtp,
+            reason: '$at was shown while a challenge was pending',
+          );
+        }
+      },
+    );
+
+    test('the code prompt itself is allowed, not bounced by rule 4', () {
+      // Rule 4 sends a signed-in user off every auth route. Without rule 0 the prompt
+      // would redirect to Home, Home would 403, and the challenge would loop forever.
+      expect(go(AppRoutes.mfaOtp, hasSession: true, mfaPending: true), isNull);
+    });
+
+    test('a challenge raised mid-onboarding is still answered first', () {
+      expect(
+        go(
+          AppRoutes.home,
+          hasSession: true,
+          mfaPending: true,
+          isOnboardingDone: false,
+        ),
+        AppRoutes.mfaOtp,
+      );
+    });
+
+    test('with nothing pending the prompt is an ordinary auth route again', () {
+      expect(
+        go(AppRoutes.mfaOtp, hasSession: true, mfaPending: false),
+        AppRoutes.home,
+      );
+    });
+
+    test('a lost session wins: there is nothing left to verify', () {
+      expect(
+        go(AppRoutes.home, hasSession: false, mfaPending: true),
+        AppRoutes.login,
+      );
+      expect(go(AppRoutes.mfaOtp, hasSession: false, mfaPending: true), isNull);
     });
   });
 }

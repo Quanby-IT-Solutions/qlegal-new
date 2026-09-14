@@ -11,7 +11,9 @@ import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/health_probe.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -112,6 +114,20 @@ Future<void> main() async {
   dio.interceptors.add(
     SessionExpiryInterceptor(
       onExpired: () => container.read(sessionControllerProvider).expire(),
+    ),
+  );
+  // WIR-7 — the MFA challenge, wired the same way as its sibling above. The location is
+  // read lazily: the router does not exist yet when the client is built, and a challenge
+  // is raised from wherever the user is at the moment the 403 arrives.
+  dio.interceptors.add(
+    MfaChallengeInterceptor(
+      notifier: container.read(mfaChallengeProvider),
+      currentLocation: () => container
+          .read(appRouterProvider)
+          .routerDelegate
+          .currentConfiguration
+          .uri
+          .toString(),
     ),
   );
 

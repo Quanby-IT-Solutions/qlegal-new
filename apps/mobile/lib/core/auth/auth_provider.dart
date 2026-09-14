@@ -7,6 +7,7 @@ import 'package:mobile/core/auth/device_biometric_unlock.dart';
 import 'package:mobile/core/auth/google_identity.dart';
 import 'package:mobile/core/auth/http_auth_client.dart';
 import 'package:mobile/core/auth/http_mfa_client.dart';
+import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/mfa_client.dart';
 import 'package:mobile/core/auth/recovery_client.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -138,6 +139,15 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
 /// The backend half exists — `/email/mfa/{status,request,verify,preference}` are all
 /// published and implemented, contrary to the ticket's technical note (`WN-038`) — so
 /// wiring this is one class rather than a negotiation.
+/// The pending MFA challenge (WIR-7).
+///
+/// One notifier for the whole app: the interceptor raises on it, the router redirects on it,
+/// and the OTP screen resolves it. Kept alive because the interceptor holds it for the life
+/// of the HTTP client, and a challenge that was disposed between the 403 and the redirect
+/// would be a code prompt that never appears.
+@Riverpod(keepAlive: true)
+MfaChallengeNotifier mfaChallenge(Ref ref) => MfaChallengeNotifier();
+
 @Riverpod(keepAlive: true)
 MfaClient mfaClient(Ref ref) =>
     // WIR-7 — the four routes were always published and implemented (`WN-038`); what was

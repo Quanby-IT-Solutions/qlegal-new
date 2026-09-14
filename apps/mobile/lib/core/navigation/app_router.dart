@@ -229,6 +229,11 @@ GoRouter appRouter(Ref ref) {
   ref.listen(onboardingResumeControllerProvider, (_, _) {
     refreshNotifier.value++;
   });
+  // WIR-7 — a ChangeNotifier rather than Riverpod state, so it is listened to directly.
+  // Both providers are kept alive, so neither side outlives the other.
+  ref.read(mfaChallengeProvider).addListener(() {
+    refreshNotifier.value++;
+  });
 
   // ONB-11 — the resume redirect fires **once**, when the resolved point arrives.
   //
@@ -282,6 +287,7 @@ GoRouter appRouter(Ref ref) {
         returnTo: returnTo,
         resume: ref.read(onboardingResumeControllerProvider).value,
         resumeApplied: resumeApplied,
+        mfaPending: ref.read(mfaChallengeProvider).isPending,
       );
       if (decision.applyResume) resumeApplied = true;
       // Spent only when it is actually used, so one interruption buys exactly one return.
