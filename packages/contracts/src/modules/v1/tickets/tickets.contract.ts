@@ -7,6 +7,8 @@ import {
 	ListMyTicketsInputSchema,
 	ListMyTicketsResultSchema,
 	MyTicketDetailSchema,
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsMineResultSchema,
 	TicketIdSchema,
 	TicketSchema,
 } from "./tickets.schema.js"
@@ -36,6 +38,17 @@ export const ticketContract = {
 		})
 		.input(ListMyTicketsInputSchema)
 		.output(ListMyTicketsResultSchema),
+
+	analyticsMine: oc
+		.route({
+			method: "GET",
+			path: "/tickets/mine/analytics",
+			summary: "Get my support ticket analytics",
+			description: "Summarize support tickets submitted by the authenticated user",
+			tags: ["Tickets"],
+		})
+		.input(TicketAnalyticsInputSchema)
+		.output(TicketAnalyticsMineResultSchema),
 
 	getMine: oc
 		.route({

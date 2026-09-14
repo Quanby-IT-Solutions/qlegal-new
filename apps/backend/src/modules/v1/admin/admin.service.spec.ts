@@ -60,6 +60,7 @@ jest.mock("better-auth/crypto", () => ({
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
+		execute: jest.fn(),
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
@@ -71,6 +72,7 @@ jest.mock("@/common/database/database.client", () => ({
 const DATA_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 const dbMock = db as unknown as {
+	execute: jest.Mock
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
@@ -2024,9 +2026,7 @@ describe("AdminService updateTicketStatus", () => {
 			new ConflictException("Ticket 42 status changed before update")
 		)
 
-		expect(dialect.sqlToQuery(where.mock.calls[0]?.[0]).sql).toContain(
-			'"tickets"."status" = $2'
-		)
+		expect(dialect.sqlToQuery(where.mock.calls[0]?.[0]).sql).toContain('"tickets"."status" = $2')
 		expect(auditValues).not.toHaveBeenCalled()
 		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
 	})
@@ -2063,5 +2063,60 @@ describe("AdminService updateTicketStatus", () => {
 		} finally {
 			warn.mockRestore()
 		}
+	})
+})
+
+describe("AdminService ticketAnalytics", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	it("excludes anonymous tickets and incomplete response and resolution durations", async () => {
+		const service = createService()
+		dbMock.execute.mockResolvedValue({
+			rows: [
+				{
+					summary: {
+						submitted: 4,
+						unread: 1,
+						open: 1,
+						inProgress: 1,
+						resolved: 1,
+						closed: 0,
+					},
+					timing: {
+						responseRate: 50,
+						averageFirstResponseMinutes: 30,
+						averageResolutionMinutes: 120,
+					},
+					categoryBreakdown: [{ key: "technical", count: 4 }],
+					statusBreakdown: [{ key: "resolved", count: 1 }],
+					trend: [{ date: "2026-09-14", submitted: 4, resolved: 1 }],
+				},
+			],
+		} as never)
+
+		const result = await service.ticketAnalytics({
+			from: "2026-09-14",
+			to: "2026-09-14",
+			category: "technical",
+		})
+
+		expect(result).toEqual({
+			range: { from: "2026-09-14", to: "2026-09-14" },
+			totals: { submitted: 4, unread: 1, open: 1, inProgress: 1, resolved: 1, closed: 0 },
+			timing: {
+				responseRate: 50,
+				averageFirstResponseMinutes: 30,
+				averageResolutionMinutes: 120,
+			},
+			categoryBreakdown: [{ key: "technical", count: 4 }],
+			statusBreakdown: [{ key: "resolved", count: 1 }],
+			trend: [{ date: "2026-09-14", submitted: 4, resolved: 1 }],
+		})
+		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
+		expect(query.sql).toContain("t.author_id is not null")
+		expect(query.sql).toContain("dm_messages")
+		expect(query.sql).toContain("audit_events")
 	})
 })

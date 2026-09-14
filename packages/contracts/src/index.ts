@@ -410,6 +410,8 @@ export type {
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminTicketAnalyticsInput,
+	AdminTicketAnalyticsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminListUsersInput,
@@ -448,12 +450,16 @@ export type {
 	ListMyTicketsResult,
 	MyTicketDetail,
 	Ticket,
+	TicketAnalyticsInput,
+	TicketAnalyticsMineResult,
 	TicketCategory,
 	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateMyTicketSchema,
 	MyTicketDetailSchema,
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsMineResultSchema,
 	TicketCategoryMetadata,
 	TicketCategorySchema,
 } from "./modules/v1/tickets/tickets.schema.js"

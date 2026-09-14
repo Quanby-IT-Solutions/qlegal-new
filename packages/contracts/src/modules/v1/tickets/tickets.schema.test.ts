@@ -5,6 +5,8 @@ import {
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
 	MyTicketDetailSchema,
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsMineResultSchema,
 	TicketCategoryMetadata,
 	TicketCategorySchema,
 	TicketSchema,
@@ -159,6 +161,49 @@ it("defaults my ticket pagination", () => {
 	const result = ListMyTicketsInputSchema.parse({})
 
 	expect(result).toEqual({ limit: 20, offset: 0 })
+})
+
+describe("TicketAnalyticsInputSchema", () => {
+	it("defaults to a bounded rolling UTC date range", () => {
+		const result = TicketAnalyticsInputSchema.parse({})
+
+		expect(result.from).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+		expect(result.to).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+		expect(new Date(`${result.to}T00:00:00.000Z`).getTime()).toBeGreaterThanOrEqual(
+			new Date(`${result.from}T00:00:00.000Z`).getTime()
+		)
+	})
+
+	it("rejects inverted and overlong analytics ranges", () => {
+		expect(
+			TicketAnalyticsInputSchema.safeParse({ from: "2026-09-14", to: "2026-09-13" }).success
+		).toBe(false)
+		expect(
+			TicketAnalyticsInputSchema.safeParse({ from: "2026-06-01", to: "2026-09-14" }).success
+		).toBe(false)
+	})
+})
+
+it("parses client-owned analytics totals, breakdowns, and submission trend", () => {
+	const result = TicketAnalyticsMineResultSchema.safeParse({
+		range: { from: "2026-09-01", to: "2026-09-03" },
+		totals: { submitted: 3, open: 1, inProgress: 1, resolved: 1, closed: 0 },
+		categoryBreakdown: [
+			{ key: "document", count: 2 },
+			{ key: "payment", count: 1 },
+		],
+		statusBreakdown: [
+			{ key: "received", count: 1 },
+			{ key: "in_progress", count: 1 },
+		],
+		submissionTrend: [
+			{ date: "2026-09-01", submitted: 1 },
+			{ date: "2026-09-02", submitted: 0 },
+			{ date: "2026-09-03", submitted: 2 },
+		],
+	})
+
+	expect(result.success).toBe(true)
 })
 
 it("parses submitted, viewed, and status timeline items", () => {

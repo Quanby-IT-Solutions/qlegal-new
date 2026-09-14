@@ -1,4 +1,5 @@
 import { NotFoundException } from "@nestjs/common"
+import { PgDialect } from "drizzle-orm/pg-core"
 
 import { db } from "@/common/database/database.client"
 
@@ -6,6 +7,7 @@ import { TicketsService } from "./tickets.service"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
+		execute: jest.fn(),
 		insert: jest.fn(),
 		select: jest.fn(),
 	},
@@ -66,6 +68,7 @@ const orMock = jest.fn((...conditions: unknown[]) => ({ type: "or", conditions }
 const isNullMock = jest.fn((column: unknown) => ({ type: "isNull", column }))
 
 jest.mock("drizzle-orm", () => ({
+	...jest.requireActual("drizzle-orm"),
 	and: (...args: unknown[]) => andMock(...args),
 	count: () => countMock(),
 	desc: (column: unknown) => descMock(column),
@@ -330,5 +333,33 @@ describe("TicketsService", () => {
 				category: "document",
 			})
 		)
+	})
+
+	it("returns analytics only for the authenticated ticket owner", async () => {
+		mockDb.execute.mockResolvedValue({
+			rows: [
+				{
+					summary: { submitted: 3, open: 1, inProgress: 1, resolved: 1, closed: 0 },
+					categoryBreakdown: [{ key: "document", count: 2 }],
+					statusBreakdown: [{ key: "received", count: 1 }],
+					submissionTrend: [{ date: "2026-09-14", submitted: 3 }],
+				},
+			],
+		} as never)
+
+		const result = await service.analyticsMine({
+			authorId: "client-a",
+			input: { from: "2026-09-14", to: "2026-09-14" },
+		})
+
+		expect(result).toEqual({
+			range: { from: "2026-09-14", to: "2026-09-14" },
+			totals: { submitted: 3, open: 1, inProgress: 1, resolved: 1, closed: 0 },
+			categoryBreakdown: [{ key: "document", count: 2 }],
+			statusBreakdown: [{ key: "received", count: 1 }],
+			submissionTrend: [{ date: "2026-09-14", submitted: 3 }],
+		})
+		const query = new PgDialect().sqlToQuery(mockDb.execute.mock.calls[0]?.[0])
+		expect(query.params).toContain("client-a")
 	})
 })

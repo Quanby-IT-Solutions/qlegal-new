@@ -59,6 +59,8 @@ import {
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
+	type AdminTicketAnalyticsInput,
+	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUser,
 	type AdminUserSummary,
@@ -181,6 +183,32 @@ function ticketCategoryFilter(category: TicketCategory): SQL {
 function ticketStatusLabel(status: string): string {
 	const label = status.replaceAll("_", " ")
 	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
+}
+
+type TicketAnalyticsQueryRow = {
+	summary: unknown
+	timing: unknown
+	categoryBreakdown: unknown
+	statusBreakdown: unknown
+	trend: unknown
+}
+
+function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
+	if (typeof value === "string") {
+		try {
+			return JSON.parse(value) as T
+		} catch {
+			return fallback
+		}
+	}
+	return (value as T | null | undefined) ?? fallback
+}
+
+function ticketAnalyticsBounds(input: { from: string; to: string }) {
+	return {
+		from: new Date(`${input.from}T00:00:00.000Z`),
+		to: new Date(`${input.to}T23:59:59.999Z`),
+	}
 }
 
 function slugify(name: string, id: string): string {
@@ -2362,6 +2390,107 @@ export class AdminService {
 		return {
 			items: rows.map(row => this.toAdminTicket(row)),
 			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async ticketAnalytics(input: AdminTicketAnalyticsInput): Promise<AdminTicketAnalyticsResult> {
+		const { from, to } = ticketAnalyticsBounds(input)
+		const filters: SQL[] = [
+			sql`t.author_id is not null`,
+			sql`t.created_at >= ${from}`,
+			sql`t.created_at <= ${to}`,
+		]
+		if (input.status) filters.push(sql`t.status = ${input.status}`)
+		if (input.category) filters.push(sql`t.category = ${input.category}`)
+
+		const result = await db.execute(sql`
+			WITH filtered_tickets AS (
+				SELECT t.id, t.category, t.status, t.first_viewed_at, t.created_at
+				FROM tickets AS t
+				WHERE ${sql.join(filters, sql` AND `)}
+			), first_responses AS (
+				SELECT message.ticket_id, MIN(message.created_at) AS responded_at
+				FROM dm_messages AS message
+				INNER JOIN users AS sender ON sender.id = message.sender_user_id
+				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
+				WHERE sender.platform_role = 'super_admin'
+				GROUP BY message.ticket_id
+			), first_resolutions AS (
+				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
+				FROM filtered_tickets AS ticket
+				INNER JOIN audit_events AS audit
+					ON audit.target_table = 'tickets'
+					AND audit.target_id = ticket.id::text
+					AND audit.event_type = 'admin_ticket_status_updated'
+					AND audit.payload->>'to' IN ('resolved', 'closed')
+				GROUP BY ticket.id
+			), days AS (
+				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+			)
+			SELECT
+				(SELECT json_build_object(
+					'submitted', count(*)::int,
+					'unread', count(*) FILTER (WHERE first_viewed_at IS NULL)::int,
+					'open', count(*) FILTER (WHERE status = 'received')::int,
+					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
+					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
+					'closed', count(*) FILTER (WHERE status = 'closed')::int
+				) FROM filtered_tickets) AS summary,
+				(SELECT json_build_object(
+					'responseRate', COALESCE(
+						100.0 * count(response.ticket_id) FILTER (WHERE response.responded_at >= ticket.created_at)
+						/ NULLIF(count(ticket.id), 0),
+						0
+					),
+					'averageFirstResponseMinutes', AVG(EXTRACT(EPOCH FROM (response.responded_at - ticket.created_at)) / 60.0)
+						FILTER (WHERE response.responded_at >= ticket.created_at),
+					'averageResolutionMinutes', AVG(EXTRACT(EPOCH FROM (resolution.resolved_at - ticket.created_at)) / 60.0)
+						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
+				) FROM filtered_tickets AS ticket
+					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
+					LEFT JOIN first_resolutions AS resolution ON resolution.ticket_id = ticket.id
+				) AS timing,
+				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
+					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
+				) AS "categoryBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
+					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
+				) AS "statusBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object(
+					'date', to_char(days.day, 'YYYY-MM-DD'),
+					'submitted', COALESCE(submissions.count, 0)::int,
+					'resolved', COALESCE(resolutions.count, 0)::int
+				) ORDER BY days.day), '[]'::json)
+					FROM days
+					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
+					LEFT JOIN (
+						SELECT resolved_at::date AS day, count(*)::int AS count
+						FROM first_resolutions
+						WHERE resolved_at >= ${from} AND resolved_at <= ${to}
+						GROUP BY resolved_at::date
+					) AS resolutions ON resolutions.day = days.day
+				) AS trend
+		`)
+		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
+
+		return {
+			range: { from: input.from, to: input.to },
+			totals: ticketAnalyticsJson(row?.summary, {
+				submitted: 0,
+				unread: 0,
+				open: 0,
+				inProgress: 0,
+				resolved: 0,
+				closed: 0,
+			}),
+			timing: ticketAnalyticsJson(row?.timing, {
+				responseRate: 0,
+				averageFirstResponseMinutes: null,
+				averageResolutionMinutes: null,
+			}),
+			categoryBreakdown: ticketAnalyticsJson(row?.categoryBreakdown, []),
+			statusBreakdown: ticketAnalyticsJson(row?.statusBreakdown, []),
+			trend: ticketAnalyticsJson(row?.trend, []),
 		}
 	}
 

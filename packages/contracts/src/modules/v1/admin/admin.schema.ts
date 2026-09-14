@@ -28,8 +28,12 @@ import {
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
 import {
+	TicketAnalyticsInputSchema,
+	TicketAnalyticsRangeSchema,
+	TicketCategoryBreakdownSchema,
 	TicketCategorySchema,
 	TicketPrioritySchema,
+	TicketStatusBreakdownSchema,
 	TicketStatusSchema,
 } from "../tickets/tickets.schema.js"
 
@@ -775,6 +779,35 @@ export const AdminListTicketsResultSchema = z.object({
 	total: z.number().int().nonnegative(),
 })
 
+export const AdminTicketAnalyticsResultSchema = z.object({
+	range: TicketAnalyticsRangeSchema,
+	totals: z.object({
+		submitted: z.number().int().nonnegative(),
+		unread: z.number().int().nonnegative(),
+		open: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+	timing: z.object({
+		/** Percent of submitted tickets with a linked superadmin response. */
+		responseRate: z.number().min(0).max(100),
+		/** Null when no linked support message exists in the selected cohort. */
+		averageFirstResponseMinutes: z.number().nonnegative().nullable(),
+		/** Null when no selected ticket has a resolved/closed status audit. */
+		averageResolutionMinutes: z.number().nonnegative().nullable(),
+	}),
+	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
+	statusBreakdown: z.array(TicketStatusBreakdownSchema),
+	trend: z.array(
+		z.object({
+			date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+			submitted: z.number().int().nonnegative(),
+			resolved: z.number().int().nonnegative(),
+		})
+	),
+})
+
 export const AdminTicketIdSchema = z.object({
 	id: z.coerce.number().int().positive(),
 })
@@ -816,6 +849,8 @@ export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecent
 export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminTicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
+export type AdminTicketAnalyticsResult = z.infer<typeof AdminTicketAnalyticsResultSchema>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
 export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>

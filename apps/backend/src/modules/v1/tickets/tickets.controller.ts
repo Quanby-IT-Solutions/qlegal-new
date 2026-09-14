@@ -33,6 +33,16 @@ export class TicketsController {
 		})
 	}
 
+	@Implement(v1.ticket.analyticsMine)
+	@UseGuards(QlegalSessionGuard)
+	async analyticsMine(@Session() session: UserSession) {
+		return implement(v1.ticket.analyticsMine).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.ticketsService.analyticsMine({ authorId: actorId, input })
+		})
+	}
+
 	@Implement(v1.ticket.getMine)
 	@UseGuards(QlegalSessionGuard)
 	async getMyTicket(@Session() session: UserSession) {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 
+import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
 	AdminListTicketsInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkTicketViewedSchema,
 	AdminSubOrgUpdateSchema,
+	AdminTicketAnalyticsResultSchema,
 	AdminTicketSchema,
 	AdminUserSchema,
 } from "./admin.schema.js"
@@ -161,4 +163,26 @@ it("parses an admin ticket category filter", () => {
 
 it("parses mark ticket viewed input", () => {
 	expect(AdminMarkTicketViewedSchema.parse({ id: 8 })).toEqual({ id: 8 })
+})
+
+it("parses superadmin ticket operational analytics", () => {
+	const input = TicketAnalyticsInputSchema.parse({
+		from: "2026-09-01",
+		to: "2026-09-03",
+		category: "technical",
+	})
+	const result = AdminTicketAnalyticsResultSchema.parse({
+		range: input,
+		totals: { submitted: 4, unread: 1, open: 1, inProgress: 1, resolved: 1, closed: 1 },
+		timing: {
+			responseRate: 75,
+			averageFirstResponseMinutes: 42.5,
+			averageResolutionMinutes: null,
+		},
+		categoryBreakdown: [{ key: "technical", count: 4 }],
+		statusBreakdown: [{ key: "resolved", count: 1 }],
+		trend: [{ date: "2026-09-01", submitted: 2, resolved: 1 }],
+	})
+
+	expect(result.timing.averageResolutionMinutes).toBeNull()
 })

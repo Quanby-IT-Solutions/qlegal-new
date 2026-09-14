@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
-import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 
 import { formatTicketCode, type TicketTimelineItem } from "@repo/contracts"
 import { auditEvents, dmConversations, dmMessages, tickets, users } from "@repo/db/schema"
@@ -12,6 +12,31 @@ type TicketIdInput = V1Inputs["ticket"]["get"]
 type TicketRow = typeof tickets.$inferSelect
 type TicketAuditEventRow = typeof auditEvents.$inferSelect
 type TicketStatus = TicketRow["status"]
+
+type TicketAnalyticsQueryRow = {
+	summary: unknown
+	categoryBreakdown: unknown
+	statusBreakdown: unknown
+	submissionTrend: unknown
+}
+
+function analyticsJson<T>(value: unknown, fallback: T): T {
+	if (typeof value === "string") {
+		try {
+			return JSON.parse(value) as T
+		} catch {
+			return fallback
+		}
+	}
+	return (value as T | null | undefined) ?? fallback
+}
+
+function ticketAnalyticsBounds(input: { from: string; to: string }) {
+	return {
+		from: new Date(`${input.from}T00:00:00.000Z`),
+		to: new Date(`${input.to}T23:59:59.999Z`),
+	}
+}
 
 function prettyLabel(value: string): string {
 	return value.replace(/_/g, " ").replace(/^\w/, char => char.toUpperCase())
@@ -261,5 +286,68 @@ export class TicketsService {
 			.returning()
 		if (!ticket) throw new InternalServerErrorException("Ticket not created")
 		return this.toTicket(ticket)
+	}
+
+	async analyticsMine({
+		authorId,
+		input,
+	}: {
+		authorId: string
+		input: V1Inputs["ticket"]["analyticsMine"]
+	}) {
+		const { from, to } = ticketAnalyticsBounds(input)
+		const filters: SQL[] = [
+			sql`t.author_id = ${authorId}`,
+			sql`t.created_at >= ${from}`,
+			sql`t.created_at <= ${to}`,
+		]
+		if (input.status) filters.push(sql`t.status = ${input.status}`)
+		if (input.category) filters.push(sql`t.category = ${input.category}`)
+
+		const result = await db.execute(sql`
+			WITH filtered_tickets AS (
+				SELECT t.id, t.category, t.status, t.created_at
+				FROM tickets AS t
+				WHERE ${sql.join(filters, sql` AND `)}
+			), days AS (
+				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
+			)
+			SELECT
+				(SELECT json_build_object(
+					'submitted', count(*)::int,
+					'open', count(*) FILTER (WHERE status = 'received')::int,
+					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
+					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
+					'closed', count(*) FILTER (WHERE status = 'closed')::int
+				) FROM filtered_tickets) AS summary,
+				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
+					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
+				) AS "categoryBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
+					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
+				) AS "statusBreakdown",
+				(SELECT COALESCE(json_agg(json_build_object(
+					'date', to_char(days.day, 'YYYY-MM-DD'),
+					'submitted', COALESCE(submissions.count, 0)::int
+				) ORDER BY days.day), '[]'::json)
+					FROM days
+					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
+				) AS "submissionTrend"
+		`)
+		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
+
+		return {
+			range: { from: input.from, to: input.to },
+			totals: analyticsJson(row?.summary, {
+				submitted: 0,
+				open: 0,
+				inProgress: 0,
+				resolved: 0,
+				closed: 0,
+			}),
+			categoryBreakdown: analyticsJson(row?.categoryBreakdown, []),
+			statusBreakdown: analyticsJson(row?.statusBreakdown, []),
+			submissionTrend: analyticsJson(row?.submissionTrend, []),
+		}
 	}
 }

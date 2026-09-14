@@ -31,6 +31,92 @@ export const TicketCategoryMetadata = {
 	other: { code: "OTHER", label: "Other" },
 } as const satisfies Record<z.infer<typeof TicketCategorySchema>, { code: string; label: string }>
 
+export const TICKET_ANALYTICS_MAX_RANGE_DAYS = 93
+
+function utcDateOffset(days: number): string {
+	const date = new Date()
+	date.setUTCDate(date.getUTCDate() + days)
+	return date.toISOString().slice(0, 10)
+}
+
+function isUtcCalendarDate(value: string): boolean {
+	const parsed = new Date(`${value}T00:00:00.000Z`)
+	return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+const TicketAnalyticsDateSchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/)
+	.refine(isUtcCalendarDate, "Invalid calendar date")
+
+const ticketAnalyticsDateRangeFields = {
+	from: TicketAnalyticsDateSchema.optional().default(() => utcDateOffset(-29)),
+	to: TicketAnalyticsDateSchema.optional().default(() => utcDateOffset(0)),
+}
+
+function validateTicketAnalyticsRange(value: { from: string; to: string }, ctx: z.RefinementCtx) {
+	const from = new Date(`${value.from}T00:00:00.000Z`)
+	const to = new Date(`${value.to}T00:00:00.000Z`)
+	const days = Math.floor((to.getTime() - from.getTime()) / 86_400_000) + 1
+	if (from > to) {
+		ctx.addIssue({ code: "custom", path: ["to"], message: "to must be on or after from" })
+	}
+	if (days > TICKET_ANALYTICS_MAX_RANGE_DAYS) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["to"],
+			message: `Date range cannot exceed ${TICKET_ANALYTICS_MAX_RANGE_DAYS} days`,
+		})
+	}
+}
+
+/** Inclusive UTC calendar dates, bounded to keep live analytics queries predictable. */
+export const TicketAnalyticsDateRangeInputSchema = z
+	.object(ticketAnalyticsDateRangeFields)
+	.superRefine(validateTicketAnalyticsRange)
+
+export const TicketAnalyticsInputSchema = z
+	.object({
+		...ticketAnalyticsDateRangeFields,
+		status: TicketStatusSchema.optional(),
+		category: TicketCategorySchema.optional(),
+	})
+	.superRefine(validateTicketAnalyticsRange)
+
+export const TicketAnalyticsRangeSchema = z.object({
+	from: TicketAnalyticsDateSchema,
+	to: TicketAnalyticsDateSchema,
+})
+
+export const TicketCategoryBreakdownSchema = z.object({
+	key: TicketCategorySchema,
+	count: z.number().int().nonnegative(),
+})
+
+export const TicketStatusBreakdownSchema = z.object({
+	key: TicketStatusSchema,
+	count: z.number().int().nonnegative(),
+})
+
+export const TicketSubmissionTrendPointSchema = z.object({
+	date: TicketAnalyticsDateSchema,
+	submitted: z.number().int().nonnegative(),
+})
+
+export const TicketAnalyticsMineResultSchema = z.object({
+	range: TicketAnalyticsRangeSchema,
+	totals: z.object({
+		submitted: z.number().int().nonnegative(),
+		open: z.number().int().nonnegative(),
+		inProgress: z.number().int().nonnegative(),
+		resolved: z.number().int().nonnegative(),
+		closed: z.number().int().nonnegative(),
+	}),
+	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
+	statusBreakdown: z.array(TicketStatusBreakdownSchema),
+	submissionTrend: z.array(TicketSubmissionTrendPointSchema),
+})
+
 export const TicketTimelineItemSchema = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("submitted"),
@@ -126,3 +212,5 @@ export type CreateMyTicketInput = z.infer<typeof CreateMyTicketSchema>
 export type ListMyTicketsInput = z.infer<typeof ListMyTicketsInputSchema>
 export type ListMyTicketsResult = z.infer<typeof ListMyTicketsResultSchema>
 export type TicketTimelineItem = z.infer<typeof TicketTimelineItemSchema>
+export type TicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
+export type TicketAnalyticsMineResult = z.infer<typeof TicketAnalyticsMineResultSchema>
