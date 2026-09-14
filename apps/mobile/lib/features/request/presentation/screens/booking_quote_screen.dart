@@ -331,9 +331,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   }
 }
 
-/// A quote that cannot be accepted is deliberately lower-weight than an available
-/// decision. It uses the shared outlined-button theme and the normal secondary text role,
-/// without replacing application theme extensions for one localized state.
+/// Keeps the shared disabled button and its reason on the white surface for which their
+/// contrast token is defined. The pinned action floats over scrollable cards, so without
+/// this surface a light-blue card can sit behind the reason at large text scales.
 class _BlockedQuoteAction extends StatelessWidget {
   const _BlockedQuoteAction({required this.label, required this.reason});
 
@@ -341,37 +341,19 @@ class _BlockedQuoteAction extends StatelessWidget {
   final String reason;
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return Semantics(
-      button: true,
-      enabled: false,
-      label: '$label. $reason',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          OutlinedButton(
-            key: const Key('booking-quote-action'),
-            onPressed: null,
-            child: Text(label, textAlign: TextAlign.center),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text(
-              reason,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      borderRadius: AppRadius.controlAll,
+    ),
+    child: QButton.secondary(
+      key: const Key('booking-quote-action'),
+      label: label,
+      onPressed: null,
+      disabledReason: reason,
+      analyticsAction: 'request_quote_accepted',
+    ),
+  );
 }
 
 /// The confirmation after `POST /appointments` (WIR-14, FR-REQ-02).

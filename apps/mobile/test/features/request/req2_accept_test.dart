@@ -95,11 +95,20 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      final OutlinedButton button = tester.widget<OutlinedButton>(
-        find.byKey(const Key('booking-quote-action')),
-      );
+      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
+      final QButton button = tester.widget<QButton>(actionFinder);
+      expect(button.variant, QButtonVariant.secondary);
       expect(button.onPressed, isNull);
-      expect(find.text(l10n.reqQuotePaymentNotInApp), findsOneWidget);
+      expect(button.disabledReason, l10n.reqQuotePaymentNotInApp);
+      final Finder explanation = find.descendant(
+        of: actionFinder,
+        matching: find.text(l10n.reqQuotePaymentNotInApp),
+      );
+      expect(explanation, findsOneWidget);
+      expect(
+        tester.getSemantics(explanation).label,
+        l10n.reqQuotePaymentNotInApp,
+      );
     });
 
     testWidgets('a quote with nothing to pay can still be accepted', (
@@ -130,11 +139,20 @@ void main() {
       await tester.pumpWidget(screen(isAccepted: true));
       await tester.pump();
 
-      final OutlinedButton button = tester.widget<OutlinedButton>(
-        find.byKey(const Key('booking-quote-action')),
-      );
+      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
+      final QButton button = tester.widget<QButton>(actionFinder);
+      expect(button.variant, QButtonVariant.secondary);
       expect(button.onPressed, isNull);
-      expect(find.text(l10n.reqQuoteAcceptedAlready), findsWidgets);
+      expect(button.disabledReason, l10n.reqQuoteAcceptedAlready);
+      final Finder explanation = find.descendant(
+        of: actionFinder,
+        matching: find.text(l10n.reqQuoteAcceptedAlready),
+      );
+      expect(explanation, findsOneWidget);
+      expect(
+        tester.getSemantics(explanation).label,
+        l10n.reqQuoteAcceptedAlready,
+      );
     });
   });
 

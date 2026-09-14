@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
@@ -17,6 +16,7 @@ import 'package:mobile/features/request/presentation/screens/booking_invite_scre
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 
@@ -97,13 +97,42 @@ void main() {
     ],
   );
 
-  test('blocked quote action does not replace the application theme', () {
-    final String source = File(
-      'lib/features/request/presentation/screens/booking_quote_screen.dart',
-    ).readAsStringSync();
-    expect(source, isNot(contains('ThemeExtension<dynamic>')));
-    expect(source, isNot(contains('theme.copyWith(')));
-  });
+  testWidgets(
+    'blocked quote action uses the shared secondary button contract',
+    (WidgetTester tester) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await _pumpPage(
+        tester,
+        BookingQuoteScreen(
+          quote: const BookingQuote(
+            appointmentId: 'request-1',
+            isPaymentRequired: false,
+            totalFeePhp: 0,
+            isPaid: false,
+          ),
+          isAccepted: true,
+          onAccept: (_) {},
+          onCancel: () {},
+          onBack: () {},
+        ),
+      );
+
+      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
+      final QButton action = tester.widget<QButton>(actionFinder);
+      expect(action.variant, QButtonVariant.secondary);
+      expect(action.onPressed, isNull);
+      expect(action.disabledReason, l10n.reqQuoteAcceptedAlready);
+      final Finder explanation = find.descendant(
+        of: actionFinder,
+        matching: find.text(l10n.reqQuoteAcceptedAlready),
+      );
+      expect(explanation, findsOneWidget);
+      expect(
+        tester.getSemantics(explanation).label,
+        l10n.reqQuoteAcceptedAlready,
+      );
+    },
+  );
 
   testWidgets('request review keeps its final fee summary above the action', (
     WidgetTester tester,

@@ -9,6 +9,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Replies per path, and records what was asked.
 class _Router implements HttpClientAdapter {
@@ -265,11 +266,20 @@ void main() {
       );
       await tester.pump();
 
-      final OutlinedButton button = tester.widget<OutlinedButton>(
-        find.byKey(const Key('booking-quote-action')),
-      );
+      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
+      final QButton button = tester.widget<QButton>(actionFinder);
+      expect(button.variant, QButtonVariant.secondary);
       expect(button.onPressed, isNull);
-      expect(find.text(l10n.reqQuotePaymentNotInApp), findsOneWidget);
+      expect(button.disabledReason, l10n.reqQuotePaymentNotInApp);
+      final Finder explanation = find.descendant(
+        of: actionFinder,
+        matching: find.text(l10n.reqQuotePaymentNotInApp),
+      );
+      expect(explanation, findsOneWidget);
+      expect(
+        tester.getSemantics(explanation).label,
+        l10n.reqQuotePaymentNotInApp,
+      );
     });
 
     testWidgets('after opening the checkout it offers to check', (
