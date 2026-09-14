@@ -5,6 +5,7 @@ import 'package:mobile/core/shell/shell.dart';
 
 /// FR-GEN-05 and SF-26 — no raw codes, no provider messages, no dead ends.
 void main() {
+  _nestedEnvelopeCodes();
   RequestOptions request([String method = 'GET']) =>
       RequestOptions(path: '/x', method: method);
 
@@ -280,4 +281,54 @@ void main() {
       );
     },
   );
+}
+
+/// `QA-AUTH-2` F2 — the Nest envelope carries its reason code two levels down.
+void _nestedEnvelopeCodes() {
+  group('FND6-T05 — a server code reaches the app from a Nest route', () {
+    test('the flat Better Auth shape is still read first', () {
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'code': 'INVALID_EMAIL_OR_PASSWORD',
+        }),
+        'INVALID_EMAIL_OR_PASSWORD',
+      );
+    });
+
+    test('the reason code under error.details wins over the class name', () {
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'success': false,
+          'error': <String, Object?>{
+            'code': 'ForbiddenException',
+            'message': 'MFA required',
+            'details': <String, Object?>{'code': 'MFA_REQUIRED'},
+          },
+        }),
+        'MFA_REQUIRED',
+      );
+    });
+
+    test('without a reason the class name is what there is', () {
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'success': false,
+          'error': <String, Object?>{
+            'code': 'ForbiddenException',
+            'message': 'You may not open this document',
+          },
+        }),
+        'ForbiddenException',
+      );
+    });
+
+    test('prose under error.message is never a code', () {
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'error': <String, Object?>{'message': 'MFA required for Sean'},
+        }),
+        isNull,
+      );
+    });
+  });
 }

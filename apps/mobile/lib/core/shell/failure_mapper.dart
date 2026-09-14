@@ -86,6 +86,23 @@ class FailureMapper {
       final Object? value = body[key];
       if (value is String && QFailure.isCodeShaped(value)) return value.trim();
     }
+    // The Nest envelope (`QA-AUTH-2` F2): `{success, error: {code, message, details}}`.
+    // Better Auth answers flat, which the loop above reads; every Nest route nests, and
+    // until this branch existed no server code from one ever reached the app. The reason
+    // code, when a route sends one, sits at `error.details.code` (the exception filter's
+    // own convention, and the one key it keeps in production); `error.code` is only the
+    // exception class name, read last so a real reason always wins.
+    final Object? nested = body['error'];
+    if (nested is! Map<String, Object?>) return null;
+    final Object? details = nested['details'];
+    final Object? reason = details is Map<String, Object?>
+        ? details['code']
+        : null;
+    if (reason is String && QFailure.isCodeShaped(reason)) return reason.trim();
+    final Object? className = nested['code'];
+    if (className is String && QFailure.isCodeShaped(className)) {
+      return className.trim();
+    }
     return null;
   }
 
