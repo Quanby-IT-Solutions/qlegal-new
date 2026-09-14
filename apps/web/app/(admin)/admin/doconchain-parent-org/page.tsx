@@ -6,7 +6,7 @@ import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "DocOnChain Parent Org Sync",
+	title: "Document Vault Sync",
 }
 
 export default async function AdminDoconchainParentOrgPage() {
@@ -18,8 +18,8 @@ export default async function AdminDoconchainParentOrgPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="DocOnChain parent org sync"
-				description="Super-admin backfill: auto-join QLegal users into the configured DocOnChain parent organization (e.g. prelive sb-api2)."
+				title="Document Vault sync"
+				description="Super-admin backfill: auto-join QLegal users into the configured Document Vault parent organization."
 			/>
 			<AdminDoconchainParentOrgSyncContent />
 		</div>

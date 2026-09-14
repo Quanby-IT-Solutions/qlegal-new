@@ -38,6 +38,13 @@ jest.mock("@repo/db/schema", () => {
 			"status",
 			"createdAt",
 		]),
+		dailyLivenessValidations: table("dailyLivenessValidations", [
+			"id",
+			"userId",
+			"validForDate",
+			"status",
+			"createdAt",
+		]),
 		meetingSignatureRequests: table("meetingSignatureRequests", [
 			"id",
 			"appointmentId",

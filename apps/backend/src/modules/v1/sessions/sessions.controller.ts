@@ -139,6 +139,30 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.startDailyLiveness)
+	async startDailyLiveness(@Session() session: UserSession) {
+		return implement(v1.session.startDailyLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.startDailyLiveness(userId, input.returnPath)
+		})
+	}
+
+	@Implement(v1.session.getDailyLivenessStatus)
+	async getDailyLivenessStatus(@Session() session: UserSession) {
+		return implement(v1.session.getDailyLivenessStatus).handler(async () => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.getDailyLivenessStatus(userId)
+		})
+	}
+
+	@Implement(v1.session.completeDailyLiveness)
+	async completeDailyLiveness(@Session() session: UserSession) {
+		return implement(v1.session.completeDailyLiveness).handler(async ({ input }) => {
+			const userId = requireAuthSession(session)
+			return this.sessionLiveness.completeDailyLiveness(userId, input.transactionId)
+		})
+	}
+
 	@Implement(v1.session.issueJoinToken)
 	async issueJoinToken(@Session() session: UserSession) {
 		return implement(v1.session.issueJoinToken).handler(async ({ input, context }) => {

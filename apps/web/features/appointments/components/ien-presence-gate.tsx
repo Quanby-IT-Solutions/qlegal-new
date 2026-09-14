@@ -246,9 +246,9 @@ export function IenPresenceGate({
 					{sessionLivenessVerified ? (
 						<Card className="flex h-full flex-col shadow-xs">
 							<CardHeader className="gap-1 px-3 py-3 pb-2">
-								<CardTitle className="text-sm">Identity liveness</CardTitle>
+								<CardTitle className="text-sm">Today&apos;s liveness</CardTitle>
 								<CardDescription className="text-xs leading-snug">
-									Using the liveness check completed for this session.
+									Using today&apos;s daily liveness pass (Asia/Manila).
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="mt-auto space-y-2 px-3 pt-0 pb-3">

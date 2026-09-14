@@ -154,8 +154,8 @@ export function EnpLocationAnchorCard({
 							onVerifiedChange={setLivenessVerified}
 							compact
 							title="Anchor identity check"
-							compactDescription="Quick selfie check before saving the ENP signing anchor."
-							description="Complete a quick selfie liveness check before saving the ENP signing anchor for this session."
+							compactDescription="Once-per-day selfie check before saving the ENP signing anchor."
+							description="Complete today's HyperVerge selfie check before saving the ENP signing anchor. This is once per day (Asia/Manila), not per session."
 							verifiedMessage="Confirm anchor location next."
 							className="bg-background h-full"
 						/>

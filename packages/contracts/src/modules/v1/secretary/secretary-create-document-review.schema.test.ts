@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest"
+
 import { CreateSecretaryDocumentReviewInputSchema } from "./secretary.schema.js"
 
 describe("CreateSecretaryDocumentReviewInputSchema", () => {

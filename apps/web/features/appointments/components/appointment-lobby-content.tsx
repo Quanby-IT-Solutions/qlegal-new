@@ -663,8 +663,8 @@ export function AppointmentLobbyContent({
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."
 						: isCommissionHearing
 							? isEnaHost
-								? "Complete liveness and location verification, then start the virtual summary hearing when it is time."
-								: "Complete liveness and location verification, then join when the ENA opens the hearing."
+								? "Complete today's liveness and location verification, then start the virtual summary hearing when it is time."
+								: "Complete today's liveness and location verification, then join when the ENA opens the hearing."
 							: "Confirm each step below before opening the encrypted meeting room."}
 				</p>
 			</header>
@@ -772,7 +772,7 @@ export function AppointmentLobbyContent({
 									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
 								)}
 							>
-								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
+								<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep

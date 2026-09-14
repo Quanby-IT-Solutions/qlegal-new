@@ -4,6 +4,7 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
 	DocoChainSignLinkResultSchema,
@@ -43,6 +44,7 @@ import {
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
+	StartDailyLivenessInputSchema,
 	StartHostedLivenessResponseSchema,
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
@@ -121,6 +123,35 @@ export const sessionsContract = {
 			tags: ["Sessions"],
 		})
 		.input(CompleteSessionLivenessInputSchema)
+		.output(CompleteSessionLivenessResponseSchema),
+
+	startDailyLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/daily/start",
+			summary: "Start once-per-day HyperVerge workflow_liveness for ENP/client profile",
+			tags: ["Sessions"],
+		})
+		.input(StartDailyLivenessInputSchema)
+		.output(StartHostedLivenessResponseSchema),
+
+	getDailyLivenessStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/liveness/daily/status",
+			summary: "Check if user completed today's (Asia/Manila) daily liveness",
+			tags: ["Sessions"],
+		})
+		.output(SessionLivenessStatusSchema),
+
+	completeDailyLiveness: oc
+		.route({
+			method: "POST",
+			path: "/sessions/liveness/daily/complete",
+			summary: "Fetch HyperVerge /v1/output once after daily liveness redirect",
+			tags: ["Sessions"],
+		})
+		.input(CompleteDailyLivenessInputSchema)
 		.output(CompleteSessionLivenessResponseSchema),
 
 	issueJoinToken: oc

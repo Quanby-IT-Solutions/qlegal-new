@@ -23,6 +23,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	dailyLivenessValidations,
 	livenessValidations,
 	sessionMessages,
 	sessionRoomGuestInvites,
@@ -41,6 +42,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -286,7 +288,9 @@ export class SessionsService {
 				const govId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 				if (!govId.ok) return { kind: "identity_required", detail: govId.detail }
 			}
-			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			const liveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+				mode: "daily",
+			})
 			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
@@ -321,7 +325,9 @@ export class SessionsService {
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
 		const guestLivenessComplete = (
-			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+				mode: "appointment",
+			})
 		).ok
 		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
@@ -1464,11 +1470,36 @@ export class SessionsService {
 
 	private async assertAppointmentLivenessOk(
 		userId: string,
-		appointmentId: string
+		appointmentId: string,
+		options: { mode: "daily" | "appointment" } = { mode: "daily" }
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
 		if (await isDevSessionLivenessBypass(userId)) {
 			return { ok: true }
 		}
+
+		if (options.mode === "daily") {
+			const today = manilaCalendarDate()
+			const [passed] = await db
+				.select({ id: dailyLivenessValidations.id })
+				.from(dailyLivenessValidations)
+				.where(
+					and(
+						eq(dailyLivenessValidations.userId, userId),
+						eq(dailyLivenessValidations.validForDate, today),
+						eq(dailyLivenessValidations.status, "pass")
+					)
+				)
+				.limit(1)
+
+			if (!passed) {
+				return {
+					ok: false,
+					detail: "Complete today's liveness check on your Profile before joining.",
+				}
+			}
+			return { ok: true }
+		}
+
 		const [passed] = await db
 			.select({ id: livenessValidations.id })
 			.from(livenessValidations)

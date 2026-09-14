@@ -187,8 +187,8 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
-		label: "DocOnChain Parent Sync",
-		shortLabel: "DC Prelive",
+		label: "Document Vault Sync",
+		shortLabel: "Vault Sync",
 		href: "/admin/doconchain-parent-org" as Route,
 		roles: ["super_admin"],
 	},
