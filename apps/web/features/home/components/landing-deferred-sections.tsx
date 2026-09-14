@@ -25,6 +25,10 @@ const HowItWorks = dynamic(
 	() => import("@/features/home/how-it-works").then(mod => mod.HowItWorks),
 	{ loading: () => <SectionFallback id="how-it-works" className="min-h-[520px]" /> }
 )
+const ForBusinesses = dynamic(
+	() => import("@/features/home/for-businesses").then(mod => mod.ForBusinesses),
+	{ loading: () => <SectionFallback id="for-businesses" className="min-h-[560px]" /> }
+)
 const NotarizeOptions = dynamic(
 	() => import("@/features/home/notarize-options").then(mod => mod.NotarizeOptions),
 	{ loading: () => <SectionFallback id="notarize-options" className="min-h-[640px]" /> }
@@ -61,6 +65,7 @@ export function LandingDeferredSections({
 			<HelpPaths />
 			<ServicesGrid />
 			<HowItWorks />
+			<ForBusinesses />
 			<NotarizeOptions />
 			<NetworkSection />
 			<TrustedBy />

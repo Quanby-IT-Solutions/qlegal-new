@@ -12,6 +12,9 @@ vi.mock("@/features/home/services-grid", () => ({
 vi.mock("@/features/home/how-it-works", () => ({
 	HowItWorks: () => <section data-testid="how-it-works" id="how-it-works" />,
 }))
+vi.mock("@/features/home/for-businesses", () => ({
+	ForBusinesses: () => <section data-testid="for-businesses" id="for-businesses" />,
+}))
 vi.mock("@/features/home/notarize-options", () => ({
 	NotarizeOptions: () => <section data-testid="notarize-options" id="notarize-options" />,
 }))
@@ -39,6 +42,7 @@ describe("LandingDeferredSections", () => {
 		for (const id of [
 			"services",
 			"how-it-works",
+			"for-businesses",
 			"network",
 			"partners",
 			"enp-practice",
@@ -62,6 +66,7 @@ describe("LandingDeferredSections", () => {
 			"help-paths",
 			"services",
 			"how-it-works",
+			"for-businesses",
 			"notarize-options",
 			"network",
 			"partners",
