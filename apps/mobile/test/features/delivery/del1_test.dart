@@ -67,6 +67,8 @@ void main() {
     bool showSigningNotice = false,
     VoidCallback? onCopy,
     VoidCallback? onCheck,
+    VoidCallback? onDownload,
+    VoidCallback? onShare,
   }) => wrap(
     NotarizedDocumentScreen(
       document: doc ?? document(),
@@ -79,8 +81,8 @@ void main() {
       showSigningNotice: showSigningNotice,
       onCopyCode: onCopy ?? () {},
       onCheckNow: onCheck ?? () {},
-      onDownload: () {},
-      onShare: () {},
+      onDownload: onDownload ?? () {},
+      onShare: onShare ?? () {},
       onBack: () {},
     ),
     key:
@@ -871,6 +873,105 @@ void main() {
     });
 
     testWidgets(
+      'verification continuation is intentional and every action remains tappable',
+      (WidgetTester tester) async {
+        for (final ({Size size, double scale}) variant
+            in <({Size size, double scale})>[
+              (size: const Size(390, 844), scale: 1),
+              (size: const Size(375, 667), scale: 1),
+              (size: const Size(375, 667), scale: 1.5),
+              (size: const Size(375, 667), scale: 2),
+              (size: const Size(375, 667), scale: 3.1),
+            ]) {
+          int copied = 0;
+          int checked = 0;
+          int downloaded = 0;
+          int shared = 0;
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await tester.binding.setSurfaceSize(variant.size);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData(
+                size: variant.size,
+                textScaler: TextScaler.linear(variant.scale),
+              ),
+              child: documentView(
+                downloadAvailable: true,
+                shareAvailable: true,
+                onCopy: () => copied++,
+                onCheck: () => checked++,
+                onDownload: () => downloaded++,
+                onShare: () => shared++,
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final Finder cue = find.byKey(
+            const Key('document-verification-continuation'),
+          );
+          final Finder verification = find.byKey(
+            const Key('document-verification-section'),
+          );
+          expect(cue, findsOneWidget, reason: '$variant');
+          expect(
+            tester.getRect(verification).top,
+            greaterThanOrEqualTo(tester.getRect(cue).bottom),
+            reason: '$variant',
+          );
+          if (variant.size == const Size(390, 844) && variant.scale == 1) {
+            expect(tester.getRect(cue).bottom, lessThanOrEqualTo(844));
+            expect(tester.getRect(verification).top, greaterThanOrEqualTo(844));
+          }
+
+          for (final ({Key key, String label, VoidCallback verify}) target
+              in <({Key key, String label, VoidCallback verify})>[
+                (
+                  key: const Key('document-copy-action'),
+                  label: 'Copy code',
+                  verify: () => expect(copied, 1, reason: '$variant'),
+                ),
+                (
+                  key: const Key('document-check-action'),
+                  label: 'Check it now',
+                  verify: () => expect(checked, 1, reason: '$variant'),
+                ),
+                (
+                  key: const Key('document-download-action'),
+                  label: 'Download',
+                  verify: () => expect(downloaded, 1, reason: '$variant'),
+                ),
+                (
+                  key: const Key('document-share-action'),
+                  label: 'Share',
+                  verify: () => expect(shared, 1, reason: '$variant'),
+                ),
+              ]) {
+            final Finder keyed = find.byKey(target.key);
+            expect(keyed, findsOneWidget, reason: '${target.key}');
+            final Finder tapSurface = find.widgetWithText(
+              OutlinedButton,
+              target.label,
+              skipOffstage: false,
+            );
+            await tester.ensureVisible(tapSurface);
+            await tester.pumpAndSettle();
+            expect(
+              tapSurface.hitTestable(),
+              findsOneWidget,
+              reason: '${target.key}',
+            );
+            await tester.tap(tapSurface);
+            await tester.pump();
+            target.verify();
+          }
+        }
+        await tester.binding.setSurfaceSize(null);
+      },
+    );
+
+    testWidgets(
       'the completion screen survives 100/150/200% and the guard rail',
       (WidgetTester tester) async {
         await SnapshotHarness.verify(
@@ -922,6 +1023,32 @@ void main() {
         tester,
         task5ScaleFrames('del-1/notarized-document'),
       );
+      await SnapshotHarness.verify(
+        tester,
+        name: 'del-1/notarized-document-round3',
+        surfaceSize: const Size(390, 844),
+        scales: const <double>[3.1],
+        checkGuardRail: false,
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => NotarizedDocumentScreen(
+          document: document(),
+          verification: VerificationResult(
+            outcome: VerificationOutcome.verified,
+            notaryName: 'Atty. Reyes',
+            executedAt: notarizedAt,
+          ),
+          isDownloadAvailable: false,
+          isShareAvailable: false,
+          onCopyCode: () {},
+          onCheckNow: () {},
+          onDownload: () {},
+          onShare: () {},
+          onBack: () {},
+        ),
+      );
+      await expectTask5EvidenceFrames(tester, const <String>[
+        'del-1/notarized-document-round3@310',
+      ]);
     });
 
     testWidgets('the document view survives pseudo-localisation', (

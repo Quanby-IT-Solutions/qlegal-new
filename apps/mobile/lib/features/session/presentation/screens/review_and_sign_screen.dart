@@ -163,11 +163,60 @@ class ReviewAndSignScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: _ReviewContinuationCue(label: l10n.commonContinue),
+                  ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ReviewContinuationCue extends StatelessWidget {
+  const _ReviewContinuationCue({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reflow =
+        MediaQuery.textScalerOf(context).scale(AppSizing.iconSm) >=
+        AppSizing.iconLg;
+    final List<Widget> content = <Widget>[
+      const Icon(Icons.keyboard_arrow_down, size: AppSizing.iconSm),
+      const SizedBox(width: AppSpacing.xxs),
+      Flexible(
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.labelMedium,
+        ),
+      ),
+    ];
+    return Semantics(
+      container: true,
+      child: Row(
+        key: const Key('review-sign-continuation'),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          if (!reflow) ...<Widget>[
+            const Expanded(child: Divider()),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          ...content,
+          if (!reflow) ...<Widget>[
+            const SizedBox(width: AppSpacing.xs),
+            const Expanded(child: Divider()),
+          ],
+        ],
       ),
     );
   }

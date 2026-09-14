@@ -980,6 +980,30 @@ void main() {
         tester,
         task5ScaleFrames('vid-2/review-and-sign'),
       );
+      await SnapshotHarness.verify(
+        tester,
+        name: 'vid-2/review-and-sign-round3',
+        chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
+        scales: const <double>[3.1],
+        checkGuardRail: false,
+        builder: (BuildContext context) => ReviewAndSignScreen(
+          controller: controller,
+          documentTitle: 'Affidavit of Loss',
+          pageNumber: 1,
+          pageCount: 4,
+          tapAlternative: QTapEquivalent(
+            label: 'Ask the notary for help',
+            onTap: () {},
+          ),
+          onSigned: (QSignature _) {},
+          onSignLater: () {},
+          onBack: () {},
+        ),
+      );
+      await expectTask5EvidenceFrames(tester, const <String>[
+        'vid-2/review-and-sign-round3@310',
+      ]);
     });
 
     testWidgets(
@@ -1046,6 +1070,90 @@ void main() {
         await expectTask5EvidenceFrames(tester, const <String>[
           'vid-2/review-and-sign@100-scrolled',
         ]);
+      },
+    );
+
+    testWidgets(
+      'review continuation frames the next control and every scale can tap it',
+      (WidgetTester tester) async {
+        for (final ({Size size, double scale}) variant
+            in <({Size size, double scale})>[
+              (size: const Size(390, 844), scale: 1),
+              (size: const Size(375, 667), scale: 1),
+              (size: const Size(375, 667), scale: 1.5),
+              (size: const Size(375, 667), scale: 2),
+              (size: const Size(375, 667), scale: 3.1),
+            ]) {
+          int later = 0;
+          final QSignatureController controller = QSignatureController();
+          addTearDown(controller.dispose);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await tester.binding.setSurfaceSize(variant.size);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: variant.size,
+                  textScaler: TextScaler.linear(variant.scale),
+                ),
+                child: Scaffold(
+                  body: ReviewAndSignScreen(
+                    controller: controller,
+                    documentTitle: 'Affidavit of Loss',
+                    pageNumber: 1,
+                    pageCount: 4,
+                    tapAlternative: QTapEquivalent(
+                      label: 'Ask the notary for help',
+                      onTap: () {},
+                    ),
+                    onSigned: (QSignature _) {},
+                    onSignLater: () => later++,
+                    onBack: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final Finder root = find.byKey(const Key('review-sign-root'));
+          final Finder cue = find.byKey(const Key('review-sign-continuation'));
+          final Finder action = find.byKey(const Key('review-sign-later'));
+          expect(cue, findsOneWidget, reason: '$variant');
+          expect(
+            tester.getRect(action).top,
+            greaterThanOrEqualTo(tester.getRect(cue).bottom),
+            reason: '$variant',
+          );
+          if (variant.size == const Size(390, 844) && variant.scale == 1) {
+            expect(
+              tester.getRect(cue).bottom,
+              lessThanOrEqualTo(tester.getRect(root).bottom),
+            );
+            expect(
+              tester.getRect(action).top,
+              greaterThanOrEqualTo(tester.getRect(root).bottom),
+            );
+          }
+
+          final Finder tapSurface = find.widgetWithText(
+            OutlinedButton,
+            "I'll sign later",
+            skipOffstage: false,
+          );
+          await tester.ensureVisible(tapSurface);
+          await tester.pumpAndSettle();
+          expect(tapSurface.hitTestable(), findsOneWidget, reason: '$variant');
+          await tester.tap(tapSurface);
+          await tester.pump();
+          expect(later, 1, reason: '$variant');
+        }
+        await tester.binding.setSurfaceSize(null);
       },
     );
   });
