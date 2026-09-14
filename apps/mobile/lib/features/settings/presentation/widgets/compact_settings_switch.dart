@@ -34,7 +34,7 @@ class CompactSettingsSwitch extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
-              vertical: AppSpacing.xs,
+              vertical: AppSpacing.xxs,
             ),
             child: Row(
               children: <Widget>[

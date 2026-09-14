@@ -33,7 +33,11 @@ void main() {
     preferences = await SharedPreferences.getInstance();
   });
 
-  Widget settings() => ProviderScope(
+  Widget settings({
+    ValueChanged<bool>? onHapticChanged,
+    ValueChanged<bool>? onSoundChanged,
+    VoidCallback? onNotifications,
+  }) => ProviderScope(
     overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
     child: SettingsScreen(
       releaseVersion: '1.0.0',
@@ -44,7 +48,7 @@ void main() {
       onBack: () {},
       onAppearance: () {},
       onLanguage: () {},
-      onNotifications: () {},
+      onNotifications: onNotifications ?? () {},
       onPrivacy: () {},
       onLegal: () {},
       onContact: () {},
@@ -52,8 +56,8 @@ void main() {
       onVerifyIdentity: () {},
       hapticEnabled: true,
       soundEnabled: true,
-      onHapticChanged: (bool _) {},
-      onSoundChanged: (bool _) {},
+      onHapticChanged: onHapticChanged ?? (bool _) {},
+      onSoundChanged: onSoundChanged ?? (bool _) {},
     ),
   );
 
@@ -179,10 +183,10 @@ void main() {
         );
         expect(
           find.descendant(
-            of: find.byKey(const Key('settings-group-feedback-more')),
+            of: find.byKey(const Key('settings-group-feedback')),
             matching: find.byType(Divider),
           ),
-          findsNothing,
+          findsOneWidget,
         );
       },
     );
@@ -190,17 +194,28 @@ void main() {
     testWidgets(
       'settings has one continuation cue between complete feedback groups',
       (WidgetTester tester) async {
-        await pumpComponent(
+        int hapticTaps = 0;
+        int soundTaps = 0;
+        int notificationTaps = 0;
+        await SnapshotHarness.verify(
           tester,
-          settings(),
+          name: 'task-6/settings-single-cue-geometry',
+          builder: (_) => settings(
+            onHapticChanged: (bool _) => hapticTaps++,
+            onSoundChanged: (bool _) => soundTaps++,
+            onNotifications: () => notificationTaps++,
+          ),
+          scales: const <double>[1],
           chrome: PumpChrome.page,
           surfaceSize: _referenceViewport,
-          theme: AppTheme.light(),
+          capture: false,
+          checkGuardRail: false,
+          checkAccessibility: false,
         );
 
         expect(find.byType(QContinuationCue), findsOneWidget);
         final Finder precedingGroupFinder = find.byKey(
-          const Key('settings-group-feedback-more'),
+          const Key('settings-group-feedback'),
         );
         final Rect precedingGroup = tester.getRect(precedingGroupFinder);
         final Rect cue = tester.getRect(
@@ -213,7 +228,7 @@ void main() {
         expect(precedingGroup.bottom, lessThanOrEqualTo(cue.top));
         expect(cue.bottom, lessThanOrEqualTo(followingGroup.top));
         expect(cue.top - precedingGroup.bottom, lessThanOrEqualTo(16));
-        expect(followingGroup.top - cue.bottom, lessThanOrEqualTo(68));
+        expect(followingGroup.top - cue.bottom, lessThanOrEqualTo(16));
         expect(
           tester.getSize(precedingGroupFinder).height,
           greaterThanOrEqualTo(48),
@@ -222,6 +237,31 @@ void main() {
           tester.getSize(followingGroupFinder).height,
           greaterThanOrEqualTo(48),
         );
+        expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
+        for (final String row in <String>['haptics', 'sounds']) {
+          expect(
+            tester.getRect(find.byKey(Key('settings-row-$row'))).bottom,
+            lessThanOrEqualTo(_referenceViewport.height),
+          );
+        }
+        expect(
+          followingGroup.bottom <= _referenceViewport.height ||
+              followingGroup.top >= _referenceViewport.height,
+          isTrue,
+        );
+
+        await tester.tap(find.byKey(const Key('settings-row-haptics')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('settings-row-sounds')));
+        await tester.pump();
+        await tester.ensureVisible(
+          find.byKey(const Key('settings-row-notifications')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings-row-notifications')));
+        await tester.pump();
+        expect((hapticTaps, soundTaps, notificationTaps), (1, 1, 1));
+        expect(tester.takeException(), isNull);
       },
     );
 

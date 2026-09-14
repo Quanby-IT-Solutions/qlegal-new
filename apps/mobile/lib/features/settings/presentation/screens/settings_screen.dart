@@ -162,12 +162,6 @@ class SettingsScreen extends StatelessWidget {
                         value: hapticEnabled,
                         onChanged: onHapticChanged,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  SettingsGroup(
-                    key: const Key('settings-group-feedback-more'),
-                    children: <Widget>[
                       SettingsSwitchRow(
                         key: const Key('settings-row-sounds'),
                         icon: QIcons.speaker,
@@ -183,7 +177,7 @@ class SettingsScreen extends StatelessWidget {
                     key: const Key('settings-main-continuation'),
                     label: l10n.commonContinue,
                   ),
-                  const SizedBox(height: AppSpacing.huge + AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.xs),
                   SettingsGroup(
                     key: const Key('settings-group-feedback-notifications'),
                     children: <Widget>[
