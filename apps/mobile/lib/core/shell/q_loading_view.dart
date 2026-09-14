@@ -124,6 +124,7 @@ class QConnectionRequiredView extends StatelessWidget {
             if (onRetry != null) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
               QButton.primary(
+                key: const Key('connection-retry-button'),
                 label: context.l10n.shellRetryAction,
                 onPressed: () => onRetry!(),
                 analyticsAction: 'check_connection',

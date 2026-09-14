@@ -186,27 +186,21 @@ void main() {
       },
     );
 
-    testWidgets('first viewport shows profile, display and feedback choices', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(tester, settings());
+    testWidgets(
+      'settings fold ends with a cue before the next actionable group',
+      (WidgetTester tester) async {
+        await pumpScreen(tester, settings());
 
-      expect(
-        find.byKey(const Key('settings-text-size-control')),
-        findsOneWidget,
-      );
-      final Rect feedback = tester.getRect(
-        find.byKey(const Key('settings-group-feedback')),
-      );
-      final Rect firstFeedbackRow = tester.getRect(
-        find.byKey(const Key('settings-row-haptics')),
-      );
-      expect(feedback.top, lessThan(_referenceViewport.height));
-      expect(
-        firstFeedbackRow.bottom,
-        lessThanOrEqualTo(_referenceViewport.height),
-      );
-    });
+        final Rect cue = tester.getRect(
+          find.byKey(const Key('settings-main-continuation')),
+        );
+        final Rect feedback = tester.getRect(
+          find.byKey(const Key('settings-group-feedback')),
+        );
+        expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
+        expect(feedback.top, greaterThanOrEqualTo(_referenceViewport.height));
+      },
+    );
 
     testWidgets('compact text-size control updates the existing controller', (
       WidgetTester tester,
@@ -306,6 +300,204 @@ void main() {
         findsNWidgets(NotificationCategory.values.length - 1),
       );
     });
+
+    testWidgets(
+      'notification fold ends between category and quiet-hour groups',
+      (WidgetTester tester) async {
+        await pumpScreen(
+          tester,
+          NotificationPreferencesScreen(
+            preferences: const NotificationPreferences(
+              quietHours: QuietHours.nightly,
+            ),
+            onCategoryChanged: (NotificationCategory _, bool _) {},
+            onQuietHoursChanged: (QuietHours? _) {},
+            onOverrideChanged: (bool _) {},
+            onBack: () {},
+          ),
+        );
+
+        final Rect cue = tester.getRect(
+          find.byKey(const Key('notification-continuation')),
+        );
+        final Rect quietHours = tester.getRect(
+          find.byKey(const Key('notification-quiet-hours-group')),
+        );
+        expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
+        expect(quietHours.top, greaterThanOrEqualTo(_referenceViewport.height));
+      },
+    );
+
+    testWidgets('privacy fold ends between complete rights cards', (
+      WidgetTester tester,
+    ) async {
+      await pumpScreen(
+        tester,
+        PrivacyScreen(
+          onExercise: (DataRight _) {},
+          onContact: () {},
+          onEditLegalName: () {},
+          onBack: () {},
+        ),
+      );
+
+      final Rect cue = tester.getRect(
+        find.byKey(const Key('privacy-continuation')),
+      );
+      final Rect nextRight = tester.getRect(
+        find.byKey(const Key('privacy-right-withdrawConsent')),
+      );
+      expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
+      expect(nextRight.top, greaterThanOrEqualTo(_referenceViewport.height));
+    });
+
+    testWidgets('all lower settings actions remain tappable on a short phone', (
+      WidgetTester tester,
+    ) async {
+      int notificationTaps = 0;
+      int privacyTaps = 0;
+      await pumpComponent(
+        tester,
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+          child: SettingsScreen(
+            releaseVersion: '1.0.0',
+            releaseBuild: '42',
+            accountName: 'Juan Dela Cruz',
+            accountEmail: 'juan@example.ph',
+            isVerified: true,
+            onBack: () {},
+            onAppearance: () {},
+            onLanguage: () {},
+            onNotifications: () => notificationTaps++,
+            onPrivacy: () => privacyTaps++,
+            onLegal: () {},
+            onContact: () {},
+            onSignOut: () {},
+            onVerifyIdentity: () {},
+            hapticEnabled: true,
+            soundEnabled: true,
+            onHapticChanged: (bool _) {},
+            onSoundChanged: (bool _) {},
+          ),
+        ),
+        chrome: PumpChrome.bare,
+        surfaceSize: const Size(375, 667),
+        theme: AppTheme.light(),
+      );
+
+      for (final (Key key, VoidCallback verify) in <(Key, VoidCallback)>[
+        (
+          const Key('settings-row-notifications'),
+          () => expect(notificationTaps, 1),
+        ),
+        (const Key('settings-row-privacy'), () => expect(privacyTaps, 1)),
+      ]) {
+        await tester.ensureVisible(find.byKey(key));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(key));
+        await tester.pump();
+        verify();
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets(
+      'settings chapters remain reachable at every short-phone scale',
+      (WidgetTester tester) async {
+        for (final (String name, WidgetBuilder builder)
+            in <(String, WidgetBuilder)>[
+              ('settings', (_) => settings()),
+              (
+                'notifications',
+                (_) => NotificationPreferencesScreen(
+                  preferences: const NotificationPreferences(
+                    quietHours: QuietHours.nightly,
+                  ),
+                  onCategoryChanged: (NotificationCategory _, bool _) {},
+                  onQuietHoursChanged: (QuietHours? _) {},
+                  onOverrideChanged: (bool _) {},
+                  onBack: () {},
+                ),
+              ),
+              (
+                'privacy',
+                (_) => PrivacyScreen(
+                  onExercise: (DataRight _) {},
+                  onContact: () {},
+                  onEditLegalName: () {},
+                  onBack: () {},
+                ),
+              ),
+            ]) {
+          await SnapshotHarness.verify(
+            tester,
+            name: 'task-6/short-phone-$name',
+            builder: builder,
+            surfaceSize: const Size(375, 667),
+            chrome: PumpChrome.page,
+            capture: false,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'large-text first frames stop before the first actionable group',
+      (WidgetTester tester) async {
+        for (final (Widget screen, Key cueKey, Key groupKey)
+            in <(Widget, Key, Key)>[
+              (
+                settings(),
+                const Key('settings-main-continuation'),
+                const Key('settings-group-display'),
+              ),
+              (
+                NotificationPreferencesScreen(
+                  preferences: const NotificationPreferences(
+                    quietHours: QuietHours.nightly,
+                  ),
+                  onCategoryChanged: (NotificationCategory _, bool _) {},
+                  onQuietHoursChanged: (QuietHours? _) {},
+                  onOverrideChanged: (bool _) {},
+                  onBack: () {},
+                ),
+                const Key('notification-continuation'),
+                const Key('notification-category-group'),
+              ),
+              (
+                PrivacyScreen(
+                  onExercise: (DataRight _) {},
+                  onContact: () {},
+                  onEditLegalName: () {},
+                  onBack: () {},
+                ),
+                const Key('privacy-continuation'),
+                const Key('privacy-right-viewConsents'),
+              ),
+            ]) {
+          await pumpComponent(
+            tester,
+            screen,
+            chrome: PumpChrome.bare,
+            surfaceSize: _referenceViewport,
+            textScale: 2,
+            theme: AppTheme.light(),
+          );
+          expect(
+            tester.getRect(find.byKey(cueKey)).bottom,
+            lessThanOrEqualTo(844),
+            reason: cueKey.toString(),
+          );
+          expect(
+            tester.getRect(find.byKey(groupKey)).top,
+            greaterThanOrEqualTo(844),
+            reason: groupKey.toString(),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 
   group('Task 6 settings viewport evidence', () {

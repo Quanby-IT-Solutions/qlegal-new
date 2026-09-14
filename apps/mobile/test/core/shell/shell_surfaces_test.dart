@@ -281,6 +281,89 @@ void main() {
           findsOneWidget,
         );
       });
+
+      testWidgets('retry label has explicit visible colors in every state', (
+        WidgetTester tester,
+      ) async {
+        int taps = 0;
+        await pumpComponent(
+          tester,
+          QConnectionRequiredView(onRetry: () async => taps++),
+        );
+
+        final FilledButton button = tester.widget<FilledButton>(
+          find.descendant(
+            of: find.byKey(const Key('connection-retry-button')),
+            matching: find.byType(FilledButton),
+          ),
+        );
+        final ThemeData theme = Theme.of(
+          tester.element(find.byKey(const Key('connection-retry-button'))),
+        );
+        expect(
+          button.style?.foregroundColor?.resolve(<WidgetState>{}),
+          theme.colorScheme.onPrimary,
+        );
+        expect(
+          button.style?.foregroundColor?.resolve(<WidgetState>{
+            WidgetState.disabled,
+          }),
+          AppSemanticColors.disabledForeground,
+        );
+
+        await tester.tap(find.byKey(const Key('connection-retry-button')));
+        await tester.pump();
+        expect(taps, 1);
+        expect(find.text('Try again'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        for (final (
+              QButton control,
+              String visibleLabel,
+              Set<WidgetState> states,
+            )
+            in <(QButton, String, Set<WidgetState>)>[
+              (
+                QButton.primary(label: 'Retry', onPressed: () {}),
+                'Retry',
+                <WidgetState>{},
+              ),
+              (
+                QButton.primary(
+                  label: 'Retry',
+                  loadingLabel: 'Checking connection',
+                  isLoading: true,
+                  onPressed: () {},
+                ),
+                'Checking connection',
+                <WidgetState>{WidgetState.disabled},
+              ),
+              (
+                const QButton.primary(
+                  label: 'Retry unavailable',
+                  disabledReason: 'Connect to the internet first.',
+                  onPressed: null,
+                ),
+                'Retry unavailable',
+                <WidgetState>{WidgetState.disabled},
+              ),
+            ]) {
+          await pumpComponent(tester, control);
+          final FilledButton stateButton = tester.widget<FilledButton>(
+            find.byType(FilledButton),
+          );
+          expect(find.text(visibleLabel), findsOneWidget);
+          expect(
+            stateButton.style?.foregroundColor?.resolve(states),
+            states.contains(WidgetState.disabled)
+                ? AppSemanticColors.disabledForeground
+                : Theme.of(
+                    tester.element(find.text(visibleLabel)),
+                  ).colorScheme.onPrimary,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      });
     },
   );
 

@@ -40,6 +40,14 @@ extension _QButtonRendering on QButton {
 
   ButtonStyle _focusStyle(BuildContext context) {
     return ButtonStyle(
+      foregroundColor: WidgetStateProperty.resolveWith<Color>((
+        Set<WidgetState> states,
+      ) {
+        if (states.contains(WidgetState.disabled)) {
+          return context.semanticColors.disabledForeground;
+        }
+        return _foreground(Theme.of(context));
+      }),
       side: WidgetStateProperty.resolveWith<BorderSide>((
         Set<WidgetState> states,
       ) {
