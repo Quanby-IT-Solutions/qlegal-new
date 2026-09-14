@@ -139,19 +139,19 @@ export function EnpPractice() {
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.5, ease: "easeOut" }}
-					className="relative z-10 lg:pr-8 xl:pr-12"
+					className="relative z-10 text-center sm:text-left lg:pr-8 xl:pr-12"
 				>
 					<p className="text-xs font-bold tracking-[0.18em] text-[var(--brand-navy)] uppercase sm:text-[0.7rem] dark:text-[var(--brand-royal-soft)]">
 						For Electronic Notaries Public &amp; Lawyers
 					</p>
 					<h2
 						id="enp-practice-title"
-						className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] uppercase sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
+						className="mx-auto mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] uppercase sm:mx-0 sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
 					>
 						Take your notarial practice{" "}
 						<span className="text-[var(--brand-red)]">online.</span>
 					</h2>
-					<p className="mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
+					<p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:mx-0 sm:text-lg dark:text-white/75">
 						Be part of the NotarioPH network and serve clients through a secure platform built for
 						electronic notarization.
 					</p>
@@ -161,7 +161,7 @@ export function EnpPractice() {
 							<li
 								key={feature.title}
 								className={cn(
-									"flex flex-col gap-2 lg:px-3 xl:px-4",
+									"flex flex-col items-center gap-2 text-center sm:items-start sm:text-left lg:px-3 xl:px-4",
 									index > 0 &&
 										"lg:border-l lg:border-[var(--brand-navy)]/15 dark:lg:border-white/15"
 								)}
@@ -188,7 +188,7 @@ export function EnpPractice() {
 						href={"/enp-commission-application" as Route}
 						className={cn(
 							buttonVariants({ variant: "default", size: "lg" }),
-							"mt-9 bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
+							"mt-9 bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 sm:mx-0 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90 mx-auto"
 						)}
 					>
 						Explore NotarioPH for ENPs

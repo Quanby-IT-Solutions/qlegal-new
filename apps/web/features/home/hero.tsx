@@ -392,16 +392,14 @@ export function Hero({
 							)}
 						</div>
 
-						{/* Mobile orbit */}
+						{/* Mobile orbit — floating accents stay desktop-only */}
 						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 px-2 lg:hidden">
-							<AccessibleMinutesAccent />
 							<div className="relative w-full max-w-[24rem] sm:max-w-[28rem]">
 								<HeroOrbit
 									orbitY={orbitY}
 									orbitScale={orbitScale}
 									shouldReduceMotion={shouldReduceMotion}
 								/>
-								<NotarizeFromAnywhereAccent className="absolute top-[4%] left-1 z-40" />
 							</div>
 						</div>
 					</MotionEffect>

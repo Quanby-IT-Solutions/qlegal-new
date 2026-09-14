@@ -106,7 +106,7 @@ export function ForBusinesses() {
 							<li
 								key={feature.label}
 								className={cn(
-									"flex flex-col gap-2 lg:px-3 xl:px-4",
+									"flex flex-col items-center gap-2 text-center sm:items-start sm:text-left lg:px-3 xl:px-4",
 									index > 0 &&
 										"lg:border-l lg:border-[var(--brand-navy)]/15 dark:lg:border-white/15"
 								)}
