@@ -98,72 +98,72 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     }
-    await validateNotarioScreenPack(
-      tester,
-      directory: output.directory,
-      expectedNames: screens
-          .map((NotarioScreenEntry screen) => screen.fileName)
-          .toList(),
-    );
-
     final List<String> names = screens
         .map((NotarioScreenEntry screen) => screen.fileName)
         .toList();
+    Future<void> validate() => validateNotarioScreenPack(
+      tester,
+      directory: output.directory,
+      expectedNames: names,
+    );
+    await validate();
+
     final File first = File('${output.directory.path}/${names.first}');
     final File last = File('${output.directory.path}/${names.last}');
     final List<int> firstBytes = first.readAsBytesSync();
     final List<int> lastBytes = last.readAsBytesSync();
 
-    final File unexpected = File('${output.directory.path}/unexpected.png')
-      ..writeAsBytesSync(const <int>[]);
-    await expectLater(
-      validateNotarioScreenPack(
-        tester,
-        directory: output.directory,
-        expectedNames: names,
-      ),
-      throwsStateError,
+    final File unexpected = File('${output.directory.path}/unexpected.png');
+    await _expectRejectedMutationRestored(
+      mutate: () => unexpected.writeAsBytesSync(const <int>[]),
+      restore: () {
+        if (unexpected.existsSync()) unexpected.deleteSync();
+      },
+      validate: validate,
     );
-    unexpected.deleteSync();
 
-    last.deleteSync();
-    await expectLater(
-      validateNotarioScreenPack(
-        tester,
-        directory: output.directory,
-        expectedNames: names,
-      ),
-      throwsStateError,
+    await _expectRejectedMutationRestored(
+      mutate: last.deleteSync,
+      restore: () => last.writeAsBytesSync(lastBytes),
+      validate: validate,
     );
-    last.writeAsBytesSync(lastBytes);
 
-    last.writeAsBytesSync(firstBytes);
-    await expectLater(
-      validateNotarioScreenPack(
-        tester,
-        directory: output.directory,
-        expectedNames: names,
-      ),
-      throwsStateError,
+    await _expectRejectedMutationRestored(
+      mutate: () => last.writeAsBytesSync(firstBytes),
+      restore: () => last.writeAsBytesSync(lastBytes),
+      validate: validate,
     );
-    last.writeAsBytesSync(lastBytes);
 
     final List<int> nonRgba = List<int>.of(firstBytes)..[25] = 2;
-    first.writeAsBytesSync(nonRgba);
-    await expectLater(
-      validateNotarioScreenPack(
-        tester,
-        directory: output.directory,
-        expectedNames: names,
-      ),
-      throwsStateError,
+    await _expectRejectedMutationRestored(
+      mutate: () => first.writeAsBytesSync(nonRgba),
+      restore: () => first.writeAsBytesSync(firstBytes),
+      validate: validate,
     );
-    first.writeAsBytesSync(firstBytes);
 
-    await validateNotarioScreenPack(
-      tester,
-      directory: output.directory,
-      expectedNames: names,
-    );
+    await validate();
   });
+}
+
+Future<void> _expectRejectedMutationRestored({
+  required VoidCallback mutate,
+  required VoidCallback restore,
+  required Future<void> Function() validate,
+}) async {
+  Object? rejectionFailure;
+  StackTrace? rejectionStack;
+  try {
+    mutate();
+    await expectLater(validate(), throwsStateError);
+  } catch (error, stack) {
+    rejectionFailure = error;
+    rejectionStack = stack;
+  } finally {
+    restore();
+  }
+
+  await validate();
+  if (rejectionFailure != null) {
+    Error.throwWithStackTrace(rejectionFailure, rejectionStack!);
+  }
 }

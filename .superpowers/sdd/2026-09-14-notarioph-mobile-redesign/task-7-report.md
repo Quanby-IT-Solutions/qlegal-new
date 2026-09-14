@@ -27,8 +27,8 @@ Status: **DONE_WITH_CONCERNS**
 | Width-sweep and public-root behavior (GREEN) | `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7/7, including tablet public operational/session roots | `.omo/evidence/notarioph-task-7/fix-1-wn242-final.log` |
 | Full mobile regression | `flutter test` | FAIL: 2,403 passed / 1 failed; the only failure is the known ChooseOption overlap | `.omo/evidence/notarioph-task-7/fix-1-full-suite-final.log` |
 | Remaining failure reproduction | `flutter test test/core/support/affordance_overlap_test.dart` | FAIL: fourth ChooseOption tile at `(24,542)–(351,626)` overlaps help affordance | `.omo/evidence/notarioph-task-7/affordance-overlap-red-repro.log` |
-| Dart format | `dart format --output=none --set-exit-if-changed lib test` | PASS: 592 files, 0 changes | `.omo/evidence/notarioph-task-7/fix-1-format-final.log` |
-| Analyzer | `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7/fix-1-analyze-final.log` |
+| Dart format | `dart format --output=none --set-exit-if-changed lib test` | PASS: 592 files, 0 changes | `.omo/evidence/notarioph-task-7/fix-2-format.log` |
+| Analyzer | `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7/fix-2-analyze.log` |
 | Original-detail visual inspection | Viewed board and each of 65 candidate PNGs at original detail | FAIL: clipping/edge-framing and malformed frame 59 control | `.omo/evidence/notarioph-task-7/visual-inspection.md` |
 
 ## Regression diagnosis
@@ -61,8 +61,15 @@ No candidate image is a pseudo-locale or component-only crop, and no candidate h
 
 Exact observables and likely owning production files are in `.omo/evidence/notarioph-task-7/visual-inspection.md`. The implementer does not claim independent visual approval.
 
+## Fix round 2 — mutation restoration
+
+- Every negative PNG mutation now runs through one typed helper with unconditional `finally` restoration.
+- The helper captures an unexpected rejection-test failure, restores the original file state, runs the complete 65-file validator, and only then rethrows the original failure. This guarantees restoration and post-case validation even when the expected rejection unexpectedly passes or fails.
+- Unexpected-file, missing-file, duplicate-content, and non-RGBA cases each receive their own restoration and full validation. An additional complete validation runs at test end.
+- The final candidate contains 65 files and its SHA-256 set matches the pre-mutation inspected pack exactly. Evidence: `.omo/evidence/notarioph-task-7/fix-2-focused.log`, `fix-2-restoration.txt`, and `fix-2-sha256.txt`.
+
 ## Delivery and recovery
 
-The verified candidate remains at `/tmp/notarioph-task7-fix1-guards.7VCSRF/current-run`. Its SHA-256 set is byte-for-byte identical to the directly inspected candidate. Per controller instruction, `/Users/sean/PROJECTS/qlegal-new/notario screen/` was not replaced, so prior PNG count/content is unchanged and no irreversible replacement occurred. After all production issues are cleared, the pack must be regenerated before publication; an eventual atomic replacement will not be independently recoverable unless tracked or backed up.
+The verified candidate remains at `/tmp/notarioph-task7-fix2.0kaHBq/current-run`. Its SHA-256 set is byte-for-byte identical to the directly inspected candidate. Per controller instruction, `/Users/sean/PROJECTS/qlegal-new/notario screen/` was not replaced, so prior PNG count/content is unchanged and no irreversible replacement occurred. After all production issues are cleared, the pack must be regenerated before publication; an eventual atomic replacement will not be independently recoverable unless tracked or backed up.
 
 The PNG delivery folder is not tracked by repository convention (`git status` reports it untracked), so the candidate PNGs are not included in the Task 7 commit.
