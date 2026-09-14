@@ -33,7 +33,7 @@ export const defaultNavItems: NavbarItem[] = [
 	{ label: "How It Works", href: "#how-it-works" },
 	{ label: "Notarize Options", href: "#notarize-options" },
 	{ label: "Network", href: "#network" },
-	{ label: "FAQs", href: "#faqs" },
+	{ label: "Frequently Asked Questions", href: "#faqs" },
 ]
 
 export function Navbar({

@@ -45,7 +45,7 @@ const navLinks = [
 	{ title: "How It Works", href: "/#how-it-works" },
 	{ title: "Notarize Options", href: "/#notarize-options" },
 	{ title: "Network", href: "/#network" },
-	{ title: "FAQs", href: "/#faqs" },
+	{ title: "Frequently Asked Questions", href: "/#faqs" },
 	{ title: "Contact", href: "/#contact" },
 ] as const
 

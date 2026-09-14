@@ -8,7 +8,10 @@ describe("Footer", () => {
 		render(<Footer />)
 
 		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
-		expect(screen.getByRole("link", { name: "FAQs" })).toHaveAttribute("href", "/#faqs")
+		expect(screen.getByRole("link", { name: "Frequently Asked Questions" })).toHaveAttribute(
+			"href",
+			"/#faqs"
+		)
 		expect(screen.getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: "Terms of Use" })).toBeInTheDocument()
 		expect(screen.getByText(/15\/F Strata 2000/i)).toBeInTheDocument()
