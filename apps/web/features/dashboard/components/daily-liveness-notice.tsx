@@ -167,7 +167,7 @@ export function DailyLivenessNotice() {
 								Complete today&apos;s liveness check
 							</h2>
 							<p id="daily-liveness-desc" className="text-foreground/85 text-sm leading-relaxed">
-								ENPs and principals complete a quick HyperVerge selfie check once per calendar day
+								ENPs and principals complete a quick selfie check once per calendar day
 								(Asia/Manila). Meetings stay blocked until today&apos;s check passes.
 							</p>
 						</div>
