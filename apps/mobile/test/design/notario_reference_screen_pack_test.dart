@@ -1,27 +1,14 @@
 import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/navigation/route_registry.dart';
 
-import '../support/snapshot_harness.dart';
+import 'support/notario_screen_pack_capture.dart';
+import 'support/notario_screen_pack_validation.dart';
 import 'support/notario_screen_entry.dart';
 import 'support/notario_screen_manifest.dart';
-
-const Size _physicalViewport = Size(780, 1688);
-const List<int> _pngSignature = <int>[
-  0x89,
-  0x50,
-  0x4e,
-  0x47,
-  0x0d,
-  0x0a,
-  0x1a,
-  0x0a,
-];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -53,47 +40,130 @@ void main() {
     }
   });
 
+  test('configured output must not already exist', () {
+    final Directory parent = Directory.systemTemp.createTempSync(
+      'notarioph-output-contract-',
+    );
+    addTearDown(() => parent.deleteSync(recursive: true));
+    final Directory existing = Directory('${parent.path}/pack')..createSync();
+
+    expect(
+      () => ScreenPackRunOutput.create(configuredPath: existing.path),
+      throwsStateError,
+    );
+  });
+
+  test(
+    'different fresh paths cannot share a current-run evidence namespace',
+    () {
+      final Directory firstParent = Directory.systemTemp.createTempSync(
+        'notarioph-output-first-',
+      );
+      final Directory secondParent = Directory.systemTemp.createTempSync(
+        'notarioph-output-second-',
+      );
+      addTearDown(() => firstParent.deleteSync(recursive: true));
+      addTearDown(() => secondParent.deleteSync(recursive: true));
+
+      final ScreenPackRunOutput first = ScreenPackRunOutput.create(
+        configuredPath: '${firstParent.path}/pack',
+      );
+      final ScreenPackRunOutput second = ScreenPackRunOutput.create(
+        configuredPath: '${secondParent.path}/pack',
+      );
+
+      expect(first.runId, isNot(second.runId));
+    },
+  );
+
   testWidgets('screen pack exports exact English 2x PNG frames', (
     WidgetTester tester,
   ) async {
-    final String configured =
-        Platform.environment['NOTARIO_SCREEN_PACK_DIR'] ?? '';
-    final Directory output = configured.isEmpty
-        ? Directory.systemTemp.createTempSync('notarioph-screen-pack-')
-        : Directory(configured);
-    if (configured.isEmpty) {
-      addTearDown(() => output.deleteSync(recursive: true));
-    }
-    output.createSync(recursive: true);
-
-    for (final NotarioScreenEntry screen in NotarioScreenManifest.screens(
+    final ScreenPackRunOutput output = ScreenPackRunOutput.create(
+      configuredPath: Platform.environment['NOTARIO_SCREEN_PACK_DIR'],
+    );
+    addTearDown(output.disposeTemporary);
+    final List<NotarioScreenEntry> screens = NotarioScreenManifest.screens(
       preferences,
-    )) {
-      final File file = await SnapshotHarness.captureScreenPackEntry(
+    );
+
+    for (final NotarioScreenEntry screen in screens) {
+      await captureNotarioScreenPackEntry(
         tester,
+        runId: output.runId,
         name: screen.fileName,
-        outputDirectory: output.path,
+        outputDirectory: output.directory,
         builder: screen.builder,
       );
-      expect(
-        file.readAsBytesSync().take(8),
-        _pngSignature,
-        reason: screen.fileName,
-      );
-      final ui.Codec? codec = await tester.runAsync(
-        () => ui.instantiateImageCodec(file.readAsBytesSync()),
-      );
-      final ui.FrameInfo? frame = await tester.runAsync(codec!.getNextFrame);
-      expect(
-        Size(frame!.image.width.toDouble(), frame.image.height.toDouble()),
-        _physicalViewport,
-        reason: screen.fileName,
-      );
-      frame.image.dispose();
-      codec.dispose();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     }
-    expect(output.listSync().whereType<File>(), hasLength(65));
+    await validateNotarioScreenPack(
+      tester,
+      directory: output.directory,
+      expectedNames: screens
+          .map((NotarioScreenEntry screen) => screen.fileName)
+          .toList(),
+    );
+
+    final List<String> names = screens
+        .map((NotarioScreenEntry screen) => screen.fileName)
+        .toList();
+    final File first = File('${output.directory.path}/${names.first}');
+    final File last = File('${output.directory.path}/${names.last}');
+    final List<int> firstBytes = first.readAsBytesSync();
+    final List<int> lastBytes = last.readAsBytesSync();
+
+    final File unexpected = File('${output.directory.path}/unexpected.png')
+      ..writeAsBytesSync(const <int>[]);
+    await expectLater(
+      validateNotarioScreenPack(
+        tester,
+        directory: output.directory,
+        expectedNames: names,
+      ),
+      throwsStateError,
+    );
+    unexpected.deleteSync();
+
+    last.deleteSync();
+    await expectLater(
+      validateNotarioScreenPack(
+        tester,
+        directory: output.directory,
+        expectedNames: names,
+      ),
+      throwsStateError,
+    );
+    last.writeAsBytesSync(lastBytes);
+
+    last.writeAsBytesSync(firstBytes);
+    await expectLater(
+      validateNotarioScreenPack(
+        tester,
+        directory: output.directory,
+        expectedNames: names,
+      ),
+      throwsStateError,
+    );
+    last.writeAsBytesSync(lastBytes);
+
+    final List<int> nonRgba = List<int>.of(firstBytes)..[25] = 2;
+    first.writeAsBytesSync(nonRgba);
+    await expectLater(
+      validateNotarioScreenPack(
+        tester,
+        directory: output.directory,
+        expectedNames: names,
+      ),
+      throwsStateError,
+    );
+    first.writeAsBytesSync(firstBytes);
+
+    await validateNotarioScreenPack(
+      tester,
+      directory: output.directory,
+      expectedNames: names,
+    );
   });
 }

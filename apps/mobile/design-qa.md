@@ -13,7 +13,9 @@ This record covers the Task 7 reference screen-pack candidate generated on 2026-
 - Text scale: 100%.
 - Manifest: 65 full route/meaningful-state frames covering all 35 published `RouteRegistry` names.
 - Naming: descriptive, unique, continuous `01`–`65`, each ending in `-final.png`.
-- Candidate render directory: `/tmp/notarioph-task7-pack.WSYGYB`.
+- Candidate render directory: `/tmp/notarioph-task7-fix1-guards.7VCSRF/current-run`.
+- Freshness: the configured directory must not exist before the run. Every run also uses
+  a unique build-evidence namespace; pre-existing source or destination files fail closed.
 - Intended delivery directory: `/Users/sean/PROJECTS/qlegal-new/notario screen/`.
 - Publication: withheld. The previous delivery folder has not been replaced because the full regression and implementer visual gate are not clear.
 
@@ -21,12 +23,12 @@ This record covers the Task 7 reference screen-pack candidate generated on 2026-
 
 | Invocation (from `apps/mobile`) | Result | Evidence |
 |---|---|---|
-| `dart format --output=none --set-exit-if-changed lib test` | PASS: 588 files, 0 changed | `.omo/evidence/notarioph-task-7/format-after-wn242.log` |
-| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7/analyze-after-wn242.log` |
-| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-pack.WSYGYB flutter test test/design/notario_reference_screen_pack_test.dart` | PASS: 3 tests, 65 PNGs | `.omo/evidence/notarioph-task-7/focused-screen-pack-post-regression.log` |
-| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 6 tests; real tablet geometry checks retained and extracted children explicitly justified | `.omo/evidence/notarioph-task-7/wn242-green.log` |
-| `flutter test` | FAIL: 2,400 passed / 1 failed; `ChooseOptionScreen` has one reachable option tile beneath the help affordance | `.omo/evidence/notarioph-task-7/full-test-after-wn242.log` |
-| PNG signature/dimension/name/hash audit | PASS: 65 RGBA PNGs at 780 × 1688; continuous numbering; 0 duplicate hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7/png-validation-final-2.txt`, `png-file-audit-final.log`, `png-sha256-final.txt` |
+| `dart format --output=none --set-exit-if-changed lib test` | PASS: 592 files, 0 changed | `.omo/evidence/notarioph-task-7/fix-1-format-final.log` |
+| `flutter analyze` | PASS: no issues | `.omo/evidence/notarioph-task-7/fix-1-analyze-final.log` |
+| `NOTARIO_SCREEN_PACK_DIR=/tmp/notarioph-task7-fix1-guards.7VCSRF/current-run flutter test test/design/notario_reference_screen_pack_test.dart` | PASS: 5 tests, 65 PNGs; negative guards reject unexpected, missing, duplicate-content, and non-RGBA mutations before the pack is restored and revalidated | `.omo/evidence/notarioph-task-7/fix-1-focused-guarded-final.log` |
+| `flutter test test/core/theme/wn242_tablet_width_test.dart` | PASS: 7 tests; representative extracted content is measured through public operational/session roots at tablet size | `.omo/evidence/notarioph-task-7/fix-1-wn242-final.log` |
+| `flutter test` | FAIL: 2,403 passed / 1 failed; `ChooseOptionScreen` has one reachable option tile beneath the help affordance; no additional failure | `.omo/evidence/notarioph-task-7/fix-1-full-suite-final.log` |
+| In-process PNG contract | PASS: exact 65-name set; every file codec-decodes at 780 × 1688; every IHDR is 8-bit RGBA; continuous numbering; 0 duplicate SHA-256 hashes; 0 unexpected files | `.omo/evidence/notarioph-task-7/fix-1-focused-guarded-final.log`, `fix-1-guarded-sha256.txt` |
 
 ## Final manifest
 

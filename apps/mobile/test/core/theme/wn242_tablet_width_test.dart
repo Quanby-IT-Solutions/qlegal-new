@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/ops/presentation/screens/forced_update_screen.dart';
+import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// `WN-242` — DES-22's single column is capped on a tablet, in fact and not only in a token.
@@ -102,6 +106,60 @@ void main() {
       greaterThan(300),
       reason: 'still full-bleed within the gutters',
     );
+  });
+
+  testWidgets('extracted content remains capped by its public tablet roots', (
+    WidgetTester tester,
+  ) async {
+    final List<({Widget screen, Key action})> cases =
+        <({Widget screen, Key action})>[
+          (
+            screen: ForcedUpdateScreen(
+              contact: const SupportContact(
+                hotline: '(02) 8888 1234',
+                hours: 'Mon-Fri 8AM-5PM',
+              ),
+              onOpenStore: () {},
+              onCall: () {},
+            ),
+            action: const Key('ops-primary-action'),
+          ),
+          (
+            screen: NotarialSessionScreen(
+              state: const NotarialSessionState().ended(),
+              notaryName: 'Atty. Maria Reyes',
+              onToggle: (_) {},
+              onHelp: () {},
+              onLeave: () {},
+              onRejoin: () {},
+              onDone: () {},
+            ),
+            action: const Key('session-processing-action'),
+          ),
+        ];
+
+    for (final ({Widget screen, Key action}) item in cases) {
+      await tester.binding.setSurfaceSize(landscape);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: item.screen,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(AppMotion.slow);
+
+      final Rect action = tester.getRect(find.byKey(item.action));
+      expect(action.width, lessThanOrEqualTo(AppLayout.maxContentWidth));
+      expect(
+        (action.left - (landscape.width - action.right)).abs(),
+        lessThan(2),
+      );
+    }
   });
 
   test('no screen escapes the column cap', () {

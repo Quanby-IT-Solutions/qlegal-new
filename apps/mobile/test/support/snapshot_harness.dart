@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +8,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 
 import 'evidence.dart';
 import 'harness.dart';
+import 'snapshot_harness_support.dart';
 import 'target_measurement.dart';
 
 /// The FND-2 snapshot harness — **every screen ticket's pre-merge check**.
@@ -79,43 +78,6 @@ class SnapshotHarness {
   /// pass through honest rather than optimistic.
   static const double guardRailScale = 3.1;
 
-  /// Captures one delivery-ready screen through the same render path as every snapshot.
-  ///
-  /// The delivery contract is intentionally fixed here: English, 100% text, a
-  /// 390 x 844 logical viewport, and 2x PNG output. Callers provide only the screen and
-  /// destination, so a final pack cannot accidentally mix locales, scales, or sizes.
-  static Future<File> captureScreenPackEntry(
-    WidgetTester tester, {
-    required String name,
-    required String outputDirectory,
-    required WidgetBuilder builder,
-  }) async {
-    const Size viewport = Size(390, 844);
-    final String stem = name.endsWith('.png')
-        ? name.substring(0, name.length - '.png'.length)
-        : name;
-    final String evidenceName = 'notario-screen-pack/$stem';
-
-    await verify(
-      tester,
-      name: evidenceName,
-      builder: builder,
-      scales: const <double>[1],
-      locale: AppLocale.english,
-      checkGuardRail: false,
-      checkAccessibility: false,
-      surfaceSize: viewport,
-      chrome: PumpChrome.page,
-      capturePadding: EdgeInsets.zero,
-    );
-
-    final File source = File('$kEvidenceDir/$evidenceName@100.png');
-    expect(source.existsSync(), isTrue, reason: '$name was not captured');
-    final Directory output = Directory(outputDirectory)
-      ..createSync(recursive: true);
-    return source.copySync('${output.path}/$name');
-  }
-
   /// Runs the full check and writes the evidence.
   ///
   /// [name] is the evidence file stem and carries its ticket's subdirectory —
@@ -156,7 +118,7 @@ class SnapshotHarness {
         final bool isContractual = scales.contains(scale);
         final String percent = '${(scale * 100).round()}';
 
-        final _Rendered rendered = await _renderAndCheck(
+        final SnapshotRenderResult rendered = await _renderAndCheck(
           tester,
           builder: builder,
           scale: scale,
@@ -176,11 +138,11 @@ class SnapshotHarness {
         rendersText = rendersText || rendered.hasText;
       }
 
-      _assertGrowsWithScale(heights, name, rendersText: rendersText);
+      assertSnapshotGrowsWithScale(heights, name, rendersText: rendersText);
       _assertNoControlDisappears(targetCounts, name);
 
       if (checkAccessibility) {
-        await _checkOsAccessibilitySettings(
+        await checkSnapshotOsAccessibilitySettings(
           tester,
           builder: builder,
           locale: locale,
@@ -227,7 +189,7 @@ class SnapshotHarness {
     );
   }
 
-  static Future<_Rendered> _renderAndCheck(
+  static Future<SnapshotRenderResult> _renderAndCheck(
     WidgetTester tester, {
     required WidgetBuilder builder,
     required double scale,
@@ -309,7 +271,7 @@ class SnapshotHarness {
     if (capture) {
       await captureEvidence(tester, key, captureName);
     }
-    return _Rendered(
+    return SnapshotRenderResult(
       height: contentHeight,
       tapTargets: tapTargets,
       hasText: _rendersAnyText(tester),
@@ -394,110 +356,4 @@ class SnapshotHarness {
     if (root != null) visit(root);
     return total;
   }
-
-  /// DES-20 — no fixed-height text containers, measured rather than linted.
-  ///
-  /// Content that renders at the same height at 100% and 200% is content whose height
-  /// does not come from its text. That is either a fixed-height container or clipped
-  /// text, and both are defects.
-  ///
-  /// **Skipped when the tree renders no text**, which is not a loophole but the
-  /// requirement read correctly: DES-20 is about text containers, and a brand mark or a
-  /// divider that grew with the user's font preference would be a defect of its own — at
-  /// 200% a scaling logo steals the room the copy needs. This was previously documented
-  /// as a caveat ("the harness is a screen-level tool"), which put the burden on every
-  /// future caller of an image-only component to know to disable the check. Detecting it
-  /// is the same rule with nobody to remember it.
-  static void _assertGrowsWithScale(
-    Map<double, double> heights,
-    String name, {
-    required bool rendersText,
-  }) {
-    if (!rendersText) return;
-    final List<double> scales = heights.keys.toList()..sort();
-    for (int i = 1; i < scales.length; i++) {
-      final double smaller = heights[scales[i - 1]]!;
-      final double larger = heights[scales[i]]!;
-      expect(
-        larger,
-        greaterThan(smaller),
-        reason:
-            '$name renders ${larger.toStringAsFixed(1)}dp of text at ${scales[i]}× and '
-            '${smaller.toStringAsFixed(1)}dp at ${scales[i - 1]}× — it did not grow with '
-            'the text, which means a fixed-height text container or clipped text (DES-20).',
-      );
-    }
-  }
-}
-
-/// SF-09 — the OS bold-text and increased-contrast settings.
-///
-/// Both change text metrics, and neither is exercised by any other pass. Bold text is the
-/// one that bites: it makes every glyph wider without changing the font size, so a line
-/// that fitted at 200% can stop fitting with no scale change at all.
-///
-/// Checked at 200%, where the margin is thinnest, rather than at every scale — the
-/// failure mode is width, and 200% is where width is scarcest.
-Future<void> _checkOsAccessibilitySettings(
-  WidgetTester tester, {
-  required WidgetBuilder builder,
-  required Locale locale,
-  required Size surfaceSize,
-  required String? fontFamily,
-  required String name,
-  required PumpChrome chrome,
-}) async {
-  for (final ({String label, bool boldText, bool highContrast}) setting
-      in <({String label, bool boldText, bool highContrast})>[
-        (label: 'bold text', boldText: true, highContrast: false),
-        (label: 'high contrast', boldText: false, highContrast: true),
-      ]) {
-    await pumpComponent(
-      tester,
-      Builder(builder: builder),
-      textScale: 2.0,
-      locale: locale,
-      surfaceSize: surfaceSize,
-      theme: AppTheme.light(fontFamily: fontFamily),
-      boldText: setting.boldText,
-      highContrast: setting.highContrast,
-      chrome: chrome,
-    );
-
-    expect(
-      tester.takeException(),
-      isNull,
-      reason: '$name overflows at 200% with ${setting.label} enabled (SF-09)',
-    );
-    for (final RenderParagraph paragraph
-        in tester.renderObjectList<RenderParagraph>(find.byType(Text))) {
-      expect(
-        paragraph.didExceedMaxLines,
-        isFalse,
-        reason:
-            '$name truncates "${paragraph.text.toPlainText()}" at 200% with '
-            '${setting.label} enabled (SF-09)',
-      );
-    }
-  }
-}
-
-/// What one render of a screen tells the harness.
-class _Rendered {
-  const _Rendered({
-    required this.height,
-    required this.tapTargets,
-    required this.hasText,
-    required this.textHeight,
-  });
-
-  final double height;
-  final int tapTargets;
-
-  /// Total rendered paragraph height — what the DES-20 growth check compares.
-  final double textHeight;
-
-  /// Whether the tree rendered any text at all. Decides whether the DES-20 growth
-  /// assertion applies — see [SnapshotHarness._assertGrowsWithScale].
-  final bool hasText;
 }
