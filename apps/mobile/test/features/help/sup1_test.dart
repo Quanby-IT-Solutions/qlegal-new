@@ -6,6 +6,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/data/help_content_source.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
@@ -38,6 +39,7 @@ void main() {
     VoidCallback? onRefresher,
     void Function(FaqItem)? onFaq,
     void Function(HelpEntry)? onTopic,
+    VoidCallback? onLeaveMessage,
   }) => wrap(
     HelpScreen(
       contact: contact,
@@ -47,7 +49,7 @@ void main() {
       onCall: onCall ?? () {},
       onRefresher: onRefresher ?? () {},
       onOpenFaq: onFaq ?? (FaqItem _) {},
-      onLeaveMessage: () {},
+      onLeaveMessage: onLeaveMessage ?? () {},
       onOpenTopic: onTopic ?? (HelpEntry _) {},
     ),
     key: '$isOffline-${contextual?.topic}',
@@ -239,11 +241,14 @@ void main() {
     ) async {
       int refresher = 0;
       await tester.pumpWidget(help(onRefresher: () => refresher++));
-      final AppL10n l10n = AppL10n.of(tester.element(find.byType(HelpScreen)));
 
-      await tester.ensureVisible(find.text(l10n.helpRefresher));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('help-refresher-action')),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.helpRefresher));
+      await tester.tap(find.byKey(const Key('help-refresher-action')));
       await tester.pump();
       expect(refresher, 1);
       // Two "how it works" explanations would drift apart, and the approved one is ONB-2's.
@@ -333,6 +338,53 @@ void main() {
 
   // ───────────────────────────────────────────────────────────────────────────────────
   group('SUP1-T05 — layout: SF-03, DES-20, NFR-LOC-01', () {
+    testWidgets('initial help viewport ends on a complete actionable row', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(help());
+      await tester.pump();
+
+      final Finder supportActions = find.byKey(
+        const Key('help-support-actions'),
+      );
+      final Finder finalFaq = find.byKey(const Key('help-faq-4'));
+      final Finder moreSupport = find.byKey(const Key('help-more-support'));
+      expect(supportActions, findsNothing);
+      expect(finalFaq, findsOneWidget);
+      expect(moreSupport, findsOneWidget);
+      expect(find.byKey(const Key('help-leave-message-action')), findsNothing);
+      expect(find.byKey(const Key('help-refresher-action')), findsNothing);
+
+      final Rect finalFaqRect = tester.getRect(finalFaq);
+      final Rect moreSupportRect = tester.getRect(moreSupport);
+      expect(
+        finalFaqRect.bottom,
+        lessThanOrEqualTo(844 - AppLayout.pageGutter),
+        reason:
+            'the last visible FAQ must end cleanly before the 24dp system edge',
+      );
+      expect(
+        moreSupportRect.bottom,
+        lessThanOrEqualTo(844 - AppLayout.pageGutter),
+        reason: 'the continuation cue must remain clear of the system edge',
+      );
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('help-leave-message-action')),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('help-support-actions')), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const Key('help-support-actions'))).left,
+        AppLayout.pageGutter,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Help survives 100/150/200% and the guard rail', (
       WidgetTester tester,
     ) async {
