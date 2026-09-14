@@ -189,6 +189,28 @@ class SessionStatusController extends _$SessionStatusController {
 }
 
 /// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
+@Riverpod(keepAlive: true)
+void sessionGainedRefresh(Ref ref) {
+  ref.listen<bool>(hasValidSessionProvider, (bool? was, bool now) {
+    if (now && was == false) {
+      ref.invalidate(currentProfileProvider);
+      ref.invalidate(documentListControllerProvider);
+    }
+  });
+}
+
 @riverpod
 bool hasValidSession(Ref ref) {
   final SessionStatus status = ref.watch(sessionStatusControllerProvider);

@@ -513,16 +513,91 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
 }
 
 /// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Activated by [App]; a provider nobody reads listens to nothing.
+
+@ProviderFor(sessionGainedRefresh)
+const sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
+
+/// FR-AU-01, as a single predicate for the router to redirect on.
+/// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+///
+/// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+/// on the way back in, and both are kept alive, so a session that expired, was signed in
+/// again and returned to Home was still showing the previous session's answers: no request
+/// went to the server, a challenge that should have been raised on arrival never was, and
+/// on a shared handset the previous holder's name and rows stood until something refreshed.
+///
+/// Listens for the session going from absent to present. A cold start that restores a
+/// session fires it too, against providers nothing has built yet, which costs nothing.
+/// Activated by [App]; a provider nobody reads listens to nothing.
+
+final class SessionGainedRefreshProvider
+    extends $FunctionalProvider<void, void, void>
+    with $Provider<void> {
+  /// FR-AU-01, as a single predicate for the router to redirect on.
+  /// The sign-in half of [signOutPurge] (WIR-7, found by `QA-AUTH-2`).
+  ///
+  /// `SignOutPurge` clears the user-scoped providers on the way out. Nothing refreshed them
+  /// on the way back in, and both are kept alive, so a session that expired, was signed in
+  /// again and returned to Home was still showing the previous session's answers: no request
+  /// went to the server, a challenge that should have been raised on arrival never was, and
+  /// on a shared handset the previous holder's name and rows stood until something refreshed.
+  ///
+  /// Listens for the session going from absent to present. A cold start that restores a
+  /// session fires it too, against providers nothing has built yet, which costs nothing.
+  /// Activated by [App]; a provider nobody reads listens to nothing.
+  const SessionGainedRefreshProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'sessionGainedRefreshProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionGainedRefreshHash();
+
+  @$internal
+  @override
+  $ProviderElement<void> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  void create(Ref ref) {
+    return sessionGainedRefresh(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void>(value),
+    );
+  }
+}
+
+String _$sessionGainedRefreshHash() =>
+    r'1fa9298eb5494aae605b4c35ce10f40914408ea3';
 
 @ProviderFor(hasValidSession)
 const hasValidSessionProvider = HasValidSessionProvider._();
 
-/// FR-AU-01, as a single predicate for the router to redirect on.
-
 final class HasValidSessionProvider
     extends $FunctionalProvider<bool, bool, bool>
     with $Provider<bool> {
-  /// FR-AU-01, as a single predicate for the router to redirect on.
   const HasValidSessionProvider._()
     : super(
         from: null,
