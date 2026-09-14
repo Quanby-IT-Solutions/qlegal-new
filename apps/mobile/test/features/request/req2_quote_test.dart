@@ -129,12 +129,12 @@ void main() {
       // "Your online meeting will be ready" and "visit your notary in person" are genuinely
       // different outcomes; one sentence cannot cover both, and the web client draws the
       // same distinction.
-      final String screen = read(
-        'lib/features/request/presentation/screens/booking_quote_screen.dart',
+      final String content = read(
+        'lib/features/request/presentation/widgets/booking_quote_content.dart',
       );
-      expect(screen, contains('value.isVideoMeeting'));
-      expect(screen, contains('reqQuoteAcceptedVideo'));
-      expect(screen, contains('reqQuoteAcceptedInPerson'));
+      expect(content, contains('value.isVideoMeeting'));
+      expect(content, contains('reqQuoteAcceptedVideo'));
+      expect(content, contains('reqQuoteAcceptedInPerson'));
     });
   });
 
@@ -189,11 +189,11 @@ void main() {
     });
 
     test('the lines are shown, not folded into a platform breakdown', () {
-      final String screen = read(
-        'lib/features/request/presentation/screens/booking_quote_screen.dart',
+      final String content = read(
+        'lib/features/request/presentation/widgets/booking_quote_content.dart',
       );
-      expect(screen, contains('value.documentLines.isNotEmpty'));
-      expect(screen, contains('reqQuotePerDocumentTitle'));
+      expect(content, contains('value.documentLines.isNotEmpty'));
+      expect(content, contains('reqQuotePerDocumentTitle'));
     });
   });
 
