@@ -1,6 +1,6 @@
 "use client"
 
-import type { Ticket } from "@repo/contracts"
+import { TicketCategoryMetadata, type Ticket } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -68,7 +68,8 @@ export function UserTicketTable({
 		<Table>
 			<TableHeader>
 				<TableRow>
-					<TableHead>Ticket number</TableHead>
+					<TableHead>Ticket code</TableHead>
+					<TableHead>Category</TableHead>
 					<TableHead>Subject</TableHead>
 					<TableHead>Submitted date</TableHead>
 					<TableHead>Priority</TableHead>
@@ -91,7 +92,10 @@ export function UserTicketTable({
 							}
 						}}
 					>
-						<TableCell className="font-medium">#{ticket.id}</TableCell>
+						<TableCell className="font-medium">{ticket.ticketCode}</TableCell>
+						<TableCell>
+							<Badge variant="outline">{TicketCategoryMetadata[ticket.category].label}</Badge>
+						</TableCell>
 						<TableCell className="max-w-[18rem]">
 							<p className="truncate">{ticket.subject}</p>
 						</TableCell>

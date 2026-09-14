@@ -30,6 +30,7 @@ import {
 	formatTicketCode,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
+	TicketCategoryMetadata,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
@@ -64,6 +65,7 @@ import {
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
+	type TicketCategory,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -151,6 +153,21 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
+}
+
+function parseTicketCode(value: string): { category: TicketCategory; id: number } | null {
+	const match = /^([A-Z]+)-(\d+)-TICKET$/i.exec(value)
+	if (!match) return null
+
+	const category = (
+		Object.entries(TicketCategoryMetadata) as Array<
+			[TicketCategory, (typeof TicketCategoryMetadata)[TicketCategory]]
+		>
+	).find(([, metadata]) => metadata.code === match[1]?.toUpperCase())?.[0]
+	const id = Number(match[2])
+
+	if (!category || !Number.isSafeInteger(id) || id < 1) return null
+	return { category, id }
 }
 
 function slugify(name: string, id: string): string {
@@ -2256,10 +2273,12 @@ export class AdminService {
 	}
 
 	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
+		const category = row.category ?? "other"
+
 		return {
 			id: row.id,
-			ticketCode: formatTicketCode(row.category, row.id),
-			category: row.category,
+			ticketCode: formatTicketCode(category, row.id),
+			category,
 			name: row.name,
 			email: row.email,
 			subject: row.subject,
@@ -2286,6 +2305,10 @@ export class AdminService {
 			filters.push(eq(tickets.priority, input.priority))
 		}
 
+		if (input.category) {
+			filters.push(eq(tickets.category, input.category))
+		}
+
 		if (input.readStatus === "unread") {
 			filters.push(isNull(tickets.firstViewedAt))
 		}
@@ -2297,14 +2320,19 @@ export class AdminService {
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
-			filters.push(
-				or(
-					ilike(tickets.name, like),
-					ilike(tickets.email, like),
-					ilike(tickets.subject, like),
-					ilike(tickets.concern, like)
-				)!
-			)
+			const ticketCode = parseTicketCode(q)
+			const searchFilters: SQL[] = [
+				ilike(tickets.name, like),
+				ilike(tickets.email, like),
+				ilike(tickets.subject, like),
+				ilike(tickets.concern, like),
+			]
+			if (ticketCode) {
+				searchFilters.push(
+					and(eq(tickets.category, ticketCode.category), eq(tickets.id, ticketCode.id))!
+				)
+			}
+			filters.push(or(...searchFilters)!)
 		}
 
 		const where = filters.length > 0 ? and(...filters) : undefined

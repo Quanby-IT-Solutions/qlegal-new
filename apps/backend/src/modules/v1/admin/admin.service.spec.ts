@@ -35,6 +35,18 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	CHATBOT_FEATURED_QUESTION_LIMIT: 6,
+	TicketCategoryMetadata: {
+		auth: { code: "AUTH", label: "Authentication" },
+		appointment: { code: "APPT", label: "Appointment" },
+		document: { code: "DOC", label: "Document" },
+		payment: { code: "PAY", label: "Payment" },
+		kyc: { code: "KYC", label: "KYC" },
+		technical: { code: "TECH", label: "Technical" },
+		account: { code: "ACCT", label: "Account" },
+		messaging: { code: "MSG", label: "Messaging" },
+		legal: { code: "LEGAL", label: "Legal" },
+		other: { code: "OTHER", label: "Other" },
+	},
 	formatTicketCode: (category: string, id: number) =>
 		`${category === "payment" ? "PAY" : category.toUpperCase()}-${id}-TICKET`,
 	labelForCancelReasonCode: jest.fn(),
@@ -1858,5 +1870,51 @@ describe("AdminService markTicketViewed", () => {
 		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.firstViewedAt)).toBe(
 			true
 		)
+	})
+
+	it("filters tickets by category", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
+
+		await service.listTickets({
+			limit: 20,
+			offset: 0,
+			readStatus: "all",
+			category: "payment",
+		} as never)
+
+		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
+		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
+	})
+
+	it("searches tickets by their category-derived ticket code", async () => {
+		const service = createService()
+		const countWhere = jest.fn().mockResolvedValue([{ n: 0 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		dbMock.select.mockReturnValueOnce({ from: countFrom }).mockReturnValueOnce({ from: listFrom })
+
+		await service.listTickets({
+			limit: 20,
+			offset: 0,
+			readStatus: "all",
+			q: "PAY-42-TICKET",
+		})
+
+		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
+		expect(objectGraphContainsReference(countWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
+		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.category)).toBe(true)
+		expect(objectGraphContainsReference(listWhere.mock.calls[0]?.[0], tickets.id)).toBe(true)
 	})
 })

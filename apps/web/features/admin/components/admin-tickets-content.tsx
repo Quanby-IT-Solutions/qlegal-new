@@ -3,7 +3,11 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
-import type { AdminListTicketsInput, AdminTicket } from "@repo/contracts"
+import {
+	TicketCategoryMetadata,
+	type AdminListTicketsInput,
+	type AdminTicket,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -34,9 +38,11 @@ const PAGE_SIZE = 20
 
 type TicketStatus = AdminTicket["status"]
 type TicketPriority = AdminTicket["priority"]
+type TicketCategory = AdminTicket["category"]
 
 type TicketStatusFilter = TicketStatus | "all"
 type TicketPriorityFilter = TicketPriority | "all"
+type TicketCategoryFilter = TicketCategory | "all"
 type TicketReadStatusFilter = "all" | "unread" | "viewed"
 
 const STATUS_OPTIONS: TicketStatusFilter[] = [
@@ -48,6 +54,10 @@ const STATUS_OPTIONS: TicketStatusFilter[] = [
 ]
 
 const PRIORITY_OPTIONS: TicketPriorityFilter[] = ["all", "low", "medium", "high", "urgent"]
+const CATEGORY_OPTIONS: TicketCategoryFilter[] = [
+	"all",
+	...(Object.keys(TicketCategoryMetadata) as TicketCategory[]),
+]
 const READ_STATUS_OPTIONS: TicketReadStatusFilter[] = ["all", "unread", "viewed"]
 
 function prettyLabel(value: string): string {
@@ -89,6 +99,7 @@ export function AdminTicketsContent() {
 	const [query, setQuery] = React.useState("")
 	const [status, setStatus] = React.useState<TicketStatusFilter>("all")
 	const [priority, setPriority] = React.useState<TicketPriorityFilter>("all")
+	const [category, setCategory] = React.useState<TicketCategoryFilter>("all")
 	const [readStatus, setReadStatus] = React.useState<TicketReadStatusFilter>("all")
 	const [viewingTicketId, setViewingTicketId] = React.useState<number | null>(null)
 
@@ -107,6 +118,7 @@ export function AdminTicketsContent() {
 		...(query ? { q: query } : {}),
 		...(status !== "all" ? { status } : {}),
 		...(priority !== "all" ? { priority } : {}),
+		...(category !== "all" ? { category } : {}),
 		...(readStatus !== "all" ? { readStatus } : {}),
 	} as AdminListTicketsInput
 	const ticketsQ = useAdminTicketsQuery(ticketsInput)
@@ -139,9 +151,9 @@ export function AdminTicketsContent() {
 						Review submissions from the public support form and route them through resolution.
 					</p>
 				</div>
-				<div className="grid grid-cols-1 gap-3 sm:max-w-5xl sm:grid-cols-4">
+				<div className="grid grid-cols-1 gap-3 sm:max-w-6xl sm:grid-cols-5">
 					<Input
-						placeholder="Search name, email, subject, concern"
+						placeholder="Search ticket code, name, email, subject, concern"
 						value={searchInput}
 						onChange={e => setSearchInput(e.target.value)}
 					/>
@@ -159,6 +171,26 @@ export function AdminTicketsContent() {
 							{STATUS_OPTIONS.map(option => (
 								<SelectItem key={option} value={option}>
 									{option === "all" ? "All statuses" : prettyLabel(option)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					<Select
+						value={category}
+						onValueChange={value => {
+							setCategory(value as TicketCategoryFilter)
+							setPage(0)
+						}}
+					>
+						<SelectTrigger aria-label="Category">
+							<SelectValue>
+								{category === "all" ? "All categories" : TicketCategoryMetadata[category].label}
+							</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{CATEGORY_OPTIONS.map(option => (
+								<SelectItem key={option} value={option}>
+									{option === "all" ? "All categories" : TicketCategoryMetadata[option].label}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -225,6 +257,7 @@ export function AdminTicketsContent() {
 						<Table>
 							<TableHeader>
 								<TableRow>
+									<TableHead>Ticket</TableHead>
 									<TableHead>Submitted</TableHead>
 									<TableHead>Reporter</TableHead>
 									<TableHead>Subject</TableHead>
@@ -237,7 +270,13 @@ export function AdminTicketsContent() {
 							<TableBody>
 								{items.map(ticket => (
 									<TableRow key={ticket.id} className={adminTicketRowClass(ticket)}>
-										<TableCell className="text-sm whitespace-nowrap">
+										<TableCell className="whitespace-nowrap">
+											<p className="text-sm font-medium">{ticket.ticketCode}</p>
+											<p className="text-muted-foreground text-xs">
+												{TicketCategoryMetadata[ticket.category].label}
+											</p>
+										</TableCell>
+										<TableCell className="whitespace-nowrap text-sm">
 											{new Date(ticket.createdAt).toLocaleString()}
 										</TableCell>
 										<TableCell className="max-w-[18rem]">

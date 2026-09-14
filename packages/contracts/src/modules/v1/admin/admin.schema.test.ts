@@ -153,6 +153,12 @@ it("parses ticket read status filter", () => {
 	expect(result.readStatus).toBe("unread")
 })
 
+it("parses an admin ticket category filter", () => {
+	const result = AdminListTicketsInputSchema.parse({ category: "document" })
+
+	expect(result.category).toBe("document")
+})
+
 it("parses mark ticket viewed input", () => {
 	expect(AdminMarkTicketViewedSchema.parse({ id: 8 })).toEqual({ id: 8 })
 })

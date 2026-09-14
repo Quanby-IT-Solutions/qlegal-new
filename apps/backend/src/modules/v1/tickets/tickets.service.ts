@@ -122,10 +122,12 @@ export class TicketsService {
 	}
 
 	private toTicket(row: TicketRow, auditRows: TicketAuditEventRow[] = []) {
+		const category = row.category ?? "other"
+
 		return {
 			id: row.id,
-			ticketCode: formatTicketCode(row.category, row.id),
-			category: row.category,
+			ticketCode: formatTicketCode(category, row.id),
+			category,
 			name: row.name,
 			email: row.email,
 			subject: row.subject,

@@ -138,10 +138,6 @@ export function SubmitTicketDialog({
 							</Field>
 						</div>
 						<Field>
-							<FieldLabel htmlFor="ticket-subject">Subject</FieldLabel>
-							<Input id="ticket-subject" name="subject" required maxLength={255} />
-						</Field>
-						<Field>
 							<FieldLabel htmlFor="ticket-category">Category</FieldLabel>
 							<NativeSelect
 								id="ticket-category"
@@ -161,6 +157,10 @@ export function SubmitTicketDialog({
 								<NativeSelectOption value="legal">Legal</NativeSelectOption>
 								<NativeSelectOption value="other">Other</NativeSelectOption>
 							</NativeSelect>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="ticket-subject">Subject</FieldLabel>
+							<Input id="ticket-subject" name="subject" required maxLength={255} />
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="ticket-priority">Priority</FieldLabel>

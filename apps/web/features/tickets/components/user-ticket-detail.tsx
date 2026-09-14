@@ -1,6 +1,6 @@
 "use client"
 
-import type { Ticket, TicketTimelineItem } from "@repo/contracts"
+import { TicketCategoryMetadata, type Ticket, type TicketTimelineItem } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -135,7 +135,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 			<div className="space-y-6">
 				<div className="space-y-2">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<h2 className="text-base font-semibold">Ticket #{ticket.id}</h2>
+						<h2 className="text-base font-semibold">Ticket {ticket.ticketCode}</h2>
 						<Badge variant={ticket.isUnread ? "outline" : "secondary"}>
 							{ticket.isUnread ? "Unread" : "Viewed"}
 						</Badge>
@@ -144,7 +144,8 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 				</div>
 
 				<div className="grid grid-cols-2 gap-4">
-					<DetailItem label="Ticket number" value={`#${ticket.id}`} />
+					<DetailItem label="Ticket code" value={ticket.ticketCode} />
+					<DetailItem label="Category" value={TicketCategoryMetadata[ticket.category].label} />
 					<DetailItem label="Priority" value={prettyLabel(ticket.priority)} />
 					<DetailItem label="Status" value={prettyLabel(ticket.status)} />
 					<DetailItem label="Submitted date" value={`${submitted.date}, ${submitted.time}`} />

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -61,6 +62,7 @@ function TicketTableSkeleton() {
 }
 
 export function SubmitTicketContent() {
+	const searchParams = useSearchParams()
 	const [page, setPage] = React.useState(0)
 	const [selectedTicketId, setSelectedTicketId] = React.useState<number | null>(null)
 	const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -70,14 +72,21 @@ export function SubmitTicketContent() {
 	const total = ticketsQ.data?.total ?? 0
 	const canPrev = page > 0
 	const canNext = (page + 1) * PAGE_SIZE < total
+	const ticketIdParam = searchParams.get("ticketId")
+	const requestedTicketId =
+		ticketIdParam && /^\d+$/.test(ticketIdParam) ? Number(ticketIdParam) : null
 
 	React.useEffect(() => {
 		if (didAutoSelectRef.current || !ticketsQ.isSuccess || selectedTicketId !== null) return
-		const firstTicket = ticketsQ.data.items[0]
-		if (!firstTicket) return
+		const selectedTicket =
+			(requestedTicketId === null
+				? undefined
+				: ticketsQ.data.items.find(ticket => ticket.id === requestedTicketId)) ??
+			ticketsQ.data.items[0]
+		if (!selectedTicket) return
 		didAutoSelectRef.current = true
-		setSelectedTicketId(firstTicket.id)
-	}, [selectedTicketId, ticketsQ.data, ticketsQ.isSuccess])
+		setSelectedTicketId(selectedTicket.id)
+	}, [requestedTicketId, selectedTicketId, ticketsQ.data, ticketsQ.isSuccess])
 
 	return (
 		<section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">

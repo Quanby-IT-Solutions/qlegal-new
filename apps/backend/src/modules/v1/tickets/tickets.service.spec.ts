@@ -135,6 +135,29 @@ describe("TicketsService", () => {
 		})
 	})
 
+	it("backfills a missing legacy category as other", async () => {
+		const countWhere = jest.fn().mockResolvedValue([{ n: 1 }])
+		const countFrom = jest.fn().mockReturnValue({ where: countWhere })
+		const offset = jest.fn().mockResolvedValue([{ ...mockTicketRow, category: undefined }])
+		const limit = jest.fn().mockReturnValue({ offset })
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const listWhere = jest.fn().mockReturnValue({ orderBy })
+		const listFrom = jest.fn().mockReturnValue({ where: listWhere })
+		mockDb.select
+			.mockReturnValueOnce({ from: countFrom } as never)
+			.mockReturnValueOnce({ from: listFrom } as never)
+
+		const result = await service.listMine({
+			authorId: "user_1",
+			input: { limit: 20, offset: 0 },
+		})
+
+		expect(result.items[0]).toMatchObject({
+			category: "other",
+			ticketCode: "OTHER-1-TICKET",
+		})
+	})
+
 	it("throws NotFoundException when the authenticated user requests another user's ticket", async () => {
 		const limit = jest.fn().mockResolvedValue([])
 		const where = jest.fn().mockReturnValue({ limit })

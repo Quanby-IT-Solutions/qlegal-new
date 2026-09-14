@@ -765,6 +765,7 @@ export const AdminListTicketsInputSchema = z.object({
 	offset: z.coerce.number().int().min(0).optional().default(0),
 	status: TicketStatusSchema.optional(),
 	priority: TicketPrioritySchema.optional(),
+	category: TicketCategorySchema.optional(),
 	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
 	q: z.string().trim().max(255).optional(),
 })
