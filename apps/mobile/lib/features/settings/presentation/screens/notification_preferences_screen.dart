@@ -48,6 +48,9 @@ class NotificationPreferencesScreen extends StatelessWidget {
           ) ...<Widget>[
             if (index > 0) const Divider(height: AppSpacing.xs),
             Padding(
+              key: Key(
+                'notification-category-${NotificationCategory.values[index].name}',
+              ),
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: _PreferenceSwitch(
                 title: NotificationCategory.values[index].labelOf(l10n),
@@ -114,6 +117,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xl),
                   QCard(
                     key: const Key('notification-quiet-hours-group'),
+                    padding: EdgeInsets.zero,
                     child: Material(
                       type: MaterialType.transparency,
                       child: _PreferenceSwitch(
@@ -134,29 +138,17 @@ class NotificationPreferencesScreen extends StatelessWidget {
                       key: const Key('notification-override-continuation'),
                       label: l10n.commonContinue,
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      l10n.notQuietHoursOverride,
-                      style: theme.textTheme.titleMedium,
-                    ),
                     const SizedBox(height: AppSpacing.xs),
                     QCard(
                       key: const Key('notification-quiet-hours-override-group'),
-                      child: Semantics(
-                        label: l10n.notQuietHoursOverride,
-                        toggled: preferences.allowTimeCriticalOverride,
-                        enabled: true,
-                        onTap: () => onOverrideChanged(
-                          !preferences.allowTimeCriticalOverride,
-                        ),
-                        child: ExcludeSemantics(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Switch.adaptive(
-                              value: preferences.allowTimeCriticalOverride,
-                              onChanged: onOverrideChanged,
-                            ),
-                          ),
+                      padding: EdgeInsets.zero,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: _PreferenceSwitch(
+                          title: l10n.notQuietHoursOverride,
+                          value: preferences.allowTimeCriticalOverride,
+                          onChanged: onOverrideChanged,
+                          stacked: stacked,
                         ),
                       ),
                     ),
