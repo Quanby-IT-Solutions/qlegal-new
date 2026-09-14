@@ -442,12 +442,20 @@ export type {
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
 export type {
+	CreateMyTicketInput,
 	CreateTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
 	Ticket,
+	TicketCategory,
 	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
+export {
+	CreateMyTicketSchema,
+	TicketCategoryMetadata,
+	TicketCategorySchema,
+} from "./modules/v1/tickets/tickets.schema.js"
+export { formatTicketCode } from "./modules/v1/tickets/ticket-code.js"
 export {
 	CreateEnpPartnerApplicationSchema,
 	EnpPartnerApplicationObjectSchema,

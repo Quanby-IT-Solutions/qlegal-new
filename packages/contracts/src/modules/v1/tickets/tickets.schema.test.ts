@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CreateMyTicketSchema,
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
+	TicketCategoryMetadata,
+	TicketCategorySchema,
 	TicketSchema,
 	TicketTimelineItemSchema,
 } from "./tickets.schema.js"
@@ -31,11 +34,66 @@ describe("CreateTicketSchema", () => {
 
 		expect(result.success).toBe(false)
 	})
+
+	it("defaults omitted legacy public ticket categories to other", () => {
+		const result = CreateTicketSchema.parse({
+			name: "Ada Lovelace",
+			email: "ada@example.test",
+			subject: "Document question",
+			priority: "medium",
+			concern: "Please check my document.",
+		})
+
+		expect(result.category).toBe("other")
+	})
+})
+
+describe("CreateMyTicketSchema", () => {
+	it("requires a category for authenticated submissions", () => {
+		const result = CreateMyTicketSchema.safeParse({
+			name: "Ada Lovelace",
+			email: "ada@example.test",
+			subject: "Document question",
+			priority: "medium",
+			concern: "Please check my document.",
+		})
+
+		expect(result.success).toBe(false)
+	})
+
+	it("accepts each supported ticket category", () => {
+		expect(TicketCategorySchema.options).toEqual([
+			"auth",
+			"appointment",
+			"document",
+			"payment",
+			"kyc",
+			"technical",
+			"account",
+			"messaging",
+			"legal",
+			"other",
+		])
+		expect(TicketCategoryMetadata).toMatchObject({
+			auth: { code: "AUTH" },
+			appointment: { code: "APPT" },
+			document: { code: "DOC" },
+			payment: { code: "PAY" },
+			kyc: { code: "KYC" },
+			technical: { code: "TECH" },
+			account: { code: "ACCT" },
+			messaging: { code: "MSG" },
+			legal: { code: "LEGAL" },
+			other: { code: "OTHER" },
+		})
+	})
 })
 
 it("parses read state on a ticket", () => {
 	const result = TicketSchema.safeParse({
 		id: 12,
+		ticketCode: "DOC-12-TICKET",
+		category: "document",
 		name: "Ada Lovelace",
 		email: "ada@example.test",
 		subject: "Document question",

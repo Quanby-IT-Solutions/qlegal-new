@@ -27,7 +27,11 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
-import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
+import {
+	TicketCategorySchema,
+	TicketPrioritySchema,
+	TicketStatusSchema,
+} from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -740,6 +744,8 @@ export const AdminCancellationAnalyticsSchema = z.object({
 
 export const AdminTicketSchema = z.object({
 	id: z.number().int().positive(),
+	ticketCode: z.string(),
+	category: TicketCategorySchema,
 	name: z.string(),
 	email: z.string().email(),
 	subject: z.string(),

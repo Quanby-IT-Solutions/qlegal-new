@@ -5,6 +5,31 @@ import { z } from "zod"
 // ============================================================================
 export const TicketPrioritySchema = z.enum(["low", "medium", "high", "urgent"])
 export const TicketStatusSchema = z.enum(["received", "in_progress", "resolved", "closed"])
+export const TicketCategorySchema = z.enum([
+	"auth",
+	"appointment",
+	"document",
+	"payment",
+	"kyc",
+	"technical",
+	"account",
+	"messaging",
+	"legal",
+	"other",
+])
+
+export const TicketCategoryMetadata = {
+	auth: { code: "AUTH", label: "Authentication" },
+	appointment: { code: "APPT", label: "Appointment" },
+	document: { code: "DOC", label: "Document" },
+	payment: { code: "PAY", label: "Payment" },
+	kyc: { code: "KYC", label: "KYC" },
+	technical: { code: "TECH", label: "Technical" },
+	account: { code: "ACCT", label: "Account" },
+	messaging: { code: "MSG", label: "Messaging" },
+	legal: { code: "LEGAL", label: "Legal" },
+	other: { code: "OTHER", label: "Other" },
+} as const satisfies Record<z.infer<typeof TicketCategorySchema>, { code: string; label: string }>
 
 export const TicketTimelineItemSchema = z.discriminatedUnion("type", [
 	z.object({
@@ -29,6 +54,8 @@ export const TicketTimelineItemSchema = z.discriminatedUnion("type", [
 
 const baseTicketSchema = z.object({
 	id: z.number().int().positive(),
+	ticketCode: z.string(),
+	category: TicketCategorySchema,
 	name: z.string().min(1, "Name is required").max(255, "Name too long"),
 	email: z.string().max(320).email("Invalid email address"),
 	subject: z.string().min(1, "Subject is required").max(255, "Subject too long"),
@@ -60,6 +87,18 @@ export const CreateTicketSchema = TicketSchema.pick({
 	subject: true,
 	priority: true,
 	concern: true,
+	category: true,
+}).extend({
+	category: TicketCategorySchema.optional().default("other"),
+})
+
+export const CreateMyTicketSchema = TicketSchema.pick({
+	name: true,
+	email: true,
+	subject: true,
+	priority: true,
+	concern: true,
+	category: true,
 })
 
 export const ListMyTicketsInputSchema = z.object({
@@ -74,7 +113,9 @@ export const ListMyTicketsResultSchema = z.object({
 })
 
 export type Ticket = z.infer<typeof TicketSchema>
+export type TicketCategory = z.infer<typeof TicketCategorySchema>
 export type CreateTicketInput = z.infer<typeof CreateTicketSchema>
+export type CreateMyTicketInput = z.infer<typeof CreateMyTicketSchema>
 export type ListMyTicketsInput = z.infer<typeof ListMyTicketsInputSchema>
 export type ListMyTicketsResult = z.infer<typeof ListMyTicketsResultSchema>
 export type TicketTimelineItem = z.infer<typeof TicketTimelineItemSchema>

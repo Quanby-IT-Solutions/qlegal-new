@@ -124,6 +124,8 @@ describe("AdminSubOrgUpdateSchema", () => {
 it("parses admin ticket read metadata", () => {
 	const result = AdminTicketSchema.safeParse({
 		id: 8,
+		ticketCode: "ACCT-8-TICKET",
+		category: "account",
 		name: "Grace Hopper",
 		email: "grace@example.test",
 		subject: "Account issue",
@@ -139,6 +141,10 @@ it("parses admin ticket read metadata", () => {
 	})
 
 	expect(result.success).toBe(true)
+	if (result.success) {
+		expect(result.data.ticketCode).toBe("ACCT-8-TICKET")
+		expect(result.data.category).toBe("account")
+	}
 })
 
 it("parses ticket read status filter", () => {

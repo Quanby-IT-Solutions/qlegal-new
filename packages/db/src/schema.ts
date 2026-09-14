@@ -222,6 +222,22 @@ export const tickets = createTable(
 			.notNull()
 			.default("received")
 			.$type<"received" | "in_progress" | "resolved" | "closed">(),
+		category: t
+			.text("category")
+			.notNull()
+			.default("other")
+			.$type<
+				| "auth"
+				| "appointment"
+				| "document"
+				| "payment"
+				| "kyc"
+				| "technical"
+				| "account"
+				| "messaging"
+				| "legal"
+				| "other"
+			>(),
 		authorId: t.text("author_id").references(() => users.id, { onDelete: "set null" }),
 		firstViewedAt: t.timestamp("first_viewed_at"),
 		firstViewedByUserId: t
