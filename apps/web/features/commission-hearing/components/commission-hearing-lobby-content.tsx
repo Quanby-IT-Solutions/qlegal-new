@@ -21,7 +21,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
+import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	useCommissionHearingLobbyCheckMutation,
@@ -179,7 +179,7 @@ export function CommissionHearingLobbyContent({
 			if (!identityReady || !geoOk) {
 				setError(
 					!identityReady
-						? "Complete the liveness check before joining this hearing."
+						? "Complete today's liveness check on your Profile before joining this hearing."
 						: "Complete the location verification before joining this hearing."
 				)
 				return
@@ -244,7 +244,7 @@ export function CommissionHearingLobbyContent({
 	const verificationBlockedReason = !verificationAppointmentId
 		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
 		: !identityGateOk
-			? "Complete the liveness check before joining this hearing."
+			? "Complete today's liveness check on your Profile before joining this hearing."
 			: !geoOk
 				? "Complete the location verification before joining this hearing."
 				: null
@@ -422,18 +422,7 @@ export function CommissionHearingLobbyContent({
 			{verificationAppointmentId ? (
 				<>
 					{identityRequired ? (
-						<LobbyHypervergeLivenessCheck
-							appointmentId={verificationAppointmentId}
-							returnShell={isApplicantParticipant ? "site" : "admin"}
-							returnPath={`/commission-hearings/${hearingRoomId}/lobby${
-								inviteToken
-									? `?invite=${encodeURIComponent(inviteToken)}`
-									: oppositionToken
-										? `?oppositionToken=${encodeURIComponent(oppositionToken)}`
-										: ""
-							}`}
-							onVerifiedChange={setIdentityOk}
-						/>
+						<DailyLivenessSessionGate onVerifiedChange={setIdentityOk} />
 					) : null}
 					<LobbyLocationBlocker
 						appointmentId={verificationAppointmentId}
