@@ -90,6 +90,7 @@ function formatMinutes(value: number | null): string {
 
 function formatDay(date: string): string {
 	return new Date(`${date}T00:00:00.000Z`).toLocaleDateString(undefined, {
+		timeZone: "UTC",
 		month: "short",
 		day: "numeric",
 	})

@@ -35,7 +35,9 @@ describe("AdminTicketAnalyticsContent", () => {
 		expect(screen.getByText("75%")).toBeInTheDocument()
 		expect(screen.getByRole("table", { name: "Tickets by status" })).toBeInTheDocument()
 		expect(screen.getByRole("table", { name: "Tickets by category" })).toBeInTheDocument()
-		expect(screen.getByRole("table", { name: "Ticket volume trend" })).toBeInTheDocument()
+		const volumeTrend = screen.getByRole("table", { name: "Ticket volume trend" })
+		expect(volumeTrend).toBeInTheDocument()
+		expect(volumeTrend).toHaveTextContent("Sep 14")
 	})
 
 	it("reports an inverted custom date range", () => {
