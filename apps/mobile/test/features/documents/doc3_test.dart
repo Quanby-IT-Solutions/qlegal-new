@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ import '../../support/snapshot_harness.dart';
 void main() {
   late RecordingAnalyticsSink sink;
   late AnalyticsService analytics;
+  late PreviewDocument threePages;
 
   setUp(() {
     sink = RecordingAnalyticsSink();
@@ -29,14 +32,16 @@ void main() {
         environment: 'test',
       ),
     );
+    final String raster = File(
+      'assets/illustrations/sample-government-id.png',
+    ).absolute.path;
+    threePages = PreviewDocument(
+      id: '1',
+      title: 'Deed of Sale.pdf',
+      pageCount: 3,
+      pagePaths: <String>[raster, raster, raster],
+    );
   });
-
-  const PreviewDocument threePages = PreviewDocument(
-    id: '1',
-    title: 'Deed of Sale.pdf',
-    pageCount: 3,
-    pagePaths: <String>['/tmp/p1.jpg', '/tmp/p2.jpg', '/tmp/p3.jpg'],
-  );
 
   Widget wrap(
     PreviewDocument document, {
@@ -451,6 +456,56 @@ void main() {
   });
 
   group('DOC3-T05 — an unfetchable document says so (SF-26)', () {
+    testWidgets(
+      'non-empty missing raster paths show recovery, not fake page controls',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          wrap(
+            const PreviewDocument(
+              id: 'missing-raster',
+              title: 'Missing scan.pdf',
+              pageCount: 2,
+              pagePaths: <String>[
+                '/definitely/missing/page-1.png',
+                '/definitely/missing/page-2.png',
+              ],
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('document-preview-unavailable')),
+          findsOneWidget,
+        );
+        expect(find.text("We can't show this document yet"), findsOneWidget);
+        expect(find.byType(InteractiveViewer), findsNothing);
+        expect(find.byTooltip('Next page'), findsNothing);
+        expect(find.byTooltip('Zoom in'), findsNothing);
+        final Rect recovery = tester.getRect(
+          find.ancestor(
+            of: find.text('Get help with this'),
+            matching: find.byType(QButton),
+          ),
+        );
+        final Rect rename = tester.getRect(
+          find.ancestor(
+            of: find.text('Rename'),
+            matching: find.byType(QButton),
+          ),
+        );
+        expect(
+          rename.top - recovery.bottom,
+          lessThanOrEqualTo(AppSpacing.huge),
+          reason:
+              'an unavailable preview must not reserve a fake page-height void',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('no page controls, and a way to a human', (
       WidgetTester tester,
     ) async {
@@ -495,6 +550,7 @@ void main() {
         name: 'doc-3/document-preview',
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
+        capture: false,
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},
@@ -505,12 +561,44 @@ void main() {
       );
     });
 
+    testWidgets('missing raster recovery at exactly 390 by 844', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'doc-3/document-preview-missing-raster',
+        chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
+        builder: (BuildContext context) => DocumentPreviewScreen(
+          document: const PreviewDocument(
+            id: 'missing-raster',
+            title: 'Missing scan.pdf',
+            pageCount: 2,
+            pagePaths: <String>[
+              '/definitely/missing/page-1.png',
+              '/definitely/missing/page-2.png',
+            ],
+          ),
+          onBack: () {},
+          onRename: (String _) {},
+          onDelete: () {},
+          onGetHelp: () {},
+        ),
+      );
+      expect(
+        find.byKey(const Key('document-preview-unavailable')),
+        findsOneWidget,
+      );
+      expect(find.byType(InteractiveViewer), findsNothing);
+    });
+
     testWidgets('and at +40% message length', (WidgetTester tester) async {
       await SnapshotHarness.verifyPseudoLocalised(
         tester,
         name: 'doc-3/document-preview-pseudo',
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
+        capture: false,
         builder: (BuildContext context) => DocumentPreviewScreen(
           document: threePages,
           onBack: () {},

@@ -68,6 +68,13 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   );
   String? _renameError;
 
+  bool get _hasUsablePreview =>
+      widget.document.pagePaths.length >= widget.document.pageCount &&
+      widget.document.pagePaths.every((String path) {
+        final File file = File(path);
+        return file.existsSync() && file.lengthSync() > 0;
+      });
+
   @override
   void dispose() {
     _transform.dispose();
@@ -133,6 +140,7 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool hasUsablePreview = _hasUsablePreview;
 
     return QAnalyticsStep(
       flow: 'documents',
@@ -182,16 +190,17 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                       SingleChildScrollView(
                         child: Column(
                           children: <Widget>[
-                            SizedBox(
-                              height: (constraints.maxHeight * 0.6).clamp(
-                                240,
-                                double.infinity,
-                              ),
-                              child: widget.document.isAvailable
-                                  ? _page(theme, l10n)
-                                  : _unavailable(theme, l10n),
-                            ),
-                            if (widget.document.isAvailable) _controls(l10n),
+                            if (hasUsablePreview)
+                              SizedBox(
+                                height: (constraints.maxHeight * 0.6).clamp(
+                                  240,
+                                  double.infinity,
+                                ),
+                                child: _page(),
+                              )
+                            else
+                              _unavailable(theme, l10n),
+                            if (hasUsablePreview) _controls(l10n),
                             Padding(
                               padding: AppLayout.pagePadding,
                               child: _renaming
@@ -210,9 +219,8 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     );
   }
 
-  Widget _page(ThemeData theme, AppL10n l10n) {
+  Widget _page() {
     final String path = widget.document.pagePaths[_position.pageIndex];
-    final bool exists = File(path).existsSync();
 
     return Padding(
       padding: AppLayout.pagePadding,
@@ -230,19 +238,13 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
           },
           child: SizedBox(
             width: double.infinity,
-            child: exists
-                ? Image.file(
-                    File(path),
-                    fit: BoxFit.contain,
-                    // DES-11 — the page is the content, and its text is not something a
-                    // label could carry. Announced through the page indicator instead.
-                    excludeFromSemantics: true,
-                  )
-                : Icon(
-                    Icons.description_outlined,
-                    size: AppSizing.iconLg,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+            child: Image.file(
+              File(path),
+              fit: BoxFit.contain,
+              // DES-11 — the page is the content, and its text is not something a
+              // label could carry. Announced through the page indicator instead.
+              excludeFromSemantics: true,
+            ),
           ),
         ),
       ),
@@ -268,14 +270,12 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     // its stated reason drifted apart twice.
     final String? blocked = _opening ? l10n.docPreviewOpening : null;
 
-    // **Scrolls inside its box.** The panel is given a fixed share of the height, and it
-    // grew: a failure sentence and a second control together overflowed it by 42 pixels at
-    // the default text size, which is before anyone turns text up. Scrolling is what keeps
-    // that a longer panel rather than a broken one (SF-19).
-    return SingleChildScrollView(
+    // The outer screen owns scrolling. Reserving the normal page-preview height here
+    // would present an empty page-sized void even though there is no usable page.
+    return Padding(
+      key: const Key('document-preview-unavailable'),
       padding: AppLayout.pagePadding,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           Text(
             canOpen ? l10n.docPreviewNoInline : l10n.docPreviewUnavailable,
