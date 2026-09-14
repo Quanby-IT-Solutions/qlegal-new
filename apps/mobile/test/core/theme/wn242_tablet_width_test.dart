@@ -150,10 +150,12 @@ void main() {
         'lib/features/onboarding/presentation/screens/id_capture_screen.dart',
         // A route wrapper, not a surface — its child screens carry their own column.
         'lib/features/onboarding/presentation/screens/identity_route.dart',
-        // A gate that renders somebody else's screen.
-        'lib/features/ops/presentation/screens/feature_gate.dart',
         // A banner across the top of a screen that is capped itself.
         'lib/features/ops/presentation/screens/maintenance_notice_banner.dart',
+        // OperationalStateViewport owns the real screen geometry and wraps both of these
+        // route surfaces in QReadableWidth. Keeping the cap there avoids two nested caps.
+        'lib/features/ops/presentation/screens/forced_update_screen.dart',
+        'lib/features/ops/presentation/screens/maintenance_screen.dart',
         // A dialog's field. `AlertDialog` sizes it, not the page.
         'lib/features/request/presentation/screens/request_wizard_route.dart',
         // Sheets and cards that render inside a parent already inside the column.
@@ -162,7 +164,19 @@ void main() {
         'lib/features/notifications/presentation/widgets/notification_pre_prompt.dart',
         'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
         'lib/features/session/presentation/widgets/session_chat_panel.dart',
+        // Extracted live-session sections render inside the protected session surface.
+        // The live view is intentionally full bleed so its video stage is not letterboxed;
+        // ended/processing content is still behaviorally capped by QFormLayout at the
+        // NotarialSessionScreen root.
+        'lib/features/session/presentation/widgets/session_live_stage.dart',
+        'lib/features/session/presentation/widgets/session_live_view.dart',
+        'lib/features/session/presentation/widgets/session_lobby_sections.dart',
+        'lib/features/session/presentation/widgets/session_processing_panel.dart',
         'lib/features/session/presentation/widgets/signing_attestation_sheet.dart',
+        // SettingsScreen owns the scroll viewport and wraps these extracted children in
+        // QReadableWidth; capping each child again would only duplicate that constraint.
+        'lib/features/settings/presentation/widgets/settings_group.dart',
+        'lib/features/settings/presentation/widgets/settings_profile_summary.dart',
       ]..sort(),
       reason:
           'a field on one of these runs the full width of an iPad; wrap its content in '

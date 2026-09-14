@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,43 @@ class SnapshotHarness {
   /// pass through honest rather than optimistic.
   static const double guardRailScale = 3.1;
 
+  /// Captures one delivery-ready screen through the same render path as every snapshot.
+  ///
+  /// The delivery contract is intentionally fixed here: English, 100% text, a
+  /// 390 x 844 logical viewport, and 2x PNG output. Callers provide only the screen and
+  /// destination, so a final pack cannot accidentally mix locales, scales, or sizes.
+  static Future<File> captureScreenPackEntry(
+    WidgetTester tester, {
+    required String name,
+    required String outputDirectory,
+    required WidgetBuilder builder,
+  }) async {
+    const Size viewport = Size(390, 844);
+    final String stem = name.endsWith('.png')
+        ? name.substring(0, name.length - '.png'.length)
+        : name;
+    final String evidenceName = 'notario-screen-pack/$stem';
+
+    await verify(
+      tester,
+      name: evidenceName,
+      builder: builder,
+      scales: const <double>[1],
+      locale: AppLocale.english,
+      checkGuardRail: false,
+      checkAccessibility: false,
+      surfaceSize: viewport,
+      chrome: PumpChrome.page,
+      capturePadding: EdgeInsets.zero,
+    );
+
+    final File source = File('$kEvidenceDir/$evidenceName@100.png');
+    expect(source.existsSync(), isTrue, reason: '$name was not captured');
+    final Directory output = Directory(outputDirectory)
+      ..createSync(recursive: true);
+    return source.copySync('${output.path}/$name');
+  }
+
   /// Runs the full check and writes the evidence.
   ///
   /// [name] is the evidence file stem and carries its ticket's subdirectory —
@@ -93,6 +132,7 @@ class SnapshotHarness {
     Size surfaceSize = kSmallestSupportedScreen,
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
+    EdgeInsets capturePadding = const EdgeInsets.all(AppSpacing.xs),
   }) async {
     // Disposed in `finally` rather than by `addTearDown`: the framework verifies that no
     // handle is outstanding *before* tear-downs run, so a tear-down would fail every test
@@ -129,6 +169,7 @@ class SnapshotHarness {
           captureName: '$name@$percent',
           checkAccessibility: checkAccessibility,
           chrome: chrome,
+          capturePadding: capturePadding,
         );
         heights[scale] = rendered.textHeight;
         targetCounts[scale] = rendered.tapTargets;
@@ -167,6 +208,7 @@ class SnapshotHarness {
     Size surfaceSize = kSmallestSupportedScreen,
     String? fontFamily,
     PumpChrome chrome = PumpChrome.component,
+    EdgeInsets capturePadding = const EdgeInsets.all(AppSpacing.xs),
   }) {
     return verify(
       tester,
@@ -181,6 +223,7 @@ class SnapshotHarness {
       surfaceSize: surfaceSize,
       fontFamily: fontFamily,
       chrome: chrome,
+      capturePadding: capturePadding,
     );
   }
 
@@ -196,6 +239,7 @@ class SnapshotHarness {
     required String captureName,
     bool checkAccessibility = true,
     PumpChrome chrome = PumpChrome.component,
+    EdgeInsets capturePadding = const EdgeInsets.all(AppSpacing.xs),
   }) async {
     final Key key = Key('snapshot-$captureName');
 
@@ -206,7 +250,7 @@ class SnapshotHarness {
         child: ColoredBox(
           color: AppTheme.light().colorScheme.surface,
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: capturePadding,
             child: Builder(builder: builder),
           ),
         ),

@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/security_notice/security_notice_barrel.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/support/support.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/onboarding/domain/id_capture.dart';
+import 'package:mobile/features/onboarding/presentation/screens/camera_permission_screens.dart';
+import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/identity_intro_screen.dart';
+import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
+import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart';
+import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
+import 'package:mobile/features/settings/domain/data_right.dart';
+import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+
+import 'notario_screen_entry.dart';
+
+const SupportContact _support = SupportContact(
+  hotline: '(02) 8888 1234',
+  hours: 'Mon-Fri 8AM-5PM',
+);
+
+List<NotarioScreenEntry> notarioSettingsStateScreens(
+  SharedPreferences preferences,
+) => <NotarioScreenEntry>[
+  _entry(
+    'settings',
+    '50-settings-main-final.png',
+    (_) => ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+      child: SettingsScreen(
+        releaseVersion: '1.0.0',
+        releaseBuild: '42',
+        accountName: 'Juan Dela Cruz',
+        accountEmail: 'juan@example.ph',
+        isVerified: true,
+        onBack: _noop,
+        onAppearance: _noop,
+        onLanguage: _noop,
+        onNotifications: _noop,
+        onPrivacy: _noop,
+        onLegal: _noop,
+        onContact: _noop,
+        onSignOut: _noop,
+        onVerifyIdentity: _noop,
+        hapticEnabled: true,
+        soundEnabled: true,
+        onHapticChanged: _ignoreBool,
+        onSoundChanged: _ignoreBool,
+      ),
+    ),
+  ),
+  _entry(
+    'settingsAppearance',
+    '51-settings-appearance-final.png',
+    (_) => AppearanceScreen(
+      selected: ThemeMode.system,
+      onSelect: _ignoreTheme,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'settingsLanguage',
+    '52-settings-language-final.png',
+    (_) => LanguageScreen(
+      locales: AppLocale.selectable,
+      selected: AppLocale.english,
+      onSelect: _ignoreLocale,
+      onBack: _noop,
+      nameOf: _localeName,
+    ),
+  ),
+  _entry(
+    'settingsNotifications',
+    '53-settings-notifications-final.png',
+    (_) => NotificationPreferencesScreen(
+      preferences: const NotificationPreferences(
+        quietHours: QuietHours.nightly,
+      ),
+      onCategoryChanged: _ignoreCategory,
+      onQuietHoursChanged: _ignoreQuietHours,
+      onOverrideChanged: _ignoreBool,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'settingsPrivacy',
+    '54-settings-privacy-final.png',
+    (_) => PrivacyScreen(
+      onExercise: _ignoreRight,
+      onContact: _noop,
+      onEditLegalName: _noop,
+      onBack: _noop,
+    ),
+  ),
+  _entry(
+    'onboarding_id_capture',
+    '55-state-camera-permission-denied-final.png',
+    (_) => CameraDeniedScreen(onOpenSettings: _openSettings, onBack: _noop),
+  ),
+  _entry(
+    'onboarding_id_capture',
+    '56-state-id-capture-rejected-final.png',
+    (_) => IdCaptureScreen(
+      side: IdCaptureSide.front,
+      onCapture: _noop,
+      onBack: _noop,
+      rejection: IdRejectionReason.blurry,
+    ),
+  ),
+  _entry(
+    'home',
+    '57-state-loading-final.png',
+    (context) => Scaffold(body: QLoadingView.standard(context)),
+  ),
+  _entry(
+    'home',
+    '58-state-error-final.png',
+    (_) => Scaffold(
+      body: QErrorView(
+        failure: FailureMapper.of(FailureKind.server),
+        onRetry: _noop,
+      ),
+    ),
+  ),
+  _entry(
+    'home',
+    '59-state-connection-required-final.png',
+    (_) => Scaffold(body: QConnectionRequiredView(onRetry: _retryConnection)),
+  ),
+  _entry(
+    'home',
+    '60-state-timeout-warning-final.png',
+    (_) => Scaffold(body: QTimeoutWarning(onExtend: _noop)),
+  ),
+  _entry(
+    'home',
+    '61-state-timeout-expired-final.png',
+    (_) => Scaffold(
+      body: QTimeoutExpiredView(
+        resumeLabel: 'Continue where I left off',
+        onResume: _noop,
+      ),
+    ),
+  ),
+  _entry(
+    'request_payment',
+    '62-state-feature-unavailable-final.png',
+    (_) => ProviderScope(
+      overrides: [
+        isFeatureEnabledProvider(FeatureFlag.payments).overrideWithValue(false),
+      ],
+      child: FeatureGate(
+        flag: FeatureFlag.payments,
+        onGetHelp: _noop,
+        child: const Text('Payment'),
+      ),
+    ),
+  ),
+  _entry(
+    'home',
+    '63-state-maintenance-final.png',
+    (_) => MaintenanceScreen(contact: _support, onRetry: _noop, onCall: _noop),
+  ),
+  _entry(
+    'onboarding_identity_intro',
+    '64-state-security-notice-final.png',
+    (_) => IdentityIntroScreen(
+      noticeVersion: 'Privacy notice v1.0',
+      acceptedIds: const <String>['Philippine passport', 'UMID'],
+      onConsent: _ignoreString,
+      onBack: _noop,
+      onLearnMoreAboutSecurity: _noop,
+    ),
+  ),
+  _entry(
+    'onboarding_identity_intro',
+    '65-state-security-explainer-final.png',
+    (_) => SecurityExplainerPage(
+      content: const SecurityExplainerContent.awaitingCopyDeck(),
+      onBack: _noop,
+      backLabel: 'Back',
+    ),
+  ),
+];
+
+NotarioScreenEntry _entry(
+  String routeName,
+  String fileName,
+  WidgetBuilder builder,
+) => NotarioScreenEntry(
+  routeName: routeName,
+  fileName: fileName,
+  builder: builder,
+);
+
+void _noop() {}
+void _ignoreBool(bool _) {}
+void _ignoreString(String _) {}
+void _ignoreLocale(Locale _) {}
+void _ignoreTheme(ThemeMode _) {}
+void _ignoreRight(DataRight _) {}
+void _ignoreCategory(NotificationCategory _, bool _) {}
+void _ignoreQuietHours(QuietHours? _) {}
+Future<void> _openSettings() async {}
+Future<void> _retryConnection() async {}
+String _localeName(Locale locale) => switch (locale.languageCode) {
+  'en' => 'English',
+  'fil' => 'Filipino',
+  _ => locale.languageCode,
+};
