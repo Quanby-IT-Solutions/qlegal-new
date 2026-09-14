@@ -67,6 +67,7 @@ class IdCaptureScreen extends StatelessWidget {
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
+      key: Key('id-capture-${side.name}-screen'),
       flow: 'onboarding',
       step: side == IdCaptureSide.front
           ? 'id_capture_front'
@@ -75,33 +76,36 @@ class IdCaptureScreen extends StatelessWidget {
       count: 10,
       child: Scaffold(
         body: SafeArea(
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  AppSpacing.xs,
-                  AppSpacing.xl,
-                  0,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(label: l10n.commonBack, onPressed: onBack),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QStepProgressBar(
-                        currentStep: 8,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepIdVerification,
-                        showStepLabel: false,
-                      ),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Column(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                    0,
+                  ),
+                  child: RepaintBoundary(
+                    child: Row(
+                      key: const Key('id-capture-header'),
+                      children: <Widget>[
+                        QBackControl(label: l10n.commonBack, onPressed: onBack),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: QStepProgressBar(
+                            currentStep: 8,
+                            totalSteps: 10,
+                            stepLabel: l10n.onbStepIdVerification,
+                            showStepLabel: false,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
+                Padding(
                   padding: AppLayout.pagePadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,8 +173,8 @@ class IdCaptureScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -336,7 +336,7 @@ void main() {
       expectInsideTask2Surface(action);
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
-      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(action.bottom, lessThanOrEqualTo(812));
       await tester.ensureVisible(
         find.byKey(const Key('identity-intro-last-content')),
       );

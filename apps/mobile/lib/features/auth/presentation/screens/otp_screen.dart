@@ -82,6 +82,31 @@ class OtpScreenState extends State<OtpScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant OtpScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final MfaChallenge? oldChallenge = oldWidget.challenge;
+    final MfaChallenge? nextChallenge = widget.challenge;
+    final bool challengeChanged =
+        oldChallenge?.expiresAt != nextChallenge?.expiresAt ||
+        oldChallenge?.resendAvailableAt != nextChallenge?.resendAvailableAt;
+    if (oldWidget.email == widget.email && !challengeChanged) return;
+
+    // A route host may replace login-code with MFA in the same element position. The
+    // challenge owns the digits; carrying the old controller, error, or scroll/focus
+    // state into the new challenge both leaks the prior value and displaced the first
+    // integrated capture.
+    _code.removeListener(_onCodeChanged);
+    _code.clear();
+    _code.addListener(_onCodeChanged);
+    _challenge = nextChallenge;
+    _failure = null;
+    _localError = null;
+    _busy = false;
+    _resending = false;
+    _startTicker();
+  }
+
+  @override
   void dispose() {
     _ticker?.cancel();
     _code.removeListener(_onCodeChanged);
@@ -185,6 +210,11 @@ class OtpScreenState extends State<OtpScreen> {
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
+      // A newly issued challenge is a new form. Resetting the element here prevents the
+      // previous code, focus, and scroll offset from being carried into it when a route
+      // host updates this screen in place (the login-code → MFA hand-off does exactly
+      // that in the reference-pack integration path).
+      key: ValueKey<String?>(widget.email),
       flow: 'auth',
       step: 'mfa_otp',
       index: 1,
@@ -221,6 +251,12 @@ class OtpScreenState extends State<OtpScreen> {
     final bool canResend = wait == Duration.zero && !_resending && !_busy;
 
     return QFormLayout(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.xl,
+        AppSpacing.xxl,
+      ),
       primaryAction: QButton.primary(
         key: const Key('otp-primary'),
         label: l10n.commonContinue,
@@ -256,6 +292,7 @@ class OtpScreenState extends State<OtpScreen> {
             label: l10n.mfaCodeFieldLabel,
             hasError: error != null,
             enabled: !_busy,
+            autofocus: false,
           ),
         ),
 

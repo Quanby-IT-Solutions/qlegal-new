@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -369,6 +370,9 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(screen(outcome: OnboardingOutcome.verified));
       await tester.pumpAndSettle();
+      final Rect progress = tester.getRect(
+        find.byKey(const Key('success-progress')),
+      );
       final Rect title = tester.getRect(find.byKey(const Key('success-title')));
       final Rect last = tester.getRect(
         find.byKey(const Key('success-last-content')),
@@ -380,9 +384,11 @@ void main() {
       expectInsideTask2Surface(last);
       expectInsideTask2Surface(action);
       expectVerticallySeparated(last, action);
+      expect(progress.top, greaterThanOrEqualTo(AppSpacing.xl));
+      expect(progress.bottom, lessThanOrEqualTo(title.top));
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
-      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(action.bottom, lessThanOrEqualTo(812));
       expect(last.bottom, lessThanOrEqualTo(action.top));
     });
 

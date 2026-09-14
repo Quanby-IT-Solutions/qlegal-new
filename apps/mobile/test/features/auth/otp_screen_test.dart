@@ -576,6 +576,39 @@ void main() {
   });
 
   group('AUTH2-T09 — the funnel, and every scale', () {
+    testWidgets('a distinct challenge starts at its own initial position', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(task2ReferenceSurface);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen(email: 'first@example.ph'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('otp-code-field')),
+          matching: find.byType(TextField),
+        ),
+        '481723',
+      );
+
+      await tester.pumpWidget(screen(email: 'second@example.ph'));
+      await tester.pumpAndSettle();
+
+      final TextField field = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('otp-code-field')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(field.controller!.text, isEmpty);
+      expectInsideTask2Surface(
+        tester.getRect(find.byKey(const Key('otp-title'))),
+      );
+      expectInsideTask2Surface(
+        tester.getRect(find.byKey(const Key('otp-primary'))),
+      );
+    });
+
     testWidgets('mounting reports the challenge', (WidgetTester tester) async {
       await tester.pumpWidget(screen());
       await tester.pump();
@@ -639,7 +672,7 @@ void main() {
           expect(box.left, greaterThanOrEqualTo(0));
           expect(box.right, lessThanOrEqualTo(390));
         }
-        expect(action.bottom, lessThanOrEqualTo(844));
+        expect(action.bottom, lessThanOrEqualTo(812));
         expect(guidance.bottom, lessThanOrEqualTo(action.top));
         expect(tester.takeException(), isNull);
       },

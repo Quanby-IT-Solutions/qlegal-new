@@ -37,6 +37,7 @@ class IdReviewScreen extends StatelessWidget {
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
+      key: const Key('id-review-screen'),
       flow: 'onboarding',
       step: 'id_review',
       index: 8,
@@ -48,11 +49,12 @@ class IdReviewScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.xl,
-                  AppSpacing.xs,
+                  AppSpacing.xl,
                   AppSpacing.xl,
                   0,
                 ),
                 child: QStepProgressBar(
+                  key: const Key('id-review-progress'),
                   currentStep: 8,
                   totalSteps: 10,
                   stepLabel: l10n.onbStepIdVerification,

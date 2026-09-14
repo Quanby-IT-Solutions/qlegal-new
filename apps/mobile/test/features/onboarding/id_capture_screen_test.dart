@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/id_capture_sdk.dart';
 import 'package:mobile/features/onboarding/domain/id_capture.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_capture_screen.dart';
@@ -410,6 +411,9 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pumpAndSettle();
 
+      final Rect header = tester.getRect(
+        find.byKey(const Key('id-capture-header')),
+      );
       final Rect title = tester.getRect(
         find.byKey(const Key('id-capture-title')),
       );
@@ -423,6 +427,8 @@ void main() {
       expectInsideTask2Surface(tips);
       expectInsideTask2Surface(action);
       expectVerticallySeparated(tips, action);
+      expect(header.top, greaterThanOrEqualTo(AppSpacing.md));
+      expect(header.bottom, lessThanOrEqualTo(title.top));
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));

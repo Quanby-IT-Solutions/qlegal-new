@@ -75,6 +75,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
         widget.noticeVersion ?? l10n.onbConsentVersionUnavailable;
 
     return QAnalyticsStep(
+      key: const Key('identity-intro-screen'),
       flow: 'onboarding',
       step: 'identity_intro',
       index: 7,
@@ -110,6 +111,12 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
               ),
               Expanded(
                 child: QFormLayout(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    AppSpacing.xxl,
+                  ),
                   primaryAction: ColoredBox(
                     color: theme.colorScheme.surface,
                     child: QButton.primary(

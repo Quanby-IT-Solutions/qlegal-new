@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/presentation/screens/id_review_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -88,6 +89,9 @@ void main() {
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
       );
+      final Rect progress = tester.getRect(
+        find.byKey(const Key('id-review-progress')),
+      );
       final Rect title = tester.getRect(
         find.byKey(const Key('id-review-title')),
       );
@@ -101,6 +105,8 @@ void main() {
       expectInsideTask2Surface(preview);
       expectInsideTask2Surface(action);
       expectVerticallySeparated(preview, action);
+      expect(progress.top, greaterThanOrEqualTo(AppSpacing.xl));
+      expect(progress.bottom, lessThanOrEqualTo(title.top));
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
       expect(action.bottom, lessThanOrEqualTo(844));

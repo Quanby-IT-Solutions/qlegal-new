@@ -57,6 +57,7 @@ class ChooseOptionScreen extends StatelessWidget {
         ];
 
     return QAnalyticsStep(
+      key: const Key('choose-option-screen'),
       flow: 'onboarding',
       step: 'choose_option',
       index: 3,
@@ -130,6 +131,7 @@ class ChooseOptionScreen extends StatelessWidget {
                                       ? const Key('choose-option-last-content')
                                       : null,
                                   title: label,
+                                  compact: true,
                                   leadingIcon: QIcon(icon),
                                   // Annex A draws a chevron on every row and no selected
                                   // state, so selection is carried in the announcement

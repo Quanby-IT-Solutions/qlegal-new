@@ -206,6 +206,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
     final AppL10n l10n = context.l10n;
 
     return QAnalyticsStep(
+      key: const Key('your-name-screen'),
       flow: 'onboarding',
       step: 'your_name',
       index: 4,
@@ -217,26 +218,29 @@ class _YourNameScreenState extends State<YourNameScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.sm,
-                  AppSpacing.xs,
+                  AppSpacing.md,
                   AppSpacing.xl,
                   0,
                 ),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QStepProgressBar(
-                        currentStep: 4,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepYourName,
-                        showStepLabel: false,
+                child: RepaintBoundary(
+                  child: Row(
+                    key: const Key('your-name-header'),
+                    children: <Widget>[
+                      QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: widget.onBack,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: QStepProgressBar(
+                          currentStep: 4,
+                          totalSteps: 10,
+                          stepLabel: l10n.onbStepYourName,
+                          showStepLabel: false,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(

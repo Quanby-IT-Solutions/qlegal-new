@@ -185,6 +185,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     final bool canResend = wait == Duration.zero && !_busy;
 
     return QAnalyticsStep(
+      key: const Key('verify-email-screen'),
       flow: 'onboarding',
       step: 'verify_email',
       index: 6,
@@ -196,26 +197,29 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.sm,
-                  AppSpacing.xs,
+                  AppSpacing.md,
                   AppSpacing.xl,
                   0,
                 ),
-                child: Row(
-                  children: <Widget>[
-                    QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: widget.onBack,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: QStepProgressBar(
-                        currentStep: 6,
-                        totalSteps: 10,
-                        stepLabel: l10n.onbStepVerifyEmail,
-                        showStepLabel: false,
+                child: RepaintBoundary(
+                  child: Row(
+                    key: const Key('verify-email-header'),
+                    children: <Widget>[
+                      QBackControl(
+                        label: l10n.commonBack,
+                        onPressed: widget.onBack,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: QStepProgressBar(
+                          currentStep: 6,
+                          totalSteps: 10,
+                          stepLabel: l10n.onbStepVerifyEmail,
+                          showStepLabel: false,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Padding(

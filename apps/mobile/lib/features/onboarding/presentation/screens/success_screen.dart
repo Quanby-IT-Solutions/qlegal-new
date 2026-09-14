@@ -72,6 +72,7 @@ class SuccessScreen extends StatelessWidget {
     final bool isPending = outcome == OnboardingOutcome.pendingReview;
 
     return QAnalyticsStep(
+      key: Key('success-${outcome.name}-screen'),
       flow: 'onboarding',
       step: isPending ? 'onboarding_pending_review' : 'onboarding_complete',
       index: 10,
@@ -83,11 +84,12 @@ class SuccessScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg,
-                  AppSpacing.md,
+                  AppSpacing.xl,
                   AppSpacing.lg,
                   0,
                 ),
                 child: QStepProgressBar(
+                  key: const Key('success-progress'),
                   currentStep: 10,
                   totalSteps: 10,
                   stepLabel: l10n.onbStepCompleted,
@@ -96,6 +98,12 @@ class SuccessScreen extends StatelessWidget {
               ),
               Expanded(
                 child: QFormLayout(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                    AppSpacing.xxl,
+                  ),
                   primaryAction: QButton.primary(
                     key: const Key('success-primary'),
                     label: actionLabelFor(l10n, intent),
