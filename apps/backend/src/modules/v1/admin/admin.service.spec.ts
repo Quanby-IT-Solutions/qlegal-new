@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from "@nestjs/common"
+import { BadRequestException, ForbiddenException, Logger } from "@nestjs/common"
 import { PgDialect } from "drizzle-orm/pg-core"
 
 import type { AdminUser } from "@repo/contracts"
@@ -1955,5 +1955,95 @@ describe("AdminService markTicketViewed", () => {
 		expect(dialect.sqlToQuery(countWhere.mock.calls[1]?.[0]).sql).toContain(
 			'"tickets"."category" is null'
 		)
+	})
+})
+
+describe("AdminService updateTicketStatus", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		dbMock.select.mockReset()
+		dbMock.insert.mockReset()
+		dbMock.update.mockReset()
+	})
+
+	it("persists and audits an authenticated status transition before sending its email", async () => {
+		const service = createService()
+		const existing = ticketRow({ status: "received", authorId: "client-1" })
+		const updated = ticketRow({ status: "in_progress", authorId: "client-1" })
+		mockSelectWhereLimitRows([existing])
+		mockUpdateReturningRows([updated])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.updateTicketStatus(42, "in_progress", "super-admin-1")
+
+		expect(result.status).toBe("in_progress")
+		expect(auditValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				eventType: "admin_ticket_status_updated",
+				payload: { from: "received", to: "in_progress" },
+			})
+		)
+		expect(emailMock.sendTransactional).toHaveBeenCalledWith(
+			"maria@example.com",
+			"ticket_status_updated",
+			{
+				ticketId: "42",
+				ticketCode: "PAY-42-TICKET",
+				subject: "Billing concern",
+				category: "Payment",
+				previousStatus: "Received",
+				newStatus: "In progress",
+			}
+		)
+		expect(auditValues.mock.invocationCallOrder[0]).toBeLessThan(
+			emailMock.sendTransactional.mock.invocationCallOrder[0] ?? Infinity
+		)
+	})
+
+	it("does not persist, audit, or email a no-op status update", async () => {
+		const service = createService()
+		mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: "client-1" })])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.updateTicketStatus(42, "received", "super-admin-1")
+
+		expect(result.status).toBe("received")
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(auditValues).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("does not email a transitioned legacy anonymous ticket", async () => {
+		const service = createService()
+		mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: null })])
+		mockUpdateReturningRows([ticketRow({ status: "resolved", authorId: null })])
+		const { auditValues } = mockAuditInsert()
+
+		const result = await service.updateTicketStatus(42, "resolved", "super-admin-1")
+
+		expect(result.status).toBe("resolved")
+		expect(auditValues).toHaveBeenCalledTimes(1)
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("returns the persisted status update when authenticated email delivery fails", async () => {
+		const service = createService()
+		const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation()
+		try {
+			mockSelectWhereLimitRows([ticketRow({ status: "received", authorId: "client-1" })])
+			mockUpdateReturningRows([ticketRow({ status: "resolved", authorId: "client-1" })])
+			const { auditValues } = mockAuditInsert()
+			emailMock.sendTransactional.mockRejectedValueOnce(new Error("provider unavailable"))
+
+			const result = await service.updateTicketStatus(42, "resolved", "super-admin-1")
+
+			expect(result.status).toBe("resolved")
+			expect(auditValues).toHaveBeenCalledTimes(1)
+			expect(warn).toHaveBeenCalledWith(
+				"Failed to send ticket status email for ticket 42 (PAY-42-TICKET): provider unavailable"
+			)
+		} finally {
+			warn.mockRestore()
+		}
 	})
 })

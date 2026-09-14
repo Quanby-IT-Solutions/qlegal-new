@@ -177,6 +177,11 @@ function ticketCategoryFilter(category: TicketCategory): SQL {
 	return eq(tickets.category, category)
 }
 
+function ticketStatusLabel(status: string): string {
+	const label = status.replaceAll("_", " ")
+	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
+}
+
 function slugify(name: string, id: string): string {
 	const base = name
 		.toLowerCase()
@@ -2429,6 +2434,9 @@ export class AdminService {
 		if (!existing) {
 			throw new NotFoundException(`Ticket ${id} not found`)
 		}
+		if (existing.status === status) {
+			return this.toAdminTicket(existing)
+		}
 
 		const [updated] = await db
 			.update(tickets)
@@ -2444,6 +2452,27 @@ export class AdminService {
 			from: existing.status,
 			to: status,
 		})
+
+		if (updated.authorId) {
+			const category = updated.category ?? "other"
+			const ticketCode = formatTicketCode(category, updated.id)
+			try {
+				await this.email.sendTransactional(updated.email, "ticket_status_updated", {
+					ticketId: String(updated.id),
+					ticketCode,
+					subject: updated.subject,
+					category: TicketCategoryMetadata[category].label,
+					previousStatus: ticketStatusLabel(existing.status),
+					newStatus: ticketStatusLabel(updated.status),
+				})
+			} catch (err) {
+				this.log.warn(
+					`Failed to send ticket status email for ticket ${updated.id} (${ticketCode}): ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
 
 		return this.toAdminTicket(updated)
 	}
