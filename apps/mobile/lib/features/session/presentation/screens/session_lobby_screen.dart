@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 6 plus the checks the criteria require (VID-1, FR-VID-01..03,
@@ -253,11 +254,11 @@ class SessionLobbyScreen extends StatelessWidget {
                   spacing: AppSpacing.md,
                   runSpacing: AppSpacing.xs,
                   children: <Widget>[
-                    _IconLine(
+                    SessionLobbyIconLine(
                       icon: QIcons.calendar,
                       text: PhFormats.date(scheduledAt),
                     ),
-                    _IconLine(
+                    SessionLobbyIconLine(
                       icon: QIcons.clock,
                       text: PhFormats.time(scheduledAt),
                     ),
@@ -283,9 +284,11 @@ class SessionLobbyScreen extends StatelessWidget {
           Padding(
             key: check == ReadinessCheck.microphone
                 ? const Key('lobby-microphone-check')
+                : check == ReadinessCheck.values.last
+                ? const Key('lobby-last-readiness-check')
                 : null,
             padding: EdgeInsets.zero,
-            child: _CheckRow(
+            child: SessionLobbyCheckRow(
               result: readiness.resultFor(check) ?? CheckResult.checking(check),
               onOpenSettings: onOpenSettings,
               onVerifyIdentity: onVerifyIdentity,
@@ -326,7 +329,7 @@ class SessionLobbyScreen extends StatelessWidget {
         const SizedBox(height: AppSpacing.xl),
         // FR-VID-02 — confirmed by the user, not inferred. A preview nobody looked at is
         // not a check, and the first anyone should learn of a dead microphone is here.
-        _Confirmation(
+        SessionLobbyConfirmation(
           title: l10n.vidSelfViewTitle,
           confirmLabel: l10n.vidSelfViewConfirm,
           isConfirmed: readiness.hasConfirmedSelfView,
@@ -334,7 +337,7 @@ class SessionLobbyScreen extends StatelessWidget {
           analyticsAction: 'confirm_self_view',
         ),
         const SizedBox(height: AppSpacing.sm),
-        _Confirmation(
+        SessionLobbyConfirmation(
           title: l10n.vidAudioTestTitle,
           confirmLabel: l10n.vidAudioTestConfirm,
           isConfirmed: readiness.hasConfirmedAudio,
@@ -342,205 +345,6 @@ class SessionLobbyScreen extends StatelessWidget {
           analyticsAction: 'confirm_audio_test',
         ),
       ],
-    );
-  }
-}
-
-class _IconLine extends StatelessWidget {
-  const _IconLine({required this.icon, required this.text});
-
-  final String icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      QIcon(icon, size: AppSizing.iconSm),
-      const SizedBox(width: AppSpacing.xs),
-      Text(text, style: Theme.of(context).textTheme.titleSmall),
-    ],
-  );
-}
-
-/// One check: name, state in words, and — when it needs one — the fix (FR-VID-01).
-class _CheckRow extends StatelessWidget {
-  const _CheckRow({
-    required this.result,
-    required this.onOpenSettings,
-    required this.onVerifyIdentity,
-    required this.isVerifying,
-    required this.stacksContent,
-  });
-
-  final CheckResult result;
-  final VoidCallback? onOpenSettings;
-
-  /// Runs the provider's identity check (`WN-191`).
-  final VoidCallback? onVerifyIdentity;
-  final bool isVerifying;
-  final bool stacksContent;
-
-  static String iconFor(ReadinessCheck check) => switch (check) {
-    ReadinessCheck.camera => QIcons.camera,
-    ReadinessCheck.microphone => QIcons.microphone,
-    ReadinessCheck.connection => QIcons.trackStatus,
-    ReadinessCheck.battery => QIcons.warning,
-    ReadinessCheck.location => QIcons.notary,
-    ReadinessCheck.liveness => QIcons.liveness,
-  };
-
-  static QStatusTone toneFor(CheckState state) => switch (state) {
-    CheckState.checking => QStatusTone.inProgress,
-    CheckState.passed => QStatusTone.success,
-    CheckState.failed => QStatusTone.error,
-    CheckState.unknown => QStatusTone.warning,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-    final String name = result.check.labelOf(l10n);
-    final String state = result.stateLabelOf(l10n);
-    final String? fix = result.fixOf(l10n);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
-      // One node: what was checked, how it went, and what to do. Three fragments read
-      // separately is how a screen-reader user loses which check they are on.
-      child: Semantics(
-        label: <String>[name, state, ?fix].join('. '),
-        excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (stacksContent) ...<Widget>[
-                Row(
-                  children: <Widget>[
-                    QIcon(iconFor(result.check), size: AppSizing.iconMd),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(name, style: theme.textTheme.titleMedium),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                QStatusBadge(label: state, tone: toneFor(result.state)),
-              ] else
-                Row(
-                  children: <Widget>[
-                    QIcon(iconFor(result.check), size: AppSizing.iconMd),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(name, style: theme.textTheme.titleMedium),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    QStatusBadge(label: state, tone: toneFor(result.state)),
-                  ],
-                ),
-              if (fix != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Text(fix, style: theme.textTheme.bodyMedium),
-              ],
-              // SEC-10 — one tap to the OS settings page, for a permission the user
-              // previously denied. Offered only where that is actually the cause.
-              if (result.needsSettings && onOpenSettings != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: QTapTarget(
-                    child: TextButton.icon(
-                      onPressed: onOpenSettings,
-                      icon: const Icon(
-                        Icons.settings_outlined,
-                        size: AppSizing.iconSm,
-                      ),
-                      label: Text(l10n.vidOpenSettings),
-                    ),
-                  ),
-                ),
-              ],
-              // `WN-191` — the identity check, which recovers through the provider rather than
-              // through OS settings. Without this the row states a blocker and offers no way
-              // out of it, which is the shape of a wall.
-              if (result.needsVerification &&
-                  onVerifyIdentity != null) ...<Widget>[
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: QTapTarget(
-                    child: TextButton.icon(
-                      onPressed: isVerifying ? null : onVerifyIdentity,
-                      icon: const Icon(
-                        Icons.badge_outlined,
-                        size: AppSizing.iconSm,
-                      ),
-                      label: Text(
-                        isVerifying
-                            ? l10n.vidLivenessOpening
-                            : l10n.vidLivenessVerify,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A confirmation the user gives, rather than one the app infers (FR-VID-02).
-class _Confirmation extends StatelessWidget {
-  const _Confirmation({
-    required this.title,
-    required this.confirmLabel,
-    required this.isConfirmed,
-    required this.onConfirm,
-    required this.analyticsAction,
-  });
-
-  final String title;
-  final String confirmLabel;
-  final bool isConfirmed;
-  final VoidCallback onConfirm;
-  final String analyticsAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return QCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          if (isConfirmed)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: QStatusBadge(
-                label: confirmLabel,
-                tone: QStatusTone.success,
-              ),
-            )
-          else
-            QButton.secondary(
-              label: confirmLabel,
-              onPressed: onConfirm,
-              analyticsAction: analyticsAction,
-            ),
-        ],
-      ),
     );
   }
 }

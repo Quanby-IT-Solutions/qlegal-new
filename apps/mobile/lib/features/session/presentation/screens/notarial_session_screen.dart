@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/session_processing_panel.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 7 — the live notarial session (VID-2, FR-VID-04, FR-VID-07..10).
@@ -197,6 +198,7 @@ class NotarialSessionScreen extends StatelessWidget {
   /// FR-VID-10 — a definite outcome that says what happens next and when.
   Widget _ended(BuildContext context, AppL10n l10n) => QFormLayout(
     primaryAction: QButton.primary(
+      key: const Key('session-processing-action'),
       label: l10n.commonContinue,
       onPressed: onDone,
       analyticsAction: 'session_ended_continue',
@@ -208,6 +210,11 @@ class NotarialSessionScreen extends StatelessWidget {
       ),
       const SizedBox(height: AppSpacing.sm),
       Text(l10n.vidEndedBody, style: Theme.of(context).textTheme.bodyLarge),
+      const SizedBox(height: AppSpacing.lg),
+      SessionProcessingPanel(
+        signedLabel: l10n.vidSignAllDone,
+        preparingLabel: l10n.vidDocumentPreparing,
+      ),
       if (documentReadyWindow != null) ...<Widget>[
         const SizedBox(height: AppSpacing.sm),
         Text(

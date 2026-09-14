@@ -766,6 +766,39 @@ void main() {
       );
     });
 
+    testWidgets(
+      'ended state shows an honest processing checklist above Continue',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          session(state: const NotarialSessionState().ended()),
+        );
+        await tester.pump();
+
+        final Finder checklist = find.byKey(
+          const Key('session-processing-checklist'),
+        );
+        final Finder signed = find.byKey(
+          const Key('session-processing-signed'),
+        );
+        final Finder preparing = find.byKey(
+          const Key('session-processing-preparing'),
+        );
+        final Finder action = find.byKey(
+          const Key('session-processing-action'),
+        );
+        expect(checklist, findsOneWidget);
+        expect(signed, findsOneWidget);
+        expect(preparing, findsOneWidget);
+        expect(
+          tester.getRect(checklist).bottom,
+          lessThanOrEqualTo(tester.getRect(action).top),
+        );
+        expect(action.hitTestable(), findsOneWidget);
+      },
+    );
+
     testWidgets('and the reconnect state at +40% message length', (
       WidgetTester tester,
     ) async {
@@ -1085,11 +1118,15 @@ void main() {
       await tester.pump();
 
       // SF-28 — the action is labelled, not left to be discovered by touching things.
+      final Finder swapControl = find.bySemanticsLabel(
+        'Show your notary instead',
+      );
       expect(
-        tester.getSemantics(find.byKey(const ValueKey<String>('tile'))),
+        tester.getSemantics(swapControl),
         matchesSemantics(label: 'Show your notary instead', isButton: true),
       );
-      await tester.tap(find.byKey(const ValueKey<String>('tile')));
+      expect(swapControl.hitTestable(), findsOneWidget);
+      await tester.tap(swapControl);
       await tester.pump();
       expect(swaps, 1);
     });

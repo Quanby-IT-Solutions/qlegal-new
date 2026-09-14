@@ -12,6 +12,7 @@ import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 
 import '../../support/harness.dart';
+import '../../support/evidence.dart';
 import '../../support/snapshot_harness.dart';
 
 /// VID-1 — FR-VID-01..03, NFR-OFF-05, SEC-10, INT-04.
@@ -62,31 +63,38 @@ void main() {
     bool isVerifying = false,
     LobbyGate? gate,
     String? gateDetail,
+    double textScale = 1,
   }) => MaterialApp(
     theme: AppTheme.light(),
     locale: AppLocale.english,
     localizationsDelegates: AppL10n.localizationsDelegates,
     supportedLocales: AppLocale.supported,
-    home: AnalyticsScope(
-      service: analytics,
-      child: Scaffold(
-        body: SessionLobbyScreen(
-          readiness: readiness ?? readyToJoin(),
-          scheduledAt: scheduled,
-          isAvailable: isAvailable,
-          onJoin: onJoin ?? () {},
-          onReschedule: () {},
-          onRecheck: () {},
-          onConfirmSelfView: onSelfView ?? () {},
-          onConfirmAudio: onAudio ?? () {},
-          onBack: () {},
-          onOpenSettings: onSettings,
-          onJoinAudioOnly: onAudioOnly,
-          onGetHelp: () {},
-          onVerifyIdentity: onVerify,
-          isVerifying: isVerifying,
-          gate: gate,
-          gateDetail: gateDetail,
+    home: MediaQuery(
+      data: MediaQueryData(
+        size: const Size(390, 844),
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: AnalyticsScope(
+        service: analytics,
+        child: Scaffold(
+          body: SessionLobbyScreen(
+            readiness: readiness ?? readyToJoin(),
+            scheduledAt: scheduled,
+            isAvailable: isAvailable,
+            onJoin: onJoin ?? () {},
+            onReschedule: () {},
+            onRecheck: () {},
+            onConfirmSelfView: onSelfView ?? () {},
+            onConfirmAudio: onAudio ?? () {},
+            onBack: () {},
+            onOpenSettings: onSettings,
+            onJoinAudioOnly: onAudioOnly,
+            onGetHelp: () {},
+            onVerifyIdentity: onVerify,
+            isVerifying: isVerifying,
+            gate: gate,
+            gateDetail: gateDetail,
+          ),
         ),
       ),
     ),
@@ -612,6 +620,118 @@ void main() {
         lessThanOrEqualTo(tester.getRect(actions).top),
       );
       expect(actions.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets(
+      'the final readiness row scrolls fully above actions at every scale',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        for (final double scale in <double>[1, 1.5, 2, 3.1]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await tester.pumpWidget(lobby(textScale: scale));
+          await tester.pump();
+
+          final Finder lastReadiness = find.byKey(
+            const Key('lobby-last-readiness-check'),
+          );
+          final Finder actions = find.byKey(const Key('lobby-actions'));
+          await tester.ensureVisible(lastReadiness);
+          await tester.pumpAndSettle();
+          final double overlap =
+              tester.getRect(lastReadiness).bottom -
+              tester.getRect(actions).top;
+          if (overlap > 0) {
+            final ScrollableState scrollable = tester.state<ScrollableState>(
+              find.descendant(
+                of: find.byKey(const Key('q-form-content-scroll')),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            scrollable.position.jumpTo(
+              (scrollable.position.pixels + overlap + AppSpacing.sm).clamp(
+                0,
+                scrollable.position.maxScrollExtent,
+              ),
+            );
+            await tester.pump();
+          }
+
+          expect(
+            lastReadiness.hitTestable(),
+            findsOneWidget,
+            reason: '$scale×',
+          );
+          expect(
+            tester.getRect(lastReadiness).bottom,
+            lessThanOrEqualTo(tester.getRect(actions).top),
+            reason: '$scale×',
+          );
+        }
+      },
+    );
+
+    testWidgets('captures the final readiness row above the footer', (
+      WidgetTester tester,
+    ) async {
+      const Key captureKey = Key('lobby-last-readiness-evidence');
+      final String? fontFamily = await ensureEvidenceFonts(tester);
+      await pumpComponent(
+        tester,
+        RepaintBoundary(
+          key: captureKey,
+          child: ColoredBox(
+            color: AppTheme.light().colorScheme.surface,
+            child: SessionLobbyScreen(
+              readiness: readyToJoin(),
+              scheduledAt: scheduled,
+              onJoin: () {},
+              onReschedule: () {},
+              onRecheck: () {},
+              onConfirmSelfView: () {},
+              onConfirmAudio: () {},
+              onBack: () {},
+            ),
+          ),
+        ),
+        chrome: PumpChrome.page,
+        surfaceSize: const Size(390, 844),
+        theme: AppTheme.light(fontFamily: fontFamily),
+      );
+
+      final Finder lastReadiness = find.byKey(
+        const Key('lobby-last-readiness-check'),
+      );
+      final Finder actions = find.byKey(const Key('lobby-actions'));
+      await tester.ensureVisible(lastReadiness);
+      await tester.pumpAndSettle();
+      final double overlap =
+          tester.getRect(lastReadiness).bottom - tester.getRect(actions).top;
+      if (overlap > 0) {
+        final ScrollableState scrollable = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const Key('q-form-content-scroll')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        scrollable.position.jumpTo(
+          (scrollable.position.pixels + overlap + AppSpacing.sm).clamp(
+            0,
+            scrollable.position.maxScrollExtent,
+          ),
+        );
+        await tester.pump();
+      }
+      expect(
+        tester.getRect(lastReadiness).bottom,
+        lessThanOrEqualTo(tester.getRect(actions).top),
+      );
+      await captureEvidence(
+        tester,
+        captureKey,
+        'vid-1/lobby-last-readiness@100-scrolled',
+      );
     });
 
     testWidgets('the lobby reports itself', (WidgetTester tester) async {
