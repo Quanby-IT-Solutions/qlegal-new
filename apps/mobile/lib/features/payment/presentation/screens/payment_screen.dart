@@ -110,20 +110,16 @@ class PaymentScreen extends StatelessWidget {
   }
 
   Widget _unavailable(BuildContext context, AppL10n l10n) => QFormLayout(
-    primaryAction: QButton.secondary(
+    primaryAction: QButton.primary(
       label: l10n.docListGetHelp,
       onPressed: onGetHelp,
       analyticsAction: 'payment_unavailable_help',
     ),
     children: <Widget>[
-      Text(
-        l10n.payUnavailableTitle,
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Text(
-        l10n.payUnavailableBody,
-        style: Theme.of(context).textTheme.bodyLarge,
+      _StatusPanel(
+        title: l10n.payUnavailableTitle,
+        body: l10n.payUnavailableBody,
+        icon: QIcons.warning,
       ),
     ],
   );
@@ -136,6 +132,7 @@ class PaymentScreen extends StatelessWidget {
 
     return QFormLayout(
       primaryAction: QButton.primary(
+        key: const Key('payment-primary-action'),
         label: l10n.payHandoffAction,
         // Disabled while a request is in flight and after one has succeeded — the
         // double-tap half of FR-REQ-07. The network half is FND-6's: a POST is not in the
@@ -163,17 +160,30 @@ class PaymentScreen extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
 
         // The last thing read before leaving is what will be charged.
-        Text(
-          l10n.payAmount(PhFormats.currency(amountPhp)),
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        QCard(
+          key: const Key('payment-total'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const QIcon(QIcons.payment, size: AppSizing.iconLg),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  l10n.payAmount(PhFormats.currency(amountPhp)),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
 
         // FR-REQ-09 — stated plainly **before** confirmation.
         QCard(
-          tone: QCardTone.tinted,
+          key: const Key('payment-policy'),
+          tone: QCardTone.neutral,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -225,8 +235,7 @@ class PaymentScreen extends StatelessWidget {
     PaymentOutcome.succeeded => _OutcomeBody(
       title: l10n.paySuccessTitle,
       body: l10n.paySuccessBody,
-      icon: Icons.check_circle_outline,
-      tone: QStatusTone.success,
+      icon: QIcons.success,
       extra: <String>[
         attempt.hasReference
             ? l10n.payReference(attempt.referenceNumber!)
@@ -243,8 +252,7 @@ class PaymentScreen extends StatelessWidget {
     PaymentOutcome.failed => _OutcomeBody(
       title: l10n.payFailedTitle,
       body: l10n.payFailedBody,
-      icon: Icons.error_outline,
-      tone: QStatusTone.error,
+      icon: QIcons.error,
       primary: (label: l10n.payRetryAction, onPressed: onRetry),
       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
     ),
@@ -252,16 +260,14 @@ class PaymentScreen extends StatelessWidget {
       title: l10n.payCancelledTitle,
       body: l10n.payCancelledBody,
       // Not an error icon and not an error tone: nothing went wrong.
-      icon: Icons.pause_circle_outline,
-      tone: QStatusTone.neutral,
+      icon: QIcons.close,
       primary: (label: l10n.payRetryAction, onPressed: onRetry),
       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
     ),
     PaymentOutcome.pending => _OutcomeBody(
       title: l10n.payPendingTitle,
       body: l10n.payPendingBody,
-      icon: Icons.hourglass_empty,
-      tone: QStatusTone.inProgress,
+      icon: QIcons.trackStatus,
       isBusy: true,
       // **No retry.** A second payment while the first is in flight is how a user is
       // charged twice, and a "Try again" button here is what invites it.
@@ -270,8 +276,7 @@ class PaymentScreen extends StatelessWidget {
     PaymentOutcome.timedOut => _OutcomeBody(
       title: l10n.payTimeoutTitle,
       body: l10n.payTimeoutBody,
-      icon: Icons.help_outline,
-      tone: QStatusTone.warning,
+      icon: QIcons.warning,
       // "Check again" is a GET. It is not a second payment, and the copy says so.
       primary: (label: l10n.payTimeoutCheck, onPressed: onCheckAgain),
       secondary: (label: l10n.payBackToRequest, onPressed: onBack),
@@ -286,7 +291,6 @@ class _OutcomeBody extends StatelessWidget {
     required this.title,
     required this.body,
     required this.icon,
-    required this.tone,
     required this.primary,
     this.secondary,
     this.extra = const <String>[],
@@ -295,8 +299,7 @@ class _OutcomeBody extends StatelessWidget {
 
   final String title;
   final String body;
-  final IconData icon;
-  final QStatusTone tone;
+  final String icon;
   final _Action primary;
   final _Action? secondary;
   final List<String> extra;
@@ -304,10 +307,9 @@ class _OutcomeBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
     return QFormLayout(
       primaryAction: QButton.primary(
+        key: const Key('payment-outcome-action'),
         label: primary.label,
         onPressed: primary.onPressed,
         analyticsAction: 'payment_outcome_primary',
@@ -322,32 +324,12 @@ class _OutcomeBody extends StatelessWidget {
       children: <Widget>[
         // The whole outcome as one announcement: heading, explanation and any reference,
         // so a screen reader delivers the answer in one breath rather than in fragments.
-        Semantics(
-          liveRegion: true,
-          label: <String>[title, body, ...extra].join('. '),
-          excludeSemantics: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  // Icon **and** words — the outcome never depends on colour (SF-07).
-                  Icon(icon, size: AppSizing.iconLg),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(title, style: theme.textTheme.headlineMedium),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(body, style: theme.textTheme.bodyLarge),
-              for (final String line in extra) ...<Widget>[
-                const SizedBox(height: AppSpacing.sm),
-                Text(line, style: theme.textTheme.titleMedium),
-              ],
-            ],
-          ),
+        _StatusPanel(
+          key: const Key('payment-outcome'),
+          title: title,
+          body: body,
+          icon: icon,
+          extra: extra,
         ),
         if (isBusy) ...<Widget>[
           const SizedBox(height: AppSpacing.lg),
@@ -356,6 +338,59 @@ class _OutcomeBody extends StatelessWidget {
           const Center(child: CircularProgressIndicator()),
         ],
       ],
+    );
+  }
+}
+
+class _StatusPanel extends StatelessWidget {
+  const _StatusPanel({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.icon,
+    this.extra = const <String>[],
+  });
+
+  final String title;
+  final String body;
+  final String icon;
+  final List<String> extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return Semantics(
+      liveRegion: true,
+      label: <String>[title, body, ...extra].join('. '),
+      excludeSemantics: true,
+      child: QCard(
+        tone: QCardTone.neutral,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            QIcon(icon, size: AppSizing.iconLg),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
+                    child: Text(title, style: theme.textTheme.headlineMedium),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(body, style: theme.textTheme.bodyLarge),
+                  for (final String line in extra) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(line, style: theme.textTheme.titleMedium),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

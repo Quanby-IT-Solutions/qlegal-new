@@ -479,8 +479,11 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.widgetWithText(QButton, l10n.reqReviewSend));
-      await tester.pump();
+      final QButton send = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.reqReviewSend),
+      );
+      expect(send.onPressed, isNull);
+      expect(send.disabledReason, l10n.reqInstrumentIntro);
       expect(confirmed, isFalse);
     });
   });

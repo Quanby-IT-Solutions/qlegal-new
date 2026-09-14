@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -109,30 +111,45 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
       index: 1,
       count: 1,
       child: QFormLayout(
-        primaryAction: QButton.primary(
-          label:
-              value != null && value.isPaymentRequired && widget.onPay != null
-              ? l10n.reqQuotePayAction(PhFormats.currency(value.totalFeePhp))
-              : l10n.reqQuoteAccept,
-          // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
-          // before any payment step, and a price whose parts do not add up has not been
-          // shown in full — so it cannot be accepted, only queried.
-          // **One expression decides both** (`WN-184`). This was two — a condition for
-          // `onPressed` and a separate ladder for `disabledReason` — and they have now
-          // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
-          // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
-          // moment the user tapped Accept. Derived from a single value they cannot fall out
-          // of step.
-          onPressed: blocked != null
-              ? null
-              : (value != null &&
-                    value.isPaymentRequired &&
-                    widget.onPay != null)
-              ? () => widget.onPay!(_slot)
-              : () => widget.onAccept(_slot),
-          disabledReason: blocked,
-          analyticsAction: 'request_quote_accepted',
-        ),
+        primaryAction: blocked == null
+            ? QButton.primary(
+                key: const Key('booking-quote-action'),
+                label:
+                    value != null &&
+                        value.isPaymentRequired &&
+                        widget.onPay != null
+                    ? l10n.reqQuotePayAction(
+                        PhFormats.currency(value.totalFeePhp),
+                      )
+                    : l10n.reqQuoteAccept,
+                // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
+                // before any payment step, and a price whose parts do not add up has not been
+                // shown in full — so it cannot be accepted, only queried.
+                // **One expression decides both** (`WN-184`). This was two — a condition for
+                // `onPressed` and a separate ladder for `disabledReason` — and they have now
+                // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
+                // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
+                // moment the user tapped Accept. Derived from a single value they cannot fall out
+                // of step.
+                onPressed:
+                    value != null &&
+                        value.isPaymentRequired &&
+                        widget.onPay != null
+                    ? () => widget.onPay!(_slot)
+                    : () => widget.onAccept(_slot),
+                analyticsAction: 'request_quote_accepted',
+              )
+            : _BlockedQuoteAction(
+                label:
+                    value != null &&
+                        value.isPaymentRequired &&
+                        widget.onPay != null
+                    ? l10n.reqQuotePayAction(
+                        PhFormats.currency(value.totalFeePhp),
+                      )
+                    : l10n.reqQuoteAccept,
+                reason: blocked,
+              ),
         secondaryAction: QButton.tertiary(
           label: l10n.reqQuoteCancel,
           // Same rule, same shape as the primary above: disabled and silent is the SF-08
@@ -155,14 +172,26 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           if (value == null)
             QCard(
               tone: QCardTone.tinted,
-              child: Text(
-                l10n.reqQuoteWaiting,
-                style: theme.textTheme.bodyLarge,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.reqQuoteWaiting,
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ),
+                ],
               ),
             )
           else ...<Widget>[
             if (value.breakdown case final breakdown?)
-              RequestFeeCard(fee: breakdown),
+              RequestFeeCard(
+                key: const Key('booking-quote-fee'),
+                fee: breakdown,
+              ),
             // **The ENP's own lines, not a platform breakdown** (`WN-181`). A quote prices
             // each instrument; writing it into `FeeBreakdown` would add "VAT ₱0" and
             // "Processing ₱0" beside a price whose composition nobody declared.
@@ -220,7 +249,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   child: QOptionTile(
                     title: PhFormats.dateTime(slot),
                     semanticLabel: PhFormats.dateTime(slot),
-                    trailing: _slot == slot ? const Icon(Icons.check) : null,
+                    trailing: _slot == slot
+                        ? const QIcon(QIcons.success)
+                        : null,
                     onTap: () => setState(() => _slot = slot),
                   ),
                 ),
@@ -234,9 +265,21 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      Text(
-                        l10n.reqQuotePayReturned,
-                        style: theme.textTheme.bodyLarge,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const QIcon(
+                            QIcons.trackStatus,
+                            size: AppSizing.iconLg,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              l10n.reqQuotePayReturned,
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       // **Asked, never assumed** (`WN-186`). The user pays on the
@@ -262,19 +305,66 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                 liveRegion: true,
                 child: QCard(
                   tone: QCardTone.tinted,
-                  child: Text(
-                    // The two outcomes are genuinely different and one sentence cannot
-                    // cover both — the same distinction the web client draws.
-                    value.isVideoMeeting
-                        ? l10n.reqQuoteAcceptedVideo
-                        : l10n.reqQuoteAcceptedInPerson,
-                    style: theme.textTheme.bodyLarge,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const QIcon(QIcons.success, size: AppSizing.iconLg),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          // The two outcomes are genuinely different and one sentence cannot
+                          // cover both — the same distinction the web client draws.
+                          value.isVideoMeeting
+                              ? l10n.reqQuoteAcceptedVideo
+                              : l10n.reqQuoteAcceptedInPerson,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// A quote that cannot be accepted is deliberately lower-weight than an available
+/// decision. The local theme keeps both the disabled label and its required explanation
+/// readable against the disabled control surface without changing application-wide
+/// component behavior from this task-focused screen.
+class _BlockedQuoteAction extends StatelessWidget {
+  const _BlockedQuoteAction({required this.label, required this.reason});
+
+  final String label;
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color readableInk = theme.colorScheme.onSurfaceVariant;
+    final QSemanticColors semantic = context.semanticColors;
+
+    return Theme(
+      data: theme.copyWith(
+        extensions: <ThemeExtension<dynamic>>[
+          semantic.copyWith(disabledForeground: readableInk),
+        ],
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: theme.outlinedButtonTheme.style?.copyWith(
+            foregroundColor: WidgetStatePropertyAll<Color>(readableInk),
+          ),
+        ),
+      ),
+      child: QButton.secondary(
+        key: const Key('booking-quote-action'),
+        label: label,
+        onPressed: null,
+        disabledReason: reason,
+        analyticsAction: 'request_quote_accepted',
       ),
     );
   }
@@ -310,6 +400,14 @@ class RequestSentScreen extends StatelessWidget {
         children: <Widget>[
           QBackControl(label: l10n.commonBack, onPressed: onDone),
           const SizedBox(height: AppSpacing.xs),
+          const Center(
+            child: QIllustration(
+              QIllustrations.requestSent,
+              height: AppSizing.illustrationMd,
+              semantics: QImageSemantics.decorative(),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
           Semantics(
             header: true,
             child: Text(
@@ -322,9 +420,21 @@ class RequestSentScreen extends StatelessWidget {
           // target the height of one line, which is 25 logical pixels — below DES-20's 48,
           // and the a11y check catches it. A copy affordance would need a real 48-pixel
           // control; the reference is short enough to read aloud meanwhile.
-          Text(
-            l10n.reqSentReference(request.displayReference),
-            style: theme.textTheme.titleMedium,
+          QCard(
+            tone: QCardTone.neutral,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const QIcon(QIcons.requests, size: AppSizing.iconMd),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    l10n.reqSentReference(request.displayReference),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(l10n.reqSentBody, style: theme.textTheme.bodyLarge),

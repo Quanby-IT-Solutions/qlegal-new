@@ -8,10 +8,12 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/signing/presentation/screens/signing_holding_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
+import '../../support/evidence.dart';
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
 
@@ -196,6 +198,63 @@ void main() {
           onGetHelp: () {},
           onBack: () {},
         ),
+      );
+    });
+
+    testWidgets('the 200% holding copy remains reachable by scrolling', (
+      WidgetTester tester,
+    ) async {
+      const Key captureKey = Key('holding-scrolled-evidence');
+      final String? fontFamily = await ensureEvidenceFonts(tester);
+      await pumpComponent(
+        tester,
+        RepaintBoundary(
+          key: captureKey,
+          child: ColoredBox(
+            color: AppTheme.light().colorScheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              child: SigningHoldingScreen(
+                onNotarizeInstead: () {},
+                onGetHelp: () {},
+                onBack: () {},
+              ),
+            ),
+          ),
+        ),
+        chrome: PumpChrome.page,
+        textScale: 2,
+        locale: AppLocale.pseudo,
+        theme: AppTheme.light(fontFamily: fontFamily),
+      );
+
+      final Finder contentScroller = find
+          .byWidgetPredicate(
+            (Widget widget) =>
+                widget is SingleChildScrollView &&
+                widget.scrollDirection == Axis.vertical,
+          )
+          .first;
+      expect(contentScroller, findsOneWidget);
+      final ScrollableState scrollable = tester.state<ScrollableState>(
+        find.descendant(of: contentScroller, matching: find.byType(Scrollable)),
+      );
+      final double initialOffset = scrollable.position.pixels;
+      await tester.ensureVisible(
+        find.byKey(const Key('signing-holding-state')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        scrollable.position.pixels >= initialOffset,
+        isTrue,
+        reason:
+            'compact content may already fit; otherwise ensureVisible must scroll it forward',
+      );
+      expect(find.byType(QButton).hitTestable(), findsWidgets);
+      await captureEvidence(
+        tester,
+        captureKey,
+        'sgn-1/holding-pseudo-pseudo@200-scrolled',
       );
     });
   });

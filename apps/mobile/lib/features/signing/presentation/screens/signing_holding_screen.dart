@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -60,6 +59,7 @@ class SigningHoldingScreen extends StatelessWidget {
               Expanded(
                 child: QFormLayout(
                   primaryAction: QButton.primary(
+                    key: const Key('signing-holding-action'),
                     label: l10n.signHoldingNotarize,
                     onPressed: onNotarizeInstead,
                     analyticsAction: 'signing_switch_to_notarization',
@@ -70,21 +70,30 @@ class SigningHoldingScreen extends StatelessWidget {
                     analyticsAction: 'signing_get_help',
                   ),
                   children: <Widget>[
-                    Text(
-                      l10n.signHoldingTitle,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.signHoldingBody,
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.neutral,
-                        height: 140,
-                        semantics: QImageSemantics.decorative(),
+                    QCard(
+                      key: const Key('signing-holding-state'),
+                      tone: QCardTone.tinted,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Center(
+                            child: QIllustration(
+                              QIllustrations.documentSigning,
+                              height: AppSizing.illustrationMd,
+                              semantics: QImageSemantics.decorative(),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            l10n.signHoldingTitle,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            l10n.signHoldingBody,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
                       ),
                     ),
                   ],

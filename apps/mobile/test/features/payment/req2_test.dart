@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/payment/data/payment_client.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -164,7 +165,7 @@ void main() {
         PaymentOutcome.timedOut: "We don't have an answer yet",
       };
 
-      final Set<IconData> icons = <IconData>{};
+      final Set<String> icons = <String>{};
       for (final MapEntry<PaymentOutcome, String> entry in headings.entries) {
         await tester.pumpWidget(
           // Every handler supplied, as the route always does: an outcome screen whose
@@ -181,10 +182,12 @@ void main() {
         expect(find.text(entry.value), findsOneWidget, reason: entry.key.name);
         icons.add(
           tester
-              .widget<Icon>(
-                find.byWidgetPredicate((Widget w) => w is Icon && w.size == 32),
+              .widget<QIcon>(
+                find.byWidgetPredicate(
+                  (Widget w) => w is QIcon && w.size == 32,
+                ),
               )
-              .icon!,
+              .asset,
         );
       }
       expect(

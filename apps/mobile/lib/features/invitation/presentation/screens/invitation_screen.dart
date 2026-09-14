@@ -87,25 +87,40 @@ class InvitationScreen extends StatelessWidget {
       return _State(
         title: l10n.invUnavailableTitle,
         body: l10n.invUnavailableBody,
-        icon: Icons.link_off,
+        icon: QIcons.warning,
         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
       );
     }
     if (isResolving || invitation == null) {
       // FR-GEN-09 — named for what is happening, not "Loading".
-      return Center(
-        child: Padding(
-          padding: AppLayout.pagePadding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const CircularProgressIndicator(),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                l10n.invOpeningTitle,
-                style: Theme.of(context).textTheme.titleMedium,
+      return SingleChildScrollView(
+        padding: AppLayout.pagePadding,
+        child: QReadableWidth(
+          child: Semantics(
+            liveRegion: true,
+            child: QCard(
+              tone: QCardTone.tinted,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          l10n.invOpeningTitle,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        const LinearProgressIndicator(),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -119,33 +134,33 @@ class InvitationScreen extends StatelessWidget {
           resolved.senderName ?? '',
           resolved.documentTitle ?? '',
         ),
-        icon: Icons.draw_outlined,
+        icon: QIcons.inviteSigner,
         primary: (label: l10n.invOpenAction, onPressed: onOpen),
       ),
       InvitationOutcome.invalid => _State(
         title: l10n.invInvalidTitle,
         body: l10n.invInvalidBody,
-        icon: Icons.help_outline,
+        icon: QIcons.error,
         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
       ),
       InvitationOutcome.expired => _State(
         title: l10n.invExpiredTitle,
         body: l10n.invExpiredBody,
-        icon: Icons.history_toggle_off,
+        icon: QIcons.clock,
         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
       ),
       InvitationOutcome.completed => _State(
         title: l10n.invCompletedTitle,
         body: l10n.invCompletedBody,
         // Not an error icon: the user did what was asked.
-        icon: Icons.check_circle_outline,
+        icon: QIcons.success,
         primary: (label: l10n.commonBack, onPressed: onBack),
         secondary: (label: l10n.invGetHelp, onPressed: onGetHelp),
       ),
       InvitationOutcome.revoked => _State(
         title: l10n.invRevokedTitle,
         body: l10n.invRevokedBody,
-        icon: Icons.cancel_outlined,
+        icon: QIcons.close,
         primary: (label: l10n.invGetHelp, onPressed: onGetHelp),
       ),
       InvitationOutcome.emailMismatch => _State(
@@ -156,7 +171,7 @@ class InvitationScreen extends StatelessWidget {
           resolved.invitedEmail ?? '',
           signedInEmail ?? '',
         ),
-        icon: Icons.swap_horiz,
+        icon: QIcons.email,
         primary: (
           label: l10n.invMismatchSwitch(resolved.invitedEmail ?? ''),
           onPressed: onSwitchAccount,
@@ -180,7 +195,7 @@ class _State extends StatelessWidget {
 
   final String title;
   final String body;
-  final IconData icon;
+  final String icon;
   final _Action primary;
   final _Action? secondary;
 
@@ -190,6 +205,7 @@ class _State extends StatelessWidget {
 
     return QFormLayout(
       primaryAction: QButton.primary(
+        key: const Key('invitation-primary-action'),
         label: primary.label,
         onPressed: primary.onPressed,
         analyticsAction: 'invitation_primary',
@@ -208,23 +224,32 @@ class _State extends StatelessWidget {
           liveRegion: true,
           label: '$title. $body',
           excludeSemantics: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  // Icon **and** words — never colour alone (SF-07).
-                  Icon(icon, size: AppSizing.iconLg),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(title, style: theme.textTheme.headlineMedium),
+          child: QCard(
+            key: const Key('invitation-state'),
+            tone: QCardTone.neutral,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                QIcon(icon, size: AppSizing.iconLg),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(body, style: theme.textTheme.bodyLarge),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(body, style: theme.textTheme.bodyLarge),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ],

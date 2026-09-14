@@ -104,6 +104,7 @@ class RequestWizardScreen extends StatelessWidget {
                 // FND-1's component (DES-24), as the technical note requires — the same
                 // indicator onboarding uses, so the wizard reads as the same product.
                 child: QStepProgressBar(
+                  key: const Key('request-wizard-progress'),
                   currentStep: step.position,
                   totalSteps: RequestStep.total,
                   stepLabel: step.labelOf(l10n),
@@ -281,7 +282,7 @@ class _DocumentStep extends StatelessWidget {
                 title: type,
                 semanticLabel: type,
                 trailing: draft.documentType == type
-                    ? const Icon(Icons.check)
+                    ? const QIcon(QIcons.success)
                     : null,
                 onTap: () => onDocumentTypeChosen!(type),
               ),
@@ -321,46 +322,48 @@ class _ActStepState extends State<_ActStep> {
 
     return SingleChildScrollView(
       padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: AppSpacing.md),
+      child: QReadableWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(l10n.reqActTitle, style: theme.textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(l10n.reqActIntro, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.md),
 
-          // The comparison helper is **optional** — the criterion says so, and a
-          // mandatory explainer between the user and their choice is a step, not a help.
-          Align(
-            alignment: Alignment.centerLeft,
-            child: QTapTarget(
-              child: TextButton.icon(
-                onPressed: () => setState(() => _comparing = !_comparing),
-                icon: Icon(
-                  _comparing ? Icons.expand_less : Icons.help_outline,
-                  size: AppSizing.iconSm,
+            // The comparison helper is **optional** — the criterion says so, and a
+            // mandatory explainer between the user and their choice is a step, not a help.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: QTapTarget(
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _comparing = !_comparing),
+                  icon: QIcon(
+                    _comparing ? QIcons.next : QIcons.help,
+                    size: AppSizing.iconSm,
+                  ),
+                  label: Text(l10n.reqActCompare),
                 ),
-                label: Text(l10n.reqActCompare),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.xs),
 
-          for (final NotarialAct act in NotarialAct.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: QOptionTile(
-                title: act.labelOf(l10n),
-                description: _comparing
-                    ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
-                    : act.explanationOf(l10n),
-                semanticLabel:
-                    '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
-                    '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
-                onTap: () => widget.onChosen(act),
+            for (final NotarialAct act in NotarialAct.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: QOptionTile(
+                  title: act.labelOf(l10n),
+                  description: _comparing
+                      ? '${act.explanationOf(l10n)}\n${act.differenceOf(l10n)}'
+                      : act.explanationOf(l10n),
+                  semanticLabel:
+                      '${act.labelOf(l10n)}. ${act.explanationOf(l10n)}'
+                      '${_comparing ? ' ${act.differenceOf(l10n)}' : ''}',
+                  onTap: () => widget.onChosen(act),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -378,26 +381,33 @@ class _ModeStep extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     return SingleChildScrollView(
       padding: AppLayout.pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            l10n.reqModeTitle,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          for (final SessionMode mode in SessionMode.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: QOptionTile(
-                title: mode.labelOf(l10n),
-                description: mode.explanationOf(l10n),
-                semanticLabel:
-                    '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
-                onTap: () => onChosen(mode),
-              ),
+      child: QReadableWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              l10n.reqModeTitle,
+              style: Theme.of(context).textTheme.headlineMedium,
             ),
-        ],
+            const SizedBox(height: AppSpacing.md),
+            for (final SessionMode mode in SessionMode.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: QOptionTile(
+                  title: mode.labelOf(l10n),
+                  description: mode.explanationOf(l10n),
+                  semanticLabel:
+                      '${mode.labelOf(l10n)}. ${mode.explanationOf(l10n)}',
+                  leadingIcon: QIcon(switch (mode) {
+                    SessionMode.remote => QIcons.videoSession,
+                    SessionMode.inPerson => QIcons.appointment,
+                    SessionMode.hybrid => QIcons.trackStatus,
+                  }),
+                  onTap: () => onChosen(mode),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -429,6 +439,7 @@ class _ReviewStep extends StatelessWidget {
 
     return QFormLayout(
       primaryAction: QButton.primary(
+        key: const Key('request-review-action'),
         // WIR-14 — this **asks**, it does not pay. The quote only exists once the notary
         // has sent one, which cannot happen before the appointment is created, so gating
         // submission on a price gated it on something that can never be true here. The
@@ -456,27 +467,50 @@ class _ReviewStep extends StatelessWidget {
         Text(l10n.reqReviewTitle, style: theme.textTheme.headlineMedium),
         const SizedBox(height: AppSpacing.md),
 
-        _ReviewRow(label: l10n.reqReviewDocument, value: draft.documentTitle),
-        _ReviewRow(label: l10n.reqReviewAct, value: draft.act?.labelOf(l10n)),
-        _ReviewRow(label: l10n.reqReviewMode, value: draft.mode?.labelOf(l10n)),
-        _ReviewRow(
-          label: l10n.reqReviewNotary,
-          value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
-        ),
-        _ReviewRow(
-          label: l10n.reqReviewWhen,
-          value: draft.isOnDemand
-              ? l10n.reqScheduleOnDemand
-              : draft.scheduledAt == null
-              ? null
-              : PhFormats.dateTime(draft.scheduledAt!),
-        ),
-        _ReviewRow(
-          label: l10n.reqReviewParties,
-          value: <String>[
-            l10n.reqReviewYou,
-            ...draft.signers.map((AdditionalSigner s) => s.name),
-          ].join('\n'),
+        KeyedSubtree(
+          key: const Key('request-review-summary'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _ReviewRow(
+                label: l10n.reqReviewDocument,
+                value: draft.documentTitle,
+                icon: QIcons.file,
+              ),
+              _ReviewRow(
+                label: l10n.reqReviewAct,
+                value: draft.act?.labelOf(l10n),
+                icon: QIcons.notary,
+              ),
+              _ReviewRow(
+                label: l10n.reqReviewMode,
+                value: draft.mode?.labelOf(l10n),
+                icon: QIcons.videoSession,
+              ),
+              _ReviewRow(
+                label: l10n.reqReviewNotary,
+                value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
+                icon: QIcons.lawyer,
+              ),
+              _ReviewRow(
+                label: l10n.reqReviewWhen,
+                value: draft.isOnDemand
+                    ? l10n.reqScheduleOnDemand
+                    : draft.scheduledAt == null
+                    ? null
+                    : PhFormats.dateTime(draft.scheduledAt!),
+                icon: QIcons.calendar,
+              ),
+              _ReviewRow(
+                label: l10n.reqReviewParties,
+                value: <String>[
+                  l10n.reqReviewYou,
+                  ...draft.signers.map((AdditionalSigner s) => s.name),
+                ].join('\n'),
+                icon: QIcons.inviteSigner,
+              ),
+            ],
+          ),
         ),
 
         const SizedBox(height: AppSpacing.lg),
@@ -489,7 +523,7 @@ class _ReviewStep extends StatelessWidget {
             ),
           )
         else
-          RequestFeeCard(fee: quote),
+          RequestFeeCard(key: const Key('request-review-fee'), fee: quote),
       ],
     );
   }
@@ -501,32 +535,51 @@ class _ReviewStep extends StatelessWidget {
 /// processing and VAT that these lines do not, so presenting a sum here as "the price"
 /// would be a number the receipt disagrees with. The lines are shown, the sum is not.
 class _ReviewRow extends StatelessWidget {
-  const _ReviewRow({required this.label, required this.value});
+  const _ReviewRow({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
 
   final String label;
   final String? value;
+  final String icon;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     if (value == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Semantics(
         label: '$label: $value',
         excludeSemantics: true,
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            QIcon(icon, size: AppSizing.iconMd),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              flex: 4,
+              child: Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.xxs),
-            // "Large type", per the criterion — the value is a title style, not body.
-            Text(value!, style: theme.textTheme.titleLarge),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              flex: 5,
+              child: Text(
+                value!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                ),
+                textAlign: TextAlign.end,
+              ),
+            ),
           ],
         ),
       ),
@@ -576,21 +629,33 @@ class RequestFeeCard extends StatelessWidget {
                 '${l10n.reqReviewTotal}: ${PhFormats.currency(fee.totalPhp)}. '
                 '${l10n.reqReviewTotalInclusive}',
             excludeSemantics: true,
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(l10n.reqReviewTotal, style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  PhFormats.currency(fee.totalPhp),
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                const QIcon(QIcons.payment, size: AppSizing.iconLg),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.reqReviewTotal,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        PhFormats.currency(fee.totalPhp),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.reqReviewTotalInclusive,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  l10n.reqReviewTotalInclusive,
-                  style: theme.textTheme.bodyMedium,
                 ),
               ],
             ),

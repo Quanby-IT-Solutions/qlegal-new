@@ -41,67 +41,114 @@ class BookingInviteScreen extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: SafeArea(
-          child: Padding(
-            padding: AppLayout.pagePadding,
-            child: isResolving
-                ? QLoadingView.standard(context)
-                : SingleChildScrollView(
-                    child: QReadableWidth(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          const SizedBox(height: AppSpacing.xl),
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              _title(l10n),
-                              style: theme.textTheme.headlineMedium,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            _body(l10n),
-                            style: theme.textTheme.bodyLarge,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-
-                          if (invite.isReady)
-                            QButton.primary(
-                              label: l10n.bookInviteContinue,
-                              onPressed: () => onContinue(invite),
-                              analyticsAction: 'booking_invite_continue',
-                            )
-                          else ...<Widget>[
-                            // "We couldn't check" gets a retry; a dead link does not, because
-                            // retrying a link the registry has rejected only produces the
-                            // same answer more slowly.
-                            if (invite.outcome ==
-                                BookingInviteOutcome.couldNotCheck) ...<Widget>[
-                              QButton.primary(
-                                label: l10n.commonContinue,
-                                onPressed: onRetry,
-                                analyticsAction: 'booking_invite_retry',
+          child: isResolving
+              ? QLoadingView.standard(context)
+              : LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final double minimumHeight = constraints.hasBoundedHeight
+                        ? (constraints.maxHeight -
+                                  AppLayout.pagePadding.vertical)
+                              .clamp(0, double.infinity)
+                              .toDouble()
+                        : 0;
+                    return SingleChildScrollView(
+                      padding: AppLayout.pagePadding,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: minimumHeight),
+                        child: QReadableWidth(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Semantics(
+                                liveRegion: true,
+                                label: '${_title(l10n)}. ${_body(l10n)}',
+                                excludeSemantics: true,
+                                child: QCard(
+                                  key: const Key('booking-invite-state'),
+                                  tone: QCardTone.neutral,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      QIcon(_icon, size: AppSizing.iconLg),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Semantics(
+                                              header: true,
+                                              child: Text(
+                                                _title(l10n),
+                                                style: theme
+                                                    .textTheme
+                                                    .headlineMedium,
+                                              ),
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.sm,
+                                            ),
+                                            Text(
+                                              _body(l10n),
+                                              style: theme.textTheme.bodyLarge,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              const SizedBox(height: AppSpacing.xs),
+                              const SizedBox(height: AppSpacing.xl),
+                              if (invite.isReady)
+                                QButton.primary(
+                                  key: const Key('booking-invite-action'),
+                                  label: l10n.bookInviteContinue,
+                                  onPressed: () => onContinue(invite),
+                                  analyticsAction: 'booking_invite_continue',
+                                )
+                              else if (invite.outcome ==
+                                  BookingInviteOutcome
+                                      .couldNotCheck) ...<Widget>[
+                                QButton.primary(
+                                  key: const Key('booking-invite-action'),
+                                  label: l10n.commonContinue,
+                                  onPressed: onRetry,
+                                  analyticsAction: 'booking_invite_retry',
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                QButton.secondary(
+                                  label: l10n.bookInviteFindNotary,
+                                  onPressed: onFindNotary,
+                                  analyticsAction: 'booking_invite_find_notary',
+                                ),
+                              ] else
+                                QButton.primary(
+                                  key: const Key('booking-invite-action'),
+                                  label: l10n.bookInviteFindNotary,
+                                  onPressed: onFindNotary,
+                                  analyticsAction: 'booking_invite_find_notary',
+                                ),
+                              const SizedBox(height: AppSpacing.xl),
                             ],
-                            QButton.secondary(
-                              label: l10n.bookInviteFindNotary,
-                              onPressed: onFindNotary,
-                              analyticsAction: 'booking_invite_find_notary',
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.xl),
-                        ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-          ),
+                    );
+                  },
+                ),
         ),
       ),
     );
   }
+
+  String get _icon => switch (invite.outcome) {
+    BookingInviteOutcome.ready => QIcons.notary,
+    BookingInviteOutcome.notFoundOrExpired => QIcons.error,
+    BookingInviteOutcome.couldNotCheck => QIcons.warning,
+  };
 
   String _title(AppL10n l10n) => switch (invite.outcome) {
     BookingInviteOutcome.ready => l10n.bookInviteTitle,

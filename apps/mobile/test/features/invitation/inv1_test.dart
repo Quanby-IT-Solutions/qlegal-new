@@ -11,6 +11,7 @@ import 'package:mobile/features/invitation/data/invitation_client.dart';
 import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_screen.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -142,7 +143,7 @@ void main() {
                 'This invitation is for a different email',
           };
 
-      final Set<IconData> icons = <IconData>{};
+      final Set<String> icons = <String>{};
       for (final MapEntry<InvitationOutcome, String> entry
           in headings.entries) {
         await tester.pumpWidget(
@@ -159,10 +160,12 @@ void main() {
         expect(find.text(entry.value), findsOneWidget, reason: entry.key.name);
         icons.add(
           tester
-              .widget<Icon>(
-                find.byWidgetPredicate((Widget w) => w is Icon && w.size == 32),
+              .widget<QIcon>(
+                find.byWidgetPredicate(
+                  (Widget w) => w is QIcon && w.size == 32,
+                ),
               )
-              .icon!,
+              .asset,
         );
       }
       expect(
