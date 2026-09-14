@@ -4,7 +4,8 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
-import 'package:mobile/features/settings/presentation/widgets/settings_viewport_chapter.dart';
+import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
+import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Notification preferences (SET-1, FR-SET-03; NOT-1 owns the rules).
@@ -71,104 +72,97 @@ class NotificationPreferencesScreen extends StatelessWidget {
         type: MaterialType.transparency,
         child: SafeArea(
           bottom: false,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) => SingleChildScrollView(
-              key: const Key('settings-detail-scroll'),
-              padding: AppLayout.pagePadding,
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SettingsViewportChapter(
-                      minHeight: constraints.maxHeight - AppSpacing.md,
-                      continuationLabel: stacked
-                          ? NotificationCategory.values.first.labelOf(l10n)
-                          : l10n.notQuietHours,
-                      continuationKey: const Key('notification-continuation'),
-                      children: <Widget>[
-                        QBackControl(label: l10n.commonBack, onPressed: onBack),
-                        const SizedBox(height: AppSpacing.xs),
-                        Semantics(
-                          key: const Key('settings-detail-header'),
-                          header: true,
-                          child: Text(
-                            l10n.setNotifications,
-                            style: stacked
-                                ? theme.textTheme.titleLarge
-                                : theme.textTheme.headlineMedium,
-                          ),
-                        ),
-                        if (!stacked) ...<Widget>[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            l10n.notPrePromptBody,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          categoryGroup,
-                        ],
-                      ],
+          child: SingleChildScrollView(
+            key: const Key('settings-detail-scroll'),
+            padding: AppLayout.pagePadding,
+            child: QReadableWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QBackControl(label: l10n.commonBack, onPressed: onBack),
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    key: const Key('settings-detail-header'),
+                    header: true,
+                    child: Text(
+                      l10n.setNotifications,
+                      style: stacked
+                          ? theme.textTheme.titleLarge
+                          : theme.textTheme.headlineMedium,
                     ),
-                    if (stacked) ...<Widget>[
-                      Text(
-                        l10n.notPrePromptBody,
-                        style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.notPrePromptBody,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  categoryGroup,
+                  const SizedBox(height: AppSpacing.xs),
+                  QContinuationCue(
+                    key: const Key('notification-continuation'),
+                    label: l10n.notQuietHours,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    l10n.notQuietHoursRange(
+                      (quiet ?? QuietHours.nightly).describeFrom(),
+                      (quiet ?? QuietHours.nightly).describeTo(),
+                    ),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  QCard(
+                    key: const Key('notification-quiet-hours-group'),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: _PreferenceSwitch(
+                        value: quiet != null,
+                        // The app proposes 9pm–7am rather than opening a time picker
+                        // first: a senior user who wants quiet nights should not have to
+                        // set two times to find out what the feature does.
+                        onChanged: (bool on) =>
+                            onQuietHoursChanged(on ? QuietHours.nightly : null),
+                        title: l10n.notQuietHours,
+                        stacked: stacked,
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      categoryGroup,
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        l10n.notQuietHours,
-                        style: theme.textTheme.titleMedium,
-                      ),
+                    ),
+                  ),
+                  if (quiet != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    QContinuationCue(
+                      key: const Key('notification-override-continuation'),
+                      label: l10n.commonContinue,
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Text(
+                      l10n.notQuietHoursOverride,
+                      style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     QCard(
-                      key: const Key('notification-quiet-hours-group'),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            _PreferenceSwitch(
-                              value: quiet != null,
-                              // The app proposes 9pm–7am rather than opening a time picker
-                              // first: a senior user who wants quiet nights should not have to
-                              // set two times to find out what the feature does. Editing the
-                              // window is a later refinement; switching it on is the decision.
-                              onChanged: (bool on) => onQuietHoursChanged(
-                                on ? QuietHours.nightly : null,
-                              ),
-                              title: l10n.notQuietHours,
-                              subtitle: quiet == null
-                                  ? null
-                                  : l10n.notQuietHoursRange(
-                                      quiet.describeFrom(),
-                                      quiet.describeTo(),
-                                    ),
-                              stacked: stacked,
+                      key: const Key('notification-quiet-hours-override-group'),
+                      child: Semantics(
+                        label: l10n.notQuietHoursOverride,
+                        toggled: preferences.allowTimeCriticalOverride,
+                        enabled: true,
+                        onTap: () => onOverrideChanged(
+                          !preferences.allowTimeCriticalOverride,
+                        ),
+                        child: ExcludeSemantics(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Switch.adaptive(
+                              value: preferences.allowTimeCriticalOverride,
+                              onChanged: onOverrideChanged,
                             ),
-                            if (quiet != null) ...<Widget>[
-                              const Divider(),
-                              // FR-NOT-05's single permitted override, stated where the user
-                              // sets quiet hours rather than discovered at ten at night.
-                              _PreferenceSwitch(
-                                value: preferences.allowTimeCriticalOverride,
-                                onChanged: onOverrideChanged,
-                                title: l10n.notQuietHoursOverride,
-                                stacked: stacked,
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
                   ],
-                ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
               ),
             ),
           ),
@@ -184,11 +178,9 @@ class _PreferenceSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.stacked,
-    this.subtitle,
   });
 
   final String title;
-  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool stacked;
@@ -198,30 +190,29 @@ class _PreferenceSwitch extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final Widget tile = Material(
       type: MaterialType.transparency,
-      child: SwitchListTile.adaptive(
-        value: value,
-        onChanged: onChanged,
-        contentPadding: EdgeInsets.zero,
-        title: stacked
-            ? const SizedBox.shrink()
-            : Text(title, style: theme.textTheme.titleMedium),
-        subtitle: stacked && subtitle != null
-            ? null
-            : subtitle == null
-            ? null
-            : Text(subtitle!, style: theme.textTheme.bodyMedium),
-      ),
+      child: stacked
+          ? SwitchListTile.adaptive(
+              value: value,
+              onChanged: onChanged,
+              contentPadding: EdgeInsets.zero,
+              title: const SizedBox.shrink(),
+            )
+          : CompactSettingsSwitch(
+              title: title,
+              value: value,
+              onChanged: onChanged,
+            ),
     );
 
     Widget accessible(Widget child) => Semantics(
-      label: subtitle == null ? title : '$title. $subtitle',
+      label: title,
       toggled: value,
       enabled: true,
       onTap: () => onChanged(!value),
       child: ExcludeSemantics(child: child),
     );
 
-    if (!stacked) return accessible(tile);
+    if (!stacked) return tile;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,12 +220,6 @@ class _PreferenceSwitch extends StatelessWidget {
         ExcludeSemantics(
           child: Text(title, style: theme.textTheme.titleMedium),
         ),
-        if (subtitle != null) ...<Widget>[
-          const SizedBox(height: AppSpacing.xxs),
-          ExcludeSemantics(
-            child: Text(subtitle!, style: theme.textTheme.bodyMedium),
-          ),
-        ],
         accessible(tile),
       ],
     );

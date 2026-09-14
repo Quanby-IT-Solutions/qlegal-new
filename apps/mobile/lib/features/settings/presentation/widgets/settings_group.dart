@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class SettingsSectionHeading extends StatelessWidget {
@@ -198,20 +199,12 @@ class SettingsSwitchRow extends StatelessWidget {
                 ],
               ),
             )
-          : SwitchListTile.adaptive(
+          : CompactSettingsSwitch(
+              title: title,
+              subtitle: subtitle,
               value: value,
               onChanged: onChanged,
-              secondary: SettingsRowIcon(icon),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-              ),
-              title: Text(title, style: theme.textTheme.titleMedium),
-              subtitle: Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+              leading: SettingsRowIcon(icon),
             ),
     );
   }

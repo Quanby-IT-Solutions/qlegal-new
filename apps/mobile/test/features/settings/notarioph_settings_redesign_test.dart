@@ -178,27 +178,27 @@ void main() {
         );
         expect(
           find.descendant(
-            of: find.byKey(const Key('settings-group-feedback')),
+            of: find.byKey(const Key('settings-group-feedback-more')),
             matching: find.byType(Divider),
           ),
-          findsNWidgets(2),
+          findsNothing,
         );
       },
     );
 
     testWidgets(
-      'settings fold ends with a cue before the next actionable group',
+      'settings fold shows complete feedback rows in a natural compact flow',
       (WidgetTester tester) async {
         await pumpScreen(tester, settings());
 
-        final Rect cue = tester.getRect(
-          find.byKey(const Key('settings-main-continuation')),
+        final Rect firstCue = tester.getRect(
+          find.byKey(const Key('settings-feedback-continuation')),
         );
-        final Rect feedback = tester.getRect(
-          find.byKey(const Key('settings-group-feedback')),
+        final Rect nextGroup = tester.getRect(
+          find.byKey(const Key('settings-group-feedback-more')),
         );
-        expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
-        expect(feedback.top, greaterThanOrEqualTo(_referenceViewport.height));
+        expect(firstCue.bottom, lessThanOrEqualTo(_referenceViewport.height));
+        expect(nextGroup.top, greaterThanOrEqualTo(_referenceViewport.height));
       },
     );
 
@@ -302,7 +302,7 @@ void main() {
     });
 
     testWidgets(
-      'notification fold ends between category and quiet-hour groups',
+      'notification fold shows complete compact groups without a blank void',
       (WidgetTester tester) async {
         await pumpScreen(
           tester,
@@ -324,32 +324,47 @@ void main() {
           find.byKey(const Key('notification-quiet-hours-group')),
         );
         expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
-        expect(quietHours.top, greaterThanOrEqualTo(_referenceViewport.height));
+        expect(quietHours.top - cue.bottom, lessThanOrEqualTo(96));
+        expect(
+          tester
+              .getRect(
+                find.byKey(
+                  const Key('notification-quiet-hours-override-group'),
+                ),
+              )
+              .top,
+          greaterThan(quietHours.bottom),
+        );
       },
     );
 
-    testWidgets('privacy fold ends between complete rights cards', (
-      WidgetTester tester,
-    ) async {
-      await pumpScreen(
-        tester,
-        PrivacyScreen(
-          onExercise: (DataRight _) {},
-          onContact: () {},
-          onEditLegalName: () {},
-          onBack: () {},
-        ),
-      );
+    testWidgets(
+      'privacy keeps complete rights cards in natural continuation order',
+      (WidgetTester tester) async {
+        await pumpScreen(
+          tester,
+          PrivacyScreen(
+            onExercise: (DataRight _) {},
+            onContact: () {},
+            onEditLegalName: () {},
+            onBack: () {},
+          ),
+        );
 
-      final Rect cue = tester.getRect(
-        find.byKey(const Key('privacy-continuation')),
-      );
-      final Rect nextRight = tester.getRect(
-        find.byKey(const Key('privacy-right-withdrawConsent')),
-      );
-      expect(cue.bottom, lessThanOrEqualTo(_referenceViewport.height));
-      expect(nextRight.top, greaterThanOrEqualTo(_referenceViewport.height));
-    });
+        final Rect cue = tester.getRect(
+          find.byKey(const Key('privacy-continuation')),
+        );
+        final Rect precedingRight = tester.getRect(
+          find.byKey(const Key('privacy-right-viewConsents')),
+        );
+        final Rect nextRight = tester.getRect(
+          find.byKey(const Key('privacy-right-withdrawConsent')),
+        );
+        expect(precedingRight.bottom, lessThanOrEqualTo(cue.top));
+        expect(cue.bottom, lessThanOrEqualTo(nextRight.top));
+        expect(nextRight.top - cue.bottom, lessThanOrEqualTo(16));
+      },
+    );
 
     testWidgets('all lower settings actions remain tappable on a short phone', (
       WidgetTester tester,
@@ -438,63 +453,6 @@ void main() {
             chrome: PumpChrome.page,
             capture: false,
           );
-        }
-      },
-    );
-
-    testWidgets(
-      'large-text first frames stop before the first actionable group',
-      (WidgetTester tester) async {
-        for (final (Widget screen, Key cueKey, Key groupKey)
-            in <(Widget, Key, Key)>[
-              (
-                settings(),
-                const Key('settings-main-continuation'),
-                const Key('settings-group-display'),
-              ),
-              (
-                NotificationPreferencesScreen(
-                  preferences: const NotificationPreferences(
-                    quietHours: QuietHours.nightly,
-                  ),
-                  onCategoryChanged: (NotificationCategory _, bool _) {},
-                  onQuietHoursChanged: (QuietHours? _) {},
-                  onOverrideChanged: (bool _) {},
-                  onBack: () {},
-                ),
-                const Key('notification-continuation'),
-                const Key('notification-category-group'),
-              ),
-              (
-                PrivacyScreen(
-                  onExercise: (DataRight _) {},
-                  onContact: () {},
-                  onEditLegalName: () {},
-                  onBack: () {},
-                ),
-                const Key('privacy-continuation'),
-                const Key('privacy-right-viewConsents'),
-              ),
-            ]) {
-          await pumpComponent(
-            tester,
-            screen,
-            chrome: PumpChrome.bare,
-            surfaceSize: _referenceViewport,
-            textScale: 2,
-            theme: AppTheme.light(),
-          );
-          expect(
-            tester.getRect(find.byKey(cueKey)).bottom,
-            lessThanOrEqualTo(844),
-            reason: cueKey.toString(),
-          );
-          expect(
-            tester.getRect(find.byKey(groupKey)).top,
-            greaterThanOrEqualTo(844),
-            reason: groupKey.toString(),
-          );
-          expect(tester.takeException(), isNull);
         }
       },
     );

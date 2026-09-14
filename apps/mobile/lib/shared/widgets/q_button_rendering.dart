@@ -2,7 +2,18 @@ part of 'q_button.dart';
 
 extension _QButtonRendering on QButton {
   Widget _buildButton(BuildContext context, ThemeData theme) {
-    final Widget content = _content(theme);
+    final Widget content = DefaultTextStyle.merge(
+      style: TextStyle(
+        color: _enabled
+            ? _foreground(theme)
+            : context.semanticColors.disabledForeground,
+      ),
+      child: _content(
+        progressColor: _enabled
+            ? _foreground(theme)
+            : context.semanticColors.disabledForeground,
+      ),
+    );
     // NFR-REL-06: tracking lives in the shared control. Without an AnalyticsScope,
     // isolated tests and the component gallery resolve to a no-op service.
     final VoidCallback? handler = _enabled
@@ -60,7 +71,7 @@ extension _QButtonRendering on QButton {
     );
   }
 
-  Widget _content(ThemeData theme) {
+  Widget _content({required Color progressColor}) {
     if (isLoading) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -70,7 +81,7 @@ extension _QButtonRendering on QButton {
             height: AppSizing.iconSm,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: _foreground(theme),
+              color: progressColor,
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
