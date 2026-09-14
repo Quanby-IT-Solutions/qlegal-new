@@ -1,8 +1,12 @@
 "use client"
 
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
+
 import { TicketCategoryMetadata, type Ticket, type TicketTimelineItem } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
 import { useMyTicketQuery } from "@/features/tickets/api/tickets.hooks"
@@ -37,10 +41,10 @@ function formatDateTime(value: Date | string) {
 function DetailItem({ label, value }: { label: string; value: string }) {
 	return (
 		<div>
-			<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+			<p className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
 				{label}
 			</p>
-			<p className="mt-1 text-sm font-medium break-words">{value}</p>
+			<p className="mt-1 break-words text-sm font-medium">{value}</p>
 		</div>
 	)
 }
@@ -93,6 +97,7 @@ function buildFallbackTimeline(ticket: Ticket): TicketTimelineItem[] {
 }
 
 export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
+	const router = useRouter()
 	const ticketQ = useMyTicketQuery(ticketId)
 
 	if (ticketId === null) {
@@ -129,6 +134,8 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 	const timeline = buildUserTicketTimeline(ticket)
 	const submitted = formatDateTime(ticket.createdAt)
 	const viewed = ticket.firstViewedAt ? formatDateTime(ticket.firstViewedAt) : null
+	const supportConversationId =
+		ticket.hasSupportMessage && ticket.supportConversationId ? ticket.supportConversationId : null
 
 	return (
 		<aside className="border-border bg-card text-card-foreground rounded-lg border p-4">
@@ -140,7 +147,19 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 							{ticket.isUnread ? "Unread" : "Viewed"}
 						</Badge>
 					</div>
-					<p className="text-muted-foreground text-sm break-words">{ticket.subject}</p>
+					<p className="text-muted-foreground break-words text-sm">{ticket.subject}</p>
+					{supportConversationId ? (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() =>
+								router.push(`/messages?conversation=${supportConversationId}` as Route)
+							}
+						>
+							Message support
+						</Button>
+					) : null}
 				</div>
 
 				<div className="grid grid-cols-2 gap-4">
@@ -159,7 +178,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 
 				<section className="space-y-2">
 					<h3 className="text-sm font-semibold">Full concern text</h3>
-					<p className="text-muted-foreground text-sm leading-6 break-words whitespace-pre-wrap">
+					<p className="text-muted-foreground whitespace-pre-wrap break-words text-sm leading-6">
 						{ticket.concern}
 					</p>
 				</section>
@@ -179,7 +198,7 @@ export function UserTicketDetail({ ticketId }: UserTicketDetailProps) {
 											className={cn(
 												"bg-foreground mt-1 size-2 rounded-full",
 												index < timeline.length - 1 &&
-													"after:bg-border relative after:absolute after:top-2 after:left-1/2 after:h-10 after:w-px after:-translate-x-1/2"
+													"after:bg-border relative after:absolute after:left-1/2 after:top-2 after:h-10 after:w-px after:-translate-x-1/2"
 											)}
 										/>
 									</div>

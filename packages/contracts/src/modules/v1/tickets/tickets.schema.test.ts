@@ -4,6 +4,7 @@ import {
 	CreateMyTicketSchema,
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
+	MyTicketDetailSchema,
 	TicketCategoryMetadata,
 	TicketCategorySchema,
 	TicketSchema,
@@ -126,6 +127,32 @@ it("parses read state on a ticket", () => {
 	if (result.success) {
 		expect(result.data.timeline).toHaveLength(2)
 	}
+})
+
+it("parses authenticated ticket support conversation metadata", () => {
+	const result = MyTicketDetailSchema.safeParse({
+		id: 12,
+		ticketCode: "DOC-12-TICKET",
+		category: "document",
+		name: "Ada Lovelace",
+		email: "ada@example.test",
+		subject: "Document question",
+		priority: "medium",
+		concern: "Please check my document.",
+		status: "received",
+		authorId: "user_123",
+		firstViewedAt: null,
+		firstViewedByUserId: null,
+		isUnread: true,
+		timeline: [],
+		supportConversationId: "conversation-1",
+		hasSupportMessage: true,
+		lastSupportMessageAt: "2026-09-03T02:00:00.000Z",
+		createdAt: "2026-09-03T01:00:00.000Z",
+		updatedAt: "2026-09-03T01:00:00.000Z",
+	})
+
+	expect(result.success).toBe(true)
 })
 
 it("defaults my ticket pagination", () => {

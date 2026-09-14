@@ -1,8 +1,8 @@
 import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
-import { and, count, desc, eq, inArray } from "drizzle-orm"
+import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm"
 
 import { formatTicketCode, type TicketTimelineItem } from "@repo/contracts"
-import { auditEvents, tickets } from "@repo/db/schema"
+import { auditEvents, dmConversations, dmMessages, tickets, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
@@ -121,6 +121,39 @@ export class TicketsService {
 			.orderBy(desc(auditEvents.occurredAt))
 	}
 
+	private async findLinkedSupportReply({
+		ticketId,
+		authorId,
+	}: {
+		ticketId: number
+		authorId: string
+	}) {
+		const [message] = await db
+			.select({
+				conversationId: dmMessages.conversationId,
+				createdAt: dmMessages.createdAt,
+			})
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.innerJoin(users, eq(users.id, dmMessages.senderUserId))
+			.where(
+				and(
+					eq(dmMessages.ticketId, ticketId),
+					inArray(users.platformRole, ["admin", "super_admin"]),
+					isNull(users.deletedAt),
+					or(eq(dmConversations.lowUserId, authorId), eq(dmConversations.highUserId, authorId))
+				)
+			)
+			.orderBy(desc(dmMessages.createdAt))
+			.limit(1)
+
+		return {
+			supportConversationId: message?.conversationId ?? null,
+			hasSupportMessage: Boolean(message),
+			lastSupportMessageAt: message?.createdAt.toISOString() ?? null,
+		}
+	}
+
 	private toTicket(row: TicketRow, auditRows: TicketAuditEventRow[] = []) {
 		const category = row.category ?? "other"
 
@@ -200,8 +233,11 @@ export class TicketsService {
 			.where(and(eq(tickets.id, id), eq(tickets.authorId, authorId)))
 			.limit(1)
 		if (!ticket) throw new NotFoundException(`Ticket with ID ${id} not found`)
-		const auditRows = await this.listTicketTimelineAudits(id)
-		return this.toTicket(ticket, auditRows)
+		const [auditRows, supportReply] = await Promise.all([
+			this.listTicketTimelineAudits(id),
+			this.findLinkedSupportReply({ ticketId: id, authorId }),
+		])
+		return { ...this.toTicket(ticket, auditRows), ...supportReply }
 	}
 
 	async submitMine({

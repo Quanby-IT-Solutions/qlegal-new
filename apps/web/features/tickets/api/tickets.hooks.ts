@@ -6,6 +6,7 @@ import type {
 	CreateMyTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
+	MyTicketDetail,
 	Ticket,
 } from "@repo/contracts"
 
@@ -24,7 +25,7 @@ export function useMyTicketsQuery(input: ListMyTicketsInput) {
 }
 
 export function useMyTicketQuery(id: number | null) {
-	return useQuery<Ticket>({
+	return useQuery<MyTicketDetail>({
 		...api.ticket.getMine.queryOptions({
 			input: { id },
 			enabled: Number.isInteger(id) && Number(id) > 0,

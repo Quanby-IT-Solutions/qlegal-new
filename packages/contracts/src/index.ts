@@ -446,12 +446,14 @@ export type {
 	CreateTicketInput,
 	ListMyTicketsInput,
 	ListMyTicketsResult,
+	MyTicketDetail,
 	Ticket,
 	TicketCategory,
 	TicketTimelineItem,
 } from "./modules/v1/tickets/tickets.schema.js"
 export {
 	CreateMyTicketSchema,
+	MyTicketDetailSchema,
 	TicketCategoryMetadata,
 	TicketCategorySchema,
 } from "./modules/v1/tickets/tickets.schema.js"

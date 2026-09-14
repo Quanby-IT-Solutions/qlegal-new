@@ -77,6 +77,12 @@ const baseTicketSchema = z.object({
 
 export const TicketSchema = baseTicketSchema
 
+export const MyTicketDetailSchema = baseTicketSchema.extend({
+	supportConversationId: z.string().nullable(),
+	hasSupportMessage: z.boolean(),
+	lastSupportMessageAt: z.string().nullable(),
+})
+
 export const TicketIdSchema = z.object({
 	id: z.coerce.number().int().positive(),
 })
@@ -113,6 +119,7 @@ export const ListMyTicketsResultSchema = z.object({
 })
 
 export type Ticket = z.infer<typeof TicketSchema>
+export type MyTicketDetail = z.infer<typeof MyTicketDetailSchema>
 export type TicketCategory = z.infer<typeof TicketCategorySchema>
 export type CreateTicketInput = z.infer<typeof CreateTicketSchema>
 export type CreateMyTicketInput = z.infer<typeof CreateMyTicketSchema>

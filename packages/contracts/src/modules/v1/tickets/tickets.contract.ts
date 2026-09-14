@@ -6,6 +6,7 @@ import {
 	CreateTicketSchema,
 	ListMyTicketsInputSchema,
 	ListMyTicketsResultSchema,
+	MyTicketDetailSchema,
 	TicketIdSchema,
 	TicketSchema,
 } from "./tickets.schema.js"
@@ -45,7 +46,7 @@ export const ticketContract = {
 			tags: ["Tickets"],
 		})
 		.input(TicketIdSchema)
-		.output(TicketSchema),
+		.output(MyTicketDetailSchema),
 
 	submitMine: oc
 		.route({

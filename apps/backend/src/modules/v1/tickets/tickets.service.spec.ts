@@ -26,6 +26,22 @@ jest.mock("@repo/db/schema", () => ({
 		createdAt: "tickets.createdAt",
 		updatedAt: "tickets.updatedAt",
 	},
+	dmMessages: {
+		conversationId: "dmMessages.conversationId",
+		senderUserId: "dmMessages.senderUserId",
+		ticketId: "dmMessages.ticketId",
+		createdAt: "dmMessages.createdAt",
+	},
+	dmConversations: {
+		id: "dmConversations.id",
+		lowUserId: "dmConversations.lowUserId",
+		highUserId: "dmConversations.highUserId",
+	},
+	users: {
+		id: "users.id",
+		platformRole: "users.platformRole",
+		deletedAt: "users.deletedAt",
+	},
 	auditEvents: {
 		id: "auditEvents.id",
 		actorUserId: "auditEvents.actorUserId",
@@ -46,6 +62,8 @@ const inArrayMock = jest.fn((column: unknown, values: unknown[]) => ({
 	column,
 	values,
 }))
+const orMock = jest.fn((...conditions: unknown[]) => ({ type: "or", conditions }))
+const isNullMock = jest.fn((column: unknown) => ({ type: "isNull", column }))
 
 jest.mock("drizzle-orm", () => ({
 	and: (...args: unknown[]) => andMock(...args),
@@ -53,7 +71,19 @@ jest.mock("drizzle-orm", () => ({
 	desc: (column: unknown) => descMock(column),
 	eq: (column: unknown, value: unknown) => eqMock(column, value),
 	inArray: (column: unknown, values: unknown[]) => inArrayMock(column, values),
+	isNull: (column: unknown) => isNullMock(column),
+	or: (...args: unknown[]) => orMock(...args),
 }))
+
+function supportReplyQuery(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const joinSender = jest.fn().mockReturnValue({ where })
+	const joinConversation = jest.fn().mockReturnValue({ innerJoin: joinSender })
+	const from = jest.fn().mockReturnValue({ innerJoin: joinConversation })
+	return { from }
+}
 
 const mockTicketRow = {
 	id: 1,
@@ -213,6 +243,7 @@ describe("TicketsService", () => {
 		mockDb.select
 			.mockReturnValueOnce({ from: ticketFrom } as never)
 			.mockReturnValueOnce({ from: auditFrom } as never)
+			.mockReturnValueOnce({ from: supportReplyQuery([]).from } as never)
 
 		const result = await service.getMine({ authorId: "user_1", id: 1 })
 
@@ -224,6 +255,55 @@ describe("TicketsService", () => {
 			"Status: In progress",
 			"Status: Resolved",
 		])
+	})
+
+	it("returns support conversation metadata only for a linked support reply to the ticket owner", async () => {
+		const ticketLimit = jest.fn().mockResolvedValue([mockTicketRow])
+		const ticketWhere = jest.fn().mockReturnValue({ limit: ticketLimit })
+		const ticketFrom = jest.fn().mockReturnValue({ where: ticketWhere })
+		const auditOrderBy = jest.fn().mockResolvedValue([])
+		const auditWhere = jest.fn().mockReturnValue({ orderBy: auditOrderBy })
+		const auditFrom = jest.fn().mockReturnValue({ where: auditWhere })
+		const supportReply = supportReplyQuery([
+			{
+				conversationId: "support-conversation-1",
+				createdAt: new Date("2026-09-03T02:00:00.000Z"),
+			},
+		])
+		mockDb.select
+			.mockReturnValueOnce({ from: ticketFrom } as never)
+			.mockReturnValueOnce({ from: auditFrom } as never)
+			.mockReturnValueOnce({ from: supportReply.from } as never)
+
+		const result = await service.getMine({ authorId: "user_1", id: 1 })
+
+		expect(result).toMatchObject({
+			supportConversationId: "support-conversation-1",
+			hasSupportMessage: true,
+			lastSupportMessageAt: "2026-09-03T02:00:00.000Z",
+		})
+		expect(inArrayMock).toHaveBeenCalledWith("users.platformRole", ["admin", "super_admin"])
+	})
+
+	it("does not expose a support conversation when no linked support reply exists", async () => {
+		const ticketLimit = jest.fn().mockResolvedValue([mockTicketRow])
+		const ticketWhere = jest.fn().mockReturnValue({ limit: ticketLimit })
+		const ticketFrom = jest.fn().mockReturnValue({ where: ticketWhere })
+		const auditOrderBy = jest.fn().mockResolvedValue([])
+		const auditWhere = jest.fn().mockReturnValue({ orderBy: auditOrderBy })
+		const auditFrom = jest.fn().mockReturnValue({ where: auditWhere })
+		mockDb.select
+			.mockReturnValueOnce({ from: ticketFrom } as never)
+			.mockReturnValueOnce({ from: auditFrom } as never)
+			.mockReturnValueOnce({ from: supportReplyQuery([]).from } as never)
+
+		const result = await service.getMine({ authorId: "user_1", id: 1 })
+
+		expect(result).toMatchObject({
+			supportConversationId: null,
+			hasSupportMessage: false,
+			lastSupportMessageAt: null,
+		})
 	})
 
 	it("stores authorId when submitting for the authenticated user", async () => {

@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
@@ -295,7 +298,7 @@ export function MessagesChatArea() {
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
+									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -409,7 +412,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex items-end gap-2 rounded-2xl border p-2 transition-colors",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -504,27 +507,44 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 }) {
+	const pathname = usePathname()
+	const ticketHref =
+		message.ticketId && message.ticketCode
+			? ((pathname.startsWith("/admin")
+					? `/admin/tickets/${message.ticketId}`
+					: `/submit-ticket?ticketId=${message.ticketId}`) as Route)
+			: null
+	const ticketLink = ticketHref ? (
+		<Link
+			href={ticketHref}
+			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide underline-offset-2 hover:underline"
+		>
+			{message.ticketCode}
+		</Link>
+	) : null
+
 	if (message.type === "system" || message.type === "notification") {
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
+				<div className="bg-muted/60 border-border/60 shadow-xs rounded-xl border px-3 py-2.5">
 					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
+					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
+								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
+								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
 									{passwordNotice.password}
 								</p>
 							</div>
@@ -540,7 +560,7 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
+							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
@@ -567,7 +587,7 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
+							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
 							linkClassName="text-primary"
 						/>
 					)}
@@ -610,6 +630,7 @@ function MessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
+				{ticketLink}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
