@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 
-/** NotarioPH brand palette */
+/** NotarioPH by QLegal brand palette */
 const NOTARIO_BLUE = "#0B2A68"
 const NOTARIO_RED = "#D71920"
 const LIGHT_BLUE = "#2F6BFF"

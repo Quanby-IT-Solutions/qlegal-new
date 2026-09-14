@@ -59,9 +59,9 @@ const services = [
 const servicesJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
-	"name": "NotarioPH electronic notarization document types",
+	"name": "NotarioPH by QLegal electronic notarization document types",
 	"description":
-		"Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on NotarioPH.",
+		"Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on NotarioPH by QLegal.",
 	"numberOfItems": services.length,
 	"itemListElement": services.map((service, index) => ({
 		"@type": "ListItem",
@@ -148,7 +148,7 @@ export function ServicesGrid() {
 									<article className="h-full">
 										<Link
 											href={href}
-											aria-label={`Start notarization for ${service.title}: ${service.description}`}
+											aria-label={`Start ENotarization for ${service.title}: ${service.description}`}
 											className={cn(
 												"group border-border/60 bg-background/95 flex h-full flex-col rounded-xl border p-5 text-left backdrop-blur-[2px] sm:p-6",
 												landingCardHoverClassName,
@@ -170,7 +170,7 @@ export function ServicesGrid() {
 												{service.description}
 											</p>
 											<span className="text-primary mt-4 text-sm font-semibold">
-												Start notarization
+												Start ENotarization
 												<span aria-hidden> →</span>
 											</span>
 										</Link>

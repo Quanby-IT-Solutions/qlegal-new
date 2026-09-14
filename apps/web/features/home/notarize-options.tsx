@@ -26,7 +26,7 @@ const options = [
 			"Convenient, safe and accessible",
 		],
 		cta: {
-			label: "Start Online Notarization",
+			label: "Start Online ENotarization",
 			href: "/book-appointments",
 			variant: "solid" as const,
 		},
@@ -116,7 +116,7 @@ export function NotarizeOptions() {
 						Choose how you want to notarize
 					</h2>
 					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-						Both options use Supreme Court–aligned electronic notarization workflows on NotarioPH.
+						Both options use Supreme Court–aligned electronic notarization workflows on NotarioPH by QLegal.
 					</p>
 				</MotionEffect>
 

@@ -163,7 +163,7 @@ export function ChatbotWidget() {
 							onClick={openChat}
 							className="flex-1 text-left text-sm leading-snug"
 						>
-							Hello! How can NotarioPH assist you today?
+							Hello! How can NotarioPH by QLegal assist you today?
 						</button>
 						<button
 							type="button"
@@ -205,9 +205,9 @@ export function ChatbotWidget() {
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
 									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
-										NotarioPH Assistant
+										NotarioPH by QLegal Assistant
 									</p>
-									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about NotarioPH</h2>
+									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about NotarioPH by QLegal</h2>
 								</div>
 							</div>
 
@@ -227,7 +227,7 @@ export function ChatbotWidget() {
 							{messages.length === 0 ? (
 								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}
-									Greetings! Ask me anything about NotarioPH, ENP setup, notarization workflow,
+									Greetings! Ask me anything about NotarioPH by QLegal, ENP setup, notarization workflow,
 									documents, compliance, or support.
 								</div>
 							) : null}
@@ -344,7 +344,7 @@ export function ChatbotWidget() {
 					>
 						<Image
 							src="/notarioph-icon.png"
-							alt="Chat with NotarioPH Assistant"
+							alt="Chat with NotarioPH by QLegal Assistant"
 							fill
 							sizes="56px"
 							className="object-contain"

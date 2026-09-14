@@ -15,7 +15,7 @@ import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
- * NotarioPH outcome band — asymmetric light layout + stacked rows.
+ * NotarioPH by QLegal outcome band — asymmetric light layout + stacked rows.
  * Distinct from QLegal’s centered three-column icon grid.
  */
 const pillars = [
@@ -30,17 +30,17 @@ const pillars = [
 		icon: UserCheck01Icon,
 		title: "Built for High-Volume Notarization",
 		description:
-			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, NotarioPH gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
+			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, NotarioPH by QLegal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
 		ctas: [
 			{ href: "/talk-to-sales", label: "Request an Enterprise Demo", external: true },
-			{ href: "/register/business", label: "Explore NotarioPH for Enterprise", external: true },
+			{ href: "/register/business", label: "Explore NotarioPH by QLegal for Enterprise", external: true },
 		],
 	},
 	{
 		icon: FileValidationIcon,
 		title: "Enterprise-Ready Integration",
 		description:
-			"Connect NotarioPH with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
+			"Connect NotarioPH by QLegal with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
 		ctas: [{ href: "/talk-to-sales", label: "Talk to Our API Team", external: true }],
 	},
 ]
@@ -63,7 +63,7 @@ export function Problem() {
 					className="lg:sticky lg:top-28 lg:self-start"
 				>
 					<p className="text-xs font-semibold tracking-[0.22em] text-[var(--brand-red)] uppercase">
-						NotarioPH certainty
+						NotarioPH by QLegal certainty
 					</p>
 					<h2
 						id="pillars-title"

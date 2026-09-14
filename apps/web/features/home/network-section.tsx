@@ -28,7 +28,7 @@ const networkNodes = [
 	},
 	{
 		icon: null,
-		title: "NotarioPH",
+		title: "NotarioPH by QLegal",
 		subtitle: "Trusted Digital Notarization Platform",
 		isBrand: true,
 	},
@@ -88,7 +88,7 @@ export function NetworkSection() {
 							One Network. One Trusted Experience.
 						</h2>
 						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-							NotarioPH connects the people who need notarization with the ENPs and institutions that
+							NotarioPH by QLegal connects the people who need notarization with the ENPs and institutions that
 							deliver it under one secure, Supreme Court–aligned platform.
 						</p>
 					</MotionEffect>

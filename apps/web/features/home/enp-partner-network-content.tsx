@@ -330,7 +330,7 @@ export function EnpPartnerNetworkContent() {
 				).enpPartnerApplication.submit(value)
 				toast.success("Application submitted", {
 					description:
-						"Thank you. NotarioPH will review your application and follow up about document verification.",
+						"Thank you. NotarioPH by QLegal will review your application and follow up about document verification.",
 				})
 				router.push("/" as Route)
 			} catch (error) {
@@ -382,7 +382,7 @@ export function EnpPartnerNetworkContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Back</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH" size="sm" />
+						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
 					</div>
 					<ThemeSwitcher />
 				</div>
@@ -393,13 +393,13 @@ export function EnpPartnerNetworkContent() {
 			<main className="relative mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
 				<header className="space-y-3">
 					<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-						NotarioPH ENP Partner Network
+						NotarioPH by QLegal ENP Partner Network
 					</p>
 					<h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
 						Application Form for Electronic Notary Public Partners
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
-						Thank you for your interest in joining the NotarioPH ENP Partner Network. Complete the{" "}
+						Thank you for your interest in joining the NotarioPH by QLegal ENP Partner Network. Complete the{" "}
 						{TOTAL_STEPS} short steps below. All applications are subject to verification,
 						accreditation, and compliance with applicable Supreme Court rules.
 					</p>
@@ -562,7 +562,7 @@ export function EnpPartnerNetworkContent() {
 									<CheckboxGroupField
 										form={form}
 										name="serviceCoverage"
-										label="Preferred NotarioPH Service Coverage"
+										label="Preferred NotarioPH by QLegal Service Coverage"
 										options={SERVICE_COVERAGE_OPTIONS}
 									/>
 									<CheckboxGroupField
@@ -578,12 +578,12 @@ export function EnpPartnerNetworkContent() {
 
 					{currentStep === 2 ? (
 						<>
-							<Section title="V. NotarioPH Partner Preferences">
+							<Section title="V. NotarioPH by QLegal Partner Preferences">
 								<FieldGroup className="space-y-4">
 									<CheckboxGroupField
 										form={form}
 										name="interests"
-										label="Why are you interested in joining the NotarioPH ENP Partner Network?"
+										label="Why are you interested in joining the NotarioPH by QLegal ENP Partner Network?"
 										options={INTEREST_OPTIONS}
 									/>
 									<form.Subscribe
@@ -619,7 +619,7 @@ export function EnpPartnerNetworkContent() {
 								<FieldGroup className="space-y-4">
 									<p className="text-foreground/80 text-justify text-sm leading-relaxed">
 										Please indicate which clear and valid copies you can provide. After submission,
-										NotarioPH will follow up for document upload or email instructions.
+										NotarioPH by QLegal will follow up for document upload or email instructions.
 									</p>
 									<CheckboxGroupField
 										form={form}
@@ -650,17 +650,17 @@ export function EnpPartnerNetworkContent() {
 									</li>
 									<li>
 										I understand that submission of this application does not automatically
-										constitute accreditation or appointment as a NotarioPH ENP Partner. My
-										application is subject to verification, qualification, and approval by NotarioPH
+										constitute accreditation or appointment as a NotarioPH by QLegal ENP Partner. My
+										application is subject to verification, qualification, and approval by NotarioPH by QLegal
 										and compliance with applicable laws, regulations, and Supreme Court rules.
 									</li>
 									<li>
 										I agree to comply with the applicable requirements, standards, policies,
 										security procedures, professional responsibilities, and data privacy
-										requirements governing the NotarioPH ENP Partner Network.
+										requirements governing the NotarioPH by QLegal ENP Partner Network.
 									</li>
 									<li>
-										I authorize NotarioPH to verify the information and documents submitted in
+										I authorize NotarioPH by QLegal to verify the information and documents submitted in
 										connection with this application for purposes of accreditation, onboarding, and
 										compliance.
 									</li>

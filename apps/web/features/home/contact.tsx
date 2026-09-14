@@ -221,7 +221,7 @@ export function Contact() {
 					<p className="text-muted-foreground mt-4 text-lg">
 						Wether youre an individual looking to notarize a document, a business seeking a smarter
 						way to manage notarization or an organization interested in enterprise solutions
-						integrations, NotarioPH is here to help.
+						integrations, NotarioPH by QLegal is here to help.
 					</p>
 					<a
 						href={email.href}

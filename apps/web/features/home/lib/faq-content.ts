@@ -261,7 +261,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question: "Can a witness use the principal’s NotarioPH account or device?",
+		question: "Can a witness use the principal’s NotarioPH by QLegal account or device?",
 		blocks: [
 			{
 				type: "p",
@@ -590,7 +590,7 @@ export const faqs: FaqEntry[] = [
 	// For Electronic Notaries Public (ENPs)
 	{
 		category: "For Electronic Notaries Public (ENPs)",
-		question: "How do I become a NotarioPH QLegal Partner ENP?",
+		question: "How do I become a NotarioPH by QLegal Partner ENP?",
 		blocks: [
 			{
 				type: "p",

@@ -87,7 +87,7 @@ export function DemoVideo() {
 							<iframe
 								className="absolute inset-0 size-full"
 								src={youtubeSrc}
-								title="NotarioPH product demo"
+								title="NotarioPH by QLegal product demo"
 								allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 								allowFullScreen
 								loading="lazy"
@@ -101,7 +101,7 @@ export function DemoVideo() {
 								playbackId={muxPlaybackId}
 								streamType="on-demand"
 								poster={muxPosterSrc}
-								metadata={{ video_title: "NotarioPH product demo" }}
+								metadata={{ video_title: "NotarioPH by QLegal product demo" }}
 								accentColor={MUX_ACCENT}
 								preload="auto"
 								// `desc` starts on the top rendition instead of ramping up from 270p, and the

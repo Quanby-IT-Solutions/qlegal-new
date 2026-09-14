@@ -42,7 +42,7 @@ export const metadata: Metadata = {
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
 	description:
-		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+		"NotarioPH by QLegal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 	icons: {
 		icon: [
 			{ url: "/favicon.ico?v=primary-22", sizes: "any" },

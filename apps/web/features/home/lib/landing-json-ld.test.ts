@@ -14,7 +14,7 @@ describe("buildLandingJsonLd", () => {
 						"@type": "WebSite",
 						"@id": "https://notarioph.example/#website",
 						"url": "https://notarioph.example/",
-						"name": "NotarioPH",
+						"name": "NotarioPH by QLegal",
 						"inLanguage": "en-PH",
 					}),
 					expect.objectContaining({
@@ -25,7 +25,7 @@ describe("buildLandingJsonLd", () => {
 					expect.objectContaining({
 						"@type": "Organization",
 						"@id": "https://notarioph.example/#organization",
-						"name": "NotarioPH",
+						"name": "NotarioPH by QLegal",
 					}),
 					expect.objectContaining({
 						"@type": "Service",

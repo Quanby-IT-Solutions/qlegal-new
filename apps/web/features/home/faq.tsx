@@ -220,11 +220,11 @@ export function FAQ() {
 									{category === "For Electronic Notaries Public (ENPs)"
 										? "For ENPs"
 										: category === "Electronic Notarization"
-											? "eNotarization"
+											? "ENotarization"
 											: category === "General Information"
 												? "General"
 												: category === "Legal Compliance"
-													? "Compliance"
+													? "Security"
 													: category}
 								</button>
 							)

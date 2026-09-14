@@ -9,7 +9,7 @@ vi.mock("@/features/dashboard/server/load-session-bootstrap", () => ({
 
 describe("homepage metadata", () => {
 	it("uses a descriptive title for browser tabs and social sharing", () => {
-		const title = "Online Electronic Notarization in the Philippines | NotarioPH"
+		const title = "Online Electronic Notarization in the Philippines | NotarioPH by QLegal"
 
 		expect(metadata.title).toEqual({ absolute: title })
 		expect(metadata.openGraph).toMatchObject({ title })

@@ -15,7 +15,7 @@ describe("Availability", () => {
 	it("renders NotarioPH availability messaging", () => {
 		render(<Availability />)
 
-		expect(screen.getByText(/NotarioPH gives you secure access/i)).toBeInTheDocument()
+		expect(screen.getByText(/NotarioPH by QLegal gives you secure access/i)).toBeInTheDocument()
 		expect(screen.getByText("Available 24/7")).toBeInTheDocument()
 		expect(screen.getByText("No Appointment Needed")).toBeInTheDocument()
 		expect(screen.getByText("Remote or In Person")).toBeInTheDocument()

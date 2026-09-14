@@ -69,7 +69,7 @@ export function HowItWorks() {
 						id="how-it-works-title"
 						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 					>
-						How it works
+						How It Works
 					</h2>
 				</MotionEffect>
 

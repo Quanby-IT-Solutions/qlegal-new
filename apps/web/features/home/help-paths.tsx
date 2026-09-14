@@ -19,7 +19,7 @@ const paths = [
 		icon: UserIcon,
 		title: "I need a document notarized",
 		description: "For individuals who need documents notarized securely and conveniently.",
-		cta: "Start Notarization",
+		cta: "Start ENotarization",
 		href: "/book-appointments" as Route,
 		tone: "blue" as const,
 		ctaVariant: "solid" as const,
@@ -27,7 +27,7 @@ const paths = [
 	{
 		icon: Briefcase01Icon,
 		title: "I'm an Electronic Notary Public / Lawyer",
-		description: "Take your notarial practice online and connect with clients through NotarioPH.",
+		description: "Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
 		cta: "Explore for ENPs",
 		href: "/enp-commission-application" as Route,
 		tone: "rose" as const,
@@ -67,9 +67,9 @@ export function HelpPaths() {
 				>
 					<h2
 						id="help-paths-title"
-						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] uppercase sm:text-3xl md:text-4xl dark:text-white"
+						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 					>
-						How can NotarioPH by QLegal help you?
+						How Can NotarioPH by QLegal Help You?
 					</h2>
 					<p className="mt-3 text-base font-medium text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
 						Choose your path and get started.

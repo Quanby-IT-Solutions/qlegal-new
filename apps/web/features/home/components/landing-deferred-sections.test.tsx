@@ -21,9 +21,6 @@ vi.mock("@/features/home/notarize-options", () => ({
 vi.mock("@/features/home/network-section", () => ({
 	NetworkSection: () => <section data-testid="network" id="network" />,
 }))
-vi.mock("@/features/home/trusted-by", () => ({
-	TrustedBy: () => <section data-testid="partners" id="partners" />,
-}))
 vi.mock("@/features/home/enp-practice", () => ({
 	EnpPractice: () => <section data-testid="enp-practice" id="enp-practice" />,
 }))
@@ -44,7 +41,6 @@ describe("LandingDeferredSections", () => {
 			"how-it-works",
 			"for-businesses",
 			"network",
-			"partners",
 			"enp-practice",
 			"faqs",
 			"contact",
@@ -69,7 +65,6 @@ describe("LandingDeferredSections", () => {
 			"for-businesses",
 			"notarize-options",
 			"network",
-			"partners",
 			"enp-practice",
 			"faq",
 			"footer",

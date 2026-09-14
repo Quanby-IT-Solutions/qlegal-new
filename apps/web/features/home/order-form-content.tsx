@@ -426,7 +426,7 @@ export function OrderFormContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="NotarioPH"
+						text="NotarioPH by QLegal"
 						size="sm"
 						className="truncate dark:text-white"
 					/>

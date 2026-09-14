@@ -47,12 +47,12 @@ const JEPS = "https://epayment.judiciary.gov.ph/"
 const ENS_NAV_GUIDE =
 	"https://sc.judiciary.gov.ph/wp-content/uploads/2026/08/ENS-draft-eNotarization-Navigation-Guide-v1.pdf"
 
-/** Public Apply as ENP guide — How to Become a NotarioPH ENP Partner. */
+/** Public Apply as ENP guide — How to Become a NotarioPH by QLegal ENP Partner. */
 export const ENP_COMMISSION_GUIDE = {
 	badge: "Apply as an ENP",
-	title: "How to Become a NotarioPH ENP Partner",
+	title: "How to Become a NotarioPH by QLegal ENP Partner",
 	subtitle:
-		"A simple, guided process from NotarioPH registration to Supreme Court ENP commissioning and account activation.",
+		"A simple, guided process from NotarioPH by QLegal registration to Supreme Court ENP commissioning and account activation.",
 	steps: [
 		{
 			id: "register",
@@ -60,15 +60,15 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Create your NotarioPH account and complete the ENP Application Form with your personal, professional, and notarial information.",
+						text: "Create your NotarioPH by QLegal account and complete the ENP Application Form with your personal, professional, and notarial information.",
 					},
 				],
 			],
-			links: [{ label: "Create NotarioPH account", href: "/register" }],
+			links: [{ label: "Create NotarioPH by QLegal account", href: "/register" }],
 		},
 		{
 			id: "verify",
-			title: "Step 2 — Complete NotarioPH Verification",
+			title: "Step 2 — Complete NotarioPH by QLegal Verification",
 			paragraphs: [
 				[
 					{
@@ -79,13 +79,13 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "certify",
-			title: "Step 3 — Complete the NotarioPH ENP Certification Course",
+			title: "Step 3 — Complete the NotarioPH by QLegal ENP Certification Course",
 			paragraphs: [
 				[
 					{
-						text: "Complete the NotarioPH course covering electronic notarization, NotarioPH workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your ",
+						text: "Complete the NotarioPH by QLegal course covering electronic notarization, NotarioPH by QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your ",
 					},
-					{ text: "NotarioPH ENP Certificate", bold: true },
+					{ text: "NotarioPH by QLegal ENP Certificate", bold: true },
 					{ text: "." },
 				],
 			],
@@ -160,11 +160,11 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "submit-commission",
-			title: "Step 5 — Submit Your Commission to NotarioPH",
+			title: "Step 5 — Submit Your Commission to NotarioPH by QLegal",
 			paragraphs: [
 				[
 					{
-						text: "Upload your Supreme Court ENP Commission Certificate to your NotarioPH dashboard and message NotarioPH Tech Support for verification.",
+						text: "Upload your Supreme Court ENP Commission Certificate to your NotarioPH by QLegal dashboard and message NotarioPH by QLegal Tech Support for verification.",
 					},
 				],
 			],
@@ -175,29 +175,29 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "activate",
-			title: "Step 6 — Activate Your NotarioPH ENP Account",
+			title: "Step 6 — Activate Your NotarioPH by QLegal ENP Account",
 			paragraphs: [
 				[
 					{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
 					{ text: "Certified ENP Account", bold: true },
 					{
-						text: ", giving you access to the applicable NotarioPH electronic notarization tools and enabling you to serve clients through the platform.",
+						text: ", giving you access to the applicable NotarioPH by QLegal electronic notarization tools and enabling you to serve clients through the platform.",
 					},
 				],
 				[
 					{
-						text: "Once certified, you may now join the NotarioPH ENP Partner Network.",
+						text: "Once certified, you may now join the NotarioPH by QLegal ENP Partner Network.",
 					},
 				],
 			],
 		},
 	] as EnpGuideStep[],
 	journey: {
-		title: "Your Journey to Becoming a NotarioPH ENP",
+		title: "Your Journey to Becoming a NotarioPH by QLegal ENP",
 		steps: [
 			{ label: "Register", href: "/register" },
 			{ label: "Verify", href: "#verify" },
-			{ label: "Get NotarioPH Certified", href: "#certify" },
+			{ label: "Get NotarioPH by QLegal Certified", href: "#certify" },
 			{
 				label: "Apply to the Supreme Court",
 				href: SC_PORTAL,
@@ -207,20 +207,20 @@ export const ENP_COMMISSION_GUIDE = {
 			{ label: "Get Commissioned", href: "#submit-commission" },
 			{ label: "Activate Your ENP Account", href: "#activate" },
 			{
-				label: "Join NotarioPH ENP Partner Network",
+				label: "Join NotarioPH by QLegal ENP Partner Network",
 				href: "/enp-partner-network",
 			},
 		] satisfies EnpGuideJourneyStep[],
 	},
 	cta: {
-		title: "Ready to become a NotarioPH ENP Partner?",
+		title: "Ready to become a NotarioPH by QLegal ENP Partner?",
 		subtitle: "Start enrollment, or contact our team if you already have your commission.",
 		actions: [
 			{
 				label: "Start ENP Enrollment",
 				href: "/register",
 				variant: "default",
-				description: "Create your NotarioPH account and begin as an Applicant-ENP.",
+				description: "Create your NotarioPH by QLegal account and begin as an Applicant-ENP.",
 			},
 			{
 				label: "Open Supreme Court Portal",
@@ -232,7 +232,7 @@ export const ENP_COMMISSION_GUIDE = {
 				label: "Join ENP Partner Network",
 				href: "/enp-partner-network",
 				variant: "secondary",
-				description: "Submit the NotarioPH ENP Partner Network application form.",
+				description: "Submit the NotarioPH by QLegal ENP Partner Network application form.",
 			},
 		] satisfies EnpGuideCta[],
 	},

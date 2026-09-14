@@ -146,13 +146,13 @@ export function EnpPractice() {
 					</p>
 					<h2
 						id="enp-practice-title"
-						className="mx-auto mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] uppercase sm:mx-0 sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
+						className="mx-auto mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:mx-0 sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
 					>
-						Take your notarial practice{" "}
-						<span className="text-[var(--brand-red)]">online.</span>
+						Take Your Notarial Practice{" "}
+						<span className="text-[var(--brand-red)]">Online.</span>
 					</h2>
 					<p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:mx-0 sm:text-lg dark:text-white/75">
-						Be part of the NotarioPH network and serve clients through a secure platform built for
+						Be part of the NotarioPH by QLegal network and serve clients through a secure platform built for
 						electronic notarization.
 					</p>
 
@@ -221,7 +221,7 @@ export function EnpPractice() {
 					>
 						<Image
 							src="/home/enp-practice-laptop.png"
-							alt="Laptop showing an electronic notarization workspace on NotarioPH"
+							alt="Laptop showing an electronic notarization workspace on NotarioPH by QLegal"
 							fill
 							priority={false}
 							sizes="100vw"

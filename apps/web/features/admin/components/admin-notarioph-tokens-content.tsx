@@ -40,14 +40,14 @@ export function AdminNotarioPhTokensContent() {
 	const [amount, setAmount] = React.useState("")
 
 	if (inventoryQ.isPending) {
-		return <p className="text-muted-foreground text-sm">Loading NotarioPH token inventory…</p>
+		return <p className="text-muted-foreground text-sm">Loading NotarioPH by QLegal token inventory…</p>
 	}
 	if (inventoryQ.isError) {
 		return (
 			<p className="text-destructive text-sm">
 				{inventoryQ.error instanceof Error
 					? inventoryQ.error.message
-					: "Could not load NotarioPH token inventory"}
+					: "Could not load NotarioPH by QLegal token inventory"}
 			</p>
 		)
 	}
@@ -59,7 +59,7 @@ export function AdminNotarioPhTokensContent() {
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<CardTitle>NotarioPH token inventory</CardTitle>
+					<CardTitle>NotarioPH by QLegal token inventory</CardTitle>
 					<CardDescription>
 						Tokens supplied by the warehouse. Sub-org allocations are filled from this pool.
 					</CardDescription>

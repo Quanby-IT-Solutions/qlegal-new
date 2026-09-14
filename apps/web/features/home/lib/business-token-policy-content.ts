@@ -752,7 +752,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 		headers: ["Commercial Item", "Terms"],
 		rows: [
 			["PO No.", "QL-2026-0001"],
-			["Partner", "NotarioPH / Partner"],
+			["Partner", "NotarioPH by QLegal / Partner"],
 			["Platform", "Quanby Legal"],
 			["Purchase", "Prepaid QLegal Platform Consumption"],
 			["Quanby Tokens", "1,000"],

@@ -49,7 +49,7 @@ const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=6"
 const PRIMARY_LOGO_DARK = "/notarioph-primary-logo-dark.png?v=3"
 
 /**
- * NotarioPH mark. Pass `showWordmark` only when the image mark alone is too
+ * NotarioPH by QLegal mark. Pass `showWordmark` only when the image mark alone is too
  * small to read — the PNG lockup already includes “NotarioPH / BY QLEGAL”.
  * Light/dark variants are stacked in one box so theme toggles don’t shift layout.
  * Use `variant="orbit"` for the stacked square lockup inside the hero orbit.
@@ -87,7 +87,7 @@ export function NotarioPhLogo({
 			>
 				<Image
 					src={HEADER_LOGO}
-					alt={showWordmark ? "" : "NotarioPH"}
+					alt={showWordmark ? "" : "NotarioPH by QLegal"}
 					width={w}
 					height={h}
 					priority={priority}
@@ -122,7 +122,7 @@ export function NotarioPhLogo({
 					"inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-90",
 					className
 				)}
-				aria-label="NotarioPH home"
+				aria-label="NotarioPH by QLegal home"
 			>
 				{headerImage}
 			</Link>
@@ -139,7 +139,7 @@ export function NotarioPhLogo({
 				{/* Intrinsic width/height keeps layout even if the parent % box mis-resolves. */}
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH"}
+					alt={showWordmark ? "" : "NotarioPH by QLegal"}
 					width={dims.width}
 					height={dims.height}
 					sizes="(max-width: 1024px) 180px, 260px"
@@ -166,7 +166,7 @@ export function NotarioPhLogo({
 			>
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH"}
+					alt={showWordmark ? "" : "NotarioPH by QLegal"}
 					width={dims.width}
 					height={dims.height}
 					priority={priority}
@@ -220,7 +220,7 @@ export function NotarioPhLogo({
 				variant === "orbit" && "relative block size-full",
 				className
 			)}
-			aria-label="NotarioPH home"
+			aria-label="NotarioPH by QLegal home"
 		>
 			{content}
 		</Link>

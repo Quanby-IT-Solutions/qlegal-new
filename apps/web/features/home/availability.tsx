@@ -57,7 +57,7 @@ export function Availability() {
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
 						When you are finalizing a transaction, filing a legal document, or meeting a critical
-						deadline - NotarioPH gives you secure access to on demand electronic notarization.
+						deadline - NotarioPH by QLegal gives you secure access to on demand electronic notarization.
 					</p>
 				</MotionEffect>
 

@@ -15,7 +15,7 @@ import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
 
-const TITLE = "Online Electronic Notarization in the Philippines | NotarioPH"
+const TITLE = "Online Electronic Notarization in the Philippines | NotarioPH by QLegal"
 const DESCRIPTION =
 	"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified ENPs, secure identity checks, and sealed digital records."
 
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 		"ENP",
 		"Electronic Notary Public",
 		"e-notarization",
-		"NotarioPH",
+		"NotarioPH by QLegal",
 		"remote notarization",
 		"in-person electronic notarization",
 	],

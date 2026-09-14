@@ -7,7 +7,7 @@ describe("HowItWorks", () => {
 	it("shows a three-step horizontal process", () => {
 		render(<HowItWorks />)
 
-		expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "How It Works" })).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Upload your document" })).toBeInTheDocument()
 		expect(
 			screen.getByRole("heading", { name: "Verify your identity & meet your ENP" })

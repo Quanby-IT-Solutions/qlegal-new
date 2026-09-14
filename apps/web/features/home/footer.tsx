@@ -45,7 +45,6 @@ const navLinks = [
 	{ title: "How It Works", href: "/#how-it-works" },
 	{ title: "Notarize Options", href: "/#notarize-options" },
 	{ title: "Network", href: "/#network" },
-	{ title: "Partners", href: "/#partners" },
 	{ title: "FAQs", href: "/#faqs" },
 	{ title: "Contact", href: "/#contact" },
 ] as const
@@ -65,7 +64,7 @@ const legalLinks = [
 
 const socialLinks = [
 	{
-		label: "Facebook - NotarioPH",
+		label: "Facebook - NotarioPH by QLegal",
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 		icon: FacebookIcon,
 	},
@@ -219,7 +218,7 @@ export function Footer() {
 							Connect
 						</p>
 						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
-							Follow NotarioPH for updates on electronic notarization across the Philippines.
+							Follow NotarioPH by QLegal for updates on electronic notarization across the Philippines.
 						</p>
 						<div className="mt-5 flex items-center gap-2.5">
 							{socialLinks.map(link => (

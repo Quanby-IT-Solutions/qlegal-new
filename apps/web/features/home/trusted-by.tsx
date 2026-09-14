@@ -111,7 +111,7 @@ export function TrustedBy() {
 						id="partners-title"
 						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl dark:text-white"
 					>
-						Built with trusted institutions
+						Built With Trusted Institutions
 					</h2>
 					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:text-base">
 						Aligned with Philippine legal and technology partners who help keep notarization secure

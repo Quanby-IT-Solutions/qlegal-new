@@ -46,7 +46,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@type": "WebPage",
 				"@id": `${base}/#webpage`,
 				"url": `${base}/`,
-				"name": "Online Electronic Notarization in the Philippines | NotarioPH",
+				"name": "Online Electronic Notarization in the Philippines | NotarioPH by QLegal",
 				"description": description,
 				"isPartOf": { "@id": `${base}/#website` },
 				"about": { "@id": `${base}/#electronic-notarization-service` },

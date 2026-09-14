@@ -92,12 +92,12 @@ export function ForBusinesses() {
 					</p>
 					<h2
 						id="for-businesses-title"
-						className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] uppercase sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
+						className="mt-3 max-w-xl text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl md:text-[2.65rem] md:leading-[1.08] dark:text-white"
 					>
-						Notarization for a faster tomorrow.
+						Notarization For A Faster Tomorrow.
 					</h2>
 					<p className="mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
-						From individual documents to high-volume transactions, NotarioPH gives organizations a
+						From individual documents to high-volume transactions, NotarioPH by QLegal gives organizations a
 						secure digital way to manage notarization.
 					</p>
 

@@ -1,12 +1,12 @@
-/** NotarioPH white-label brand tokens for the public portal. */
+/** NotarioPH by QLegal white-label brand tokens for the public portal. */
 export const LANDING_BRAND = {
-	name: "NotarioPH",
-	fullName: "NotarioPH",
+	name: "NotarioPH by QLegal",
+	fullName: "NotarioPH by QLegal",
 	/** Full lockup (icon + wordmark + tagline) */
 	logoSrc: "/notarioph-logo.png?v=19",
 	/** Same lockup for light surfaces */
 	logoSrcDark: "/notarioph-logo-light.png?v=19",
-	logoAlt: "NotarioPH. Digital. Secure. Trusted.",
+	logoAlt: "NotarioPH by QLegal. Digital. Secure. Trusted.",
 	portalLabel: {
 		enp: "ENP Portal",
 		client: "Client Portal",

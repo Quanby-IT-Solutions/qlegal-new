@@ -49,7 +49,7 @@ export default async function AuthLayout({
 				</header>
 				<main className="flex flex-1 flex-col items-center justify-center py-10">{children}</main>
 				<footer className="text-muted-foreground pt-6 text-xs">
-					<span>© {year} NotarioPH. All rights reserved.</span>
+					<span>© {year} NotarioPH by QLegal. All rights reserved.</span>
 				</footer>
 			</div>
 		</div>

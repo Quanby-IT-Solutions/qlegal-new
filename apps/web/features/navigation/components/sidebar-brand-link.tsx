@@ -25,7 +25,7 @@ function firmInitials(name: string): string {
 }
 
 /**
- * Sidebar header brand: horizontal NotarioPH lockup when expanded,
+ * Sidebar header brand: horizontal NotarioPH by QLegal lockup when expanded,
  * compact icon when the rail is collapsed. Firm membership always shows the
  * firm name (logo when uploaded, otherwise initials).
  */

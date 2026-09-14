@@ -67,7 +67,7 @@ export function AdminTokenAllocationsContent() {
 				<CardHeader>
 					<CardTitle>Credit firm tokens</CardTitle>
 					<CardDescription>
-						After confirming an offline bank transfer to Quanby, credit tokens from the NotarioPH
+						After confirming an offline bank transfer to Quanby, credit tokens from the NotarioPH by QLegal
 						inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per token reference rate).
 					</CardDescription>
 				</CardHeader>
