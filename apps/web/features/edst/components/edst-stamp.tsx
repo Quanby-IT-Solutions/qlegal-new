@@ -50,11 +50,14 @@ export function EdstGraphicStamp({
 	index = 0,
 	transactionNo,
 	paidAt,
+	/** When the notarial fee is ₱0, show ₱0 instead of the stamp face value. */
+	amountPhp = EDST_AMOUNT_PHP,
 	className,
 }: {
 	index?: number
 	transactionNo?: string | null
 	paidAt?: string | null
+	amountPhp?: number
 	className?: string
 }) {
 	return (
@@ -74,7 +77,7 @@ export function EdstGraphicStamp({
 				</div>
 				<div className="min-w-0 text-[10px] leading-snug text-neutral-900">
 					<p className="text-xs font-bold" style={{ color: STAMP_NAVY }}>
-						PHP {EDST_AMOUNT_PHP.toFixed(2)}
+						PHP {amountPhp.toFixed(2)}
 					</p>
 					<p className="truncate font-mono">{transactionNo?.trim() || "—"}</p>
 					<p className="truncate font-mono">{paidAt?.trim() || "—"}</p>
@@ -95,15 +98,18 @@ export function EdstTextStamp({
 	documentType,
 	transactionNo,
 	paidAt,
+	/** When the notarial fee is ₱0, Amount Paid shows ₱0 (stamps not charged). */
+	amountPhp = EDST_AMOUNT_PHP,
 	className,
 }: {
 	documentType?: string | null
 	transactionNo?: string | null
 	paidAt?: string | null
+	amountPhp?: number
 	className?: string
 }) {
 	const rows = [
-		["Amount Paid:", formatPhpAmount()],
+		["Amount Paid:", formatPhpAmount(amountPhp)],
 		["Transaction No.:", transactionNo?.trim() || "—"],
 		["Date & Time of Payment:", paidAt?.trim() || "—"],
 		["ATC Code:", EDST_ATC_CODE],

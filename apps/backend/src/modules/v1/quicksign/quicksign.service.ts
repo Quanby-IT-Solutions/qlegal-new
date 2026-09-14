@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNotNull, isNull, like, max, ne, sql } from "drizz
 import type { Response } from "express"
 
 import {
+	normalizeEdstCount,
 	normalizeSessionSignerRoles,
 	sessionParticipantRolesFromSignerRoles,
 	sessionUsesVideoMeeting,
@@ -2539,6 +2540,8 @@ export class QuicksignService {
 		expectedSessionSignerCount: number
 		sessionSignerRoles: SessionSignerRole[]
 		sessionSignerSlots: SessionSignerSlot[]
+		feePhp: number | null
+		edstCount: number
 	} | null> {
 		await ensureReviewFileQuicksignLink(projectId)
 
@@ -2547,6 +2550,8 @@ export class QuicksignService {
 				fileRoles: documentReviewRequestFiles.sessionSignerRoles,
 				fileSlots: documentReviewRequestFiles.sessionSignerSlots,
 				fileCount: documentReviewRequestFiles.expectedSessionSignerCount,
+				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				reviewRoles: documentReviewRequests.sessionSignerRoles,
 				reviewSlots: documentReviewRequests.sessionSignerSlots,
 				reviewCount: documentReviewRequests.expectedSessionSignerCount,
@@ -2576,6 +2581,8 @@ export class QuicksignService {
 			sessionSignerRoles,
 			sessionSignerSlots,
 			expectedSessionSignerCount: Math.max(2, sessionSignerRoles.length, count),
+			feePhp: typeof row.feePhp === "number" ? Math.floor(row.feePhp) : null,
+			edstCount: normalizeEdstCount(row.edstCount),
 		}
 	}
 
@@ -4175,18 +4182,27 @@ export class QuicksignService {
 				displayName: title,
 				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
+				feePhp: sessionSignerQuote?.feePhp ?? null,
+				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
 				createdAt: now,
 			})
-		} else if (sessionSignerQuote) {
+		} else {
 			await db
 				.update(appointmentDocuments)
 				.set({
-					expectedSessionSignerCount,
-					sessionSignerRoles,
-					sessionSignerSlots,
+					...(sessionSignerQuote
+						? {
+								expectedSessionSignerCount,
+								sessionSignerRoles,
+								sessionSignerSlots,
+								...(sessionSignerQuote.feePhp !== null && sessionSignerQuote.feePhp !== undefined
+									? { feePhp: sessionSignerQuote.feePhp, edstCount: sessionSignerQuote.edstCount }
+									: {}),
+							}
+						: {}),
 				})
 				.where(
 					and(
@@ -4618,6 +4634,8 @@ export class QuicksignService {
 				displayName: title,
 				documentType: instrumentDocumentType,
 				notarizationType: input.notarizationType,
+				feePhp: sessionSignerQuote?.feePhp ?? null,
+				edstCount: sessionSignerQuote?.edstCount ?? 0,
 				expectedSessionSignerCount,
 				sessionSignerRoles,
 				sessionSignerSlots,
