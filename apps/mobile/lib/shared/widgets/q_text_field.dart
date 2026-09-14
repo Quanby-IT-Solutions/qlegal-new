@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// The text input, with the below-field error slot the acceptance criteria name.
@@ -26,7 +27,11 @@ class QTextField extends StatelessWidget {
     this.autofillHints,
     this.onChanged,
     this.onSubmitted,
+    this.onFieldSubmitted,
     this.focusNode,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.validator,
     this.maxLines = 1,
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
@@ -81,7 +86,11 @@ class QTextField extends StatelessWidget {
   final Iterable<String>? autofillHints;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onFieldSubmitted;
   final FocusNode? focusNode;
+  final Widget? prefixIcon;
+  final Widget? suffixIcon;
+  final FormFieldValidator<String>? validator;
 
   /// `null` lets the field grow. Never a fixed pixel height (DES-20).
   final int? maxLines;
@@ -92,63 +101,74 @@ class QTextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          label,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        TextField(
-          controller: controller,
-          focusNode: focusNode,
-          enabled: enabled,
-          obscureText: obscureText,
-          keyboardType: keyboardType,
-          textCapitalization: textCapitalization,
-          autocorrect: autocorrect,
-          textInputAction: textInputAction,
-          inputFormatters: inputFormatters,
-          autofillHints: autofillHints,
-          onChanged: onChanged,
-          onSubmitted: onSubmitted,
-          maxLines: obscureText ? 1 : maxLines,
-          style: theme.textTheme.bodyLarge,
-          decoration: InputDecoration(
-            hintText: hintText,
-            // The error and helper text are rendered below, by this widget, so the
-            // field itself only carries the border state. Letting InputDecoration draw
-            // them too would announce the message twice.
-            errorText: null,
-            error: _hasError ? const SizedBox.shrink() : null,
-          ),
-        ),
-        if (_hasError)
-          _BelowFieldMessage(
-            icon: Icons.error_outline,
-            message: errorText!,
-            color: theme.colorScheme.error,
-            isLiveRegion: true,
-          )
-        else if (!enabled && disabledReason != null)
-          _BelowFieldMessage(
-            icon: Icons.lock_outline,
-            message: disabledReason!,
-            color: theme.colorScheme.onSurfaceVariant,
-            isLiveRegion: false,
-          )
-        else if (helperText != null)
-          _BelowFieldMessage(
-            icon: null,
-            message: helperText!,
-            color: theme.colorScheme.onSurfaceVariant,
-            isLiveRegion: false,
-          ),
-      ],
+    return FormField<String>(
+      initialValue: controller.text,
+      validator: validator == null
+          ? null
+          : (String? _) => validator!(controller.text),
+      builder: (FormFieldState<String> field) {
+        final String? effectiveError = _hasError ? errorText : field.errorText;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: controller,
+              focusNode: focusNode,
+              enabled: enabled,
+              obscureText: obscureText,
+              keyboardType: keyboardType,
+              textCapitalization: textCapitalization,
+              autocorrect: autocorrect,
+              textInputAction: textInputAction,
+              inputFormatters: inputFormatters,
+              autofillHints: autofillHints,
+              onChanged: (String value) {
+                field.didChange(value);
+                onChanged?.call(value);
+              },
+              onSubmitted: onFieldSubmitted ?? onSubmitted,
+              maxLines: obscureText ? 1 : maxLines,
+              style: theme.textTheme.bodyLarge,
+              decoration: InputDecoration(
+                hintText: hintText,
+                prefixIcon: prefixIcon,
+                suffixIcon: suffixIcon,
+                errorText: null,
+                error: effectiveError == null ? null : const SizedBox.shrink(),
+              ),
+            ),
+            if (effectiveError != null && effectiveError != '')
+              _BelowFieldMessage(
+                icon: Icons.error_outline,
+                message: effectiveError,
+                color: theme.colorScheme.error,
+                isLiveRegion: true,
+              )
+            else if (!enabled && disabledReason != null)
+              _BelowFieldMessage(
+                icon: Icons.lock_outline,
+                message: disabledReason!,
+                color: context.semanticColors.disabledForeground,
+                isLiveRegion: false,
+              )
+            else if (helperText != null)
+              _BelowFieldMessage(
+                icon: null,
+                message: helperText!,
+                color: theme.colorScheme.onSurfaceVariant,
+                isLiveRegion: false,
+              ),
+          ],
+        );
+      },
     );
   }
 }

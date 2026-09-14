@@ -77,6 +77,7 @@ final List<NotarioScreenEntry> notarioOnboardingAuthScreens =
           onVerified: _noop,
           onChangeEmail: _noop,
           onBack: _noop,
+          onOpenEmailApp: _openEmailApp,
           clock: () => _now,
         ),
       ),
@@ -234,6 +235,7 @@ void _ignoreNames(String _, String _, String _, String _) {}
 Future<EmailSubmission> _acceptEmail(String _, String _) async =>
     const EmailSubmission.accepted();
 Future<ResetEmailOutcome> _sendReset(String _) async => ResetEmailOutcome.sent;
+Future<void> _openEmailApp() async {}
 Future<MfaFailure?> _submitOtp(String _) async => null;
 Future<MfaChallenge> _resendOtp() async => MfaChallenge(
   expiresAt: _now.add(OneTimeCode.life),

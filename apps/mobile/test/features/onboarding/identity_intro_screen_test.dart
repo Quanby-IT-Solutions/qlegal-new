@@ -350,6 +350,26 @@ void main() {
       expect(last.bottom, lessThanOrEqualTo(action.top));
     });
 
+    testWidgets('390x844 keeps the accepted-ID card clear of the footer', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        screen(acceptedIds: const <String>['Philippine Passport', 'UMID']),
+      );
+      await tester.pumpAndSettle();
+
+      final Rect acceptedIds = tester.getRect(
+        find.byKey(const Key('identity-intro-accepted-ids')),
+      );
+      final Rect action = tester.getRect(
+        find.byKey(const Key('identity-intro-primary')),
+      );
+      expectInsideTask2Surface(acceptedIds);
+      expectVerticallySeparated(acceptedIds, action);
+    });
+
     testWidgets('mounting reports step 7', (WidgetTester tester) async {
       await tester.pumpWidget(screen());
       await tester.pump();

@@ -86,9 +86,11 @@ class VerifyEmailContent extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.xl),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
           child: Row(
+            key: const Key('verify-email-recovery-actions'),
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
               Flexible(
@@ -114,6 +116,7 @@ class VerifyEmailContent extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.sm),
         Expanded(
           child: QFormLayout(
             primaryAction: QButton.primary(
@@ -198,7 +201,7 @@ class VerifyEmailContent extends StatelessWidget {
                   key: const Key('verify-email-last-content'),
                   tone: QCardTone.tinted,
                   child: Text(
-                    '${l10n.onbVerifyInstruction}\n\n${l10n.onbVerifySpamReminder}',
+                    l10n.onbVerifySpamReminder,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface,
                     ),

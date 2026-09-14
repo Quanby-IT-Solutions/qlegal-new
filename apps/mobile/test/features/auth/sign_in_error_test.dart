@@ -9,6 +9,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -63,6 +64,38 @@ void main() {
   }
 
   group('AUTH1-T28 — the form does not invent a rule the server lacks', () {
+    testWidgets('sign-in fields use the shared input system', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: const LoginScreen(initialEmail: 'juan@example.ph'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(QTextField), findsNWidgets(2));
+      expect(
+        tester
+            .widget<QTextField>(find.byKey(const Key('login-email-field')))
+            .controller
+            .text,
+        'juan@example.ph',
+      );
+      expect(
+        tester
+            .widget<QTextField>(find.byKey(const Key('login-password-field')))
+            .obscureText,
+        isTrue,
+      );
+    });
+
     testWidgets(
       'sign-in survives 100 / 150 / 200 % and records fresh captures',
       (WidgetTester tester) async {
@@ -139,10 +172,19 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byType(TextFormField).first,
+        find.descendant(
+          of: find.byKey(const Key('login-email-field')),
+          matching: find.byType(TextField),
+        ),
         'juan@example.ph',
       );
-      await tester.enterText(find.byType(TextFormField).at(1), 'abc1234');
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('login-password-field')),
+          matching: find.byType(TextField),
+        ),
+        'abc1234',
+      );
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 

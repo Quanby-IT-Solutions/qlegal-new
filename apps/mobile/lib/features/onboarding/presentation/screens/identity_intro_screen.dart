@@ -113,26 +113,29 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                 child: QFormLayout(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.xl,
+                    AppSpacing.sm,
                     AppSpacing.xl,
-                    AppSpacing.xl,
-                    AppSpacing.xxl,
+                    0,
                   ),
                   primaryAction: ColoredBox(
                     color: theme.colorScheme.surface,
-                    child: QButton.primary(
-                      key: const Key('identity-intro-primary'),
-                      label: l10n.onbContinueAction,
-                      onPressed: _consented && !widget.isRecording
-                          ? () => widget.onConsent(version)
-                          : null,
-                      icon: Icons.arrow_forward,
-                      isLoading: widget.isRecording,
-                      loadingLabel: l10n.shellLoadingLabel,
-                      // SF-08: a disabled control says why and what to do.
-                      disabledReason: widget.isRecording
-                          ? l10n.shellLoadingBody
-                          : (_consented ? null : l10n.onbConsentRequired),
-                      analyticsAction: 'consent_and_continue',
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+                      child: QButton.primary(
+                        key: const Key('identity-intro-primary'),
+                        label: l10n.onbContinueAction,
+                        onPressed: _consented && !widget.isRecording
+                            ? () => widget.onConsent(version)
+                            : null,
+                        icon: Icons.arrow_forward,
+                        isLoading: widget.isRecording,
+                        loadingLabel: l10n.shellLoadingLabel,
+                        // SF-08: a disabled control says why and what to do.
+                        disabledReason: widget.isRecording
+                            ? l10n.shellLoadingBody
+                            : (_consented ? null : l10n.onbConsentRequired),
+                        analyticsAction: 'consent_and_continue',
+                      ),
                     ),
                   ),
                   children: <Widget>[
@@ -146,15 +149,22 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                       l10n.onbConsentExplanation,
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
+
+                    _AcceptedIds(
+                      key: const Key('identity-intro-accepted-ids'),
+                      ids: widget.acceptedIds,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
                     const Center(
                       child: QIllustration(
                         QIllustrations.identityCheck,
-                        height: AppSizing.illustrationMd,
+                        height: AppSizing.illustrationSm,
                         semantics: QImageSemantics.decorative(),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
 
                     // The three assurance pills, verbatim (AC 1).
                     Semantics(
@@ -170,7 +180,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
 
                     // FND-5's component, mounted beside the consent it informs (AC 1).
                     QSecurityNotice(
@@ -179,10 +189,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                       learnMoreLabel: l10n.securityNoticeAction,
                       onLearnMore: widget.onLearnMoreAboutSecurity,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    _AcceptedIds(ids: widget.acceptedIds),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
 
                     _ConsentControl(
                       key: const Key('identity-intro-last-content'),
@@ -190,7 +197,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                       onChanged: _toggle,
                       label: l10n.onbConsentLabel,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
               ),
@@ -204,7 +211,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
 
 /// The accepted-ID list, or an honest account of its absence (AC 1, open item #6).
 class _AcceptedIds extends StatelessWidget {
-  const _AcceptedIds({required this.ids});
+  const _AcceptedIds({super.key, required this.ids});
 
   final List<String> ids;
 

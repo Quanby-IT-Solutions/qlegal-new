@@ -417,6 +417,11 @@ void main() {
       expectInsideTask2Surface(action);
       expect(header.top, greaterThanOrEqualTo(AppSpacing.md));
       expect(header.bottom, lessThanOrEqualTo(title.top));
+      final Rect recovery = tester.getRect(
+        find.byKey(const Key('verify-email-recovery-actions')),
+      );
+      expect(recovery.top - header.bottom, greaterThanOrEqualTo(AppSpacing.xl));
+      expect(recovery.bottom, lessThanOrEqualTo(action.top));
 
       expect(title.left, greaterThanOrEqualTo(0));
       expect(title.right, lessThanOrEqualTo(390));
@@ -435,6 +440,28 @@ void main() {
       expect(guidance.bottom, lessThanOrEqualTo(action.top));
       expect(guidance.top, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('available Open Email is enabled and invokes its callback', (
+      WidgetTester tester,
+    ) async {
+      int opens = 0;
+      await tester.pumpWidget(
+        screen(
+          onOpenEmailApp: () async {
+            opens++;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final QButton open = tester.widget<QButton>(
+        find.byKey(const Key('verify-email-open-action')),
+      );
+      expect(open.onPressed, isNotNull);
+      expect(open.disabledReason, isNull);
+      await tester.tap(find.byKey(const Key('verify-email-open-action')));
+      await tester.pump();
+      expect(opens, 1);
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {

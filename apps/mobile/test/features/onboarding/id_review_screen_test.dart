@@ -101,10 +101,21 @@ void main() {
       final Rect action = tester.getRect(
         find.byKey(const Key('id-review-primary')),
       );
+      final Rect secondary = tester.getRect(
+        find.byKey(const Key('id-review-secondary')),
+      );
       expectInsideTask2Surface(title);
       expectInsideTask2Surface(preview);
       expectInsideTask2Surface(action);
+      expectInsideTask2Surface(secondary);
       expectVerticallySeparated(preview, action);
+      expect(
+        action.top - preview.bottom,
+        lessThanOrEqualTo(AppSpacing.xl),
+        reason:
+            'review choices belong with the preview, not across a blank void',
+      );
+      expectVerticallySeparated(action, secondary);
       expect(progress.top, greaterThanOrEqualTo(AppSpacing.xl));
       expect(progress.bottom, lessThanOrEqualTo(title.top));
       expect(title.left, greaterThanOrEqualTo(0));

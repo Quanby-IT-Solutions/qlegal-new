@@ -1,14 +1,9 @@
 import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/auth/auth.dart';
-import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/auth/google_identity.dart';
-import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/security/diagnostics.dart';
-import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
-import 'package:mobile/shared/widgets/app_text_field.dart';
+import 'package:mobile/features/auth/presentation/widgets/login_form_content.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.initialEmail = ''});
@@ -39,6 +34,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     text: widget.initialEmail,
   );
   final _passwordController = TextEditingController();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
   bool _obscurePassword = true;
   bool _busyWithGoogle = false;
 
@@ -97,6 +94,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -220,333 +219,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _createAccount() async {
+    await ref.read(onboardingStateProvider.notifier).resetOnboarding();
+    await ref.read(onboardingProgressStoreProvider).clearAll();
+    if (mounted) context.push(AppRoutes.chooseOption);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isLoading = _busy;
-    final theme = Theme.of(context);
-    final AppL10n l10n = context.l10n;
-
     return Scaffold(
       body: SafeArea(
-        child: QFormLayout(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.xxs,
-            AppSpacing.xl,
-            AppSpacing.xl,
+        child: LoginFormContent(
+          formKey: _formKey,
+          fields: LoginFields(
+            emailController: _emailController,
+            passwordController: _passwordController,
+            emailFocus: _emailFocus,
+            passwordFocus: _passwordFocus,
           ),
-          primaryAction: QButton.primary(
-            key: const Key('login-primary'),
-            label: l10n.signInAction,
-            onPressed: isLoading ? null : _handleSignIn,
-            isLoading: isLoading,
-            loadingLabel: l10n.shellLoadingLabel,
-            disabledReason: isLoading ? l10n.shellLoadingBody : null,
-            analyticsAction: 'sign_in',
+          state: LoginFormState(
+            isBusy: _busy,
+            isGoogleBusy: _busyWithGoogle,
+            obscurePassword: _obscurePassword,
+            failureTitle: _failureTitle,
+            failureBody: _failureBody,
           ),
-          children: <Widget>[
-            // The supplied lockup rather than a typed wordmark: the guide's logo rules
-            // forbid typing the wordmark, and sign-in is a landing surface — the
-            // primary horizontal lockup's assigned role.
-            QBrandLockup(
-              height: AppSizing.iconLg,
-              semantics: QImageSemantics.informative(l10n.appTitle),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              l10n.signInTitle,
-              key: const Key('login-title'),
-              style: theme.textTheme.headlineLarge,
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.signInSubtitle,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  AppTextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const <String>[AutofillHints.email],
-                    labelText: l10n.onbEmailLabel,
-                    prefixIcon: const Icon(Icons.email_outlined),
-                    validator: (String? value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return l10n.onbEmailErrorEmpty;
-                      }
-                      if (!value.contains('@')) {
-                        return l10n.onbEmailErrorIncomplete;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  AppTextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const <String>[AutofillHints.password],
-                    labelText: l10n.signInPasswordLabel,
-                    prefixIcon: const Icon(Icons.lock_outlined),
-                    suffixIcon: IconButton(
-                      tooltip: _obscurePassword
-                          ? l10n.onbPasswordShow
-                          : l10n.onbPasswordHide,
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _obscurePassword = !_obscurePassword;
-                        });
-                      },
-                    ),
-                    validator: (String? value) {
-                      if (value == null || value.isEmpty) {
-                        return l10n.signInPasswordRequired;
-                      }
-                      if (value.length < 8) {
-                        return l10n.signInPasswordTooShort;
-                      }
-                      return null;
-                    },
-                    onFieldSubmitted: (_) => _handleSignIn(),
-                  ),
-                ],
-              ),
-            ),
-            if (_failureTitle != null && _failureBody != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              _SignInProblem(title: _failureTitle!, body: _failureBody!),
-            ],
-            // WIR-26 — Google sign-in, **only when this build is configured**.
-            //
-            // Not a convenience: the backend refuses a guest without a linked Google
-            // account before they may join a notarial session (`WN-090`), so for a
-            // guest this is the way in rather than a shortcut. An unconfigured build
-            // draws nothing — a control that cannot succeed is the defect `WN-089`
-            // removed from this same screen.
-            if (AppConfig.isGoogleSignInConfigured) ...<Widget>[
-              const SizedBox(height: AppSpacing.xl),
-              // **Separated, because they are two different ways in and not two
-              // steps.** Stacked flush against each other the second control reads
-              // as "and then this"; a rule with a word in it is the conventional way
-              // to say "or instead".
-              _OrDivider(label: context.l10n.signInOrDivider),
-              const SizedBox(height: AppSpacing.md),
-              // **Secondary, not a second primary** (DES-28: "at most one per
-              // screen"). This was the same `AppButton` as Sign in, in the same
-              // action colour at the same weight, so the screen offered two equally
-              // dominant actions and made the user choose which was the real one.
-              // Email and password is the path most people are on; Google is the
-              // alternative beside it.
-              // Google's own button, used as supplied. See `GoogleSignInButton`
-              // for why this is not a `QButton` carrying their logo.
-              Center(
-                child: GoogleSignInButton(
-                  onPressed: _busyWithGoogle ? null : _handleGoogleSignIn,
-                  isLoading: _busyWithGoogle,
-                  semanticLabel: l10n.signInWithGoogle,
-                  loadingLabel: l10n.shellLoadingLabel,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xxs),
-            // AUTH-3 AC 1 — recovery is one tap from here, plainly labelled, and
-            // above the sign-up line rather than below it: someone who cannot get in
-            // is not looking for a way to make a second account, and the TOR names
-            // lost access as a top senior-support driver. The same words as the
-            // screen it opens, so the user can see they arrived where they meant to.
-            Center(
-              child: QButton.tertiary(
-                label: context.l10n.recoveryEntry,
-                onPressed: () => context.push(AppRoutes.recovery),
-                analyticsAction: 'open_account_recovery',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            // **A `Wrap`, not a `Row`.** As a Row this overflowed by 227pt at the
-            // smallest supported width — the prompt and the action were laid out at
-            // their natural sizes with nothing allowed to give, so the content was
-            // cut off rather than reflowed (`WN-097`). Wrapping also survives the
-            // 200% text scale SF-13 requires, where a Row would only overflow
-            // further.
-            Wrap(
-              key: const Key('login-last-content'),
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text(
-                  l10n.signInNoAccountPrompt,
-                  // `onSurfaceVariant` is the token for supporting copy. The alpha
-                  // this replaces was `onSurface` at 60%, which is the same idea
-                  // expressed as an arithmetic operation on a colour the scheme
-                  // already provides a muted partner for — and it lands differently
-                  // in the dark theme, where the scheme's own pairing is tuned and a
-                  // faded one is not (SF-06).
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                QButton.tertiary(
-                  // **Onboarding is how a QLegal account is made** — there is no
-                  // separate registration form. The one that used to be here was the
-                  // Flutter template's, and it created an account outside Annex A
-                  // entirely (`WN-096`).
-                  //
-                  // **Screen 3, not screen 1** (`WN-112`).
-                  //
-                  // Annex A's first two screens are orientation — what the app is,
-                  // and how notarisation works. Somebody who reached the *sign-in*
-                  // screen and asked to make an account has already found the app;
-                  // showing them the introduction again is asking them to sit through
-                  // a tour of a building they are standing in.
-                  //
-                  // Screen 3 is where it starts instead, and it is the earliest screen
-                  // that can be: the intent it collects decides whether identity
-                  // verification happens at all (`explore` defers it) and where screen
-                  // 10 hands the user off. Skipping it would put ONB-8's camera in
-                  // front of somebody who only wanted to look.
-                  //
-                  // **Both pieces of state are cleared first, or this does nothing.**
-                  // `hasCompletedOnboarding` is a *device* flag and is set for anyone
-                  // looking at this screen, so rule 2 would bounce the navigation
-                  // straight back to sign-in (`WN-111`) — and the stored resume point
-                  // would jump a fresh signup to the previous account's furthest step.
-                  onPressed: () async {
-                    await ref
-                        .read(onboardingStateProvider.notifier)
-                        .resetOnboarding();
-                    await ref.read(onboardingProgressStoreProvider).clearAll();
-                    if (context.mounted) {
-                      // **Pushed, so backing out returns here.** `go` replaced the
-                      // stack, which left screen 3 with nothing behind it — and its
-                      // back button then walked to screen 1's "Let's get started", a
-                      // screen for people opening the app for the first time. Somebody
-                      // who tapped "Sign Up" on the sign-in screen is not one of them.
-                      context.push(AppRoutes.chooseOption);
-                    }
-                  },
-                  label: l10n.signInCreateAccountAction,
-                  analyticsAction: 'sign_up_from_sign_in',
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Why a sign-in was refused, on the form and staying there (`WN-125`).
-///
-/// A live region, so a screen reader announces it when it appears — the criterion FND-4's
-/// a11y gate makes of anything that reports an outcome. It stays until the next attempt,
-/// which is the difference from the overlay it replaces: a user who looks back at the
-/// screen after the keyboard closes still finds out what happened.
-class _SignInProblem extends StatelessWidget {
-  const _SignInProblem({required this.title, required this.body});
-
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: colors.error, width: AppSizing.borderWidth),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Icon(
-              Icons.error_outline,
-              color: colors.onErrorContainer,
-              size: AppSizing.iconSm,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: colors.onErrorContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    body,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onErrorContainer,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A labelled rule between two alternatives.
-///
-/// **Decorative, and hidden from assistive tech.** The word "or" between two named
-/// controls tells a sighted reader they are alternatives; read aloud between "Sign in,
-/// button" and "Continue with Google, button" it is a loose syllable with nothing to
-/// attach to. The controls already announce themselves (SF-30).
-class _OrDivider extends StatelessWidget {
-  const _OrDivider({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final Widget rule = Expanded(
-      child: Divider(color: theme.colorScheme.outlineVariant),
-    );
-
-    return ExcludeSemantics(
-      child: Row(
-        children: <Widget>[
-          rule,
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+          actions: LoginFormActions(
+            onSubmit: _handleSignIn,
+            onGoogle: _handleGoogleSignIn,
+            onTogglePassword: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            onRecovery: () => context.push(AppRoutes.recovery),
+            onCreateAccount: _createAccount,
           ),
-          rule,
-        ],
+        ),
       ),
     );
   }

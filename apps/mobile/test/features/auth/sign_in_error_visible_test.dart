@@ -91,8 +91,20 @@ void main() {
     container.read(appRouterProvider).go(AppRoutes.login);
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).first, 'juan@example.ph');
-    await tester.enterText(find.byType(TextFormField).at(1), 'wrongpassword8');
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('login-email-field')),
+        matching: find.byType(TextField),
+      ),
+      'juan@example.ph',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('login-password-field')),
+        matching: find.byType(TextField),
+      ),
+      'wrongpassword8',
+    );
     await tester.pump();
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();

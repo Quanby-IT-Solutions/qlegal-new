@@ -62,41 +62,46 @@ class IdReviewScreen extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: QFormLayout(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.xl,
                     AppSpacing.sm,
                     AppSpacing.xl,
                     AppSpacing.xl,
                   ),
-                  // Same variant, same width, same weight — neither is the "real" button.
-                  primaryAction: QButton.secondary(
-                    key: const Key('id-review-primary'),
-                    label: l10n.onbIdRetake,
-                    onPressed: onRetake,
-                    icon: Icons.refresh,
-                    analyticsAction: 'retake_id_photo',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        l10n.onbIdReviewTitle,
+                        key: const Key('id-review-title'),
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      QCard(
+                        key: const Key('id-review-last-content'),
+                        tone: QCardTone.surface,
+                        child: preview,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      QButton.secondary(
+                        key: const Key('id-review-primary'),
+                        label: l10n.onbIdRetake,
+                        onPressed: onRetake,
+                        icon: Icons.refresh,
+                        analyticsAction: 'retake_id_photo',
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      QButton.secondary(
+                        key: const Key('id-review-secondary'),
+                        label: l10n.onbIdUsePhoto,
+                        onPressed: onUse,
+                        icon: Icons.check,
+                        analyticsAction: 'use_id_photo',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                   ),
-                  secondaryAction: QButton.secondary(
-                    label: l10n.onbIdUsePhoto,
-                    onPressed: onUse,
-                    icon: Icons.check,
-                    analyticsAction: 'use_id_photo',
-                  ),
-                  children: <Widget>[
-                    Text(
-                      l10n.onbIdReviewTitle,
-                      key: const Key('id-review-title'),
-                      style: theme.textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    QCard(
-                      key: const Key('id-review-last-content'),
-                      tone: QCardTone.surface,
-                      child: preview,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
                 ),
               ),
             ],
