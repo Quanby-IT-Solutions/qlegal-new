@@ -2245,7 +2245,7 @@ describe("AdminService ticketAnalytics", () => {
 		expect(result.trend).toEqual([{ date: "2026-09-14", submitted: 0, resolved: 1 }])
 		const query = dialect.sqlToQuery(dbMock.execute.mock.calls[0]?.[0])
 		expect(query.sql).toContain("resolution_eligible_tickets AS")
-		expect(query.sql).toContain("audit.actor_user_id IS NOT NULL")
+		expect(query.sql).not.toContain("audit.actor_user_id IS NOT NULL")
 		expect(query.sql).toContain("FROM first_resolutions")
 		expect(query.sql).toContain("WHERE resolved_at >=")
 	})

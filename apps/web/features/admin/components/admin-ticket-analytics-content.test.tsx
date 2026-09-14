@@ -40,6 +40,22 @@ describe("AdminTicketAnalyticsContent", () => {
 		expect(volumeTrend).toHaveTextContent("Sep 14")
 	})
 
+	it("shows a resolution-only trend when no tickets were submitted in the range", () => {
+		const previousData = analyticsQuery.data
+		analyticsQuery.data = {
+			...previousData,
+			totals: { ...previousData.totals, submitted: 0 },
+			trend: [{ date: "2026-09-14", submitted: 0, resolved: 1 }],
+		}
+
+		try {
+			render(<AdminTicketAnalyticsContent />)
+			expect(screen.getByRole("table", { name: "Ticket volume trend" })).toHaveTextContent("1")
+		} finally {
+			analyticsQuery.data = previousData
+		}
+	})
+
 	it("reports an inverted custom date range", () => {
 		render(<AdminTicketAnalyticsContent />)
 

@@ -256,9 +256,10 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 				conversation: conversation.id,
 				draft: buildTicketMessage(ticket),
 			})
+			params.set("statusTicketId", String(ticket.id))
+			params.set("ticketStatus", ticket.status)
 			if (ticket.authorId) {
 				params.set("ticketId", String(ticket.id))
-				params.set("ticketStatus", ticket.status)
 			}
 			router.push(`/admin/messages?${params.toString()}` as Route)
 		} catch (error) {

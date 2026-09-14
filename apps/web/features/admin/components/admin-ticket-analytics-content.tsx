@@ -235,6 +235,9 @@ export function AdminTicketAnalyticsContent() {
 	const validationError = rangeError(from, to)
 	const query = useAdminTicketAnalyticsQuery({ from, to }, validationError === null)
 	const data = query.data
+	const hasActivity = Boolean(
+		data && (data.totals.submitted > 0 || data.trend.some(day => day.resolved > 0))
+	)
 
 	function applyPreset(days: DatePreset) {
 		const range = rangeForDays(days)
@@ -299,14 +302,14 @@ export function AdminTicketAnalyticsContent() {
 				</p>
 			) : null}
 			{query.isPending && !validationError ? <AnalyticsLoading /> : null}
-			{data?.totals.submitted === 0 ? (
+			{data && !hasActivity ? (
 				<Card>
 					<CardContent className="py-6">
 						<p className="text-muted-foreground text-sm">No support tickets match this range.</p>
 					</CardContent>
 				</Card>
 			) : null}
-			{data && data.totals.submitted > 0 ? (
+			{data && hasActivity ? (
 				<>
 					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 						<KpiCard

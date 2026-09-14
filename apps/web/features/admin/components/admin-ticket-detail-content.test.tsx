@@ -94,6 +94,7 @@ describe("AdminTicketDetailContent support handoff", () => {
 		const url = new URL(href, "https://qlegal.test")
 		expect(url.searchParams.get("conversation")).toBe("conversation-1")
 		expect(url.searchParams.get("ticketId")).toBeNull()
-		expect(url.searchParams.get("ticketStatus")).toBeNull()
+		expect(url.searchParams.get("statusTicketId")).toBe("42")
+		expect(url.searchParams.get("ticketStatus")).toBe("received")
 	})
 })

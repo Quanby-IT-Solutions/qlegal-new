@@ -87,6 +87,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const conversationParam = searchParams.get("conversation")
 	const draftParam = searchParams.get("draft")
 	const ticketIdParam = searchParams.get("ticketId")
+	const statusTicketIdParam = searchParams.get("statusTicketId")
 	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
@@ -318,7 +319,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
 
-					const ticketStatusId = Number(ticketIdParam)
+					const ticketStatusId = Number(statusTicketIdParam ?? ticketIdParam)
 					if (
 						Number.isInteger(ticketStatusId) &&
 						ticketStatusId > 0 &&
@@ -370,6 +371,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			selectedId,
 			send,
 			ticketIdParam,
+			statusTicketIdParam,
 			ticketStatusParam,
 		]
 	)

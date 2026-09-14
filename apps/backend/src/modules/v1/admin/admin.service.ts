@@ -2445,7 +2445,6 @@ export class AdminService {
 					ON audit.target_table = 'tickets'
 					AND audit.target_id = ticket.id::text
 					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.actor_user_id IS NOT NULL
 					AND audit.payload->>'to' IN ('resolved', 'closed')
 				GROUP BY ticket.id
 			), days AS (
