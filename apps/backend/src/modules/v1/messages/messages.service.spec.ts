@@ -378,26 +378,38 @@ describe("MessagesService ticket-linked messages", () => {
 		})
 	})
 
-	it("returns null ticket metadata after a linked ticket is deleted", async () => {
+	it("returns null ticket metadata when a ticket lookup is absent or ON DELETE SET NULL cleared it", async () => {
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
 		mockSelectOrderLimitOnce([
+			{
+				id: "msg-2",
+				conversationId: "conv-1",
+				senderUserId: "admin-1",
+				type: "text",
+				content: "Ticket row no longer available",
+				fileUrl: null,
+				ticketId: 41,
+				createdAt: new Date("2026-09-14T11:00:00.000Z"),
+			},
 			{
 				id: "msg-1",
 				conversationId: "conv-1",
 				senderUserId: "admin-1",
 				type: "text",
-				content: "Previously linked reply",
+				content: "Ticket link cleared by the foreign key",
 				fileUrl: null,
 				ticketId: null,
 				createdAt: new Date("2026-09-14T10:00:00.000Z"),
 			},
 		])
+		mockSelectWhereOnce([])
 		mockSelectWhereOnce([{ id: "admin-1", name: "Support", platformRole: "super_admin" }])
 
 		const result = await service.getMessages("client-1", "conv-1")
 
 		expect(result.items).toEqual([
 			expect.objectContaining({ id: "msg-1", ticketId: null, ticketCode: null }),
+			expect.objectContaining({ id: "msg-2", ticketId: 41, ticketCode: null }),
 		])
 	})
 })

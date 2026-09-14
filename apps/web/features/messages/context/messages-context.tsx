@@ -32,6 +32,10 @@ import {
 } from "@/features/messages/lib/secretary-compose-draft"
 import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
+	pendingTicketHandoffFromRoute,
+	sendTextWithTicketHandoff,
+} from "@/features/messages/lib/ticket-message-handoff"
+import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
 } from "@/features/messages/lib/upload-dm-attachment"
@@ -239,23 +243,33 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
 	const consumedTicketStatusUpdateRef = React.useRef("")
 	const consumedTicketHandoffRef = React.useRef("")
-	const [pendingTicketId, setPendingTicketId] = React.useState<number | null>(null)
+	const [pendingTicketHandoff, setPendingTicketHandoff] = React.useState<{
+		ticketId: number
+		conversationId: string
+	} | null>(null)
 
 	React.useEffect(() => {
-		const ticketId = Number(ticketIdParam)
-		if (!selectedId || !Number.isInteger(ticketId) || ticketId <= 0) return
-		const handoffKey = `${ticketId}:${selectedId}`
+		const handoff = pendingTicketHandoffFromRoute({
+			ticketIdParam,
+			handoffConversationId: conversationParam,
+			selectedConversationId: selectedConversation?.id ?? null,
+		})
+		if (!handoff) {
+			setPendingTicketHandoff(null)
+			return
+		}
+
+		const handoffKey = `${handoff.ticketId}:${handoff.conversationId}`
 		if (consumedTicketHandoffRef.current === handoffKey) return
 		consumedTicketHandoffRef.current = handoffKey
-		setPendingTicketId(ticketId)
-	}, [selectedId, ticketIdParam])
+		setPendingTicketHandoff(handoff)
+	}, [conversationParam, selectedConversation?.id, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null }) => {
 			const text = draft.trim()
 			const file = opts?.file ?? null
 			const sharedFiles = pendingSharedFiles
-			const ticketId = pendingTicketId
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
 			if (text && draftFilter.blocked.length > 0) return
@@ -287,13 +301,16 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					}
 
 					if (text) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: text,
-							type: "text",
-							...(ticketId ? { ticketId } : {}),
+						const nextPendingTicketHandoff = await sendTextWithTicketHandoff({
+							send: send.mutateAsync,
+							pending: pendingTicketHandoff,
+							message: {
+								conversationId: selectedId,
+								content: text,
+								type: "text",
+							},
 						})
-						if (ticketId) setPendingTicketId(null)
+						setPendingTicketHandoff(nextPendingTicketHandoff)
 					}
 
 					setDraft("")
@@ -348,7 +365,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draft,
 			draftFilter.blocked.length,
 			pendingSharedFiles,
-			pendingTicketId,
+			pendingTicketHandoff,
 			queryClient,
 			selectedId,
 			send,
