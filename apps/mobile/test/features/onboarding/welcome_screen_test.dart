@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -65,34 +64,44 @@ void main() {
     ),
   );
 
-  group('ONB1-T06 — the screen matches Annex A (AC 1)', () {
-    testWidgets('every element the criterion names is present, verbatim', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(screen());
-      await tester.pump();
+  group('ONB1-T06 — the screen matches the campaign intro reference', () {
+    testWidgets(
+      'the campaign photograph, protected copy and actions are present',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(screen());
+        await tester.pump();
 
-      // The lockup, from the Client's supplied file.
-      expect(find.byType(QBrandLockup), findsOneWidget);
-      // The tagline, verbatim.
-      expect(find.text('Your Electronic Notarization Guide'), findsOneWidget);
-      // The Qee introduction card, verbatim.
-      expect(find.text("Hi! I'm Qee. \u{1F44B}"), findsOneWidget);
-      expect(
-        find.textContaining("I'll guide you through QLegal."),
-        findsOneWidget,
-      );
-      // The reassurance line was cut at the Client's request; the greeting and the one
-      // sentence of guidance are what remain.
-      expect(
-        find.textContaining("You don't need to be tech-savvy."),
-        findsNothing,
-      );
-      // One primary action, verbatim.
-      expect(find.text("Let's get started"), findsOneWidget);
-      // The step indicator.
-      expect(find.text('Welcome'), findsOneWidget);
-    });
+        expect(find.bySemanticsLabel('NotarioPH'), findsWidgets);
+        expect(find.byType(QBrandLockup), findsOneWidget);
+        expect(find.text('Not an ad. An experience.'), findsOneWidget);
+        expect(
+          find.text(
+            'See how online notarization fits into life from anywhere.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Continue to NotarioPH'), findsOneWidget);
+        expect(
+          find.byType(QCard),
+          findsNothing,
+          reason:
+              'the campaign reference is image-led and does not use large floating panels',
+        );
+
+        final Iterable<Image> images = tester.widgetList<Image>(
+          find.byType(Image),
+        );
+        expect(
+          images.where(
+            (Image image) =>
+                image.image is AssetImage &&
+                (image.image as AssetImage).assetName ==
+                    'assets/brand/campaign-intro.webp',
+          ),
+          isNotEmpty,
+        );
+      },
+    );
 
     testWidgets('exactly one primary action (FR-GEN-01, SF-12, DES-28)', (
       WidgetTester tester,
@@ -106,26 +115,15 @@ void main() {
       expect(primaries, hasLength(1));
     });
 
-    testWidgets('the mascot is drawn, and the slot still holds its space', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(screen());
-      await tester.pump();
+    testWidgets(
+      'the campaign intro does not reuse an operational illustration',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(screen());
+        await tester.pump();
 
-      expect(find.byType(QMascotSlot), findsOneWidget);
-      // Waving has arrived; the other eight poses have not, and each still reserves.
-      expect(
-        QMascotSlot.hasArtworkFor(QeePose.waving),
-        isTrue,
-        reason: 'ONB-1 screen 1 is the pose the pack delivered first',
-      );
-      // The space was always here, so the artwork arriving changed no layout — which is
-      // the property `WN-025` was holding open for two months.
-      expect(
-        tester.getSize(find.byType(QMascotSlot)).height,
-        WelcomeScreen.mascotHeight,
-      );
-    });
+        expect(find.byType(QIllustration), findsNothing);
+      },
+    );
   });
 
   group('ONB1-T07 — no OS permission is requested on first launch (SEC-10)', () {
@@ -268,10 +266,10 @@ void main() {
       await tester.pump();
 
       // FND-4's affordance floats bottom-right over every route. Found on device: it
-      // landed on top of "Let's get started" — covering the one control the screen
+      // landed on top of the primary action — covering the one control the screen
       // exists to offer.
       final Rect action = tester.getRect(
-        find.widgetWithText(QButton, "Let's get started"),
+        find.widgetWithText(QButton, 'Continue to NotarioPH'),
       );
       expect(
         action.bottom,
@@ -305,7 +303,7 @@ void main() {
       await tester.pump();
       sink.clear();
 
-      await tester.tap(find.text("Let's get started"));
+      await tester.tap(find.text('Continue to NotarioPH'));
       await tester.pump();
 
       expect(sink.names, contains('action_tapped'));
@@ -330,6 +328,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-1/welcome',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) =>
             WelcomeScreen(onGetStarted: () {}, onSignIn: () {}),

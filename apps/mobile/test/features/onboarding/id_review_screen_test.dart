@@ -82,6 +82,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-8/id-review',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => review(),
       );

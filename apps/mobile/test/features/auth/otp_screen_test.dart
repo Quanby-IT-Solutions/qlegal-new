@@ -590,6 +590,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'auth-2/otp',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => OtpScreen(
           email: 'sean@example.com',
@@ -601,6 +602,38 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      '390x844 keeps six visible boxes and guidance above the action',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(screen());
+        await tester.pumpAndSettle();
+
+        final Rect title = tester.getRect(find.text('Enter your code'));
+        final Rect field = tester.getRect(find.byType(QOtpField));
+        final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
+        final Rect action = tester.getRect(
+          find.widgetWithText(FilledButton, 'Continue'),
+        );
+
+        expect(title.left, greaterThanOrEqualTo(0));
+        expect(title.right, lessThanOrEqualTo(390));
+        expect(field.width, greaterThanOrEqualTo(300));
+        expect(field.height, greaterThanOrEqualTo(48));
+        for (int index = 0; index < OneTimeCode.length; index++) {
+          final Rect box = tester.getRect(find.byKey(Key('otp-box-$index')));
+          expect(box.width, greaterThanOrEqualTo(QOtpField.minBoxWidth));
+          expect(box.height, greaterThanOrEqualTo(48));
+          expect(box.left, greaterThanOrEqualTo(0));
+          expect(box.right, lessThanOrEqualTo(390));
+        }
+        expect(action.bottom, lessThanOrEqualTo(844));
+        expect(guidance.bottom, lessThanOrEqualTo(action.top));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {
       await SnapshotHarness.verifyPseudoLocalised(

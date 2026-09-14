@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -58,9 +57,6 @@ class YourEmailScreen extends StatefulWidget {
 
   /// Whether the Google exchange is in flight.
   final bool isGoogleBusy;
-
-  /// Where Annex A puts Qee with an envelope. Reserved and empty until #13 (`WN-025`).
-  static const double mascotHeight = 190;
 
   @override
   State<YourEmailScreen> createState() => _YourEmailScreenState();
@@ -161,7 +157,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
       Scrollable.ensureVisible(
         anchor,
         alignment: 0.5,
-        duration: const Duration(milliseconds: 200),
+        duration: AppMotion.standard,
         curve: Curves.easeOut,
       );
     });
@@ -200,30 +196,37 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 5,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepYourEmail,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 5,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepYourEmail,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 child: QFormLayout(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xs,
+                    AppSpacing.xl,
+                    AppSpacing.xs,
+                  ),
                   primaryAction: QButton.primary(
                     label: l10n.onbContinueAction,
                     onPressed: _busy ? null : _submit,
@@ -243,15 +246,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       l10n.onbYourEmailIntro,
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.envelope,
-                        height: YourEmailScreen.mascotHeight,
-                        semantics: QImageSemantics.decorative(),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
 
                     // The same shortcut screen 4 offers, offered again where its value is
                     // clearest: this is the screen whose cost — type an address, wait for a
@@ -292,7 +287,21 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       textInputAction: TextInputAction.next,
                       onSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.xs),
+
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: QButton.tertiary(
+                        // Kept immediately beside the password control so it remains
+                        // visible above the pinned action at large text sizes.
+                        label: _obscure
+                            ? l10n.onbPasswordShow
+                            : l10n.onbPasswordHide,
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                        analyticsAction: 'toggle_password_visibility',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
 
                     // **The account needs a password, because it is the same account
                     // `apps/web` makes** (`WN-100`). Registering without one produced an
@@ -312,18 +321,6 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       onSubmitted: (_) => _submit(),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: QButton.tertiary(
-                        // SF-19: someone typing a password they cannot see on a phone
-                        // keyboard is someone who mistypes it and cannot tell why.
-                        label: _obscure
-                            ? l10n.onbPasswordShow
-                            : l10n.onbPasswordHide,
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                        analyticsAction: 'toggle_password_visibility',
-                      ),
-                    ),
 
                     if (duplicate != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.md),
@@ -342,7 +339,7 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.xs),
                   ],
                 ),
               ),

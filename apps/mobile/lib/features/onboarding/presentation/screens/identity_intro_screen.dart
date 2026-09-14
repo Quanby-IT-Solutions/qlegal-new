@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security_notice/security_notice_barrel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -49,9 +48,6 @@ class IdentityIntroScreen extends StatefulWidget {
 
   final bool isRecording;
 
-  /// Where Annex A puts Qee holding an ID. Reserved until #13 (`WN-025`).
-  static const double mascotHeight = 200;
-
   @override
   State<IdentityIntroScreen> createState() => _IdentityIntroScreenState();
 }
@@ -89,26 +85,27 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 7,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepIdentityIntro,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 7,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepIdentityIntro,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -124,7 +121,7 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                     // SF-08: a disabled control says why and what to do.
                     disabledReason: widget.isRecording
                         ? l10n.shellLoadingBody
-                        : (_consented ? null : l10n.onbConsentRequired),
+                        : (_consented ? null : ''),
                     analyticsAction: 'consent_and_continue',
                   ),
                   children: <Widget>[
@@ -139,9 +136,9 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.holdingId,
-                        height: IdentityIntroScreen.mascotHeight,
+                      child: QIllustration(
+                        QIllustrations.identityCheck,
+                        height: AppSizing.illustrationMd,
                         semantics: QImageSemantics.decorative(),
                       ),
                     ),
@@ -180,6 +177,15 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                       onChanged: _toggle,
                       label: l10n.onbConsentLabel,
                     ),
+                    if (!_consented) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        l10n.onbConsentRequired,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),

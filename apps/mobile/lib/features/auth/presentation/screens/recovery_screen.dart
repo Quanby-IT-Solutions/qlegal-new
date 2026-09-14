@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/recovery.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -98,15 +96,6 @@ class RecoveryScreen extends StatelessWidget {
                               onChoose: onChoose,
                             ),
                           ),
-
-                        const SizedBox(height: AppSpacing.xl),
-                        const Center(
-                          child: QMascotSlot(
-                            pose: QeePose.waving,
-                            height: 180,
-                            semantics: QImageSemantics.decorative(),
-                          ),
-                        ),
                       ],
                     ),
                   ),

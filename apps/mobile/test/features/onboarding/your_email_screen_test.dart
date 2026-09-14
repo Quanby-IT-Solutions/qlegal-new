@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
@@ -461,6 +462,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-5/your-email',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => YourEmailScreen(
           onSubmit: (String _, String _) async =>
@@ -470,6 +472,40 @@ void main() {
           onBack: () {},
         ),
       );
+    });
+
+    testWidgets('the form and pinned action never share layout space', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(kSmallestSupportedScreen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: kSmallestSupportedScreen,
+            textScaler: TextScaler.linear(2),
+            viewInsets: EdgeInsets.only(bottom: AppSpacing.huge * 5),
+          ),
+          child: screen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Rect action = tester.getRect(
+        find.widgetWithText(QButton, 'Continue'),
+      );
+      final SingleChildScrollView content = tester
+          .widget<SingleChildScrollView>(
+            find.byKey(const Key('q-form-content-scroll')),
+          );
+      final EdgeInsets reserved = content.padding! as EdgeInsets;
+      expect(
+        reserved.bottom,
+        greaterThanOrEqualTo(action.height + AppSpacing.xs),
+      );
+      expect(action.bottom, lessThanOrEqualTo(kSmallestSupportedScreen.height));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {

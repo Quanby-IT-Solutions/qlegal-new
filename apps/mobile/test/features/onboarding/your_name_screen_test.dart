@@ -387,12 +387,41 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-4/your-name',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => YourNameScreen(
           onContinue: (String _, String _, String _, String _) {},
           onBack: () {},
         ),
       );
+    });
+
+    testWidgets('390x844 keeps the title, guidance, and action separated', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      final Rect title = tester.getRect(find.text("What's your name?"));
+      final Rect action = tester.getRect(
+        find.widgetWithText(FilledButton, 'Continue'),
+      );
+
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      await tester.drag(
+        find.byKey(const Key('q-form-content-scroll')),
+        const Offset(0, -96),
+      );
+      await tester.pumpAndSettle();
+      final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
+      expect(guidance.bottom, lessThanOrEqualTo(action.top));
+      expect(guidance.top, greaterThanOrEqualTo(0));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('and with values restored, which is the taller layout', (

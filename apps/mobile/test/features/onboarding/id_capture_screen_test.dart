@@ -390,6 +390,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-8/id-capture',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => IdCaptureScreen(
           side: IdCaptureSide.front,
@@ -398,6 +399,28 @@ void main() {
           onChooseFromGallery: () {},
         ),
       );
+    });
+
+    testWidgets('390x844 keeps the title, tips, and capture control visible', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+
+      final Rect title = tester.getRect(find.text('Take a photo of your ID'));
+      final Rect tips = tester.getRect(find.byType(QCheckmarkList));
+      final Rect action = tester.getRect(
+        find.bySemanticsLabel('Take photo').last,
+      );
+
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(tips.bottom, lessThanOrEqualTo(action.top));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the rejection state too', (WidgetTester tester) async {

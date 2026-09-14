@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/snapshot_harness.dart';
@@ -57,14 +57,14 @@ void main() {
       await tester.pumpWidget(screen(intent: OnboardingIntent.notarize));
       await tester.pump();
 
-      expect(find.text("You're all set! 🎉"), findsOneWidget);
+      expect(find.text("You're all set"), findsOneWidget);
       expect(
         find.text('Your identity has been successfully verified.'),
         findsOneWidget,
       );
       expect(
         find.text(
-          'You can now start notarizing or signing documents with QLegal.',
+          'You can now start notarizing or signing documents with NotarioPH.',
         ),
         findsOneWidget,
       );
@@ -80,7 +80,7 @@ void main() {
       try {
         expect(
           find.bySemanticsLabel(
-            "You're all set! 🎉 Your identity has been successfully verified.",
+            "You're all set Your identity has been successfully verified.",
           ),
           findsOneWidget,
           reason:
@@ -118,7 +118,7 @@ void main() {
             reason: entry.key.name,
           );
           expect(
-            find.text('Go to QLegal'),
+            find.text('Go to NotarioPH'),
             findsNothing,
             reason:
                 '${entry.key.name}: the generic label makes someone find their way back to '
@@ -155,7 +155,7 @@ void main() {
         await tester.pump();
 
         expect(
-          find.text('Go to QLegal'),
+          find.text('Go to NotarioPH'),
           findsOneWidget,
           reason:
               'should not happen after ONB-3, and is still better than an empty button',
@@ -227,7 +227,7 @@ void main() {
         reason: 'SF-26: releasing the user rather than parking them',
       );
       // The success copy must not appear — nothing has been approved.
-      expect(find.text("You're all set! 🎉"), findsNothing);
+      expect(find.text("You're all set"), findsNothing);
     });
 
     testWidgets('no waiting time is invented when none is supplied', (
@@ -304,26 +304,27 @@ void main() {
       child: screen(intent: OnboardingIntent.notarize),
     );
 
-    testWidgets('with it on, the mascot is simply there on the first frame', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(withMotion(reduce: true));
-      await tester.pump();
+    testWidgets(
+      'with it on, the illustration is simply there on the first frame',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(withMotion(reduce: true));
+        await tester.pump();
 
-      expect(
-        find.byType(AnimatedScale),
-        findsNothing,
-        reason:
-            'not a bounce at a shorter duration — a reduced vestibular trigger is still a '
-            'vestibular trigger',
-      );
-      expect(find.byType(AnimatedOpacity), findsNothing);
-      expect(
-        find.byType(QMascotSlot),
-        findsOneWidget,
-        reason: 'removing the motion must not remove the mascot',
-      );
-    });
+        expect(
+          find.byType(AnimatedScale),
+          findsNothing,
+          reason:
+              'not a bounce at a shorter duration — a reduced vestibular trigger is still a '
+              'vestibular trigger',
+        );
+        expect(find.byType(AnimatedOpacity), findsNothing);
+        expect(
+          find.byType(QIllustration),
+          findsOneWidget,
+          reason: 'removing the motion must not remove the completion art',
+        );
+      },
+    );
 
     testWidgets('with it off, the celebration animates and settles visible', (
       WidgetTester tester,
@@ -343,8 +344,7 @@ void main() {
         tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
         1,
         reason:
-            'a celebration that never finishes arriving is a screen with an invisible '
-            'mascot on it',
+            'a celebration that never finishes arriving is a screen with invisible art',
       );
     });
 
@@ -365,6 +365,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-10/success',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => SuccessScreen(
           outcome: OnboardingOutcome.verified,
@@ -378,12 +379,35 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-10/pending-review',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => SuccessScreen(
           outcome: OnboardingOutcome.pendingReview,
           onContinue: (String _) {},
         ),
       );
+    });
+
+    testWidgets('390x844 keeps pending review content above its action', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen(outcome: OnboardingOutcome.pendingReview));
+      await tester.pumpAndSettle();
+
+      final Rect title = tester.getRect(
+        find.text("We're checking your details"),
+      );
+      final Rect illustration = tester.getRect(find.byType(QIllustration));
+      final Rect action = tester.getRect(find.byType(FilledButton));
+
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      expect(illustration.bottom, lessThanOrEqualTo(action.top));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {

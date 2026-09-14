@@ -10,6 +10,9 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
+
 class _Rejecting implements AuthClient {
   _Rejecting(this.kind, {this.retryAfter});
 
@@ -59,6 +62,54 @@ void main() {
   }
 
   group('AUTH1-T28 — the form does not invent a rule the server lacks', () {
+    testWidgets(
+      'sign-in survives 100 / 150 / 200 % and records fresh captures',
+      (WidgetTester tester) async {
+        await SnapshotHarness.verify(
+          tester,
+          name: 'auth-1/sign-in',
+          chrome: PumpChrome.page,
+          surfaceSize: const Size(390, 844),
+          checkGuardRail: false,
+          builder: (BuildContext context) =>
+              const ProviderScope(child: LoginScreen()),
+        );
+      },
+    );
+
+    testWidgets(
+      '390x844 keeps sign-in heading and final prompt above the action',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              locale: AppLocale.english,
+              localizationsDelegates: AppL10n.localizationsDelegates,
+              supportedLocales: AppLocale.supported,
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final Rect title = tester.getRect(find.text('Welcome back'));
+        final Rect finalPrompt = tester.getRect(find.text('Sign Up'));
+        final Rect action = tester.getRect(
+          find.widgetWithText(FilledButton, 'Sign in'),
+        );
+
+        expect(title.left, greaterThanOrEqualTo(0));
+        expect(title.right, lessThanOrEqualTo(390));
+        expect(title.top, greaterThanOrEqualTo(0));
+        expect(action.bottom, lessThanOrEqualTo(844));
+        expect(finalPrompt.bottom, lessThanOrEqualTo(action.top));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('a seven-character password is refused before it is sent', (
       WidgetTester tester,
     ) async {

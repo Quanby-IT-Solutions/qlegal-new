@@ -360,6 +360,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-9/liveness',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => LivenessScreen(
           onStart: () {},
@@ -372,6 +373,34 @@ void main() {
           currentStep: LivenessStep.turnRight,
         ),
       );
+    });
+
+    testWidgets('390x844 keeps the title, guidance, and action separated', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen(step: LivenessStep.turnRight));
+      await tester.pumpAndSettle();
+
+      final Rect title = tester.getRect(find.text('One last quick check'));
+      final Rect action = tester.getRect(
+        find.widgetWithText(FilledButton, "I'm ready"),
+      );
+
+      expect(title.left, greaterThanOrEqualTo(0));
+      expect(title.right, lessThanOrEqualTo(390));
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(action.bottom, lessThanOrEqualTo(844));
+      await tester.drag(
+        find.byKey(const Key('q-form-content-scroll')),
+        const Offset(0, -280),
+      );
+      await tester.pumpAndSettle();
+      final Rect guidance = tester.getRect(find.byType(QGuidanceSlot));
+      expect(guidance.bottom, lessThanOrEqualTo(action.top));
+      expect(guidance.top, greaterThanOrEqualTo(0));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('and at +40% message length', (WidgetTester tester) async {

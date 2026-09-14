@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
@@ -36,33 +35,25 @@ class ChooseOptionScreen extends StatelessWidget {
   /// The current choice, so returning to this screen shows what was picked (AC 3).
   final OnboardingIntent? selected;
 
-  /// Where Annex A puts Qee on this screen — considering the options, with a question
-  /// mark. Reserved and empty until open item #13 (`WN-025`).
-  /// The visible band of Qee on this screen.
-  ///
-  /// Annex A screen 3 crops him at the chest: 73% of the screen wide and 22% of its
-  /// height, an aspect of 1.02 that a whole-body render cannot reach. [mascotWidth] scales
-  /// him; this is how much of him shows.
-  static const double mascotHeight = 185;
-
-  /// How wide he is drawn — 73% of the narrowest supported screen, as Annex A has him.
-  static const double mascotWidth = 274;
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
-    final List<(OnboardingIntent, String, IconData)> options =
-        <(OnboardingIntent, String, IconData)>[
+    final List<(OnboardingIntent, String, String)> options =
+        <(OnboardingIntent, String, String)>[
           (
             OnboardingIntent.notarize,
             l10n.onbIntentNotarize,
-            Icons.description_outlined,
+            QIcons.notarizedDocument,
           ),
-          (OnboardingIntent.sign, l10n.onbIntentSign, Icons.edit_outlined),
-          (OnboardingIntent.invited, l10n.onbIntentInvited, Icons.mail_outline),
-          (OnboardingIntent.explore, l10n.onbIntentExplore, Icons.search),
+          (OnboardingIntent.sign, l10n.onbIntentSign, QIcons.signature),
+          (
+            OnboardingIntent.invited,
+            l10n.onbIntentInvited,
+            QIcons.inviteSigner,
+          ),
+          (OnboardingIntent.explore, l10n.onbIntentExplore, QIcons.search),
         ];
 
     return QAnalyticsStep(
@@ -77,26 +68,24 @@ class ChooseOptionScreen extends StatelessWidget {
               children: <Widget>[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.md,
-                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.xs,
+                    AppSpacing.xl,
                     0,
                   ),
-                  child: QStepProgressBar(
-                    currentStep: 3,
-                    totalSteps: 10,
-                    stepLabel: l10n.onbStepChooseOption,
-                    showStepLabel: false,
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.sm),
-                    child: QBackControl(
-                      label: l10n.commonBack,
-                      onPressed: onBack,
-                    ),
+                  child: Row(
+                    children: <Widget>[
+                      QBackControl(label: l10n.commonBack, onPressed: onBack),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: QStepProgressBar(
+                          currentStep: 3,
+                          totalSteps: 10,
+                          stepLabel: l10n.onbStepChooseOption,
+                          showStepLabel: false,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
@@ -116,16 +105,7 @@ class ChooseOptionScreen extends StatelessWidget {
                           l10n.onbChooseOptionIntro,
                           style: theme.textTheme.bodyMedium,
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-                        const Center(
-                          child: QMascotSlot(
-                            pose: QeePose.thinking,
-                            height: mascotHeight,
-                            closeUpWidth: mascotWidth,
-                            semantics: QImageSemantics.decorative(),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.xl),
 
                         // Each option is its own focusable node (AC 4). `QOptionTile`
                         // carries the SF-10 target size and reflows past 1.3× scale, so
@@ -141,12 +121,12 @@ class ChooseOptionScreen extends StatelessWidget {
                               for (final (
                                     OnboardingIntent intent,
                                     String label,
-                                    IconData icon,
+                                    String icon,
                                   )
                                   in options) ...<Widget>[
                                 QOptionTile(
                                   title: label,
-                                  icon: icon,
+                                  leadingIcon: QIcon(icon),
                                   // Annex A draws a chevron on every row and no selected
                                   // state, so selection is carried in the announcement
                                   // rather than drawn — the binding design decides what is

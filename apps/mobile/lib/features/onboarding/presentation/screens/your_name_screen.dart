@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/name_validation.dart';
@@ -73,9 +72,6 @@ class YourNameScreen extends StatefulWidget {
 
   /// Whether the Google exchange is in flight.
   final bool isGoogleBusy;
-
-  /// Where Annex A puts Qee writing. Reserved and empty until open item #13 (`WN-025`).
-  static const double mascotHeight = 190;
 
   @override
   State<YourNameScreen> createState() => _YourNameScreenState();
@@ -220,30 +216,37 @@ class _YourNameScreenState extends State<YourNameScreen> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 4,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepYourName,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 4,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepYourName,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 child: QFormLayout(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.xs,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                  ),
                   primaryAction: QButton.primary(
                     label: l10n.onbContinueAction,
                     onPressed: _submit,
@@ -259,14 +262,6 @@ class _YourNameScreenState extends State<YourNameScreen> {
                     Text(
                       l10n.onbYourNameIntro,
                       style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const Center(
-                      child: QMascotSlot(
-                        pose: QeePose.writing,
-                        height: YourNameScreen.mascotHeight,
-                        semantics: QImageSemantics.decorative(),
-                      ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
 
@@ -314,7 +309,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       autofillHints: const <String>[AutofillHints.givenName],
                       onSubmitted: (_) => _lastFocus.requestFocus(),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox.shrink(),
                     // **Optional, and the web app asks for it** (`WN-100`). A middle name
                     // is part of a Philippine legal name and appears on the ID this flow
                     // goes on to check, so collecting it on one client and not the other
@@ -330,7 +325,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       textInputAction: TextInputAction.next,
                       autofillHints: const <String>[AutofillHints.middleName],
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox.shrink(),
                     QTextField(
                       label: l10n.onbLastNameLabel,
                       hintText: l10n.onbLastNameHint,
@@ -344,7 +339,7 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       autofillHints: const <String>[AutofillHints.familyName],
                       onSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox.shrink(),
                     QTextField(
                       label: l10n.onbSuffixLabel,
                       hintText: l10n.onbSuffixHint,
@@ -357,14 +352,14 @@ class _YourNameScreenState extends State<YourNameScreen> {
                       autofillHints: const <String>[AutofillHints.nameSuffix],
                       onSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox.shrink(),
 
                     // AC 5 — said before the user is asked to prove it, not after.
                     QGuidanceSlot(
                       message: l10n.onbNameLegalNote,
                       tone: QCardTone.tinted,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
               ),

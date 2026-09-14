@@ -79,26 +79,24 @@ class IdCaptureScreen extends StatelessWidget {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 8,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepIdVerification,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 8,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepIdVerification,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(

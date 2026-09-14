@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
@@ -55,9 +54,6 @@ class SuccessScreen extends StatelessWidget {
   /// saying only that we will notify them, because the guess is what they will hold us to.
   /// See `WN-031`.
   final String? reviewWindow;
-
-  /// Where Annex A puts celebration Qee. Reserved until #13 (`WN-025`).
-  static const double mascotHeight = 220;
 
   /// The label for [intent] (AC 1).
   static String actionLabelFor(AppL10n l10n, OnboardingIntent? intent) =>
@@ -155,9 +151,11 @@ class SuccessScreen extends StatelessWidget {
 
                     Center(
                       child: _Celebration(
-                        child: QMascotSlot(
-                          pose: QeePose.celebration,
-                          height: mascotHeight,
+                        child: QIllustration(
+                          intent == OnboardingIntent.sign
+                              ? QIllustrations.documentSigning
+                              : QIllustrations.documentComplete,
+                          height: AppSizing.illustrationLg,
                           semantics: const QImageSemantics.decorative(),
                         ),
                       ),

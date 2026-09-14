@@ -52,6 +52,21 @@ void main() {
   );
 
   group('ONB7-T01 — the screen matches Annex A (AC 1)', () {
+    testWidgets('390x844 keeps the pinned action clear of visible copy', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      final Rect action = tester.getRect(find.text('Continue'));
+      final Rect acceptedIdsCopy = tester.getRect(
+        find.textContaining("We'll show the full list"),
+      );
+      expect(action.overlaps(acceptedIdsCopy), isFalse);
+    });
+
     testWidgets('explanation, three pills, and FND-5\'s notice', (
       WidgetTester tester,
     ) async {
@@ -214,7 +229,7 @@ void main() {
       try {
         expect(
           find.bySemanticsLabel(
-            RegExp('I agree to QLegal verifying my identity'),
+            RegExp('I agree to NotarioPH verifying my identity'),
           ),
           findsWidgets,
           reason: 'not "checkbox, checked"',
@@ -319,6 +334,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-7/identity-intro',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => IdentityIntroScreen(
           onConsent: (String _) {},

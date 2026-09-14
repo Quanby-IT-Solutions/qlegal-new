@@ -39,6 +39,7 @@ void main() {
           child: HowItWorksScreen(
             onContinue: onContinue ?? () {},
             onBack: onBack ?? () {},
+            onSignIn: () {},
           ),
         ),
       );
@@ -50,9 +51,9 @@ void main() {
       await tester.pumpWidget(screen());
       await tester.pump();
 
-      expect(find.text("Here's how QLegal works"), findsOneWidget);
+      expect(find.text("Let's make notarization simple."), findsOneWidget);
       expect(
-        find.text('Notarize your documents online in just a few simple steps.'),
+        find.text("A few quick steps and you're on your way."),
         findsOneWidget,
       );
 
@@ -67,7 +68,17 @@ void main() {
       }
 
       expect(find.byType(QStepList), findsOneWidget);
-      expect(find.text('Continue'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(QStepList),
+          matching: find.byType(QCard),
+        ),
+        findsNothing,
+        reason:
+            'the reference uses a compact open step list, not four large cards',
+      );
+      expect(find.text('Get started'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
     });
 
     testWidgets('the steps are read in the order they happen', (
@@ -212,7 +223,7 @@ void main() {
       expect(viewed, containsPair('step_index', 2));
 
       sink.clear();
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Get started'));
       await tester.pump();
 
       expect(continues, 1);
@@ -260,9 +271,10 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'onb-2/how-it-works',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) =>
-            HowItWorksScreen(onContinue: () {}, onBack: () {}),
+            HowItWorksScreen(onContinue: () {}, onBack: () {}, onSignIn: () {}),
       );
     });
 
@@ -272,7 +284,7 @@ void main() {
         name: 'onb-2/how-it-works-pseudo',
         chrome: PumpChrome.page,
         builder: (BuildContext context) =>
-            HowItWorksScreen(onContinue: () {}, onBack: () {}),
+            HowItWorksScreen(onContinue: () {}, onBack: () {}, onSignIn: () {}),
       );
     });
   });

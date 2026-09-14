@@ -306,11 +306,11 @@ void main() {
 
       expect(find.text('Check your email'), findsOneWidget);
       expect(
-        find.textContaining('If sean@example.com has a QLegal account'),
+        find.textContaining('If sean@example.com has a NotarioPH account'),
         findsOneWidget,
         reason:
             'a different answer for a registered address turns this into a way to find '
-            'out who has a QLegal account',
+            'out who has a NotarioPH account',
       );
       expect(
         find.textContaining('works for the next hour'),
@@ -461,6 +461,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'auth-3/recovery',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RecoveryScreen(
           options: asShipped,
@@ -474,6 +475,7 @@ void main() {
       await SnapshotHarness.verify(
         tester,
         name: 'auth-3/recovery-email',
+        surfaceSize: const Size(390, 844),
         chrome: PumpChrome.page,
         builder: (BuildContext context) => RecoveryEmailScreen(
           onSend: (String _) async => ResetEmailOutcome.sent,

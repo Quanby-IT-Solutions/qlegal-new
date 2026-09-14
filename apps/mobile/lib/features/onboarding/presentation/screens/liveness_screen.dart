@@ -7,7 +7,6 @@ import 'package:mobile/core/a11y/feedback_service.dart';
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/liveness.dart';
@@ -170,26 +169,27 @@ class _LivenessScreenState extends State<LivenessScreen> {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 9,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepLiveness,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: widget.onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(
+                      label: l10n.commonBack,
+                      onPressed: widget.onBack,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 9,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepLiveness,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -291,13 +291,9 @@ class _FaceCircle extends StatelessWidget {
             ),
           ),
           child: const Center(
-            child: QMascotSlot(
-              pose: QeePose.headTurn,
-              height: 180,
-              // DES-11: on *this* screen the mascot is informative — it shows which way
-              // to turn, which is the instruction. The description is the catalogue's,
-              // supplied when the artwork is (open item #13, WN-025).
-              semantics: QImageSemantics.decorative(),
+            child: QIcon(
+              QIcons.faceVerification,
+              size: AppSizing.illustrationSm,
             ),
           ),
         ),

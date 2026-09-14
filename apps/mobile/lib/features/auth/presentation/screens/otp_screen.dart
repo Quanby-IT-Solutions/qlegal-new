@@ -5,7 +5,6 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/auth/mfa.dart';
 import 'package:mobile/core/auth/otp.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
-import 'package:mobile/core/brand/mascot_slot.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -270,18 +269,7 @@ class OtpScreenState extends State<OtpScreen> {
         const SizedBox(height: AppSpacing.xl),
         // SF-23's five-minute floor, said on the screen where a senior user is most
         // likely to feel hurried rather than only enforced in code.
-        QGuidanceSlot(
-          message: l10n.mfaReassurance,
-          tone: QCardTone.tinted,
-          mascot: const QMascotSlot(
-            // The mock draws a calm Qee beside the reassurance. `neutral` rather than a
-            // new pose: DES-10 forbids re-posing, and inventing `reassuring` would put a
-            // pose in the manifest that no approved asset answers to.
-            pose: QeePose.neutral,
-            height: 56,
-            semantics: QImageSemantics.decorative(),
-          ),
-        ),
+        QGuidanceSlot(message: l10n.mfaReassurance, tone: QCardTone.tinted),
       ],
     );
   }

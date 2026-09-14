@@ -23,10 +23,12 @@ class HowItWorksScreen extends StatelessWidget {
     super.key,
     required this.onContinue,
     required this.onBack,
+    this.onSignIn,
   });
 
   final VoidCallback onContinue;
   final VoidCallback onBack;
+  final VoidCallback? onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -46,36 +48,48 @@ class HowItWorksScreen extends StatelessWidget {
               // component — `stepLabel` is always announced, whether or not it is drawn.
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
                   0,
                 ),
-                child: QStepProgressBar(
-                  currentStep: 2,
-                  totalSteps: 10,
-                  stepLabel: l10n.onbStepHowItWorks,
-                  showStepLabel: false,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.sm),
-                  child: QBackControl(
-                    label: l10n.commonBack,
-                    onPressed: onBack,
-                  ),
+                child: Row(
+                  children: <Widget>[
+                    QBackControl(label: l10n.commonBack, onPressed: onBack),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: QStepProgressBar(
+                        currentStep: 2,
+                        totalSteps: 10,
+                        stepLabel: l10n.onbStepHowItWorks,
+                        showStepLabel: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 child: QFormLayout(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    0,
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                  ),
                   primaryAction: QButton.primary(
-                    label: l10n.onbContinueAction,
+                    label: l10n.onbHowItWorksAction,
                     onPressed: onContinue,
                     icon: Icons.arrow_forward,
                     analyticsAction: 'continue_from_how_it_works',
                   ),
+                  secondaryAction: onSignIn == null
+                      ? null
+                      : QButton.tertiary(
+                          label: l10n.onbWelcomeSignInAction,
+                          onPressed: onSignIn,
+                          fullWidth: true,
+                          analyticsAction: 'sign_in_from_how_it_works',
+                        ),
                   children: <Widget>[
                     Text(
                       l10n.onbHowItWorksTitle,
@@ -86,7 +100,7 @@ class HowItWorksScreen extends StatelessWidget {
                       l10n.onbHowItWorksIntro,
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.md),
                     QStepList(
                       semanticsLabel: l10n.onbHowItWorksStepsLabel,
                       items: <QStepListItem>[
