@@ -130,7 +130,7 @@ export function ForBusinesses() {
 						href={"/register/business" as Route}
 						className={cn(
 							buttonVariants({ variant: "default", size: "lg" }),
-							"mt-9 bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
+							"mx-auto mt-9 flex w-fit bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 sm:mx-0 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
 						)}
 					>
 						Explore Business Solutions

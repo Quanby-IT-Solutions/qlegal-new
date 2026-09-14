@@ -75,7 +75,7 @@ function PartnerCard({
 					"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 				)}
 			>
-				<span className="relative flex h-16 w-full items-center justify-center overflow-hidden px-2 py-1">
+				<span className="relative flex h-16 w-full items-center justify-center overflow-hidden rounded-lg bg-white px-2 py-1">
 					<Image
 						src={partner.logo}
 						alt={`${partner.name} logo`}
