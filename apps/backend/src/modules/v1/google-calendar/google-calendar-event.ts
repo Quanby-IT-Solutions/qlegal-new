@@ -20,6 +20,7 @@ export interface GoogleCalendarEventInput {
 	durationMinutes: number
 	location?: string | null
 	meetingUrl?: string | null
+	appointmentUrl?: string | null
 	calendarTimeZone: string
 	clientEmail?: string | null
 	enpEmail?: string | null
@@ -39,10 +40,14 @@ export function buildGoogleCalendarEvent(input: GoogleCalendarEventInput): Googl
 		.map(email => ({ email }))
 
 	const location = input.location?.trim() || input.meetingUrl?.trim() || undefined
+	const appointmentUrl = input.appointmentUrl?.trim()
 
 	return {
 		summary: "QLegal Appointment",
-		description: `QLegal appointment ${input.appointmentId}`,
+		description: [
+			`QLegal appointment ${input.appointmentId}`,
+			...(appointmentUrl ? [`Appointment link: ${appointmentUrl}`] : []),
+		].join("\n"),
 		...(location ? { location } : {}),
 		start: {
 			dateTime: input.scheduledAt.toISOString(),
