@@ -62,6 +62,11 @@ void main() {
     final Finder consent = find.byKey(consentKey);
     final Finder notice = find.byType(QSecurityNotice);
     final Finder action = find.byKey(const Key('identity-intro-primary'));
+    final Finder actionSurface = find.descendant(
+      of: action,
+      matching: find.byType(FilledButton),
+    );
+    final Rect actionRect = tester.getRect(actionSurface);
     expect(consent.hitTestable(), findsOneWidget);
     expect(
       tester.getRect(consent).bottom,
@@ -71,10 +76,28 @@ void main() {
       tester.getRect(consent).bottom,
       lessThanOrEqualTo(tester.getRect(action).top),
     );
-    expect(
-      tester.getRect(notice).bottom,
-      lessThanOrEqualTo(tester.getRect(action).top),
+    expect(tester.getRect(notice).bottom, lessThanOrEqualTo(actionRect.top));
+    for (final Icon check in tester.widgetList<Icon>(
+      find.byIcon(Icons.check_circle),
+    )) {
+      final Rect checkRect = tester.getRect(find.byWidget(check));
+      expect(
+        checkRect.overlaps(actionRect),
+        isFalse,
+        reason: 'an assurance check must not intersect the pinned action',
+      );
+      expect(
+        checkRect.top < 844 && checkRect.bottom > 844,
+        isFalse,
+        reason: 'an assurance check must not be clipped by the viewport edge',
+      );
+    }
+    final Finder heading = find.byKey(
+      const Key('identity-intro-assurance-heading'),
     );
+    expect(heading, findsOneWidget);
+    expect(find.text('What this means for you'), findsOneWidget);
+    expect(tester.getRect(heading).bottom, lessThanOrEqualTo(actionRect.top));
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
 
     await tester.tap(action, warnIfMissed: false);

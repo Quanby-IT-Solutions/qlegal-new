@@ -175,6 +175,16 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
 
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        key: const Key('identity-intro-assurance-heading'),
+                        l10n.onbAssuranceListLabel,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
                     const Center(
                       child: QIllustration(
                         QIllustrations.identityCheck,
@@ -199,7 +209,6 @@ class _IdentityIntroScreenState extends State<IdentityIntroScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ),
               ),
