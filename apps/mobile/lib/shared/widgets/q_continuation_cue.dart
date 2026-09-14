@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// A noninteractive chapter marker for content intentionally below the fold.
-class DocumentContinuationCue extends StatelessWidget {
-  const DocumentContinuationCue({super.key, required this.label});
+class QContinuationCue extends StatelessWidget {
+  const QContinuationCue({super.key, required this.label});
 
   final String label;
 
@@ -27,7 +27,6 @@ class DocumentContinuationCue extends StatelessWidget {
     return Semantics(
       container: true,
       child: Row(
-        key: const Key('document-verification-continuation'),
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           if (!reflow) ...<Widget>[

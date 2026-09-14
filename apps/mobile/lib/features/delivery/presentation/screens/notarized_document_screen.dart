@@ -5,9 +5,9 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/domain/verification_outcome.dart';
-import 'package:mobile/features/delivery/presentation/widgets/document_continuation_cue.dart';
 import 'package:mobile/features/delivery/presentation/widgets/notarized_document_details.dart';
 import 'package:mobile/features/delivery/presentation/widgets/notarized_document_verification.dart';
+import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The notarized document view (DEL-1, FR-DEL-02..05, NFR-OFF-04).
@@ -101,7 +101,10 @@ class NotarizedDocumentScreen extends StatelessWidget {
                             AppSpacing.xl,
                             AppSpacing.sm,
                           ),
-                          child: DocumentContinuationCue(
+                          child: QContinuationCue(
+                            key: const Key(
+                              'document-verification-continuation',
+                            ),
                             label: l10n.commonContinue,
                           ),
                         ),

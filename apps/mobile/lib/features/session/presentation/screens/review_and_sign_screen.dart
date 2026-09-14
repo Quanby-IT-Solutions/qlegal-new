@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_continuation_cue.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 8 — Review & Sign (VID-2, FR-VID-05, FR-VID-06, SF-18).
@@ -168,55 +169,16 @@ class ReviewAndSignScreen extends StatelessWidget {
                       horizontal: AppSpacing.xl,
                       vertical: AppSpacing.xxs,
                     ),
-                    child: _ReviewContinuationCue(label: l10n.commonContinue),
+                    child: QContinuationCue(
+                      key: const Key('review-sign-continuation'),
+                      label: l10n.commonContinue,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ReviewContinuationCue extends StatelessWidget {
-  const _ReviewContinuationCue({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool reflow =
-        MediaQuery.textScalerOf(context).scale(AppSizing.iconSm) >=
-        AppSizing.iconLg;
-    final List<Widget> content = <Widget>[
-      const Icon(Icons.keyboard_arrow_down, size: AppSizing.iconSm),
-      const SizedBox(width: AppSpacing.xxs),
-      Flexible(
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.labelMedium,
-        ),
-      ),
-    ];
-    return Semantics(
-      container: true,
-      child: Row(
-        key: const Key('review-sign-continuation'),
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          if (!reflow) ...<Widget>[
-            const Expanded(child: Divider()),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          ...content,
-          if (!reflow) ...<Widget>[
-            const SizedBox(width: AppSpacing.xs),
-            const Expanded(child: Divider()),
-          ],
-        ],
       ),
     );
   }

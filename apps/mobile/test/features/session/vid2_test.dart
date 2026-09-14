@@ -1141,15 +1141,10 @@ void main() {
             );
           }
 
-          final Finder tapSurface = find.widgetWithText(
-            OutlinedButton,
-            "I'll sign later",
-            skipOffstage: false,
-          );
-          await tester.ensureVisible(tapSurface);
+          await tester.ensureVisible(action);
           await tester.pumpAndSettle();
-          expect(tapSurface.hitTestable(), findsOneWidget, reason: '$variant');
-          await tester.tap(tapSurface);
+          expect(action.hitTestable(), findsOneWidget, reason: '$variant');
+          await tester.tap(action);
           await tester.pump();
           expect(later, 1, reason: '$variant');
         }

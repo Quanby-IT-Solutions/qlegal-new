@@ -925,44 +925,35 @@ void main() {
             expect(tester.getRect(verification).top, greaterThanOrEqualTo(844));
           }
 
-          for (final ({Key key, String label, VoidCallback verify}) target
-              in <({Key key, String label, VoidCallback verify})>[
+          for (final ({Key key, VoidCallback verify}) target
+              in <({Key key, VoidCallback verify})>[
                 (
                   key: const Key('document-copy-action'),
-                  label: 'Copy code',
                   verify: () => expect(copied, 1, reason: '$variant'),
                 ),
                 (
                   key: const Key('document-check-action'),
-                  label: 'Check it now',
                   verify: () => expect(checked, 1, reason: '$variant'),
                 ),
                 (
                   key: const Key('document-download-action'),
-                  label: 'Download',
                   verify: () => expect(downloaded, 1, reason: '$variant'),
                 ),
                 (
                   key: const Key('document-share-action'),
-                  label: 'Share',
                   verify: () => expect(shared, 1, reason: '$variant'),
                 ),
               ]) {
             final Finder keyed = find.byKey(target.key);
             expect(keyed, findsOneWidget, reason: '${target.key}');
-            final Finder tapSurface = find.widgetWithText(
-              OutlinedButton,
-              target.label,
-              skipOffstage: false,
-            );
-            await tester.ensureVisible(tapSurface);
+            await tester.ensureVisible(keyed);
             await tester.pumpAndSettle();
             expect(
-              tapSurface.hitTestable(),
+              keyed.hitTestable(),
               findsOneWidget,
               reason: '${target.key}',
             );
-            await tester.tap(tapSurface);
+            await tester.tap(keyed);
             await tester.pump();
             target.verify();
           }
