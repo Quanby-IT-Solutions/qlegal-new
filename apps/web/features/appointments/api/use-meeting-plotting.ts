@@ -206,7 +206,11 @@ export function useMeetingPlotting(meetingId: string) {
 
 			// Prelive DocOnChain often leaves the plot tab open after "Send & Sign Later".
 			// Polls only fire when the tab closes; focus/visibility may open confirm while it stays open.
+			// Adobe is excluded: answering Yes here sends the agreement out from under a still-open
+			// authoring tab, leaving that tab on a stale widget session ("Invalid agreement id."
+			// on Adobe's own page). Adobe must go through the actual tab-close (poll) path instead.
 			if (win && !win.closed) {
+				if (plotProviderByDocumentIdRef.current.get(documentId) === "adobe_sign") return
 				if (!opts?.allowOpenTab) return
 				if (elapsed < POPUP_FOCUS_RETURN_MIN_MS) return
 			}
