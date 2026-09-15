@@ -28,10 +28,12 @@ import { useSubmitMyTicketMutation } from "@/features/tickets/api/tickets.hooks"
 
 type TicketPriority = Ticket["priority"]
 
-const CATEGORY_OPTIONS = (Object.keys(TicketCategoryMetadata) as TicketCategory[]).map(category => ({
-	value: category,
-	label: TicketCategoryMetadata[category].label,
-}))
+const CATEGORY_OPTIONS = (Object.keys(TicketCategoryMetadata) as TicketCategory[]).map(
+	category => ({
+		value: category,
+		label: TicketCategoryMetadata[category].label,
+	})
+)
 
 const PRIORITY_OPTIONS: { value: TicketPriority; label: string }[] = [
 	{ value: "low", label: "Low" },

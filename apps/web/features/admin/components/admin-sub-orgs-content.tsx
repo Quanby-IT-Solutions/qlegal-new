@@ -148,7 +148,9 @@ function ParentOrgCreditsCard() {
 				)}
 
 				{!isPending && !org && !isError && !data?.error && (
-					<p className="text-muted-foreground text-sm">No Document Vault parent organization found.</p>
+					<p className="text-muted-foreground text-sm">
+						No Document Vault parent organization found.
+					</p>
 				)}
 
 				{credits && (
@@ -393,7 +395,9 @@ export function AdminSubOrgsContent() {
 			}
 			setCredentialsTarget(created)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Failed to create Document Vault sub-organization"))
+			toast.error(
+				getOrpcMutationErrorMessage(err, "Failed to create Document Vault sub-organization")
+			)
 		}
 	}
 
@@ -1289,8 +1293,8 @@ export function AdminSubOrgsContent() {
 						<AlertDialogTitle>Delete sub-organization?</AlertDialogTitle>
 						<AlertDialogDescription>
 							This permanently deletes{" "}
-							<span className="text-foreground font-medium">{deleteTarget?.name}</span> in
-							Document Vault. This cannot be undone.
+							<span className="text-foreground font-medium">{deleteTarget?.name}</span> in Document
+							Vault. This cannot be undone.
 							{deleteMembersQ.isPending || deleteMembersQ.isFetching ? (
 								<> Checking members…</>
 							) : null}

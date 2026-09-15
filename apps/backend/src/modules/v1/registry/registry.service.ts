@@ -109,12 +109,8 @@ import {
 } from "./lib/registry-storage-validation"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
-import {
-	explicitFeePhp,
-	positiveFeePhp,
-	resolveRegistryFeePhp,
-} from "./resolve-registry-fee-php"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -3137,8 +3133,7 @@ export class RegistryService {
 				fileObjectId,
 				appointmentId,
 			})
-			const quotedFee =
-				explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
+			const quotedFee = explicitFeePhp(docLink?.feePhp) ?? explicitFeePhp(reviewQuote?.feePhp)
 			if (quotedFee !== null) {
 				const edst =
 					explicitFeePhp(docLink?.feePhp) !== null

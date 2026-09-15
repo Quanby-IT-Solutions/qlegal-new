@@ -160,7 +160,9 @@ describe("AdminTicketsContent", () => {
 		render(<AdminTicketsContent />)
 
 		expect(screen.getByRole("region", { name: "Recent ticket volume" })).toHaveTextContent("6")
-		expect(screen.getByRole("region", { name: "Ticket status breakdown" })).toHaveTextContent("In progress")
+		expect(screen.getByRole("region", { name: "Ticket status breakdown" })).toHaveTextContent(
+			"In progress"
+		)
 		expect(screen.getByRole("region", { name: "Ticket status breakdown" })).toHaveTextContent("3")
 	})
 })

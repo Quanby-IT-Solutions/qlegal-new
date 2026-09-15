@@ -1,3 +1,5 @@
+import { explicitFeePhp, positiveFeePhp, resolveRegistryFeePhp } from "./resolve-registry-fee-php"
+
 jest.mock("@repo/contracts", () => ({
 	notarialBookFeePhp: (fee: number, edstCount: number) => {
 		if (fee <= 0) return 0
@@ -5,12 +7,6 @@ jest.mock("@repo/contracts", () => ({
 		return fee + dst
 	},
 }))
-
-import {
-	explicitFeePhp,
-	positiveFeePhp,
-	resolveRegistryFeePhp,
-} from "./resolve-registry-fee-php"
 
 describe("explicitFeePhp", () => {
 	it("keeps waived ₱0", () => {

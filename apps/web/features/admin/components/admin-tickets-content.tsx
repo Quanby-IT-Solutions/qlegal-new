@@ -6,8 +6,8 @@ import { Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
-	TicketCategoryMetadata,
 	TICKET_STATUS_GROUPS,
+	TicketCategoryMetadata,
 	type AdminListTicketsInput,
 	type AdminListTicketsResult,
 	type AdminTicket,
@@ -15,6 +15,7 @@ import {
 	type TicketStatusGroup,
 } from "@repo/contracts"
 
+import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -24,7 +25,6 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
-import { RadioDropdown } from "@/core/components/radio-dropdown"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
@@ -530,9 +530,7 @@ export function AdminTicketsContent() {
 								}}
 								aria-label="Read status"
 								menuLabel="Read status"
-								triggerLabel={
-									readStatus === "all" ? "All read statuses" : prettyLabel(readStatus)
-								}
+								triggerLabel={readStatus === "all" ? "All read statuses" : prettyLabel(readStatus)}
 								options={READ_STATUS_OPTIONS.map(option => ({
 									value: option,
 									label: option === "all" ? "All read statuses" : prettyLabel(option),

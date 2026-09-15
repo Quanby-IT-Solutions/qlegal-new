@@ -21,16 +21,16 @@ export interface RadioDropdownOption {
 }
 
 interface RadioDropdownProps {
-	value: string
-	onValueChange: (value: string) => void
-	options: readonly RadioDropdownOption[]
-	menuLabel: string
-	triggerLabel: string
+	"value": string
+	"onValueChange": (value: string) => void
+	"options": readonly RadioDropdownOption[]
+	"menuLabel": string
+	"triggerLabel": string
 	"aria-label"?: string
-	className?: string
-	triggerClassName?: string
-	contentClassName?: string
-	disabled?: boolean
+	"className"?: string
+	"triggerClassName"?: string
+	"contentClassName"?: string
+	"disabled"?: boolean
 }
 
 export function RadioDropdown({
