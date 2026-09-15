@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import {
 	sessionUsesVideoMeeting,
+	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
@@ -24,6 +25,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
+import type { BookingQuoteOnlineFacilityPreview } from "@/features/appointments/components/booking-quote-payment-panel"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -80,7 +82,13 @@ export function DocumentReviewQuoteDialog({
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
 	const [selectedSlot, setSelectedSlot] = React.useState("")
+	const [onlineFacility, setOnlineFacility] =
+		React.useState<BookingQuoteOnlineFacilityPreview | null>(null)
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
+
+	React.useEffect(() => {
+		if (!open) setOnlineFacility(null)
+	}, [open])
 
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
@@ -111,7 +119,11 @@ export function DocumentReviewQuoteDialog({
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
+				onlineFacilityFeePhp: onlineFacility?.processingFeePhp ?? 0,
 			}).totalPhp
+		: quoteTotalPhp
+	const quoteFeeBasePhp = quotation
+		? quotation.notarialFeePhp + quotation.qreditsConsumed * TOKEN_PHP_PER_TOKEN
 		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
@@ -408,6 +420,8 @@ export function DocumentReviewQuoteDialog({
 									isEstimate={false}
 									isConsultation={quotation.isConsultation}
 									signerCountLabel={quotation.signerCountLabel}
+									onlineFacilityFeePhp={onlineFacility?.processingFeePhp ?? 0}
+									onlineFacilityHint={onlineFacility?.processingFeeLabel}
 								/>
 							) : (
 								<p className="text-left text-sm font-semibold tabular-nums">
@@ -432,7 +446,9 @@ export function DocumentReviewQuoteDialog({
 									appointment={paymentApt}
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
+									quoteFeeBasePhp={quoteFeeBasePhp}
 									onConfirmed={handlePaymentConfirmed}
+									onOnlineFacilityPreviewChange={setOnlineFacility}
 									idPrefix="review-quote-pay"
 									onAcceptCash={
 										!isVideoMeeting

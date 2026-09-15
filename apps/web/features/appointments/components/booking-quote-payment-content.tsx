@@ -16,6 +16,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 
 import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
+import type { BookingQuoteOnlineFacilityPreview } from "./booking-quote-payment-panel"
 
 type PaymentMethodChoice = "online" | "cash"
 
@@ -29,6 +30,10 @@ export interface BookingQuotePaymentContentProps {
 	idPrefix?: string
 	/** Hide server fee breakdown when quotation is already shown above. */
 	hideFeeBreakdown?: boolean
+	/** Notarial + Platform fee ₱ for MDR preview before status loads. */
+	quoteFeeBasePhp?: number
+	/** Bubbles AltPayNet MDR for the selected TLPE brand (or null when cash / unpaid cleared). */
+	onOnlineFacilityPreviewChange?: (preview: BookingQuoteOnlineFacilityPreview | null) => void
 }
 
 /** Inline payment UI for quote review (same dialog — no nested payment dialog). */
@@ -40,6 +45,8 @@ export function BookingQuotePaymentContent({
 	onAcceptCash,
 	idPrefix = "quote-pay",
 	hideFeeBreakdown = false,
+	quoteFeeBasePhp,
+	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
@@ -62,6 +69,13 @@ export function BookingQuotePaymentContent({
 			paidHandledRef.current = false
 		}
 	}, [enabled])
+
+	React.useEffect(() => {
+		if (!onOnlineFacilityPreviewChange) return
+		if (!enabled || !showOnlineFlow) {
+			onOnlineFacilityPreviewChange(null)
+		}
+	}, [enabled, onOnlineFacilityPreviewChange, showOnlineFlow])
 
 	const handlePaid = React.useCallback(() => {
 		if (paidHandledRef.current) return
@@ -127,6 +141,8 @@ export function BookingQuotePaymentContent({
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
+					quoteFeeBasePhp={quoteFeeBasePhp}
+					onOnlineFacilityPreviewChange={onOnlineFacilityPreviewChange}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">

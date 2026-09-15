@@ -53,4 +53,24 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.getByText("₱448")).toBeInTheDocument()
 		expect(screen.queryByText(/Platform fee \(5%\)/i)).not.toBeInTheDocument()
 	})
+
+	it("updates Online payment facility and TOTAL from selected TLPE brand MDR", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={2}
+				notarialFeePhp={300}
+				onlineFacilityFeePhp={12}
+				onlineFacilityHint="Card · 3%"
+			/>
+		)
+
+		expect(screen.getByText("Online payment facility")).toBeInTheDocument()
+		expect(screen.getByText("Card · 3%")).toBeInTheDocument()
+		expect(screen.getByText("₱12")).toBeInTheDocument()
+		// 400 + 12 + VAT 49 = 461
+		expect(screen.getByText("₱461")).toBeInTheDocument()
+		expect(screen.getByText("₱49")).toBeInTheDocument()
+	})
 })
