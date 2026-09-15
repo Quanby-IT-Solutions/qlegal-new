@@ -101,7 +101,7 @@ export function NotarizeOptions() {
 			className="bg-background relative overflow-x-clip border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="notarize-options-title"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
 				<MotionEffect
 					inView
 					fade

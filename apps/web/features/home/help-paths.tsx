@@ -57,7 +57,7 @@ export function HelpPaths() {
 			className="border-t border-[var(--brand-navy)]/8 py-12 sm:py-16 lg:py-20 dark:border-white/8"
 			aria-labelledby="help-paths-title"
 		>
-			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="mx-auto max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] px-6 sm:px-10 lg:px-14 xl:px-20 2xl:px-24 min-[1920px]:px-28 min-[2560px]:px-32">
 				<MotionEffect
 					inView
 					fade
@@ -76,9 +76,9 @@ export function HelpPaths() {
 					</p>
 				</MotionEffect>
 
-				<ul className="mt-10 grid list-none gap-4 sm:mt-12 sm:gap-5 md:grid-cols-3">
+				<ul className="mt-10 grid list-none items-stretch gap-4 sm:mt-12 sm:gap-5 md:grid-cols-3">
 					{paths.map((path, index) => (
-						<li key={path.title}>
+						<li key={path.title} className="h-full min-h-0">
 							<MotionEffect
 								inView
 								fade
@@ -93,7 +93,7 @@ export function HelpPaths() {
 										toneClassName[path.tone]
 									)}
 								>
-									<span className="flex size-14 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white shadow-sm dark:bg-[var(--brand-royal)]">
+									<span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white shadow-sm dark:bg-[var(--brand-royal)]">
 										<HugeiconsIcon
 											icon={path.icon}
 											strokeWidth={1.75}
@@ -101,33 +101,35 @@ export function HelpPaths() {
 											aria-hidden
 										/>
 									</span>
-									<h3 className="mt-5 text-sm font-bold tracking-wide text-[var(--brand-navy)] uppercase sm:text-[0.95rem] dark:text-white">
+									<h3 className="mt-5 min-h-[2.5lh] text-sm font-bold tracking-wide text-[var(--brand-navy)] uppercase sm:text-[0.95rem] dark:text-white">
 										{path.title}
 									</h3>
-									<p className="mt-3 text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
+									<p className="mt-3 min-h-[3.5lh] flex-1 text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
 										{path.description}
 									</p>
-									<Link
-										href={path.href}
-										className={cn(
-											buttonVariants({
-												variant: path.ctaVariant === "solid" ? "default" : "outline",
-												size: "default",
-											}),
-											"mt-auto w-full max-w-xs justify-center",
-											path.ctaVariant === "solid"
-												? "mt-8 bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
-												: "mt-8 border-[var(--brand-navy)]/30 bg-white text-[var(--brand-navy)] hover:bg-white/90 dark:border-white/25 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
-										)}
-									>
-										{path.cta}
-										<HugeiconsIcon
-											icon={ArrowRight01Icon}
-											strokeWidth={2}
-											className="size-4"
-											aria-hidden
-										/>
-									</Link>
+									<div className="mt-auto w-full max-w-xs pt-8">
+										<Link
+											href={path.href}
+											className={cn(
+												buttonVariants({
+													variant: path.ctaVariant === "solid" ? "default" : "outline",
+													size: "default",
+												}),
+												"w-full justify-center",
+												path.ctaVariant === "solid"
+													? "bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
+													: "border-[var(--brand-navy)]/30 bg-white text-[var(--brand-navy)] hover:bg-white/90 dark:border-white/25 dark:bg-transparent dark:text-white dark:hover:bg-white/5"
+											)}
+										>
+											{path.cta}
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												strokeWidth={2}
+												className="size-4"
+												aria-hidden
+											/>
+										</Link>
+									</div>
 								</article>
 							</MotionEffect>
 						</li>

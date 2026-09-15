@@ -1,31 +1,28 @@
-import type { Route } from "next"
 import Image from "next/image"
-import Link from "next/link"
 
 import { cn } from "@/core/lib/utils"
 
-/** QR that opens ENP booking — used in the How it works section. */
+/** Static QR for scheduling with an ENP — used in the How it works section. */
 export function BookEnpQr({ className }: { className?: string }) {
 	return (
-		<Link
-			href={"/book-appointments" as Route}
+		<div
 			className={cn(
-				"group inline-flex flex-col items-center gap-4 transition-opacity hover:opacity-90",
+				"flex h-full w-full flex-col items-center justify-center gap-4 text-center",
 				className
 			)}
-			aria-label="Book an ENP now"
+			role="group"
+			aria-label="Scan to schedule with an ENP"
 		>
-			<span className="text-center text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl dark:text-white">
-				Book an ENP now!
-			</span>
+			<p className="text-lg font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
+				Scan to schedule with an ENP
+			</p>
 			<Image
 				src="/home/book-enp-qr.jpg"
-				alt=""
-				width={180}
-				height={180}
-				className="size-36 sm:size-40"
-				aria-hidden
+				alt="QR code to schedule with an ENP"
+				width={160}
+				height={160}
+				className="size-32 sm:size-36"
 			/>
-		</Link>
+		</div>
 	)
 }

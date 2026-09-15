@@ -5,9 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import {
 	Certificate01Icon,
-	CourtHouseIcon,
 	File01Icon,
-	SecurityCheckIcon,
 	Shield01Icon,
 	SignatureIcon,
 	UserGroupIcon,
@@ -19,33 +17,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { HeroTrustGrid } from "@/features/home/components/hero-trust-grid"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-const trustItems = [
-	{
-		icon: CourtHouseIcon,
-		title: "Supreme Court-accredited ENP",
-		subtitle: null,
-	},
-	{
-		icon: UserGroupIcon,
-		title: "Verified ENPs",
-		subtitle: "Licensed and commissioned",
-	},
-	{
-		icon: SecurityCheckIcon,
-		title: "Secure identity verification",
-		subtitle: "Your identity, our priority",
-	},
-	{
-		icon: File01Icon,
-		title: "Digital records & verification",
-		subtitle: "Tamper-evident and secure",
-	},
-] as const
 
 const orbitItems = [
 	{
@@ -190,8 +166,8 @@ function HeroOrbit({
 			}}
 			className={cn(
 				// Larger orbit radius for ring clearance; logo stays full-size via lower inset.
-				"relative mx-auto w-[24rem] max-w-full sm:w-[28rem] lg:w-[28rem] xl:w-[32rem]",
-				"[--orbit-r:8.25rem] sm:[--orbit-r:9.5rem] lg:[--orbit-r:9.75rem] xl:[--orbit-r:11rem]",
+				"relative mx-auto w-[26rem] max-w-full sm:w-[30rem] lg:w-[34rem] xl:w-[38rem] 2xl:w-[42rem]",
+				"[--orbit-r:9rem] sm:[--orbit-r:10.5rem] lg:[--orbit-r:12rem] xl:[--orbit-r:13.5rem] 2xl:[--orbit-r:14.75rem]",
 				className
 			)}
 			aria-hidden
@@ -304,11 +280,11 @@ export function Hero({
 	return (
 		<section
 			ref={sectionRef}
-			className="relative isolate flex min-h-dvh flex-col overflow-x-clip pt-20 sm:pt-24"
+			className="relative isolate flex flex-col overflow-x-clip pt-14 sm:pt-16"
 		>
 			<HeroAtmosphere />
-			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center gap-8 overflow-x-visible px-4 py-8 sm:gap-10 sm:px-6 lg:px-8 lg:py-10">
-				<div className="grid w-full items-center gap-8 overflow-x-visible sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-4 xl:gap-6">
+			<div className="relative z-10 mx-auto flex w-full max-w-7xl xl:max-w-[88rem] 2xl:max-w-[100rem] min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] flex-col overflow-x-visible px-4 pt-6 pb-6 sm:px-6 sm:pt-8 sm:pb-8 lg:px-8 lg:pt-10 lg:pb-10 xl:px-10 2xl:px-12">
+				<div className="grid w-full items-center gap-8 overflow-x-visible sm:gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6 xl:gap-8">
 					<MotionEffect
 						fade
 						slide={{ direction: "up", offset: 24 }}
@@ -331,7 +307,7 @@ export function Hero({
 								</Avatar>
 								<div className="min-w-0">
 									<p className="text-sm font-semibold">You&apos;re signed in</p>
-									<p className="text-muted-foreground text-xs sm:text-sm">
+									<p className="text-xs text-[var(--brand-navy)]/70 sm:text-sm dark:text-white/70">
 										Continue your notarization work from the dashboard.
 									</p>
 								</div>
@@ -339,16 +315,34 @@ export function Hero({
 						) : null}
 
 						<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
-							Trusted. Secure. Accessible.
+							Digital. Secure. trusted.
 						</p>
 
 						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
 							Get Your Document
 							<br />
-							Notarized <span className="text-[var(--brand-red)]">Online</span>.
+							Notarized{" "}
+							<span className="relative inline-block pb-1 text-[var(--brand-red)]">
+								Online
+								<svg
+									className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-royal)] sm:h-3"
+									viewBox="0 0 180 12"
+									fill="none"
+									xmlns="http://www.w3.org/2000/svg"
+									aria-hidden
+								>
+									<path
+										d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
+										stroke="currentColor"
+										strokeWidth="3.5"
+										strokeLinecap="round"
+									/>
+								</svg>
+							</span>
+							.
 						</h1>
 
-						<p className="text-muted-foreground mt-4 max-w-xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-lg">
+						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
 							Connect with a Supreme Court–accredited Electronic Notary Public (ENP) through secure
 							online or in-person electronic notarization, anywhere in the Philippines.
 						</p>
@@ -383,7 +377,8 @@ export function Hero({
 										href={"/book-appointments" as Route}
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 w-full border-[var(--brand-navy)]/20 px-6 sm:w-auto"
+											"h-12 w-full border-[var(--brand-navy)]/25 bg-white px-6 text-[var(--brand-navy)] hover:bg-white/90 sm:w-auto",
+											"dark:border-white/45 dark:bg-white/10 dark:text-white dark:hover:border-white/60 dark:hover:bg-white/15"
 										)}
 									>
 										Find an ENP
@@ -392,9 +387,11 @@ export function Hero({
 							)}
 						</div>
 
+						<HeroTrustGrid className="mt-6 sm:mt-8" />
+
 						{/* Mobile orbit — floating accents stay desktop-only */}
 						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 px-2 lg:hidden">
-							<div className="relative w-full max-w-[24rem] sm:max-w-[28rem]">
+							<div className="relative w-full max-w-[26rem] sm:max-w-[30rem]">
 								<HeroOrbit
 									orbitY={orbitY}
 									orbitScale={orbitScale}
@@ -421,29 +418,6 @@ export function Hero({
 						</div>
 					</div>
 				</div>
-
-				<ul className="grid w-full grid-cols-2 gap-5 pb-8 sm:gap-6 sm:pb-10 lg:grid-cols-4 lg:gap-8 lg:pb-12">
-					{trustItems.map(item => (
-						<li key={item.title} className="flex min-w-0 flex-col items-center text-center">
-							<span className="flex items-center justify-center text-[var(--brand-royal)] dark:text-[var(--brand-royal-soft)]">
-								<HugeiconsIcon
-									icon={item.icon}
-									strokeWidth={1.75}
-									className="size-9 sm:size-10"
-									aria-hidden
-								/>
-							</span>
-							<span className="mt-3 text-sm font-bold tracking-tight text-[var(--brand-navy)] sm:text-[0.95rem] dark:text-white">
-								{item.title}
-							</span>
-							{item.subtitle ? (
-								<span className="text-muted-foreground mt-1 text-xs leading-snug sm:text-[0.8rem]">
-									{item.subtitle}
-								</span>
-							) : null}
-						</li>
-					))}
-				</ul>
 			</div>
 		</section>
 	)
