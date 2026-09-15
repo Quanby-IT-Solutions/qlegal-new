@@ -36,6 +36,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainRemoteStatusCompleted,
 	isDoconchainSignerDeclined,
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
@@ -978,13 +979,62 @@ export class MeetingSignersService {
 			)
 		}
 
+		const remoteCompleted =
+			qsRow?.status === "completed" ||
+			isDoconchainRemoteStatusCompleted(qsRow?.doconchainRemoteStatus)
+
+		// DocOnChain webhook already wrote completed status — skip GET /projects when local
+		// meeting signatures are already signed (or QS row is completed).
+		if (remoteCompleted) {
+			const localRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+			const allLocalSigned =
+				localRows.length > 0 && localRows.every(r => r.status === "signed")
+			if (allLocalSigned || qsRow?.status === "completed") {
+				const partiesComplete = await this.areIenLiveNonNotaryPartiesComplete(
+					appointmentId,
+					documentFileId,
+					enpUserId,
+					enpEmail
+				)
+				const isPreSignedEnpDc = qsRow ? presignedHasDoconchainProject(qsRow) : false
+				const projectComplete = isPreSignedEnpDc || partiesComplete
+				if (projectComplete) {
+					void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.warn(
+							`IEN finalize after webhook status appointment=${appointmentId}: ${msg.slice(0, 200)}`
+						)
+					})
+				}
+				return projectComplete
+			}
+		}
+
 		try {
 			const token = await this.dc.getAccessToken(enpEmail, {
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
 			const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
-			if (!details?.signers.length) return false
+			if (!details?.signers.length) {
+				if (!remoteCompleted) return false
+				const partiesCompleteOnly = await this.areIenLiveNonNotaryPartiesComplete(
+					appointmentId,
+					documentFileId,
+					enpUserId,
+					enpEmail
+				)
+				const isPreSignedOnly = qsRow ? presignedHasDoconchainProject(qsRow) : false
+				return isPreSignedOnly || partiesCompleteOnly
+			}
 
 			const declineKey = `${appointmentId}:${documentFileId}`
 			if (isDoconchainEnvelopeDeclined(details)) {
@@ -1094,7 +1144,8 @@ export class MeetingSignersService {
 			}
 
 			const projectComplete =
-				isDoconchainProjectCompleted(details) && (isPreSignedEnpDc || partiesComplete)
+				(isDoconchainProjectCompleted(details) || remoteCompleted) &&
+				(isPreSignedEnpDc || partiesComplete)
 			if (anyNewlySigned || projectComplete) {
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -3233,6 +3284,7 @@ export class MeetingSignersService {
 		id: quicksignProjects.id,
 		documentFileObjectId: quicksignProjects.documentFileObjectId,
 		doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+		doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 		plotCompletedAt: quicksignProjects.plotCompletedAt,
 		status: quicksignProjects.status,
 		signingMode: quicksignProjects.signingMode,

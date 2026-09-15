@@ -39,6 +39,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainRemoteStatusCompleted,
 	isDoconchainSignerDeclined,
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
@@ -2742,7 +2743,9 @@ export class QuicksignService {
 			appointmentId,
 			documentFileId
 		)
-		const dcCompleted = qsRow?.status === "completed"
+		const dcCompleted =
+			qsRow?.status === "completed" ||
+			isDoconchainRemoteStatusCompleted(qsRow?.doconchainRemoteStatus)
 		const enpRow = await this.loadEnpRow(enpUserId)
 		const partiesComplete = enpRow?.email
 			? await this.meetingSigners.areIenLiveNonNotaryPartiesComplete(
@@ -2790,6 +2793,25 @@ export class QuicksignService {
 			)
 		}
 
+		const remoteCompleted =
+			qsRowEarly?.status === "completed" ||
+			isDoconchainRemoteStatusCompleted(qsRowEarly?.doconchainRemoteStatus)
+
+		if (remoteCompleted) {
+			const snapshot = await this.meetingSignaturePollSnapshot(
+				appointmentId,
+				documentFileId,
+				enpUserId,
+				preSignedOpts
+			)
+			if (snapshot.meetingSignersSigned || qsRowEarly?.status === "completed") {
+				return {
+					...snapshot,
+					dcCompleted: true,
+				}
+			}
+		}
+
 		const token = await this.dc.getAccessToken(enpEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
@@ -2799,7 +2821,20 @@ export class QuicksignService {
 			projectUuid,
 			bypassCache: opts?.freshSync === true,
 		})
-		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+		if (!details) {
+			if (remoteCompleted) {
+				return {
+					...(await this.meetingSignaturePollSnapshot(
+						appointmentId,
+						documentFileId,
+						enpUserId,
+						preSignedOpts
+					)),
+					dcCompleted: true,
+				}
+			}
+			return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+		}
 
 		this.markDcPollSyncRan(appointmentId, documentFileId)
 
@@ -2922,7 +2957,10 @@ export class QuicksignService {
 			)
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
-		const dcCompleted = isDoconchainProjectCompleted(details)
+		const dcCompleted =
+			isDoconchainProjectCompleted(details) ||
+			remoteCompleted ||
+			qsRow?.status === "completed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned && partiesComplete
@@ -3080,6 +3118,7 @@ export class QuicksignService {
 				id: quicksignProjects.id,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -3099,6 +3138,7 @@ export class QuicksignService {
 				id: quicksignProjects.id,
 				signingMode: quicksignProjects.signingMode,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				doconchainRemoteStatus: quicksignProjects.doconchainRemoteStatus,
 				plotCompletedAt: quicksignProjects.plotCompletedAt,
 				status: quicksignProjects.status,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
@@ -3470,26 +3510,43 @@ export class QuicksignService {
 							)
 						})
 				} else {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-					const details = await this.dc.getProjectDetails({
-						token,
-						projectUuid,
-						bypassCache: freshSync,
-					})
-					if (details && isDoconchainEnvelopeDeclined(details)) {
-						dcCompleted = false
-						allSigned = false
-					} else {
-						dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+					const remoteCompleted =
+						row.status === "completed" ||
+						isDoconchainRemoteStatusCompleted(row.doconchainRemoteStatus)
+					if (remoteCompleted) {
+						dcCompleted = true
 						if (isPreSigned || effectiveSigningMode === "pre_signed") {
+							const signers = await this.loadSigners(row.id)
 							const enpEmailNorm = enpEmail.trim().toLowerCase()
-							const enpDcSigner = details?.signers.find(
-								s => s.email.trim().toLowerCase() === enpEmailNorm
+							allSigned = signers.some(
+								s => s.email.trim().toLowerCase() === enpEmailNorm && s.signedAt !== null
 							)
-							allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
 						} else {
 							const signers = await this.loadSigners(row.id)
 							allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+						}
+					} else {
+						const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+						const details = await this.dc.getProjectDetails({
+							token,
+							projectUuid,
+							bypassCache: freshSync,
+						})
+						if (details && isDoconchainEnvelopeDeclined(details)) {
+							dcCompleted = false
+							allSigned = false
+						} else {
+							dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+							if (isPreSigned || effectiveSigningMode === "pre_signed") {
+								const enpEmailNorm = enpEmail.trim().toLowerCase()
+								const enpDcSigner = details?.signers.find(
+									s => s.email.trim().toLowerCase() === enpEmailNorm
+								)
+								allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
+							} else {
+								const signers = await this.loadSigners(row.id)
+								allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+							}
 						}
 					}
 				}
