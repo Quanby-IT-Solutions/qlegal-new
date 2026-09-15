@@ -523,7 +523,8 @@ abstract class _$SessionStatusController extends $Notifier<SessionStatus> {
 ///
 /// Listens for the session going from absent to present. A cold start that restores a
 /// session fires it too, against providers nothing has built yet, which costs nothing.
-/// Activated by [App]; a provider nobody reads listens to nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
 
 @ProviderFor(sessionGainedRefresh)
 const sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
@@ -539,7 +540,8 @@ const sessionGainedRefreshProvider = SessionGainedRefreshProvider._();
 ///
 /// Listens for the session going from absent to present. A cold start that restores a
 /// session fires it too, against providers nothing has built yet, which costs nothing.
-/// Activated by [App]; a provider nobody reads listens to nothing.
+/// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+/// to is paused, and a paused provider's own `ref.listen` hears nothing.
 
 final class SessionGainedRefreshProvider
     extends $FunctionalProvider<void, void, void>
@@ -555,7 +557,8 @@ final class SessionGainedRefreshProvider
   ///
   /// Listens for the session going from absent to present. A cold start that restores a
   /// session fires it too, against providers nothing has built yet, which costs nothing.
-  /// Activated by [App]; a provider nobody reads listens to nothing.
+  /// Watched by [App], and it has to be watched rather than read: a provider nobody listens
+  /// to is paused, and a paused provider's own `ref.listen` hears nothing.
   const SessionGainedRefreshProvider._()
     : super(
         from: null,
