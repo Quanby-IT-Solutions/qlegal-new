@@ -80,7 +80,6 @@ export {
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
 	isDoconchainProjectDeclined,
-	isDoconchainRemoteStatusCompleted,
 	isDoconchainSignerDeclined,
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
