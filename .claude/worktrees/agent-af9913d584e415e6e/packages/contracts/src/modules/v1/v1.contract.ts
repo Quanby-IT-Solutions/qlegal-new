@@ -1,0 +1,113 @@
+import { oc } from "@orpc/contract"
+
+import { adminContract } from "./admin/admin.contract.js"
+import { appointmentsContract } from "./appointments/appointments.contract.js"
+import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
+import { certExamContract } from "./cert-exam/cert-exam.contract.js"
+import { chatbotContract } from "./chatbot/chatbot.contract.js"
+import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
+import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
+import { contentFilterContract } from "./content-filter/content-filter.contract.js"
+import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
+import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
+import { doconchainInviteContract } from "./doconchain-invite/doconchain-invite.contract.js"
+import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
+import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
+import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
+import { enbAccessContract } from "./enb-access/enb-access.contract.js"
+import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.contract.js"
+import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
+import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
+import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
+import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
+import { v1Example } from "./examples/v1.example.js"
+import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
+import { googleCalendarContract } from "./google-calendar/google-calendar.contract.js"
+import { healthContract } from "./health/health.contract.js"
+import { homeContract } from "./home/home.contract.js"
+import { ienAttestationContract } from "./ien-attestation/ien-attestation.contract.js"
+import { integrationContract } from "./integration/integration.contract.js"
+import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
+import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
+import { maintenanceContract } from "./maintenance/maintenance.contract.js"
+import { messagesContract } from "./messages/messages.contract.js"
+import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
+import { onboardingContract } from "./onboarding/onboarding.contract.js"
+import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
+import { paymentsContract } from "./payments/payments.contract.js"
+import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
+import { quicksignContract } from "./quicksign/quicksign.contract.js"
+import { registryContract } from "./registry/registry.contract.js"
+import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
+import { secretaryContract } from "./secretary/secretary.contract.js"
+import { sessionsContract } from "./sessions/sessions.contract.js"
+import { signedContract } from "./signed/signed.contract.js"
+import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
+import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
+import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
+import { ticketContract } from "./tickets/tickets.contract.js"
+import { tokensContract } from "./tokens/tokens.contract.js"
+import { verifyContract } from "./verify/verify.contract.js"
+import { walletContract } from "./wallet/wallet.contract.js"
+import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
+
+/**
+ * V1 contract router (versioned paths: /v1/*)
+ * Assembles all v1 feature contracts and applies the /v1 prefix
+ */
+export const v1Contract = oc.prefix("/v1").router(
+	oc.router({
+		health: healthContract,
+		googleCalendar: googleCalendarContract,
+		home: homeContract,
+		example: v1Example,
+		ticket: ticketContract,
+		salesLead: salesLeadContract,
+		secretary: secretaryContract,
+		partnerOrder: partnerOrderContract,
+		enpPartnerApplication: enpPartnerApplicationContract,
+		onboardingPartners: onboardingPartnersContract,
+		maintenance: maintenanceContract,
+		platformModules: platformModulesContract,
+		authProfile: authProfileContract,
+		emailMfa: emailMfaContract,
+		emailVerification: emailVerificationContract,
+		onboarding: onboardingContract,
+		certExam: certExamContract,
+		payment: paymentsContract,
+		subOrg: subOrgsContract,
+		appointment: appointmentsContract,
+		ienAttestation: ienAttestationContract,
+		session: sessionsContract,
+		quicksign: quicksignContract,
+		registry: registryContract,
+		enbAccess: enbAccessContract,
+		signed: signedContract,
+		message: messagesContract,
+		contractAi: contractAiContract,
+		contractCopilot: contractCopilotContract,
+		chatbot: chatbotContract,
+		admin: adminContract,
+		doconchainInvite: doconchainInviteContract,
+		subOrgAdminInvite: subOrgAdminInviteContract,
+		firmClientInvite: firmClientInviteContract,
+		enpClientInvite: enpClientInviteContract,
+		enterpriseIntake: enterpriseIntakeContract,
+		subOrgTokens: subOrgTokensContract,
+		warehouseTokens: warehouseTokensContract,
+		contentFilter: contentFilterContract,
+		complianceAudit: complianceAuditContract,
+		verify: verifyContract,
+		documentReviewRequest: documentReviewRequestsContract,
+		enpCommissionApplication: enpCommissionApplicationsContract,
+		commissionHearing: commissionHearingsContract,
+		enpDocumentType: enpDocumentTypesContract,
+		integration: integrationContract,
+		legalTemplates: legalTemplatesContract,
+		livekitUsage: livekitUsageContract,
+		wallet: walletContract,
+		tokens: tokensContract,
+	})
+)
+
+export type V1Contract = typeof v1Contract

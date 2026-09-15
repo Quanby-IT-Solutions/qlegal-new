@@ -1,0 +1,128 @@
+import "dotenv/config"
+
+import type { NextConfig } from "next"
+import path from "node:path"
+
+import "./env"
+
+/** Nest origin for dev API proxy (server-side only; default Nest listen address). */
+const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
+
+const contentSecurityPolicyReportOnly = [
+	"default-src 'self'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+	"object-src 'none'",
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.googletagmanager.com https://www.google-analytics.com",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob: https:",
+	"font-src 'self' data:",
+	"connect-src 'self' https: wss: ws:",
+	"media-src 'self' blob: https:",
+	"frame-src 'self' https:",
+	"worker-src 'self' blob:",
+	"manifest-src 'self'",
+	"upgrade-insecure-requests",
+].join("; ")
+
+const securityHeaders = [
+	{ key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicyReportOnly },
+	{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+	{ key: "X-Frame-Options", value: "DENY" },
+	{ key: "X-Content-Type-Options", value: "nosniff" },
+	{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+	{
+		key: "Permissions-Policy",
+		value:
+			"camera=(self), microphone=(self), display-capture=(self), geolocation=(self), fullscreen=(self)",
+	},
+]
+
+/** Monorepo root (pnpm-lock.yaml / workspace packages). Required so Turbopack does not
+ *  mis-infer `apps/web/app` as the project directory. */
+const monorepoRoot = path.resolve(import.meta.dirname, "../..")
+
+/** @type {import("next").NextConfig} */
+const config: NextConfig = {
+	typedRoutes: true,
+	outputFileTracingRoot: monorepoRoot,
+	turbopack: {
+		root: monorepoRoot,
+	},
+
+	/**
+	 * Local `pnpm dev` / `pnpm start` without nginx: proxy `/api/*` and `/socket.io/*`
+	 * through Next so the browser stays same-origin (`:3001`). Session cookies then attach
+	 * to `fetch("/api/...")`. Set `BACKEND_PROXY_ORIGIN` to the Nest origin.
+	 * Docker staging/production split `/api` to Nest at nginx (`docker/nginx/staging-edge.conf`);
+	 * these rewrites are not on the public request path there. RSC still uses INTERNAL_API_BASE_URL.
+	 */
+	async rewrites() {
+		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")
+		return [
+			{ source: "/api/v1/metrics", destination: "/404" },
+			{ source: "/api/v1/docs", destination: "/404" },
+			{ source: "/api/v1/spec.json", destination: "/404" },
+			{ source: "/api/v1/internal/:path*", destination: "/404" },
+			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
+			{ source: "/socket.io", destination: `${backend}/socket.io` },
+			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },
+		]
+	},
+
+	async redirects() {
+		return [
+			{ source: "/sessions", destination: "/appointments", permanent: false },
+			{ source: "/sessions/:path*", destination: "/appointments", permanent: false },
+		]
+	},
+
+	/** Enables hot reloading for local packages without a build step.
+	 *  Do not add unused workspace packages — each one expands Turbopack's graph. */
+	transpilePackages: [
+		"@repo/auth",
+		"@repo/contracts",
+		"@t3-oss/env-core",
+		"@t3-oss/env-nextjs",
+		"nextstepjs",
+	],
+
+	/**
+	 * Tree-shake large barrel packages during compile. Speeds cold route
+	 * compiles that pull icon/date/chart libraries.
+	 */
+	experimental: {
+		optimizePackageImports: [
+			"@hugeicons/core-free-icons",
+			"@hugeicons/react",
+			"date-fns",
+			"recharts",
+			"motion",
+		],
+		/**
+		 * Persist Turbopack artifacts across restarts… except on long-lived Mac
+		 * sessions the on-disk cache can grow to multiple GB and busy-spin the
+		 * next-server (we measured ~410% CPU + 1.8GB RSS). Keep off in this repo;
+		 * clear `apps/web/.next` if compiles hang again.
+		 * @see https://github.com/vercel/next.js/issues/81161
+		 */
+		turbopackFileSystemCacheForDev: false,
+	},
+
+	images: {
+		localPatterns: [{ pathname: "/**" }],
+	},
+
+	async headers() {
+		return [{ source: "/:path*", headers: securityHeaders }]
+	},
+
+	/** React Compiler adds meaningful per-module cost in `next dev`; keep for production. */
+	reactCompiler: process.env.NODE_ENV === "production",
+
+	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
+	devIndicators: { position: "bottom-left" },
+}
+
+export default config

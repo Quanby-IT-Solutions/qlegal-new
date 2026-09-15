@@ -133,7 +133,13 @@ export function IenPresenceGate({
 
 			void (async () => {
 				try {
-					await capturePresence.mutateAsync({
+					const captureMutate = capturePresence.mutateAsync as unknown as (vars: {
+						appointmentId: string
+						latitude: number
+						longitude: number
+						accuracyMeters?: number
+					}) => Promise<PresenceStatusResult>
+					await captureMutate({
 						appointmentId,
 						latitude: verifiedLocation.latitude,
 						longitude: verifiedLocation.longitude,

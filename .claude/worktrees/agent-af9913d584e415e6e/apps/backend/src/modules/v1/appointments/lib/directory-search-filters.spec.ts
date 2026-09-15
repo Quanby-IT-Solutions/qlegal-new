@@ -1,0 +1,128 @@
+import type { SQL } from "drizzle-orm"
+import { PgDialect } from "drizzle-orm/pg-core"
+
+import type { DirectorySearchInput } from "@repo/contracts"
+
+import {
+	buildDirectoryFirmScopeClause,
+	buildDirectorySearchSessionModeFilter,
+	buildDirectorySearchSpecializationFilter,
+	buildDirectorySearchWhereClause,
+	resolveDirectoryFirmAudience,
+} from "./directory-search-filters"
+
+const dialect = new PgDialect()
+
+function quoteLegacyLiteral(value: string): string {
+	return `'${value.replace(/'/g, "''")}'`
+}
+
+function inlineParams(query: { sql: string; params: unknown[] }): string {
+	let sqlText = query.sql
+	query.params.forEach((param, index) => {
+		const placeholder = `$${index + 1}`
+		const literal = typeof param === "string" ? quoteLegacyLiteral(param) : String(param)
+		sqlText = sqlText.replaceAll(placeholder, literal)
+	})
+	return sqlText
+}
+
+function normalizeDirectoryIdentifiers(sqlText: string): string {
+	return sqlText
+		.replaceAll('"enp_profiles"."certificate_status"', "enp_profiles.certificate_status")
+		.replaceAll('"enp_profiles"."city_province"', "enp_profiles.city_province")
+		.replaceAll('"enp_profiles"."directory_base_fee_php"', "enp_profiles.directory_base_fee_php")
+		.replaceAll(
+			'"enp_profiles"."directory_specializations"',
+			"enp_profiles.directory_specializations"
+		)
+		.replaceAll('"enp_profiles"."directory_offered_modes"', "enp_profiles.directory_offered_modes")
+		.replaceAll('"users"."deleted_at"', "users.deleted_at")
+		.replace(/\s+/g, " ")
+		.trim()
+}
+
+function render(clause: SQL): { sql: string; params: unknown[]; inlined: string } {
+	const query = dialect.sqlToQuery(clause)
+	return {
+		sql: query.sql,
+		params: query.params,
+		inlined: normalizeDirectoryIdentifiers(inlineParams(query)),
+	}
+}
+
+function legacySpecializationFilter(value: string): string {
+	return `(cardinality(enp_profiles.directory_specializations) = 0 OR enp_profiles.directory_specializations @> ARRAY[${quoteLegacyLiteral(value)}]::text[])`
+}
+
+function legacySessionModeFilter(value: string): string {
+	return `(enp_profiles.directory_offered_modes @> ARRAY[${quoteLegacyLiteral(value)}]::text[])`
+}
+
+describe("directory search filters", () => {
+	it("matches the legacy specialization filter for quote-bearing input while parameterizing the value", () => {
+		const value = "ack'nowledgment"
+
+		const query = render(buildDirectorySearchSpecializationFilter(value))
+
+		expect(query.params).toEqual([value])
+		expect(query.sql).not.toContain(value)
+		expect(query.inlined).toBe(legacySpecializationFilter(value))
+	})
+
+	it("matches the legacy session-mode filter for quote-bearing input while parameterizing the value", () => {
+		const value = "hy'brid"
+
+		const query = render(buildDirectorySearchSessionModeFilter(value))
+
+		expect(query.params).toEqual([value])
+		expect(query.sql).not.toContain(value)
+		expect(query.inlined).toBe(legacySessionModeFilter(value))
+	})
+
+	it("builds the full directory search clause without inlining quote-bearing inputs", () => {
+		const input: DirectorySearchInput = {
+			city: "Quezon's",
+			maxBaseFee: 750,
+			notarizationType: "ack'nowledgment" as DirectorySearchInput["notarizationType"],
+			sessionMode: "hy'brid" as DirectorySearchInput["sessionMode"],
+		}
+
+		const query = render(buildDirectorySearchWhereClause(input))
+
+		expect(query.params).toEqual([
+			"certified",
+			"%Quezon's%",
+			750,
+			input.notarizationType,
+			input.sessionMode,
+		])
+		expect(query.sql).not.toContain("Quezon's")
+		expect(query.sql).not.toContain(input.notarizationType)
+		expect(query.sql).not.toContain(input.sessionMode)
+		expect(query.inlined).toContain("enp_profiles.city_province ilike '%Quezon''s%'")
+		expect(query.inlined).toContain("enp_profiles.directory_base_fee_php <= 750")
+		expect(query.inlined).toContain(legacySpecializationFilter(input.notarizationType!))
+		expect(query.inlined).toContain(legacySessionModeFilter(input.sessionMode!))
+	})
+})
+
+describe("directory firm audience", () => {
+	it("hides firm ENPs from the public marketplace", () => {
+		expect(resolveDirectoryFirmAudience(null)).toEqual({ mode: "marketplace" })
+		expect(resolveDirectoryFirmAudience("  ")).toEqual({ mode: "marketplace" })
+		const marketplace = render(buildDirectoryFirmScopeClause({ mode: "marketplace" }))
+		expect(marketplace.inlined).toContain("personal")
+		expect(marketplace.inlined).not.toContain("firm-1")
+	})
+
+	it("limits a joined client to that firm's ENPs", () => {
+		expect(resolveDirectoryFirmAudience("firm-1")).toEqual({
+			mode: "firm",
+			subOrgId: "firm-1",
+		})
+		const firm = render(buildDirectoryFirmScopeClause({ mode: "firm", subOrgId: "firm-1" }))
+		expect(firm.params).toContain("firm-1")
+		expect(firm.inlined).toContain("firm")
+	})
+})

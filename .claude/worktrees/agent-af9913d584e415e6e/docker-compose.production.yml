@@ -1,0 +1,223 @@
+# ==========================================================
+# PRODUCTION DEPLOYMENT - EC2 behind ALB (ASG)
+# ==========================================================
+# Runs an edge proxy on port 3001 with web and backend on the compose network.
+# ALB handles subdomain routing + SSL termination.
+# Only the edge binds to 0.0.0.0; backend is reachable through the edge only.
+#
+# Public routing via host nginx / ALB:
+#   - turbo.quanbyit.com      → edge:3001 (nginx routes / → web, /socket.io → backend)
+#
+# This file is stored in SSM Parameter Store (base64) and
+# pulled by EC2 instances on boot via the deploy script.
+# ==========================================================
+
+services:
+  clamav:
+    image: clamav/clamav:1.4_base
+    container_name: production-clamav
+    expose:
+      - "3310"
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+        reservations:
+          cpus: "0.25"
+          memory: 768M
+    restart: unless-stopped
+  # ----------------------------------------------------------
+  # Edge reverse proxy (Socket.IO → Nest, everything else → Next)
+  # ----------------------------------------------------------
+  edge:
+    image: nginx:1.27-alpine
+    container_name: production-edge
+    ports:
+      - "0.0.0.0:3001:80"
+    volumes:
+      - ./docker/nginx/staging-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      web:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
+  # Web Application (Next.js)
+  # ----------------------------------------------------------
+  web:
+    image: ${ECR_REGISTRY}/${ECR_REPOSITORY_WEB}:${IMAGE_TAG:-latest}
+    container_name: production-web
+    expose:
+      - "3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
+      # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
+      - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+      - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
+      - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
+      - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
+  # Backend API (NestJS)
+  # ----------------------------------------------------------
+  backend:
+    image: ${ECR_REGISTRY}/${ECR_REPOSITORY_BACKEND}:${IMAGE_TAG:-latest}
+    container_name: production-backend
+    expose:
+      - "${BACKEND_PORT:-3100}"
+    environment:
+      - NODE_ENV=production
+      - PORT=${BACKEND_PORT:-3100}
+      - DATABASE_URL=${DATABASE_URL}
+      - CORS_ORIGINS=${CORS_ORIGINS}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL}
+      - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
+      - BETTER_AUTH_COOKIE_DOMAIN=${BETTER_AUTH_COOKIE_DOMAIN}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_CALENDAR_REDIRECT_URI=${GOOGLE_CALENDAR_REDIRECT_URI:-}
+      # Lobby location verification (reverse geocoding)
+      - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
+      - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
+      # DocOnChain QuickSign — meeting notarized PDF proxy + vault access
+      - DOCONCHAIN_API_URL=${DOCONCHAIN_API_URL}
+      - DOCONCHAIN_APP_URL=${DOCONCHAIN_APP_URL}
+      - DOCONCHAIN_CLIENT_KEY=${DOCONCHAIN_CLIENT_KEY}
+      - DOCONCHAIN_CLIENT_SECRET=${DOCONCHAIN_CLIENT_SECRET}
+      - DOCONCHAIN_ORG_EMAIL=${DOCONCHAIN_ORG_EMAIL}
+      - DOCONCHAIN_ORGANIZATION_ID=${DOCONCHAIN_ORGANIZATION_ID}
+      - DOCONCHAIN_API_TOKEN=${DOCONCHAIN_API_TOKEN:-}
+      - DOCONCHAIN_FORCE_GENERATED_TOKEN=${DOCONCHAIN_FORCE_GENERATED_TOKEN:-false}
+      - DOCONCHAIN_VERBOSE_LOGS=${DOCONCHAIN_VERBOSE_LOGS:-false}
+      # AltPayNet TLPE meeting payments (live API; whitelist production EC2 egress IP with AltPayNet)
+      - MEETING_PAYMENT_PROVIDER=${MEETING_PAYMENT_PROVIDER:-tlpe}
+      - TLPE_AUTHORIZATION=${TLPE_AUTHORIZATION}
+      - TLPE_SECRET=${TLPE_SECRET}
+      - TLPE_API_URL=${TLPE_API_URL:-https://api.tlpe.io}
+      - TLPE_PAYMENT_LINK_URL=${TLPE_PAYMENT_LINK_URL:-}
+      - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
+      - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://qlegal.quanbyit.com/appointments}
+      # HyperVerge identity KYC (Results webhook for dashboard approve/decline)
+      - HYPERVERGE_APP_ID=${HYPERVERGE_APP_ID:-}
+      - HYPERVERGE_APP_KEY=${HYPERVERGE_APP_KEY:-}
+      - HYPERVERGE_API_URL=${HYPERVERGE_API_URL:-}
+      - HYPERVERGE_AUTH_BASE_URL=${HYPERVERGE_AUTH_BASE_URL:-}
+      - HYPERVERGE_WORKFLOW_ID=${HYPERVERGE_WORKFLOW_ID:-}
+      - HYPERVERGE_LIVENESS_WORKFLOW_ID=${HYPERVERGE_LIVENESS_WORKFLOW_ID:-}
+      - HYPERVERGE_WEB_SDK_VERSION=${HYPERVERGE_WEB_SDK_VERSION:-}
+      - HYPERVERGE_WEBHOOK_SECRET=${HYPERVERGE_WEBHOOK_SECRET:-}
+      - HYPERVERGE_WEBHOOK_SIGNATURE_HEADER=${HYPERVERGE_WEBHOOK_SIGNATURE_HEADER:-}
+      - KYC_VERIFICATION_VALIDITY_DAYS=${KYC_VERIFICATION_VALIDITY_DAYS:-14}
+      - REDIS_URL=${REDIS_URL:-}
+      - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
+      # Compliance export manifest signing + envelope encryption for stored integration secrets —
+      # both required in production (apps/backend/src/config/env.config.ts). See CFG-7 / #314.
+      - COMPLIANCE_EXPORT_SIGNING_KEY=${COMPLIANCE_EXPORT_SIGNING_KEY}
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
+      # S3-compatible object storage (documents, KYC images, session recordings, demo video).
+      - S3_ENDPOINT=${S3_ENDPOINT}
+      - S3_REGION=${S3_REGION}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
+      - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+        reservations:
+          cpus: "0.5"
+          memory: 768M
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:${BACKEND_PORT:-3100}/api/v1/health/ready",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  file-scan-worker:
+    image: ${ECR_REGISTRY}/${ECR_REPOSITORY_BACKEND}:${IMAGE_TAG:-latest}
+    container_name: production-file-scan-worker
+    command: ["node", "apps/backend/dist/modules/v1/files/file-scan-worker.js"]
+    user: "1001:1001"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=${DATABASE_URL}
+      - CORS_ORIGINS=${CORS_ORIGINS}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
+      - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
+      - COMPLIANCE_EXPORT_SIGNING_KEY=${COMPLIANCE_EXPORT_SIGNING_KEY}
+      # Shares apps/backend's env schema (@/config/env.config), so this is required at boot
+      # even though the worker itself never touches envelope-encrypted secrets.
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
+      - S3_ENDPOINT=${S3_ENDPOINT}
+      - S3_REGION=${S3_REGION}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
+      - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-}
+      - CLAMAV_HOST=clamav
+      - CLAMAV_PORT=3310
+      - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}
+      - DATABASE_POOL_MAX=${FILE_SCAN_DATABASE_POOL_MAX:-2}
+    depends_on:
+      clamav:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "apps/backend/dist/modules/v1/files/file-scan-worker-healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 100s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 1024M
+        reservations:
+          cpus: "0.10"
+          memory: 256M
+    restart: unless-stopped

@@ -1,0 +1,40 @@
+import path from "path"
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({
+	plugins: [react()],
+	test: {
+		environment: "jsdom",
+		setupFiles: ["./vitest.setup.ts"],
+		globals: true,
+		maxWorkers: 2,
+		// Interactive component tests routinely exceed 5s under full-suite load (pre-push).
+		testTimeout: 15_000,
+		passWithNoTests: true,
+		coverage: {
+			provider: "v8",
+			reporter: ["text", "json", "json-summary", "html"],
+			// Keep gates at/under current suite coverage; raise as more unit tests land.
+			thresholds: {
+				lines: 26,
+				functions: 22,
+				branches: 33,
+				statements: 26,
+			},
+			exclude: [
+				"**/*.config.*",
+				"**/*.setup.*",
+				"**/*.spec.*",
+				"**/*.test.*",
+				"**/*.d.ts",
+				"**/node_modules/**",
+			],
+		},
+	},
+	resolve: {
+		alias: {
+			"@": path.resolve(__dirname, "."),
+		},
+	},
+})

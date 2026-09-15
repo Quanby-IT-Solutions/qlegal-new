@@ -1,0 +1,285 @@
+import type { Route } from "next"
+
+export type SiteRole =
+	| "client"
+	| "enp"
+	| "admin"
+	| "super_admin"
+	| "sub_org_admin"
+	| "secretary"
+	| "warehouse"
+	| "witness"
+	| "attorney_enp"
+
+export interface NavItem {
+	label: string
+	/** Shorter label for the desktop header bar. */
+	shortLabel?: string
+	href: Route<string>
+	/** Exact matching is for section landing pages whose href prefixes sibling routes. */
+	activeMatch?: "exact" | "prefix"
+	roles?: SiteRole[]
+	/** Desktop: show under the More menu instead of the main bar. */
+	overflow?: boolean
+}
+
+export const clientNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
+	{
+		label: "Notarize",
+		href: "/book-appointments" as Route,
+	},
+	{ label: "Recordings", href: "/recordings" as Route },
+	{ label: "Registry", href: "/signed" as Route },
+	// ENB Access is for ENA — hidden from principal/client sidebar for now.
+	// { label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+	// Contract Agent is temporarily disabled on the public branch.
+	// { label: "Contract Agent", href: "/contract-copilot" as Route },
+]
+
+export const enpNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Appointments", href: "/appointments" as Route },
+	{ label: "Recordings", href: "/recordings" as Route },
+	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
+	// ENB Access is for ENA — hidden from ENP sidebar for now.
+	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+	// Contract Agent is temporarily disabled on the public branch.
+	// { label: "Contract Agent", href: "/contract-copilot" as Route },
+]
+
+export const adminNavItems: NavItem[] = [
+	{
+		label: "System",
+		href: "/admin" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Messages",
+		href: "/admin/messages" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Commission Applications",
+		shortLabel: "Commission",
+		href: "/admin/commission-applications" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Users & Roles",
+		shortLabel: "Users",
+		href: "/admin/users" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "ENP Onboarding",
+		shortLabel: "ENP Onboarding",
+		href: "/admin/sub-orgs" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Secretaries",
+		href: "/admin/secretaries" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm branding",
+		shortLabel: "Branding",
+		href: "/admin/branding" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm clients",
+		shortLabel: "Clients",
+		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Enterprise intake",
+		shortLabel: "Intake",
+		href: "/admin/intake" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Message Filters",
+		shortLabel: "Filters",
+		href: "/admin/content-filter" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Configuration",
+		shortLabel: "Config",
+		href: "/admin/settings" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Compliance",
+		href: "/admin/sc-sync-monitor" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "KYC",
+		shortLabel: "KYC",
+		href: "/admin/identity-audit" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Audit Trails",
+		shortLabel: "Audit Trails",
+		href: "/audit-trails" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Compliance Audit",
+		shortLabel: "Audit",
+		href: "/admin/compliance" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Reports",
+		href: "/admin/payments" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Token transactions",
+		shortLabel: "Tokens",
+		href: "/admin/token-transactions" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Token allocations",
+		shortLabel: "Allocations",
+		href: "/admin/token-allocations" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Sub-org tokens",
+		shortLabel: "Tokens",
+		href: "/admin/tokens" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Support Tickets",
+		shortLabel: "Tickets",
+		href: "/admin/tickets" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Chatbot",
+		shortLabel: "Chatbot",
+		href: "/admin/chatbot" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Sales Inquiries",
+		shortLabel: "Sales",
+		href: "/admin/sales-leads" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Orders",
+		shortLabel: "Orders",
+		href: "/admin/orders" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "DocOnChain Parent Sync",
+		shortLabel: "DC Prelive",
+		href: "/admin/doconchain-parent-org" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Cancellation Analysis",
+		shortLabel: "Cancellations",
+		href: "/admin/cancellation-analytics" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Session usage",
+		shortLabel: "Sessions",
+		href: "/admin/session-usage" as Route,
+		roles: ["super_admin"],
+	},
+]
+
+export const secretaryNavItems: NavItem[] = [
+	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
+	{ label: "Requests", href: "/secretary/requests" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
+	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Reports", href: "/secretary/reports" as Route },
+	{ label: "Messages", href: "/secretary/messages" as Route },
+]
+
+export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+
+export const accountingNavItems: NavItem[] = [
+	{ label: "Payments", href: "/accounting/payments" as Route },
+	{ label: "Token transactions", href: "/accounting/token-transactions" as Route },
+]
+
+export const salesNavItems: NavItem[] = [
+	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "Orders", href: "/sales/orders" as Route },
+	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },
+	{ label: "Messages", href: "/sales/messages" as Route },
+]
+
+export const witnessNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Sessions", href: "/appointments" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+]
+
+export const siteNavItems: NavItem[] = clientNavItems
+
+export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
+	const normalizedRole = role === "attorney_enp" ? "enp" : role
+	switch (normalizedRole) {
+		case "client":
+			return clientNavItems
+		case "enp":
+			return enpNavItems
+		case "admin":
+		case "super_admin":
+		case "sub_org_admin":
+			return adminNavItems.filter(item => !item.roles || item.roles.includes(normalizedRole))
+		case "secretary":
+			return secretaryNavItems
+		case "warehouse":
+			return warehouseNavItems
+		case "witness":
+			return witnessNavItems
+		default:
+			return clientNavItems
+	}
+}
+
+export function partitionNavItems(items: NavItem[]) {
+	const primary = items.filter(item => !item.overflow)
+	const overflow = items.filter(item => item.overflow)
+	return { primary, overflow }
+}
+
+export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavItem[] {
+	return getNavItemsByRole(role)
+}
+
+export function isNavItemActive(
+	pathname: string,
+	href: string,
+	activeMatch: NavItem["activeMatch"] = "prefix"
+): boolean {
+	if (activeMatch === "exact") return pathname === href
+	return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+export function navItemDisplayLabel(item: NavItem, compact = false): string {
+	if (compact && item.shortLabel) return item.shortLabel
+	return item.label
+}

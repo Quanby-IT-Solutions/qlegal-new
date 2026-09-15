@@ -1,0 +1,565 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
+import {
+	Sheet,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { useIsMobile } from "@/core/hooks/use-mobile"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import {
+	useBookingQuotePaymentReturnFromAltPayNet,
+	type BookingQuotePaymentReturnSynced,
+} from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
+import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
+import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
+import { PrincipalIenLiveDemoPanel } from "@/features/guided-tours/components/principal-ien-live-demo-panel"
+import {
+	PrincipalPayQuoteDemoDialog,
+	PrincipalReviewQuoteDemoDialog,
+} from "@/features/guided-tours/components/principal-review-quote-demo-dialog"
+import {
+	registerPrincipalIenDemoHandlers,
+	registerSessionDemoHandlers,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { BookNotarizationPageActions } from "@/features/notary-directory/components/book-notarization-page-actions"
+
+import {
+	useCancelDocumentReviewRequestMutation,
+	useClaimDocumentReviewRequestMutation,
+	useDocumentReviewRequestsQuery,
+	type DocumentReviewRequest,
+} from "../api/document-review.hooks"
+import {
+	matchesDocumentReviewDateFilter,
+	type DocumentReviewDateFilter,
+} from "../lib/document-review-date-filter"
+import {
+	readDocumentReviewLayout,
+	writeDocumentReviewLayout,
+	type DocumentReviewLayout,
+} from "../lib/document-review-layout"
+import { notifyPrincipalReviewAttention } from "../lib/notify-principal-review-attention"
+import { subscribePrincipalReviewAttention } from "../lib/principal-review-approved-signal"
+import { DocumentReviewCard } from "./document-review-card"
+import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
+import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
+import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { RejectReviewDialog } from "./reject-review-dialog"
+import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+type StatusTab = DocumentReviewRequest["status"] | "all" | "for_approval"
+
+const TAB_ORDER: { key: StatusTab; label: string; enpOnly?: boolean }[] = [
+	{ key: "all", label: "All" },
+	{ key: "for_approval", label: "For approval", enpOnly: true },
+	{ key: "open", label: "Available", enpOnly: true },
+	{ key: "pending", label: "Pending", enpOnly: true },
+	{ key: "quote_sent", label: "Quoted" },
+	{ key: "approved", label: "Approved" },
+	{ key: "rejected", label: "Rejected" },
+	{ key: "declined", label: "Declined" },
+	{ key: "cancelled", label: "Cancelled" },
+]
+
+function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab): boolean {
+	if (tab === "all") return true
+	if (tab === "for_approval") {
+		return request.status === "open" || request.status === "pending"
+	}
+	return request.status === tab
+}
+
+function DocumentReviewStatusMobileFilter({
+	activeTab,
+	counts,
+	tabs,
+	onChange,
+}: {
+	activeTab: StatusTab
+	counts: Record<StatusTab, number>
+	tabs: { key: StatusTab; label: string }[]
+	onChange: (tab: StatusTab) => void
+}) {
+	const [open, setOpen] = React.useState(false)
+	const activeLabel = tabs.find(t => t.key === activeTab)?.label ?? "All"
+
+	function selectStatus(tab: StatusTab) {
+		onChange(tab)
+		setOpen(false)
+	}
+
+	return (
+		<Sheet open={open} onOpenChange={setOpen}>
+			<SheetTrigger
+				nativeButton
+				render={<Button variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
+			>
+				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
+				Filter: {activeLabel}
+			</SheetTrigger>
+			<SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl">
+				<SheetHeader>
+					<SheetTitle>Filter uploads</SheetTitle>
+				</SheetHeader>
+				<div className="space-y-2 px-4 pb-4">
+					{tabs.map(status => {
+						const checked = activeTab === status.key
+						const id = `document-review-status-filter-${status.key}`
+
+						return (
+							<label
+								key={status.key}
+								htmlFor={id}
+								className="border-border bg-card flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3"
+							>
+								<div className="flex min-w-0 items-center gap-3">
+									<Checkbox
+										id={id}
+										checked={checked}
+										onCheckedChange={() => selectStatus(status.key)}
+										className="size-5"
+									/>
+									<span className="text-sm font-medium">{status.label}</span>
+								</div>
+								<Badge variant="secondary" className="shrink-0 text-[10px]">
+									{counts[status.key]}
+								</Badge>
+							</label>
+						)
+					})}
+				</div>
+			</SheetContent>
+		</Sheet>
+	)
+}
+
+export function DocumentReviewsContent({
+	showBookNotarizationActions = false,
+	showEnpIenDemo = false,
+}: {
+	showBookNotarizationActions?: boolean
+	showEnpIenDemo?: boolean
+}) {
+	const router = useRouter()
+	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const isEnp = profile?.role === "enp"
+	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
+	const isMobile = useIsMobile()
+
+	const listQuery = useDocumentReviewRequestsQuery()
+	const requests = React.useMemo(() => listQuery.data ?? [], [listQuery.data])
+
+	const cancelMutation = useCancelDocumentReviewRequestMutation()
+	const claimMutation = useClaimDocumentReviewRequestMutation()
+
+	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
+	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
+		null
+	)
+	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
+	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
+	const [layout, setLayout] = React.useState<DocumentReviewLayout>("list")
+	const renderLayout: DocumentReviewLayout = isMobile ? "list" : layout
+
+	React.useEffect(() => {
+		setLayout(readDocumentReviewLayout())
+	}, [])
+
+	React.useEffect(() => {
+		if (!showBookNotarizationActions || isEnp) return
+		return registerPrincipalIenDemoHandlers({
+			switchToQuotedTab: () => setActiveTab("quote_sent"),
+		})
+	}, [showBookNotarizationActions, isEnp])
+
+	React.useEffect(() => {
+		if (!showEnpIenDemo) return
+		return registerSessionDemoHandlers({
+			switchToApprovedTab: () => setActiveTab("approved"),
+			navigateToQuicksign: () => router.push("/ien-session"),
+		})
+	}, [showEnpIenDemo, router])
+
+	function handleLayoutChange(next: DocumentReviewLayout) {
+		setLayout(next)
+		writeDocumentReviewLayout(next)
+	}
+
+	const dateScopedRequests = React.useMemo(() => {
+		if (!isEnp || dateFilter === "all") return requests
+		return requests.filter(r => matchesDocumentReviewDateFilter(r.createdAt, dateFilter))
+	}, [requests, isEnp, dateFilter])
+
+	useBookingQuotePaymentReturnFromAltPayNet(
+		React.useCallback(
+			({ appointmentId, status }: BookingQuotePaymentReturnSynced) => {
+				const match = requests.find(r => r.quoteAppointmentId === appointmentId)
+				if (!match) return
+				if (status.paid || match.status === "approved") {
+					toast.success("Payment received — quote accepted")
+					setActiveTab("approved")
+					setReviewQuoteTarget(null)
+					setReviewQuoteOpenPayment(false)
+					return
+				}
+				if (match.status === "quote_sent" && !status.paid) {
+					setReviewQuoteTarget(match)
+					setReviewQuoteOpenPayment(true)
+					setActiveTab("quote_sent")
+				}
+			},
+			[requests]
+		)
+	)
+
+	React.useEffect(() => {
+		const offOpen = subscribeQlegalEvent("document-review:open", () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+		})
+		const offPending = subscribeQlegalEvent("document-review:pending", () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+		})
+		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			if (payload.reviewRequestId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.get.key({
+						input: { id: payload.reviewRequestId },
+					}),
+				})
+			}
+		})
+		return () => {
+			offOpen()
+			offPending()
+			offUpdated()
+		}
+	}, [queryClient])
+
+	// Principal-only: when list data flips to quote_sent / approved (WS or poll), toast + glow.
+	// This does not run for ENP — isEnp short-circuits.
+	const priorStatusByIdRef = React.useRef<Map<string, DocumentReviewRequest["status"]>>(new Map())
+	const statusBaselineReadyRef = React.useRef(false)
+
+	React.useEffect(() => {
+		if (isEnp) return
+
+		const prior = priorStatusByIdRef.current
+
+		if (!statusBaselineReadyRef.current) {
+			if (listQuery.isLoading) return
+			for (const request of requests) {
+				prior.set(request.id, request.status)
+			}
+			statusBaselineReadyRef.current = true
+			return
+		}
+
+		for (const request of requests) {
+			const previous = prior.get(request.id)
+			prior.set(request.id, request.status)
+
+			if (!previous || previous === request.status) continue
+			if (request.status !== "quote_sent" && request.status !== "approved") continue
+			// Only notary-driven transitions (waiting → quote/approved). Skip self-accept.
+			if (previous !== "open" && previous !== "pending") continue
+
+			notifyPrincipalReviewAttention({
+				reviewRequestId: request.id,
+				status: request.status,
+				docTitle: request.title,
+				onOpen: () => {
+					setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
+				},
+			})
+		}
+	}, [isEnp, listQuery.isLoading, requests])
+
+	React.useEffect(() => {
+		if (isEnp) return
+		return subscribePrincipalReviewAttention((_reviewRequestId, status) => {
+			setActiveTab(status === "quote_sent" ? "quote_sent" : "approved")
+		})
+	}, [isEnp])
+
+	const counts = React.useMemo(() => {
+		const c: Record<StatusTab, number> = {
+			all: dateScopedRequests.length,
+			for_approval: 0,
+			open: 0,
+			pending: 0,
+			quote_sent: 0,
+			approved: 0,
+			rejected: 0,
+			declined: 0,
+			cancelled: 0,
+		}
+		for (const r of dateScopedRequests) {
+			if (r.status === "open" || r.status === "pending") c.for_approval++
+			c[r.status]++
+		}
+		return c
+	}, [dateScopedRequests])
+
+	const visibleTabs = React.useMemo(
+		() =>
+			TAB_ORDER.filter(t => {
+				if (t.enpOnly && !isEnp) return false
+				if (t.key === "open" && isFirmEnp) return false
+				return true
+			}),
+		[isEnp, isFirmEnp]
+	)
+
+	React.useEffect(() => {
+		if (isFirmEnp && activeTab === "open") setActiveTab("all")
+	}, [isFirmEnp, activeTab])
+
+	const filtered = React.useMemo(
+		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
+		[dateScopedRequests, activeTab]
+	)
+
+	async function claimRequest(id: string) {
+		try {
+			await claimMutation.mutateAsync(id)
+			toast.success("Upload claimed. Use Messages on the card to coordinate with the client.")
+			setActiveTab("pending")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not claim this upload")
+		}
+	}
+
+	async function cancelRequest(id: string) {
+		try {
+			await cancelMutation.mutateAsync(id)
+			toast.success("Request cancelled")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Cancellation failed")
+		}
+	}
+
+	return (
+		<>
+			{showEnpIenDemo ? (
+				<>
+					<EnpIenLiveDemoPanel />
+					<EnpSendQuoteDemoDialog />
+					<EnpIenSessionApprovedCard />
+				</>
+			) : null}
+			{showBookNotarizationActions && !isEnp ? (
+				<>
+					<PrincipalIenLiveDemoPanel />
+					<PrincipalReviewQuoteDemoDialog />
+					<PrincipalPayQuoteDemoDialog />
+				</>
+			) : null}
+			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
+				{isEnp ? (
+					<DocumentReviewDateFilterBar
+						value={dateFilter}
+						onChange={setDateFilter}
+						className="mb-3"
+					/>
+				) : null}
+
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<TabsList className="hidden h-auto w-full flex-wrap justify-start gap-1 sm:flex sm:w-auto">
+						{visibleTabs.map(t => (
+							<TabsTrigger
+								key={t.key}
+								value={t.key}
+								id={
+									t.key === "quote_sent" && showBookNotarizationActions && !isEnp
+										? tourAnchors.principalQuotedTab
+										: t.key === "approved" && showEnpIenDemo
+											? tourAnchors.ienSessionApprovedTab
+											: undefined
+								}
+								className="shrink-0"
+							>
+								{t.label}
+								<Badge variant="secondary" className="ml-1.5 text-[10px]">
+									{counts[t.key]}
+								</Badge>
+							</TabsTrigger>
+						))}
+					</TabsList>
+					<DocumentReviewStatusMobileFilter
+						activeTab={activeTab}
+						counts={counts}
+						tabs={visibleTabs}
+						onChange={setActiveTab}
+					/>
+					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
+						<div className="hidden sm:block">
+							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+						</div>
+					</div>
+				</div>
+
+				<TabsContent value={activeTab} className="pt-4">
+					{listQuery.isLoading ? (
+						<DocumentReviewRequestsSkeleton layout={renderLayout} />
+					) : listQuery.isError ? (
+						<div className="text-destructive text-sm">
+							Could not load review requests. Please try again.
+						</div>
+					) : filtered.length === 0 ? (
+						<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
+							{isEnp && dateFilter !== "all"
+								? "No uploads match this date range."
+								: `No ${
+										activeTab === "all"
+											? ""
+											: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
+									}review requests yet.`}
+						</div>
+					) : (
+						<div
+							className={
+								renderLayout === "grid"
+									? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+									: "flex flex-col gap-3"
+							}
+						>
+							{filtered.map(r => (
+								<DocumentReviewCard
+									key={r.id}
+									request={r}
+									isEnp={isEnp}
+									layout={renderLayout}
+									onCancel={id => void cancelRequest(id)}
+									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
+									onClaim={id => void claimRequest(id)}
+									claimPending={claimMutation.isPending && claimMutation.variables === r.id}
+									onReviewQuote={setReviewQuoteTarget}
+									onSendQuote={setQuoteTarget}
+									onReject={setRejectTarget}
+									onMessageClient={setMessageTarget}
+								/>
+							))}
+						</div>
+					)}
+				</TabsContent>
+			</Tabs>
+
+			<SendReviewQuoteDialog
+				request={quoteTarget}
+				open={quoteTarget !== null}
+				onOpenChange={open => !open && setQuoteTarget(null)}
+				onSent={() => setActiveTab("quote_sent")}
+			/>
+			<DocumentReviewQuoteDialog
+				request={reviewQuoteTarget}
+				open={reviewQuoteTarget !== null}
+				openPaymentInitially={reviewQuoteOpenPayment}
+				onOpenChange={open => {
+					if (!open) {
+						setReviewQuoteTarget(null)
+						setReviewQuoteOpenPayment(false)
+					}
+				}}
+				onResponded={() => setActiveTab("approved")}
+			/>
+			<RejectReviewDialog
+				request={rejectTarget}
+				open={rejectTarget !== null}
+				onOpenChange={open => !open && setRejectTarget(null)}
+			/>
+			<DmPeerChatSheet
+				open={messageTarget !== null}
+				onOpenChange={open => !open && setMessageTarget(null)}
+				peerUserId={messageTarget?.clientId ?? null}
+				peerName={messageTarget?.clientName ?? "Client"}
+				contextLabel={messageTarget?.title}
+			/>
+		</>
+	)
+}
+
+function DocumentReviewRequestsSkeleton({ layout }: { layout: DocumentReviewLayout }) {
+	if (layout === "grid") {
+		return (
+			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+				{[0, 1, 2].map(index => (
+					<Card key={index}>
+						<CardContent className="space-y-3 py-4">
+							<div className="flex items-center justify-between gap-3">
+								<Skeleton className="h-6 w-20 rounded-full" />
+								<Skeleton className="h-8 w-24 rounded-md" />
+							</div>
+							<Skeleton className="h-4 w-40 max-w-full" />
+							<Skeleton className="h-3 w-full" />
+							<Skeleton className="h-3 w-4/5" />
+							<Skeleton className="h-16 w-full rounded-lg" />
+							<div className="flex gap-2">
+								<Skeleton className="h-8 w-24 rounded-md" />
+								<Skeleton className="h-8 w-20 rounded-md" />
+							</div>
+						</CardContent>
+					</Card>
+				))}
+			</div>
+		)
+	}
+
+	return (
+		<div className="flex flex-col gap-3">
+			{[0, 1, 2].map(index => (
+				<Card key={index}>
+					<CardContent className="space-y-3 py-4">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+							<div className="min-w-0 space-y-2">
+								<div className="flex items-center gap-2">
+									<Skeleton className="h-4 w-44 max-w-full" />
+									<Skeleton className="h-6 w-20 rounded-full" />
+								</div>
+								<Skeleton className="h-3 w-72 max-w-full" />
+								<Skeleton className="h-3 w-56 max-w-full" />
+							</div>
+							<div className="flex gap-2">
+								<Skeleton className="h-8 w-24 rounded-md" />
+								<Skeleton className="h-8 w-20 rounded-md" />
+							</div>
+						</div>
+						<Skeleton className="h-16 w-full rounded-lg" />
+					</CardContent>
+				</Card>
+			))}
+		</div>
+	)
+}

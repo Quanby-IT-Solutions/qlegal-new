@@ -1,0 +1,328 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
+import { File01Icon, NoteIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { useNextStep } from "nextstepjs"
+import { toast } from "sonner"
+
+import type { NotaryDirectoryEntry, UserProfile } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { Textarea } from "@/core/components/ui/textarea"
+import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
+import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+
+import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
+import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
+import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
+import {
+	canSubmitDocumentUpload,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
+import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { NotaryPickerStep } from "./notary-picker-step"
+import { UploadModeSection } from "./upload-mode-section"
+
+function mutationErrorMessage(error: unknown): string {
+	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
+	const maybeMessage = (error as { message?: unknown }).message
+	if (typeof maybeMessage === "string" && maybeMessage.trim()) return maybeMessage
+	const shape = error as { data?: { message?: unknown } }
+	if (typeof shape.data?.message === "string" && shape.data.message.trim())
+		return shape.data.message
+	return "Could not submit your upload. Try again."
+}
+
+interface PrincipalUploadDocumentFormProps {
+	onCancel?: () => void
+	onSubmitted?: () => void
+	/** When set (e.g. from an independent ENP invite QR), uploads go only to this notary. */
+	lockedEnp?: { id: string; displayName: string } | null
+}
+
+function SectionHeading({
+	icon,
+	title,
+	description,
+}: {
+	icon: typeof File01Icon
+	title: string
+	description?: string
+}) {
+	return (
+		<div className="flex items-start gap-3">
+			<div className="border-primary/20 bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border">
+				<HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-4" />
+			</div>
+			<div className="min-w-0">
+				<h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+				{description ? (
+					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{description}</p>
+				) : null}
+			</div>
+		</div>
+	)
+}
+
+export function PrincipalUploadDocumentForm({
+	onCancel,
+	onSubmitted,
+	lockedEnp = null,
+}: PrincipalUploadDocumentFormProps = {}) {
+	const router = useRouter()
+	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const isFirmClient = Boolean(profile?.firmBranding)
+	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+
+	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
+	const requiresNotaryPick = isFirmClient && !lockedEnp
+
+	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
+	// it so the identity-verification dialog is the only overlay.
+	React.useEffect(() => {
+		if (kycVerified || !profile) return
+		if (currentTour !== BOOK_NOTARIZATION_TOUR || !isNextStepVisible) return
+
+		markTourCompleted(BOOK_NOTARIZATION_TOUR)
+		closeNextStep()
+	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
+
+	const [appointmentPurpose, setAppointmentPurpose] =
+		React.useState<WizardAppointmentPurpose>("notarization")
+	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
+	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [highlightRecording, setHighlightRecording] = React.useState(false)
+	const recordingNudgeShownRef = React.useRef(false)
+	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
+	const [note, setNote] = React.useState("")
+	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
+
+	const createMutation = useCreateDocumentReviewRequestMutation()
+
+	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
+	const isConsultation = appointmentPurpose === "consultation"
+	const isValid =
+		sessionMode !== null &&
+		canSubmitDocumentUpload({
+			appointmentPurpose,
+			documents: uploadedDocs,
+			note,
+		}) &&
+		Boolean(title) &&
+		(!requiresNotaryPick || Boolean(notary)) &&
+		(!lockedEnp || Boolean(lockedEnp.id))
+
+	async function handleSubmit(e: React.FormEvent) {
+		e.preventDefault()
+		if (
+			!kycVerified ||
+			!isValid ||
+			!sessionMode ||
+			!title ||
+			createMutation.isPending ||
+			docsUploading ||
+			(requiresNotaryPick && !notary) ||
+			(lockedEnp && !lockedEnp.id)
+		)
+			return
+
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded.")
+			return
+		}
+
+		try {
+			const created = await createMutation.mutateAsync({
+				title,
+				note: note.trim() || undefined,
+				sessionMode,
+				signingMode: "live",
+				appointmentPurpose,
+				clientRecordingRequested:
+					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
+				documentTypeIds: [],
+				enpId: targetEnpId ?? undefined,
+				documents: uploadedDocs.map(doc => ({
+					fileObjectId: doc.fileObjectId,
+					displayName: doc.displayName,
+				})),
+				proposedSlots: [],
+			})
+			toast.success(
+				lockedEnp
+					? `Document sent to ${lockedEnp.displayName}.`
+					: isFirmClient
+						? "Document sent to your firm’s notary."
+						: appointmentPurpose === "consultation"
+							? uploadedDocs.length > 0
+								? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+								: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
+							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+			)
+			if (onSubmitted) {
+				onSubmitted()
+			}
+			router.push(resolveCreatedDocumentReviewRedirectHref(created))
+		} catch (error) {
+			toast.error(mutationErrorMessage(error))
+		}
+	}
+
+	if (profileQ.isLoading) {
+		return <p className="text-muted-foreground px-5 py-5 text-sm sm:px-6">Loading your profile…</p>
+	}
+
+	if (profile && !kycVerified) {
+		return (
+			<div className="px-5 py-5 sm:px-6">
+				<ProfileKycRequiredCard profile={profile} context="booking" />
+			</div>
+		)
+	}
+
+	return (
+		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+				{lockedEnp ? (
+					<section className="space-y-3">
+						<SectionHeading
+							icon={UserMultiple02Icon}
+							title="Your notary"
+							description="This upload goes directly to the notary whose invite you scanned."
+						/>
+						<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+							<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
+							<p className="text-muted-foreground mt-0.5 text-xs">
+								No approval needed — they receive your upload automatically.
+							</p>
+						</div>
+					</section>
+				) : isFirmClient ? (
+					<section className="space-y-3">
+						<SectionHeading
+							icon={UserMultiple02Icon}
+							title="Your firm’s notaries"
+							description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
+						/>
+						<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
+					</section>
+				) : null}
+				<UploadModeSection
+					appointmentPurpose={appointmentPurpose}
+					sessionMode={sessionMode}
+					onAppointmentPurposeChange={purpose => {
+						setAppointmentPurpose(purpose)
+						setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					onSessionModeChange={mode => {
+						setSessionMode(mode)
+						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
+						setHighlightRecording(false)
+						recordingNudgeShownRef.current = false
+					}}
+					clientRecordingRequested={clientRecordingRequested}
+					onClientRecordingRequestedChange={checked => {
+						setClientRecordingRequested(checked)
+						if (checked) setHighlightRecording(false)
+					}}
+					recordingHighlighted={highlightRecording}
+					recordingCheckboxRef={recordingCheckboxRef}
+				/>
+
+				<section className="space-y-3">
+					<SectionHeading
+						icon={NoteIcon}
+						title="Notes"
+						description={
+							isConsultation
+								? "Anything the lawyer should know when they contact you."
+								: "Anything the notary or lawyer should know when they review your upload."
+						}
+					/>
+					<div id={tourAnchors.notesOptional} className="space-y-1.5">
+						<Label htmlFor="upload-note">Notes (optional)</Label>
+						<Textarea
+							id="upload-note"
+							placeholder={
+								isConsultation
+									? "What would you like to discuss with the lawyer…"
+									: "Anything the notary should know when they contact you…"
+							}
+							value={note}
+							onChange={e => setNote(e.target.value)}
+							rows={3}
+							className="min-h-20 resize-y"
+						/>
+					</div>
+				</section>
+
+				<section id={tourAnchors.documentUpload} className="space-y-3">
+					<SectionHeading
+						icon={File01Icon}
+						title={
+							isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"
+						}
+						description={
+							isConsultation
+								? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
+								: undefined
+						}
+					/>
+					{requiresNotaryPick && !notary ? (
+						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+							Select one of your firm’s notaries above before attaching files.
+						</p>
+					) : (
+						<DocumentsUploadStep
+							notaryId={targetEnpId}
+							uploaded={uploadedDocs}
+							onChange={setUploadedDocs}
+							onUploadingChange={setDocsUploading}
+							skipTotalUploadLimit={isConsultation}
+						/>
+					)}
+				</section>
+			</div>
+			<div
+				id={tourAnchors.submitUpload}
+				className="border-border/70 bg-popover flex shrink-0 justify-end gap-2 border-t px-5 py-4 sm:px-6"
+			>
+				{onCancel ? (
+					<Button type="button" variant="outline" onClick={onCancel}>
+						Cancel
+					</Button>
+				) : null}
+				<Button
+					type="submit"
+					disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+					className="min-w-28"
+				>
+					{createMutation.isPending ? "Submitting…" : docsUploading ? "Uploading…" : "Submit"}
+				</Button>
+			</div>
+		</form>
+	)
+}

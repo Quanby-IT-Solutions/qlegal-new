@@ -1,0 +1,44 @@
+import type { users } from "@repo/db/schema"
+
+type PlatformRole = (typeof users.$inferSelect)["platformRole"]
+
+export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
+/** Shown in chat UI — what this contact is for. */
+export const ENA_SUPPORT_TAG = "Legal / notarial issues"
+
+export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
+/** Shown in chat UI — what this contact is for. */
+export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
+
+export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
+/** Shown in chat UI — what this contact is for. */
+export const SALES_SUPPORT_TAG = "Sales & enterprise"
+
+export function supportPeerPresentation(platformRole: PlatformRole | null | undefined): {
+	displayName: string
+	supportTag: string
+} | null {
+	if (platformRole === "admin") {
+		return { displayName: ENA_SUPPORT_DISPLAY_NAME, supportTag: ENA_SUPPORT_TAG }
+	}
+	if (platformRole === "super_admin") {
+		return { displayName: QUANBY_TECH_SUPPORT_DISPLAY_NAME, supportTag: QUANBY_TECH_SUPPORT_TAG }
+	}
+	if (platformRole === "sales") {
+		return { displayName: SALES_SUPPORT_DISPLAY_NAME, supportTag: SALES_SUPPORT_TAG }
+	}
+	return null
+}
+
+export function resolveSupportPeerDisplayName(
+	platformRole: PlatformRole | null | undefined,
+	rawName: string
+): string {
+	return supportPeerPresentation(platformRole)?.displayName ?? rawName
+}
+
+export function resolveSupportPeerTag(
+	platformRole: PlatformRole | null | undefined
+): string | null {
+	return supportPeerPresentation(platformRole)?.supportTag ?? null
+}

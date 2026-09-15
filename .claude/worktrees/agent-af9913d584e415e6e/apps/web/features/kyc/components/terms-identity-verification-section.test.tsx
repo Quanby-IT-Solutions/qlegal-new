@@ -1,0 +1,66 @@
+import { render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { TermsIdentityVerificationSection } from "@/features/kyc/components/terms-identity-verification-section"
+
+const launchHyperverge = vi.fn()
+const workflowFlagsRefetch = vi.fn()
+let workflowFlagsData: { workflowFlags: string[] } = { workflowFlags: [] }
+let workflowFlagsLoading = false
+
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: launchHyperverge,
+	}),
+}))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/kyc/api/identity-workflow-flags.hooks", () => ({
+	useIdentityLatestWorkflowFlagsQuery: () => ({
+		get data() {
+			return workflowFlagsData
+		},
+		get isLoading() {
+			return workflowFlagsLoading
+		},
+		refetch: workflowFlagsRefetch,
+	}),
+}))
+
+describe("TermsIdentityVerificationSection", () => {
+	beforeEach(() => {
+		launchHyperverge.mockReset()
+		workflowFlagsRefetch.mockReset()
+		workflowFlagsData = { workflowFlags: [] }
+		workflowFlagsLoading = false
+	})
+
+	it("shows Start verification when identity is unverified", () => {
+		render(<TermsIdentityVerificationSection initialIdentityStatus="unverified" role="client" />)
+		expect(screen.getByRole("button", { name: /start verification/i })).toBeInTheDocument()
+	})
+
+	it("hides Start verification when identity is verified", () => {
+		render(<TermsIdentityVerificationSection initialIdentityStatus="verified" role="client" />)
+		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
+		expect(screen.getByText("Verified")).toBeInTheDocument()
+	})
+
+	it("shows HyperVerge workflow flags when identity is declined", () => {
+		workflowFlagsData = {
+			workflowFlags: ["Face Match: Face match failed with high confidence"],
+		}
+
+		render(<TermsIdentityVerificationSection initialIdentityStatus="rejected" role="client" />)
+		expect(screen.getByText(/selfie did not match the photo on your ID/i)).toBeInTheDocument()
+		expect(screen.queryByText("Why verification was declined")).not.toBeInTheDocument()
+	})
+})

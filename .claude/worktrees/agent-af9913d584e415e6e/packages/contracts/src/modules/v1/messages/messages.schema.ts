@@ -1,0 +1,129 @@
+import { z } from "zod"
+
+import { MessageTypeEnum } from "../shared/enums.js"
+import { TimestampFields } from "../shared/schemas.js"
+
+/** Max characters for a single DM text body (API + DB). */
+export const DM_MESSAGE_MAX_LENGTH = 4000
+
+/** Default page size when loading a conversation thread. */
+export const DM_MESSAGES_DEFAULT_PAGE_SIZE = 50
+
+export const ConversationSchema = z.object({
+	id: z.string(),
+	participantIds: z.array(z.string()),
+	participantNames: z.array(z.string()),
+	/** Issue-type labels for support contacts (Tech issues / Legal / notarial), aligned with participantIds. */
+	participantSupportTags: z.array(z.string().nullable()).optional(),
+	participantVerified: z.array(z.boolean()),
+	lastMessagePreview: z.string().nullable(),
+	lastMessageAt: z.string().nullable(),
+	unreadCount: z.number().int(),
+	...TimestampFields,
+})
+
+export const MessageSchema = z.object({
+	id: z.string(),
+	conversationId: z.string(),
+	senderId: z.string(),
+	senderName: z.string(),
+	type: MessageTypeEnum,
+	content: z.string(),
+	fileUrl: z.string().nullable(),
+	isRead: z.boolean(),
+	...TimestampFields,
+})
+
+export const SendMessageSchema = z
+	.object({
+		conversationId: z.string(),
+		/** Caption or filename; empty allowed when `fileUrl` is set. */
+		content: z.string().max(DM_MESSAGE_MAX_LENGTH).default(""),
+		type: MessageTypeEnum.default("text"),
+		fileUrl: z.string().url().optional(),
+	})
+	.superRefine((value, ctx) => {
+		const hasText = value.content.trim().length > 0
+		const hasFile = Boolean(value.fileUrl)
+		if (!hasText && !hasFile) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Message content or an attachment is required",
+				path: ["content"],
+			})
+		}
+		if (hasFile && value.type === "text") {
+			// Clients may omit type; send handler coerces to "file" when fileUrl is present.
+		}
+	})
+
+export const ConversationIdSchema = z.object({
+	id: z.coerce.string(),
+})
+
+export const GetMessagesInputSchema = ConversationIdSchema.extend({
+	limit: z.coerce.number().int().min(1).max(100).default(DM_MESSAGES_DEFAULT_PAGE_SIZE),
+	/** Message id cursor — returns older messages before this one. */
+	before: z.string().min(1).optional(),
+})
+
+export const MessageListResponseSchema = z.object({
+	items: z.array(MessageSchema),
+	hasMore: z.boolean(),
+	nextCursor: z.string().nullable(),
+})
+
+export const PublicMessageFilterTermSchema = z.object({
+	normalized: z.string(),
+	action: z.enum(["mask", "block"]),
+	category: z.enum(["profanity", "slur", "competitor"]),
+})
+
+export const OpenDmConversationSchema = z.object({
+	peerUserId: z.string().min(1),
+})
+
+export const SearchDmPeersSchema = z.object({
+	query: z.string().min(1).max(80),
+})
+
+export const ResolveDmPeerByEmailSchema = z.object({
+	email: z.string().email(),
+})
+
+export const DmPeerSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	isVerified: z.boolean(),
+	existingConversationId: z.string().nullable(),
+	/** e.g. Tech issues or Legal / notarial issues */
+	supportTag: z.string().nullable().optional(),
+})
+
+export const DmPeerIdSchema = z.object({
+	peerUserId: z.string().min(1),
+})
+
+export const DmPeerProfileSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	image: z.string().nullable(),
+	role: z.enum(["ENP", "Client", "Admin", "Sales", "User", "System"]),
+	/** e.g. Tech issues, Legal / notarial, or Sales & enterprise */
+	supportTag: z.string().nullable().optional(),
+	isVerified: z.boolean(),
+	bio: z.string().nullable(),
+	joinedAt: z.string(),
+})
+
+export type Conversation = z.infer<typeof ConversationSchema>
+export type Message = z.infer<typeof MessageSchema>
+export type MessageListResponse = z.infer<typeof MessageListResponseSchema>
+export type PublicMessageFilterTerm = z.infer<typeof PublicMessageFilterTermSchema>
+export type GetMessagesInput = z.infer<typeof GetMessagesInputSchema>
+export type SendMessage = z.infer<typeof SendMessageSchema>
+export type DmPeer = z.infer<typeof DmPeerSchema>
+export type DmPeerProfile = z.infer<typeof DmPeerProfileSchema>
+export type SearchDmPeersInput = z.infer<typeof SearchDmPeersSchema>

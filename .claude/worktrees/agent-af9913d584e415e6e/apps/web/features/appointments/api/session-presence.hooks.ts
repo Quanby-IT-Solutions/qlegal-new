@@ -1,0 +1,65 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+/**
+ * Polls the mutual presence gate state for the in-person QuickSign sign page. The
+ * hard mutual check-in means we keep refetching until `gateOpen` flips true (the
+ * counterpart has also captured a fresh nearby + liveness-pass presence).
+ */
+export function usePresenceStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	const socketConnected = useQlegalSocketConnected()
+
+	return useQuery({
+		...api.session.presence.getPresenceStatus.queryOptions({
+			input: { appointmentId: appointmentId ?? "__none__" },
+		}),
+		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
+		staleTime: 5_000,
+		refetchInterval: query => {
+			const data = query.state.data as { gateOpen?: boolean } | undefined
+			if (data?.gateOpen) return false
+			if (socketConnected) return false
+			return 4_000
+		},
+	})
+}
+
+export function useEnpAnchorStatusQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.session.presence.getEnpAnchorStatus.queryOptions({
+			input: { appointmentId: appointmentId ?? "__none__" },
+		}),
+		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
+		staleTime: 5_000,
+		refetchInterval: query => {
+			const data = query.state.data as
+				| { anchorCaptured?: boolean; anchorFresh?: boolean }
+				| undefined
+			if (data?.anchorCaptured && data.anchorFresh) return false
+			return 4_000
+		},
+	})
+}
+
+export function useCapturePresenceMutation() {
+	return useMutation({
+		...api.session.presence.capturePresence.mutationOptions(),
+	})
+}
+
+export function useCaptureEnpAnchorMutation() {
+	return useMutation({
+		...api.session.presence.captureEnpAnchor.mutationOptions(),
+	})
+}

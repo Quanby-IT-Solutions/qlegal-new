@@ -1,0 +1,597 @@
+import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
+
+import type { TransactionalEmailTemplate } from "./email-adapter"
+
+export type RenderedEmail = { subject: string; text: string; html?: string }
+
+type Vars = Record<string, string>
+
+const BRAND = {
+	bg: "#f4f2f8",
+	card: "#ffffff",
+	surface: "#faf8fd",
+	border: "#e5dff0",
+	text: "#140c20",
+	muted: "#5c526b",
+	primary: "#8b30ec",
+	accent: "#c300b0",
+	secondary: "#e22c9a",
+	hot: "#ff5e7e",
+} as const
+
+/** Support contact shown in the "Need help?" block. Adjust to your real values. */
+const SUPPORT = {
+	email: "support@quanby.legal",
+	phone: "+63 (2) 8000-0000",
+	hours: "Monday – Friday, 9:00 AM – 6:00 PM (PHT)",
+} as const
+
+function escapeHtml(input: string): string {
+	return input
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+		.replaceAll("'", "&#39;")
+}
+
+function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp") {
+	if (template === "login_mfa_otp") {
+		return {
+			title: "Verify Your Login",
+			tagline: "Secure sign-in to your QLegal account",
+			subject: "Your QLegal login code",
+			intro:
+				"We received a request to sign in to your QLegal account. To continue, enter the 6-digit verification code below. For your security, this code is required to complete your sign-in.",
+		}
+	}
+	return {
+		title: "Verify Your Email Address",
+		tagline: "Thank you for registering with QLegal",
+		subject: "Verify your email — QLegal",
+		intro:
+			"Welcome to QLegal! To complete your registration and secure your account, please verify your email address using the 6-digit code below.",
+	}
+}
+
+function firstName(raw: string): string {
+	const trimmed = raw.trim()
+	if (!trimmed) return "there"
+	return trimmed.split(/\s+/)[0] ?? "there"
+}
+
+function renderOtpEmail(
+	template: "email_verification_otp" | "login_mfa_otp",
+	vars: Vars
+): RenderedEmail {
+	const otp = String(vars.otp ?? "").trim()
+	const expiresMinutes = String(vars.expiresMinutes ?? "5").trim()
+	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
+	const safeOtp = otp.replace(/\D+/g, "")
+	const copy = otpEmailCopy(template)
+	const name = firstName(String(vars.name ?? ""))
+	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const year = new Date().getFullYear()
+
+	const text = [
+		copy.title,
+		copy.tagline,
+		"",
+		`Hello ${name},`,
+		"",
+		copy.intro,
+		"",
+		`Your verification code: ${safeOtp}`,
+		`This code expires in ${expiresMinutes} minutes.`,
+		"",
+		"Security Notice:",
+		"This code is confidential. QLegal will never ask you to share it. If you didn't request this code, you can safely ignore this email.",
+		"",
+		"Need help?",
+		`Email: ${SUPPORT.email}`,
+		`Phone: ${SUPPORT.phone}`,
+		`Hours: ${SUPPORT.hours}`,
+		"",
+		`© ${year} Quanby Legal. All rights reserved.`,
+	].join("\n")
+
+	// Table-based layout + inline styles for broad email client compatibility.
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>${escapeHtml(copy.subject)}</title>
+  </head>
+  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
+            <tr>
+              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:30px 32px 6px 32px;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:14px 32px 0 32px;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                        ${escapeHtml(copy.title)}
+                      </div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        ${escapeHtml(copy.tagline)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 0 32px;">
+                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                        Hello ${escapeHtml(name)},
+                      </div>
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                        ${escapeHtml(copy.intro)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:22px 32px 4px 32px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.surface}; border:1px solid ${BRAND.border}; border-radius:14px;">
+                        <tr>
+                          <td align="center" style="padding:22px 16px 10px 16px;">
+                            <div style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:${BRAND.muted}; font-weight:700;">
+                              Your verification code
+                            </div>
+                            <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${BRAND.text}; letter-spacing:0.2em;">
+                              ${escapeHtml(safeOtp)}
+                            </div>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td align="center" style="padding:0 16px 18px 16px;">
+                            <div style="font-size:12px; line-height:1.6; color:${BRAND.muted};">
+                              This code expires in <span style="color:${BRAND.hot}; font-weight:700;">${escapeHtml(expiresMinutes)} minutes</span>.
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:14px 32px 0 32px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.border}; border-radius:12px; background: rgba(255,94,126,0.06);">
+                        <tr>
+                          <td style="padding:14px 16px;">
+                            <div style="font-size:13px; font-weight:700; color:${BRAND.text};">
+                              🔒 Security Notice
+                            </div>
+                            <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${BRAND.muted};">
+                              This code is confidential. QLegal will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:22px 32px 0 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        Our support team is here to assist you:
+                      </div>
+                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
+                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
+                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
+                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 28px 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
+                        © ${year} Quanby Legal. All rights reserved.<br>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                        &nbsp;&nbsp;|&nbsp;&nbsp;
+                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject: copy.subject, text, html }
+}
+
+function renderWelcomeEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const appUrl = publicAppUrl()
+	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const year = new Date().getFullYear()
+	const subject = "Welcome to Quanby Legal"
+	const title = "Welcome to Quanby Legal"
+	const tagline = "Thank you for signing up"
+	const intro =
+		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
+	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
+
+	const text = [
+		title,
+		tagline,
+		"",
+		`Hello ${name},`,
+		"",
+		intro,
+		"",
+		enpCertificationNotice,
+		"",
+		`Get started: ${appUrl}`,
+		"",
+		"Need help?",
+		`Email: ${SUPPORT.email}`,
+		`Phone: ${SUPPORT.phone}`,
+		`Hours: ${SUPPORT.hours}`,
+		"",
+		`© ${year} Quanby Legal. All rights reserved.`,
+	].join("\n")
+
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
+            <tr>
+              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:30px 32px 6px 32px;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:14px 32px 0 32px;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                        ${escapeHtml(title)}
+                      </div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        ${escapeHtml(tagline)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 0 32px;">
+                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                        Hello ${escapeHtml(name)},
+                      </div>
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                        ${escapeHtml(intro)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
+                        <tr>
+                          <td style="padding:14px 16px;">
+                            <div style="font-size:13px; font-weight:700; color:${BRAND.primary};">
+                              Important update for ENPs
+                            </div>
+                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                              Official Certification for ENPs will commence on <span style="color:${BRAND.primary}; font-weight:700;">August 10, 2026</span>.
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:28px 32px 4px 32px;">
+                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${BRAND.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
+                        Open Quanby Legal
+                      </a>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:22px 32px 0 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        Our support team is here to assist you:
+                      </div>
+                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
+                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
+                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
+                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 28px 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
+                        © ${year} Quanby Legal. All rights reserved.<br>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                        &nbsp;&nbsp;|&nbsp;&nbsp;
+                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject, text, html }
+}
+
+function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your sub-organization"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Set up your Quanby Legal sub-organization admin account"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited to administer ${orgName} on Quanby Legal.`,
+		"Set your password using this link (expires in 7 days):",
+		inviteUrl,
+		"",
+		"After you set a password, sign in at /login or /admin/signin with this email.",
+	].join("\n")
+	const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Set up your admin account</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+                Hello ${escapeHtml(name)}, you have been invited to administer
+                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                Choose a password to finish setup. This link expires in 7 days.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Set your password
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+	return { subject, text, html }
+}
+
+function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your law firm"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Join your law firm on Quanby Legal"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited to join ${orgName} on Quanby Legal.`,
+		"Accept the invite using this link (expires in 7 days):",
+		inviteUrl,
+		"",
+		"After you join, sign in to book notarization with the firm's notaries.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderSubOrgTokenAllocationApprovedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your sub-organization"
+	const requestedTokens = vars.requestedTokens?.trim() || "0"
+	const inventoryUrl = vars.inventoryUrl?.trim() || `${publicAppUrl()}/admin/tokens`
+	const subject = subjectFallback ?? "Tokens were added to your sub-organization inventory"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${requestedTokens} tokens were credited to ${orgName} after your bank transfer was confirmed.`,
+		"They have been added to your organization inventory.",
+		inventoryUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnpTokenGrantDecisionEmail(
+	template: "enp_token_grant_approved" | "enp_token_grant_rejected",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const tokens = vars.tokens?.trim() || "0"
+	const approved = template === "enp_token_grant_approved"
+	const subject =
+		subjectFallback ??
+		(approved ? "Your token request was approved" : "Your token request was not approved")
+	const text = approved
+		? [
+				`Hello ${name},`,
+				"",
+				`Your sub-organization admin granted you ${tokens} tokens.`,
+				"They are now in your token balance and can be used for sessions.",
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`Your request for ${tokens} tokens was not approved. Contact your sub-organization admin if you need more information.`,
+			].join("\n")
+	return { subject, text }
+}
+
+function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Reset your QLegal password"
+	const text = [
+		"Reset your QLegal password",
+		"",
+		`Hello ${name},`,
+		"",
+		"We received a request to reset the password for your QLegal account.",
+		"This works whether you sign in with email or Google.",
+		"",
+		"Set a new password using this link (expires in 1 hour):",
+		resetUrl,
+		"",
+		"If you did not request this, you can ignore this email. Your password will stay the same.",
+		"",
+		"Need help?",
+		`Email: ${SUPPORT.email}`,
+		`Phone: ${SUPPORT.phone}`,
+		`Hours: ${SUPPORT.hours}`,
+	].join("\n")
+	const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Reset your password</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+                Hello ${escapeHtml(name)}, we received a request to reset the password for your QLegal account.
+                This works whether you sign in with email or Google. The link expires in 1 hour.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Set a new password
+                </a>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${BRAND.muted};">
+                If you did not request this, you can ignore this email. Your password will stay the same.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+	return { subject, text, html }
+}
+
+export function renderTransactionalEmail(
+	template: TransactionalEmailTemplate,
+	vars: Vars,
+	opts?: { subjectFallback?: string }
+): RenderedEmail {
+	if (template === "email_verification_otp" || template === "login_mfa_otp") {
+		return renderOtpEmail(template, vars)
+	}
+
+	if (template === "welcome") {
+		return renderWelcomeEmail(vars)
+	}
+
+	if (template === "password_reset") {
+		return renderPasswordResetEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "sub_org_admin_invite") {
+		return renderSubOrgAdminInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "firm_client_invite") {
+		return renderFirmClientInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "sub_org_token_allocation_approved") {
+		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {
+		return renderEnpTokenGrantDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
+	// Default fallback for other templates (keeps existing behavior).
+	const subject = opts?.subjectFallback ?? template
+	const text = `${template}\n\n${Object.entries(vars)
+		.map(([k, v]) => `${k}: ${v}`)
+		.join("\n")}`
+	return { subject, text }
+}

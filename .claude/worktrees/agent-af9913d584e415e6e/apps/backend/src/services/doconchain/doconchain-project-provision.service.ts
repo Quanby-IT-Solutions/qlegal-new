@@ -1,0 +1,315 @@
+import { Injectable, Logger } from "@nestjs/common"
+import type { Readable } from "node:stream"
+import { eq } from "drizzle-orm"
+
+import { enpProfiles, fileObjects, users } from "@repo/db/schema"
+
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { db } from "@/common/database/database.client"
+import {
+	doconchainDevMockOnFailure,
+	env,
+	publicAppUrlForDoconchainCommissionQr,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { FilesService } from "@/modules/v1/files/files.service"
+import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import {
+	buildDoconchainStampJsonFromEnpRow,
+	describeDoconchainStampQuanbyUrl,
+	type AppointmentSessionMode,
+	type DoconchainNotarialBookStampFields,
+	type DoconchainStampLayout,
+} from "@/utils/build-doconchain-document-stamp"
+import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
+
+import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
+import {
+	ensureDoconchainEnpMembershipForProjectCreate,
+	isDoconchainUnauthorizedError,
+} from "./lib/ensure-doconchain-enp-project-access"
+
+export type DoconchainProjectCreateResult = {
+	uuid: string
+	documentPassword: string
+}
+
+export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
+
+async function readableToBuffer(stream: Readable): Promise<Buffer> {
+	const chunks: Buffer[] = []
+	for await (const chunk of stream) {
+		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string))
+	}
+	return Buffer.concat(chunks)
+}
+
+/**
+ * Shared DocOnChain project creation for meeting uploads and QuickSign (same API as live session).
+ */
+@Injectable()
+export class DoconchainProjectProvisionService {
+	private readonly log = new Logger(DoconchainProjectProvisionService.name)
+
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly docusign: DocusignEsignService,
+		private readonly files: FilesService
+	) {}
+
+	private async loadEnpForDoconchain(enpUserId: string) {
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				email: users.email,
+				rollNo: enpProfiles.rollNo,
+				rollDate: enpProfiles.rollDate,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ptrNo: enpProfiles.ptrNo,
+				ptrLocation: enpProfiles.ptrLocation,
+				ptrDate: enpProfiles.ptrDate,
+				ibpNo: enpProfiles.ibpNo,
+				ibpDate: enpProfiles.ibpDate,
+				mcleNo: enpProfiles.mcleNo,
+				mclePeriod: enpProfiles.mclePeriod,
+				mcleDate: enpProfiles.mcleDate,
+				notaryAddress: enpProfiles.notaryAddress,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return row
+	}
+
+	async createProjectUuidFromPdfFile(args: {
+		enpUserId: string
+		subOrgIds: string[]
+		fileObjectId: string
+		documentName: string
+		/** Appointment `session_mode` — drives REN vs IEN on the notarial seal. */
+		sessionMode?: AppointmentSessionMode | null
+		/** `live` for REN/IEN plotting/signing; `presigned` for pre-signed seal (default). */
+		stampLayout?: DoconchainStampLayout
+		/** Optional ENB doc/page/book/series when known at project creation. */
+		notarialBook?: DoconchainNotarialBookStampFields
+		/** SC entry number (presigned layout) — e.g. `561-001-04-2026`. */
+		entryNumber?: string | null
+		logContext:
+			| "meeting.upload"
+			| "quicksign.createProject"
+			| "quicksign.retryDcProject"
+			| "quicksign.initiateSigningProject"
+			| "quicksign.recreateForPlot"
+			| "quicksign.applyPresignedSeal"
+		/** Meeting sessions: defer ENP as signer until explicit add-signers (correct DC order). */
+		creatorAsViewer?: boolean
+		/** Password for the completed signed PDF (DocOnChain `document_password`). */
+		documentPassword?: string
+	}): Promise<DoconchainProjectCreateResult> {
+		const [fileRow] = await db
+			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, args.fileObjectId))
+			.limit(1)
+		const mime = (fileRow?.mime ?? "").toLowerCase()
+		if (mime !== "application/pdf") {
+			throw new Error(
+				"Signing requires a PDF. Upload a PDF file, or use a different format only for local viewing."
+			)
+		}
+
+		const enp = await this.loadEnpForDoconchain(args.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new Error("ENP profile email is required for document signing")
+		}
+		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
+		if (!govId.ok) {
+			throw new Error(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
+		if (!commission.ok) {
+			throw new Error(commission.detail)
+		}
+		const rollNo = enp.rollNo?.trim() ?? ""
+		const commissionNo = enp.npnCommissionNo?.trim() ?? ""
+		if (!rollNo || !commissionNo) {
+			throw new Error(
+				"ENP roll number and NPN commission number are required on the profile before notarizing. Update Profile → Commission details so the seal QR can link to commission status."
+			)
+		}
+		if (!args.subOrgIds.length) {
+			throw new Error("No sub-organization context for file access")
+		}
+
+		const signingMode = args.stampLayout === "presigned" ? "pre_signed" : "live"
+		if (usesDocusignForLiveSigning(signingMode)) {
+			return this.createDocusignEnvelopeFromPdfFile({
+				...args,
+				enpEmail: enp.email.trim(),
+				enpName:
+					[enp.prefix, enp.firstName, enp.lastName, enp.suffix].filter(Boolean).join(" ").trim() ||
+					enp.email.trim(),
+			})
+		}
+
+		const { stream } = await this.files.openDownloadStreamForTenant(
+			args.fileObjectId,
+			args.subOrgIds
+		)
+		const pdf = await readableToBuffer(stream)
+		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
+			sessionMode: args.sessionMode,
+			layout: args.stampLayout ?? "presigned",
+			notarialBook: args.notarialBook,
+			entryNumber: args.entryNumber,
+			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
+		})
+		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
+		const commissionQrOrigin = (() => {
+			try {
+				return quanbyUrl ? new URL(quanbyUrl).origin : null
+			} catch {
+				return null
+			}
+		})()
+		if (!quanbyUrl?.includes("commission=") || !quanbyUrl.includes("roll=")) {
+			this.log.warn(
+				`DC stamp quanby_url missing commission/roll query params ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl ?? "—"}`
+			)
+		} else {
+			this.log.log(
+				`DC stamp quanby_url ${args.logContext} enpUserId=${args.enpUserId} quanbyUrl=${quanbyUrl} origin=${commissionQrOrigin ?? "—"}`
+			)
+			if (env.DOCONCHAIN_API_URL?.includes("sb-api2.doconchain.com")) {
+				this.log.warn(
+					`DC prelive (sb-api2): ENP Commission QR requires DocOnChain partner config for quanby_url on org ${env.DOCONCHAIN_ORGANIZATION_ID ?? "—"}. If the seal QR still opens sb-app DOC Verify, ask DocOnChain to enable Quanby commission redirect on prelive.`
+				)
+			}
+		}
+		const devMock = doconchainDevMockOnFailure()
+		const tokenOpts = {
+			allowOrgFallback: false,
+			preferGenerated: true,
+			allowMock: devMock || !this.dc.isConfigured(),
+		}
+		const maxCreateAttempts = 2
+		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+		let membershipEnsured = false
+
+		const ensureMembership = async (force = false) => {
+			if (membershipEnsured && !force) return
+			await ensureDoconchainEnpMembershipForProjectCreate(this.dc, {
+				enpUserId: args.enpUserId,
+				email: enp.email.trim(),
+				firstName: enp.firstName?.trim() ?? "",
+				lastName: enp.lastName?.trim() ?? "",
+			})
+			membershipEnsured = true
+		}
+
+		await ensureMembership()
+
+		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
+			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
+			if (this.dc.isSensitiveLoggingEnabled()) {
+				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
+			}
+
+			let uuid: string
+			try {
+				const created = await this.dc.createProjectFromPdf({
+					token,
+					pdf,
+					filename: DOCONCHAIN_UPLOAD_FILENAME,
+					documentStampJson: docStamp,
+					creatorAsViewer: args.creatorAsViewer ?? false,
+					userListEditable: false,
+					projectType: "DOCUMENT",
+					documentPassword,
+					allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+				})
+				uuid = created.uuid
+			} catch (createErr) {
+				const msg = createErr instanceof Error ? createErr.message : String(createErr)
+				if (isDoconchainUnauthorizedError(msg) && attempt < maxCreateAttempts - 1) {
+					this.log.warn(
+						`DC create unauthorized ${args.logContext} email=${enp.email}; ensuring membership and retrying (${attempt + 2}/${maxCreateAttempts})`
+					)
+					await this.dc.clearTokenCacheForEmail(enp.email)
+					membershipEnsured = false
+					await ensureMembership(true)
+					continue
+				}
+				throw createErr
+			}
+
+			if (token.startsWith("mock_dc_token_")) {
+				return { uuid, documentPassword }
+			}
+
+			// Soft-accept on prelive: flag=0 is common; notario opens plot anyway and normalizes.
+			const apiIntegrated = await this.dc.readProjectApiIntegrationFlag({
+				token,
+				projectUuid: uuid,
+			})
+			if (apiIntegrated === false) {
+				this.log.warn(
+					`DC project ${args.logContext} uuid=…${uuid.slice(-12)} reports is_api_integration=0; accepting create (plot will normalize ENTERPRISE_API workspace params)`
+				)
+			}
+			if (this.dc.isSensitiveLoggingEnabled()) {
+				this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
+			} else {
+				this.log.debug(
+					`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
+				)
+			}
+			return { uuid, documentPassword }
+		}
+
+		throw new Error("Could not create DocOnChain project")
+	}
+
+	private async createDocusignEnvelopeFromPdfFile(
+		args: Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0] & {
+			enpEmail: string
+			enpName: string
+		}
+	): Promise<DoconchainProjectCreateResult> {
+		const { stream } = await this.files.openDownloadStreamForTenant(
+			args.fileObjectId,
+			args.subOrgIds
+		)
+		const pdf = await readableToBuffer(stream)
+		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+
+		const { envelopeId } = await this.docusign.createDraftEnvelopeFromPdf({
+			pdf,
+			documentName: args.documentName,
+			emailSubject: `QLegal: ${args.documentName}`,
+			signers: [
+				{
+					email: args.enpEmail,
+					name: args.enpName,
+					clientUserId: args.enpUserId,
+					routingOrder: args.creatorAsViewer ? 99 : 1,
+					role: "notary",
+				},
+			],
+		})
+
+		this.log.log(
+			`DocuSign envelope ${args.logContext} uuid=…${envelopeId.slice(-12)} email=${args.enpEmail}`
+		)
+		return { uuid: envelopeId, documentPassword }
+	}
+}

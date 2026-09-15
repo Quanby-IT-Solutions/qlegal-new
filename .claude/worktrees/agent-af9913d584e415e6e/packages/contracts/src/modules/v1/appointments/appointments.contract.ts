@@ -1,0 +1,552 @@
+import { oc } from "@orpc/contract"
+import { z } from "zod"
+
+import {
+	ListAppointmentIenAttestationsSchema,
+	ListIenAttestationsResponseSchema,
+	RecordAppointmentIenAttestationSchema,
+	ResolveIenSignUrlResponseSchema,
+	ResolveIenSignUrlSchema,
+} from "../ien-attestation/ien-attestation.schema.js"
+import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
+import {
+	AcceptBookingQuoteSchema,
+	AcknowledgeSigningScreenShareSchema,
+	AppointmentAttachmentSchema,
+	AppointmentBookedDocumentTypeSchema,
+	AppointmentIdSchema,
+	AppointmentListResponseSchema,
+	AppointmentSchema,
+	BookingQuotePaymentStatusSchema,
+	CancelAppointmentSchema,
+	CompleteVisaSrcPaymentInputSchema,
+	CompleteVisaSrcPaymentResultSchema,
+	CreateAppointmentSchema,
+	CreateBookingQuotePaymentInputSchema,
+	CreateBookingQuotePaymentResultSchema,
+	CreateMeetingDocumentProjectInputSchema,
+	CreateMeetingPaymentInputSchema,
+	CreateMeetingPaymentResultSchema,
+	DecideAppointmentReassignmentInputSchema,
+	DeclineBookingQuoteSchema,
+	DeleteMeetingDocumentResultSchema,
+	DeleteMeetingRecordingInputSchema,
+	DirectorySearchSchema,
+	EnpDocumentTypeOverviewSchema,
+	GetBookingQuotePaymentStatusInputSchema,
+	GetClientCancelPreviewInputSchema,
+	GetMeetingPaymentStatusInputSchema,
+	GetSigningScreenShareStatusSchema,
+	LinkMeetingDocumentInputSchema,
+	LinkMeetingRecordingInputSchema,
+	ListAppointmentsInputSchema,
+	ListPendingPrincipalIenQuicksignResponseSchema,
+	MeetingDocumentFileInputSchema,
+	MeetingPaymentBrandsSchema,
+	MeetingPaymentStatusSchema,
+	MeetingRecordingSchema,
+	NotaryDirectoryEntrySchema,
+	RescheduleIenSignerSlotsSchema,
+	RescheduleRenSignerSlotsSchema,
+	ResolveBookingInviteInputSchema,
+	ResolvedBookingInviteSchema,
+	RotateBookingInviteResponseSchema,
+	SendBookingQuoteSchema,
+	SigningScreenShareStatusSchema,
+	UpdateAppointmentStatusSchema,
+	UpdateMeetingDocumentFeeInputSchema,
+	VisaSrcCheckoutInputSchema,
+	VisaSrcCheckoutResultSchema,
+	VisaSrcCompleteValidationInputSchema,
+	VisaSrcCompleteValidationResultSchema,
+	VisaSrcEnrollCardInputSchema,
+	VisaSrcEnrollCardResultSchema,
+	VisaSrcIdentityLookupInputSchema,
+	VisaSrcIdentityLookupResultSchema,
+	VisaSrcInitiateValidationInputSchema,
+	VisaSrcInitiateValidationResultSchema,
+	VisaSrcPrepareProfileInputSchema,
+	VisaSrcPrepareProfileResultSchema,
+} from "./appointments.schema.js"
+
+export const appointmentsContract = {
+	searchDirectory: oc
+		.route({
+			method: "GET",
+			path: "/appointments/directory",
+			summary: "Search certified ENPs for booking",
+			tags: ["Appointments"],
+		})
+		.input(DirectorySearchSchema)
+		.output(z.array(NotaryDirectoryEntrySchema)),
+
+	resolveBookingInvite: oc
+		.route({
+			method: "GET",
+			path: "/appointments/booking-invite/resolve",
+			summary: "Resolve ENP booking invite token",
+			tags: ["Appointments"],
+		})
+		.input(ResolveBookingInviteInputSchema)
+		.output(ResolvedBookingInviteSchema),
+
+	rotateBookingInvite: oc
+		.route({
+			method: "POST",
+			path: "/appointments/booking-invite",
+			summary: "Rotate ENP booking invite link token",
+			tags: ["Appointments"],
+		})
+		.output(RotateBookingInviteResponseSchema),
+
+	list: oc
+		.route({
+			method: "GET",
+			path: "/appointments",
+			summary: "List appointments (paginated)",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentsInputSchema.optional())
+		.output(AppointmentListResponseSchema),
+
+	listPendingPrincipalIenQuicksign: oc
+		.route({
+			method: "GET",
+			path: "/appointments/pending-ien-quicksign",
+			summary: "List in-progress IEN QuickSign sessions where the current user must sign",
+			tags: ["Appointments"],
+		})
+		.output(ListPendingPrincipalIenQuicksignResponseSchema),
+
+	listAllMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/meeting-recordings",
+			summary: "List all stored meeting recordings accessible to the current user",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(z.array(MeetingRecordingSchema)),
+
+	getDocumentTypeOverview: oc
+		.route({
+			method: "GET",
+			path: "/appointments/document-type-overview",
+			summary: "ENP dashboard document type breakdown from notarized session instruments",
+			tags: ["Appointments"],
+		})
+		.input(z.object({}).optional())
+		.output(EnpDocumentTypeOverviewSchema),
+
+	get: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}",
+			summary: "Get appointment by ID",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	listAttachments: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/attachments",
+			summary: "List file attachments linked to this appointment (for session review)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(AppointmentAttachmentSchema)),
+
+	listBookedDocumentTypes: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booked-document-types",
+			summary: "List ENP document types selected when this appointment was booked",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(AppointmentBookedDocumentTypeSchema)),
+
+	listMeetingRecordings: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-recordings",
+			summary: "List stored meeting recordings for this appointment",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.array(MeetingRecordingSchema)),
+
+	linkMeetingDocument: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-documents",
+			summary: "Link an uploaded file to the appointment during a live session (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(LinkMeetingDocumentInputSchema)
+		.output(AppointmentAttachmentSchema),
+
+	createMeetingDocumentProject: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}/create-project",
+			summary: "Provision DocOnChain project for a previously-linked meeting document (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(CreateMeetingDocumentProjectInputSchema)
+		.output(AppointmentAttachmentSchema),
+
+	updateMeetingDocumentFee: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}/fee",
+			summary: "Update notarization fee for a meeting document (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(UpdateMeetingDocumentFeeInputSchema)
+		.output(AppointmentAttachmentSchema),
+
+	deleteMeetingDocument: oc
+		.route({
+			method: "DELETE",
+			path: "/appointments/{id}/meeting-documents/{fileObjectId}",
+			summary: "Remove a meeting document before signers are assigned (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(MeetingDocumentFileInputSchema)
+		.output(DeleteMeetingDocumentResultSchema),
+
+	linkMeetingRecording: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-recordings",
+			summary: "Link an uploaded session recording to this appointment (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(LinkMeetingRecordingInputSchema)
+		.output(MeetingRecordingSchema),
+
+	deleteMeetingRecording: oc
+		.route({
+			method: "DELETE",
+			path: "/appointments/{id}/meeting-recordings/{fileObjectId}",
+			summary: "Delete a stored meeting recording (ENP only)",
+			tags: ["Appointments"],
+		})
+		.input(DeleteMeetingRecordingInputSchema)
+		.output(z.object({ ok: z.boolean() })),
+
+	getSigningScreenShareStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/signing-screen-share",
+			summary: "Get mandatory screen-share status for a signing turn",
+			tags: ["Appointments"],
+		})
+		.input(GetSigningScreenShareStatusSchema)
+		.output(SigningScreenShareStatusSchema),
+
+	acknowledgeSigningScreenShare: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/signing-screen-share",
+			summary: "Acknowledge mandatory screen sharing before signing",
+			tags: ["Appointments"],
+		})
+		.input(AcknowledgeSigningScreenShareSchema)
+		.output(SigningScreenShareStatusSchema),
+
+	getMeetingPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-payment",
+			summary: "Meeting session payment status (QRPH total for uploaded documents)",
+			tags: ["Appointments"],
+		})
+		.input(GetMeetingPaymentStatusInputSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	listMeetingPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/meeting-payment/brands",
+			summary: "AltPayNet TLPE payment brands from GET /options with checkout process per brand",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentBrandsSchema),
+
+	createMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment",
+			summary: "Create or refresh TLPE payment for meeting session fees (client only)",
+			tags: ["Appointments"],
+		})
+		.input(CreateMeetingPaymentInputSchema)
+		.output(CreateMeetingPaymentResultSchema),
+
+	simulateMeetingPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting-payment/simulate",
+			summary:
+				"Dev only: mark REN session fees as paid without a real charge (booking quote or in-meeting)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(CreateMeetingPaymentResultSchema),
+
+	create: oc
+		.route({
+			method: "POST",
+			path: "/appointments",
+			summary: "Create appointment",
+			tags: ["Appointments"],
+		})
+		.input(CreateAppointmentSchema)
+		.output(AppointmentSchema),
+
+	updateStatus: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/status",
+			summary: "Update appointment status",
+			tags: ["Appointments"],
+		})
+		.input(UpdateAppointmentStatusSchema)
+		.output(AppointmentSchema),
+
+	rescheduleIenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ien-signer-slots",
+			summary: "ENP reschedules per-signer IEN signing windows (QuickSign in-person)",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleIenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	rescheduleRenSignerSlots: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/ren-signer-slots",
+			summary: "ENP reschedules Client/Witness meeting times on a REN appointment",
+			tags: ["Appointments"],
+		})
+		.input(RescheduleRenSignerSlotsSchema)
+		.output(AppointmentSchema),
+
+	sendBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote",
+			summary: "ENP sends per-document notarial act and fee quote to the client",
+			tags: ["Appointments"],
+		})
+		.input(SendBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	acceptBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/accept",
+			summary: "Client accepts the ENP booking quote",
+			tags: ["Appointments"],
+		})
+		.input(AcceptBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	getBookingQuotePaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/payment",
+			summary: "Booking quote fee breakdown and payment status",
+			tags: ["Appointments"],
+		})
+		.input(GetBookingQuotePaymentStatusInputSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	getBookingQuotePaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/payment/brands",
+			summary: "TLPE payment brands for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(MeetingPaymentBrandsSchema),
+
+	createBookingQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment",
+			summary: "Create TLPE checkout for booking quote session fees",
+			tags: ["Appointments"],
+		})
+		.input(CreateBookingQuotePaymentInputSchema)
+		.output(CreateBookingQuotePaymentResultSchema),
+
+	visaSrcIdentityLookup: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/identity-lookup",
+			summary: "Visa Click to Pay identity lookup for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcIdentityLookupInputSchema)
+		.output(VisaSrcIdentityLookupResultSchema),
+
+	visaSrcInitiateValidation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/validation/initiate",
+			summary: "Visa Click to Pay: send OTP for identity validation",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcInitiateValidationInputSchema)
+		.output(VisaSrcInitiateValidationResultSchema),
+
+	visaSrcCompleteValidation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/validation/complete",
+			summary: "Visa Click to Pay: verify OTP and obtain idToken",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcCompleteValidationInputSchema)
+		.output(VisaSrcCompleteValidationResultSchema),
+
+	visaSrcPrepareProfile: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/prepare-profile",
+			summary: "Visa Click to Pay profile prepare for booking quote checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcPrepareProfileInputSchema)
+		.output(VisaSrcPrepareProfileResultSchema),
+
+	visaSrcEnrollCard: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/enroll-card",
+			summary: "Visa Click to Pay: enroll a new card (POST /cards)",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcEnrollCardInputSchema)
+		.output(VisaSrcEnrollCardResultSchema),
+
+	visaSrcCheckout: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/checkout",
+			summary: "Visa Click to Pay: POST /transaction/credentials checkout",
+			tags: ["Appointments"],
+		})
+		.input(VisaSrcCheckoutInputSchema)
+		.output(VisaSrcCheckoutResultSchema),
+
+	completeVisaSrcPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment/visa-src/complete",
+			summary: "Complete Visa Click to Pay checkout after SDK authorization payload",
+			tags: ["Appointments"],
+		})
+		.input(CompleteVisaSrcPaymentInputSchema)
+		.output(CompleteVisaSrcPaymentResultSchema),
+
+	declineBookingQuote: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/decline",
+			summary: "Deprecated — clients cannot decline quotes; use ENP cancel",
+			tags: ["Appointments"],
+		})
+		.input(DeclineBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	cancelAppointment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/cancel",
+			summary: "ENP or client cancels an appointment (client: first free, then ₱75 wallet fee)",
+			tags: ["Appointments"],
+		})
+		.input(CancelAppointmentSchema)
+		.output(AppointmentSchema),
+
+	applyClientNoShow: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/client-no-show",
+			summary:
+				"ENP cancels an in-session meeting as client no-show after grace (₱75 from held payment)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	getClientCancelPreview: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/cancel-preview",
+			summary: "Preview client cancellation fee and QLegal Wallet impact",
+			tags: ["Appointments"],
+		})
+		.input(GetClientCancelPreviewInputSchema)
+		.output(ClientCancelPreviewSchema),
+
+	acceptEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/accept",
+			summary: "Accept a proposed replacement ENP for a cancelled appointment",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
+
+	denyEnpReassignment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-reassignment/deny",
+			summary: "Deny a proposed replacement ENP and keep cancellation credit in wallet",
+			tags: ["Appointments"],
+		})
+		.input(DecideAppointmentReassignmentInputSchema)
+		.output(AppointmentSchema),
+
+	recordIenAttestation: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/ien-attestation",
+			summary: "IEN: signer acknowledges the notarial statement before DocOnChain signing",
+			tags: ["Appointments"],
+		})
+		.input(RecordAppointmentIenAttestationSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	listIenAttestations: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestations",
+			summary: "IEN: list recorded checkbox acknowledgments for an appointment document",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentIenAttestationsSchema)
+		.output(ListIenAttestationsResponseSchema),
+
+	resolveIenSignUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-sign-url",
+			summary: "IEN: resolve DocOnChain sign URL after the signer has acknowledged",
+			tags: ["Appointments"],
+		})
+		.input(ResolveIenSignUrlSchema)
+		.output(ResolveIenSignUrlResponseSchema),
+}

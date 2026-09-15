@@ -1,0 +1,310 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { format, parseISO } from "date-fns"
+
+import type { Appointment } from "@repo/contracts"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
+import { cn } from "@/core/lib/utils"
+
+import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
+import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
+import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
+import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
+import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
+import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
+import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+
+const STATUS_VARIANT: Record<
+	AppointmentStatus,
+	"default" | "secondary" | "outline" | "destructive"
+> = {
+	pending: "outline",
+	quote_sent: "secondary",
+	confirmed: "default",
+	in_session: "secondary",
+	ended: "outline",
+	declined: "destructive",
+	cancelled: "outline",
+}
+
+const STATUS_BADGE_UI =
+	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
+
+export function ClientAppointmentCard({
+	appointment: a,
+	kycVerified,
+	layout = "list",
+}: {
+	appointment: Appointment
+	kycVerified: boolean
+	layout?: ClientAppointmentsLayout
+}) {
+	const isGrid = layout === "grid"
+	const isCalendar = layout === "calendar"
+	const meetingStarted = a.status === "in_session" && a.canRejoin
+	const meetingConfirmed = a.status === "confirmed"
+	const canOpenMeetingLobby = canAccessMeetingLobby(a)
+	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
+	const showKycHint = canOpenMeetingLobby && !kycVerified
+	const modeLabel =
+		a.sessionMode === "in_person"
+			? SESSION_MODE_LABELS.in_person
+			: SESSION_MODE_LABELS[a.sessionMode]
+	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
+	const titleModeLine = isConsultation
+		? `${a.title} · Consultation · ${modeLabel}`
+		: `${a.title} · ${modeLabel}`
+
+	let statusHint: string | null = null
+	if (a.status === "pending") {
+		statusHint =
+			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	}
+
+	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
+	const showReceipt = a.status === "ended"
+
+	const statusBadge = (
+		<>
+			{isConsultation ? (
+				<Badge variant="outline" className={isCalendar ? "text-xs" : STATUS_BADGE_UI}>
+					Consultation
+				</Badge>
+			) : null}
+			<Badge
+				variant={STATUS_VARIANT[a.status]}
+				className={isCalendar ? "text-xs" : STATUS_BADGE_UI}
+			>
+				{STATUS_LABELS[a.status]}
+			</Badge>
+			{a.status === "confirmed" ? (
+				<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
+			) : null}
+		</>
+	)
+
+	const joinButtonSize = isCalendar ? "default" : "sm"
+
+	const actionControls = (
+		<>
+			<Link
+				href={`/appointments/${a.id}` as Route}
+				className={cn(buttonVariants({ size: joinButtonSize, variant: "outline" }), "inline-flex")}
+			>
+				View details
+			</Link>
+			{a.status === "quote_sent" ? (
+				<Button type="button" size={joinButtonSize} onClick={() => setQuoteReviewOpen(true)}>
+					Review quote
+				</Button>
+			) : null}
+			{showJoinSlot ? (
+				meetingStarted ? (
+					<Link
+						href={`/appointments/${a.id}/lobby` as Route}
+						className={cn(
+							buttonVariants({ size: joinButtonSize, variant: "default" }),
+							"inline-flex"
+						)}
+					>
+						Join meeting
+					</Link>
+				) : (
+					<TooltipProvider delay={150}>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<button
+										type="button"
+										aria-disabled="true"
+										className={cn(
+											buttonVariants({ size: joinButtonSize, variant: "default" }),
+											"inline-flex cursor-not-allowed opacity-50"
+										)}
+									>
+										Join meeting
+									</button>
+								}
+							/>
+							<TooltipContent
+								side="top"
+								align="end"
+								className="max-w-72 flex-col items-start text-left"
+							>
+								<p className="font-medium">Waiting for your notary to start</p>
+								<p className="text-background/80 mt-1 text-xs leading-relaxed">
+									The Join button will unlock as soon as the meeting is opened.
+								</p>
+							</TooltipContent>
+						</Tooltip>
+					</TooltipProvider>
+				)
+			) : null}
+			{showKycHint ? (
+				<span
+					className="text-muted-foreground text-xs"
+					title="Complete identity verification on your Profile first."
+				>
+					Verify identity on Profile to join
+				</span>
+			) : null}
+			<ClientCancelAppointmentButton appointment={a} />
+		</>
+	)
+
+	const receiptDisclosure = showReceipt ? (
+		<AppointmentPaymentReceiptDisclosure
+			appointmentId={a.id}
+			appointmentTitle={a.title}
+			status={a.status}
+			variant="compact"
+			presentation="dialog"
+			className="w-full"
+		/>
+	) : null
+
+	const noticeFooter = hasFooterNotices ? (
+		<div className={cn("border-t", isCalendar ? "mt-3 space-y-2 pt-3" : "mt-5 space-y-3 pt-5")}>
+			{a.appliedSavedPaymentCredit ? (
+				<AppointmentAppliedSavedPaymentNotice appointment={a} />
+			) : null}
+			{a.status === "cancelled" && a.activeReassignmentProposal ? (
+				<AppointmentEnpChangeRequestPanel appointment={a} />
+			) : null}
+			{a.status === "cancelled" && a.refundRequestStatus ? (
+				<AppointmentRefundStatusNotice status={a.refundRequestStatus} />
+			) : a.status === "cancelled" ? (
+				<AppointmentEnpCancelledPaymentNotice appointment={a} viewer="client" />
+			) : null}
+		</div>
+	) : null
+
+	if (isCalendar) {
+		return (
+			<article className="px-4 py-3.5 sm:px-5">
+				<BookingQuoteReviewDialog
+					appointment={a}
+					open={quoteReviewOpen}
+					onOpenChange={setQuoteReviewOpen}
+					onResponded={() => setQuoteReviewOpen(false)}
+				/>
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+					<div className="min-w-0 flex-1 space-y-1.5">
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+								{a.enpName}
+							</p>
+							{statusBadge}
+						</div>
+						<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
+						<p className="text-muted-foreground text-sm">
+							{format(parseISO(a.scheduledAt), "h:mm a")}
+							<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+								·
+							</span>
+							{modeLabel}
+							{isConsultation ? null : (
+								<>
+									<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+										·
+									</span>
+									Notarization
+								</>
+							)}
+						</p>
+						{statusHint ? (
+							<p className="text-muted-foreground line-clamp-2 text-sm leading-relaxed">
+								{statusHint}
+							</p>
+						) : null}
+					</div>
+
+					<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+						{actionControls}
+					</div>
+				</div>
+				{receiptDisclosure ? <div className="mt-3">{receiptDisclosure}</div> : null}
+				{noticeFooter}
+			</article>
+		)
+	}
+
+	return (
+		<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>
+			<BookingQuoteReviewDialog
+				appointment={a}
+				open={quoteReviewOpen}
+				onOpenChange={setQuoteReviewOpen}
+				onResponded={() => setQuoteReviewOpen(false)}
+			/>
+			{isGrid ? (
+				<>
+					<div className="flex flex-1 flex-col gap-4">
+						{statusBadge}
+						<div className="min-w-0 flex-1 space-y-2">
+							<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
+							<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
+							<p className="text-muted-foreground text-sm">
+								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+							</p>
+							{statusHint ? (
+								<p className="text-muted-foreground line-clamp-3 pt-1 text-sm leading-relaxed">
+									{statusHint}
+								</p>
+							) : null}
+						</div>
+						<div className="flex flex-wrap items-center gap-2.5">{actionControls}</div>
+					</div>
+					{receiptDisclosure ? <div className="mt-4">{receiptDisclosure}</div> : null}
+					{noticeFooter}
+				</>
+			) : (
+				<>
+					<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+						<div className="min-w-0 flex-1 space-y-2">
+							<div className="flex flex-wrap items-center gap-2 lg:hidden">
+								{statusBadge}
+								{actionControls}
+							</div>
+							<p className="text-sm font-semibold">{a.enpName}</p>
+							<p className="text-muted-foreground text-sm">{titleModeLine}</p>
+							<p className="text-muted-foreground text-sm">
+								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+							</p>
+							{statusHint ? (
+								<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
+									{statusHint}
+								</p>
+							) : null}
+						</div>
+
+						<div className="flex w-full flex-col gap-3 lg:w-64 lg:shrink-0">
+							<div className="hidden flex-wrap items-center justify-end gap-2.5 lg:flex">
+								{statusBadge}
+								{actionControls}
+							</div>
+							{receiptDisclosure}
+						</div>
+					</div>
+					{noticeFooter}
+				</>
+			)}
+		</article>
+	)
+}

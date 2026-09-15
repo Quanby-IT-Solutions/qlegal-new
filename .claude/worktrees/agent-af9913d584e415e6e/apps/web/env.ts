@@ -1,0 +1,141 @@
+import { createEnv } from "@t3-oss/env-nextjs"
+import { z } from "zod/v4"
+
+const optionalUrl = z.preprocess(value => (value === "" ? undefined : value), z.url().optional())
+
+/**
+ * Type-safe environment variable validation for Web App
+ *
+ * All environment variables are validated at build time to ensure the app
+ * isn't built with invalid environment variables.
+ */
+export const env = createEnv({
+	/**
+	 * Shared variables - available on both client and server
+	 */
+	shared: {
+		// Server Configuration
+		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+	},
+
+	/**
+	 * Server-side environment variables
+	 * These are only available on the server and will NOT be exposed to the client
+	 */
+	server: {
+		INTERNAL_API_BASE_URL: optionalUrl,
+		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
+		BACKEND_PROXY_ORIGIN: optionalUrl,
+		/** Staff password for onboarding manual-completion unlock (server-only). */
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
+		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
+		MAINTENANCE_MODE: z.string().optional(),
+	},
+
+	/**
+	 * Client-side environment variables
+	 * These are exposed to the browser. Prefix them with `NEXT_PUBLIC_`.
+	 */
+	client: {
+		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
+		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
+		// Public URLs
+		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		NEXT_PUBLIC_TERMS_URL: optionalUrl,
+		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
+		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
+		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
+		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
+		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
+		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
+		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
+		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
+		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
+		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
+		/** When `"true"`, ENP onboarding uses QLearn course handoff instead of inline read-through only. */
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
+		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
+		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/**
+		 * When `"true"` and NODE_ENV is development, REN/hybrid meetings do not force the camera on.
+		 * Local testing only — ignored in production builds.
+		 */
+		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: z.enum(["true", "false"]).optional(),
+		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
+		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
+		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: optionalUrl,
+		/** Mux Playback ID for the landing-page demo (adaptive HLS). Preferred over MP4 URL/stream. */
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
+		/** GA4 measurement ID (e.g. G-R41ZVFL9HC). Unset skips the Google tag. */
+		NEXT_PUBLIC_GA_MEASUREMENT_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z
+				.string()
+				.regex(/^G-[A-Z0-9]+$/)
+				.optional()
+		),
+		/** Google Ads conversion ID (e.g. AW-123456789). Unset skips Ads conversion config. */
+		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z
+				.string()
+				.regex(/^AW-\d+$/)
+				.optional()
+		),
+		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL: z.string().min(1).optional(),
+		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL: z.string().min(1).optional(),
+	},
+
+	/**
+	 * Destructure all client variables from `process.env` to make sure they aren't
+	 * tree-shaken away during the build process.
+	 */
+	runtimeEnv: {
+		// Server Configuration
+		NODE_ENV: process.env.NODE_ENV,
+		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
+		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
+		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
+
+		// Client-side variables
+		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
+		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
+		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
+		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
+		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
+		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
+		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
+		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
+		NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA: process.env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA,
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
+		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
+		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
+		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID,
+		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_TALK_TO_SALES_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_BUSINESS_SALES_LABEL,
+		NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL:
+			process.env.NEXT_PUBLIC_GOOGLE_ADS_ENP_APPLICATION_LABEL,
+	},
+
+	/**
+	 * Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
+	 * `CI` alone must never bypass validation (CFG-1).
+	 */
+	skipValidation:
+		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
+})

@@ -1,0 +1,157 @@
+"use client"
+
+import * as React from "react"
+import { Download04FreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
+import { Card, CardContent } from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
+import {
+	getIenLiveDemoSnapshot,
+	isSessionDemoActive,
+	openSessionQuicksignForDemo,
+	subscribeIenLiveDemo,
+} from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { ienLiveDemo } from "@/features/guided-tours/lib/ien-live-demo-data"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+
+import { IenDemoPreviewBadge } from "./ien-demo-preview-badge"
+
+function formatPhp(amount: number): string {
+	return `₱${Math.floor(amount).toLocaleString("en-PH")}`
+}
+
+function useIenLiveDemo() {
+	React.useSyncExternalStore(subscribeIenLiveDemo, getIenLiveDemoSnapshot, () => "")
+}
+
+function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
+	return (
+		<div
+			className={cn(
+				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
+				className
+			)}
+		>
+			{children}
+		</div>
+	)
+}
+
+export function EnpIenSessionApprovedCard() {
+	useIenLiveDemo()
+
+	if (!isSessionDemoActive()) return null
+
+	const { session, upload, files } = ienLiveDemo
+
+	return (
+		<div className="mb-4">
+			<IenDemoPreviewBadge />
+
+			<Card size="sm" className="border-primary/30 w-full">
+				<CardContent className="flex flex-col gap-3">
+					<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+						<div className="min-w-0 flex-1 space-y-1">
+							<div className="flex flex-wrap items-center gap-2">
+								<h3 className="text-sm font-semibold">{upload.title}</h3>
+
+								<Badge variant="default" className="text-[10px]">
+									Approved
+								</Badge>
+							</div>
+
+							<p className="text-muted-foreground text-xs leading-snug">
+								From {session.principalName} · {session.acceptedAtLabel} · In-Person ·{" "}
+								<span className="text-foreground font-medium">
+									{formatPhp(session.quotedTotalPhp)} accepted
+								</span>
+							</p>
+						</div>
+
+						<div className="flex shrink-0 flex-wrap items-center gap-2">
+							<Button
+								type="button"
+								id={tourAnchors.ienOpenSessionBtn}
+								size="sm"
+								onClick={openSessionQuicksignForDemo}
+							>
+								Open IEN session
+							</Button>
+						</div>
+					</div>
+
+					<ReviewCallout className="border-primary/20 bg-primary/5">
+						<p className="font-medium">IEN quote accepted — session ready</p>
+
+						<p className="text-muted-foreground mt-0.5">
+							When the client is with you, open the IEN session to add witnesses and complete
+							signing.
+						</p>
+						{session.documentCount > 1 ? (
+							<p className="text-muted-foreground mt-1.5 text-xs">
+								Document {session.currentDocumentIndex} of {session.documentCount} — more documents
+								after this one is signed.
+							</p>
+						) : null}
+					</ReviewCallout>
+
+					<ul className="divide-border divide-y overflow-hidden rounded-lg border">
+						{files.map(file => (
+							<li key={file.fileName} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+								<div className="min-w-0 flex-1">
+									<p className="truncate font-medium">{file.fileName}</p>
+
+									<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+										<span>{file.fileSizeLabel}</span>
+
+										<span aria-hidden>·</span>
+
+										<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
+											{file.notarialActLabel}
+										</Badge>
+
+										<span aria-hidden>·</span>
+
+										<span className="text-foreground font-medium">
+											₱{file.feePhp.toLocaleString("en-PH")}
+										</span>
+									</div>
+								</div>
+
+								<div className="flex shrink-0 items-center gap-1">
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										className="h-7 px-2.5 text-xs"
+										tabIndex={-1}
+										aria-label="Review"
+									>
+										Review
+									</Button>
+
+									<Button
+										type="button"
+										size="icon-sm"
+										variant="ghost"
+										tabIndex={-1}
+										aria-label="Download"
+									>
+										<HugeiconsIcon
+											icon={Download04FreeIcons}
+											className="size-3.5"
+											strokeWidth={2}
+										/>
+									</Button>
+								</div>
+							</li>
+						))}
+					</ul>
+				</CardContent>
+			</Card>
+		</div>
+	)
+}

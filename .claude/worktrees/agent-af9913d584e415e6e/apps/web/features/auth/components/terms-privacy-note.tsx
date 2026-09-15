@@ -1,0 +1,96 @@
+"use client"
+
+import * as React from "react"
+
+import { Checkbox } from "@/core/components/ui/checkbox"
+import { FieldDescription } from "@/core/components/ui/field"
+import { cn } from "@/core/lib/utils"
+import { env } from "@/env"
+
+export interface TermsPrivacyNoteProps {
+	id?: string
+	termsUrl?: string | null
+	privacyUrl?: string | null
+	consentRequired?: boolean
+	consented?: boolean
+	onConsentChange?: (next: boolean) => void
+	onConsented?: () => void
+	compact?: boolean
+}
+
+function ExternalPolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
+	return (
+		<a
+			href={href}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="text-primary underline underline-offset-2"
+		>
+			{children}
+		</a>
+	)
+}
+
+export function TermsPrivacyNote({
+	id = "terms-privacy-consent",
+	termsUrl,
+	privacyUrl,
+	consentRequired = false,
+	consented = false,
+	onConsentChange,
+	onConsented,
+	compact = false,
+}: TermsPrivacyNoteProps) {
+	const showConsent =
+		consentRequired && (typeof onConsentChange === "function" || typeof onConsented === "function")
+
+	const termsLink = (
+		<ExternalPolicyLink href={termsUrl || env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"}>
+			General Terms
+		</ExternalPolicyLink>
+	)
+
+	const privacyLink = (
+		<ExternalPolicyLink href={privacyUrl || env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy"}>
+			Privacy Policy
+		</ExternalPolicyLink>
+	)
+
+	const consentCopy = (
+		<>
+			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing
+			to the {termsLink}. For information on our privacy and data use practices please see our{" "}
+			{privacyLink}.
+		</>
+	)
+
+	return (
+		<FieldDescription
+			className={cn(
+				"px-0 text-left",
+				compact ? "text-[11px] leading-snug" : "text-xs leading-relaxed"
+			)}
+		>
+			{showConsent ? (
+				<span className="inline-flex items-start gap-2">
+					<Checkbox
+						id={id}
+						className="mt-0.5 shrink-0 after:content-none"
+						checked={consented}
+						onCheckedChange={checked => {
+							const next = checked === true
+							onConsentChange?.(next)
+							if (next && typeof onConsented === "function") onConsented()
+						}}
+						aria-label="Agree to General Terms and Privacy Policy"
+					/>
+					<label htmlFor={id} className="text-muted-foreground cursor-pointer select-none">
+						{consentCopy}
+					</label>
+				</span>
+			) : (
+				<span className="text-muted-foreground">{consentCopy}</span>
+			)}
+		</FieldDescription>
+	)
+}

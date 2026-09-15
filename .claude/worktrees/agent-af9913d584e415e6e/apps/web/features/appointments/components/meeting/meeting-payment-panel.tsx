@@ -1,0 +1,482 @@
+"use client"
+
+import * as React from "react"
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
+
+import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
+
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
+import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
+import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
+import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+
+import {
+	useAppointmentAttachmentsQuery,
+	useCreateMeetingPaymentMutation,
+	useMeetingPaymentBrandsQuery,
+	useMeetingPaymentStatusQuery,
+	useSimulateMeetingPaymentMutation,
+} from "../../api/meeting.hooks"
+import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
+import {
+	isCardPaymentBrand,
+	isEmvQrPhPayload,
+	isEwalletPaymentBrand,
+	isHttpPaymentLink,
+	isQrPhPaymentBrand,
+	MeetingPaymentQrCanvas,
+} from "./meeting-payment-qr"
+import { SessionChargesExportButtons } from "./session-charges-export-buttons"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+function formatFeePhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
+}
+
+export function MeetingPaymentLinkDisplay({
+	paymentUrl,
+	brandLabel,
+}: {
+	paymentUrl: string
+	brandLabel: string | null
+}) {
+	const ewallet = isEwalletPaymentBrand(brandLabel)
+	const qrPh = isQrPhPaymentBrand(brandLabel)
+	const card = isCardPaymentBrand(brandLabel)
+	const emvQr = isEmvQrPhPayload(paymentUrl)
+	const linkOnly = isHttpPaymentLink(paymentUrl) && !emvQr
+
+	return (
+		<div className="flex flex-col items-center gap-3">
+			{brandLabel ? (
+				<p className="text-muted-foreground text-center text-xs">Paying with {brandLabel}</p>
+			) : null}
+
+			{ewallet ? (
+				<a
+					href={paymentUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+				>
+					Checkout
+				</a>
+			) : card ? (
+				<a
+					href={paymentUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+				>
+					Checkout
+				</a>
+			) : null}
+
+			{qrPh && linkOnly ? (
+				<a
+					href={paymentUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+				>
+					Checkout
+				</a>
+			) : null}
+
+			{emvQr ? (
+				<>
+					<p className="text-muted-foreground text-center text-xs leading-relaxed">
+						Scan with your banking app or QR Ph–enabled e-wallet.
+					</p>
+					<MeetingPaymentQrCanvas
+						key={paymentUrl}
+						payload={paymentUrl}
+						label="QR Ph payment code"
+					/>
+				</>
+			) : null}
+
+			{!emvQr && !linkOnly ? (
+				<>
+					<MeetingPaymentQrCanvas key={paymentUrl} payload={paymentUrl} />
+					<a
+						href={paymentUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="text-primary text-center text-xs underline"
+					>
+						Checkout
+					</a>
+				</>
+			) : null}
+
+			{linkOnly && !ewallet && !card && !qrPh ? (
+				<a
+					href={paymentUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+				>
+					Checkout
+				</a>
+			) : null}
+		</div>
+	)
+}
+
+export function defaultPaymentBrandLabel(brands: TlpePaymentBrand[]): string {
+	const mastercard = brands.find(b => /master\s*card|mastercard/i.test(b.label))
+	if (mastercard) return mastercard.label
+	return brands[0]?.label ?? ""
+}
+
+function brandDomId(label: string): string {
+	return label
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+}
+
+export function MeetingPaymentBrandPicker({
+	brands,
+	selectedLabel,
+	onSelect,
+	disabled,
+	defaultOpen = true,
+}: {
+	brands: TlpePaymentBrand[]
+	selectedLabel: string
+	onSelect: (label: string) => void
+	disabled?: boolean
+	defaultOpen?: boolean
+}) {
+	const selected = brands.find(b => b.label === selectedLabel)
+
+	return (
+		<Collapsible
+			defaultOpen={defaultOpen}
+			className="border-foreground/15 overflow-hidden rounded-md border"
+		>
+			<CollapsibleTrigger
+				className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
+				aria-label="Toggle payment methods"
+			>
+				<div className="min-w-0 flex-1">
+					<p className="text-muted-foreground text-xs font-medium">Payment method</p>
+					{selected ? (
+						<p className="mt-0.5 flex items-center gap-2 text-sm font-medium">
+							{selected.image ? (
+								// eslint-disable-next-line @next/next/no-img-element -- TLPE brand icon from API
+								<img src={selected.image} alt="" className="size-5 object-contain" />
+							) : null}
+							{selected.label}
+						</p>
+					) : (
+						<p className="text-muted-foreground mt-0.5 text-xs">Choose how to pay</p>
+					)}
+				</div>
+				<HugeiconsIcon
+					icon={ArrowDown01Icon}
+					strokeWidth={2}
+					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+				/>
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<div className="border-foreground/10 space-y-3 border-t px-3 py-3">
+					<RadioGroup
+						value={selectedLabel}
+						onValueChange={(value: unknown) => onSelect(String(value ?? ""))}
+						className="gap-3"
+					>
+						{brands.map(brand => {
+							const domId = `meeting-pay-${brandDomId(brand.label)}`
+							return (
+								<div key={brand.label} className="flex items-center gap-3">
+									<RadioGroupItem value={brand.label} id={domId} disabled={disabled} />
+									<Label
+										htmlFor={domId}
+										className="flex flex-1 cursor-pointer items-center gap-2 font-normal"
+									>
+										{brand.image ? (
+											// eslint-disable-next-line @next/next/no-img-element -- TLPE brand icon from API
+											<img src={brand.image} alt="" className="size-5 object-contain" />
+										) : null}
+										<span className="text-sm font-medium">{brand.label}</span>
+									</Label>
+								</div>
+							)
+						})}
+					</RadioGroup>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
+	)
+}
+
+export function MeetingPaymentPanel({
+	appointmentId,
+	isClient,
+	isEnp,
+}: {
+	appointmentId: string
+	isClient: boolean
+	isEnp: boolean
+}) {
+	const queryClient = useQueryClient()
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
+	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+
+	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
+		paymentOptionCode: selectedBrandLabel || undefined,
+	})
+	const status = statusQ.data as MeetingPaymentStatus | undefined
+	const required = status?.required ?? false
+	const paid = status?.paid ?? !required
+	const devSimulateEnabled = status?.devSimulateEnabled ?? false
+	const totalFeePhp = status?.totalFeePhp ?? 0
+	const paymentProvider = status?.paymentProvider ?? "tlpe"
+	const qrStale = status?.qrStale ?? false
+	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
+
+	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
+	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
+
+	React.useEffect(() => {
+		if (!brands.length) return
+		setSelectedBrandLabel(prev => {
+			if (prev && brands.some(b => b.label === prev)) return prev
+			return defaultPaymentBrandLabel(brands)
+		})
+	}, [brands])
+
+	const refetchStatus = React.useCallback(async () => {
+		await statusQ.refetch()
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	}, [appointmentId, queryClient, statusQ])
+
+	useRefetchOnPaymentReturn(() => void refetchStatus(), Boolean(appointmentId) && required && !paid)
+
+	React.useEffect(() => {
+		if (!paid || !required) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.getMeetingPaymentStatus.key({ input: { id: appointmentId } }),
+		})
+	}, [paid, required, queryClient, appointmentId])
+
+	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
+		enabled: isClient && required && !paid && showTlpeBrands,
+		selectedBrandLabel,
+		paymentStatus: status,
+		createPayment,
+	})
+
+	React.useEffect(() => {
+		if (!isClient || paid) return
+		storeTlpeCheckoutTransactionId(appointmentId, paymentUrl || status?.checkoutUrl || null)
+	}, [appointmentId, isClient, paid, paymentUrl, status?.checkoutUrl])
+	if (statusQ.isLoading && !status) {
+		return <p className="text-muted-foreground text-xs">Loading payment status…</p>
+	}
+
+	if (statusQ.isError) {
+		return (
+			<p className="text-destructive text-xs" role="alert">
+				Could not load payment status.
+			</p>
+		)
+	}
+
+	if (!required) {
+		return (
+			<Card className="shadow-sm">
+				<CardHeader className="px-3 pb-2">
+					<CardTitle className="text-sm">Session payment</CardTitle>
+					<CardDescription className="text-xs">
+						No document fees are set for this session. You can end the meeting without payment.
+					</CardDescription>
+				</CardHeader>
+			</Card>
+		)
+	}
+
+	const qrPayload = status?.qrCode?.trim() ?? ""
+	const checkoutUrl = status?.checkoutUrl?.trim() ?? ""
+	const legacyPaymentUrl = qrPayload || checkoutUrl
+	const activeBrandLabel = status?.selectedPaymentBrand ?? null
+	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
+	const chargesExportInput = buildSessionChargesExportInput(
+		appointmentId,
+		undefined,
+		attachments,
+		status
+	)
+	const displayPaymentUrl = showTlpeBrands ? paymentUrl : legacyPaymentUrl
+	const showPaymentLink = showTlpeBrands
+		? linkReady && Boolean(paymentUrl)
+		: Boolean(legacyPaymentUrl)
+
+	return (
+		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
+			<CardHeader className="px-3 pb-2">
+				<CardTitle className="text-sm">Pay session fees</CardTitle>
+				<CardDescription className="text-xs leading-relaxed">
+					{paid
+						? "Payment received. The notary can end the session."
+						: isEnp
+							? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
+							: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
+				{status?.breakdown ? (
+					<div className="space-y-2">
+						<div className="flex items-center justify-between gap-2">
+							<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
+							{chargesExportInput ? (
+								<SessionChargesExportButtons
+									exportInput={chargesExportInput}
+									paymentStatus={status}
+									size="sm"
+								/>
+							) : null}
+						</div>
+						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
+								{(status.outstandingCancellationFeeCount ?? 0) > 1
+									? ` fees (${status.outstandingCancellationFeeCount})`
+									: " fee"}{" "}
+								— billed with this payment (no MDR/VAT on this line).
+							</p>
+						) : null}
+					</div>
+				) : (
+					<p className="text-center text-xl font-semibold tabular-nums">
+						{formatFeePhp(totalFeePhp)}
+					</p>
+				)}
+
+				{paid ? (
+					<div className="space-y-2">
+						<p className="text-center text-xs font-medium text-emerald-600">
+							Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+						</p>
+						<PaymentSettlementHint
+							settlementStatus={status?.settlementStatus}
+							settlementDueAt={status?.settlementDueAt}
+							settledAt={status?.settledAt}
+						/>
+					</div>
+				) : (
+					<>
+						{qrStale ? (
+							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
+								{isClient
+									? "Document fees changed. Choose your payment method again for the updated total above."
+									: "Document fees changed. Ask the client to choose their payment method again for the new total."}
+							</p>
+						) : null}
+
+						{showTlpeBrands ? (
+							brandsQ.isLoading ? (
+								<p className="text-muted-foreground text-xs">Loading payment methods…</p>
+							) : brandsQ.isError ? (
+								<p className="text-destructive text-xs" role="alert">
+									Could not load AltPayNet payment methods.
+								</p>
+							) : brands.length > 0 ? (
+								<MeetingPaymentBrandPicker
+									key={appointmentId}
+									brands={brands}
+									selectedLabel={selectedBrandLabel}
+									onSelect={setSelectedBrandLabel}
+									disabled={preparing}
+								/>
+							) : null
+						) : null}
+
+						{isClient && preparing && showTlpeBrands ? (
+							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
+						) : null}
+
+						{isClient && checkoutError && showTlpeBrands ? (
+							<p className="text-destructive text-center text-xs" role="alert">
+								{checkoutError}
+							</p>
+						) : null}
+
+						{isClient && showPaymentLink && !qrStale ? (
+							<MeetingPaymentLinkDisplay
+								paymentUrl={displayPaymentUrl}
+								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
+							/>
+						) : null}
+
+						{isClient && devSimulateEnabled && !paid ? (
+							<div className="space-y-2 rounded-lg border border-dashed border-amber-500/50 bg-amber-500/5 p-3">
+								<p className="text-muted-foreground text-xs">
+									Dev mode (REN only): skip AltPayNet and confirm session fees for local testing
+									(booking quote or in-meeting payment tab).
+								</p>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="w-full"
+									disabled={simulatePayment.isPending}
+									onClick={() => simulatePayment.mutate()}
+								>
+									{simulatePayment.isPending ? "Confirming…" : "Skip payment (dev)"}
+								</Button>
+								{simulatePayment.isError ? (
+									<p className="text-destructive text-xs" role="alert">
+										{getOrpcMutationErrorMessage(
+											simulatePayment.error,
+											"Could not simulate payment."
+										)}
+									</p>
+								) : null}
+							</div>
+						) : null}
+
+						{!isClient && !paid && legacyPaymentUrl ? (
+							<p className="text-muted-foreground text-center text-xs leading-relaxed">
+								Payment QR is shown only to the client. Ask them to open the Payment tab to pay{" "}
+								{formatFeePhp(totalFeePhp)}
+								{activeBrandLabel ? ` via ${activeBrandLabel}` : ""}.
+							</p>
+						) : null}
+					</>
+				)}
+			</CardContent>
+		</Card>
+	)
+}

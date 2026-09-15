@@ -1,0 +1,66 @@
+"use client"
+
+import { useState } from "react"
+import { toast } from "sonner"
+
+import type { Appointment } from "@repo/contracts"
+
+import { Button } from "@/core/components/ui/button"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+
+import {
+	useCancelAppointmentMutation,
+	useClientCancelPreviewQuery,
+} from "../api/appointments.hooks"
+import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
+
+export function ClientCancelAppointmentButton({ appointment }: { appointment: Appointment }) {
+	const [open, setOpen] = useState(false)
+	const cancel = useCancelAppointmentMutation()
+	const previewQuery = useClientCancelPreviewQuery(appointment.id, open)
+
+	if (!canClientCancelAppointment(appointment.status)) return null
+
+	const preview = previewQuery.data
+
+	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
+		try {
+			await cancel.mutateAsync({
+				id: appointment.id,
+				reason: payload.reason,
+				reasonCode: payload.reasonCode,
+			})
+			toast.success("Appointment cancelled")
+			setOpen(false)
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Could not cancel appointment"))
+		}
+	}
+
+	return (
+		<>
+			<Button
+				type="button"
+				size="sm"
+				variant="outline"
+				onClick={() => setOpen(true)}
+				disabled={cancel.isPending}
+			>
+				Cancel
+			</Button>
+			<CancelAppointmentDialog
+				open={open}
+				onOpenChange={setOpen}
+				appointmentTitle={appointment.title}
+				isPending={cancel.isPending || previewQuery.isLoading}
+				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
+				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
+				creditToTokenPhp={preview?.creditToTokenPhp ?? 0}
+				creditToTokenTokens={preview?.creditToTokenTokens ?? 0}
+				deferFeeToNextQuotePhp={preview?.deferFeeToNextQuotePhp ?? 0}
+				onConfirm={handleConfirm}
+			/>
+		</>
+	)
+}

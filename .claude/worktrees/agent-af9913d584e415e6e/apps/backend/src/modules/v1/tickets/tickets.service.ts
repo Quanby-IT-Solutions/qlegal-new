@@ -1,0 +1,223 @@
+import { Injectable, InternalServerErrorException, NotFoundException } from "@nestjs/common"
+import { and, count, desc, eq, inArray } from "drizzle-orm"
+
+import { type TicketTimelineItem } from "@repo/contracts"
+import { auditEvents, tickets } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import { type V1Inputs } from "@/config/contract-types"
+
+type CreateTicketInput = V1Inputs["ticket"]["submit"]
+type TicketIdInput = V1Inputs["ticket"]["get"]
+type TicketRow = typeof tickets.$inferSelect
+type TicketAuditEventRow = typeof auditEvents.$inferSelect
+type TicketStatus = TicketRow["status"]
+
+function prettyLabel(value: string): string {
+	return value.replace(/_/g, " ").replace(/^\w/, char => char.toUpperCase())
+}
+
+function isTicketStatus(value: unknown): value is TicketStatus {
+	return (
+		value === "received" || value === "in_progress" || value === "resolved" || value === "closed"
+	)
+}
+
+function readStatusPayload(
+	payload: unknown
+): { from: TicketStatus | null; to: TicketStatus } | null {
+	if (!payload || typeof payload !== "object") return null
+	const record = payload as Record<string, unknown>
+	if (!isTicketStatus(record.to)) return null
+	return {
+		from: isTicketStatus(record.from) ? record.from : null,
+		to: record.to,
+	}
+}
+
+@Injectable()
+export class TicketsService {
+	private buildTimeline(
+		row: TicketRow,
+		auditRows: TicketAuditEventRow[] = []
+	): TicketTimelineItem[] {
+		const timeline: TicketTimelineItem[] = [
+			{
+				type: "submitted",
+				label: "Ticket submitted",
+				occurredAt: row.createdAt.toISOString(),
+			},
+			{
+				type: "status",
+				label: "Status: Received",
+				occurredAt: row.createdAt.toISOString(),
+				from: null,
+				to: "received",
+			},
+		]
+		let hasCurrentStatus = row.status === "received"
+		let hasViewedEvent = false
+
+		for (const audit of auditRows) {
+			if (audit.eventType === "admin_ticket_viewed") {
+				hasViewedEvent = true
+				timeline.push({
+					type: "viewed",
+					label: "Viewed by support",
+					occurredAt: audit.occurredAt.toISOString(),
+					actorUserId: audit.actorUserId,
+				})
+				continue
+			}
+
+			if (audit.eventType !== "admin_ticket_status_updated") continue
+			const statusPayload = readStatusPayload(audit.payload)
+			if (!statusPayload) continue
+			hasCurrentStatus ||= statusPayload.to === row.status
+			timeline.push({
+				type: "status",
+				label: `Status: ${prettyLabel(statusPayload.to)}`,
+				occurredAt: audit.occurredAt.toISOString(),
+				from: statusPayload.from,
+				to: statusPayload.to,
+			})
+		}
+
+		if (row.firstViewedAt && !hasViewedEvent) {
+			timeline.push({
+				type: "viewed",
+				label: "Viewed by support",
+				occurredAt: row.firstViewedAt.toISOString(),
+				actorUserId: row.firstViewedByUserId,
+			})
+		}
+
+		if (!hasCurrentStatus) {
+			timeline.push({
+				type: "status",
+				label: `Status: ${prettyLabel(row.status)}`,
+				occurredAt: row.updatedAt.toISOString(),
+				from: null,
+				to: row.status,
+			})
+		}
+
+		return timeline.sort(
+			(a, b) => new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()
+		)
+	}
+
+	private async listTicketTimelineAudits(id: number) {
+		return db
+			.select()
+			.from(auditEvents)
+			.where(
+				and(
+					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
+					eq(auditEvents.targetTable, "tickets"),
+					eq(auditEvents.targetId, String(id))
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+	}
+
+	private toTicket(row: TicketRow, auditRows: TicketAuditEventRow[] = []) {
+		return {
+			id: row.id,
+			name: row.name,
+			email: row.email,
+			subject: row.subject,
+			priority: row.priority,
+			concern: row.concern,
+			status: row.status,
+			authorId: row.authorId,
+			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
+			firstViewedByUserId: row.firstViewedByUserId,
+			isUnread: row.firstViewedAt === null,
+			timeline: this.buildTimeline(row, auditRows),
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async findAll() {
+		const result = await db.select().from(tickets).orderBy(desc(tickets.createdAt))
+		return result.map(row => this.toTicket(row))
+	}
+
+	async findOne({ id }: { id: TicketIdInput["id"] }) {
+		const idNum = id as number
+		const [ticket] = await db.select().from(tickets).where(eq(tickets.id, idNum))
+		if (!ticket) throw new NotFoundException(`Ticket with ID ${idNum} not found`)
+		return this.toTicket(ticket)
+	}
+
+	async submit({ payload }: { payload: CreateTicketInput }) {
+		const [ticket] = await db
+			.insert(tickets)
+			.values({
+				name: payload.name,
+				email: payload.email,
+				subject: payload.subject,
+				priority: payload.priority ?? "medium",
+				concern: payload.concern,
+			})
+			.returning()
+		if (!ticket) throw new InternalServerErrorException("Ticket not created")
+		return this.toTicket(ticket)
+	}
+
+	async listMine({ authorId, input }: { authorId: string; input: V1Inputs["ticket"]["listMine"] }) {
+		const filters = [eq(tickets.authorId, authorId)]
+		if (input.status) filters.push(eq(tickets.status, input.status))
+		const where = and(...filters)
+		const limit = typeof input.limit === "number" ? input.limit : 20
+		const offset = typeof input.offset === "number" ? input.offset : 0
+		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
+		const rows = await db
+			.select()
+			.from(tickets)
+			.where(where)
+			.orderBy(desc(tickets.createdAt))
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			items: rows.map(row => this.toTicket(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getMine({ authorId, id }: { authorId: string; id: number }) {
+		const [ticket] = await db
+			.select()
+			.from(tickets)
+			.where(and(eq(tickets.id, id), eq(tickets.authorId, authorId)))
+			.limit(1)
+		if (!ticket) throw new NotFoundException(`Ticket with ID ${id} not found`)
+		const auditRows = await this.listTicketTimelineAudits(id)
+		return this.toTicket(ticket, auditRows)
+	}
+
+	async submitMine({
+		authorId,
+		payload,
+	}: {
+		authorId: string
+		payload: V1Inputs["ticket"]["submitMine"]
+	}) {
+		const [ticket] = await db
+			.insert(tickets)
+			.values({
+				name: payload.name,
+				email: payload.email,
+				subject: payload.subject,
+				priority: payload.priority ?? "medium",
+				concern: payload.concern,
+				authorId,
+			})
+			.returning()
+		if (!ticket) throw new InternalServerErrorException("Ticket not created")
+		return this.toTicket(ticket)
+	}
+}

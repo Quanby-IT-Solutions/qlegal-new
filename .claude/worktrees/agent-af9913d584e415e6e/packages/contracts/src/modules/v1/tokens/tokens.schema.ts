@@ -1,0 +1,201 @@
+import { z } from "zod"
+
+import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
+import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
+
+/** ₱50 = 1 token. Purchase amount must be a multiple of this value. */
+export const TOKEN_PHP_PER_TOKEN = 50 as const
+export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
+/** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
+export const TOKEN_PURCHASE_MAX_PHP = 50_000 as const
+/** Free tokens credited once when a new user's wallet is created. */
+export const TOKEN_SIGNUP_BONUS = 3 as const
+
+export const TokenLedgerEntryTypeEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_fee",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"session_kyc",
+	"session_time",
+	"debt_repay",
+	"wallet_migration",
+	"cancel_credit",
+	"cancel_credit_migration",
+	"quote_apply",
+	"quote_apply_reversal",
+	"hearing_apply",
+	"sub_org_grant",
+	"storage_upgrade",
+])
+
+export const TokenLedgerEntrySchema = z.object({
+	id: z.string(),
+	amountTokens: z.number().int(),
+	balanceAfterTokens: z.number().int(),
+	entryType: TokenLedgerEntryTypeEnum,
+	paymentIntentId: z.string().nullable(),
+	appointmentId: z.string().nullable().optional(),
+	hypervergeTransactionId: z.string().nullable().optional(),
+	metadata: BoundedJsonRecordSchema.nullable().optional(),
+	createdAt: z.string(),
+})
+
+/** Still-open debt line from a session (or other) charge that exceeded available tokens. */
+export const TokenOutstandingDebtSchema = z.object({
+	ledgerId: z.string(),
+	entryType: z.union([TokenLedgerEntryTypeEnum, z.literal("unspecified")]),
+	amountTokens: z.number().int().positive(),
+	originalAmountTokens: z.number().int().positive(),
+	appointmentId: z.string().nullable().optional(),
+	appointmentTitle: z.string().nullable().optional(),
+	createdAt: z.string(),
+	label: z.string(),
+})
+
+export const TokenBalanceSchema = z.object({
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative().default(0),
+	/**
+	 * Portion of `availableTokens` that still originates from cancelled-booking credits.
+	 * Capped by current available balance (session spend can reduce this implicitly).
+	 */
+	fromCancellationTokens: z.number().int().nonnegative().default(0),
+	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
+	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
+	recentLedger: z.array(TokenLedgerEntrySchema),
+	updatedAt: z.string().optional(),
+})
+
+export const TokenListLedgerInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+})
+
+export const TokenListLedgerResultSchema = z.object({
+	items: z.array(TokenLedgerEntrySchema),
+})
+
+export const TokenApplyToQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenApplyToQuoteResultSchema = z.object({
+	appliedTokens: z.number().int().nonnegative(),
+	appliedPhp: z.number().int().nonnegative(),
+	remainingDuePhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	fromCancellationTokens: z.number().int().nonnegative(),
+	fullyCovered: z.boolean(),
+	appointmentId: z.string(),
+	appointmentStatus: z.string().optional(),
+})
+
+export const TokenRemoveFromQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenRemoveFromQuoteResultSchema = z.object({
+	restoredTokens: z.number().int().nonnegative(),
+	restoredPhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	fromCancellationTokens: z.number().int().nonnegative(),
+	amountDuePhp: z.number().int().nonnegative(),
+	appointmentId: z.string(),
+})
+
+export const CreateTokenPurchaseInputSchema = z.object({
+	amountPhp: z
+		.number()
+		.int()
+		.min(TOKEN_PURCHASE_MIN_PHP)
+		.max(TOKEN_PURCHASE_MAX_PHP)
+		.refine(n => n % TOKEN_PHP_PER_TOKEN === 0, {
+			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
+		}),
+	paymentOptionCode: z.string().min(1).optional(),
+	/** Required on an ENP's first Qredit purchase — confirms they read the QLegal Supplement PDF. */
+	acknowledgedSupplement: z.literal(true).optional(),
+})
+
+export const CreateTokenPurchaseResultSchema = z.object({
+	paymentIntentId: z.string(),
+	checkoutUrl: z.string().nullable(),
+	tokensToCredit: z.number().int().positive(),
+	amountPhp: z.number().int().positive(),
+	status: PaymentIntentStatusEnum,
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	tlpeTestMode: z.boolean().optional(),
+})
+
+export const GetTokenPurchaseStatusInputSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	syncFromRemote: z.coerce.boolean().optional(),
+	/** AltPayNet gateway id from redirect (?transaction_id=) — required for reliable /sync. */
+	tlpeTransactionId: z.string().min(1).optional(),
+})
+
+export const TokenPurchaseStatusSchema = z.object({
+	paymentIntentId: z.string(),
+	status: PaymentIntentStatusEnum,
+	paid: z.boolean(),
+	amountPhp: z.number().int().nonnegative(),
+	tokensToCredit: z.number().int().nonnegative(),
+	checkoutUrl: z.string().nullable().optional(),
+	qrCode: z.string().nullable().optional(),
+	selectedPaymentBrand: z.string().nullable().optional(),
+	availableTokens: z.number().int().nonnegative().optional(),
+	tokenDebt: z.number().int().nonnegative().optional(),
+})
+
+export const TokenPaymentBrandsSchema = MeetingPaymentBrandsSchema
+
+export const GetSessionTokenChargePreviewInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const GetDocumentReviewTokenEstimateInputSchema = z.object({
+	reviewRequestId: z.string().min(1),
+})
+
+export const SessionTokenChargeBreakdownLineSchema = z.object({
+	label: z.string(),
+	tokens: z.number().nonnegative(),
+})
+
+/** Live estimate of multi-payer session token charges. */
+export const SessionTokenChargePreviewSchema = z.object({
+	appointmentId: z.string().optional(),
+	reviewRequestId: z.string().optional(),
+	expectedSessionSignerCount: z.number().int().nonnegative().default(2),
+	livenessTokens: z.number().nonnegative(),
+	documentTokens: z.number().nonnegative(),
+	livekitTokens: z.number().nonnegative().default(0),
+	kycTokens: z.number().nonnegative().default(0),
+	totalTokens: z.number().nonnegative(),
+	participantCount: z.number().int().nonnegative(),
+	documentCount: z.number().int().nonnegative(),
+	alreadyCharged: z.boolean().default(false),
+	isEstimate: z.boolean().default(true),
+	breakdown: z.array(SessionTokenChargeBreakdownLineSchema).default([]),
+	meetingTimeNote: z.string().nullable().optional(),
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative(),
+})
+
+export type TokenBalance = z.infer<typeof TokenBalanceSchema>
+export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
+export type TokenOutstandingDebt = z.infer<typeof TokenOutstandingDebtSchema>
+export type TokenListLedgerResult = z.infer<typeof TokenListLedgerResultSchema>
+export type TokenApplyToQuoteInput = z.infer<typeof TokenApplyToQuoteInputSchema>
+export type TokenApplyToQuoteResult = z.infer<typeof TokenApplyToQuoteResultSchema>
+export type TokenRemoveFromQuoteInput = z.infer<typeof TokenRemoveFromQuoteInputSchema>
+export type TokenRemoveFromQuoteResult = z.infer<typeof TokenRemoveFromQuoteResultSchema>
+export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSchema>
+export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
+export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>
+export type SessionTokenChargePreview = z.infer<typeof SessionTokenChargePreviewSchema>

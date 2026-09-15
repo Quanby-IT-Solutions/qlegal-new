@@ -1,0 +1,786 @@
+import { Controller, Req, UseGuards } from "@nestjs/common"
+import { Implement } from "@orpc/nest"
+import { implement, ORPCError } from "@orpc/server"
+import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import { v1 } from "@/config/api-versions.config"
+import { Roles } from "@/shared/decorators/roles.decorator"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
+
+import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
+import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
+import { AdminService } from "./admin.service"
+
+const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
+const ACCOUNTING_OPERATOR_ROLES = ["super_admin", "accounting"] as const
+const SALES_OPERATOR_ROLES = ["super_admin", "sales"] as const
+
+@Controller()
+@UseGuards(QlegalSessionGuard, RoleGuard)
+@Roles("admin", "super_admin")
+export class AdminController {
+	constructor(
+		private readonly service: AdminService,
+		private readonly firmClients: FirmClientInviteService
+	) {}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.dashboard)
+	async dashboard(@Req() req: Request) {
+		return implement(v1.admin.dashboard).handler(async () => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Admin Dashboard")
+			return this.service.getDashboardStats(req.qlegalSessionContext)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listUsers)
+	async listUsers(@Req() req: Request) {
+		return implement(v1.admin.listUsers).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					items: [],
+					total: 0,
+					page: input.page,
+					limit: input.limit,
+					summary: {
+						total: 0,
+						active: 0,
+						deactivated: 0,
+						enps: 0,
+						clients: 0,
+						qlearnCertificates: 0,
+						issuedToday: 0,
+						certificateIssuanceDaily: [],
+					},
+				}
+			}
+			applyCommonScenario(scenario, "Admin Users")
+			return this.service.listUsers(input, req.qlegalSessionContext)
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.listSecretaries)
+	async listSecretaries(@Req() req: Request) {
+		return implement(v1.admin.listSecretaries).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Secretary management")
+			return this.service.listSecretaries(req.qlegalSessionContext)
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.createSecretary)
+	async createSecretary(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.createSecretary(input, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.deactivateSecretary)
+	async deactivateSecretary(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.deactivateSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.deactivateSecretary(input.userId, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listTickets)
+	async listTickets() {
+		return implement(v1.admin.listTickets).handler(async ({ input }) => {
+			return this.service.listTickets(input)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.getTicket)
+	async getTicket() {
+		return implement(v1.admin.getTicket).handler(async ({ input }) => {
+			return this.service.getTicket(input.id)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listTicketAudits)
+	async listTicketAudits() {
+		return implement(v1.admin.listTicketAudits).handler(async ({ input }) => {
+			const ticketId = (input as { id: number }).id
+			return this.service.listTicketAudits(ticketId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.updateTicketStatus)
+	async updateTicketStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateTicketStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateTicketStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.markTicketViewed)
+	async markTicketViewed(@Session() session: UserSession) {
+		return implement(v1.admin.markTicketViewed).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.markTicketViewed(input.id, actorId)
+		})
+	}
+
+	@Roles("super_admin", "sales")
+	@Implement(v1.admin.listSalesLeads)
+	async listSalesLeads() {
+		return implement(v1.admin.listSalesLeads).handler(async ({ input }) => {
+			return this.service.listSalesLeads(input)
+		})
+	}
+
+	@Roles("super_admin", "sales")
+	@Implement(v1.admin.getSalesLead)
+	async getSalesLead() {
+		return implement(v1.admin.getSalesLead).handler(async ({ input }) => {
+			return this.service.getSalesLead(input.id)
+		})
+	}
+
+	@Roles("super_admin", "sales")
+	@Implement(v1.admin.updateSalesLeadStatus)
+	async updateSalesLeadStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateSalesLeadStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateSalesLeadStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.listPartnerOrders)
+	async listPartnerOrders() {
+		return implement(v1.admin.listPartnerOrders).handler(async ({ input }) => {
+			return this.service.listPartnerOrders(input)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.getPartnerOrder)
+	async getPartnerOrder() {
+		return implement(v1.admin.getPartnerOrder).handler(async ({ input }) => {
+			return this.service.getPartnerOrder(input.id)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.updatePartnerOrderStatus)
+	async updatePartnerOrderStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updatePartnerOrderStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updatePartnerOrderStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.listEnpPartnerApplications)
+	async listEnpPartnerApplications() {
+		return implement(v1.admin.listEnpPartnerApplications).handler(async ({ input }) => {
+			return this.service.listEnpPartnerApplications(input)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.getEnpPartnerApplication)
+	async getEnpPartnerApplication() {
+		return implement(v1.admin.getEnpPartnerApplication).handler(async ({ input }) => {
+			return this.service.getEnpPartnerApplication(input.id)
+		})
+	}
+
+	@Roles(...SALES_OPERATOR_ROLES)
+	@Implement(v1.admin.updateEnpPartnerApplicationStatus)
+	async updateEnpPartnerApplicationStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateEnpPartnerApplicationStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateEnpPartnerApplicationStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Implement(v1.admin.updateUserRole)
+	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "User Role")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateUserRole(input.userId, input.role, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setComplianceAccess)
+	async setComplianceAccess(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.setComplianceAccess).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Compliance Access")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setComplianceAccess(input.userId, input.granted, actorId)
+		})
+	}
+
+	@Implement(v1.admin.identityAudits)
+	async identityAudits(@Req() req: Request) {
+		return implement(v1.admin.identityAudits).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Identity Audits")
+			return this.service.listIdentityAudits()
+		})
+	}
+
+	@Implement(v1.admin.scSyncStatus)
+	async scSyncStatus(@Req() req: Request) {
+		return implement(v1.admin.scSyncStatus).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "SC Sync Status")
+			return this.service.getScSyncStatuses()
+		})
+	}
+
+	@Implement(v1.admin.grantExamRetake)
+	async grantExamRetake(@Session() session: UserSession) {
+		return implement(v1.admin.grantExamRetake).handler(async ({ input }) => {
+			const adminId = session.user?.id
+			if (!adminId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.grantExamRetake(input.userId, adminId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.syncQlearnEnpProfiles)
+	async syncQlearnEnpProfiles(@Session() session: UserSession) {
+		return implement(v1.admin.syncQlearnEnpProfiles).handler(async () => {
+			const adminId = session.user?.id
+			if (!adminId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.syncQlearnEnpProfiles(adminId)
+		})
+	}
+
+	@Implement(v1.admin.softDeleteUser)
+	async softDeleteUser(@Session() session: UserSession) {
+		return implement(v1.admin.softDeleteUser).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			if (input.userId === actorId) {
+				throw new ORPCError("BAD_REQUEST", { message: "Cannot soft-delete your own account" })
+			}
+			return this.service.softDeleteUser(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.restoreUser)
+	async restoreUser(@Session() session: UserSession) {
+		return implement(v1.admin.restoreUser).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.restoreUser(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.listUserAudits)
+	async listUserAudits() {
+		return implement(v1.admin.listUserAudits).handler(async ({ input }) => {
+			return this.service.listUserAudits(input.userId)
+		})
+	}
+
+	@Implement(v1.admin.revokeCertificate)
+	async revokeCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.revokeCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.revokeCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.reinstateCertificate)
+	async reinstateCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.reinstateCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.reinstateCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setEnpScCommissionStatus)
+	async setEnpScCommissionStatus(@Session() session: UserSession) {
+		return implement(v1.admin.setEnpScCommissionStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setEnpScCommissionStatus(input.userId, input.status, actorId)
+		})
+	}
+
+	@Implement(v1.admin.syncEnpScCommissionFromSc)
+	async syncEnpScCommissionFromSc(@Session() session: UserSession) {
+		return implement(v1.admin.syncEnpScCommissionFromSc).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.syncEnpScCommissionFromSc(input.userId, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.listPayments)
+	async listPayments(@Req() req: Request) {
+		return implement(v1.admin.listPayments).handler(async () => {
+			return this.service.listPayments(req.qlegalSessionContext)
+		})
+	}
+
+	@Roles(...ACCOUNTING_OPERATOR_ROLES)
+	@Implement(v1.admin.listTokenTransactions)
+	async listTokenTransactions() {
+		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
+			return this.service.listTokenTransactions(input)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.markPaymentPaid)
+	async markPaymentPaid(@Session() session: UserSession) {
+		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.markPaymentPaid(input.paymentIntentId, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.listRefundRequests)
+	async listRefundRequests() {
+		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
+			return this.service.listRefundRequests(input.status)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.approveRefundRequest)
+	async approveRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveRefundRequest(input.requestId, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.rejectRefundRequest)
+	async rejectRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectRefundRequest(input.requestId, input.reason, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES, "accounting")
+	@Implement(v1.admin.refundPayment)
+	async refundPayment(@Session() session: UserSession) {
+		return implement(v1.admin.refundPayment).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.refundPayment(input.paymentIntentId, input.reason, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listSubOrgs)
+	async listSubOrgs(@Req() req: Request) {
+		return implement(v1.admin.listSubOrgs).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Sub-Organizations")
+			return this.service.listSubOrgs(req.qlegalSessionContext)
+		})
+	}
+
+	@Implement(v1.admin.doconchainParentOrg)
+	async doconchainParentOrg(@Req() req: Request) {
+		return implement(v1.admin.doconchainParentOrg).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { organization: null, credits: null, error: null }
+			}
+			applyCommonScenario(scenario, "DocOnChain parent organization")
+			return this.service.getDoconchainParentOrg()
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listDoconchainSubOrgs)
+	async listDoconchainSubOrgs(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgs).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organizations")
+			return this.service.listDoconchainSubOrgs(req.qlegalSessionContext)
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgTypes)
+	async listDoconchainSubOrgTypes(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgTypes).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organization types")
+			return this.service.listDoconchainSubOrgTypes()
+		})
+	}
+
+	@Implement(v1.admin.createDoconchainSubOrg)
+	async createDoconchainSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.createDoconchainSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.createDoconchainSubOrg(input, actorId))
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.syncDoconchainParentOrgMembers)
+	async syncDoconchainParentOrgMembers(@Session() session: UserSession) {
+		return implement(v1.admin.syncDoconchainParentOrgMembers).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.syncDoconchainParentOrgMembers(input, actorId))
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.getDoconchainSubOrgCredentials)
+	async getDoconchainSubOrgCredentials(@Req() req: Request) {
+		return implement(v1.admin.getDoconchainSubOrgCredentials).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "DocOnChain sub-organization credentials")
+			return runOrpcHandler(() =>
+				this.service.getDoconchainSubOrgCredentials(
+					input.subOrganizationUuid,
+					req.qlegalSessionContext
+				)
+			)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.revealDoconchainSubOrgSecret)
+	async revealDoconchainSubOrgSecret(@Session() session: UserSession) {
+		return implement(v1.admin.revealDoconchainSubOrgSecret).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revealDoconchainSubOrgSecret(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.transferDoconchainCreditsToSubOrg)
+	async transferDoconchainCreditsToSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.transferDoconchainCreditsToSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.transferDoconchainCreditsToSubOrg(input, actorId)
+			} catch (e) {
+				const message = e instanceof Error ? e.message : "Failed to transfer DocOnChain credits"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.ensureDoconchainSubOrgInvite)
+	async ensureDoconchainSubOrgInvite(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.ensureDoconchainSubOrgInvite).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.ensureDoconchainSubOrgInvite(input, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.resendSubOrgAdminInvite)
+	async resendSubOrgAdminInvite(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.resendSubOrgAdminInvite).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.resendSubOrgAdminInvite(
+					input.subOrganizationUuid,
+					actorId,
+					req.qlegalSessionContext
+				)
+			)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.moveDoconchainOrgMember)
+	async moveDoconchainOrgMember(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.moveDoconchainOrgMember).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.moveDoconchainOrgMember(input, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listDoconchainSubOrgMembers)
+	async listDoconchainSubOrgMembers(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgMembers).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organization members")
+			return runOrpcHandler(() =>
+				this.service.listDoconchainSubOrgMembers(
+					input.subOrganizationUuid,
+					req.qlegalSessionContext
+				)
+			)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.deleteDoconchainSubOrgMember)
+	async deleteDoconchainSubOrgMember(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.deleteDoconchainSubOrgMember).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.deleteDoconchainSubOrgMember(input, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Implement(v1.admin.deleteDoconchainSubOrg)
+	async deleteDoconchainSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.deleteDoconchainSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.deleteDoconchainSubOrg(input.subOrganizationUuid, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to delete DocOnChain sub-organization"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.createSubOrg)
+	async createSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.createSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.createSubOrg(input, actorId)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.updateSubOrg)
+	async updateSubOrg(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.updateSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listFirmClientInvites)
+	async listFirmClientInvites(@Req() req: Request) {
+		return implement(v1.admin.listFirmClientInvites).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.firmClients.list(input.subOrgId, req.qlegalSessionContext))
+		})
+	}
+
+	@Implement(v1.admin.softDeleteSubOrg)
+	async softDeleteSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.softDeleteSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.softDeleteSubOrg(input.id, actorId)
+		})
+	}
+
+	@Implement(v1.admin.registryOversight)
+	async registryOversight(@Req() req: Request) {
+		return implement(v1.admin.registryOversight).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Registry oversight")
+			return this.service.registryOversight()
+		})
+	}
+
+	@Implement(v1.admin.cancellationAnalytics)
+	async cancellationAnalytics(@Req() req: Request) {
+		return implement(v1.admin.cancellationAnalytics).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					totals: { all: 0, client: 0, enp: 0 },
+					reasonBreakdown: [],
+					trend: [],
+					recent: [],
+				}
+			}
+			applyCommonScenario(scenario, "Cancellation analytics")
+			return this.service.cancellationAnalytics(input)
+		})
+	}
+
+	@Implement(v1.admin.listChatbotKnowledge)
+	async listChatbotKnowledge() {
+		return implement(v1.admin.listChatbotKnowledge).handler(async ({ input }) => {
+			return this.service.listChatbotKnowledgeItems(input)
+		})
+	}
+
+	@Implement(v1.admin.createChatbotKnowledgeItem)
+	async createChatbotKnowledgeItem(@Session() session: UserSession) {
+		return implement(v1.admin.createChatbotKnowledgeItem).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.createChatbotKnowledgeItem(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.updateChatbotKnowledgeItem)
+	async updateChatbotKnowledgeItem(@Session() session: UserSession) {
+		return implement(v1.admin.updateChatbotKnowledgeItem).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.updateChatbotKnowledgeItem(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.deleteChatbotKnowledgeItem)
+	async deleteChatbotKnowledgeItem(@Session() session: UserSession) {
+		return implement(v1.admin.deleteChatbotKnowledgeItem).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await runOrpcHandler(() => this.service.deleteChatbotKnowledgeItem(input.id, actorId))
+			return { ok: true as const }
+		})
+	}
+
+	@Implement(v1.admin.setChatbotKnowledgeItemFeatured)
+	async setChatbotKnowledgeItemFeatured(@Session() session: UserSession) {
+		return implement(v1.admin.setChatbotKnowledgeItemFeatured).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.setChatbotKnowledgeItemFeatured(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.listChatbotConversations)
+	async listChatbotConversations() {
+		return implement(v1.admin.listChatbotConversations).handler(async ({ input }) => {
+			return this.service.listChatbotConversations(input)
+		})
+	}
+
+	@Implement(v1.admin.getChatbotConversation)
+	async getChatbotConversation() {
+		return implement(v1.admin.getChatbotConversation).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.getChatbotConversation(input.id))
+		})
+	}
+
+	@Implement(v1.admin.extractChatbotOcrText)
+	async extractChatbotOcrText() {
+		return implement(v1.admin.extractChatbotOcrText).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.extractChatbotOcrText(input))
+		})
+	}
+
+	@Implement(v1.admin.listPendingChatbotOcrUploads)
+	async listPendingChatbotOcrUploads() {
+		return implement(v1.admin.listPendingChatbotOcrUploads).handler(async () => {
+			return this.service.listPendingChatbotOcrUploads()
+		})
+	}
+
+	@Implement(v1.admin.approveChatbotOcrUpload)
+	async approveChatbotOcrUpload(@Session() session: UserSession) {
+		return implement(v1.admin.approveChatbotOcrUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.approveChatbotOcrUpload(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.discardChatbotOcrUpload)
+	async discardChatbotOcrUpload(@Session() session: UserSession) {
+		return implement(v1.admin.discardChatbotOcrUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await runOrpcHandler(() => this.service.discardChatbotOcrUpload(input.id, actorId))
+			return { ok: true as const }
+		})
+	}
+
+	@Implement(v1.admin.extractChatbotDocumentText)
+	async extractChatbotDocumentText() {
+		return implement(v1.admin.extractChatbotDocumentText).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.extractChatbotDocumentText(input))
+		})
+	}
+
+	@Implement(v1.admin.listPendingChatbotDocumentUploads)
+	async listPendingChatbotDocumentUploads() {
+		return implement(v1.admin.listPendingChatbotDocumentUploads).handler(async () => {
+			return this.service.listPendingChatbotDocumentUploads()
+		})
+	}
+
+	@Implement(v1.admin.approveChatbotDocumentUpload)
+	async approveChatbotDocumentUpload(@Session() session: UserSession) {
+		return implement(v1.admin.approveChatbotDocumentUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.approveChatbotDocumentUpload(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.discardChatbotDocumentUpload)
+	async discardChatbotDocumentUpload(@Session() session: UserSession) {
+		return implement(v1.admin.discardChatbotDocumentUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await runOrpcHandler(() => this.service.discardChatbotDocumentUpload(input.id, actorId))
+			return { ok: true as const }
+		})
+	}
+}

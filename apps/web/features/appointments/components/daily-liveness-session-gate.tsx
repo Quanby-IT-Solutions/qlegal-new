@@ -47,7 +47,7 @@ export function DailyLivenessSessionGate({
 	const profile = profileQ.data
 	const required = profile?.dailyLivenessRequired !== false
 	const fromProfile = profile?.dailyLivenessComplete === true
-	const fromStatus = statusQ.data?.isVerified === true
+	const fromStatus = (statusQ.data as { isVerified?: boolean } | undefined)?.isVerified === true
 	const loading = (profileQ.isLoading && !profile) || (statusQ.isLoading && !statusQ.data)
 	const isVerified = !required || fromProfile || fromStatus
 

@@ -1,0 +1,10 @@
+import { Badge } from "@/core/components/ui/badge"
+
+export function SupportPeerTag({ tag }: { tag: string | null | undefined }) {
+	if (!tag) return null
+	return (
+		<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+			{tag}
+		</Badge>
+	)
+}

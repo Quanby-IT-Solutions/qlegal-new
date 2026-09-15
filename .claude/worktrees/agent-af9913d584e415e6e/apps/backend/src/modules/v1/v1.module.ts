@@ -1,0 +1,110 @@
+import { Module } from "@nestjs/common"
+
+import { AdminModule } from "./admin/admin.module"
+import { AppointmentsModule } from "./appointments/appointments.module"
+import { AuthProfileModule } from "./auth-profile/auth-profile.module"
+import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { ChatbotModule } from "./chatbot/chatbot.module"
+import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
+import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
+import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
+import { ContractAiModule } from "./contract-ai/contract-ai.module"
+// Contract Agent is temporarily disabled on the public branch.
+// import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
+import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
+import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
+import { EmailMfaModule } from "./email-mfa/email-mfa.module"
+import { EmailVerificationModule } from "./email-verification/email-verification.module"
+import { EnbAccessModule } from "./enb-access/enb-access.module"
+import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
+import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
+import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
+import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
+import { EventsModule } from "./events/events.module"
+import { FilesModule } from "./files/files.module"
+import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
+import { GoogleCalendarModule } from "./google-calendar/google-calendar.module"
+import { HealthModule } from "./health/health.module"
+import { HomeModule } from "./home/home.module"
+import { IntegrationModule } from "./integration/integration.module"
+import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
+import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
+import { MaintenanceModule } from "./maintenance/maintenance.module"
+import { MessagesModule } from "./messages/messages.module"
+import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
+import { OnboardingModule } from "./onboarding/onboarding.module"
+import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
+import { PaymentsModule } from "./payments/payments.module"
+import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
+import { QuicksignModule } from "./quicksign/quicksign.module"
+import { RegistryModule } from "./registry/registry.module"
+import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { SecretaryModule } from "./secretary/secretary.module"
+import { SessionsModule } from "./sessions/sessions.module"
+import { SignedModule } from "./signed/signed.module"
+import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
+import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
+import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
+import { TicketsModule } from "./tickets/tickets.module"
+import { TokensModule } from "./tokens/tokens.module"
+import { VerifyModule } from "./verify/verify.module"
+import { WalletModule } from "./wallet/wallet.module"
+import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
+
+@Module({
+	imports: [
+		HealthModule,
+		GoogleCalendarModule,
+		HomeModule,
+		IntegrationModule,
+		TicketsModule,
+		SalesLeadsModule,
+		SecretaryModule,
+		PartnerOrdersModule,
+		EnpPartnerApplicationsModule,
+		OnboardingPartnersModule,
+		AuthProfileModule,
+		EmailMfaModule,
+		EmailVerificationModule,
+		OnboardingModule,
+		CertExamModule,
+		PaymentsModule,
+		SubOrgsModule,
+		AppointmentsModule,
+		SessionsModule,
+		QuicksignModule,
+		RegistryModule,
+		EnbAccessModule,
+		SignedModule,
+		MessagesModule,
+		MaintenanceModule,
+		PlatformModulesModule,
+		ContractAiModule,
+		// Contract Agent is temporarily disabled on the public branch.
+		// ContractCopilotModule,
+		ChatbotModule,
+		AdminModule,
+		DoconchainInviteModule,
+		SubOrgAdminInviteModule,
+		FirmClientInviteModule,
+		EnpClientInviteModule,
+		EnterpriseIntakeModule,
+		SubOrgTokensModule,
+		WarehouseTokensModule,
+		ContentFilterAdminModule,
+		ComplianceAuditModule,
+		VerifyModule,
+		EventsModule,
+		FilesModule,
+		DocumentReviewRequestsModule,
+		EnpCommissionApplicationsModule,
+		CommissionHearingsModule,
+		EnpDocumentTypesModule,
+		LegalTemplatesModule,
+		LivekitUsageModule,
+		WalletModule,
+		TokensModule,
+	],
+})
+export class V1Module {}

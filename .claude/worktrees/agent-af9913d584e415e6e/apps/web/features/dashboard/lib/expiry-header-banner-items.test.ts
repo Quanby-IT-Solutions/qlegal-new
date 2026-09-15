@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { collectExpiryHeaderBannerItems } from "./expiry-header-banner-items"
+
+function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	return {
+		avatarUrl: null,
+		certificateId: null,
+		certificateStatus: "none",
+		commissionArea: null,
+		commissionExpiry: null,
+		commissionNumber: null,
+		commissionValidation: null,
+		complianceAuditAccess: false,
+		createdAt: "2026-01-01T00:00:00.000Z",
+		directorySpecializations: [],
+		email: "maya@example.com",
+		emailVerified: true,
+		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
+		governmentIdValidation: null,
+		hasEnpProfile: false,
+		ibpDate: null,
+		ibpNumber: null,
+		id: "user-1",
+		identityLastExpiredAt: null,
+		identityStatus: "verified",
+		identityVerificationValidityDays: 14,
+		lastName: "Santos",
+		lmsCertificationEnabled: false,
+		commissionApplicationsModuleEnabled: false,
+		mcleDate: null,
+		mcleNumber: null,
+		mclePeriod: null,
+		firstName: "Maya",
+		middleName: "",
+		name: "Maya Santos",
+		namePrefix: null,
+		notarizeModuleEnabled: true,
+		appointmentsModuleEnabled: true,
+		officeAddress: null,
+		onboardingStep: "complete",
+		organization: null,
+		paymentsModuleEnabled: false,
+		phone: null,
+		position: null,
+		ptrDate: null,
+		ptrLocation: null,
+		ptrNumber: null,
+		regionProvinceCity: null,
+		residentialAddress: null,
+		role: "client",
+		rollDate: null,
+		rollNumber: null,
+		subOrgId: null,
+		subOrgName: null,
+		termsAcceptedAt: null,
+		tokenGrantFromSubOrg: false,
+		requiresTokenPurchaseSupplementAcknowledgement: false,
+		tokenPurchaseModuleEnabled: false,
+		updatedAt: "2026-01-01T00:00:00.000Z",
+		firmBranding: null,
+		...overrides,
+	}
+}
+
+describe("collectExpiryHeaderBannerItems", () => {
+	it("includes identity renewal banner when the KYC window lapsed", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+			})
+		)
+
+		expect(items.some(item => item.id === "identity-renewal")).toBe(true)
+		expect(items.find(item => item.id === "identity-renewal")?.message).toContain("14 days")
+	})
+
+	it("omits identity renewal banner when identity is still verified", () => {
+		const items = collectExpiryHeaderBannerItems(profile())
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
+
+	it("omits identity renewal banner for roles outside client/enp", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				role: "admin",
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+			})
+		)
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
+})

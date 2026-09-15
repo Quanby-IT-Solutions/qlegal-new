@@ -1,0 +1,172 @@
+import { Logger } from "@nestjs/common"
+import { eq } from "drizzle-orm"
+
+import { clientProfiles, enpProfiles } from "@repo/db/schema"
+
+import {
+	deriveGovernmentIdExpiryKind,
+	formatGovernmentIdTypeLabel,
+	type GovernmentIdExpiryKind,
+} from "@/services/hyperverge/government-id-type-label"
+import {
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
+	sleepMs,
+} from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	extractExpiryDateFromLogs,
+	extractIdTypeFromLogs,
+	pickOcrFieldsFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-ocr"
+import { db } from "@/common/database/database.client"
+
+const log = new Logger("SyncGovernmentIdExpiryFromKyc")
+
+const sleep = sleepMs
+
+type ResolvedGovernmentIdFromLogs = {
+	expiryYmd: string | null
+	typeLabel: string | null
+	expiryKind: GovernmentIdExpiryKind
+	hadOcr: boolean
+}
+
+async function resolveGovernmentIdFromLogs(
+	kycLogs: HypervergeKycLogsService,
+	hvTransactionId: string,
+	userId: string
+): Promise<ResolvedGovernmentIdFromLogs> {
+	let lastHadOcr = false
+	let lastTypeLabel: string | null = null
+	let lastExpiryYmd: string | null = null
+
+	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
+		if (delay > 0) await sleep(delay)
+
+		try {
+			const logs = await kycLogs.getKycLogs(hvTransactionId)
+			const ocr = pickOcrFieldsFromLogs(logs)
+			if (ocr) lastHadOcr = true
+
+			const typeLabel = formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
+			if (typeLabel) lastTypeLabel = typeLabel
+
+			const expiryYmd = extractExpiryDateFromLogs(logs) ?? lastExpiryYmd
+			if (expiryYmd) lastExpiryYmd = expiryYmd
+
+			if (expiryYmd) {
+				if (attempt > 0) {
+					log.log(
+						`GOV_ID_EXPIRY_OCR_READY_AFTER_RETRY userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
+					)
+				}
+				return {
+					expiryYmd,
+					typeLabel: lastTypeLabel,
+					expiryKind: deriveGovernmentIdExpiryKind({ expiryYmd, typeLabel: lastTypeLabel }),
+					hadOcr: lastHadOcr,
+				}
+			}
+
+			if (lastHadOcr) {
+				log.warn(
+					`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
+				)
+			}
+		} catch (error) {
+			log.warn(
+				`GOV_ID_EXPIRY_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
+	if (!lastHadOcr) {
+		log.warn(`GOV_ID_EXPIRY_NO_OCR userId=${userId} transactionId=${hvTransactionId}`)
+	}
+
+	return {
+		expiryYmd: lastExpiryYmd,
+		typeLabel: lastTypeLabel,
+		expiryKind: deriveGovernmentIdExpiryKind({
+			expiryYmd: lastExpiryYmd,
+			typeLabel: lastTypeLabel,
+		}),
+		hadOcr: lastHadOcr,
+	}
+}
+
+/**
+ * After successful onboarding KYC, fetch HyperVerge OCR and persist government ID
+ * type + expiration kind/date onto the user's profile.
+ */
+export async function syncGovernmentIdExpiryFromKyc(
+	kycLogs: HypervergeKycLogsService,
+	userId: string,
+	hvTransactionId: string
+): Promise<{
+	saved: boolean
+	expiryYmd: string | null
+	typeLabel: string | null
+	expiryKind: GovernmentIdExpiryKind
+}> {
+	try {
+		const resolved = await resolveGovernmentIdFromLogs(kycLogs, hvTransactionId, userId)
+		const now = new Date()
+		const validUntil =
+			resolved.expiryKind === "dated" && resolved.expiryYmd
+				? new Date(`${resolved.expiryYmd}T12:00:00.000Z`)
+				: null
+
+		const patch = {
+			governmentIdValidUntil: validUntil,
+			governmentIdType: resolved.typeLabel,
+			governmentIdExpiryKind: resolved.expiryKind,
+			governmentIdExpiryNoticeDismissals: [] as string[],
+			governmentIdExpiryNoticeSnoozeUntil: null,
+			updatedAt: now,
+		}
+
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+
+		if (enp) {
+			await db.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, userId))
+		} else {
+			const [client] = await db
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+
+			if (!client) {
+				log.warn(`GOV_ID_EXPIRY_NO_PROFILE userId=${userId}`)
+				return {
+					saved: false,
+					expiryYmd: resolved.expiryYmd,
+					typeLabel: resolved.typeLabel,
+					expiryKind: resolved.expiryKind,
+				}
+			}
+
+			await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
+		}
+
+		log.log(
+			`GOV_ID_SYNCED_FROM_KYC userId=${userId} transactionId=${hvTransactionId} type=${resolved.typeLabel ?? "null"} kind=${resolved.expiryKind} expiry=${resolved.expiryYmd ?? "null"}`
+		)
+		return {
+			saved: true,
+			expiryYmd: resolved.expiryYmd,
+			typeLabel: resolved.typeLabel,
+			expiryKind: resolved.expiryKind,
+		}
+	} catch (error) {
+		log.warn(
+			`GOV_ID_EXPIRY_SYNC_FAILED userId=${userId} transactionId=${hvTransactionId}: ${error instanceof Error ? error.message : String(error)}`
+		)
+		return { saved: false, expiryYmd: null, typeLabel: null, expiryKind: "unknown" }
+	}
+}

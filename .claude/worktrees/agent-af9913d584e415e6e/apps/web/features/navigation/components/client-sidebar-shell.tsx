@@ -1,0 +1,424 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import {
+	Calendar03FreeIcons,
+	CameraVideoFreeIcons,
+	Edit02Icon,
+	HelpCircleFreeIcons,
+	Home01Icon,
+	Logout01FreeIcons,
+	Message01FreeIcons,
+	Search01Icon,
+	Settings01FreeIcons,
+	Shield01FreeIcons,
+	SignatureFreeIcons,
+	UnfoldMoreIcon,
+	UserCircleFreeIcons,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { motion } from "motion/react"
+
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
+
+import { ThemeSwitcher } from "@/core/components/mode-toggle"
+import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
+import { Badge } from "@/core/components/ui/badge"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
+import {
+	Sidebar,
+	SidebarContent,
+	SidebarFooter,
+	SidebarGroup,
+	SidebarGroupContent,
+	SidebarGroupLabel,
+	SidebarHeader,
+	SidebarInset,
+	SidebarMenu,
+	SidebarMenuBadge,
+	SidebarMenuButton,
+	SidebarMenuItem,
+	SidebarProvider,
+	SidebarRail,
+	SidebarSeparator,
+	SidebarTrigger,
+	useSidebar,
+} from "@/core/components/ui/sidebar"
+import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
+import { cn, getInitials } from "@/core/lib/utils"
+import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
+import {
+	HeaderExpiryWarningIndicator,
+	HeaderExpiryWarningStrip,
+} from "@/features/navigation/components/header-expiry-warnings"
+import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
+import {
+	isMeetingSessionPath,
+	isMessagesPath,
+} from "@/features/navigation/lib/navigation-layout-preference"
+import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+
+interface ClientSidebarShellProps {
+	user: { name: string; email: string; image?: string | null } | null
+	profile?: UserProfile | SessionBootstrap | null
+	children?: React.ReactNode
+}
+
+const navIconByHref: Record<string, typeof Home01Icon> = {
+	"/dashboard": Home01Icon,
+	"/legal-templates": Edit02Icon,
+	"/book-appointments": Search01Icon,
+	"/appointments": Calendar03FreeIcons,
+	"/recordings": CameraVideoFreeIcons,
+	"/signed": SignatureFreeIcons,
+	"/enb-access": Shield01FreeIcons,
+	"/messages": Message01FreeIcons,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": SparklesIcon,
+}
+
+const clientNavGroups = [
+	{ label: "Overview", hrefs: ["/dashboard"] },
+	{
+		label: "Notarization",
+		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
+	},
+	// Contract Agent is temporarily disabled on the public branch.
+	{ label: "Tools", hrefs: ["/messages"] },
+] as const
+
+const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
+
+const accountMenuItemClass =
+	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
+
+/** Maps each client nav route to the DOM id the dashboard guided tour targets. */
+const clientNavTourAnchorByHref: Record<string, string> = {
+	"/dashboard": tourAnchors.sidebarDashboard,
+	"/legal-templates": tourAnchors.sidebarLegalTemplates,
+	"/book-appointments": tourAnchors.bookNotarizationNav,
+	"/recordings": tourAnchors.sidebarRecordings,
+	"/signed": tourAnchors.sidebarSigned,
+	"/enb-access": tourAnchors.sidebarEnbAccess,
+	"/messages": tourAnchors.sidebarMessages,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": tourAnchors.sidebarContractCopilot,
+}
+
+function ClientSectionLabel({ children }: { children: React.ReactNode }) {
+	return (
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
+			{children}
+		</SidebarGroupLabel>
+	)
+}
+
+function ClientNavLink({
+	item,
+	isActive,
+	unreadMsgCount,
+	onNavigate,
+}: {
+	item: NavItem
+	isActive: boolean
+	unreadMsgCount: number
+	onNavigate?: () => void
+}) {
+	const icon = navIconByHref[item.href] ?? Home01Icon
+
+	return (
+		<SidebarMenuItem id={clientNavTourAnchorByHref[item.href]}>
+			<SidebarMenuButton
+				isActive={isActive}
+				tooltip={item.label}
+				render={<Link href={item.href as Route} onClick={onNavigate} />}
+				className={cn(
+					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
+					isActive
+						? "bg-sidebar-accent/80 text-sidebar-primary ring-sidebar-border font-medium ring-1"
+						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
+				)}
+			>
+				<HugeiconsIcon
+					icon={icon}
+					className={cn(
+						"size-4 shrink-0 transition-colors",
+						isActive
+							? "text-primary"
+							: "text-muted-foreground group-hover/menu-button:text-foreground"
+					)}
+					strokeWidth={isActive ? 2.25 : 2}
+				/>
+				<span>{item.label}</span>
+			</SidebarMenuButton>
+			{item.href === "/messages" && unreadMsgCount > 0 ? (
+				<SidebarMenuBadge className="bg-primary text-primary-foreground min-w-5 text-[10px] font-semibold">
+					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
+				</SidebarMenuBadge>
+			) : null}
+		</SidebarMenuItem>
+	)
+}
+
+function ClientSidebarNav({
+	unreadMsgCount,
+	notarizeEnabled,
+}: {
+	unreadMsgCount: number
+	notarizeEnabled: boolean
+}) {
+	const pathname = usePathname()
+	const { setOpenMobile, isMobile } = useSidebar()
+
+	const closeMobile = React.useCallback(() => {
+		if (isMobile) setOpenMobile(false)
+	}, [isMobile, setOpenMobile])
+
+	return (
+		<>
+			{clientNavGroups.map((group, index) => {
+				const items = group.hrefs
+					.map(href => clientNavItemsByHref.get(href as Route))
+					.filter((item): item is NavItem => item !== undefined)
+					.filter(item => {
+						if (item.href === "/book-appointments") return notarizeEnabled
+						return true
+					})
+
+				if (items.length === 0) return null
+
+				return (
+					<React.Fragment key={group.label}>
+						{index > 0 ? <SidebarSeparator className="bg-sidebar-border/60 mx-2 my-2" /> : null}
+						<SidebarGroup className="py-0.5">
+							<ClientSectionLabel>{group.label}</ClientSectionLabel>
+							<SidebarGroupContent>
+								<SidebarMenu className="gap-0.5">
+									{items.map(item => (
+										<ClientNavLink
+											key={item.href}
+											item={item}
+											isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
+											unreadMsgCount={unreadMsgCount}
+											onNavigate={closeMobile}
+										/>
+									))}
+								</SidebarMenu>
+							</SidebarGroupContent>
+						</SidebarGroup>
+					</React.Fragment>
+				)
+			})}
+		</>
+	)
+}
+
+function ClientUserMenu({
+	user,
+}: {
+	user: { name: string; email: string; image?: string | null }
+}) {
+	const signOut = useSignOutMutation()
+	const { isMobile } = useSidebar()
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				className={cn(
+					"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
+					"focus-visible:ring-2",
+					"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
+				)}
+			>
+				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
+					{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
+					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
+						{getInitials(user.name)}
+					</AvatarFallback>
+				</Avatar>
+				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+					<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
+					<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
+				</div>
+				<HugeiconsIcon
+					icon={UnfoldMoreIcon}
+					className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden"
+					strokeWidth={2}
+				/>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent
+				side={isMobile ? "top" : "right"}
+				align={isMobile ? "start" : "end"}
+				className="w-[min(14rem,calc(100vw-1rem))] sm:w-56"
+			>
+				<div className="px-2 py-1.5">
+					<p className="text-sm font-medium">{user.name}</p>
+					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
+					<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+						Client
+					</Badge>
+				</div>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/profile" className="gap-2" />}
+				>
+					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+					My Profile
+				</DropdownMenuItem>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/settings" className="gap-2" />}
+				>
+					<HugeiconsIcon icon={Settings01FreeIcons} className="size-4" strokeWidth={2} />
+					Settings
+				</DropdownMenuItem>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/profile?focus=kyc" className="gap-2" />}
+				>
+					<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} />
+					Compliance & Privacy
+				</DropdownMenuItem>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/submit-ticket" className="gap-2" />}
+				>
+					<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+					Help & Support
+				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem
+					variant="destructive"
+					className={cn(accountMenuItemClass, "gap-2")}
+					onClick={() => signOut.mutate()}
+					disabled={signOut.isPending}
+				>
+					<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
+					{signOut.isPending ? "Signing out…" : "Sign out"}
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	)
+}
+
+export function ClientSidebarShell({ user, profile, children }: ClientSidebarShellProps) {
+	const pathname = usePathname()
+	const conversationsQuery = useConversationsQuery()
+	const convs = conversationsQuery.data as Conversation[] | undefined
+	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
+	const fullBleedContent = isMessagesPath(pathname)
+
+	if (isMeetingSessionPath(pathname)) {
+		return (
+			<div
+				className="client-notarioph bg-background text-foreground relative flex min-h-dvh flex-col"
+				style={firmThemeStyle(profile?.firmBranding)}
+			>
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col">{children}</main>
+			</div>
+		)
+	}
+
+	return (
+		<TooltipProvider delay={0}>
+			<SidebarProvider
+				defaultOpen
+				className={cn(
+					"client-notarioph bg-background relative",
+					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+				)}
+				style={firmThemeStyle(profile?.firmBranding)}
+			>
+				<SiteRealtimeClient />
+				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
+					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
+						<SidebarBrandLink
+							href={"/dashboard" as Route}
+							portalLabel={LANDING_BRAND.portalLabel.client}
+							brandName={profile?.firmBranding?.name}
+							logoUrl={profile?.firmBranding?.logoUrl}
+						/>
+					</SidebarHeader>
+
+					<SidebarContent className="gap-0 px-1 py-2">
+						<ClientSidebarNav
+							unreadMsgCount={unreadMsgCount}
+							notarizeEnabled={profile?.notarizeModuleEnabled === true}
+						/>
+					</SidebarContent>
+
+					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
+						{user ? <ClientUserMenu user={user} /> : null}
+					</SidebarFooter>
+					<SidebarRail />
+				</Sidebar>
+
+				<SidebarInset
+					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
+				>
+					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+						<div className="flex h-14 items-center gap-3 px-4">
+							<SidebarTrigger />
+							<span className="text-sm font-semibold md:hidden">
+								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+							</span>
+							<div className="min-w-0 flex-1" />
+							<HeaderExpiryWarningIndicator />
+							<SiteNotificationsMenu />
+							<ThemeSwitcher />
+							{user ? <SidebarAccountMenu user={user} profile={profile} role="client" /> : null}
+						</div>
+						<HeaderExpiryWarningStrip />
+					</header>
+
+					<main
+						className={cn(
+							"flex min-w-0 flex-1 flex-col overflow-x-hidden",
+							fullBleedContent && "min-h-0 overflow-hidden"
+						)}
+					>
+						<div
+							className={cn(
+								"w-full min-w-0",
+								fullBleedContent
+									? "flex min-h-0 flex-1 flex-col overflow-hidden"
+									: "px-4 py-4 sm:px-5 lg:px-6"
+							)}
+						>
+							<motion.div
+								key={pathname}
+								initial={{ opacity: 0, y: 6 }}
+								animate={{ opacity: 1, y: 0 }}
+								transition={{ duration: 0.15, ease: "easeOut" }}
+								className={cn(
+									"min-w-0",
+									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+								)}
+							>
+								{children}
+							</motion.div>
+						</div>
+					</main>
+				</SidebarInset>
+			</SidebarProvider>
+		</TooltipProvider>
+	)
+}

@@ -1,0 +1,1192 @@
+import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
+
+import {
+	meetingAttestationRoleForUser,
+	notarialActAttestationHeading,
+	notarialAttestationTextFor,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
+	type AttestationTemplate,
+	type AttestationTemplateKey,
+	type IenAttestationRole,
+	type ListAttestationTemplatesResponse,
+	type ListIenAttestationsResponse,
+	type NotarialAttestationActType,
+	type NotarialAttestationSessionMode,
+	type ResolveIenSignUrlResponse,
+	type SigningMode,
+	type TemplateReadinessInput,
+	type TemplateReadinessResponse,
+	type UpsertAttestationTemplate,
+} from "@repo/contracts"
+import {
+	appointments,
+	clientProfiles,
+	enpNotarialAttestationTemplates,
+	enpProfiles,
+	ienNotarialAttestations,
+	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
+	users,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env, publicAppUrl } from "@/config/env.config"
+import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import {
+	findSignerSlotScheduledAt,
+	formatSignerScheduleNotOpenMessage,
+	isSignerScheduleWindowOpen,
+} from "@/modules/v1/sessions/lib/signer-schedule-window"
+import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
+import {
+	hasCapturedInPersonPresence,
+	hasFreshEnpPresenceAnchor,
+	isPresenceGateOpenForUser,
+} from "@/modules/v1/sessions/session-presence.service"
+
+type AppointmentRow = typeof appointments.$inferSelect
+type TemplateRow = typeof enpNotarialAttestationTemplates.$inferSelect
+
+const NOTARIAL_ATTESTATION_ACT_TYPES: NotarialAttestationActType[] = [
+	"acknowledgment",
+	"jurat",
+	"oath_affirmation",
+	"copy_certification",
+	"signature_witnessing",
+]
+const NOTARIAL_ATTESTATION_SESSION_MODES: NotarialAttestationSessionMode[] = [
+	"remote",
+	"in_person",
+	"hybrid",
+]
+const SIGNING_MODES: SigningMode[] = ["live", "pre_signed"]
+const IEN_ATTESTATION_ROLES: IenAttestationRole[] = ["enp", "principal", "witness"]
+
+/** Breaks circular import with meeting-signers.service.ts at module load time. */
+const lazyMeetingSignersService = () =>
+	require("../sessions/meeting-signers.service")
+		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
+
+@Injectable()
+export class IenAttestationService {
+	private readonly log = new Logger(IenAttestationService.name)
+
+	constructor(
+		@Inject(forwardRef(lazyMeetingSignersService))
+		private readonly meetingSigners: MeetingSignersService
+	) {}
+
+	buildIenSignPageUrl(
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): string {
+		const base = publicAppUrl().replace(/\/$/, "")
+		const params = new URLSearchParams({
+			documentFileId,
+			role,
+		})
+		return `${base}/appointments/${encodeURIComponent(appointmentId)}/ien-sign?${params.toString()}`
+	}
+
+	async listTemplates(ctx: QlegalSessionContext | null): Promise<ListAttestationTemplatesResponse> {
+		const enpUserId = this.requireUserId(ctx)
+		const customRows = await this.loadCustomTemplateRows(enpUserId)
+		const byKey = this.indexTemplateRows(customRows)
+		const keys = new Map<string, AttestationTemplateKey>()
+
+		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
+			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
+				for (const signingMode of SIGNING_MODES) {
+					for (const role of IEN_ATTESTATION_ROLES) {
+						const key = { notarizationType, sessionMode, signingMode, role }
+						if (this.systemDefaultText(key)) keys.set(this.templateKey(key), key)
+					}
+				}
+			}
+		}
+		for (const row of customRows) keys.set(this.templateKey(row), this.templateKeyFromRow(row))
+
+		return {
+			templates: [...keys.values()]
+				.map(key => this.templateResponseForKey(key, byKey.get(this.templateKey(key)) ?? null))
+				.sort(
+					(a, b) =>
+						[
+							a.notarizationType.localeCompare(b.notarizationType),
+							a.sessionMode.localeCompare(b.sessionMode),
+							a.signingMode.localeCompare(b.signingMode),
+							a.role.localeCompare(b.role),
+						].find(result => result !== 0) ?? 0
+				),
+		}
+	}
+
+	async upsertTemplate(
+		ctx: QlegalSessionContext | null,
+		input: UpsertAttestationTemplate
+	): Promise<AttestationTemplate> {
+		const enpUserId = this.requireUserId(ctx)
+		const now = new Date()
+		const content = input.content.trim()
+		const [row] = await db
+			.insert(enpNotarialAttestationTemplates)
+			.values({
+				enpUserId,
+				notarizationType: input.notarizationType,
+				sessionMode: input.sessionMode,
+				signingMode: input.signingMode,
+				role: input.role,
+				content,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					enpNotarialAttestationTemplates.enpUserId,
+					enpNotarialAttestationTemplates.notarizationType,
+					enpNotarialAttestationTemplates.sessionMode,
+					enpNotarialAttestationTemplates.signingMode,
+					enpNotarialAttestationTemplates.role,
+				],
+				set: {
+					content,
+					updatedAt: now,
+				},
+			})
+			.returning()
+
+		if (!row) {
+			throw new ORPCError("BAD_REQUEST", { message: "Could not save attestation template" })
+		}
+		return this.templateResponseForKey(this.templateKeyFromRow(row), row)
+	}
+
+	async resetTemplate(
+		ctx: QlegalSessionContext | null,
+		input: AttestationTemplateKey
+	): Promise<AttestationTemplate> {
+		const enpUserId = this.requireUserId(ctx)
+		const systemDefaultContent = this.systemDefaultText(input)
+		if (!systemDefaultContent) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No system default exists for this attestation template",
+			})
+		}
+
+		await db
+			.delete(enpNotarialAttestationTemplates)
+			.where(
+				and(
+					eq(enpNotarialAttestationTemplates.enpUserId, enpUserId),
+					eq(enpNotarialAttestationTemplates.notarizationType, input.notarizationType),
+					eq(enpNotarialAttestationTemplates.sessionMode, input.sessionMode),
+					eq(enpNotarialAttestationTemplates.signingMode, input.signingMode),
+					eq(enpNotarialAttestationTemplates.role, input.role)
+				)
+			)
+
+		return this.templateResponseForKey(input, null)
+	}
+
+	async resolveTemplateReadiness(
+		ctx: QlegalSessionContext | null,
+		input: TemplateReadinessInput
+	): Promise<TemplateReadinessResponse> {
+		const enpUserId = this.requireUserId(ctx)
+		return this.templateReadinessForEnp(enpUserId, input)
+	}
+
+	private async templateReadinessForEnp(
+		enpUserId: string,
+		input: TemplateReadinessInput
+	): Promise<TemplateReadinessResponse> {
+		const keys = await this.templateReadinessKeys(enpUserId, input)
+		const customRows = await this.loadCustomTemplateRows(enpUserId)
+		const custom = this.indexTemplateRows(customRows)
+		const missing = keys
+			.filter(key => !this.resolveTextFromIndex(key, custom))
+			.map(key => ({
+				...key,
+				label: notarialActAttestationHeading({
+					notarizationType: key.notarizationType,
+					role: key.role,
+				}),
+			}))
+
+		return { ready: missing.length === 0, missing }
+	}
+
+	async assertTemplatesReadyForAppointmentDocument(
+		_ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		// Readiness is always against the assigned ENP's templates — principals/witnesses
+		// open sign URLs with their own session and must not be treated as the notary.
+		const apt = await this.loadAppointment(appointmentId)
+		const readiness = await this.resolveTemplateReadiness(
+			{ userId: apt.enpUserId } as QlegalSessionContext,
+			{ appointmentId, documentFileId }
+		)
+		if (readiness.ready) return
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Configure required notarial attestation template text before continuing",
+		})
+	}
+
+	async assertCommissionApprovalTemplatesReady(enpUserId: string): Promise<void> {
+		const selected: AttestationTemplateKey[] = []
+		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
+			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
+				for (const signingMode of SIGNING_MODES) {
+					for (const role of IEN_ATTESTATION_ROLES) {
+						selected.push({ notarizationType, sessionMode, signingMode, role })
+					}
+				}
+			}
+		}
+
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set all required notarial attestation template text before approving this notary.",
+		})
+	}
+
+	async assertSelectedTemplatesReady(
+		enpUserId: string,
+		selected: AttestationTemplateKey[]
+	): Promise<void> {
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set required notarial attestation template text before approving this request.",
+		})
+	}
+
+	async recordQuicksignEnpAttestation(
+		ctx: QlegalSessionContext | null,
+		projectId: string,
+		notarizationType?: NotarialAttestationActType
+	): Promise<ListIenAttestationsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const project = await this.loadProjectForEnp(projectId, ctx.userId)
+		const actType = notarizationType ?? "acknowledgment"
+
+		const [enpUser] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+		if (!enpUser?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP email is required" })
+		}
+
+		const signerName = await this.resolveSignerDisplayName(ctx.userId, "enp")
+		const acknowledgmentText = await this.resolveAttestationText({
+			enpUserId: project.enpUserId,
+			notarizationType: actType,
+			sessionMode: "in_person",
+			role: "enp",
+			signingMode: project.signingMode,
+		})
+		const now = new Date()
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: project.id,
+				appointmentId: project.appointmentId,
+				documentFileObjectId: project.documentFileObjectId,
+				role: "enp",
+				userId: ctx.userId,
+				signerEmail: enpUser.email.trim(),
+				signerName,
+				acknowledgmentText,
+				confirmedAt: now,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					ienNotarialAttestations.quicksignProjectId,
+					ienNotarialAttestations.role,
+					ienNotarialAttestations.userId,
+				],
+				set: {
+					confirmedAt: now,
+					signerEmail: enpUser.email.trim(),
+					signerName,
+					acknowledgmentText,
+				},
+			})
+
+		return this.listForProject(project.id)
+	}
+
+	async listForProject(projectId: string): Promise<ListIenAttestationsResponse> {
+		const project = await this.loadProjectById(projectId)
+		const apt = project.appointmentId
+			? await this.loadAppointmentOptional(project.appointmentId)
+			: null
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+	}
+
+	async listForAppointmentDocument(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string
+	): Promise<ListIenAttestationsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointment(appointmentId)
+		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+	}
+
+	async recordAppointmentAttestation(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<ListIenAttestationsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notarial attestations do not apply to this session",
+			})
+		}
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+		if (!user?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "Signer email is required" })
+		}
+
+		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+
+		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
+		const acknowledgmentText = await this.resolveAttestationText({
+			enpUserId: apt.enpUserId,
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role,
+			signingMode: project.signingMode,
+		})
+		const now = new Date()
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: project.id,
+				appointmentId: apt.id,
+				documentFileObjectId: documentFileId,
+				role,
+				userId: ctx.userId,
+				signerEmail: user.email.trim(),
+				signerName,
+				acknowledgmentText,
+				confirmedAt: now,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					ienNotarialAttestations.quicksignProjectId,
+					ienNotarialAttestations.role,
+					ienNotarialAttestations.userId,
+				],
+				set: {
+					confirmedAt: now,
+					appointmentId: apt.id,
+					signerEmail: user.email.trim(),
+					signerName,
+					acknowledgmentText,
+				},
+			})
+
+		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+	}
+
+	/** Records a notarial attestation when required; no-op if already recorded or not applicable. */
+	async recordAppointmentAttestationIfRequired(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<void> {
+		if (!ctx?.userId) return
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === ctx.userId && r.role === role)) return
+
+		await this.recordAppointmentAttestation(ctx, appointmentId, documentFileId, role)
+	}
+
+	/**
+	 * IEN live in-person: ENP hands the device to the principal. After the principal checks the
+	 * acknowledgment, the notary submits — record the attestation under the principal’s user id.
+	 */
+	async recordFacilitatedPrincipalAttestationIfRequired(
+		enpCtx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		principalUserId: string
+	): Promise<void> {
+		if (!enpCtx?.userId) return
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+		if (enpCtx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned notary can facilitate principal notarial book acknowledgment",
+			})
+		}
+		if (principalUserId === enpCtx.userId) return
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === principalUserId && r.role === "principal")) return
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, principalUserId))
+			.limit(1)
+		if (!user?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "Principal email is required" })
+		}
+
+		const signerName = await this.resolveSignerDisplayName(principalUserId, "principal")
+		const acknowledgmentText = await this.resolveAttestationText({
+			enpUserId: apt.enpUserId,
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role: "principal",
+			signingMode: project.signingMode,
+		})
+		const now = new Date()
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: project.id,
+				appointmentId: apt.id,
+				documentFileObjectId: documentFileId,
+				role: "principal",
+				userId: principalUserId,
+				signerEmail: user.email.trim(),
+				signerName,
+				acknowledgmentText,
+				confirmedAt: now,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					ienNotarialAttestations.quicksignProjectId,
+					ienNotarialAttestations.role,
+					ienNotarialAttestations.userId,
+				],
+				set: {
+					confirmedAt: now,
+					appointmentId: apt.id,
+					signerEmail: user.email.trim(),
+					signerName,
+					acknowledgmentText,
+				},
+			})
+	}
+
+	async resolveSignUrl(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<ResolveIenSignUrlResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+			})
+		}
+
+		const scheduleIso = findSignerSlotScheduledAt({
+			slots: apt.sessionSignerSlots,
+			role,
+		})
+		const scheduledAt = scheduleIso ? new Date(scheduleIso) : apt.scheduledAt
+		if (
+			!isSignerScheduleWindowOpen({
+				scheduledAt,
+				leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+			})
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: formatSignerScheduleNotOpenMessage(scheduledAt),
+			})
+		}
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+		await this.assertTemplatesReadyForAppointmentDocument(ctx, appointmentId, documentFileId)
+
+		if (this.isAttestationRequired(apt)) {
+			const rows = await this.loadAttestationRows(project.id)
+			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
+			if (!hasAttestation) {
+				return {
+					signDocumentUrl: null,
+					attestationRequired: true,
+					attestationComplete: false,
+				}
+			}
+		}
+
+		if (role === "enp") {
+			if (project.signingMode !== "pre_signed") {
+				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
+			}
+			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
+			const freshAnchor = await hasFreshEnpPresenceAnchor(appointmentId)
+			if (!gateOpen && !priorPresence && !freshAnchor) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
+				})
+			}
+		} else {
+			if (role === "witness") {
+				await this.assertPrincipalSignedBeforeWitness(appointmentId, documentFileId)
+			}
+
+			// Re-checked server-side so the client cannot skip the UI gate by calling resolve directly.
+			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
+			if (!gateOpen) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Complete your in-person presence check near the ENP before opening the document to sign.",
+				})
+			}
+		}
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, ctx.userId))
+			.limit(1)
+		if (!user?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "Signer email is required" })
+		}
+
+		try {
+			const result = await this.meetingSigners.initiateMeetingSigning(
+				ctx,
+				appointmentId,
+				documentFileId,
+				user.email.trim()
+			)
+			return {
+				signDocumentUrl: result.link,
+				attestationRequired: false,
+				attestationComplete: true,
+			}
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not open signing: ${msg.slice(0, 240)}`,
+			})
+		}
+	}
+
+	async assertUserAttestationBeforeMeetingSign(args: {
+		apt: AppointmentRow
+		documentFileId: string
+		signerUserId: string
+	}): Promise<void> {
+		if (!this.isAttestationRequired(args.apt)) return
+		await this.assertTemplatesReadyForAppointmentDocument(
+			{ userId: args.apt.enpUserId } as QlegalSessionContext,
+			args.apt.id,
+			args.documentFileId
+		)
+
+		const role = await this.resolveUserAttestationRole(
+			args.apt,
+			args.documentFileId,
+			args.signerUserId
+		)
+		if (!role) return
+
+		const project = await this.loadProjectForAppointmentDocument(args.apt, args.documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Acknowledge the notarial certification before signing this document",
+		})
+	}
+
+	async assertEnpAttestationBeforeFinalize(projectId: string, enpUserId: string): Promise<void> {
+		const [row] = await db
+			.select({ id: ienNotarialAttestations.id })
+			.from(ienNotarialAttestations)
+			.where(
+				and(
+					eq(ienNotarialAttestations.quicksignProjectId, projectId),
+					eq(ienNotarialAttestations.role, "enp"),
+					eq(ienNotarialAttestations.userId, enpUserId)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Acknowledge the IEN notarial certification before sending signing links",
+			})
+		}
+	}
+
+	private async assertPrincipalSignedBeforeWitness(
+		appointmentId: string,
+		_documentFileId: string
+	): Promise<void> {
+		const fileIds = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+
+		const ids = fileIds.map(r => r.documentFileObjectId).filter(Boolean)
+		if (!ids.length) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Wait for the principal to finish signing every document before opening your witness signing link",
+			})
+		}
+
+		const principals = await db
+			.select({
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerRole, "principal"),
+					inArray(meetingSignatureRequests.documentFileObjectId, ids)
+				)
+			)
+
+		if (!principals.length || principals.some(p => p.status !== "signed")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Wait for the principal to finish signing every document before opening your witness signing link",
+			})
+		}
+	}
+
+	private async assertNonNotarySignersComplete(
+		appointmentId: string,
+		documentFileId: string,
+		enpUserId: string
+	): Promise<void> {
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+		}
+		await this.meetingSigners.assertIenLiveNonNotaryPartiesComplete(
+			appointmentId,
+			documentFileId,
+			enpUserId,
+			enp.email.trim()
+		)
+	}
+
+	private async assertPrincipalSignedBeforeEnp(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<void> {
+		const [principal] = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.limit(1)
+
+		if (!principal || principal.status !== "signed") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Wait for the principal to finish signing before opening your notary signing link",
+			})
+		}
+	}
+
+	async linkProjectAttestationsToAppointment(
+		projectId: string,
+		appointmentId: string
+	): Promise<void> {
+		await db
+			.update(ienNotarialAttestations)
+			.set({ appointmentId })
+			.where(eq(ienNotarialAttestations.quicksignProjectId, projectId))
+	}
+
+	private isAttestationRequired(apt: AppointmentRow): boolean {
+		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+	}
+
+	private async resolveAttestationText(args: {
+		enpUserId: string
+		notarizationType: NotarialAttestationActType
+		sessionMode: AppointmentRow["sessionMode"]
+		role: IenAttestationRole
+		signingMode: SigningMode
+	}): Promise<string> {
+		const [custom] = await db
+			.select({ content: enpNotarialAttestationTemplates.content })
+			.from(enpNotarialAttestationTemplates)
+			.where(
+				and(
+					eq(enpNotarialAttestationTemplates.enpUserId, args.enpUserId),
+					eq(enpNotarialAttestationTemplates.notarizationType, args.notarizationType),
+					eq(enpNotarialAttestationTemplates.sessionMode, args.sessionMode),
+					eq(enpNotarialAttestationTemplates.signingMode, args.signingMode),
+					eq(enpNotarialAttestationTemplates.role, args.role)
+				)
+			)
+			.limit(1)
+		const customText = custom?.content?.trim()
+		if (customText) return customText
+
+		const text = this.systemDefaultText(args)
+		if (text) return text
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: `No attestation template is configured for role ${args.role}`,
+		})
+	}
+
+	private requireUserId(ctx: QlegalSessionContext | null): string {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return ctx.userId
+	}
+
+	private async loadCustomTemplateRows(enpUserId: string): Promise<TemplateRow[]> {
+		return db
+			.select()
+			.from(enpNotarialAttestationTemplates)
+			.where(eq(enpNotarialAttestationTemplates.enpUserId, enpUserId))
+			.orderBy(
+				asc(enpNotarialAttestationTemplates.notarizationType),
+				asc(enpNotarialAttestationTemplates.sessionMode),
+				asc(enpNotarialAttestationTemplates.signingMode),
+				asc(enpNotarialAttestationTemplates.role)
+			)
+	}
+
+	private templateKey(key: AttestationTemplateKey): string {
+		return [key.notarizationType, key.sessionMode, key.signingMode, key.role].join(":")
+	}
+
+	private templateKeyFromRow(row: TemplateRow): AttestationTemplateKey {
+		return {
+			notarizationType: row.notarizationType,
+			sessionMode: row.sessionMode,
+			signingMode: row.signingMode,
+			role: row.role,
+		}
+	}
+
+	private indexTemplateRows(rows: TemplateRow[]): Map<string, TemplateRow> {
+		return new Map(rows.map(row => [this.templateKey(row), row]))
+	}
+
+	private systemDefaultText(key: AttestationTemplateKey): string | null {
+		return (
+			notarialAttestationTextFor({
+				notarizationType: key.notarizationType,
+				sessionMode: key.sessionMode,
+				role: key.role,
+				signingMode: key.signingMode,
+			})?.trim() || null
+		)
+	}
+
+	private resolveTextFromIndex(
+		key: AttestationTemplateKey,
+		custom: Map<string, TemplateRow>
+	): string | null {
+		const customText = custom.get(this.templateKey(key))?.content?.trim()
+		if (customText) return customText
+		return this.systemDefaultText(key)
+	}
+
+	private templateResponseForKey(
+		key: AttestationTemplateKey,
+		row: TemplateRow | null
+	): AttestationTemplate {
+		const systemDefaultContent = this.systemDefaultText(key)
+		const customContent = row?.content?.trim() || null
+		return {
+			...key,
+			id: row?.id ?? null,
+			content: customContent ?? systemDefaultContent ?? "",
+			systemDefaultContent,
+			customized: Boolean(customContent),
+			createdAt: row?.createdAt?.toISOString() ?? null,
+			updatedAt: row?.updatedAt?.toISOString() ?? null,
+		}
+	}
+
+	private async templateReadinessKeys(
+		enpUserId: string,
+		input: TemplateReadinessInput
+	): Promise<AttestationTemplateKey[]> {
+		const keys = new Map<string, AttestationTemplateKey>()
+		for (const selected of input.selected ?? []) {
+			keys.set(this.templateKey(selected), selected)
+		}
+
+		if (input.appointmentId) {
+			if (!input.documentFileId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "documentFileId is required for appointment template readiness",
+				})
+			}
+			const apt = await this.loadAppointment(input.appointmentId)
+			if (apt.enpUserId !== enpUserId) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned notary can resolve attestation template readiness",
+				})
+			}
+			if (!this.isAttestationRequired(apt)) return [...keys.values()]
+
+			const project = await this.loadProjectForAppointmentDocument(apt, input.documentFileId)
+			const roles: IenAttestationRole[] = ["enp", "principal"]
+			const signers = await db
+				.select({ role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, project.id))
+			if (
+				signers.some(s => s.role === "witness") &&
+				witnessAttestationApplies(apt.notarizationType)
+			) {
+				roles.push("witness")
+			}
+
+			for (const role of roles) {
+				const key = {
+					notarizationType: apt.notarizationType,
+					sessionMode: apt.sessionMode,
+					signingMode: project.signingMode,
+					role,
+				}
+				keys.set(this.templateKey(key), key)
+			}
+		}
+
+		return [...keys.values()]
+	}
+
+	private async resolveUserAttestationRole(
+		apt: AppointmentRow,
+		documentFileId: string,
+		userId: string
+	): Promise<IenAttestationRole | null> {
+		if (userId === apt.enpUserId) return "enp"
+
+		const [assigned] = await db
+			.select({ signerRole: meetingSignatureRequests.signerRole })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (assigned?.signerRole === "principal") return "principal"
+		if (assigned?.signerRole === "witness") return "witness"
+		if (assigned?.signerRole === "notary") return "enp"
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const userEmail = user?.email?.trim().toLowerCase()
+		if (userEmail) {
+			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+			const signers = await db
+				.select({ email: quicksignSigners.email, role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, project.id))
+			const signer = signers.find(s => s.email.trim().toLowerCase() === userEmail)
+			if (signer?.role === "principal") return "principal"
+			if (signer?.role === "witness") return "witness"
+			if (signer?.role === "notary") return "enp"
+		}
+
+		const witnessRows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "witness")
+				)
+			)
+		return meetingAttestationRoleForUser({
+			userId,
+			enpUserId: apt.enpUserId,
+			clientUserId: apt.clientUserId,
+			witnessUserIds: witnessRows.map(r => r.signerUserId),
+		})
+	}
+
+	private async buildListResponse(
+		project: typeof quicksignProjects.$inferSelect,
+		rows: (typeof ienNotarialAttestations.$inferSelect)[],
+		apt: AppointmentRow | null
+	): Promise<ListIenAttestationsResponse> {
+		const signers = await db
+			.select()
+			.from(quicksignSigners)
+			.where(eq(quicksignSigners.projectId, project.id))
+			.orderBy(asc(quicksignSigners.sequenceOrder))
+
+		const requiredRoles: IenAttestationRole[] = ["enp", "principal"]
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, project.enpUserId))
+			.limit(1)
+		const witnessEmails = signers
+			.filter(s => s.role === "witness")
+			.map(s => s.email.trim().toLowerCase())
+			.filter(email => Boolean(email))
+
+		const notarizationType = apt?.notarizationType ?? "acknowledgment"
+		if (witnessEmails.length && witnessAttestationApplies(notarizationType)) {
+			requiredRoles.push("witness")
+		}
+
+		const attestationRequired = apt ? this.isAttestationRequired(apt) : true
+
+		return {
+			attestations: rows.map(r => ({
+				role: r.role,
+				userId: r.userId,
+				signerName: r.signerName?.trim() || r.signerEmail,
+				signerEmail: r.signerEmail,
+				confirmedAt: r.confirmedAt.toISOString(),
+				acknowledgmentText: r.acknowledgmentText?.trim() || "",
+			})),
+			requiredRoles,
+			attestationRequired,
+			signingMode: project.signingMode,
+		}
+	}
+
+	private async resolveSignerDisplayName(
+		userId: string,
+		role: IenAttestationRole
+	): Promise<string> {
+		const [user] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const email = user?.email?.trim() ?? ""
+
+		if (role === "enp") {
+			const [enp] = await db
+				.select({
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			if (enp) {
+				const parts = [enp.prefix, enp.firstName, enp.lastName, enp.suffix]
+					.map(p => p?.trim())
+					.filter(Boolean)
+				if (parts.length) return parts.join(" ")
+			}
+		} else {
+			const [client] = await db
+				.select({
+					firstName: clientProfiles.firstName,
+					lastName: clientProfiles.lastName,
+				})
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			if (client) {
+				const name = `${client.firstName} ${client.lastName}`.trim()
+				if (name) return name
+			}
+		}
+
+		return user?.name?.trim() || email || "Signer"
+	}
+
+	private async loadAttestationRows(projectId: string) {
+		return db
+			.select()
+			.from(ienNotarialAttestations)
+			.where(eq(ienNotarialAttestations.quicksignProjectId, projectId))
+			.orderBy(asc(ienNotarialAttestations.confirmedAt))
+	}
+
+	private async loadProjectById(projectId: string) {
+		const [row] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${projectId} not found` })
+		return row
+	}
+
+	private async loadProjectForEnp(projectId: string, enpUserId: string) {
+		const row = await this.loadProjectById(projectId)
+		if (row.enpUserId !== enpUserId) {
+			throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${projectId} not found` })
+		}
+		return row
+	}
+
+	private async loadAppointment(appointmentId: string) {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		return row
+	}
+
+	private async loadAppointmentOptional(appointmentId: string): Promise<AppointmentRow | null> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Meeting uploads create `quicksign_projects` with `appointmentId` null so multiple
+	 * instruments per appointment are allowed (`appointment_id` is unique on that table).
+	 * Resolve by ENP + file id (see `MeetingSignersService.loadQuicksignProjectForDocument`).
+	 */
+	private async loadProjectForAppointmentDocument(apt: AppointmentRow, documentFileId: string) {
+		if (apt.id) {
+			const [byAppointment] = await db
+				.select()
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, apt.id),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+			if (byAppointment) return byAppointment
+		}
+
+		const [project] = await db
+			.select()
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, apt.enpUserId),
+					eq(quicksignProjects.documentFileObjectId, documentFileId)
+				)
+			)
+			.orderBy(desc(quicksignProjects.updatedAt))
+			.limit(1)
+		if (project) {
+			if (project.appointmentId && project.appointmentId !== apt.id) {
+				throw new ORPCError("NOT_FOUND", {
+					message: "QuickSign project not found for this document",
+				})
+			}
+			return project
+		}
+
+		const preSignedRow = await ensurePreSignedMeetingQuicksignRow(
+			apt.enpUserId,
+			apt.id,
+			documentFileId
+		)
+		if (preSignedRow) return preSignedRow
+
+		throw new ORPCError("NOT_FOUND", { message: "QuickSign project not found for this document" })
+	}
+
+	private async assertCanViewAppointmentAttestations(
+		ctx: QlegalSessionContext,
+		apt: AppointmentRow,
+		documentFileId: string
+	): Promise<void> {
+		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
+
+		const role = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		if (role) return
+
+		throw new ORPCError("FORBIDDEN", { message: "You cannot view attestations for this session" })
+	}
+
+	private async assertRoleAllowedForUser(
+		ctx: QlegalSessionContext,
+		apt: AppointmentRow,
+		documentFileId: string,
+		role: IenAttestationRole
+	): Promise<void> {
+		const resolved = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		this.log.log(
+			`IEN attestation role check appointment=${apt.id} document=${documentFileId} user=${ctx.userId} requestedRole=${role} resolvedRole=${resolved ?? "none"} enp=${apt.enpUserId} client=${apt.clientUserId}`
+		)
+		if (resolved !== role) {
+			throw new ORPCError("FORBIDDEN", {
+				message: `You cannot record the ${role} attestation for this document`,
+			})
+		}
+	}
+}

@@ -1,0 +1,85 @@
+"use client"
+
+import type { MeetingFeeBreakdown } from "@repo/contracts"
+
+import { cn } from "@/core/lib/utils"
+
+function formatPhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
+}
+
+function BreakdownRow({
+	label,
+	amountPhp,
+	hint,
+	className,
+}: {
+	label: string
+	amountPhp: number
+	hint?: string
+	className?: string
+}) {
+	return (
+		<div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3", className)}>
+			<span className="text-muted-foreground min-w-0 font-sans leading-snug">
+				{label}
+				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
+			</span>
+			<span className="shrink-0 text-right tabular-nums">{formatPhp(amountPhp)}</span>
+		</div>
+	)
+}
+
+export function MeetingFeeBreakdownView({
+	breakdown,
+	compact = false,
+	className,
+}: {
+	breakdown: MeetingFeeBreakdown
+	compact?: boolean
+	className?: string
+}) {
+	const feeRows: { label: string; amountPhp: number; hint?: string }[] = [
+		{ label: "Notarial fee", amountPhp: breakdown.notarialFeePhp },
+		{ label: "Platform fee (5%)", amountPhp: breakdown.convenienceFeePhp },
+		{
+			label: "Processing fee",
+			amountPhp: breakdown.processingFeePhp,
+			hint: breakdown.processingFeeLabel ?? "AltPayNet MDR",
+		},
+		{ label: "VAT (12%)", amountPhp: breakdown.vatPhp },
+	]
+
+	return (
+		<div
+			className={cn("space-y-2 font-mono text-xs", compact ? "text-[11px]" : "text-xs", className)}
+			aria-label="Session fee breakdown"
+		>
+			{feeRows
+				.filter(row => row.amountPhp > 0)
+				.map(row => (
+					<BreakdownRow
+						key={row.label}
+						label={row.label}
+						amountPhp={row.amountPhp}
+						hint={row.hint}
+					/>
+				))}
+			<div
+				className={cn(
+					"border-foreground/15 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t pt-2",
+					compact && "pt-1.5"
+				)}
+			>
+				<span className="text-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+					Total
+				</span>
+				<span
+					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
+				>
+					{formatPhp(breakdown.totalPhp)}
+				</span>
+			</div>
+		</div>
+	)
+}

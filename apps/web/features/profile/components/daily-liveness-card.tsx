@@ -37,7 +37,7 @@ export function DailyLivenessCard({ profile, onRefetch, className }: DailyLivene
 	if (!required) return null
 
 	const fromProfile = profile.dailyLivenessComplete
-	const fromStatus = statusQ.data?.isVerified === true
+	const fromStatus = (statusQ.data as { isVerified?: boolean } | undefined)?.isVerified === true
 	const isComplete = fromStatus || fromProfile
 	const busy = startMut.isPending || statusQ.isFetching
 

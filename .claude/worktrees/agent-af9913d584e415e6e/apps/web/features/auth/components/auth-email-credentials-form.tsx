@@ -1,0 +1,361 @@
+"use client"
+
+import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useForm } from "@tanstack/react-form"
+
+import { Button } from "@/core/components/ui/button"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
+import { Input } from "@/core/components/ui/input"
+import { cn } from "@/core/lib/utils"
+import { PasswordInput } from "@/features/auth/components/password-input"
+import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
+import { GoogleIcon } from "@/features/auth/components/social-icons"
+import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
+import { LoginSchema } from "@/features/auth/login/api/login.schema"
+import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
+import { RegisterSchema } from "@/features/auth/register/api/register.schema"
+
+interface AuthEmailCredentialsFormProps {
+	mode: "login" | "register"
+	postAuthRedirectPath?: string | null
+	className?: string
+	googlePending?: boolean
+	onGoogleSignIn?: () => void
+}
+
+function AuthFormError({ error, isError }: { error: unknown; isError: boolean }) {
+	if (!isError) return null
+	return (
+		<div
+			className="border-destructive/30 bg-destructive/8 rounded-md border px-3 py-2.5 text-left"
+			role="alert"
+		>
+			<p className="text-destructive text-sm font-medium">
+				{error instanceof Error ? error.message : "Something went wrong. Please try again."}
+			</p>
+		</div>
+	)
+}
+
+export function AuthEmailCredentialsForm({
+	mode,
+	postAuthRedirectPath,
+	className,
+	googlePending = false,
+	onGoogleSignIn,
+}: AuthEmailCredentialsFormProps) {
+	const isRegister = mode === "register"
+	const inputClassName =
+		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#0a1a3d] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-[#5b8dff]/50"
+	const labelClassName = "dark:text-white/85"
+
+	const loginMutation = useLoginMutation({ postAuthRedirectPath })
+	const registerMutation = useRegisterMutation({ postAuthRedirectPath })
+	const isPending = isRegister ? registerMutation.isPending : loginMutation.isPending
+	const isError = isRegister ? registerMutation.isError : loginMutation.isError
+	const error = isRegister ? registerMutation.error : loginMutation.error
+	const [hasConsented, setHasConsented] = React.useState(false)
+	const busy = isPending || googlePending
+
+	const form = useForm({
+		defaultValues: {
+			firstName: "",
+			middleName: "",
+			lastName: "",
+			suffix: "",
+			email: "",
+			password: "",
+		},
+		validators: {
+			onSubmit: ({ value }) => {
+				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
+					isRegister ? value : { email: value.email, password: value.password }
+				)
+				if (!result.success) return result.error
+			},
+		},
+		onSubmit: async ({ value }) => {
+			if (isRegister) {
+				await registerMutation.mutateAsync({
+					firstName: value.firstName,
+					middleName: value.middleName,
+					lastName: value.lastName,
+					suffix: value.suffix,
+					email: value.email,
+					password: value.password,
+				})
+				return
+			}
+			await loginMutation.mutateAsync({ email: value.email, password: value.password })
+		},
+	})
+
+	return (
+		<form
+			className={cn("flex flex-col gap-2.5", className)}
+			onSubmit={e => {
+				e.preventDefault()
+				if (isRegister && !hasConsented) return
+				void form.handleSubmit()
+			}}
+		>
+			<AuthFormError error={error} isError={isError} />
+			<FieldGroup className="gap-2.5">
+				{isRegister ? (
+					<>
+						<div className="grid gap-2.5 sm:grid-cols-2">
+							<form.Field
+								name="firstName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-first-name" className={labelClassName}>
+												First name
+											</FieldLabel>
+											<Input
+												id="auth-first-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="given-name"
+												placeholder="Juan"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="lastName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-last-name" className={labelClassName}>
+												Last name
+											</FieldLabel>
+											<Input
+												id="auth-last-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="family-name"
+												placeholder="Dela Cruz"
+												required
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="middleName"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-middle-name" className={labelClassName}>
+												Middle name <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-middle-name"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="additional-name"
+												placeholder="Santos"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+							<form.Field
+								name="suffix"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor="auth-suffix" className={labelClassName}>
+												Suffix <span className="font-normal opacity-70">(optional)</span>
+											</FieldLabel>
+											<Input
+												id="auth-suffix"
+												name={field.name}
+												type="text"
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												autoComplete="honorific-suffix"
+												placeholder="Jr., III"
+												disabled={busy}
+												className={inputClassName}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+						</div>
+						<form.Field
+							name="email"
+							children={field => {
+								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+								return (
+									<Field data-invalid={isInvalid}>
+										<FieldLabel htmlFor="auth-email" className={labelClassName}>
+											Email
+										</FieldLabel>
+										<Input
+											id="auth-email"
+											name={field.name}
+											type="email"
+											value={field.state.value}
+											onBlur={field.handleBlur}
+											onChange={e => field.handleChange(e.target.value)}
+											aria-invalid={isInvalid}
+											autoComplete="email"
+											placeholder="you@example.com"
+											required
+											disabled={busy}
+											className={inputClassName}
+										/>
+										{isInvalid && <FieldError errors={field.state.meta.errors} />}
+									</Field>
+								)
+							}}
+						/>
+					</>
+				) : (
+					<form.Field
+						name="email"
+						children={field => {
+							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+							return (
+								<Field data-invalid={isInvalid}>
+									<FieldLabel htmlFor="auth-email" className={labelClassName}>
+										Email
+									</FieldLabel>
+									<Input
+										id="auth-email"
+										name={field.name}
+										type="email"
+										value={field.state.value}
+										onBlur={field.handleBlur}
+										onChange={e => field.handleChange(e.target.value)}
+										aria-invalid={isInvalid}
+										autoComplete="email"
+										placeholder="you@example.com"
+										required
+										disabled={busy}
+										className={inputClassName}
+									/>
+									{isInvalid && <FieldError errors={field.state.meta.errors} />}
+								</Field>
+							)
+						}}
+					/>
+				)}
+
+				<form.Field
+					name="password"
+					children={field => {
+						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+						return (
+							<Field data-invalid={isInvalid}>
+								<div className="flex items-center justify-between gap-2">
+									<FieldLabel htmlFor="auth-password" className={labelClassName}>
+										Password
+									</FieldLabel>
+									{isRegister ? null : (
+										<Link
+											href={"/forgot-password" as Route}
+											className="text-primary text-xs font-medium hover:underline dark:text-violet-200"
+										>
+											Forgot password?
+										</Link>
+									)}
+								</div>
+								<PasswordInput
+									id="auth-password"
+									name={field.name}
+									value={field.state.value}
+									onBlur={field.handleBlur}
+									onChange={e => field.handleChange(e.target.value)}
+									aria-invalid={isInvalid}
+									autoComplete={isRegister ? "new-password" : "current-password"}
+									placeholder={isRegister ? "Min. 8 characters" : "••••••••"}
+									required
+									disabled={busy}
+									className={inputClassName}
+								/>
+								{isInvalid && <FieldError errors={field.state.meta.errors} />}
+							</Field>
+						)
+					}}
+				/>
+
+				{isRegister ? (
+					<SignupLegalConsent
+						idPrefix="auth-register"
+						consented={hasConsented}
+						onConsentChange={setHasConsented}
+						disabled={busy}
+						actionLabel="Create account"
+						variant="inline"
+					/>
+				) : null}
+
+				{isRegister && onGoogleSignIn ? (
+					<Button
+						type="button"
+						variant="outline"
+						data-testid="continue-with-google"
+						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
+						disabled={busy || !hasConsented}
+						onClick={onGoogleSignIn}
+					>
+						<span className="size-4.5 shrink-0">
+							<GoogleIcon />
+						</span>
+						{googlePending ? "Redirecting…" : "Continue with Google"}
+					</Button>
+				) : null}
+
+				<Button
+					type="submit"
+					disabled={busy || (isRegister && !hasConsented)}
+					className="h-10 w-full font-medium"
+				>
+					{isPending
+						? isRegister
+							? "Creating account…"
+							: "Signing in…"
+						: isRegister
+							? "Create account"
+							: "Sign in with email"}
+				</Button>
+			</FieldGroup>
+		</form>
+	)
+}

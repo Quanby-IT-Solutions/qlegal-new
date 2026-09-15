@@ -1,0 +1,968 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
+import { createHash, randomUUID } from "node:crypto"
+import { createReadStream, createWriteStream } from "node:fs"
+import { stat, unlink, writeFile } from "node:fs/promises"
+import * as os from "node:os"
+import { basename, join } from "node:path"
+import { finished, pipeline } from "node:stream/promises"
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
+import type { Express, Response } from "express"
+
+import { canAccessRenSessionRecording } from "@repo/contracts"
+import {
+	appointmentDocuments,
+	appointments,
+	clientProfiles,
+	commissionHearingRooms,
+	dmConversations,
+	dmMessages,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	enpCommissionApplicationDocuments,
+	enpCommissionApplications,
+	enpCommissions,
+	enpProfiles,
+	fileObjects,
+	fileScanJobs,
+	quicksignProjects,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
+
+import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
+import {
+	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
+	assertMimeAllowedForBucket,
+	assertMimeAllowedForPurpose,
+	assertPurposeForBucket,
+	DM_ATTACHMENT_MAX_BYTES,
+	type QlegalFileBucket,
+	type QlegalFilePurpose,
+} from "./file-buckets"
+import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+
+function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
+	const trimmed = name.trim()
+	const parts = trimmed.split(/\s+/).filter(Boolean)
+	if (parts.length === 0) return { firstName: "Client", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
+	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+async function sha256File(filePath: string): Promise<string> {
+	const hash = createHash("sha256")
+	const rs = createReadStream(filePath)
+	rs.on("data", (chunk: string | Buffer) => {
+		hash.update(typeof chunk === "string" ? Buffer.from(chunk) : chunk)
+	})
+	await finished(rs)
+	return hash.digest("hex")
+}
+
+const BUCKETS = ["qlegal-kyc", "qlegal-documents", "qlegal-sessions"] as const
+const BUCKET_SET = new Set<string>(BUCKETS)
+const PURPOSES = [
+	"kyc_id",
+	"kyc_liveness",
+	"kyc_national_id",
+	"qs_original",
+	"qs_signed",
+	"ai_analysis",
+	"session_recording",
+	"generated_certificate",
+	"registry_pdf",
+	"appointment_attachment",
+	"commission_application",
+	"commission_opposition",
+	"compliance_export",
+	"dm_attachment",
+	"legal_template_upload",
+	"org_logo",
+] as const
+const PURPOSE_SET = new Set<string>(PURPOSES)
+
+function parseBucket(v: unknown): QlegalFileBucket {
+	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
+		throw new BadRequestException("Invalid bucket")
+	}
+	return v as QlegalFileBucket
+}
+
+function parsePurpose(v: unknown): QlegalFilePurpose {
+	if (typeof v !== "string" || !PURPOSE_SET.has(v)) {
+		throw new BadRequestException("Invalid purpose")
+	}
+	return v as QlegalFilePurpose
+}
+
+function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null }): boolean {
+	if (row.purpose === "session_recording") return true
+	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
+	return mime.startsWith("video/")
+}
+
+@Injectable()
+export class FilesService {
+	constructor(
+		@Inject(FILE_STORAGE_ADAPTER)
+		private readonly storage: FileStorageAdapter
+	) {}
+
+	async uploadMultipart(args: {
+		subOrgId: string
+		userId: string
+		file: Express.Multer.File
+		rawBucket: unknown
+		rawPurpose: unknown
+		bodySubOrgId?: unknown
+		allowLegalTemplateUpload?: boolean
+		/**
+		 * Prefer this user for the person folder (e.g. notary on client→ENP uploads).
+		 * Defaults to `userId` (file owner).
+		 */
+		storagePersonUserId?: string
+	}): Promise<{ fileObjectId: string }> {
+		const bucket = parseBucket(args.rawBucket)
+		const purpose = parsePurpose(args.rawPurpose)
+
+		if (purpose === "commission_application" || purpose === "commission_opposition") {
+			if (!(await isCommissionApplicationsModuleEnabled())) {
+				throw new BadRequestException("The Commission Applications module is currently disabled.")
+			}
+		}
+
+		if (
+			args.bodySubOrgId !== undefined &&
+			args.bodySubOrgId !== null &&
+			String(args.bodySubOrgId) !== args.subOrgId
+		) {
+			throw new BadRequestException("sub_org_id in form must match query sub_org_id")
+		}
+
+		assertPurposeForBucket(bucket, purpose)
+		if (purpose === "legal_template_upload" && !args.allowLegalTemplateUpload) {
+			throw new BadRequestException(
+				"Legal template uploads must use the ENP legal-template upload endpoint"
+			)
+		}
+		assertMimeAllowedForBucket(bucket, args.file.mimetype)
+		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
+		assertFileSizeForBucket(bucket, args.file.size)
+		assertFileSizeForPurpose(purpose, args.file.size)
+
+		const sha256 = await sha256File(args.file.path)
+		const objectId = randomUUID()
+		const labels = await resolveDocumentStorageLabels({
+			subOrgId: args.subOrgId,
+			preferredUserId: args.storagePersonUserId ?? args.userId,
+		})
+		const s3Key = buildDocumentStorageKey({
+			orgName: labels.orgName,
+			personName: labels.personName,
+			subOrgId: args.subOrgId,
+			objectId,
+			originalName: args.file.originalname,
+		})
+
+		try {
+			await this.storage.putObjectFromFile({
+				bucket,
+				key: s3Key,
+				subOrgId: args.subOrgId,
+				filePath: args.file.path,
+				contentType: args.file.mimetype,
+			})
+
+			const row = await db.transaction(async tx => {
+				const [created] = await tx
+					.insert(fileObjects)
+					.values({
+						id: objectId,
+						subOrgId: args.subOrgId,
+						ownerUserId: args.userId,
+						bucket,
+						s3Key,
+						mime: args.file.mimetype,
+						sizeBytes: args.file.size,
+						sha256,
+						purpose,
+						virusScanStatus: "pending",
+					})
+					.returning({ id: fileObjects.id })
+
+				await tx.insert(fileScanJobs).values({ fileObjectId: created!.id })
+				return created
+			})
+
+			return { fileObjectId: row!.id }
+		} finally {
+			try {
+				await unlink(args.file.path)
+			} catch {
+				// temp file may already be removed
+			}
+		}
+	}
+
+	/**
+	 * Resolves the sub_org_id that a client document-review upload should land in
+	 * by looking up the picked notary's certified ENP profile. This lets clients
+	 * upload appointment attachments without having (or needing) a sub-org of
+	 * their own; the file lives under the notary who will review it.
+	 */
+	async uploadAppointmentAttachmentForNotary(args: {
+		notaryUserId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [notary] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				certificateStatus: enpProfiles.certificateStatus,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(and(eq(enpProfiles.userId, args.notaryUserId), isNull(users.deletedAt)))
+			.limit(1)
+
+		if (!notary) {
+			throw new BadRequestException("Selected notary is not available")
+		}
+		if (notary.certificateStatus !== "certified") {
+			throw new BadRequestException("Selected notary is not certified")
+		}
+
+		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+
+		return this.uploadMultipart({
+			subOrgId: notary.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "appointment_attachment",
+			storagePersonUserId: args.notaryUserId,
+		})
+	}
+
+	/**
+	 * Principal open-pool upload: stores under the client's personal sub-org so any
+	 * certified ENP can view after the request is posted (via document-review access).
+	 */
+	async uploadOpenDocumentForClient(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (await firmSubOrgIdForClientUser(args.userId)) {
+			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
+		}
+		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
+		return this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "appointment_attachment",
+		})
+	}
+
+	/**
+	 * DM attachment upload for any authenticated conversation participant.
+	 * Stores under the sender's ENP or personal client sub-org; peers gain access
+	 * after the file id is referenced from a `dm_messages.file_url`.
+	 */
+	async uploadDmAttachment(args: {
+		conversationId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [conv] = await db
+			.select({
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+			})
+			.from(dmConversations)
+			.where(eq(dmConversations.id, args.conversationId))
+			.limit(1)
+		if (!conv) {
+			throw new BadRequestException("Conversation not found")
+		}
+		if (conv.lowUserId !== args.userId && conv.highUserId !== args.userId) {
+			throw new BadRequestException("You are not a participant in this conversation")
+		}
+		if (args.file.size > DM_ATTACHMENT_MAX_BYTES) {
+			throw new BadRequestException(
+				`Attachment must be ${Math.floor(DM_ATTACHMENT_MAX_BYTES / (1024 * 1024))}MB or smaller`
+			)
+		}
+
+		const subOrgId = await this.resolveUploaderSubOrgId(args.userId)
+		return this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "dm_attachment",
+		})
+	}
+
+	async uploadLegalTemplateForEnp(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Legal template uploads require an ENP profile")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
+		})
+	}
+
+	async uploadIntakeTemplateForFirmAdmin(args: {
+		userId: string
+		subOrgId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const mime = args.file.mimetype.toLowerCase()
+		const name = args.file.originalname.toLowerCase()
+		const isDocx =
+			mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+			name.endsWith(".docx")
+		if (!isDocx) {
+			throw new BadRequestException(
+				"Enterprise intake templates must be DOCX files with {{placeholders}} for auto-fill. PDF is not supported on this upload."
+			)
+		}
+
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
+		})
+	}
+
+	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (enp?.subOrgId) return enp.subOrgId
+		return this.ensureClientPersonalSubOrgId(userId)
+	}
+
+	/** Personal workspace for KYC artifacts. Creates a client workspace when none exists yet. */
+	async ensureKycOwnerSubOrgId(userId: string): Promise<string> {
+		return this.resolveUploaderSubOrgId(userId)
+	}
+
+	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
+		const [client] = await db
+			.select({
+				subOrgId: clientProfiles.subOrgId,
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+
+		if (client?.subOrgId) return client.subOrgId
+
+		const [user] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(and(eq(users.id, clientUserId), isNull(users.deletedAt)))
+			.limit(1)
+
+		const displayName =
+			client && `${client.firstName} ${client.lastName}`.trim()
+				? `${client.firstName} ${client.lastName}`.trim()
+				: (user?.name?.trim() ?? "Client")
+
+		const now = new Date()
+		const [subOrg] = await db
+			.insert(subOrgs)
+			.values({
+				ownerId: clientUserId,
+				name: `${displayName} documents`,
+				kind: "personal",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: subOrgs.id })
+
+		if (!subOrg?.id) {
+			throw new BadRequestException("Could not create document storage for your account")
+		}
+
+		if (client) {
+			await db
+				.update(clientProfiles)
+				.set({ subOrgId: subOrg.id, updatedAt: now })
+				.where(eq(clientProfiles.userId, clientUserId))
+		} else {
+			const { firstName, lastName } = splitClientDisplayName(displayName)
+			await db
+				.insert(clientProfiles)
+				.values({
+					userId: clientUserId,
+					firstName,
+					lastName,
+					subOrgId: subOrg.id,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: clientProfiles.userId,
+					set: { subOrgId: subOrg.id, updatedAt: now },
+				})
+		}
+
+		return subOrg.id
+	}
+
+	async uploadCommissionOpposition(args: {
+		hearingRoomId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ applicationId: string; fileObjectId: string }> {
+		if (!(await isCommissionApplicationsModuleEnabled())) {
+			throw new BadRequestException("The Commission Applications module is currently disabled.")
+		}
+		const [hearing] = await db
+			.select({
+				applicationId: commissionHearingRooms.applicationId,
+				status: commissionHearingRooms.status,
+				subOrgId: enpCommissionApplications.subOrgId,
+			})
+			.from(commissionHearingRooms)
+			.innerJoin(
+				enpCommissionApplications,
+				eq(enpCommissionApplications.id, commissionHearingRooms.applicationId)
+			)
+			.where(eq(commissionHearingRooms.id, args.hearingRoomId))
+			.limit(1)
+
+		if (!hearing) {
+			throw new NotFoundException("Hearing not found")
+		}
+		if (hearing.status === "ended" || hearing.status === "cancelled") {
+			throw new BadRequestException("Opposition documents cannot be uploaded for this hearing")
+		}
+
+		const uploaded = await this.uploadMultipart({
+			subOrgId: hearing.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "commission_opposition",
+		})
+
+		return {
+			applicationId: hearing.applicationId,
+			fileObjectId: uploaded.fileObjectId,
+		}
+	}
+
+	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					isNull(fileObjects.deletedAt),
+					inArray(fileObjects.subOrgId, subOrgIds)
+				)
+			)
+			.limit(1)
+
+		return row ?? null
+	}
+
+	/** Sub-org member, file owner, or appointment ENP/client linked to this file. */
+	async getActiveRecordForUser(fileId: string, ctx: QlegalSessionContext) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+
+		if (!row) {
+			return null
+		}
+		if (ctx.subOrgIds.includes(row.subOrgId)) {
+			return row
+		}
+		if (row.ownerUserId === ctx.userId) {
+			return row
+		}
+
+		if (ctx.role === "admin" || ctx.role === "super_admin") {
+			const [enpCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.certificateFileObjectId, fileId))
+				.limit(1)
+			if (enpCert) {
+				return row
+			}
+			const [commissionCert] = await db
+				.select({ id: enpCommissions.id })
+				.from(enpCommissions)
+				.where(eq(enpCommissions.certificateFileObjectId, fileId))
+				.limit(1)
+			if (commissionCert) {
+				return row
+			}
+		}
+
+		const [appointment] = await db
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(appointments, eq(appointments.id, appointmentDocuments.appointmentId))
+			.where(eq(appointmentDocuments.fileObjectId, fileId))
+			.limit(1)
+
+		if (appointment) {
+			const isEnpParty = appointment.enpUserId === ctx.userId
+			const isClientParty = appointment.clientUserId === ctx.userId
+			const isParty = isEnpParty || isClientParty
+			const isGuest = isParty
+				? false
+				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
+			const isSecretary =
+				!isParty && !isGuest
+					? await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)
+					: false
+
+			if (row.purpose === "session_recording") {
+				const viewerRole = isEnpParty || isSecretary ? "enp" : isClientParty ? "client" : "guest"
+				if (
+					!canAccessRenSessionRecording({
+						sessionMode: appointment.sessionMode,
+						appointmentPurpose: appointment.appointmentPurpose,
+						kind: appointment.kind,
+						viewerRole,
+						clientRecordingRequested: appointment.clientRecordingRequested,
+						enpRecordingRequested: appointment.enpRecordingRequested,
+					})
+				) {
+					return null
+				}
+			}
+
+			if (isParty || isGuest || isSecretary) {
+				return row
+			}
+		}
+
+		const [commissionDoc] = await db
+			.select({ applicationId: enpCommissionApplicationDocuments.applicationId })
+			.from(enpCommissionApplicationDocuments)
+			.where(eq(enpCommissionApplicationDocuments.fileObjectId, fileId))
+			.limit(1)
+
+		if (commissionDoc) {
+			const [application] = await db
+				.select({
+					applicantUserId: enpCommissionApplications.applicantUserId,
+					subOrgId: enpCommissionApplications.subOrgId,
+				})
+				.from(enpCommissionApplications)
+				.where(eq(enpCommissionApplications.id, commissionDoc.applicationId))
+				.limit(1)
+
+			if (application) {
+				if (application.applicantUserId === ctx.userId) {
+					return row
+				}
+				if (ctx.role === "admin" || ctx.role === "super_admin") {
+					return row
+				}
+				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+					return row
+				}
+			}
+		}
+
+		const [reviewLink] = await db
+			.select({
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				status: documentReviewRequests.status,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.fileObjectId, fileId))
+			.limit(1)
+
+		if (reviewLink) {
+			if (reviewLink.clientUserId === ctx.userId) {
+				return row
+			}
+			if (reviewLink.enpUserId === ctx.userId) {
+				return row
+			}
+			if (reviewLink.enpUserId && (await secretaryCanActForEnp(ctx.userId, reviewLink.enpUserId))) {
+				return row
+			}
+			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
+				const [enp] = await db
+					.select({ certificateStatus: enpProfiles.certificateStatus })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, ctx.userId))
+					.limit(1)
+				if (enp?.certificateStatus === "certified") {
+					return row
+				}
+			}
+		}
+
+		const [quicksign] = await db
+			.select({ enpUserId: quicksignProjects.enpUserId })
+			.from(quicksignProjects)
+			.where(
+				or(
+					eq(quicksignProjects.documentFileObjectId, fileId),
+					eq(quicksignProjects.notarizedFileObjectId, fileId)
+				)
+			)
+			.limit(1)
+		if (quicksign) {
+			if (quicksign.enpUserId === ctx.userId) {
+				return row
+			}
+			if (await secretaryCanActForEnp(ctx.userId, quicksign.enpUserId)) {
+				return row
+			}
+		}
+
+		const [dmHit] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.where(
+				and(
+					like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
+					or(eq(dmConversations.lowUserId, ctx.userId), eq(dmConversations.highUserId, ctx.userId))
+				)
+			)
+			.limit(1)
+		if (dmHit) {
+			return row
+		}
+
+		return null
+	}
+
+	async userCanAccessFile(fileId: string, ctx: QlegalSessionContext): Promise<boolean> {
+		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
+	}
+
+	async getSignedDownloadUrl(fileId: string, ctx: QlegalSessionContext, expiresSeconds: number) {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket as QlegalFileBucket,
+			key: row.s3Key,
+			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
+		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket as QlegalFileBucket,
+			key: row.s3Key,
+			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const url = await this.storage.getSignedGetUrl({
+			bucket: row.bucket as QlegalFileBucket,
+			key: row.s3Key,
+			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+		})
+		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	async openDownloadStream(fileId: string, ctx: QlegalSessionContext) {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		if (shouldForceVideoMp4(row)) {
+			return { ...opened, contentType: "video/mp4" }
+		}
+		if (typeof row.mime === "string" && row.mime.trim().length > 0) {
+			return { ...opened, contentType: row.mime.trim() }
+		}
+		return opened
+	}
+
+	async openDownloadStreamForTenant(fileId: string, subOrgIds: string[]) {
+		const row = await this.getActiveRecordForTenant(fileId, subOrgIds)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	async openDownloadStreamById(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		return this.storage.openReadStream(row.bucket, row.s3Key)
+	}
+
+	/**
+	 * Clone a review attachment into the ENP sub-org for meeting DocOnChain / session use.
+	 */
+	async copyReviewAttachmentToMeetingDocument(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+	}): Promise<{ fileObjectId: string }> {
+		return this.copyReviewAttachmentForEnp({
+			...args,
+			purpose: "appointment_attachment",
+		})
+	}
+
+	/**
+	 * Clone a review attachment into a new `qs_original` owned by the ENP (for IEN QuickSign queue).
+	 */
+	async copyReviewAttachmentToQsOriginal(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+	}): Promise<{ fileObjectId: string }> {
+		return this.copyReviewAttachmentForEnp({
+			...args,
+			purpose: "qs_original",
+		})
+	}
+
+	private async copyReviewAttachmentForEnp(args: {
+		sourceFileId: string
+		enpUserId: string
+		subOrgId: string
+		displayName?: string
+		purpose: Extract<QlegalFilePurpose, "appointment_attachment" | "qs_original">
+	}): Promise<{ fileObjectId: string }> {
+		const [source] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, args.sourceFileId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!source) {
+			throw new BadRequestException("Source review document was not found")
+		}
+
+		const { stream, contentType } = await this.openDownloadStreamById(args.sourceFileId)
+		const ext = source.mime?.includes("pdf") ? ".pdf" : ""
+		const tmpPath = join(os.tmpdir(), `enp-copy-${randomUUID()}${ext}`)
+		try {
+			await pipeline(stream, createWriteStream(tmpPath))
+			const fileStats = await stat(tmpPath)
+			const originalName = safeOriginalFileName(
+				args.displayName?.trim() || basename(source.s3Key) || `document${ext || ".pdf"}`
+			)
+			const file = {
+				path: tmpPath,
+				mimetype: contentType || source.mime || "application/pdf",
+				size: fileStats.size,
+				originalname: originalName,
+			} as Express.Multer.File
+			return await this.uploadMultipart({
+				subOrgId: args.subOrgId,
+				userId: args.enpUserId,
+				file,
+				rawBucket: "qlegal-documents",
+				rawPurpose: args.purpose,
+			})
+		} finally {
+			try {
+				await unlink(tmpPath)
+			} catch {
+				/* temp cleanup */
+			}
+		}
+	}
+
+	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */
+	async uploadNotarizedPdfBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		originalName: string
+	}): Promise<{ fileObjectId: string }> {
+		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
+		const file = {
+			path: tmpPath,
+			mimetype: "application/pdf",
+			size: args.buffer.length,
+			originalname: safeOriginalFileName(
+				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
+			),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "qs_signed",
+		})
+	}
+
+	async uploadKycImageBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		mime: string
+		originalName: string
+		purpose: "kyc_id" | "kyc_liveness"
+	}): Promise<{ fileObjectId: string }> {
+		const ext = args.originalName.includes(".")
+			? args.originalName.slice(args.originalName.lastIndexOf("."))
+			: ".jpg"
+		const tmpPath = join(os.tmpdir(), `kyc-${randomUUID()}${ext}`)
+		const file = {
+			path: tmpPath,
+			mimetype: args.mime,
+			size: args.buffer.length,
+			originalname: safeOriginalFileName(args.originalName),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-kyc",
+			rawPurpose: args.purpose,
+		})
+	}
+
+	async readStoredFileBuffer(fileId: string): Promise<Buffer> {
+		const { stream } = await this.openDownloadStreamById(fileId)
+		const chunks: Buffer[] = []
+		for await (const chunk of stream) {
+			chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+		}
+		return Buffer.concat(chunks)
+	}
+
+	async pipeStoredFileToResponse(
+		fileId: string,
+		res: Response,
+		opts?: { download?: boolean; filename?: string }
+	): Promise<void> {
+		const { stream, contentType, contentLength } = await this.openDownloadStreamById(fileId)
+		const filename = opts?.filename ?? "notarized-document.pdf"
+		res.setHeader("Content-Type", contentType || "application/pdf")
+		if (contentLength > 0) {
+			res.setHeader("Content-Length", String(contentLength))
+		}
+		const disposition = opts?.download ? "attachment" : "inline"
+		res.setHeader("Content-Disposition", `${disposition}; filename="${filename.replace(/"/g, "")}"`)
+		await finished(stream.pipe(res))
+	}
+
+	/** Remove an unlinked duplicate upload (system-only; no user session). */
+	async softDeleteById(fileId: string): Promise<void> {
+		await db
+			.update(fileObjects)
+			.set({ deletedAt: new Date() })
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+	}
+
+	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {
+		const row = await this.getActiveRecordForUser(fileId, ctx)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const updated = await db
+			.update(fileObjects)
+			.set({ deletedAt: new Date() })
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.returning({ id: fileObjects.id })
+
+		if (updated.length === 0) {
+			throw new NotFoundException()
+		}
+	}
+}
