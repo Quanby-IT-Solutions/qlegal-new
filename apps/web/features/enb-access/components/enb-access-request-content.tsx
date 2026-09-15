@@ -75,10 +75,7 @@ export function EnbAccessRequestContent() {
 	)
 	const virtualRequests = myRequests.filter(r => !r.certifiedTrueCopy)
 
-	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(
-		undefined,
-		paymentReturnPath
-	)
+	const { returnRequestId } = useEnbAccessPaymentReturnFromAltPayNet(undefined, paymentReturnPath)
 
 	function openPaymentFor(row: EnbAccessRequest) {
 		setPayTarget(row)
@@ -149,9 +146,9 @@ export function EnbAccessRequestContent() {
 				<p className="text-muted-foreground">
 					{pathname.startsWith("/admin/") ? (
 						<>
-							As Electronic Notary Administrator, you may virtually or physically request to
-							inspect or copy entries in an Electronic Notarial Book. The assigned notary reviews
-							and grants or refuses each request.
+							As Electronic Notary Administrator, you may virtually or physically request to inspect
+							or copy entries in an Electronic Notarial Book. The assigned notary reviews and grants
+							or refuses each request.
 						</>
 					) : (
 						<>

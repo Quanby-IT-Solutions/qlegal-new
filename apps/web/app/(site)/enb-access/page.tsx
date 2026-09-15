@@ -4,8 +4,8 @@ import { redirect } from "next/navigation"
 
 import { PageHeader } from "@/core/components/page-header"
 import { isAdminRole } from "@/features/auth/lib/admin-role"
-import { EnbAccessPageContent } from "@/features/enb-access/components/enb-access-page-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { EnbAccessPageContent } from "@/features/enb-access/components/enb-access-page-content"
 
 export const metadata: Metadata = {
 	title: "ENB Access",
