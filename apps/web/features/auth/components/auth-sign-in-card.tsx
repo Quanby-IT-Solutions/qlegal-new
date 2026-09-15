@@ -4,9 +4,10 @@ import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { Button } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
-import { EnterpriseRegisterInterestForm } from "@/features/auth/register/components/enterprise-register-interest-form"
+import { EnterpriseRegisterWizard } from "@/features/auth/register/components/enterprise-register-wizard"
 import { RegisterAccountTypeBack } from "@/features/auth/register/components/register-account-type-chooser"
 import type { RegisterAccountType } from "@/features/auth/register/lib/register-account-type"
 
@@ -117,7 +118,7 @@ export function AuthSignInCard({
 		)
 	} else if (accountType === "enterprise") {
 		formContent = (
-			<EnterpriseRegisterInterestForm onBack={() => onChangeAccountType?.(null)} />
+			<EnterpriseRegisterWizard onBack={() => onChangeAccountType?.(null)} />
 		)
 	} else {
 		formContent = (
@@ -152,7 +153,7 @@ export function AuthSignInCard({
 				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
 			) : null}
 
-			<div className="overflow-hidden">
+			<div className={accountType === "enterprise" ? undefined : "overflow-hidden"}>
 				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
 						key={contentKey}
@@ -167,8 +168,14 @@ export function AuthSignInCard({
 				</AnimatePresence>
 			</div>
 
-			<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55">
-				{isRegister ? (
+			<p
+				className={cn(
+					"text-muted-foreground text-center text-sm dark:text-white/55",
+					accountType === "enterprise"
+						? "pt-1"
+						: "border-border/60 border-t pt-3 dark:border-white/10"
+				)}
+			>				{isRegister ? (
 					<>
 						Already have an account?{" "}
 						<button

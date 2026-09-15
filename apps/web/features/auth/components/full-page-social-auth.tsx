@@ -273,8 +273,9 @@ export function FullPageSocialAuth({
 
 	return (
 		<AuthBrandShell
-			formWidth={showingBasicSignup || showingEnterprise ? "wide" : "narrow"}
-			contentVariant="card"
+			formWidth={showingEnterprise || showingBasicSignup ? "wide" : "narrow"}
+			desktopAlign={showingEnterprise ? "start" : "center"}
+			contentVariant={showingEnterprise ? "plain" : "card"}
 			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
 		>
 			<AuthColumnHeading

@@ -3,6 +3,7 @@ export const REGISTER_ACCOUNT_TYPES = ["basic", "enterprise"] as const
 export type RegisterAccountType = (typeof REGISTER_ACCOUNT_TYPES)[number]
 
 export const ENTERPRISE_FIRM_INTEREST_MARKER = "[Enterprise account signup]"
+export const ENTERPRISE_TRIAL_APPLICATION_MARKER = "[Enterprise trial application]"
 
 /** Opens the sign-in dialog after account-type chooser (skips chooser). */
 export const AUTH_SIGN_IN_HREF = "/login?intent=signin" as const
@@ -146,5 +147,9 @@ export function isEnterpriseFirmInterestLead(input: {
 	helpDetails?: string | null
 }): boolean {
 	if (input.helpTopic === "enterprise") return true
-	return (input.helpDetails ?? "").includes(ENTERPRISE_FIRM_INTEREST_MARKER)
+	const details = input.helpDetails ?? ""
+	return (
+		details.includes(ENTERPRISE_FIRM_INTEREST_MARKER) ||
+		details.includes(ENTERPRISE_TRIAL_APPLICATION_MARKER)
+	)
 }
