@@ -57,33 +57,46 @@ describe("resolveAltPayNetMdr", () => {
 })
 
 describe("computeMeetingPaymentBreakdown", () => {
-	it("applies card processing fee on top of convenience and VAT by default", () => {
+	it("applies card processing fee and VAT with no convenience fee", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000)
 		expect(breakdown.notarialFeePhp).toBe(1_000)
-		expect(breakdown.convenienceFeePhp).toBe(50)
-		expect(breakdown.processingFeePhp).toBe(32)
+		expect(breakdown.qreditsConsumed).toBe(0)
+		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(30)
 		expect(breakdown.processingFeeLabel).toBe("Card · 3%")
-		expect(breakdown.vatPhp).toBe(130)
-		expect(breakdown.totalPhp).toBe(1_212)
+		expect(breakdown.vatPhp).toBe(124)
+		expect(breakdown.totalPhp).toBe(1_154)
+	})
+
+	it("includes Qredit ₱ in the MDR / VAT base", () => {
+		const breakdown = computeMeetingPaymentBreakdown(300, { qreditsConsumed: 2 })
+		expect(breakdown.qreditsConsumed).toBe(2)
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		// base 400 → card 3% = 12 → vat base 412 → VAT 49 → total 461
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(12)
+		expect(breakdown.vatPhp).toBe(49)
+		expect(breakdown.totalPhp).toBe(461)
 	})
 
 	it("applies QR Ph flat processing fee when brand is QR Ph", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "QR Ph" })
 		expect(breakdown.processingFeePhp).toBe(15)
 		expect(breakdown.processingFeeLabel).toBe("QR Ph · ₱15")
-		expect(breakdown.vatPhp).toBe(128)
-		expect(breakdown.totalPhp).toBe(1_193)
+		expect(breakdown.vatPhp).toBe(122)
+		expect(breakdown.totalPhp).toBe(1_137)
 	})
 
 	it("uses percent MDR when brand is Maya", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "Maya" })
-		expect(breakdown.processingFeePhp).toBe(20)
+		expect(breakdown.processingFeePhp).toBe(19)
 		expect(breakdown.processingFeeLabel).toBe("Maya · 1.9%")
 	})
 
 	it("uses percent MDR when brand is GCash", () => {
 		const breakdown = computeMeetingPaymentBreakdown(1_000, { paymentBrandLabel: "GCash" })
-		expect(breakdown.processingFeePhp).toBe(24)
+		expect(breakdown.processingFeePhp).toBe(23)
 		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
 	})
 })
@@ -93,6 +106,8 @@ describe("computeCashMeetingPaymentBreakdown", () => {
 		const breakdown = computeCashMeetingPaymentBreakdown(100)
 		expect(breakdown).toEqual({
 			notarialFeePhp: 100,
+			qreditsConsumed: 0,
+			qreditsFeePhp: 0,
 			convenienceFeePhp: 0,
 			processingFeePhp: 0,
 			vatPhp: 0,
@@ -100,16 +115,36 @@ describe("computeCashMeetingPaymentBreakdown", () => {
 			processingFeeLabel: "Cash",
 		})
 	})
+
+	it("adds Qredit ₱ with no VAT", () => {
+		const breakdown = computeCashMeetingPaymentBreakdown(300, 2)
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(400)
+	})
 })
 
 describe("computeTokensMeetingPaymentBreakdown", () => {
-	it("skips convenience fee and applies VAT on the notarial fee only", () => {
+	it("skips processing fee and applies VAT on the notarial fee only", () => {
 		const breakdown = computeTokensMeetingPaymentBreakdown(60)
 		expect(breakdown.notarialFeePhp).toBe(60)
+		expect(breakdown.qreditsConsumed).toBe(0)
+		expect(breakdown.qreditsFeePhp).toBe(0)
 		expect(breakdown.convenienceFeePhp).toBe(0)
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(7)
 		expect(breakdown.totalPhp).toBe(67)
 		expect(breakdown.processingFeeLabel).toBe("Tokens")
+	})
+
+	it("bills Qredit ₱ into the VAT base (300 + 100 + 48 = 448)", () => {
+		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2)
+		expect(breakdown.notarialFeePhp).toBe(300)
+		expect(breakdown.qreditsConsumed).toBe(2)
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.vatPhp).toBe(48)
+		expect(breakdown.totalPhp).toBe(448)
 	})
 })

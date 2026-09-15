@@ -47,12 +47,18 @@ interface BookingQuotePaymentPanelProps {
 	appointmentId: string
 	enabled?: boolean
 	onPaid?: () => void
+	/**
+	 * When true, skip MeetingFeeBreakdownView — quote review already shows the
+	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
+	 */
+	hideFeeBreakdown?: boolean
 }
 
 export function BookingQuotePaymentPanel({
 	appointmentId,
 	enabled = true,
 	onPaid,
+	hideFeeBreakdown = false,
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
@@ -262,7 +268,7 @@ export function BookingQuotePaymentPanel({
 
 	return (
 		<div className="space-y-3">
-			{status?.breakdown ? (
+			{!hideFeeBreakdown && status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
@@ -281,6 +287,16 @@ export function BookingQuotePaymentPanel({
 						</p>
 					) : null}
 				</div>
+			) : null}
+
+			{hideFeeBreakdown && (status?.outstandingCancellationFeePhp ?? 0) > 0 ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
+					{(status.outstandingCancellationFeeCount ?? 0) > 1
+						? ` fees (${status.outstandingCancellationFeeCount})`
+						: " fee"}{" "}
+					— added at checkout (no MDR/VAT on this line).
+				</p>
 			) : null}
 
 			{devSimulateEnabled ? (

@@ -24,9 +24,11 @@ import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meet
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { PAYMENTS_COMING_SOON_MESSAGE } from "@/features/tokens/lib/token-purchase-gate"
+import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-quotation"
+import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
+import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -37,7 +39,7 @@ interface BookingQuoteReviewDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onResponded?: () => void
-	/** Open the payment step immediately (e.g. after TLPE redirect). */
+	/** Kept for TLPE return deep-links; payment is inline in this dialog. */
 	openPaymentInitially?: boolean
 }
 
@@ -71,7 +73,6 @@ export function BookingQuoteReviewDialog({
 	open,
 	onOpenChange,
 	onResponded,
-	openPaymentInitially = false,
 }: BookingQuoteReviewDialogProps) {
 	const profileQ = useAuthProfileMeQuery()
 	const paymentsDisabled = profileQ.data?.paymentsModuleEnabled !== true
@@ -79,7 +80,6 @@ export function BookingQuoteReviewDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
-	const [paymentOpen, setPaymentOpen] = React.useState(false)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
@@ -89,6 +89,24 @@ export function BookingQuoteReviewDialog({
 
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const quotation = liveAppointment
+		? buildClientQuoteQuotation({
+				notarialFeePhp: quoteTotalPhp,
+				sessionMode: liveAppointment.sessionMode,
+				appointmentPurpose: liveAppointment.appointmentPurpose,
+				expectedSessionSignerCount: liveAppointment.expectedSessionSignerCount,
+				sessionSignerRoles: liveAppointment.sessionSignerRoles,
+				documentCount: quotedLines.length,
+				clientRecordingRequested: liveAppointment.clientRecordingRequested,
+				enpRecordingRequested: liveAppointment.enpRecordingRequested,
+			})
+		: null
+	const quotedClientTotalPhp = quotation
+		? computeQuotationPesoPreview({
+				notarialFeePhp: quotation.notarialFeePhp,
+				qreditsConsumed: quotation.qreditsConsumed,
+			}).totalPhp
+		: quoteTotalPhp
 	const paymentAppointment =
 		liveAppointment && appointment
 			? {
@@ -96,24 +114,6 @@ export function BookingQuoteReviewDialog({
 					quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : liveAppointment.quoteTotalPhp,
 				}
 			: appointment
-
-	React.useEffect(() => {
-		if (!open) {
-			setPaymentOpen(false)
-			return
-		}
-		if (openPaymentInitially && feeRequired && !paymentsDisabled) {
-			setPaymentOpen(true)
-		}
-	}, [open, openPaymentInitially, feeRequired, paymentsDisabled])
-
-	function openPayment() {
-		if (paymentsDisabled) {
-			toast.message("Coming soon", { description: PAYMENTS_COMING_SOON_MESSAGE })
-			return
-		}
-		setPaymentOpen(true)
-	}
 
 	function handleAcceptZeroFee() {
 		if (!appointment || acceptQuote.isPending) return
@@ -138,104 +138,104 @@ export function BookingQuoteReviewDialog({
 	}
 
 	return (
-		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-					<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
-						<DialogHeader className="gap-1.5">
-							<DialogTitle>Review notary quote</DialogTitle>
-							<DialogDescription>
-								Your notary reviewed your document and proposed the following fees and meeting time.
-								To cancel, contact your notary — only they can withdraw this booking.
-							</DialogDescription>
-						</DialogHeader>
-					</div>
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
+					<DialogHeader className="gap-1.5">
+						<DialogTitle>Review notary quote</DialogTitle>
+						<DialogDescription>
+							Your notary reviewed your document and proposed the following fees and meeting time.
+							To cancel, contact your notary — only they can withdraw this booking.
+						</DialogDescription>
+					</DialogHeader>
+				</div>
 
-					<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
-						{appointment?.scheduledAt ? (
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
-								<p className="text-sm font-medium">
-									{formatProposedMeeting(appointment.scheduledAt)}
-								</p>
-							</div>
-						) : null}
+				<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+					{appointment?.scheduledAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
+							<p className="text-sm font-medium">
+								{formatProposedMeeting(appointment.scheduledAt)}
+							</p>
+						</div>
+					) : null}
 
-						{attachmentsQ.isLoading ? (
-							<p className="text-muted-foreground text-sm">Loading quote…</p>
-						) : (
-							<ul className="space-y-2">
-								{quotedLines.map(line => (
-									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
-										<div className="flex items-start justify-between gap-3">
-											<div className="min-w-0">
-												<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
-												<p className="text-muted-foreground text-xs">
-													{line.documentType
-														? (NOTARIZATION_TYPE_LABELS[
-																line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
-															] ?? line.documentType)
-														: "Notarial act"}
-												</p>
-											</div>
-											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+					{attachmentsQ.isLoading ? (
+						<p className="text-muted-foreground text-sm">Loading quote…</p>
+					) : (
+						<ul className="space-y-2">
+							{quotedLines.map(line => (
+								<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
+									<div className="flex items-start justify-between gap-3">
+										<div className="min-w-0">
+											<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
+											<p className="text-muted-foreground text-xs">
+												{line.documentType
+													? (NOTARIZATION_TYPE_LABELS[
+															line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
+														] ?? line.documentType)
+													: "Notarial act"}
+											</p>
 										</div>
-										<EdstQuoteAttach
-											count={line.edstCount ?? 0}
-											documentType={line.documentName ?? line.documentType}
-											feeWaived={(line.feePhp ?? 0) <= 0}
-										/>
-									</li>
-								))}
-							</ul>
-						)}
+										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+									</div>
+									<EdstQuoteAttach
+										count={line.edstCount ?? 0}
+										documentType={line.documentName ?? line.documentType}
+										feeWaived={(line.feePhp ?? 0) <= 0}
+									/>
+								</li>
+							))}
+						</ul>
+					)}
 
-						{appointment?.quoteNotes ? (
-							<div className="bg-muted/50 rounded-lg p-3 text-sm">
-								<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
-								<p>{appointment.quoteNotes}</p>
-							</div>
-						) : null}
+					{appointment?.quoteNotes ? (
+						<div className="bg-muted/50 rounded-lg p-3 text-sm">
+							<p className="text-muted-foreground mb-1 text-xs font-medium">Notary notes</p>
+							<p>{appointment.quoteNotes}</p>
+						</div>
+					) : null}
 
-						{quoteTotalPhp > 0 ? (
-							<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
-						) : null}
-					</div>
+					{quotation?.show ? (
+						<SessionQuotationBreakdown
+							audience="client"
+							qreditLines={quotation.qreditLines}
+							qreditsConsumed={quotation.qreditsConsumed}
+							notarialFeePhp={quotation.notarialFeePhp}
+							isEstimate={false}
+							isConsultation={quotation.isConsultation}
+							signerCountLabel={quotation.signerCountLabel}
+						/>
+					) : quoteTotalPhp > 0 ? (
+						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
+					) : null}
 
+					{feeRequired && paymentAppointment && !paymentsDisabled ? (
+						<BookingQuotePaymentContent
+							appointment={paymentAppointment}
+							enabled={open}
+							hideFeeBreakdown
+							onConfirmed={handlePaymentConfirmed}
+							idPrefix="booking-quote-review"
+						/>
+					) : null}
+
+					{feeRequired && paymentsDisabled ? (
+						<p className="text-muted-foreground text-sm">
+							Online payment is coming soon. Total due:{" "}
+							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
+						</p>
+					) : null}
+				</div>
+
+				{!feeRequired ? (
 					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
-						{feeRequired ? (
-							paymentsDisabled ? (
-								<Button
-									type="button"
-									variant="secondary"
-									disabled
-									className="opacity-60"
-									onClick={openPayment}
-								>
-									Coming soon
-								</Button>
-							) : (
-								<Button type="button" onClick={openPayment}>
-									Pay now
-								</Button>
-							)
-						) : (
-							<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
-								{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
-							</Button>
-						)}
+						<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
+							{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+						</Button>
 					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-
-			{paymentAppointment && feeRequired ? (
-				<BookingQuotePaymentDialog
-					appointment={paymentAppointment}
-					open={paymentOpen}
-					onOpenChange={setPaymentOpen}
-					onConfirmed={handlePaymentConfirmed}
-				/>
-			) : null}
-		</>
+				) : null}
+			</DialogContent>
+		</Dialog>
 	)
 }
