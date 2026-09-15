@@ -280,6 +280,96 @@ void main() {
     });
   });
 
+  /// The screen asks for a password and then never checks it (`QA-ONB-2`).
+  ///
+  /// `_submit` validates the address, then posts `_password.text` whatever it holds, and
+  /// `_passwordProblem` — the state that builds the field's own message — is declared,
+  /// read once, and never assigned. `PasswordValidator` is never called. So an empty
+  /// password costs a round trip and comes back as the generic "Some details need another
+  /// look" card with a support reference, on a screen that already owns the words "Please
+  /// choose a password."
+  ///
+  /// Found by driving the real app on a simulator against a local backend: the submission
+  /// failed with reference QL42 and named no field. The address is checked here for exactly
+  /// this reason; the password was simply left out.
+  group('ONB5-T10 — the password is checked before the server sees it', () {
+    testWidgets('an empty password never reaches the backend, and says so', (
+      WidgetTester tester,
+    ) async {
+      final List<String> submitted = <String>[];
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email, String _) async {
+            submitted.add(email);
+            return const EmailSubmission.accepted();
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.com');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(
+        submitted,
+        isEmpty,
+        reason:
+            'the server refuses it anyway — the round trip only costs the user the reason',
+      );
+      expect(find.text('Please choose a password.'), findsOneWidget);
+    });
+
+    testWidgets('a short password is refused with the number, not a code', (
+      WidgetTester tester,
+    ) async {
+      final List<String> submitted = <String>[];
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email, String _) async {
+            submitted.add(email);
+            return const EmailSubmission.accepted();
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.com');
+      await tester.enterText(find.byType(TextField).at(1), 'short');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(submitted, isEmpty);
+      expect(
+        find.textContaining('at least 8 characters'),
+        findsOneWidget,
+        reason: 'the rule was stated before submission; it must be stated after it too',
+      );
+    });
+
+    testWidgets('a password that satisfies the rule still gets through', (
+      WidgetTester tester,
+    ) async {
+      final List<String> submitted = <String>[];
+      await tester.pumpWidget(
+        screen(
+          onSubmit: (String email, String _) async {
+            submitted.add(email);
+            return const EmailSubmission.accepted();
+          },
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'juan@example.com');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(submitted, <String>['juan@example.com']);
+    });
+  });
+
   group('ONB5-T05 — a duplicate is a door, not a wall (AC 3)', () {
     testWidgets('it offers sign-in and carries the address', (
       WidgetTester tester,

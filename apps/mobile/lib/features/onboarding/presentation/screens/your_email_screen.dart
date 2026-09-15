@@ -113,9 +113,22 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
 
   Future<void> _submit() async {
     final EmailProblem? problem = EmailValidator.validate(_email.text);
+    // **The password is checked here, for the same reason the address is** (`QA-ONB-2`).
+    //
+    // It was asked for and then never validated: `_submit` posted whatever `_password`
+    // held, and `_passwordProblem` — the state `_passwordMessage` reads to build the
+    // field's own words — was declared, read, and never assigned. An empty or short
+    // password therefore cost a round trip and came back as the shared failure card,
+    // "Some details need another look" over a support reference, naming no field. The
+    // screen already owns "Please choose a password." and the one that counts the
+    // characters; nothing was missing except the call.
+    final PasswordProblem? passwordProblem = PasswordValidator.validate(
+      _password.text,
+    );
     setState(() {
       _submitted = true;
       _problem = problem;
+      _passwordProblem = passwordProblem;
       _failure = null;
       _duplicateOf = null;
     });
@@ -123,6 +136,13 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
     if (problem != null) {
       _focus.requestFocus();
       QSemantics.announce(context, _message!);
+      return;
+    }
+
+    // After the address, because that is the order they are read in — a user told about
+    // the second field while the first is still wrong fixes one thing and submits again.
+    if (passwordProblem != null) {
+      QSemantics.announce(context, _passwordMessage(context.l10n)!);
       return;
     }
 
